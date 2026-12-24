@@ -3,7 +3,6 @@ import { cookies } from "next/headers";
 
 import type { Database } from "@/lib/supabase/database.types";
 import { resolveSupabasePublicConfig } from "@/lib/supabase/config";
-import type { SupabaseCookieValue } from "@/lib/supabase/types";
 
 type CookieStore =
   | Awaited<ReturnType<typeof cookies>>
@@ -44,13 +43,6 @@ function setSupabaseCookie(cookieStore: CookieStore, { name, options, value }: C
 
     throw error;
   }
-}
-
-export function toSupabaseCookieValues(cookiesToSet: CookieAdapterValue[]): SupabaseCookieValue[] {
-  return cookiesToSet.map(({ name, value }) => ({
-    name,
-    value,
-  }));
 }
 
 export async function createSupabaseServerClient(

@@ -21,18 +21,6 @@ export class OpenCodeNotConnectedError extends Error {
   }
 }
 
-/**
- * Test-only: production loads OpenCode auth with `getOpenCodeAuthForSession`.
- * Do not call this from new code (audit A8).
- */
-export async function getOpenCodeCredentialForSession(
-  admin: AdminClient,
-  session: SessionCredentialOwner,
-): Promise<OpenCodeCredential> {
-  const row = await loadSessionCredentials(admin, session, OPENCODE_ZEN_PROVIDER_ID);
-  return { secret: decryptSecretValue(row.encrypted_api_key) };
-}
-
 export async function getOpenCodeCredentialForUser(
   admin: AdminClient,
   userId: string,

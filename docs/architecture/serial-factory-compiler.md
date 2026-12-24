@@ -191,11 +191,10 @@ Compilation uses the supplied catalog without external calls. [Publication and a
 - Every node must be reachable from the entry through forward edges. Forward edges form a directed acyclic graph.
 - A loop returns to its route or an ancestor. Each loop limit applies across the root execution, including re-entry and recovery. Multiplying the node count by one plus the total allowed loop traversals must fit within 1,024 visits.
 - A join receives the named results of one branch. Its inputs retain the identity and required status of each branch edge.
-- `projectSerialWorkflow` derives an agent node and a human gate for each stored stage, in order. The stage UUID anchors both identities. The gate retains its original approval settings, including the owner and admin fallback. Published serial bytes and digests continue to identify the existing execution inputs.
 
 ## Workflow execution receipts
 
-The service can enroll a root session with its exact pinned serial projection. Enrollment verifies the definition digest, selected stage order, and approval policies. The execution retains those pins and the submitted workflow digest.
+The service can enroll a root session with a registered workflow graph revision. Enrollment requires that revision to match the session's pinned definition and its digest. The execution retains those pins and the workflow digest.
 
 - Mutations check workspace and factory admission, then lock the root session and the workflow execution. Descendant commands take session, job, and run locks after the root locks.
 - A worker writes with the generation and its ownership token. A handoff advances the generation, rotates the token, and retains accepted results and transition receipts. Restart reads and enrollment replays exclude the token.

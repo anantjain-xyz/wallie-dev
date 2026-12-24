@@ -1,17 +1,15 @@
 import { describe, expect, it } from "vitest";
 
+import { ClaudeCodeRunner } from "./claude-code";
+import { CodexRunner } from "./codex";
+import { CursorRunner } from "./cursor";
+import { createAgentRunner, DEFAULT_AGENT_EFFORT, DEFAULT_OPENCODE_MODEL } from "./index";
+import { OpenCodeRunner } from "./opencode";
 import {
-  ClaudeCodeRunner,
-  CodexRunner,
-  CursorRunner,
-  OpenCodeRunner,
-  createAgentRunner,
   DEFAULT_AGENT_RUNNER_CONFIG,
-  DEFAULT_AGENT_EFFORT,
   DEFAULT_CLAUDE_CODE_MODEL,
   DEFAULT_CODEX_MODEL,
-  DEFAULT_OPENCODE_MODEL,
-} from "./index";
+} from "./types";
 
 describe("createAgentRunner", () => {
   it("creates a ClaudeCodeRunner for 'claude-code'", () => {

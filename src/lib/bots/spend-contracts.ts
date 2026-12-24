@@ -277,13 +277,3 @@ export const workspaceBotSpendSchema = z
       })),
     }),
   );
-
-/** Whether a dollar amount is whole cents within the bounds, as the RPC accepts it. */
-export function botSpendLimitUsdIsValid(value: number) {
-  return (
-    Number.isFinite(value) &&
-    value >= BOT_SPEND_LIMITS.minDailyLimitUsd &&
-    value <= BOT_SPEND_LIMITS.maxDailyLimitUsd &&
-    Math.abs(Math.round(value * 100) - value * 100) < 1e-6
-  );
-}

@@ -1,15 +1,11 @@
 import type { FactoryDefinitionSource } from "./compiler";
 import { normalizeFactoryId, type FactoryReferenceEntry } from "./references";
-import type { CompiledFactoryDefinition } from "./schema";
 import { parseFactoryDefinitionJson, serializeFactoryDefinition } from "./serialization";
 import { validateWorkflowTopology } from "./workflow-topology";
 import {
-  workflowEdgeIdSchema,
   workflowGraphSchema,
-  workflowNodeIdSchema,
   type WorkflowDiagnostic,
   type WorkflowGraphDefinition,
-  type WorkflowNodeId,
   type WorkflowRoutePolicy,
 } from "./workflow-schema";
 
@@ -213,47 +209,4 @@ function validateWorkflowReferences(
     }
   });
   return diagnostics;
-}
-
-type SerialStage = CompiledFactoryDefinition["stages"][number];
-type SerialWorkflowNode =
-  | {
-      id: WorkflowNodeId;
-      kind: "agent";
-      stage: Omit<SerialStage, "anyoneCanApprove" | "approverMemberIds">;
-    }
-  | {
-      id: WorkflowNodeId;
-      kind: "human-gate";
-      stageId: SerialStage["id"];
-      approval: Pick<SerialStage, "anyoneCanApprove" | "approverMemberIds">;
-    };
-
-/** Derive the workflow of an immutable serial revision without rewriting its stored bytes. */
-export function projectSerialWorkflow(definition: CompiledFactoryDefinition) {
-  const nodes: SerialWorkflowNode[] = definition.stages.flatMap(
-    ({ anyoneCanApprove, approverMemberIds, ...stage }): SerialWorkflowNode[] => [
-      {
-        id: workflowNodeIdSchema.parse(`stage.${stage.id}`),
-        kind: "agent",
-        stage: { ...stage, previousStageIds: [...stage.previousStageIds] },
-      },
-      {
-        id: workflowNodeIdSchema.parse(`approval.${stage.id}`),
-        kind: "human-gate",
-        stageId: stage.id,
-        approval: { anyoneCanApprove, approverMemberIds: [...approverMemberIds] },
-      },
-    ],
-  );
-  const edges = nodes.slice(1).map((node, index) => {
-    const predecessor = nodes[index];
-    return {
-      id: workflowEdgeIdSchema.parse(`next.${predecessor.id}`),
-      kind: "next" as const,
-      from: predecessor.id,
-      to: node.id,
-    };
-  });
-  return { kind: "serial" as const, entryNodeId: nodes[0].id, nodes, edges };
 }

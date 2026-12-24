@@ -28,12 +28,7 @@ export const ACTIVE_AGENT_RUN_STATUSES = [
   "running",
 ] as const satisfies readonly AgentRunStatus[];
 
-export type ActiveAgentJobStatus = (typeof ACTIVE_AGENT_JOB_STATUSES)[number];
 export type ActiveAgentRunStatus = (typeof ACTIVE_AGENT_RUN_STATUSES)[number];
-
-export function isActiveAgentJobStatus(status: AgentJobStatus): status is ActiveAgentJobStatus {
-  return (ACTIVE_AGENT_JOB_STATUSES as readonly AgentJobStatus[]).includes(status);
-}
 
 export function isActiveAgentRunStatus(status: AgentRunStatus): status is ActiveAgentRunStatus {
   return (ACTIVE_AGENT_RUN_STATUSES as readonly AgentRunStatus[]).includes(status);

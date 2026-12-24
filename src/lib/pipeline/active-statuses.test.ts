@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   ACTIVE_AGENT_JOB_STATUSES,
   ACTIVE_AGENT_RUN_STATUSES,
-  isActiveAgentJobStatus,
   isActiveAgentRunStatus,
 } from "./cancel";
 
@@ -20,11 +19,9 @@ describe("active agent status constants", () => {
 
   it("classify every enum value on the correct side of the active boundary", () => {
     for (const status of ["queued", "started", "running"] as const) {
-      expect(isActiveAgentJobStatus(status)).toBe(true);
       expect(isActiveAgentRunStatus(status)).toBe(true);
     }
     for (const status of ["success", "error", "canceled"] as const) {
-      expect(isActiveAgentJobStatus(status)).toBe(false);
       expect(isActiveAgentRunStatus(status)).toBe(false);
     }
   });

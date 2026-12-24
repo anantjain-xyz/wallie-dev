@@ -5,7 +5,6 @@ import {
   buildRateLimitHeaders,
   checkRateLimit,
   clearRateLimitsForTesting,
-  describeRateLimits,
   enforceRateLimit,
 } from "@/lib/rate-limit";
 
@@ -115,21 +114,5 @@ describe("rate-limit", () => {
     const body = (await response!.json()) as { error: string; retryAfterSeconds: number };
     expect(body.error).toMatch(/rate limit/i);
     expect(body.retryAfterSeconds).toBe(result.retryAfterSeconds);
-  });
-
-  it("describeRateLimits surfaces every configured bucket", () => {
-    const summary = describeRateLimits();
-    const scopes = summary.map((s) => s.scope).sort();
-    expect(scopes).toEqual(Object.keys(RATE_LIMITS).sort());
-    expect(summary.find((entry) => entry.scope === "agentRuns")?.endpoint).toBe(
-      "POST /api/agent-runs/:id/retry",
-    );
-    for (const entry of summary) {
-      const config = RATE_LIMITS[entry.scope];
-      expect(entry.windowMs).toBe(config.windowMs);
-      expect(entry.max).toBe(config.max);
-      expect(entry.endpoint.length).toBeGreaterThan(0);
-      expect(entry.description.length).toBeGreaterThan(0);
-    }
   });
 });

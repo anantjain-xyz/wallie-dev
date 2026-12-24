@@ -21,7 +21,6 @@ import {
   readVerifiedFactoryDefinition,
   recompileStoredFactoryDefinition,
 } from "./stored-definition";
-import { projectSerialWorkflow } from "./workflow-compiler";
 
 const workspaceId = "c5410000-0000-4000-8000-000000000001";
 const otherWorkspaceId = "c5410000-0000-4000-8000-000000000002";
@@ -420,7 +419,7 @@ describe("factory model routing", () => {
 });
 
 describe("compileFactoryDefinition", () => {
-  it("projects seeded plan/build approval order from a verified version 1 bundle", () => {
+  it("keeps seeded plan/build approval order in a verified version 1 bundle", () => {
     const source = candidate();
     const compiled = compile({
       ...source,
@@ -443,37 +442,28 @@ describe("compileFactoryDefinition", () => {
     );
     if (!verified) throw new Error("Cannot read the stored serial revision.");
 
-    const workflow = projectSerialWorkflow(verified);
-    const plan = `stage.${firstStageId}`;
-    const planApproval = `approval.${firstStageId}`;
-    const build = `stage.${lastStageId}`;
-    const buildApproval = `approval.${lastStageId}`;
-    expect(workflow.entryNodeId).toBe(plan);
-    expect(workflow.nodes).toMatchObject([
-      { id: plan, kind: "agent", stage: { slug: "plan", previousStageIds: [] } },
+    expect(verified.stages).toMatchObject([
       {
-        id: planApproval,
-        kind: "human-gate",
-        approval: { anyoneCanApprove: true, approverMemberIds: [] },
+        id: firstStageId,
+        slug: "plan",
+        previousStageIds: [],
+        anyoneCanApprove: true,
+        approverMemberIds: [],
       },
-      { id: build, kind: "agent", stage: { slug: "build", previousStageIds: [firstStageId] } },
       {
-        id: buildApproval,
-        kind: "human-gate",
-        approval: { anyoneCanApprove: false, approverMemberIds: [approverId] },
+        id: lastStageId,
+        slug: "build",
+        previousStageIds: [firstStageId],
+        anyoneCanApprove: false,
+        approverMemberIds: [approverId],
       },
-    ]);
-    expect(workflow.edges.map(({ from, to }) => [from, to])).toEqual([
-      [plan, planApproval],
-      [planApproval, build],
-      [build, buildApproval],
     ]);
     expect(
       recompileStoredFactoryDefinition(compiled.definitionJson, compiled.canonicalDigest, catalog),
     ).toEqual(compiled);
   });
 
-  it("projects custom version 2 stages without inferring omitted stages or approvals", () => {
+  it("keeps custom version 2 stages without inferring omitted stages or approvals", () => {
     const source = candidate();
     const compiled = compile({
       ...source,
@@ -489,26 +479,16 @@ describe("compileFactoryDefinition", () => {
     );
     if (!verified) throw new Error("Cannot read the stored serial revision.");
 
-    expect(projectSerialWorkflow(verified)).toMatchObject({
-      entryNodeId: `stage.${firstStageId}`,
-      nodes: [
-        {
-          kind: "agent",
-          stage: {
-            id: firstStageId,
-            slug: "discover-risk",
-            promptTemplateMd: "Inspect {{session.prompt}}.",
-            previousStageIds: [],
-          },
-        },
-        {
-          kind: "human-gate",
-          stageId: firstStageId,
-          approval: { anyoneCanApprove: false, approverMemberIds: [] },
-        },
-      ],
-      edges: [{ from: `stage.${firstStageId}`, to: `approval.${firstStageId}` }],
-    });
+    expect(verified.stages).toMatchObject([
+      {
+        id: firstStageId,
+        slug: "discover-risk",
+        promptTemplateMd: "Inspect {{session.prompt}}.",
+        previousStageIds: [],
+        anyoneCanApprove: false,
+        approverMemberIds: [],
+      },
+    ]);
   });
 
   it("compiles an empty MCP tool list without serializing an empty manifest", () => {

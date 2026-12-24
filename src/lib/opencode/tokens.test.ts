@@ -11,7 +11,6 @@ vi.mock("@/lib/secrets/crypto", () => ({
 import {
   getOpenCodeAuthForSession,
   getOpenCodeAuthForUser,
-  getOpenCodeCredentialForSession,
   getOpenCodeCredentialForUser,
   listOpenCodeProviderCredentialMeta,
   OpenCodeNotConnectedError,
@@ -71,11 +70,12 @@ describe("OpenCode credentials", () => {
     const admin = { rpc } as never;
 
     await expect(
-      getOpenCodeCredentialForSession(admin, {
-        creator_member_id: "member-1",
-        workspace_id: "workspace-1",
-      }),
-    ).resolves.toEqual({ secret: "zen-owner-key" });
+      getOpenCodeAuthForSession(
+        admin,
+        { creator_member_id: "member-1", workspace_id: "workspace-1" },
+        "opencode/gpt-5.6-sol",
+      ),
+    ).resolves.toEqual({ credential: { secret: "zen-owner-key" }, providerCredentials: {} });
     expect(rpc).toHaveBeenCalledExactlyOnceWith("load_session_opencode_credentials", {
       p_creator_member_id: "member-1",
       p_workspace_id: "workspace-1",
@@ -85,10 +85,11 @@ describe("OpenCode credentials", () => {
 
   it("rejects sessions without a human owner", async () => {
     await expect(
-      getOpenCodeCredentialForSession(adminWithRows({}), {
-        creator_member_id: null,
-        workspace_id: "workspace-1",
-      }),
+      getOpenCodeAuthForSession(
+        adminWithRows({}),
+        { creator_member_id: null, workspace_id: "workspace-1" },
+        "opencode/gpt-5.6-sol",
+      ),
     ).rejects.toThrow(/Session has no active human owner/);
   });
 });

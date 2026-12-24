@@ -176,20 +176,6 @@ export function isStageScopedRouting(
 }
 
 /**
- * The task class and rule that route a stage with this slug, matched exactly
- * as the database does: the class whose slug equals the stage slug, then that
- * class's rule. Null when no class or no rule matches.
- */
-export function modelRoutingRuleForSlug(
-  policy: Pick<ModelRoutingPolicy, "taskClasses" | "rules">,
-  slug: string,
-) {
-  const taskClass = policy.taskClasses.find((entry) => entry.slug === slug);
-  const routingRule = taskClass && policy.rules.find((entry) => entry.taskClassId === taskClass.id);
-  return taskClass && routingRule ? { taskClass, rule: routingRule } : null;
-}
-
-/**
  * Version 2 authoring checks, which the compiler reports. The policy must
  * escalate unmatched stages, and every task class must name a stage of the
  * same definition, because a class that matches no stage slug can never route.

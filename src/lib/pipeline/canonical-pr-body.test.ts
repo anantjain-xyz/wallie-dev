@@ -7,10 +7,8 @@ import {
   CHECKPOINT_SUMMARY_END,
   CHECKPOINT_SUMMARY_START,
   MAX_CANONICAL_PR_BODY_LENGTH,
-  buildCanonicalPullRequestBody,
   closeOpenMarkdown,
   fitManagedPrBody,
-  mergeManagedPrBody,
   neutralizeEvidenceLinks,
   renderCanonicalPrBody,
   type CanonicalPrBodyInput,
@@ -76,7 +74,7 @@ it("replaces only the managed block and preserves human description text", () =>
     ...input,
     visualProofs: [],
   })}\n\nHuman notes below`;
-  const next = mergeManagedPrBody(existing, renderCanonicalPrBody(input));
+  const next = fitManagedPrBody(existing, input)!;
   expect(next).toContain("Human notes above");
   expect(next).toContain("Human notes below");
   expect(next).toContain("#visual-proof-33333333-3333-4333-8333-333333333333");
@@ -86,36 +84,35 @@ it("replaces only the managed block and preserves human description text", () =>
 
 it("upgrades the legacy two-line stub and appends to unrelated descriptions", () => {
   const legacy = `Wallie session 22222222-2222-4222-8222-222222222222\n\nAccepted checkpoint: 22222222-2222-4222-8222-222222222222`;
-  expect(mergeManagedPrBody(legacy, renderCanonicalPrBody(input))).toBe(
-    renderCanonicalPrBody(input),
-  );
-  expect(mergeManagedPrBody("Hand-written PR body", renderCanonicalPrBody(input))).toBe(
+  expect(fitManagedPrBody(legacy, input)).toBe(renderCanonicalPrBody(input));
+  expect(fitManagedPrBody("Hand-written PR body", input)).toBe(
     `Hand-written PR body\n\n${renderCanonicalPrBody(input)}\n`,
   );
-  expect(mergeManagedPrBody(null, renderCanonicalPrBody(input))).toBe(renderCanonicalPrBody(input));
+  expect(fitManagedPrBody(null, input)).toBe(renderCanonicalPrBody(input));
 });
 
 it("pairs markers so stray or reordered human markers never duplicate or drop text", () => {
   const block = renderCanonicalPrBody(input);
-  const older = renderCanonicalPrBody({ ...input, visualProofs: [] });
+  const olderInput = { ...input, visualProofs: [] };
+  const older = renderCanonicalPrBody(olderInput);
   const countBlocks = (body: string) => body.match(/wallie:checkpoint-summary:start/g)?.length ?? 0;
 
   // An end marker before any start: append once, then keep replacing that block.
   const reordered = `Notes ${CHECKPOINT_SUMMARY_END} more ${CHECKPOINT_SUMMARY_START} tail`;
-  const first = mergeManagedPrBody(reordered, older);
+  const first = fitManagedPrBody(reordered, olderInput)!;
   expect(first.startsWith(reordered)).toBe(true);
-  const second = mergeManagedPrBody(first, block);
+  const second = fitManagedPrBody(first, input)!;
   expect(second).toBe(`${reordered}\n\n${block}\n`);
-  expect(mergeManagedPrBody(second, block)).toBe(second);
+  expect(fitManagedPrBody(second, input)).toBe(second);
 
   // An orphan start before the managed block keeps the human text after it.
   const orphan = `Intro ${CHECKPOINT_SUMMARY_START} human text kept\n\n${older}\n\nOutro`;
-  const merged = mergeManagedPrBody(orphan, block);
+  const merged = fitManagedPrBody(orphan, input)!;
   expect(merged).toBe(`Intro ${CHECKPOINT_SUMMARY_START} human text kept\n\n${block}\n\nOutro`);
   expect(countBlocks(merged)).toBe(2);
 
   // Only an end marker: append rather than discarding the description.
-  expect(mergeManagedPrBody(`Only ${CHECKPOINT_SUMMARY_END}`, block)).toBe(
+  expect(fitManagedPrBody(`Only ${CHECKPOINT_SUMMARY_END}`, input)).toBe(
     `Only ${CHECKPOINT_SUMMARY_END}\n\n${block}\n`,
   );
 });
@@ -131,25 +128,10 @@ it("neutralizes forged markers inside agent-controlled managed content", () => {
     "wallie:checkpoint-summary:end",
   ]);
   const existing = `Human\n\n${forged}\n\nAfter`;
-  expect(mergeManagedPrBody(existing, renderCanonicalPrBody(input))).toBe(
+  expect(fitManagedPrBody(existing, input)).toBe(
     `Human\n\n${renderCanonicalPrBody(input)}\n\nAfter`,
   );
 });
-
-const sessionId = "22222222-2222-4222-8222-222222222222";
-const checkpointRunId = "55555555-5555-4555-8555-555555555555";
-const footer = `Wallie session ${sessionId}\n\nAccepted checkpoint: ${checkpointRunId}`;
-const truncationNotice = "[Output truncated to fit GitHub's pull request description limit.]";
-
-function bodyFor(artifactJson: unknown): string {
-  return buildCanonicalPullRequestBody({
-    sessionId,
-    checkpointRunId,
-    artifactJson: artifactJson as Parameters<
-      typeof buildCanonicalPullRequestBody
-    >[0]["artifactJson"],
-  });
-}
 
 function hasLoneSurrogate(value: string): boolean {
   for (let index = 0; index < value.length; index++) {
@@ -227,30 +209,6 @@ it("closes details elements and leaves balanced or code-only markup untouched", 
   }
 });
 
-it("keeps the legacy footer outside a truncated fence and within the limit", () => {
-  const body = bodyFor(`\`\`\`\n${"x".repeat(MAX_CANONICAL_PR_BODY_LENGTH)}`);
-  expect(body.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
-  expect(body).toContain(`\n\`\`\`\n\n${truncationNotice}`);
-  expect(body.endsWith(footer)).toBe(true);
-});
-
-it("places the stage output before a separator and the session/checkpoint footer", () => {
-  expect(bodyFor("# Build summary\n\nShipped the change.")).toBe(
-    `# Build summary\n\nShipped the change.\n\n---\n\n${footer}`,
-  );
-});
-
-it.each([
-  ["null", null],
-  ["undefined", undefined],
-  ["empty string", ""],
-  ["blank string", "   \n\t "],
-  ["object", { summary: "not markdown" }],
-  ["number", 42],
-])("falls back to the metadata-only body for a %s artifact", (_label, artifactJson) => {
-  expect(bodyFor(artifactJson)).toBe(footer);
-});
-
 it("rewrites Wallie-internal evidence links and images outside code", () => {
   const markdown = [
     "See [Review evidence](wallie-evidence:review/report) and ![Shot](wallie-evidence:checks/shot).",
@@ -277,21 +235,11 @@ it("rewrites Wallie-internal evidence links and images outside code", () => {
   expect(output).toContain("![Fenced](wallie-evidence:checks/shot)");
 });
 
-it.each([65_535, 65_536, 65_537, 100_000])(
-  "keeps a %i-character artifact within GitHub's body limit and preserves the footer",
-  (size) => {
-    const body = bodyFor("a".repeat(size));
-    expect(body.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
-    expect(body.endsWith(footer)).toBe(true);
-    expect(body).toContain(truncationNotice);
-    expect(body.indexOf(truncationNotice)).toBeLessThan(body.lastIndexOf("\n\n---\n\n"));
-  },
-);
-
 it("never splits a UTF-16 surrogate pair when truncating", () => {
-  const body = bodyFor("😀".repeat(60_000));
+  const body = renderCanonicalPrBody({ ...input, stageOutput: `a${"😀".repeat(60_000)}` });
   expect(body.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
-  expect(body.endsWith(footer)).toBe(true);
+  expect(body).toContain("[Stage output truncated");
+  expect(body.endsWith(CHECKPOINT_SUMMARY_END)).toBe(true);
   expect(hasLoneSurrogate(body)).toBe(false);
 });
 
@@ -334,15 +282,10 @@ it("refuses to merge when preserved text leaves no room, instead of cutting it",
 });
 
 it("replaces a full legacy Wallie body instead of treating it as human text", () => {
-  const legacy = buildCanonicalPullRequestBody({
-    sessionId: "22222222-2222-4222-8222-222222222222",
-    checkpointRunId: "55555555-5555-4555-8555-555555555555",
-    artifactJson: `# Build summary\n\n${"Shipped.\n".repeat(4_000)}`,
-  });
+  const legacy = `# Build summary\n\n${"Shipped.\n".repeat(4_000)}\n---\n\nWallie session 22222222-2222-4222-8222-222222222222\n\nAccepted checkpoint: 55555555-5555-4555-8555-555555555555`;
   const block = renderCanonicalPrBody(input);
   expect(fitManagedPrBody(legacy, input)).toBe(block);
   expect(fitManagedPrBody(legacy.replace(/\n/g, "\r\n"), input)).toBe(block);
-  expect(mergeManagedPrBody(legacy, block)).toBe(block);
   const edited = `${legacy}\n\nHuman follow-up`;
   expect(fitManagedPrBody(edited, input)).toBe(`${edited}\n\n${block}\n`);
 });

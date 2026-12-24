@@ -4,7 +4,6 @@ import {
   workspaceRunDetailPath,
   workspaceSessionDetailPath,
 } from "@/lib/routes";
-import type { Json } from "@/lib/supabase/database.types";
 
 export const CHECKPOINT_SUMMARY_START = "<!-- wallie:checkpoint-summary:start -->";
 export const CHECKPOINT_SUMMARY_END = "<!-- wallie:checkpoint-summary:end -->";
@@ -13,8 +12,6 @@ export const MAX_MANAGED_PR_BODY_BYTES = 60 * 1024;
 /** GitHub and `creationSchema` both cap the pull request body at this many UTF-16 units. */
 export const MAX_CANONICAL_PR_BODY_LENGTH = 65_536;
 
-const SEPARATOR = "\n\n---\n\n";
-const TRUNCATION_NOTICE = "\n\n[Output truncated to fit GitHub's pull request description limit.]";
 const VIEW_IN_WALLIE_SUFFIX = " (view in Wallie)";
 const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
 const MAX_STAGE_OUTPUT_CHARS = 32 * 1024;
@@ -282,12 +279,6 @@ function preservedSlots(existingBody: string | null): { before: string; after: s
   return { before: `${existing.replace(/\s+$/, "")}\n\n`, after: "\n" };
 }
 
-/** Replace only the managed block, preserving human-authored text outside it. */
-export function mergeManagedPrBody(existingBody: string | null, managedSection: string): string {
-  const { before, after } = preservedSlots(existingBody);
-  return `${before}${managedSection}${after}`;
-}
-
 /**
  * Merge a managed block rendered to the room left by the preserved text, so
  * the result never exceeds GitHub's limit. Returns null when the preserved
@@ -400,36 +391,4 @@ function safeTruncate(text: string, budget: number): string {
   const last = text.charCodeAt(cut - 1);
   if (cut > 0 && last >= 0xd800 && last <= 0xdbff) cut -= 1;
   return text.slice(0, cut).trimEnd();
-}
-
-/**
- * Build a canonical pull request body from the accepted checkpoint's stage output.
- *
- * Test-only: production renders PR bodies with `renderCanonicalPrBody` (see
- * canonical-pr-publisher.ts). Do not call this from new code (audit A8).
- *
- * The artifact is bound to `checkpoint_run_id` by the caller, so this stays
- * stage-agnostic. Output is sanitized of Wallie-internal evidence links and kept
- * within GitHub's body limit while the session/checkpoint footer stays verbatim.
- */
-export function buildCanonicalPullRequestBody(input: {
-  sessionId: string;
-  checkpointRunId: string;
-  artifactJson: Json | null | undefined;
-}): string {
-  const footer = `Wallie session ${input.sessionId}\n\nAccepted checkpoint: ${input.checkpointRunId}`;
-  const raw = typeof input.artifactJson === "string" ? input.artifactJson.trim() : "";
-  const output = raw ? neutralizeEvidenceLinks(raw) : "";
-  if (!output) return footer;
-  const body = `${closeOpenMarkdown(output)}${SEPARATOR}${footer}`;
-  if (body.length <= MAX_CANONICAL_PR_BODY_LENGTH) return body;
-  let budget =
-    MAX_CANONICAL_PR_BODY_LENGTH - SEPARATOR.length - footer.length - TRUNCATION_NOTICE.length;
-  for (;;) {
-    // Closers count against the limit; give back room until they fit.
-    const clipped = closeOpenMarkdown(safeTruncate(output, budget));
-    const truncated = `${clipped}${TRUNCATION_NOTICE}${SEPARATOR}${footer}`;
-    if (truncated.length <= MAX_CANONICAL_PR_BODY_LENGTH || budget === 0) return truncated;
-    budget = Math.max(0, budget - (truncated.length - MAX_CANONICAL_PR_BODY_LENGTH) - 200);
-  }
 }
