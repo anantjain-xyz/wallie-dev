@@ -161,7 +161,7 @@ export function ValuePairs({ label, rows }: { label: string; rows: readonly Valu
 export function MeasureNote({ children }: { children: ReactNode }) {
   return (
     <details className="group/measure border-t border-border text-[13px] leading-5 text-muted">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-foreground hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-foreground hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2! focus-visible:outline-accent sm:px-5 [&::-webkit-details-marker]:hidden">
         <InfoGlyph className="size-5 text-xs" />
         <span className="min-w-0 flex-1">How these numbers are measured</span>
         <ChevronDownIcon className="size-4 shrink-0 text-muted transition-transform group-open/measure:rotate-180 motion-reduce:transition-none" />

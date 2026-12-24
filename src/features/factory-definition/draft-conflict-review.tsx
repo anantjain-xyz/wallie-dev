@@ -68,7 +68,7 @@ export function DraftConflictReview({
   return (
     <section
       aria-labelledby={id}
-      className="space-y-4 rounded-content border border-warning/20 bg-warning-soft p-4 sm:p-5"
+      className="space-y-4 rounded-panel border border-warning/20 bg-warning-soft p-4 sm:p-5"
       id="draft-conflict"
     >
       <div className="space-y-1">

@@ -361,7 +361,8 @@ function EventItem({
         id={anchor(context, event)}
         className={cn(
           "min-w-0 scroll-mt-8 space-y-1.5 border-b border-border px-3 py-2.5",
-          selected && "rounded-e-content border-s-2 border-s-accent bg-accent-soft",
+          selected &&
+            "rounded-content border-b-transparent bg-accent-soft ring-1 ring-accent ring-inset",
         )}
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">

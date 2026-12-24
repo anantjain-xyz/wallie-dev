@@ -383,10 +383,7 @@ export default async function ImprovementPage({
         {proposal.status === "compiled" ? (
           <ImprovementDiff proposal={proposal} scope={scope} />
         ) : (
-          <ul
-            className="divide-y divide-border rounded-content border border-border"
-            aria-label="Validation errors"
-          >
+          <ul className="ui-sheet divide-y divide-border" aria-label="Validation errors">
             {proposal.diagnostics.map((diagnostic, index) => (
               <li key={index} className="min-w-0 p-3">
                 {diagnostic.path.length ? (
@@ -597,10 +594,7 @@ export default async function ImprovementPage({
               </p>
             ) : null}
             {review.events.length ? (
-              <ol
-                className="divide-y divide-border rounded-content border border-border"
-                aria-label="Revision discussion"
-              >
+              <ol className="ui-sheet divide-y divide-border" aria-label="Revision discussion">
                 {review.events.map((event) => (
                   <li key={event.id} className="min-w-0 space-y-1.5 p-3">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">

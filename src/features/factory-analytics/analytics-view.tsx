@@ -327,11 +327,7 @@ export function AnalyticsView({
       <Suspense fallback={<div className="mb-6 h-11 md:h-9" />}>
         <FilterRow {...filterProps} exportMenu={exportMenu} environmentsRead={environmentsRead} />
       </Suspense>
-      <Suspense
-        fallback={
-          <div className="mb-8 h-[74px] animate-pulse rounded-content border border-border" />
-        }
-      >
+      <Suspense fallback={<div className="ui-sheet mb-8 h-[74px] animate-pulse" />}>
         <Await read={reads.periodsRead}>
           {(periods) => (
             <AnalyticsVerdict

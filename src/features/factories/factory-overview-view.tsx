@@ -452,7 +452,7 @@ export function FactoryOverviewView({
         ) : null}
 
         {/* Phones: one sheet, one collapsed line per group. From sm: the groups written out. */}
-        <div className="min-w-0 space-y-10 max-sm:space-y-0 max-sm:divide-y max-sm:divide-border max-sm:rounded-content max-sm:border max-sm:border-border max-sm:bg-sheet">
+        <div className="min-w-0 space-y-10 max-sm:space-y-0 max-sm:divide-y max-sm:divide-border max-sm:overflow-clip max-sm:rounded-panel max-sm:border max-sm:border-(--panel-edge) max-sm:bg-panel max-sm:shadow-(--shadow-panel)">
           {sections.map((group) => {
             const title = group.label ?? group.id;
             const rows = group.items.map((item) => ({
@@ -478,7 +478,7 @@ export function FactoryOverviewView({
                   id={`overview-${group.id}`}
                   title={title}
                 >
-                  <ListSheet className="max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:bg-transparent">
+                  <ListSheet className="max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:bg-transparent max-sm:shadow-none">
                     {rows.map(({ content, item }) => (
                       <OverviewLinkRow
                         details={content.details}

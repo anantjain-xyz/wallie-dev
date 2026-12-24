@@ -81,7 +81,7 @@ export function ContextDocumentsEditor({
         </p>
       ) : null}
       {proposal && !alreadyPinned ? (
-        <div className="space-y-2 rounded-content border border-border p-3">
+        <div className="ui-sheet space-y-2 p-3">
           <p className="text-sm">
             {displayedReference(proposed, "Requested Context revision unavailable")}
           </p>
@@ -107,10 +107,7 @@ export function ContextDocumentsEditor({
         </div>
       ) : null}
       {value.length ? (
-        <ul
-          aria-label="Pinned documents"
-          className="divide-y divide-border rounded-content border border-border"
-        >
+        <ul aria-label="Pinned documents" className="ui-sheet divide-y divide-border">
           {value.map((pin, index) => {
             const option = options.find(
               ({ id, sourceId }) => id === pin.revisionId && sourceId === pin.sourceId,

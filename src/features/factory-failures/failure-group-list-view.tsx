@@ -212,7 +212,9 @@ function WhatToDoNext({
       ).toLowerCase()}`,
       action: (
         <ButtonLink
-          className={index === 0 ? "ui-button px-2.5 py-1 text-xs" : "ui-link-action"}
+          className={
+            index === 0 ? "ui-button px-2.5 py-1 text-xs" : "ui-link-action bg-transparent"
+          }
           href={groupHref(cohort.id)}
           prefetch={false}
         >
@@ -375,7 +377,7 @@ function GroupPhoneRow({
   return (
     <li className="border-b border-border last:border-b-0">
       <Link
-        className="flex min-h-[72px] flex-col justify-center gap-1 px-4 py-2.5 transition-colors hover:bg-control-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        className="flex min-h-[72px] flex-col justify-center gap-1 px-4 py-2.5 transition-colors hover:bg-control-hover focus-visible:outline-2 focus-visible:-outline-offset-2! focus-visible:outline-accent"
         href={groupHref(cohort.id)}
         prefetch={false}
       >

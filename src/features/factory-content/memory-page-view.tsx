@@ -257,7 +257,7 @@ function CollapsedListGroup({ children, label }: { children: ReactNode; label: s
   return (
     <li>
       <details>
-        <summary className="type-label cursor-pointer bg-control-hover px-4 py-2.5 text-muted sm:px-5">
+        <summary className="type-label cursor-pointer bg-control-hover px-4 py-2.5 focus-visible:-outline-offset-2! text-muted sm:px-5">
           {label}
         </summary>
         <ul className="divide-y divide-border border-t border-border">{children}</ul>

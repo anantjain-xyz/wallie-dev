@@ -10,7 +10,7 @@ export default function LoadingBenchmarks() {
   return (
     <RouteLoadingPage label="Loading benchmarks" title="Benchmarks">
       <div className="space-y-8">
-        <div className="flex flex-wrap gap-2 border-y border-border py-3">
+        <div className="flex flex-wrap gap-2 rounded-panel border border-(--panel-edge) bg-panel p-3 shadow-(--shadow-panel)">
           <SkeletonBlock className="h-9 w-60" />
           <SkeletonBlock className="h-9 w-16" />
           <SkeletonBlock className="h-9 w-24" />

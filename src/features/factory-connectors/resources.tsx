@@ -144,7 +144,7 @@ export function ConnectorResources({
   }
 
   return (
-    <div className="grid min-w-0 items-start gap-x-3 gap-y-4 rounded-content border border-border bg-sheet p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)]">
+    <div className="ui-sheet grid min-w-0 items-start gap-x-3 gap-y-4 p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)]">
       <SelectField
         disabled={!inventory}
         label="Provider"

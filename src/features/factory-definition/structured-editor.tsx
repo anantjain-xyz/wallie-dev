@@ -693,7 +693,7 @@ export function StructuredFactoryDefinitionEditor({
             <p className="sr-only" role="status">
               {stageAnnouncement}
             </p>
-            <ol aria-label="Stage order" className="divide-y divide-border border-y border-border">
+            <ol aria-label="Stage order" className="ui-sheet divide-y divide-border">
               {stages.map((stage, index) => {
                 const stageLabel = stage.name.trim() || `Stage ${index + 1}`;
                 const stagePrefix = `${editorId}-stage-${index}`;
@@ -708,7 +708,7 @@ export function StructuredFactoryDefinitionEditor({
                       name={`${editorId}-stages`}
                       open={index === 0}
                     >
-                      <summary className="min-h-11 cursor-pointer px-3 py-3 text-muted group-open/stage:bg-accent-soft group-open/stage:text-foreground hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+                      <summary className="min-h-11 cursor-pointer px-3 py-3 text-muted group-open/stage:bg-accent-soft group-open/stage:text-foreground hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px]! focus-visible:outline-accent">
                         <h3
                           className="inline break-words text-sm font-semibold text-foreground"
                           id={`${stagePrefix}-title`}
@@ -829,7 +829,7 @@ export function StructuredFactoryDefinitionEditor({
                             </>
                           ) : null}
                         </fieldset>
-                        <div className="flex min-w-0 flex-wrap gap-1.5">
+                        <div className="flex min-w-0 flex-wrap gap-2">
                           <Button
                             className="ui-button"
                             aria-label={`Move ${stageLabel} up`}

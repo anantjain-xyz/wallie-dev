@@ -211,7 +211,7 @@ function DeliveryPage({
     <div className="space-y-3">
       {discovery ? <LinearDiscoveryHealth discovery={discovery} /> : null}
       {loadError ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-r-content border-l-2 border-danger bg-control-hover p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-content border border-danger/40 bg-control-hover p-3">
           <p role="alert" className="text-sm text-danger">
             Delivery history is unavailable.
           </p>
@@ -224,7 +224,7 @@ function DeliveryPage({
           Loading delivery history…
         </p>
       ) : data.deliveries.length ? (
-        <ul className="divide-y divide-border rounded-content border border-border">
+        <ul className="ui-sheet divide-y divide-border">
           {data.deliveries.map((row) => (
             <DeliveryRow
               key={`${row.kind}:${row.id}`}
@@ -304,7 +304,7 @@ function LinearDiscoveryHealth({
     );
   }
   return (
-    <div className="space-y-1 rounded-content border border-border px-3 py-2 text-sm text-muted">
+    <div className="ui-sheet space-y-1 px-4 py-3 text-sm text-muted">
       <p>
         <strong className="font-medium text-foreground">Linear discovery</strong>
         {" · "}

@@ -1898,7 +1898,7 @@ export function FactoryDefinitionEditor({
       : null;
     const sandboxStatus =
       workingTarget && showTest ? (
-        <p className="type-secondary flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-content border border-border px-4 py-2.5 text-muted">
+        <p className="ui-sheet type-secondary flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-muted">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             Sandbox check for the {workingSubject.toLowerCase()}
             {releaseSandboxCurrent === null ? null : (
@@ -2148,7 +2148,7 @@ export function FactoryDefinitionEditor({
           </StickyDefinitionBar>
           <div className="mt-3 min-w-0 space-y-3 empty:hidden">
             {conflict ? (
-              <div className="space-y-2 rounded-content border border-warning/20 bg-warning-soft p-4">
+              <div className="space-y-2 rounded-panel border border-warning/20 bg-warning-soft p-4">
                 <p className="type-secondary text-foreground">
                   Reload the current definition to review the conflict. Reloading keeps your unsaved
                   edits.

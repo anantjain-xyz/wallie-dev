@@ -12,7 +12,7 @@ export default function WorkspaceAreaLoading() {
         <section
           aria-busy="true"
           aria-label="Loading workspace settings"
-          className="min-h-96 rounded-content border border-border bg-sheet p-5"
+          className="ui-sheet min-h-96 p-5"
           role="status"
         >
           <div className={`h-5 w-40 ${bar}`} />

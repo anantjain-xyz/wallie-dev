@@ -72,8 +72,8 @@ export function FactorySetupPanel({
       <h2 className="type-section-title scroll-mt-20" id="factory-setup" tabIndex={-1}>
         Setup
       </h2>
-      <dl className="grid max-w-2xl divide-y divide-border border-y border-border text-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-        <div className="min-w-0 py-2 sm:pe-3">
+      <dl className="grid max-w-2xl divide-y divide-border rounded-content border border-border text-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+        <div className="min-w-0 px-3 py-2">
           <dt className="type-label text-muted">Repository</dt>
           <dd className="break-words font-medium">
             {displayedRepository?.fullName ??
@@ -84,7 +84,7 @@ export function FactorySetupPanel({
                   : "Choose in the editor")}
           </dd>
         </div>
-        <div className="min-w-0 py-2 sm:ps-3">
+        <div className="min-w-0 px-3 py-2">
           <dt className="type-label text-muted">Serial pipeline</dt>
           <dd className="font-medium">
             {!pipelineAvailable

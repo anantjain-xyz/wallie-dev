@@ -588,7 +588,7 @@ export function groupInboxItems(items: readonly FactoryInboxItem[], now: string)
 
 function InboxGroupHeader({ group }: { group: InboxItemGroup }) {
   return (
-    <li className="flex min-h-8 items-center gap-1.5 bg-canvas px-4 py-1.5 text-xs leading-4 font-semibold text-foreground sm:hidden">
+    <li className="flex min-h-8 items-center gap-1.5 bg-canvas/50 px-4 py-1.5 text-xs leading-4 font-semibold text-foreground sm:hidden">
       {group.kind ? (
         <span>
           {group.kind === "clarification" ? CLARIFICATION_STATUS_LABEL : REVIEW_STATUS_LABEL}
@@ -741,7 +741,7 @@ function InboxRow({
       </p>
       <span
         aria-hidden="true"
-        className="inline-flex h-8 shrink-0 items-center rounded-content border border-border-control bg-sheet px-3 text-[13px] font-semibold text-foreground sm:hidden"
+        className="inline-flex h-8 shrink-0 items-center rounded-full border border-border-control bg-sheet px-3 text-[13px] font-semibold text-foreground sm:hidden"
       >
         {clarification ? "Answer" : "Review"}
       </span>
