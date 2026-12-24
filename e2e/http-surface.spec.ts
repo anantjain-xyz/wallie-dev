@@ -1,0 +1,61 @@
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+import { expect, test, type APIRequestContext } from "@playwright/test";
+
+// Pins what every route answers to a signed-out caller: the status, plus the redirect target or the
+// start of the error body. A route missing from the golden file does not fail, so new routes need no
+// update; a recorded route that disappears or answers differently does.
+// Record with `WALLIE_RECORD_HTTP_SURFACE=1` against a production build.
+const GOLDEN = resolve("e2e/fixtures/http-surface.json");
+const APP = resolve("src/app");
+const ID = "00000000-0000-4000-8000-000000000000";
+
+function discover(): string[] {
+  return (readdirSync(APP, { recursive: true }) as string[])
+    .filter((file) => /(^|\/)(route|page)\.tsx?$/.test(file) && !file.startsWith("dev/"))
+    .flatMap((file) => {
+      const path = `/${file}`
+        .replace(/\/(route|page)\.tsx?$/, "")
+        .replace(/\/\([^/]+\)/g, "")
+        .replace(/\/\[\[\.\.\.[^\]]+\]\]/g, "")
+        .replace(/\[[^\]]+\]/g, ID);
+      const source = readFileSync(join(APP, file), "utf8");
+      const methods = file.includes("page.ts")
+        ? ["GET"]
+        : ["GET", "POST", "PUT", "PATCH", "DELETE"].filter((method) =>
+            new RegExp(`export [^;=(]*\\b${method}\\b`).test(source),
+          );
+      return methods.map((method) => `${method} ${path || "/"}`);
+    })
+    .sort();
+}
+
+async function answer(request: APIRequestContext, key: string): Promise<string> {
+  const [method, path] = key.split(" ") as [string, string];
+  const response = await request.fetch(path, {
+    method,
+    maxRedirects: 0,
+    ...(method === "GET" ? {} : { data: {} }),
+  });
+  const type = response.headers()["content-type"] ?? "";
+  const detail =
+    response.headers().location?.replace(/^https?:\/\/[^/]+/, "") ??
+    (type.includes("json") && !response.ok() ? (await response.text()).slice(0, 160) : type);
+  return `${response.status()} ${detail}`.trim();
+}
+
+test("every recorded route answers a signed-out caller as before", async ({ request }) => {
+  test.setTimeout(180_000);
+  const record = process.env.WALLIE_RECORD_HTTP_SURFACE === "1";
+  const golden = record ? {} : (JSON.parse(readFileSync(GOLDEN, "utf8")) as Record<string, string>);
+  const keys = record ? discover() : Object.keys(golden);
+  const actual: Record<string, string> = {};
+  for (let index = 0; index < keys.length; index += 8) {
+    const batch = keys.slice(index, index + 8);
+    const answers = await Promise.all(batch.map((key) => answer(request, key)));
+    batch.forEach((key, offset) => (actual[key] = answers[offset]!));
+  }
+  if (record) writeFileSync(GOLDEN, `${JSON.stringify(actual, null, 2)}\n`);
+  else expect(actual).toEqual(golden);
+});
