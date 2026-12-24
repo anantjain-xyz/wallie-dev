@@ -1,0 +1,139 @@
+-- Shared setup for the *_invariants.sql files that drive sessions through the real RPCs.
+-- Include it after `begin;` and `no_plan()`. Everything rolls back with the including file.
+create function pg_temp.fx(slot integer) returns uuid language sql immutable as $$
+  select ('1a7e0000-0000-4000-8000-' || lpad(slot::text, 12, '0'))::uuid
+$$;
+create function pg_temp.pick(seed text, choices integer) returns integer language sql immutable as $$
+  select ('x' || substr(md5(seed), 1, 7))::bit(28)::integer % choices
+$$;
+select public.set_git_continuity_release(true, revision, 'Pipeline invariant fixture')
+from public.get_git_continuity_release_state() where not enabled;
+
+insert into auth.users(id, email) values (pg_temp.fx(1), 'pipeline-invariants@example.test');
+insert into public.workspaces(id, slug, name) values (pg_temp.fx(2), 'pipeline-invariants', 'Pipeline invariants');
+insert into public.workspace_members(id, workspace_id, user_id, kind, role)
+values (pg_temp.fx(3), pg_temp.fx(2), pg_temp.fx(1), 'human', 'owner');
+insert into public.pipelines(id, workspace_id, factory_id, name, is_default)
+select pg_temp.fx(4), workspace_id, id, 'Generated', true from public.factories where workspace_id = pg_temp.fx(2) and is_default;
+insert into public.pipeline_stages(id, pipeline_id, workspace_id, position, slug, name, prompt_template_md)
+select pg_temp.fx(10 + slot), pg_temp.fx(4), pg_temp.fx(2), slot, 'stage-' || slot, 'Stage ' || slot, 'Prompt'
+from generate_series(1, 4) slot;
+insert into public.github_installations(id, workspace_id, installation_id, installation_url, app_id, target_type, target_name, permissions)
+values (pg_temp.fx(5), pg_temp.fx(2), 1067001, 'https://github.test/installations/1', 1, 'Organization', 'Fixture',
+  '{"contents":"write","pull_requests":"write"}');
+insert into public.github_repositories(id, workspace_id, github_installation_id, repo_id, name, full_name, private, html_url, default_branch)
+values (pg_temp.fx(6), pg_temp.fx(2), pg_temp.fx(5), 1067002, 'generated', 'fixture/generated', true, 'https://github.test/generated', 'main');
+insert into public.user_codex_credentials(user_id, credential_type, encrypted_credential)
+values (pg_temp.fx(1), 'platform_api_key', 'fixture-ciphertext');
+
+create temp table violation(rule text, example text, problem text);
+create temp table tried(rule text, example text);
+
+create function pg_temp.new_session(title text, stage_ids uuid[] default null, repository uuid default null,
+  issue text default null) returns uuid language sql as $$
+  select session_id from public.create_session_with_first_job(pg_temp.fx(2), pg_temp.fx(3), title, 'Generated', 'codex',
+    'gpt-5.5', session_linear_issue_id => issue, session_github_repository_id => repository, selected_pipeline_id => pg_temp.fx(4), selected_stage_ids =>
+      coalesce(stage_ids, array(select pg_temp.fx(10 + slot) from generate_series(1, 4) slot)))
+$$;
+-- What claim_next_agent_job records for this session's queued job.
+create function pg_temp.claim(target uuid) returns public.agent_jobs language sql as $$
+  update public.agent_jobs set status = 'running', attempt_count = attempt_count + 1, started_at = now(), scheduled_at = null,
+    git_continuity_release_revision = (select revision from public.get_git_continuity_release_state())
+  where session_id = target and status = 'queued' returning *
+$$;
+create function pg_temp.start(target uuid, branch text default null) returns uuid language sql as $$
+  select public.start_session_job_attempt(job.id, job.attempt_count, session.current_stage_id,
+    session.current_artifact_version, 'codex', 'gpt-5.5', 'project', branch)
+  from public.sessions session join public.agent_jobs job on job.session_id = session.id and job.status = 'running'
+  where session.id = target
+$$;
+-- Take the session's queued work to an artifact awaiting review.
+create function pg_temp.work_to_review(target uuid, artifact text default 'Generated artifact') returns void language plpgsql as $$
+declare job public.agent_jobs; run uuid;
+begin
+  job := pg_temp.claim(target);
+  run := pg_temp.start(target);
+  if public.publish_session_job_attempt(job.id, job.attempt_count, run,
+      (select current_artifact_version from public.sessions where id = target), artifact) is not true then
+    raise exception 'The fixture did not publish.';
+  end if;
+  perform public.complete_session_job_attempt(job.id, job.attempt_count, run);
+end;
+$$;
+create function pg_temp.approve(target uuid) returns bigint language sql as $$
+  select count(*) from public.sessions session cross join lateral public.approve_session_stage(session.id, session.workspace_id,
+    session.current_stage_id, session.current_artifact_id, session.current_artifact_version, pg_temp.fx(3),
+    'codex', 'gpt-5.5', 'project', session.artifact_review_revision) approved
+  where session.id = target
+$$;
+create function pg_temp.reject(target uuid, feedback text) returns bigint language sql as $$
+  select count(*) from public.sessions session cross join lateral public.submit_session_follow_up_once(session.id,
+    session.workspace_id, session.factory_id, session.current_artifact_version, session.current_stage_id,
+    session.current_artifact_id, feedback, session.artifact_review_revision, gen_random_uuid(), null,
+    'codex', 'gpt-5.5', 'project', pg_temp.fx(3)) rejected
+  where session.id = target
+$$;
+
+-- Publishes a serial definition whose stages are given in order as (id, slug); returns its revision.
+create function pg_temp.publish_definition(stage_ids uuid[], slugs text[], delivery_policy uuid default null)
+returns uuid language plpgsql as $$
+declare body text; revision uuid; factory uuid; next_number bigint;
+begin
+  select id into factory from public.factories where workspace_id = pg_temp.fx(2) and is_default;
+  select coalesce(max(activation_number), 0) + 1 into next_number from public.factory_definition_activations where factory_id = factory;
+  body := jsonb_build_object('schemaVersion', 1, 'kind', 'serial', 'pipelineId', pg_temp.fx(4), 'repositoryId', pg_temp.fx(6),
+    'sandboxProvider', 'e2b', 'agent', jsonb_build_object('provider', 'codex', 'model', 'gpt-5.5', 'effort', null,
+      'concurrencyLimit', 1, 'maxRetries', 1, 'maxTurns', 10, 'stallTimeoutMs', 300000),
+    'executionPolicyRevisionId', null, 'deliveryPolicyRevisionId', delivery_policy, 'operatingRulesMd', 'Revision ' || next_number,
+    'operatingRuleStageIds', '[]'::jsonb, 'skillIds', '[]'::jsonb, 'toolIds', '[]'::jsonb,
+    'stages', (select jsonb_agg(jsonb_build_object('id', id, 'slug', slug, 'name', slug, 'description', '', 'promptTemplateMd', 'Prompt',
+      'anyoneCanApprove', true, 'approverMemberIds', '[]'::jsonb, 'previousStageIds', '[]'::jsonb) order by position)
+      from unnest(stage_ids, slugs) with ordinality stage(id, slug, position)))::text;
+  insert into public.factory_definition_revisions(workspace_id, factory_id, schema_version, definition_json, canonical_digest, created_by)
+  values (pg_temp.fx(2), factory, 1, body, encode(sha256(convert_to(body, 'UTF8')), 'hex'), pg_temp.fx(1)) returning id into revision;
+  insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
+  values (pg_temp.fx(2), factory, revision, next_number, pg_temp.fx(1));
+  return revision;
+end;
+$$;
+
+-- The rows of one session in every table a stage transition writes.
+create function pg_temp.stage_tables() returns text[] language sql immutable as $$
+  select array['public.sessions', 'public.agent_jobs', 'public.agent_runs', 'public.session_artifacts',
+    'public.session_phase_completions', 'public.session_stage_approval_receipts', 'public.session_artifact_feedback',
+    'public.session_conversation_messages', 'public.session_job_git_inputs', 'internal.session_linear_transition_receipts']
+$$;
+create function pg_temp.stored(target uuid) returns jsonb language plpgsql as $$
+declare tab text; part jsonb; result jsonb := '{}';
+begin
+  foreach tab in array pg_temp.stage_tables() loop
+    execute format('select coalesce(jsonb_agg(body order by body), ''[]'') from (select to_jsonb(r) - ''updated_at'' as body
+      from %s r where %I = $1) kept', tab, case when tab = 'public.sessions' then 'id' else 'session_id' end)
+    into part using target;
+    result := result || jsonb_build_object(tab, part);
+  end loop;
+  return result;
+end;
+$$;
+
+-- Fails the row write whose number is in wallie.fail_write; 0 lets every write through.
+create temp sequence row_write;
+create function pg_temp.fail_one_write() returns trigger language plpgsql as $$
+begin
+  if nextval('pg_temp.row_write') = current_setting('wallie.fail_write')::bigint then raise exception 'Injected write failure'; end if;
+  return coalesce(new, old);
+end;
+$$;
+create function pg_temp.fail_write(number integer) returns void language sql as $$
+  select setval('pg_temp.row_write', 1, false), set_config('wallie.fail_write', number::text, true)
+$$;
+-- Call this once before the first pg_temp.fail_write. Its triggers lock every stage table until the end of the file.
+create function pg_temp.count_writes() returns void language plpgsql as $$
+declare tab text;
+begin
+  perform pg_temp.fail_write(0);
+  foreach tab in array pg_temp.stage_tables() loop
+    execute format('create trigger fail_one_write before insert or update or delete on %s for each row execute function pg_temp.fail_one_write()', tab);
+  end loop;
+end;
+$$;
