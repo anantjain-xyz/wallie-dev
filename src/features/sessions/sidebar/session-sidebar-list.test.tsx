@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { SessionWriteResponseError } from "@/features/sessions/write-outcome";
 
 import { SessionSidebarContext } from "./session-sidebar-context";
 import { recentsCollapsedKey, SessionSidebarList } from "./session-sidebar-list";
@@ -14,10 +15,10 @@ import { SessionSidebarNav } from "./session-sidebar-nav";
 import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order";
 import { createSessionSidebarSubscription } from "./session-sidebar-subscription";
 
-const navigation = vi.hoisted(() => ({ pathname: "/w/acme/sessions/2" }));
+const navigation = vi.hoisted(() => ({ pathname: "/w/acme/sessions/2", refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh: navigation.refresh }),
 }));
 
 const toasts = vi.hoisted(() => ({ push: vi.fn() }));
@@ -175,6 +176,23 @@ describe("SessionSidebarList", () => {
     );
   });
 
+  it("says why a pin past the cap was refused", async () => {
+    client.pinSessionFromClient.mockRejectedValue(new SessionWriteResponseError(409, "pin_limit"));
+    await mount(LIST);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(screen.getByRole("button", { name: "Pin session #1" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(rowTitles("Pinned")).toEqual(["Session 3"]);
+    expect(toasts.push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: "You can pin up to 50 sessions. Unpin one first.",
+        title: "Could not pin session #1.",
+      }),
+    );
+  });
+
   it("unpins back into Recents", async () => {
     await mount(LIST);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -194,6 +212,8 @@ describe("SessionSidebarList", () => {
     });
     const toast = toasts.push.mock.calls.at(-1)![0];
     expect(toast).toMatchObject({ title: "Archived session #1", action: { label: "Undo" } });
+    // The open page (such as the Sessions list) re-reads, so the archived row leaves it too.
+    expect(navigation.refresh).toHaveBeenCalledTimes(1);
     await act(async () => {
       toast.action.onClick();
       await Promise.resolve();
@@ -203,6 +223,19 @@ describe("SessionSidebarList", () => {
       sessionId: s1.id,
     });
     expect(rowTitles("Recents")).toEqual([s2.title, "Session 1", "Session 4"]);
+    expect(navigation.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not re-read the open page when the archive fails", async () => {
+    client.archiveSessionFromClient.mockRejectedValue(new SessionWriteResponseError(403));
+    await mount(LIST);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(screen.getByRole("button", { name: "Archive session #1" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(rowTitles("Recents")).toEqual([s2.title, "Session 1", "Session 4"]);
+    expect(navigation.refresh).not.toHaveBeenCalled();
   });
 
   it("asks before archiving a session whose work is still running", async () => {

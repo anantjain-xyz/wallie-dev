@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 
 import { ArchiveIcon } from "@/components/shared/icons/archive-icon";
@@ -20,6 +20,7 @@ import {
 } from "@/features/sessions/client";
 import {
   isUnconfirmedSessionWrite,
+  SessionWriteResponseError,
   sessionWriteRejection,
 } from "@/features/sessions/write-outcome";
 import { workspaceSessionDetailPath, workspaceSessionsPath } from "@/lib/routes";
@@ -275,6 +276,7 @@ export function SessionSidebarView({
 export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWorkspace }) {
   const state = useSessionSidebar(workspace);
   const pathname = usePathname() ?? "";
+  const router = useRouter();
   const { pushToast } = useOptionalToast();
   const workspaceSlug = state?.workspaceSlug ?? "";
   const [collapsedBySlug, setCollapsedBySlug] = useState<Record<string, boolean>>({});
@@ -297,8 +299,11 @@ export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWor
       () => handle.confirm(),
       (error: unknown) => {
         handle.revert();
+        const atPinLimit = error instanceof SessionWriteResponseError && error.code === "pin_limit";
         pushToast({
-          description: sessionWriteRejection(error) ?? "Try again in a moment.",
+          description: atPinLimit
+            ? "You can pin up to 50 sessions. Unpin one first."
+            : (sessionWriteRejection(error) ?? "Try again in a moment."),
           priority: "assertive",
           title: `Could not ${pin ? "pin" : "unpin"} session #${session.number}.`,
           tone: "danger",
@@ -319,6 +324,8 @@ export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWor
           return;
         }
         handle.confirm();
+        // The open page (the Sessions list, the session itself) reads from the server.
+        router.refresh();
         pushToast({
           priority: "polite",
           title: `Archive undone for session #${session.number}.`,
@@ -333,7 +340,10 @@ export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWor
           title: `Could not undo archive for session #${session.number}.`,
           tone: "danger",
         });
-        if (isUnconfirmedSessionWrite(error)) sidebar.refresh();
+        if (isUnconfirmedSessionWrite(error)) {
+          sidebar.refresh();
+          router.refresh();
+        }
       },
     );
   }
@@ -349,6 +359,8 @@ export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWor
           return;
         }
         handle.confirm();
+        // The open page (the Sessions list, the session itself) reads from the server.
+        router.refresh();
         const archivedAt = result.archivedAt;
         pushToast({
           action: {
@@ -373,7 +385,10 @@ export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWor
             : `Could not archive session #${session.number}.`,
           tone: "danger",
         });
-        if (isUnconfirmedSessionWrite(error)) sidebar.refresh();
+        if (isUnconfirmedSessionWrite(error)) {
+          sidebar.refresh();
+          router.refresh();
+        }
       },
     );
   }
