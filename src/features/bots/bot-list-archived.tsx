@@ -97,7 +97,7 @@ export function ArchivedBotsView({
                 {bot.job.split("\n")[0]?.trim() || "Archived"}
               </span>
             </div>
-            <div className="ms-auto flex items-center gap-1">
+            <div className="ms-auto flex items-center gap-2">
               <ButtonLink
                 aria-label={`View ${bot.name}`}
                 className="ui-button min-h-8 border-transparent bg-transparent text-sm text-muted hover:text-foreground"

@@ -133,7 +133,7 @@ export function BotProfileTab({
     >
       <div
         aria-hidden="true"
-        className="grid place-items-center rounded-content border border-border bg-canvas pt-4 pb-3"
+        className="grid place-items-center rounded-content border border-border bg-control-muted pt-4 pb-3"
         data-bot-profile-preview={`${bot.look} ${bot.color}`}
         {...WALLIE_POKE_HOST}
       >
@@ -362,7 +362,7 @@ export function BotProfileTab({
             </div>
           ) : (
             <button
-              className="-ms-3 inline-flex min-h-9 items-center rounded-content px-3 text-sm font-medium text-danger outline-none hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="-ms-3 inline-flex min-h-9 items-center rounded-control px-3 text-sm font-medium text-danger outline-none hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               data-bot-archive-button="archive"
               onClick={onAskArchive}
               ref={askRef}

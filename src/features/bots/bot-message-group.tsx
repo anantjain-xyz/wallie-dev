@@ -140,7 +140,7 @@ export function BotMemberRow({
           ) : null}
           <p
             className={cn(
-              "rounded-content bg-control-muted px-3 py-2 text-[15px] leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]",
+              "rounded-panel rounded-br-md border border-border bg-control-muted px-3.5 py-2 text-[15px] leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]",
               sending && "opacity-70",
             )}
           >
@@ -400,7 +400,7 @@ export function BotMessageGroup({
           <span className="text-[13px] font-semibold text-foreground">{bot.name}</span>
           {brief ? (
             <>
-              <span className="border border-border-strong type-annotation px-1.5 leading-[18px] font-medium">
+              <span className="rounded-full border border-border-strong type-annotation px-2 leading-[18px] font-medium">
                 Brief
               </span>
               <Link

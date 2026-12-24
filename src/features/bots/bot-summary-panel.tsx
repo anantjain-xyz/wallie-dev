@@ -86,7 +86,7 @@ export function BotSummaryPanel(props: BotSummaryPanelProps) {
         </div>
       ) : summary === null ? (
         <p
-          className="rounded-content border border-dashed border-border px-3 py-3 text-sm text-muted"
+          className="rounded-content border border-border bg-control-muted px-3 py-3 text-sm text-muted"
           data-bot-summary-empty={phase === "cleared" ? "cleared" : ""}
           role={phase === "cleared" ? "status" : undefined}
         >
@@ -97,7 +97,7 @@ export function BotSummaryPanel(props: BotSummaryPanelProps) {
       ) : (
         <div className="space-y-2" data-bot-summary={phase}>
           <p
-            className="max-h-64 overflow-y-auto rounded-content border border-border px-3 py-2.5 text-sm leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]"
+            className="max-h-64 overflow-y-auto rounded-content border border-border bg-control-muted px-3 py-2.5 text-sm leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]"
             data-bot-summary-text=""
             tabIndex={0}
           >

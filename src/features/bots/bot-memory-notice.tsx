@@ -98,7 +98,7 @@ export function BotMemoryNoticeView({
   const forgetting = phase === "forgetting";
   return (
     <div
-      className="rounded-content border border-border bg-canvas px-3 py-2.5 text-sm"
+      className="rounded-content border border-(--panel-edge) bg-panel px-3 py-2.5 text-sm"
       data-bot-memory={memory.change}
       data-bot-memory-state={phase}
     >

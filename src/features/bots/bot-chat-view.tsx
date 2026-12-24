@@ -873,7 +873,7 @@ export function BotChatView({
                 </span>
                 {archived ? (
                   <span
-                    className="shrink-0 border border-border-strong type-annotation px-1.5 leading-[18px] font-medium tracking-normal text-muted"
+                    className="shrink-0 rounded-full border border-border-strong type-annotation px-2 leading-[18px] font-medium tracking-normal text-muted"
                     data-bot-archived-tag=""
                   >
                     Archived
@@ -1223,7 +1223,7 @@ function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMe
       return null;
     case "notice":
       return message.notice.kind === "generic" ? (
-        <div className="rounded-content border border-border bg-canvas px-3 py-2 text-sm text-muted">
+        <div className="rounded-content border border-(--panel-edge) bg-panel px-3 py-2 text-sm text-muted">
           <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
             {message.text || `${botName} posted a notice this page can’t show yet.`}
           </p>
@@ -1343,7 +1343,7 @@ export function BotProblemNotice({
     const verb = errorCode === "openrouter_key_missing" || !errorCode ? "Add" : "Save";
     return (
       <div
-        className="rounded-content border border-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground"
+        className="rounded-content border border-warning/25 bg-warning-soft px-3 py-2.5 text-sm text-foreground"
         data-bot-notice={kind}
       >
         <p className="font-medium">{keyProblemTitle(botName, errorCode)}</p>
@@ -1368,7 +1368,7 @@ export function BotProblemNotice({
   if (kind === "openrouter_payment_required") {
     return (
       <div
-        className="rounded-content border border-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground"
+        className="rounded-content border border-warning/25 bg-warning-soft px-3 py-2.5 text-sm text-foreground"
         data-bot-notice={kind}
       >
         <p className="font-medium">
@@ -1388,7 +1388,7 @@ export function BotProblemNotice({
     <div
       className={cn(
         "rounded-content border px-3 py-2.5 text-sm",
-        stopped ? "border-border bg-canvas" : "border-danger bg-danger-soft",
+        stopped ? "border-(--panel-edge) bg-panel" : "border-danger/25 bg-danger-soft",
       )}
       data-bot-notice={kind}
     >

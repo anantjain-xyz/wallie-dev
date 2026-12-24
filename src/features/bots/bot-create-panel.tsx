@@ -89,7 +89,7 @@ function BotCreateStage({ draft, mood }: { draft: BotCreateDraft; mood: "hello" 
   return (
     <div
       aria-hidden="true"
-      className="flex flex-col items-center justify-center gap-1 border-border bg-canvas px-6 pt-4 pb-6 text-center max-sm:-mx-[var(--overlay-gutter-inline)] max-sm:mb-4 max-sm:border-b max-sm:px-4 max-sm:pt-2 max-sm:pb-4 sm:border-e"
+      className="flex flex-col items-center justify-center gap-1 border-border bg-control-muted px-6 pt-4 pb-6 text-center max-sm:-mx-[var(--overlay-gutter-inline)] max-sm:mb-4 max-sm:border-b max-sm:px-4 max-sm:pt-2 max-sm:pb-4 sm:border-e"
       data-bot-create-preview={`${draft.look} ${draft.color}`}
       {...WALLIE_POKE_HOST}
     >
@@ -218,10 +218,10 @@ export function BotCreatePanel({
             <button
               aria-pressed={draft.template === template.id}
               className={cn(
-                "inline-flex min-h-8 items-center gap-1.5 rounded-content border bg-sheet py-1 ps-1.5 pe-2.5 text-sm font-medium whitespace-nowrap transition-[border-color,background-color] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60",
+                "inline-flex min-h-8 items-center gap-1.5 rounded-control border bg-sheet py-1 ps-2 pe-3 text-sm font-medium whitespace-nowrap transition-[border-color,background-color] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60",
                 draft.template === template.id
-                  ? "border-foreground bg-control-muted shadow-[inset_0_0_0_1px_var(--foreground)]"
-                  : "border-border-strong hover:border-border-control hover:bg-control-hover",
+                  ? "border-accent bg-accent-soft shadow-[inset_0_0_0_1px_var(--accent)]"
+                  : "border-border hover:border-border-control hover:bg-control-hover",
               )}
               data-bot-create-template={template.id}
               disabled={pending}

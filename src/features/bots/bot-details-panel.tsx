@@ -300,7 +300,7 @@ export function BotDetailsPanel({
         >
           <div
             aria-label={`${bot.name} details`}
-            className="sticky top-0 z-[1] -mx-5 flex gap-1 border-b border-border bg-overlay px-3 max-sm:-mx-[var(--overlay-gutter-inline)] max-sm:px-[calc(var(--overlay-gutter-inline)-0.5rem)]"
+            className="sticky top-0 z-[1] -mx-5 flex gap-1 border-b border-border bg-overlay px-3 py-2 max-sm:-mx-[var(--overlay-gutter-inline)] max-sm:px-[calc(var(--overlay-gutter-inline)-0.5rem)]"
             onKeyDown={tabKeys}
             role="tablist"
           >
@@ -311,10 +311,10 @@ export function BotDetailsPanel({
                   aria-controls={`${id}-${name}-panel`}
                   aria-selected={selected}
                   className={cn(
-                    "-mb-px min-h-11 border-b-2 px-2 pt-2.5 pb-2 text-sm outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+                    "min-h-9 rounded-control px-3 text-sm outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
                     selected
-                      ? "border-foreground font-semibold text-foreground"
-                      : "border-transparent font-medium text-muted hover:text-foreground",
+                      ? "bg-control-muted font-semibold text-foreground"
+                      : "font-medium text-muted hover:text-foreground",
                   )}
                   data-bot-details-tab={name}
                   id={`${id}-${name}-tab`}

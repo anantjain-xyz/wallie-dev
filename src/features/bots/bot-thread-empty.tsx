@@ -73,11 +73,11 @@ export function BotThreadEmpty({
           <h3 className="mt-6 mb-1.5 type-annotation font-mono font-medium tracking-[0.06em] text-muted uppercase">
             Try asking
           </h3>
-          <ul aria-label="Try asking" className="border-t border-border">
+          <ul aria-label="Try asking" className="ui-sheet divide-y divide-border">
             {prompts.map((prompt) => (
-              <li className="border-b border-border" key={prompt}>
+              <li key={prompt}>
                 <button
-                  className="group/ask flex min-h-10 w-full cursor-pointer items-center gap-2.5 px-1 py-1.5 text-start text-sm text-foreground transition-colors duration-150 hover:bg-control-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:min-h-11"
+                  className="group/ask flex min-h-10 w-full cursor-pointer items-center gap-2.5 px-4 py-1.5 text-start text-sm text-foreground transition-colors duration-150 hover:bg-control-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:min-h-11"
                   onClick={() => onAsk(prompt)}
                   type="button"
                 >

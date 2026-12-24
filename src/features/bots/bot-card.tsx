@@ -39,7 +39,7 @@ type CardMessage = Extract<BotThreadMessage, { view: "card" }>;
 
 /** A quiet text button: Dismiss, What was sent. Only its colours change on hover. */
 export const BOT_QUIET_BUTTON =
-  "inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-content px-3 text-[13px] font-medium text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none";
+  "inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-control px-3 text-[13px] font-medium text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none";
 
 /** What the tray focuses: a card or an event row, with a ring only for keyboard focus. */
 export const BOT_WAITING_TARGET =
@@ -108,7 +108,7 @@ function CardText({
       </p>
       <div
         aria-labelledby={labelId}
-        className="max-h-64 overflow-y-auto rounded-control border border-border-strong bg-sheet px-2.5 py-2 text-sm leading-[22px] whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]"
+        className="max-h-64 overflow-y-auto rounded-content border border-border bg-control-muted px-3 py-2 text-sm leading-[22px] whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]"
         data-bot-card-text=""
         role="region"
         tabIndex={0}
@@ -148,7 +148,7 @@ function textLabel(card: BotActionCard, botName: string) {
 
 /** The draft box's edge, as in the read-only box, with the composer's focus ring. */
 const DRAFT_BOX =
-  "block max-h-64 w-full resize-none overflow-y-auto rounded-control border border-border-strong bg-sheet px-2.5 py-2 text-sm leading-[22px] text-foreground outline-hidden transition-[border-color,box-shadow] duration-150 [field-sizing:content] [overflow-wrap:anywhere] hover:border-border-control focus-visible:border-accent focus-visible:shadow-[inset_0_0_0_1px_var(--color-accent)] disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted aria-invalid:border-danger motion-reduce:transition-none max-sm:text-base max-sm:leading-6";
+  "block max-h-64 w-full resize-none overflow-y-auto rounded-content border border-border-control bg-sheet px-3 py-2 text-sm leading-[22px] text-foreground outline-hidden transition-[border-color,box-shadow] duration-150 [field-sizing:content] [overflow-wrap:anywhere] hover:border-border-control focus-visible:border-accent focus-visible:shadow-[inset_0_0_0_1px_var(--color-accent)] disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted aria-invalid:border-danger motion-reduce:transition-none max-sm:text-base max-sm:leading-6";
 
 /** The box's tallest size: `max-h-64`, past which the text scrolls inside it. */
 const DRAFT_BOX_MAX_PX = 256;
@@ -215,7 +215,7 @@ function CardDraftField({
             <button
               aria-label="Reset to the draft"
               // The 44px touch target overhangs the line instead of growing it.
-              className="cursor-pointer rounded-[3px] font-medium max-md:-my-3 pointer-coarse:-my-3 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-ring)"
+              className="cursor-pointer rounded-content font-medium max-md:-my-3 pointer-coarse:-my-3 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-ring)"
               data-bot-card-reset=""
               onClick={() => {
                 onChange(null);
@@ -265,7 +265,7 @@ function CardDraftField({
 }
 
 const SESSION_LINE =
-  "mt-1.5 flex min-w-0 items-center gap-2 rounded-control border border-border px-2 py-[5px] text-[13px] leading-5 text-foreground";
+  "mt-1.5 flex min-w-0 items-center gap-2 rounded-control border border-border px-3 py-[5px] text-[13px] leading-5 text-foreground";
 
 /**
  * The session the card concerns, as one compact line. A new-session card has
@@ -374,7 +374,7 @@ function ResultMark({ mark }: { mark: Mark }) {
     <span
       aria-hidden="true"
       className={cn(
-        "mt-0.5 grid size-4 shrink-0 place-items-center rounded-[3px]",
+        "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full",
         MARK_CLASS[mark],
       )}
     >
@@ -541,18 +541,15 @@ export function BotCardView({
         <article
           aria-describedby={effectId}
           aria-labelledby={titleId}
-          className={cn(
-            "overflow-hidden rounded-content border border-border-strong bg-sheet",
-            BOT_WAITING_TARGET,
-          )}
+          className={cn("ui-sheet", BOT_WAITING_TARGET)}
           data-bot-waiting-target={rowKey}
           tabIndex={-1}
         >
-          <p className="flex items-center gap-2 border-b border-border bg-canvas px-3 py-[5px] font-mono type-annotation leading-4 tracking-[0.06em] text-muted uppercase">
-            <span aria-hidden="true" className="size-1.5 shrink-0 bg-accent" />
+          <p className="flex items-center gap-2 border-b border-border bg-control-muted px-4 py-1.5 font-mono type-annotation leading-4 tracking-[0.06em] text-muted uppercase">
+            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />
             Needs your OK
           </p>
-          <div className="px-3 pt-3 pb-3">
+          <div className="p-4">
             <h3
               className="text-[15px] leading-[22px] font-semibold tracking-[-0.01em] text-foreground [overflow-wrap:anywhere]"
               id={titleId}
@@ -583,7 +580,7 @@ export function BotCardView({
                 ? "Nothing is sent until you confirm."
                 : "Nothing changes until you confirm."}
             </p>
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <Button
                 aria-label={name}
                 className={cn(
@@ -718,7 +715,7 @@ export function BotCardView({
                   aria-controls={textOpen ? textId : undefined}
                   aria-expanded={textOpen}
                   // The 44px touch target overhangs the line instead of growing it.
-                  className="cursor-pointer rounded-[3px] font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-ring) max-md:-my-3 pointer-coarse:-my-3"
+                  className="cursor-pointer rounded-content font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-ring) max-md:-my-3 pointer-coarse:-my-3"
                   onClick={() => setTextOpen((value) => !value)}
                   type="button"
                 >
