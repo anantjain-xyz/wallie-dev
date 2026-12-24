@@ -1308,14 +1308,14 @@ How to read this: [README](README.md).
 - Invariant: Creating a Daytona session sandbox (fresh branch or checkpoint) and then reading its HEAD commit gives the same commit or the same error whether command-log WebSockets open, are refused, break or hang.
 - Root cause: fragile-transport
 - Test: `src/lib/sandbox/daytona.invariants.test.ts`, “preparing a Daytona session sandbox > and reading its source commit come to the same result whether log WebSockets open, are refused, break or hang”
-  - With the bug back: `Counterexample: ["checkpoint",{"checkout":0,"probe":1,"setup":0,"start":0},0,"","refused"]`
+  - With the bug back: `Counterexample: ["checkpoint",{"checkout":0,"probe":0,"setup":0,"start":1},0,"","refused"]`
 
 ### f7c75696-2: Raw Daytona errors can expose response bodies and URLs
 
 - Fix: [`f7c75696`](https://github.com/anantjain-xyz/wallie-dev/commit/f7c75696153e1d8c2e3128104e2cc8bf67916226) ([#935](https://github.com/anantjain-xyz/wallie-dev/pull/935))
-- Invariant: When a Daytona command request fails (session create, submit, status, output or log stream), the message of every error and warning the command produces consists of the operation, its route template and numeric HTTP and close codes. Of the SDK error only its name and status code are kept, not its text, cause or any other property.
+- Invariant: When a Daytona command request fails (session create, submit, status, output or log stream), the message of every error and warning the command produces consists of the operation, its route template and numeric HTTP and close codes. Of the SDK error only its name and status code are kept, not its text, cause or any other property. A log WebSocket that broke after it opened is only logged once and does not fail the command.
 - Root cause: secret-leak
-- Test: `src/lib/sandbox/daytona.invariants.test.ts`, “a failed Daytona command request > is reported and logged with only the operation, its route and numeric codes, never the SDK's own text”
+- Test: `src/lib/sandbox/daytona.invariants.test.ts`, “a failed Daytona command request > is reported, or only logged when an open log stream broke, with only the operation, its route and numeric codes, never the SDK's own text”
   - With the bug back: `Counterexample: ["buffered","create",new Error("https://22222-sandbox.proxy.test/?token=CANARY"),undefined]`
 
 ### f7c75696-3: Derived exitCode promise rejects without a handler

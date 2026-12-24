@@ -195,10 +195,10 @@ How to read this: [README](README.md).
 - Fix: [`36d42545`](https://github.com/anantjain-xyz/wallie-dev/commit/36d4254568599dfb4c2c7f4f6d2aeca4461dfcd1) ([#1299](https://github.com/anantjain-xyz/wallie-dev/pull/1299))
 - Invariant: For any turn, a ledger row is opened before every model call, every answered call's row is completed with the usage the answer reported even when the attempt then loses its lease or fails, and a bot's usage in a window sums every call begun in it, of finished and lost attempts alike.
 - Root cause: usage-recorded-only-on-success
-- Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn accounting invariants > opens a ledger row before every model call and completes it with that call's usage, wherever the attempt then loses its lease or fails”
-  - With the bug back: `Counterexample: [[{"input":1,"output":null,"cost":null},{"input":1,"output":null,"cost":null},{"input":1,"output":null,"cost":null},{"input":1,"output":null,"cost":null},{"input":1,"output":null,"cost":null}],0,false,nu…`
 - Test: `supabase/tests/bot_usage_invariants.sql`, “a bot's usage in any window sums every model call begun in it, of finished and lost attempts alike”
   - With the bug back: `have: 37 want: 0`
+- Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn accounting invariants > opens a ledger row before every model call and completes it with that call's usage, wherever the attempt then loses its lease or fails”
+  - With the bug back: `Counterexample: [[{"input":1,"output":null,"cost":null},{"input":1,"output":null,"cost":null},{"input":1,"output":null,"cost":null},{"input":1,"output":null,"cost":null},{"input":1,"output":null,"cost":null}],0,false,nu…`
 
 ### 3a1fa312-3: SQL parity check accepted regex bounds Postgres cannot compile
 
@@ -462,9 +462,9 @@ How to read this: [README](README.md).
 ### 6ad52846-5: A failed setup retry erased the link to the existing setup pull request
 
 - Fix: [`6ad52846`](https://github.com/anantjain-xyz/wallie-dev/commit/6ad528462f1ea95e19acae6eae256d8eb0495645) ([#561](https://github.com/anantjain-xyz/wallie-dev/pull/561))
-- Invariant: For every stored onboarding status, with or without a setup pull request, with or without a concurrent save, and a single failure of any request, read or write after the repository files are read, the stored setup branch, pull request number and URL are those last saved, never erased.
+- Invariant: For every stored onboarding status, with no setup branch, a reserved branch or a setup pull request, with or without a concurrent save, and a single failure of any request, read or write after the repository files are read, the stored setup branch, pull request number and URL are those last saved, never erased. Since #1345 reserving a branch for the next pull request is such a save: it deliberately replaces an earlier pull request that is no longer in flight.
 - Root cause: error-path-overwrites-state
-- Test: `src/lib/repo-onboarding/server.invariants.test.ts`, “startRepositoryOnboarding invariants > keeps the last saved setup branch and pull request when any step after reading the repository's files fails”
+- Test: `src/lib/repo-onboarding/server.invariants.test.ts`, “startRepositoryOnboarding invariants > keeps the last saved setup branch and pull request, or the branch reserved for the next one, when any step after reading the repository's files fails”
   - With the bug back: `AssertionError: GET /repos/{owner}/{repo}/git/ref/{ref} (step 1), stored null, concurrent false: expected { conflict_report: [], …(9) } to deeply equal null`
 
 ### 71398acd-1: Slack, GitHub, event relay and foreman calls also threw on Cloudflare
@@ -488,10 +488,10 @@ How to read this: [README](README.md).
 ### 713e139a-3: Cursor sign-in continued after losing its claim or failing to publish its login URL
 
 - Fix: [`713e139a`](https://github.com/anantjain-xyz/wallie-dev/commit/713e139ad5fe02c98685f94cac63d9a38ac773e6) ([#564](https://github.com/anantjain-xyz/wallie-dev/pull/564))
-- Invariant: For any timing and result of claim renewals, a sign-in is completed only while every answered renewal succeeded, and no renewal is in flight when the processor returns.
+- Invariant: For any timing and result of claim renewals, a sign-in is not completed once its claim is lost or has gone a whole 15-second lease without a successful renewal, is completed when renewals fail but the lease keeps more than two seconds, and leaves no request in flight when the processor returns.
 - Root cause: untracked-async-write
-- Test: `src/lib/cursor/auth-processor.invariants.test.ts`, “Cursor sign-in invariants > completes a sign-in only while every answered claim renewal succeeded, and has no write in flight when it returns”
-  - With the bug back: `Counterexample: [1600,[{"result":"done","latencyMs":0},{"result":"unreachable","latencyMs":0},{"result":"done","latencyMs":0},{"result":"done","latencyMs":0},{"result":"done","latencyMs":0}],450]`
+- Test: `src/lib/cursor/auth-processor.invariants.test.ts`, “Cursor sign-in invariants > completes a sign-in through failed claim renewals, but not once its claim is lost or has gone a whole lease unrenewed, and has no request in flight when it returns”
+  - With the bug back: `Counterexample: [0,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],{"from":0,"count":16,"result":"refused"},null,17050]`
 
 ### 72c6039f-3: Wallie's own old files are reported as user conflicts
 
@@ -948,12 +948,12 @@ How to read this: [README](README.md).
 ### ed49dc99-1: The bot could not see its own cards, their outcomes or the notices in its thread
 
 - Fix: [`ed49dc99`](https://github.com/anantjain-xyz/wallie-dev/commit/ed49dc9926a654656c44eb2f5b05cc1a444de453) ([#1295](https://github.com/anantjain-xyz/wallie-dev/pull/1295))
-- Invariant: For any thread of at most 40 messages and 60 cards or notices that opens with a member message, the prompt shows each earlier card with its current outcome (waiting, expired, confirmed, dismissed or failed), each resolution and each notice once or counts it as left out; and for any thread it states the exact number of earlier messages not shown.
+- Invariant: For any thread of at most 46 rows that opens with a member message, the prompt shows each card an earlier turn stored, before or after the answered message, with its current outcome (waiting, expired, confirmed, dismissed or failed), each notice an earlier turn stored, and each resolution and session event before the answered message once, or counts it as left out; and for any thread it states the exact number of messages stored before the answered message that are not shown (a reply stored after it that does not fit is not counted).
 - Root cause: incomplete-context-projection
-- Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn context invariants > shows every earlier card with its current outcome, every resolution and every notice once, or counts it as left out, in logs of up to 40 messages and 60 records”
-  - With the bug back: `Counterexample: [[{"do":"notice"},{"do":"user"}],[],0]`
-- Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn context invariants > tells the model exactly how many earlier messages of the thread it is not shown, for every thread length and size”
-  - With the bug back: `Counterexample: [[{"author":"bot","size":0}]]`
+- Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn context invariants > shows each earlier turn's card with its current outcome, each notice an earlier turn stored, and each resolution and session event before the answered message once, or counts it as left out, in logs of up to 46 rows”
+  - With the bug back: `Counterexample: [[{"do":"notice","ofTurn":false}],[],0]`
+- Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn context invariants > tells the model exactly how many messages stored before the one it answers it is not shown, for every thread length and size, but does not count a later reply that does not fit”
+  - With the bug back: `Counterexample: [[{"author":"bot","size":0}],[]]`
 
 ### ed4b3a80-1: Template placeholders for hyphenated stage slugs never rendered
 

@@ -2,6 +2,15 @@
 
 How to read this: [README](README.md).
 
+### 075d6fdb-1: The pgTAP suite never ran in CI
+
+- Fix: [`075d6fdb`](https://github.com/anantjain-xyz/wallie-dev/commit/075d6fdbab343e0ecbe8b1b4949dc13dc7101042) ([#417](https://github.com/anantjain-xyz/wallie-dev/pull/417))
+- Invariant: Every .sql or .pg file under supabase/tests is selected by exactly one shard of a job that the database-tests gate needs, and that gate runs on every pull request into main.
+- Root cause: gate-not-wired
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “required CI gates > every pgTAP file runs in exactly one shard of a job that database-tests waits for on every pull request into main”
+  - With the bug back: `AssertionError: expected [ [ …(2) ], …(296) ] to deeply equal []`
+- Note: A second test runs the gate script for all 16 result pairs and passes only on success/success. That database-tests is a required check is a GitHub setting outside the repository.
+
 ### 13cfc028-1: The iOS page ran under the home indicator and rounded corners
 
 - Fix: [`13cfc028`](https://github.com/anantjain-xyz/wallie-dev/commit/13cfc0280b14fc887b64d7bece7af18c0797454f) ([#1322](https://github.com/anantjain-xyz/wallie-dev/pull/1322))
@@ -53,6 +62,17 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/user-event-isolation.invariants.test.ts`, “user input a finished test left behind > never reaches the next test's focused field, whatever the text, the point it stopped at and the API”
   - With the bug back: `AssertionError: [{"after":1,"direct":true,"text":" "},{"after":3,"direct":false,"text":" r b"},{"after":1,"direct":true,"text":"kgN"},{"after":1,"direct":true,"text":" z.d...h"},{"after":1,"direct":false,"text":".dtlAz"…`
 
+### 18b6bb55-5: Maintenance tests passed while their tasks were failing
+
+- Fix: [`18b6bb55`](https://github.com/anantjain-xyz/wallie-dev/commit/18b6bb55a0d03f3c862e0392ac87d9e969756135) ([#1174](https://github.com/anantjain-xyz/wallie-dev/pull/1174))
+- Invariant: For two full monitor periods of consecutive ticks, a maintenance pass over a healthy empty database logs no retry and calls the invariant monitor exactly when the tick is a multiple of the monitor period; and for any subset of eleven named maintenance RPCs failing, at any tick, exactly the tasks that need them log a retry.
+- Root cause: incomplete-test-double
+- Test: `cloudflare/tests/github-maintenance.test.ts`, “runs independent maintenance when 'all tasks succeed'”
+  - With the bug back: `AssertionError: expected [ 'plan auto-approval' ] to deeply equal []`
+- Test: `cloudflare/tests/maintenance.invariants.test.ts`, “at every tick, a maintenance pass over a healthy empty database retries no task, and calls the invariant monitor exactly on its own ticks”
+  - With the bug back: `AssertionError: expected { tick: 29934720, retried: [ …(2) ] } to deeply equal { tick: 29934720, retried: [] }`
+- Note: The original defect was in a test file. Three proofs put it back there, one for each missing query method (is, not, range), and the assertions the fix added report it; a fourth puts it in the stub of the new test. The clock half (tick: Date.now()) has no mutation: the new test enumerates the ticks instead of reading the clock.
+
 ### 23544aec-1: Worker startup crashes print no stack trace
 
 - Fix: [`23544aec`](https://github.com/anantjain-xyz/wallie-dev/commit/23544aecd3d5bde53f0568794fdf2a17a351dcd7) ([#170](https://github.com/anantjain-xyz/wallie-dev/pull/170))
@@ -67,6 +87,15 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/worker-crash-handlers.invariants.test.ts`, “worker start command > logs a [worker] line with the stack or thrown value and exits 1 for any failure while the entry is evaluated”
   - With the bug back: `AssertionError: an Error: .env.local not found. Continuing without it.`
 - Note: The domain is the finite product of failure moment and thrown value kind, enumerated in full. The pre-fix command also exited 1 through the Node default; what it lacked was the worker-labelled report.
+
+### 2bc0eb91-1: Codex environment setup failed on Corepack signatures
+
+- Fix: [`2bc0eb91`](https://github.com/anantjain-xyz/wallie-dev/commit/2bc0eb9148de1ff53ca7f0fdc3fef5f061af86ed)
+- Invariant: For every environment file under .codex/environments, with or without a Corepack pnpm shim, with or without a local env file and for any worktree folder name of letters, digits, spaces and common punctuation, the setup script installs the lockfile in the worktree with the pnpm version package.json pins, even when every Corepack command fails on stale signing keys.
+- Root cause: stale-tool-dependency
+- Test: `src/lib/verification/codex-environment.invariants.test.ts`, “Codex environment setup > every Codex environment installs the lockfile with the pinned pnpm when Corepack's signing keys are stale, with or without a Corepack pnpm shim”
+  - With the bug back: `Counterexample: [{"path":".codex/environments/environment.toml","script":"cd \"$CODEX_WORKTREE_PATH\"\n\ncorepack enable\ncorepack prepare pnpm@10.15.0 --activate\npnpm install --frozen-lockfile\n\n# For Codex-created l…`
+- Note: The old Corepack is a stub that fails as the real one did ("Cannot find matching keyid"); npm is a stub that records the package it is asked to run.
 
 ### 2ebb96d5-1: Seeded capability payload has the wrong shape
 
@@ -93,7 +122,16 @@ How to read this: [README](README.md).
 - Root cause: assertion-too-weak
 - Test: `src/lib/verification/pgtap-suite.invariants.test.ts`, “pgTAP suite > gives the expected message in throws_ok when the called RPC raises that SQLSTATE from several checks, beyond the frozen per-file counts”
   - With the bug back: `AssertionError: expected [ [ …(2) ] ] to deeply equal []`
-- Note: A ratchet: 49 older files hold assertions without a message. Those in files that roll back were run once with a wrong expected message to print the error they catch; each caught the check its description names.
+- Note: A ratchet: 49 older files hold assertions without a message. Those in files that roll back were run once with a wrong expected message to print the error they catch; each caught the check its description names. 0ef759aeb (#1345) raised factory_benchmarks.sql from 2 to 9: five new assertions, and two old ones whose RPC now raises PT409 from a second check; all nine were run the same way and catch the check they name.
+
+### 3c191cc0-1: PR checks did not run typecheck or the privileged-import check
+
+- Fix: [`3c191cc0`](https://github.com/anantjain-xyz/wallie-dev/commit/3c191cc0185b87acfa1127d41199bbaf910ed4cc) ([#314](https://github.com/anantjain-xyz/wallie-dev/pull/314))
+- Invariant: For every set of failing checks, every command of the check:fast script runs in the lint-and-format job, which runs on every pull request into main and fails if any of them failed.
+- Root cause: ci-gate-drift
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “required CI gates > every command of check:fast runs in lint-and-format on every pull request into main, whichever other commands fail”
+  - With the bug back: `Counterexample: [[]]`
+- Note: The workflow is parsed and played by a small evaluator of the step conditions; an unknown condition fails the test.
 
 ### 3e2dc560-1: Email links land on the app root without sign-in parameters
 
@@ -113,6 +151,14 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/auth-email-links.invariants.test.ts`, “auth email links > allows a confirmation redirect with any return path from every local origin Supabase Auth lists”
   - With the bug back: `Counterexample: ["/0"]`
 
+### 41a704a8-7: Cloudflare dispatcher ignored wake-up read errors
+
+- Fix: [`41a704a8`](https://github.com/anantjain-xyz/wallie-dev/commit/41a704a82899978c210589f85a37a0e7b389d553) ([#1163](https://github.com/anantjain-xyz/wallie-dev/pull/1163))
+- Invariant: For every subset of the Dispatcher's four wake-up reads that returns an error, in both dispatch and sign-in-only mode, exactly the failing reads that mode performs are logged, each with its error message.
+- Root cause: ignored-supabase-error
+- Test: `cloudflare/tests/dispatcher.invariants.test.ts`, “every subset of the dispatcher's wake-up reads that fails is logged, each read once with its error, and no other read is”
+  - With the bug back: `Counterexample: [[{"table":"bot_turns","read":"bot turns","always":false}],"statement timeout",true]`
+
 ### 4479c60e-1: Network apply policy lacked the Elastic IP attribute read
 
 - Fix: [`4479c60e`](https://github.com/anantjain-xyz/wallie-dev/commit/4479c60eda989c40c9d60a861ba5268bcc7fe7b6) ([#532](https://github.com/anantjain-xyz/wallie-dev/pull/532))
@@ -121,6 +167,23 @@ How to read this: [README](README.md).
 - Test: `src/lib/aws/iam-policy-templates.invariants.test.ts`, “IAM policy templates > let the operator refresh every resource type the staging-network Terraform declares”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
 - Note: The map from type to reads is hand kept from the provider's read functions; a type without an entry fails the test.
+
+### 465f5607-1: A failed dispatch batch skipped Cloudflare maintenance
+
+- Fix: [`465f5607`](https://github.com/anantjain-xyz/wallie-dev/commit/465f5607af3b9dc392c25b2357108f40dffa94fc) ([#790](https://github.com/anantjain-xyz/wallie-dev/pull/790))
+- Invariant: For every outcome of the dispatch batch (success, returned error, rejection, hang) at any of its first three database steps, the first dispatch-enabled Dispatcher alarm of a minute starts one maintenance pass before a hanging batch finishes, unless the previous pass is still running; the previous pass's status can be read.
+- Root cause: failure-coupled-tasks
+- Test: `cloudflare/tests/dispatcher.invariants.test.ts`, “however the dispatch batch ends, the first dispatch-enabled alarm of a minute schedules maintenance once, before a slow batch finishes, unless an earlier pass is still running”
+  - With the bug back: `Counterexample: ["returns an error","worker_dispatches",undefined]`
+
+### 4940e003-1: ui-proof skill led sessions to garble Greptile's review in PR descriptions
+
+- Fix: [`4940e003`](https://github.com/anantjain-xyz/wallie-dev/commit/4940e003c72d0b987cc29046d050a71f744d60ab) ([#1325](https://github.com/anantjain-xyz/wallie-dev/pull/1325))
+- Invariant: For every PR description made of Greptile badge headings, prioritised findings and lines without Greptile markup, running the ui-proof skill's re-save commands stores each heading and finding as plain Markdown (title, priority, comment link kept) and leaves every other line unchanged.
+- Root cause: agent-instructions-omit-lossy-round-trip
+- Test: `src/lib/verification/agent-skills.invariants.test.ts`, “ui-proof skill, re-saving a PR description > turns every Greptile heading and finding into plain Markdown and leaves every other line alone”
+  - With the bug back: `Counterexample: [[],{"html":"<h2>Confidence Score: 0/5<a href=\"https://app.greptile.com/Retrigger?id=1&amp;sig=a\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://greptile-static-assets.s3.amaz…`
+- Note: The commands are extracted from SKILL.md and run with bash and perl against a stub gh. That GitHub garbles raw HTML on write is outside the repository and not reproduced; the test checks that no such HTML is written back.
 
 ### 50014cdc-1: Creating a tagged CloudWatch log group was denied
 
@@ -214,12 +277,30 @@ How to read this: [README](README.md).
 ### 6ad52846-4: Repository setup could create branches and pull requests for a workspace being deleted
 
 - Fix: [`6ad52846`](https://github.com/anantjain-xyz/wallie-dev/commit/6ad528462f1ea95e19acae6eae256d8eb0495645) ([#561](https://github.com/anantjain-xyz/wallie-dev/pull/561))
-- Invariant: For every step at which workspace deletion is requested before setup is saved, the request starts no GitHub creation or onboarding write except one whose deletion check had just passed, and leaves no branch or open pull request; and the database refuses every onboarding write once deletion is requested.
+- Invariant: For every saved setup state (none, a reserved branch with or without its pull request, or a tracked pull request) and every step at which workspace deletion is requested before setup is saved, the request starts no GitHub creation or onboarding write except one whose deletion check had just passed, and leaves no branch or open pull request that it created; and the database refuses every onboarding write once deletion is requested.
 - Root cause: check-then-act-race
-- Test: `src/lib/repo-onboarding/workspace-deletion.invariants.test.ts`, “repository setup during workspace deletion > leaves no branch or pull request and starts at most the write already past its check, at whatever step before setup is saved deletion is requested”
-  - With the bug back: `Counterexample: [{"files":["current","current","current","current","missing"],"openPullRequest":false,"retired":[false,false,false,false,false],"tiedSnapshot":false}]`
 - Test: `supabase/tests/repository_onboarding_invariants.sql`, “once deletion is requested, every service-role insert, upsert or update of setup state is refused and changes no row”
   - With the bug back: `Looks like you failed 1 test of 1`
+- Test: `src/lib/repo-onboarding/workspace-deletion.invariants.test.ts`, “repository setup during workspace deletion > leaves no branch or pull request of its own and starts at most the write already past its check, at whatever step before setup is saved deletion is requested”
+  - With the bug back: `Counterexample: [{"files":["current","current","current","current","missing"],"retired":[false,false,false,false,false],"saved":"nothing","tiedSnapshot":false}]`
+
+### 75697bdd-1: Cloud container snapshots left origin/main and node_modules stale, so changed-file checks reported untouched files
+
+- Fix: [`75697bdd`](https://github.com/anantjain-xyz/wallie-dev/commit/75697bddd2d8bcd850e8e92cd47c7c469c77140b) ([#1229](https://github.com/anantjain-xyz/wallie-dev/pull/1229))
+- Invariant: For every sequence of cloud session starts (startup or resume, base branch moved or not, remote reachable or not, dependency files edited or not, node_modules lost or not, install succeeding or not), the SessionStart command registered in .claude/settings.json leaves origin/main at the remote tip or reports that it could not refresh it, and for a fixed version of the hook, runs pnpm install exactly when node_modules was lost, the last install failed, or package.json, pnpm-lock.yaml or pnpm-workspace.yaml differ from the last successful install.
+- Root cause: stale-environment-assumed-fresh
+- Test: `src/lib/verification/agent-hooks.invariants.test.ts`, “cloud session start > every session start brings origin/main to the remote tip or says it could not, and installs exactly when node_modules is not from a good install of the current dependency files”
+  - With the bug back: `Counterexample: ["startup",[{"source":"startup","baseMoves":0,"remoteDown":false,"edited":"package.json","nodeModulesLost":false,"installSucceeds":false}]]`
+- Note: Runs the registered hook command in real temporary Git repositories; pnpm is a stub that records its calls.
+
+### 75c66ee7-4: .env.example missed keys the environment schemas read
+
+- Fix: [`75c66ee7`](https://github.com/anantjain-xyz/wallie-dev/commit/75c66ee7fa807a033038d0df13132b50c11b0b67) ([#1156](https://github.com/anantjain-xyz/wallie-dev/pull/1156))
+- Invariant: Every environment variable that non-test code in src/, cloudflare/ or next.config.ts reads as process.env.KEY, and every upper-case key of a Zod object schema exported from src/env, has a (possibly commented) assignment in .env.example or is a named platform variable (NODE_ENV, PATH, WALLIE_RUN_ENV_FILE).
+- Root cause: config-doc-drift
+- Test: `src/env/env-example.invariants.test.ts`, “.env.example > documents every environment variable that application code reads directly or a src/env schema validates, except the named platform variables”
+  - With the bug back: `AssertionError: expected [ { …(2) } ] to deeply equal []`
+- Note: The entry was wrong: CODEX_DEVICE_AUTH_MODE and VERCEL_REGION were and are read straight from process.env, not through a src/env schema, so the existing env-example.test.ts does not catch this fix being undone. The new test covers direct reads too.
 
 ### 786dae2b-1: create_session_with_first_job.sql left a committed session behind and broke the next pgTAP file
 
@@ -238,6 +319,15 @@ How to read this: [README](README.md).
 - Test: `src/lib/aws/postgres-image-mirror.invariants.test.ts`, “PostgreSQL ECR image mirror credentials > completes with every login that outlives its identity check and one AWS call, however long the registry copy takes”
   - With the bug back: `Counterexample: [[720000],{"call":0,"copy":1000,"identity":0}]`
 
+### 81fdc07f-1: A timed-out dependency install left apt-get holding the package lock
+
+- Fix: [`81fdc07f`](https://github.com/anantjain-xyz/wallie-dev/commit/81fdc07fd2b6fb50b386fcabeec5f1916fcf4ca4) ([#1326](https://github.com/anantjain-xyz/wallie-dev/pull/1326))
+- Invariant: For every workflow job with a step that mentions apt, playwright or scripts/ci/, on a runner image that already has psql, for any set of missing packages and up to two stalled apt-get runs, no root apt-get runs beneath a timeout that is not itself root.
+- Root cause: timeout-cannot-kill-privileged-child
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “root commands in CI steps > no job that provisions packages puts a root apt-get under an unprivileged timeout, whatever is missing and however often apt stalls”
+  - With the bug back: `Counterexample: [[],0]`
+- Note: Runs the real step scripts and scripts/ci/\*.sh with stub sudo, timeout, apt-get and pnpm that record where the timeout sits. The kill itself is not reproduced (needs an unprivileged runner user and a stalled mirror).
+
 ### 82419b4e-1: Cloud dev setup could not start Supabase on Docker's vfs driver
 
 - Fix: [`82419b4e`](https://github.com/anantjain-xyz/wallie-dev/commit/82419b4eafc182aef30023bcb8930174a4b185c5) ([#1246](https://github.com/anantjain-xyz/wallie-dev/pull/1246))
@@ -248,6 +338,14 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/native-supabase-mode.invariants.test.ts`, “supabase_mode > picks native or docker as documented for every override, storage driver, target, subcommand, saved mode and system, as a non-root user”
   - With the bug back: `AssertionError: expected [ …(14) ] to deeply equal []`
 - Note: All 1,200 combinations are enumerated in one shell per user. Root (this machine) runs them as root and as uid 65534; a non-root CI runner covers only the non-root case.
+
+### 8ee6b1ad-1: Apple signing secrets were visible to every step of the release job
+
+- Fix: [`8ee6b1ad`](https://github.com/anantjain-xyz/wallie-dev/commit/8ee6b1adb26e3750c199ce370785c88e7b9be7b8) ([#1342](https://github.com/anantjain-xyz/wallie-dev/pull/1342))
+- Invariant: Every use of secrets.\* in every workflow is a value in the env of a step whose own script names that variable and which neither uses an action nor runs a package manager.
+- Root cause: secret-scope-too-wide
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “secrets in CI workflows > every secret reaches only the env of a step that names it, never a workflow, a job or a step that runs third-party setup”
+  - With the bug back: `AssertionError: expected [ …(4) ] to deeply equal []`
 
 ### 924e28b8-1: ECS service-role bootstrap could not prove the role was absent
 
@@ -267,6 +365,15 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
 - Note: The table of tag-supplying actions is hand kept and was checked against the AWS service reference JSON for all 65 actions; an action missing from it fails the test. Grants built inside scripts/\*.mjs are not scanned.
 
+### 9779d92e-1: Proof screenshots are left on main
+
+- Fix: [`9779d92e`](https://github.com/anantjain-xyz/wallie-dev/commit/9779d92e390501ed602f24b043d6b2c8e1cf13fe) ([#174](https://github.com/anantjain-xyz/wallie-dev/pull/174))
+- Invariant: No file under .wallie/ is tracked, and no file written there becomes committable, whatever its depth and extension.
+- Root cause: temporary-artifact-committed
+- Test: `src/lib/verification/ignored-files.invariants.test.ts`, “files that tools write into the checkout > no file below .wallie/ is tracked, and none written there becomes committable, at any depth or extension”
+  - With the bug back: `Counterexample: [["a.png"]]`
+- Note: The fix only deleted the four files; the .wallie/ ignore rule came later (29020200f, #400) and is what the proof removes.
+
 ### 980924c5-1: Checkpoint and fence bookkeeping refs were published as Git branches
 
 - Fix: [`980924c5`](https://github.com/anantjain-xyz/wallie-dev/commit/980924c5007830396806c678a406d79a31f52d0d) ([#623](https://github.com/anantjain-xyz/wallie-dev/pull/623))
@@ -279,6 +386,34 @@ How to read this: [README](README.md).
 - Test: `supabase/tests/internal_git_ref_invariants.sql`, “no fence ref allocated for a successor pull request is a branch in the customer repository”
   - With the bug back: `("successor fence",refs/heads/wallie/session-fences/bd023628-cec1-462c-9f4a-30a213194f2a) ("successor fence",refs/heads/wallie/session-fences/afb402bd-be39-4b15-9862-899e321a0fb5)`
 
+### 99886f1a-1: A silent apt mirror could hang the browser job to its time limit
+
+- Fix: [`99886f1a`](https://github.com/anantjain-xyz/wallie-dev/commit/99886f1a37dcd7938d25bb5aaf1938364abe38bd) ([#1013](https://github.com/anantjain-xyz/wallie-dev/pull/1013))
+- Invariant: For every apt-get call made by a workflow job with a step that mentions apt, playwright or scripts/ci/, on a runner image that already has psql, apt configuration limiting it to 2 retries and 15-second HTTP and HTTPS timeouts was written before the call.
+- Root cause: unbounded-wait
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “root commands in CI steps > every apt-get a provisioning job runs finds at most 3 tries and 15-second mirror timeouts already configured”
+  - With the bug back: `Counterexample: [[]]`
+- Note: The stalled mirror itself is not reproduced; the test reads the configuration present at each stubbed apt-get call.
+
+### 9a67bf67-1: Screenshot skill could destroy uncommitted work
+
+- Fix: [`9a67bf67`](https://github.com/anantjain-xyz/wallie-dev/commit/9a67bf6728639c2ec0c5897f86b2a9e708dae2a0) ([#1154](https://github.com/anantjain-xyz/wallie-dev/pull/1154))
+- Invariant: No command in a fenced block of a tracked SKILL.md matches the repository's own list of denied commands (guards.mjs: --no-verify, git reset --hard, git clean -f, forced or direct pushes to main), and every `git reset` a skill runs keeps every uncommitted edit, for any set of staged, unstaged and untracked changes.
+- Root cause: destructive-command-in-agent-instructions
+- Test: `src/lib/verification/agent-skills.invariants.test.ts`, “agent skill commands > no fenced command in any tracked skill matches the repository's denied commands: --no-verify, hard resets, forced cleans and forced pushes”
+  - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
+- Test: `src/lib/verification/agent-skills.invariants.test.ts`, “agent skill commands > every git reset a skill runs keeps all uncommitted work, whatever is dirty”
+  - With the bug back: `Counterexample: ["git reset --hard HEAD~1",{"app.ts":["edited \n",false]},undefined]`
+- Note: Two tests: the reset commands are executed in a real repository with generated dirty states; the rest is a scan over every fenced block of every tracked skill. Prose that forbids a command is not scanned, and a spelling the list does not know (git commit -n, git restore .) is not caught.
+
+### 9a67bf67-2: Web design guidelines skill loaded instructions from an unpinned branch
+
+- Fix: [`9a67bf67`](https://github.com/anantjain-xyz/wallie-dev/commit/9a67bf6728639c2ec0c5897f86b2a9e708dae2a0) ([#1154](https://github.com/anantjain-xyz/wallie-dev/pull/1154))
+- Invariant: Every URL in every tracked SKILL.md either names a repository file at a full 40-character commit SHA or is in the named list of URLs that are not instructions.
+- Root cause: unpinned-remote-instructions
+- Test: `src/lib/verification/agent-skills.invariants.test.ts`, “remote sources in agent skills > every URL in a tracked skill is pinned to a full commit SHA or is a named non-instruction URL”
+  - With the bug back: `AssertionError: expected [ { …(2) } ] to deeply equal []`
+
 ### 9d7ec3b6-1: ESLint linted other branches' agent worktrees
 
 - Fix: [`9d7ec3b6`](https://github.com/anantjain-xyz/wallie-dev/commit/9d7ec3b6436ac17a2a04b506451ca274a56bf197) ([#1164](https://github.com/anantjain-xyz/wallie-dev/pull/1164))
@@ -287,6 +422,15 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/eslint-config.invariants.test.ts`, “ESLint scope > ignores every file of every checkout below .claude/worktrees, and no file below .claude/hooks”
   - With the bug back: `Counterexample: ["src.js"]`
 
+### 9d7ec3b6-2: Type drift failure hid the database test results
+
+- Fix: [`9d7ec3b6`](https://github.com/anantjain-xyz/wallie-dev/commit/9d7ec3b6436ac17a2a04b506451ca274a56bf197) ([#1164](https://github.com/anantjain-xyz/wallie-dev/pull/1164))
+- Invariant: For every set of other failing script steps in database-checks that still lets the type check run, a stale database.types.ts stops no step that would otherwise run, and the step that regenerates the file runs, followed by the step that uploads it.
+- Root cause: early-exit-masks-later-checks
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “CI step failures > a stale database type file never stops a step that would otherwise run, and always uploads the regenerated file”
+  - With the bug back: `Counterexample: [[]]`
+- Note: A second test checks for every job of every workflow and every set of failing steps that the job fails, so continue-on-error cannot hide the drift.
+
 ### a0fc9bc0-1: E2B SDK cannot load in the bundled Cloudflare Worker
 
 - Fix: [`a0fc9bc0`](https://github.com/anantjain-xyz/wallie-dev/commit/a0fc9bc078d4dd76ff3e3dcae7c28f932e700264) ([#966](https://github.com/anantjain-xyz/wallie-dev/pull/966))
@@ -294,6 +438,22 @@ How to read this: [README](README.md).
 - Root cause: bundled-runtime-global-missing
 - Test: `src/worker/deployment-config.invariants.test.ts`, “Worker deployment configs > give bundled SDKs an import.meta.url that createRequire accepts, in every config and environment”
   - With the bug back: `AssertionError: wrangler.jsonc: expected [Function] to not throw an error but 'TypeError [ERR_INVALID_ARG_VALUE]: Th…' was thrown`
+
+### aaf96916-1: supabase start failures in CI printed no output
+
+- Fix: [`aaf96916`](https://github.com/anantjain-xyz/wallie-dev/commit/aaf96916a2ba53b14b88cd4f733f0d45e24bccd4) ([#1138](https://github.com/anantjain-xyz/wallie-dev/pull/1138))
+- Invariant: For every output and exit status of `supabase start`, each step that runs it in a workflow other than authenticated-performance.yml fails exactly when the start fails, and then prints every captured line.
+- Root cause: ci-failure-output-discarded
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “CI steps that explain a failure > every supabase start outside authenticated-performance.yml fails its step exactly when the start fails, and then prints all captured output”
+  - With the bug back: `Counterexample: [{"name":"database-test-shard","step":{"name":"Start isolated local Supabase","run":"supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > \"$RUNNER_TEMP/supabase-start.log\" 2>&1"}},[…`
+
+### aaf96916-2: Database diagnostics step failed on a container that did not exist
+
+- Fix: [`aaf96916`](https://github.com/anantjain-xyz/wallie-dev/commit/aaf96916a2ba53b14b88cd4f733f0d45e24bccd4) ([#1138](https://github.com/anantjain-xyz/wallie-dev/pull/1138))
+- Invariant: For every set of existing containers, every step script with an `if: failure()` condition exits 0, and prints the database container logs when that container exists.
+- Root cause: diagnostic-step-assumes-success
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “CI steps that explain a failure > every diagnostics script that runs on failure succeeds whichever containers exist, and prints the database container's logs if it exists”
+  - With the bug back: `Counterexample: [{"name":"database-test-shard","step":{"name":"Print database diagnostics on failure","if":"failure()","run":"docker ps -a\ndocker logs supabase_db_wallie-dev --tail 100\n"}},[],["log"]]`
 
 ### ac2dabca-1: Database test suite was killed at its normal duration without a message
 
@@ -317,6 +477,15 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: expected '\'canary-candidate\'' to match /^(?:p_arm\s*=>\s*)?'(?:candidate|base…/`
 - Note: The defect is in the test file, whose session ids are random; the rule enumerates all of its canary assertions and parity comparisons.
 
+### ace7dc53-1: Cloudflare maintenance never reconciled PR readiness
+
+- Fix: [`ace7dc53`](https://github.com/anantjain-xyz/wallie-dev/commit/ace7dc53d42923853e4fb3eecf25c10871d0af0a) ([#600](https://github.com/anantjain-xyz/wallie-dev/pull/600))
+- Invariant: Every imported function that src/worker/index.ts or src/worker/reconciliation.ts calls with the service-role client as its first argument (any other use of that client fails the test) is also called in cloudflare/index.ts, directly or through one of four named counterparts.
+- Root cause: runtime-parity-gap
+- Test: `src/worker/runtime-parity.invariants.test.ts`, “Node and Cloudflare worker parity > the Cloudflare worker calls every database task of the Node worker's loops and reconciliation sweep, or its named counterpart”
+  - With the bug back: `AssertionError: expected [ 'reconcilePrReadiness' ] to deeply equal []`
+- Note: Reads the three files with the TypeScript parser. It proves the call exists, not its cadence.
+
 ### b1977eaf-1: Two migrations shared one version
 
 - Fix: [`b1977eaf`](https://github.com/anantjain-xyz/wallie-dev/commit/b1977eaf7a493baae864ab9d19d1b335f838436a) ([#70](https://github.com/anantjain-xyz/wallie-dev/pull/70))
@@ -325,6 +494,15 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/migration-hygiene.invariants.test.ts`, “migration version prefixes > are reported as duplicated for exactly the files that share one, in any set of migration files”
   - With the bug back: `Counterexample: [["20260101000000_a.sql","20260101000000_second_file.sql"],false]`
 - Note: The original fix only renamed a file; the checker is its successor, and the existing migration-versions.test.ts scans the real files too.
+
+### c0211e3f-2: Cloudflare Workflow retried an attempt whose deadline had already expired
+
+- Fix: [`c0211e3f`](https://github.com/anantjain-xyz/wallie-dev/commit/c0211e3ffaf075f2578feeae809bf6a68ae35072) ([#732](https://github.com/anantjain-xyz/wallie-dev/pull/732))
+- Invariant: For every moment before execution at which the deadline can pass (before the claim, during it, while loading the job), with or without a running run and for any retry limit, a Cloudflare attempt is settled once as failed, never queued again and never run.
+- Root cause: runtime-parity-gap
+- Test: `cloudflare/tests/session-attempt.invariants.test.ts`, “whenever the deadline passes before execution, a Cloudflare attempt fails for good without running, and is retried only when interrupted in time”
+  - With the bug back: `Counterexample: ["before the claim",false,{"hasRun":false,"maxRetries":0}]`
+- Note: Proven on the Workflow in workerd, the only path that had the bug. A second property test covers dispatchWork, which already settled expiry without a retry before the fix, so it has no proof entry. The Node worker loop, which the entry also names, never retried and is not covered here.
 
 ### c4dcb1dd-1: Worker could not start outside Next
 
@@ -398,6 +576,14 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":0,"stubborn":false},{"exit":0,"seconds":0,"stubborn":false},{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":0,"stubborn":fa…`
 - Test: `src/lib/validation/ci-provisioning.invariants.test.ts`, “CI provisioning time limits > bounded-retry.sh stops every attempt at its limit and inside the shared deadline, and reports its own error”
   - With the bug back: `Counterexample: [{"attempts":1,"budget":25,"limits":[1],"queue":[{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":1000,…`
+
+### fc8b4abb-1: Generated next-env.d.ts was tracked
+
+- Fix: [`fc8b4abb`](https://github.com/anantjain-xyz/wallie-dev/commit/fc8b4abbe855cdc54ec4e931b393b4db59376ac8) ([#74](https://github.com/anantjain-xyz/wallie-dev/pull/74))
+- Invariant: No path that next dev or next build writes (next-env.d.ts and anything under .next/) is tracked or becomes committable, for any generated content and file set.
+- Root cause: generated-file-tracked
+- Test: `src/lib/verification/ignored-files.invariants.test.ts`, “files that tools write into the checkout > whatever next dev or next build writes to next-env.d.ts and .next/, nothing becomes committable and nothing there is tracked”
+  - With the bug back: `Counterexample: ["./.next/types/routes.d.ts",[]]`
 
 ### fea06d7f-1: Bundle analyzer mistook the create-session loading skeleton for the dialog
 

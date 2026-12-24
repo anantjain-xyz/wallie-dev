@@ -8,12 +8,12 @@ One entry per bug fixed on `main` (up to `fdac584a2`): the rule the bug broke, t
 | [Worker daemon and Cloudflare dispatch](worker.md)                         | 30    | 30            | 0            | 0       | 0         |
 | [Pipeline, agent runners, sandboxes and evidence](lib.md)                  | 142   | 142           | 0            | 0       | 0         |
 | [Integrations, bots, factory and shared library code](lib-integrations.md) | 107   | 107           | 0            | 0       | 0         |
-| [Route handlers and pages](app-and-routes.md)                              | 46    | 45            | 0            | 0       | 1         |
-| [Feature UI](features.md)                                                  | 37    | 37            | 0            | 0       | 0         |
-| [Scripts, CI and configuration](tooling.md)                                | 43    | 41            | 1            | 1       | 0         |
-| Total                                                                      | 530   | 526           | 1            | 1       | 2         |
+| [Route handlers and pages](app-and-routes.md)                              | 86    | 85            | 0            | 0       | 1         |
+| [Feature UI](features.md)                                                  | 95    | 95            | 0            | 0       | 0         |
+| [Scripts, CI and configuration](tooling.md)                                | 64    | 62            | 1            | 1       | 0         |
+| Total                                                                      | 649   | 645           | 1            | 1       | 2         |
 
-575 more fixes are still being worked through and are not listed yet.
+456 more fixes are still being worked through and are not listed yet.
 
 ## How each entry was proven
 
