@@ -200,7 +200,7 @@ export function BenchmarkRoutingDraft({
                 </span>
                 <span className="block [overflow-wrap:anywhere]">Factory: {factoryName}</span>
                 {!draftId && (
-                  <span className="mt-3 block space-y-1 border-s-2 border-accent bg-control-muted px-3 py-2 leading-snug">
+                  <span className="mt-3 block space-y-1 rounded-content bg-control-muted px-3 py-2 leading-snug">
                     <strong className="block text-foreground">
                       This saves a draft. It doesn’t change live routing.
                     </strong>
