@@ -262,6 +262,9 @@ MCP configuration.
   captures tool execution start/end pairs and each assistant `message_end`. The
   adapters record gaps for unsupported content and missing pairs. Provider
   identifiers stay in memory.
+- A Codex top-level `error` such as `Reconnecting... 1/5` fails the run unless a
+  later `turn.completed` follows and the process exits 0. `turn.failed` always
+  fails the run.
 - Codex turn usage remains an accounting event. The final-message file is the
   authoritative Codex deliverable. Claude Code uses the successful result event
   as its deliverable.
