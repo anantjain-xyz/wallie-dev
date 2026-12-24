@@ -203,7 +203,6 @@ afterEach(() => {
 const scenario = fc
   .record({
     artifactIsWide: fc.boolean(),
-    earlierDraft: fc.option(fc.integer({ min: 1, max: 60_000 }), { nil: undefined }),
     promptMd: fc.stringMatching(/^[a-zé€ ]{1,40}$/).map((value) => `Do ${value}`),
     sizes: fc.array(fc.integer({ min: 1, max: 40_000 }), { maxLength: 2 }),
     stagesAfter: fc.integer({ min: 1, max: 2 }),
@@ -220,6 +219,8 @@ const scenario = fc
         fc.integer({ min: room + 1, max: room + 10_000 }),
         fc.integer({ min: 1, max: room }),
       ),
+      // An earlier draft was published, so it fitted too.
+      earlierDraft: fc.option(fc.integer({ min: 1, max: room }), { nil: undefined }),
       state: fc.constant(state),
     });
   });
@@ -228,15 +229,15 @@ describe("a pinned stage whose artifact a later stage carries", () => {
   // Fix: ab549b49 (#1031)
   it("publishes its artifact exactly when the title, prompt, other approved artifacts and it still pack into one run context", async () => {
     await fc.assert(
-      fc.asyncProperty(scenario, async ({ artifactBytes, state }) => {
+      fc.asyncProperty(scenario, async ({ artifactBytes, earlierDraft, state }) => {
         const at = state.sizes.length;
         const approvals = state.sizes.map((bytes, stage) => approval(stage, text(bytes, false)));
         const artifact = text(artifactBytes, state.artifactIsWide);
         const { admin, target } = pinnedSession({
           approvals:
-            state.earlierDraft === undefined
+            earlierDraft === undefined
               ? approvals
-              : [...approvals, approval(at, text(state.earlierDraft, false))],
+              : [...approvals, approval(at, text(earlierDraft, false))],
           artifact,
           at,
           promptMd: state.promptMd,
