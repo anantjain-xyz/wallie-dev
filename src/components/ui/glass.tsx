@@ -95,6 +95,46 @@ export function GlassFill(props: GlassLayerProps) {
   return <GlassHost Layer={glass.GlassLayer} {...props} />;
 }
 
+/**
+ * The kit's glass for everything that opens over the page (its dialog, menu and toast share these
+ * optics). The tint differs: the kit covers 60% of the page, and here the cover is the least that
+ * keeps every text colour at WCAG AA over any content, black or white. Dark panes take the
+ * colour of --surface-overlay instead of the kit's black, and keep a line inside the rim, so they
+ * stand off a near-black page.
+ */
+const PANE: GlassLayerProps = {
+  blur: 10.25,
+  optics: {
+    bendCurve: 12,
+    bendDepth: 0.7,
+    bendMode: "radial",
+    borderAlpha: 0,
+    borderColor: "#000000",
+    cursorLight: false,
+    dark: { borderAlpha: 0.14, borderColor: "#ffffff", tint: 0.88, tintColor: "#272727" },
+    dispersion: 0,
+    frame: true,
+    frostEdge: 1.15,
+    frostMix: 0.89,
+    light: 0,
+    saturation: 1.5,
+    shadow: 0,
+  },
+  surface: "liquid",
+  swell: false,
+  tint: 0.86,
+};
+
+/**
+ * Draws a floating surface (dialog, sheet, menu, toast) as one pane of glass. FIRST child of the
+ * surface, which must not clip its overflow: the glass is drawn a little past its edge, so long
+ * content scrolls in an element inside. Mark the surface `data-glass-skip`, so that glass above it
+ * pictures the page.
+ */
+export function GlassPane({ slack }: Pick<GlassLayerProps, "slack">) {
+  return <GlassFill {...PANE} slack={slack} />;
+}
+
 function GlassHost({
   Layer,
   ...props

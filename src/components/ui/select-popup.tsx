@@ -9,6 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { GlassPane } from "@/components/ui/glass";
 import { useModalOverlayContainer, useOverlayContainer } from "@/components/ui/portal-root";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ function portalFixedContainingBlock(container: HTMLElement) {
   const createsContainingBlock =
     isNonNoneCss(style.transform) ||
     isNonNoneCss(style.filter) ||
+    isNonNoneCss(style.backdropFilter) ||
     isNonNoneCss(style.perspective) ||
     style.contain === "paint" ||
     style.contain === "layout" ||
@@ -58,14 +60,13 @@ function clipsBlockOverflow(container: HTMLElement) {
 }
 
 export function scrollSelectOptionIntoView(listbox: HTMLElement, option: HTMLElement) {
+  // The pane itself never scrolls (its glass reaches past its edge); the list inside does.
+  const list = option.closest<HTMLElement>(".ui-popup-list") ?? listbox;
   const top =
-    option.getBoundingClientRect().top - listbox.getBoundingClientRect().top + listbox.scrollTop;
+    option.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
   const bottom = top + option.offsetHeight;
-  // A phone sheet pins its title row over the top of the list (`scroll-padding-top`).
-  const pinnedTop = Number.parseFloat(getComputedStyle(listbox).scrollPaddingTop) || 0;
-  if (top - pinnedTop < listbox.scrollTop) listbox.scrollTop = Math.max(0, top - pinnedTop);
-  else if (bottom > listbox.scrollTop + listbox.clientHeight)
-    listbox.scrollTop = bottom - listbox.clientHeight;
+  if (top < list.scrollTop) list.scrollTop = Math.max(0, top);
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
 }
 
 /** Marks the phone-sheet backdrop so outside-press handlers can leave dismissal to its click. */
@@ -116,6 +117,8 @@ export function SelectPopup({
     const scrollBoundary =
       anchor.closest<HTMLElement>("[data-select-scroll-boundary]") ??
       (clipsBlockOverflow(container) ? container : null);
+    // Dialogs shrink to the visual viewport above an on-screen keyboard, so their popups do too.
+    const keepsToVisualViewport = Boolean(scrollBoundary) || container === modalContainer;
 
     function place() {
       if (!anchor || !listbox || !container) return;
@@ -124,13 +127,12 @@ export function SelectPopup({
       const gutter = 8;
       const sideOffset = 6;
       const boundaryRect = scrollBoundary?.getBoundingClientRect();
-      const viewport = boundaryRect ? window.visualViewport : null;
+      const viewport = keepsToVisualViewport ? window.visualViewport : null;
       const viewportTop = viewport?.offsetTop ?? 0;
       const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
-      const boundaryTop = boundaryRect ? Math.max(boundaryRect.top, viewportTop) + gutter : gutter;
-      const boundaryBottom = boundaryRect
-        ? Math.min(boundaryRect.bottom, viewportBottom) - gutter
-        : window.innerHeight - gutter;
+      const boundaryTop = Math.max(boundaryRect?.top ?? 0, viewportTop) + gutter;
+      const boundaryBottom =
+        Math.min(boundaryRect?.bottom ?? window.innerHeight, viewportBottom) - gutter;
       const boundaryHeight = Math.max(0, boundaryBottom - boundaryTop);
       const spaceBelow = boundaryBottom - rect.bottom - sideOffset;
       const spaceAbove = rect.top - sideOffset - boundaryTop;
@@ -196,7 +198,7 @@ export function SelectPopup({
     if (scrollBoundary) resizeObserver?.observe(scrollBoundary);
     resizeObserver?.observe(anchor);
     resizeObserver?.observe(listbox);
-    const viewport = scrollBoundary ? window.visualViewport : null;
+    const viewport = keepsToVisualViewport ? window.visualViewport : null;
     viewport?.addEventListener("resize", place);
     viewport?.addEventListener("scroll", place);
     window.addEventListener("resize", place);
@@ -208,7 +210,7 @@ export function SelectPopup({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [align, anchor, container, open, ref]);
+  }, [align, anchor, container, modalContainer, open, ref]);
 
   if (!open || !anchor || !container) return null;
 
@@ -218,22 +220,25 @@ export function SelectPopup({
         <div
           aria-hidden="true"
           className="ui-popup-sheet-backdrop"
+          data-glass-skip=""
           data-select-sheet-backdrop=""
           onClick={sheet.onDismiss}
         />
       ) : null}
       <div
+        data-glass-skip=""
         {...props}
-        className={cn("ui-select-content p-1", sheet && "ui-select-sheet", className)}
+        className={cn("ui-select-content", sheet && "ui-select-sheet", className)}
         ref={ref}
         style={position}
       >
+        <GlassPane />
         {sheet ? (
           <div aria-hidden="true" className="ui-popup-sheet-header">
             <span className="ui-popup-sheet-title">{sheet.title}</span>
           </div>
         ) : null}
-        {children}
+        <div className="ui-popup-list">{children}</div>
       </div>
     </>,
     container,

@@ -8,6 +8,7 @@ import {
   DialogSheetHandle,
   dialogSheetContentClassName,
 } from "@/components/ui/dialog";
+import { GlassPane } from "@/components/ui/glass";
 import { ModalOverlayContainerProvider, useOverlayContainer } from "@/components/ui/portal-root";
 import { cn } from "@/lib/utils";
 
@@ -45,19 +46,21 @@ export function AlertDialogContent({
 
   return (
     <AlertDialogPrimitive.Portal container={container}>
-      <AlertDialogPrimitive.Overlay className="ui-overlay-backdrop" />
+      <AlertDialogPrimitive.Overlay className="ui-overlay-backdrop" data-glass-skip="" />
       <AlertDialogPrimitive.Content
         className={cn("ui-dialog-content", dialogSheetContentClassName(true), className)}
         onEscapeKeyDown={(event) => {
           onEscapeKeyDown?.(event);
           if (!dismissible) event.preventDefault();
         }}
+        data-glass-skip=""
         {...props}
         ref={setModalContainer}
       >
+        <GlassPane />
         <ModalOverlayContainerProvider container={modalContainer}>
           <DialogSheetHandle />
-          <header className={cn("space-y-1.5", DIALOG_SHEET_CLASS.header)}>
+          <header className={cn("shrink-0 space-y-1.5", DIALOG_SHEET_CLASS.header)}>
             <AlertDialogPrimitive.Title className="text-base font-semibold text-foreground">
               {title}
             </AlertDialogPrimitive.Title>
@@ -65,7 +68,9 @@ export function AlertDialogContent({
               {description}
             </AlertDialogPrimitive.Description>
           </header>
-          <div className={cn("mt-5 max-sm:mt-0", DIALOG_SHEET_CLASS.body)}>{children}</div>
+          <div className={cn("ui-dialog-body mt-4 max-sm:mt-0", DIALOG_SHEET_CLASS.body)}>
+            {children}
+          </div>
         </ModalOverlayContainerProvider>
       </AlertDialogPrimitive.Content>
     </AlertDialogPrimitive.Portal>

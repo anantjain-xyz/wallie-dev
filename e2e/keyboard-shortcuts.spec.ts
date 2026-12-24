@@ -164,16 +164,11 @@ test.describe("keyboard shortcuts scroll containers", () => {
       const dialog = page.locator("[data-wallie-shortcuts-dialog]");
       await expect(dialog).toBeVisible();
 
-      const outer = await dialog.evaluate((element) => {
-        const style = getComputedStyle(element);
-        return {
-          clientHeight: element.clientHeight,
-          overflowY: style.overflowY,
-          scrollHeight: element.scrollHeight,
-        };
-      });
-      expect(outer.overflowY).toBe("hidden");
-      expect(outer.scrollHeight).toBeLessThanOrEqual(outer.clientHeight + 1);
+      // The pane never scrolls or clips: its glass is drawn a little past its edge.
+      const outerOverflowY = await dialog.evaluate(
+        (element) => getComputedStyle(element).overflowY,
+      );
+      expect(outerOverflowY).toBe("visible");
 
       const body = dialog.locator(".overflow-y-auto");
       await expect(body).toBeVisible();

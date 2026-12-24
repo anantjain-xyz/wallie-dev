@@ -280,8 +280,12 @@
   --panel-edge: rgba(35, 35, 31, 0.09);
   --panel-rim: rgba(255, 255, 255, 0.9);
   --shadow-panel: 0 1px 2px rgba(35, 35, 31, 0.03), 0 8px 24px rgba(35, 35, 31, 0.045);
-  /* The CSS stand-in for glass over content: header, menus, dialogs, before WebGL2 draws. */
-  --glass-fill: color-mix(in srgb, var(--surface-overlay) 78%, transparent);
+  /* Fields are wells in the glass: they let a little through and are shaded from above. */
+  --field-fill: color-mix(in srgb, var(--surface-sheet) 72%, transparent);
+  --field-shade: inset 0 1px 2px rgba(35, 35, 31, 0.06);
+  /* The CSS stand-in for glass over content: header, menus, dialogs, before WebGL2 draws. The
+     fill is the thinnest that keeps text at WCAG AA over any content, black or white. */
+  --glass-fill: color-mix(in srgb, var(--surface-overlay) 86%, transparent);
   --glass-edge: rgba(35, 35, 31, 0.12);
   --glass-filter: blur(20px) saturate(1.6);
   --foreground: var(--text-primary);
@@ -400,13 +404,30 @@
   --panel-edge: rgba(255, 255, 255, 0.1);
   --panel-rim: rgba(255, 255, 255, 0.09);
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
-  --glass-fill: color-mix(in srgb, var(--surface-overlay) 74%, transparent);
+  --glass-fill: color-mix(in srgb, var(--surface-overlay) 88%, transparent);
   --glass-edge: rgba(255, 255, 255, 0.16);
+  --field-shade: inset 0 1px 2px rgba(0, 0, 0, 0.3);
   --focus-ring: var(--primary);
   --focus-ring-contrast: var(--surface-sheet);
   --focus-ring-soft: var(--primary-soft);
   --subtle-hover: rgba(255, 255, 255, 0.06);
   --overlay-backdrop: rgba(8, 8, 7, 0.56);
+}
+
+/* Asked for less transparency, the stand-ins turn solid (glass.tsx draws nothing then). */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass-fill: var(--surface-overlay);
+    --glass-filter: none;
+    --field-fill: var(--surface-sheet);
+    --panel-fill: var(--surface-sheet);
+  }
+
+  .ui-dialog-sheet-footer,
+  .ui-drawer-footer {
+    background: var(--surface-overlay);
+  }
 }
 
 @supports (animation-timing-function: linear(0, 1)) {
@@ -555,6 +576,94 @@
   textarea {
     font: inherit;
     touch-action: manipulation;
+  }
+
+  /* Check boxes and radios: a recessed box that fills with the accent, under a lit upper edge. */
+  input:where([type="checkbox"], [type="radio"]) {
+    position: relative;
+    display: inline-block;
+    width: 1.125rem;
+    height: 1.125rem;
+    flex-shrink: 0;
+    appearance: none;
+    border: 1px solid var(--border-control);
+    border-radius: 30%;
+    background: var(--field-fill);
+    box-shadow: var(--field-shade);
+    vertical-align: -0.2em;
+    cursor: pointer;
+    transition:
+      background-color var(--motion-duration-fast) var(--motion-ease-out),
+      border-color var(--motion-duration-fast) var(--motion-ease-out),
+      scale var(--motion-duration-spring) var(--motion-ease-spring);
+  }
+
+  input:where([type="radio"]) {
+    border-radius: 50%;
+  }
+
+  input:where([type="checkbox"], [type="radio"]):where(:hover:not(:disabled)) {
+    border-color: var(--border-control-hover);
+  }
+
+  input:where([type="checkbox"], [type="radio"]):where(:active:not(:disabled)) {
+    scale: 1.12;
+  }
+
+  input:where([type="checkbox"], [type="radio"]):where(:checked, [type="checkbox"]:indeterminate) {
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      0 1px 3px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+
+  input:where([type="checkbox"], [type="radio"])::before {
+    position: absolute;
+    inset: -1px;
+    background: var(--accent-foreground);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%23000' stroke-width='13' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M24 52 42 70 77 32'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    content: "";
+    opacity: 0;
+    scale: 0.6;
+    transition:
+      opacity var(--motion-duration-fast) var(--motion-ease-out),
+      scale var(--motion-duration-spring) var(--motion-ease-spring);
+  }
+
+  input:where([type="checkbox"]:indeterminate)::before {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%23000' stroke-width='13' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M27 50h46'/%3E%3C/svg%3E");
+  }
+
+  input:where([type="radio"])::before {
+    border-radius: 50%;
+    clip-path: circle(21%);
+    mask: none;
+  }
+
+  input:where([type="checkbox"], [type="radio"]):where(
+      :checked,
+      [type="checkbox"]:indeterminate
+    )::before {
+    opacity: 1;
+    scale: 1;
+  }
+
+  input:where([type="checkbox"], [type="radio"]):where(:disabled) {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* System colours need the browser's own controls. */
+  @media (forced-colors: active) {
+    input:where([type="checkbox"], [type="radio"]) {
+      appearance: auto;
+    }
+
+    input:where([type="checkbox"], [type="radio"])::before {
+      content: none;
+    }
   }
 
   :where(input, textarea, [contenteditable="true"], [role="alert"], [role="status"]) {
@@ -859,21 +968,20 @@
   }
 
   .ui-nav-sheet-content {
+    /* A pane of glass that floats just off the screen's edges. */
+    --nav-sheet-gap: 0.5rem;
     position: fixed;
-    inset-block: 0;
-    inset-inline-start: 0;
+    inset-block: max(var(--nav-sheet-gap), env(safe-area-inset-top))
+      max(var(--nav-sheet-gap), env(safe-area-inset-bottom));
+    inset-inline-start: max(var(--nav-sheet-gap), env(safe-area-inset-left));
     z-index: var(--z-overlay-content);
     display: flex;
     /* Leave a strip of backdrop to tap closed, even on the narrowest phones. */
     width: min(20rem, calc(100vw - 3.5rem));
-    max-width: 100vw;
     flex-direction: column;
-    overflow: hidden;
-    border-right: 1px solid var(--border);
-    background: var(--surface-overlay);
-    padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
-    padding-inline-start: max(1rem, env(safe-area-inset-left));
-    padding-inline-end: max(1rem, env(safe-area-inset-right));
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--overlay-radius);
+    padding: 1rem;
     color: var(--foreground);
     box-shadow: var(--shadow-elevated);
     animation: wallie-nav-sheet-enter var(--overlay-motion-duration) var(--overlay-motion-easing);
@@ -1222,7 +1330,9 @@
 
   .ui-input,
   .ui-textarea {
-    @apply border-border-control w-full rounded-[14px] border bg-sheet px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150;
+    @apply border-border-control w-full rounded-[14px] border px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150;
+    background: var(--field-fill);
+    box-shadow: var(--field-shade);
   }
 
   .ui-textarea {
@@ -1242,7 +1352,9 @@
   /* A composer frames a borderless textarea and the actions attached to it as
      one field, so it carries the control edge instead of the textarea. */
   .ui-composer {
-    @apply border-border-control rounded-panel border bg-sheet transition-[border-color,box-shadow] duration-150;
+    @apply border-border-control rounded-panel border transition-[border-color,box-shadow] duration-150;
+    background: var(--field-fill);
+    box-shadow: var(--field-shade);
   }
 
   .ui-composer > textarea {
@@ -1345,17 +1457,42 @@
       var(--wallie-visual-viewport-height) - var(--overlay-gutter-block-start) -
         var(--overlay-gutter-block-end)
     );
+    display: flex;
+    flex-direction: column;
     margin-block: auto;
-    overflow-y: auto;
-    overscroll-behavior: contain;
     transform: translateX(-50%);
-    border: 1px solid var(--border);
+    border: 1px solid var(--glass-edge);
     border-radius: var(--overlay-radius);
-    background: var(--surface-overlay);
-    padding: 1.25rem;
+    padding: 1.25rem 1.25rem 0;
     color: var(--foreground);
     box-shadow: var(--shadow-elevated);
     animation: wallie-dialog-enter var(--overlay-motion-duration) var(--overlay-motion-easing);
+  }
+
+  /* The title stays put and the body scrolls. It bleeds into the pane's padding, so focus rings
+     are not clipped and the scrollbar runs along the edge; the end padding is inside the scroller,
+     where content can pass through it. */
+  .ui-dialog-body {
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-inline: -1.25rem;
+    border-radius: 0 0 calc(var(--overlay-radius) - 1px) calc(var(--overlay-radius) - 1px);
+    padding: 0.25rem 1.25rem 0;
+  }
+
+  .ui-dialog-body::after {
+    display: block;
+    height: 1.25rem;
+    flex-shrink: 0;
+    content: "";
+  }
+
+  /* A long title or description scrolls instead of squeezing out the body on a short screen. */
+  .ui-dialog-content > header {
+    max-height: calc(var(--wallie-visual-viewport-height) * 0.45);
+    overflow-y: auto;
   }
 
   .ui-dialog-content:focus {
@@ -1372,12 +1509,12 @@
 
   .ui-dialog-close,
   .ui-toast-close {
-    @apply inline-flex h-8 w-8 items-center justify-center rounded-full text-muted outline-none transition-[color,background-color,transform] hover:bg-control-muted hover:text-foreground;
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-full text-muted outline-none transition-[color,background-color,transform] hover:bg-current/10 hover:text-foreground;
   }
 
   .ui-dialog-close:active:not(:disabled),
   .ui-toast-close:active:not(:disabled) {
-    background: var(--control-hover);
+    @apply bg-current/15;
   }
 
   .ui-dialog-close {
@@ -1388,7 +1525,7 @@
      Below `sm` the dialog docks to the bottom of the visual viewport (above the keyboard),
      full width, with a grab handle, a fixed title row, a scrollable body and a sticky,
      stacked footer. At `sm` and up these classes are inert and the centred dialog is
-     unchanged. Chrome matches the inline review comments sheet. */
+     used. */
   .ui-dialog-sheet-handle {
     display: none;
   }
@@ -1403,7 +1540,6 @@
       flex-direction: column;
       max-height: calc(var(--wallie-visual-viewport-height) - var(--overlay-gutter-block-start));
       margin: 0;
-      overflow: hidden;
       transform: none;
       border-width: 1px 0 0;
       border-radius: var(--overlay-radius) var(--overlay-radius) 0 0;
@@ -1453,7 +1589,18 @@
       overflow-y: auto;
       overscroll-behavior: contain;
       margin-inline: calc(var(--overlay-gutter-inline) * -1);
+      border-radius: 0;
       padding: 4px var(--overlay-gutter-inline) 0;
+    }
+
+    .ui-dialog-sheet-body::after {
+      display: none;
+    }
+
+    /* The footer's glass buttons shine 14px past their edge: room for that inside the scroller,
+       taken from the sheet's own end padding. */
+    .ui-dialog-sheet-body:has(.ui-dialog-sheet-footer) {
+      margin-bottom: -14px;
     }
 
     /* Stacked full-width actions, primary (last child) nearest the thumb, Cancel below it. */
@@ -1463,13 +1610,16 @@
       flex-direction: column-reverse;
       align-items: stretch;
       margin-inline: calc(var(--overlay-gutter-inline) * -1);
-      background: var(--surface-overlay);
+      background: var(--glass-fill);
+      backdrop-filter: blur(20px);
       padding: 12px var(--overlay-gutter-inline) 0;
+      padding-bottom: 14px;
     }
   }
 
   /* Docked drawer: `DialogContent variant="drawer"` from `md` up. A full-height panel on the
-     inline-end edge with a fixed title row and a scrolling body. It has no backdrop: the page
+     inline-end edge with a fixed title row and a scrolling body. It stands beside the page and
+     not over it, so it is a translucent panel and not glass. It has no backdrop: the page
      makes room for it and stays readable, scrollable and interactive. Below `md` the variant
      is a `sheet` and none of this applies. */
   .ui-drawer-content {
@@ -1480,8 +1630,8 @@
     display: flex;
     width: var(--drawer-inline-size);
     flex-direction: column;
-    border-inline-start: 1px solid var(--border);
-    background: var(--surface-overlay);
+    border-inline-start: 1px solid var(--panel-edge);
+    background: var(--panel-fill);
     padding-inline-end: env(safe-area-inset-right);
     color: var(--foreground);
     animation: wallie-nav-sheet-enter-end var(--overlay-motion-duration)
@@ -1538,7 +1688,8 @@
     bottom: 0;
     z-index: 1;
     margin-inline: -1.25rem;
-    background: var(--surface-overlay);
+    background: var(--panel-fill);
+    backdrop-filter: blur(20px);
     padding: 0.75rem 1.25rem;
   }
 
@@ -1551,41 +1702,49 @@
   .ui-menu-content,
   .ui-select-content {
     z-index: var(--z-overlay-content);
+    display: flex;
     min-width: 12rem;
     max-height: 22rem;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    border: 1px solid var(--border);
+    flex-direction: column;
+    border: 1px solid var(--glass-edge);
     border-radius: var(--overlay-radius);
-    background: var(--surface-overlay);
+    background: var(--glass-fill);
+    backdrop-filter: var(--glass-filter);
+    padding: 0.375rem;
     color: var(--foreground);
     box-shadow: var(--shadow-elevated);
     animation: wallie-popover-enter var(--overlay-motion-duration) var(--overlay-motion-easing);
   }
 
+  /* The rows scroll inside the pane, whose glass reaches a little past its own edge. */
+  .ui-popup-list {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: calc(var(--overlay-radius) - 0.375rem);
+  }
+
   .ui-menu-content {
-    @apply p-1;
     max-height: min(22rem, var(--radix-dropdown-menu-content-available-height));
     transform-origin: var(--radix-dropdown-menu-content-transform-origin);
   }
 
   .ui-menu-item {
-    @apply relative flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-content px-3 py-2 text-sm text-foreground outline-none;
+    @apply relative flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-[18px] px-3 py-2 text-sm text-foreground outline-none;
   }
 
   .ui-select-item {
-    @apply relative flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-content pl-8 pr-3 py-2 text-sm text-foreground outline-none;
+    @apply relative flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-[18px] pl-8 pr-3 py-2 text-sm text-foreground outline-none;
   }
 
   .ui-menu-item[data-highlighted],
   .ui-select-item[data-highlighted] {
-    background: var(--accent-soft);
-    color: var(--foreground);
+    @apply bg-current/8;
   }
 
   .ui-menu-item:active,
   .ui-select-item:active {
-    background: var(--control-muted);
+    @apply bg-current/14;
   }
 
   .ui-menu-item[data-disabled],
@@ -1594,7 +1753,9 @@
   }
 
   .ui-select-trigger {
-    @apply flex min-h-10 items-center justify-between gap-3 rounded-[14px] border border-border-control bg-sheet px-3 py-2.5 text-left text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply flex min-h-10 items-center justify-between gap-3 rounded-[14px] border border-border-control px-3 py-2.5 text-left text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+    background: var(--field-fill);
+    box-shadow: inset 0 1px 0 var(--panel-rim);
   }
 
   .ui-select-trigger:hover {
@@ -1635,19 +1796,23 @@
     @apply min-h-8 gap-2.5 px-2.5 py-1.5 text-[13px];
   }
 
-  .ui-scope-menu :is(.ui-menu-item, .ui-select-item)[data-highlighted] {
-    background: var(--subtle-hover);
-    color: var(--foreground);
-  }
-
   .ui-scope-menu
     :is(.ui-menu-item, .ui-select-item):is(
       [aria-checked="true"],
       [aria-current="true"],
       [data-selected]
     ) {
-    background: var(--control-muted);
-    color: var(--foreground);
+    @apply bg-current/10 text-foreground;
+  }
+
+  /* The expanded options of a MultiSelectField: a well in the form, a glass sheet on phones. */
+  .ui-multi-select-options:not([hidden]) {
+    @apply flex max-h-48 flex-col rounded-[14px] border border-(--panel-edge);
+    background: var(--field-fill);
+  }
+
+  .ui-multi-select-options > .ui-popup-list {
+    @apply rounded-[13px] p-2;
   }
 
   .ui-select-content {
@@ -1663,10 +1828,11 @@
   .ui-tooltip-content {
     z-index: var(--z-tooltip);
     max-width: min(18rem, calc(100vw - (var(--overlay-gutter-inline) * 2)));
-    border-radius: var(--content-radius);
-    border: 1px solid var(--border);
-    background: var(--surface-overlay);
-    padding: 0.375rem 0.5rem;
+    border-radius: 14px;
+    border: 1px solid var(--glass-edge);
+    background: var(--glass-fill);
+    backdrop-filter: var(--glass-filter);
+    padding: 0.3125rem 0.75rem;
     color: var(--foreground);
     font-size: 0.75rem;
     line-height: 1.25rem;
@@ -1702,8 +1868,11 @@
   }
 
   .ui-toast {
-    @apply grid grid-cols-[1fr_auto] items-center gap-3 border border-border bg-overlay p-4 text-foreground;
+    @apply grid grid-cols-[1fr_auto] items-center gap-3 border p-4 text-foreground;
+    border-color: var(--glass-edge);
     border-radius: var(--overlay-radius);
+    background: var(--glass-fill);
+    backdrop-filter: var(--glass-filter);
     box-shadow: var(--shadow-elevated);
     animation: wallie-toast-enter var(--overlay-motion-duration) var(--overlay-motion-easing);
   }
@@ -1717,11 +1886,11 @@
   }
 
   .ui-toast-action {
-    @apply mt-3 inline-flex min-h-8 items-center rounded-full border border-border bg-sheet px-3 text-[13px] font-semibold text-foreground outline-none transition-[color,background-color,border-color,box-shadow] duration-150;
+    @apply mt-3 inline-flex min-h-8 items-center rounded-full bg-current/10 px-3.5 text-[13px] font-semibold text-foreground outline-none transition-[color,background-color,box-shadow] duration-150;
   }
 
   .ui-toast-action:hover {
-    @apply border-border-strong bg-control-hover;
+    @apply bg-current/15;
   }
 
   /* Inline pending state for nav links (see LinkPendingHint). The link is the
@@ -2784,14 +2953,12 @@
     min-width: 0;
     max-width: none;
     max-height: calc(var(--wallie-visual-viewport-height) * 0.7);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scroll-padding-top: 3.5rem;
     margin: 0;
-    border: 0 solid var(--border);
+    border: 0 solid var(--glass-edge);
     border-top-width: 1px;
     border-radius: var(--overlay-radius) var(--overlay-radius) 0 0;
-    background: var(--surface-overlay);
+    background: var(--glass-fill);
+    backdrop-filter: var(--glass-filter);
     padding: 0 0 env(safe-area-inset-bottom);
     color: var(--foreground);
     box-shadow: var(--shadow-elevated);
@@ -2802,15 +2969,19 @@
       .ui-dialog-content:not(.ui-dialog-sheet) *
     )
     > .ui-popup-sheet-header {
-    position: sticky;
-    top: 0;
-    z-index: 1;
     display: flex;
     height: 3.5rem;
+    flex-shrink: 0;
     flex-direction: column;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface-overlay);
+    border-bottom: 1px solid var(--glass-edge);
     padding-inline: 16px;
+  }
+
+  :is(.ui-select-sheet, .ui-menu-sheet, .ui-multi-select-options):not(
+      .ui-dialog-content:not(.ui-dialog-sheet) *
+    )
+    > .ui-popup-list {
+    border-radius: 0;
   }
 
   .ui-popup-sheet-header::before {
@@ -2877,6 +3048,9 @@
      to the inline list a centred dialog keeps, which also stops scrolling inside its own box. */
   .ui-multi-select-options:not([hidden]) {
     max-height: none;
+  }
+
+  .ui-multi-select-options:not([hidden]) > .ui-popup-list {
     padding: 0;
   }
 
@@ -2900,7 +3074,6 @@
     height: 22px;
     flex-shrink: 0;
     margin: 0;
-    accent-color: var(--accent);
   }
 
   .ui-multi-select-options li > label {
@@ -2912,7 +3085,7 @@
     padding-block: 12px;
   }
 
-  .ui-multi-select-options > p {
+  .ui-multi-select-options > .ui-popup-list > p {
     padding: 12px;
   }
 
@@ -2924,7 +3097,7 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *) > p {
+  .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *) > .ui-popup-list > p {
     padding-inline: 16px;
   }
 
@@ -2934,10 +3107,9 @@
 
   .ui-multi-select-options:not(.ui-dialog-content:not(.ui-dialog-sheet) *)
     > .ui-multi-select-sheet-footer:not([hidden]) {
-    position: sticky;
-    bottom: 0;
     display: block;
-    background: var(--surface-overlay);
+    flex-shrink: 0;
+    border-top: 1px solid var(--glass-edge);
     padding: 12px 16px max(12px, env(safe-area-inset-bottom));
   }
 
@@ -2957,6 +3129,61 @@
     textarea
   ):not([class*="text-[2"], [class*="text-lg"], [class*="text-xl"], [class*="text-2xl"]) {
     font-size: 16px;
+  }
+}
+
+/* Panes of glass (GlassPane). A dialog or drawer can hold a phone sheet that is fixed to the
+   viewport, and `backdrop-filter` on the pane would capture it, so the CSS frost lies on a layer
+   of its own. The glass and its shadow reach past the pane: whatever a caller sets, it does not clip. */
+:is(.ui-dialog-content, .ui-nav-sheet-content)::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--glass-fill);
+  backdrop-filter: var(--glass-filter);
+  pointer-events: none;
+  content: "";
+}
+
+:is(.ui-dialog-content, .ui-nav-sheet-content)[data-glass-ready]::before {
+  display: none;
+}
+
+:is(.ui-dialog-content, .ui-nav-sheet-content, .ui-menu-content, .ui-select-content) {
+  overflow: visible;
+}
+
+/* A glass canvas is larger than the glass it draws. Cut back to what shows, it fits the pane's
+   padding and gives the scrolling body nothing extra to scroll. */
+@supports (overflow-clip-margin: 1px) {
+  .ui-dialog-body [data-glass-host] {
+    overflow: clip;
+    overflow-clip-margin: 14px;
+  }
+}
+
+/* The glass clears its host's own shadow, so the pane's lies under it. */
+:is([data-glass-skip], .ui-toast)[data-glass-ready]::after {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  border-radius: inherit;
+  box-shadow: var(--shadow-elevated);
+  pointer-events: none;
+  content: "";
+}
+
+:is(.ui-dialog-content, .ui-nav-sheet-content)[data-glass-host]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+
+/* Highlights are fills, which forced colors discard. */
+@media (forced-colors: active) {
+  :is(.ui-menu-item, .ui-select-item)[data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 
@@ -3094,10 +3321,11 @@
   }
 }
 
+/* A dialog grows and shrinks about its middle: the page its glass pictured stays the page behind it. */
 @keyframes wallie-dialog-enter {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px) scale(0.98);
+    transform: translateX(-50%) scale(0.94);
   }
 }
 
@@ -3144,7 +3372,7 @@
 @keyframes wallie-dialog-exit {
   to {
     opacity: 0;
-    transform: translate(-50%, 4px) scale(0.98);
+    transform: translateX(-50%) scale(0.97);
   }
 }
 

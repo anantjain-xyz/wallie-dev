@@ -4,6 +4,7 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { useRef, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 
+import { GlassPane } from "@/components/ui/glass";
 import { useOverlayContainer } from "@/components/ui/portal-root";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,7 @@ function DropdownMenuSheetChrome({ container, label }: { container: HTMLElement;
         <div
           aria-hidden="true"
           className="ui-popup-sheet-backdrop"
+          data-glass-skip=""
           onClick={(event) =>
             event.currentTarget.ownerDocument.dispatchEvent(
               new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Escape" }),
@@ -82,6 +84,7 @@ export function DropdownMenuContent({
         align={align}
         className={cn("ui-menu-content", presentation === "sheet" && "ui-menu-sheet", className)}
         collisionPadding={collisionPadding}
+        data-glass-skip=""
         onFocus={(event) => {
           onFocus?.(event);
           if (event.defaultPrevented || event.target !== event.currentTarget) return;
@@ -94,10 +97,11 @@ export function DropdownMenuContent({
         sideOffset={sideOffset}
         {...props}
       >
+        <GlassPane />
         {presentation === "sheet" ? (
           <DropdownMenuSheetChrome container={container} label={label} />
         ) : null}
-        {children}
+        <div className="ui-popup-list">{children}</div>
       </DropdownMenuPrimitive.Content>
     </DropdownMenuPrimitive.Portal>
   );
@@ -130,6 +134,9 @@ export function DropdownMenuSeparator({
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.Separator>) {
   return (
-    <DropdownMenuPrimitive.Separator className={cn("my-1 h-px bg-border", className)} {...props} />
+    <DropdownMenuPrimitive.Separator
+      className={cn("mx-3 my-1 h-px bg-current/15", className)}
+      {...props}
+    />
   );
 }
