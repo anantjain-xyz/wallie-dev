@@ -13,7 +13,7 @@ import {
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
 import { FakeSandbox, type FakeExecCall } from "@/lib/sandbox/fake";
@@ -124,7 +124,7 @@ const REPLAY_MODEL = "openai/gpt-4.1-2025-04-14";
 
 describe("OpenCode credentials", () => {
   // Fix: 37f627ba (#397)
-  it("stores a key under exactly the model's provider id or refuses, naming that provider", async () => {
+  it("stores the provider's key under its own id, plus only the Zen key, or refuses, naming that provider", async () => {
     await fc.assert(
       fc.asyncProperty(
         providerId,
@@ -169,8 +169,10 @@ describe("OpenCode credentials", () => {
           const stored = JSON.parse(
             (await sandbox.readFile(harnessPath(sandbox, "data/opencode/auth.json"))) ?? "",
           );
-          expect(Object.entries(stored)).toContainEqual([provider, { type: "api", key: expected }]);
-          if (provider !== "opencode") expect(stored.opencode?.key).toBe(zen);
+          expect(stored).toEqual({
+            ...(zen ? { opencode: { type: "api", key: zen } } : {}),
+            [provider]: { type: "api", key: expected },
+          });
         },
       ),
       { numRuns: 150 },
@@ -609,13 +611,17 @@ describe("OpenCode rejected permissions", () => {
   });
 });
 
-/** Settles the catalog refresh only after a generated number of microtasks. */
+/**
+ * After a generated number of microtasks the catalog refresh exits, or its
+ * deadline passes while it still runs.
+ */
 class SlowCatalogSandbox extends FakeSandbox {
   readonly order: string[] = [];
 
   constructor(
     private readonly delay: number,
-    private readonly refreshExit: number,
+    private readonly refreshExit: number | "never",
+    private readonly passDeadline: () => void,
   ) {
     super();
   }
@@ -630,43 +636,54 @@ class SlowCatalogSandbox extends FakeSandbox {
     }
     const settle = async () => {
       for (let turn = 0; turn < this.delay; turn += 1) await Promise.resolve();
-      this.order.push("catalog refreshed");
+      if (this.refreshExit === "never") {
+        this.passDeadline();
+        return new Promise<number>(() => undefined);
+      }
+      this.order.push("refresh over");
       return this.refreshExit;
     };
-    return { ...handle, exitCode: settle() };
+    const kill = async () => {
+      this.order.push("refresh over");
+    };
+    return { ...handle, exitCode: settle(), kill };
   }
 }
 
 describe("OpenCode model catalog", () => {
   // Fix: 771e3355 (#1088)
-  it("finishes refreshing the provider's catalog before every launch except a replay", async () => {
+  it("refreshes the provider's catalog, until it exits or is stopped at its deadline, before every launch except a replay", async () => {
     await fc.assert(
       fc.asyncProperty(
         providerId,
         modelId,
         fc.constantFrom("run", "scoped", "mcp", "replay"),
         fc.nat(20),
-        fc.constantFrom(0, 1),
+        fc.constantFrom(0, 1, "never" as const),
         async (provider, model, mode, delay, refreshExit) => {
-          const sandbox = new SlowCatalogSandbox(delay, refreshExit);
-          await collect(
-            mode === "replay"
-              ? new OpenCodeRunner({
-                  isolatedBenchmark: true,
-                  executablePath: "/opt/opencode",
-                  model: REPLAY_MODEL,
-                })
-              : new OpenCodeRunner({ model: `${provider}/${model}`, ...authFor(provider) }),
-            sandbox,
-            mode === "mcp"
-              ? mcpInput([{ auth: "none", operations: ["read_item"] }])
-              : mode === "scoped"
-                ? { scopedCredential: true }
-                : {},
-          );
-          expect(sandbox.order).toEqual(
-            mode === "replay" ? ["agent"] : ["catalog refreshed", "agent"],
-          );
+          const deadline = new AbortController();
+          const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+          const sandbox = new SlowCatalogSandbox(delay, refreshExit, () => deadline.abort());
+          try {
+            await collect(
+              mode === "replay"
+                ? new OpenCodeRunner({
+                    isolatedBenchmark: true,
+                    executablePath: "/opt/opencode",
+                    model: REPLAY_MODEL,
+                  })
+                : new OpenCodeRunner({ model: `${provider}/${model}`, ...authFor(provider) }),
+              sandbox,
+              mode === "mcp"
+                ? mcpInput([{ auth: "none", operations: ["read_item"] }])
+                : mode === "scoped"
+                  ? { scopedCredential: true }
+                  : {},
+            );
+          } finally {
+            timeout.mockRestore();
+          }
+          expect(sandbox.order).toEqual(mode === "replay" ? ["agent"] : ["refresh over", "agent"]);
           if (mode === "replay") return;
 
           // The refresh is only useful for the same provider and the same cache.

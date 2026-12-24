@@ -10,7 +10,12 @@ import { isOpenCodeCatalogRefresh } from "./test-helpers";
 import type { AgentEvent, AgentRunner } from "./types";
 
 const credential = { secret: "synthetic-provider-credential" };
-type Step = { input?: unknown; output?: unknown; cacheRead?: unknown; cacheWrite?: unknown };
+type Counts = { input: unknown; output: unknown; cacheRead: unknown; cacheWrite: unknown };
+/** One reported step, or something other than an object where its counts belong. */
+type Step = Counts | { instead: unknown };
+
+const reported = (step: Step, shape: (counts: Counts) => object) =>
+  "instead" in step ? step.instead : shape(step);
 
 const providers: Record<
   "claude-code" | "opencode" | "pi",
@@ -24,30 +29,33 @@ const providers: Record<
   "claude-code": {
     runner: () => new ClaudeCodeRunner({ credential }),
     nullCacheIsZero: true,
-    // Claude reports one total for the run, so only the first step is used.
-    lines: ([step], reportsError) => [
-      {
+    // Claude reports one total for the run, so it gets a single step.
+    lines: (steps, reportsError) =>
+      steps.map((step) => ({
         type: "result",
         subtype: reportsError ? "error_during_execution" : "success",
         result: "done",
-        usage: {
-          input_tokens: step?.input,
-          output_tokens: step?.output,
-          cache_read_input_tokens: step?.cacheRead,
-          cache_creation_input_tokens: step?.cacheWrite,
-        },
-      },
-    ],
+        usage: reported(step, ({ input, output, cacheRead, cacheWrite }) => ({
+          input_tokens: input,
+          output_tokens: output,
+          cache_read_input_tokens: cacheRead,
+          cache_creation_input_tokens: cacheWrite,
+        })),
+      })),
   },
   opencode: {
     runner: () => new OpenCodeRunner({ credential, model: "opencode/model" }),
     nullCacheIsZero: true,
     lines: (steps, reportsError) => [
-      ...steps.map(({ input, output, cacheRead, cacheWrite }) => ({
+      ...steps.map((step) => ({
         type: "step_finish",
         part: {
           reason: "stop",
-          tokens: { input, output, cache: { read: cacheRead, write: cacheWrite } },
+          tokens: reported(step, ({ input, output, cacheRead, cacheWrite }) => ({
+            input,
+            output,
+            cache: { read: cacheRead, write: cacheWrite },
+          })),
         },
       })),
       ...(reportsError ? [{ type: "error", error: { message: "provider failed" } }] : []),
@@ -57,13 +65,13 @@ const providers: Record<
     runner: () => new PiRunner({ credential }),
     nullCacheIsZero: false,
     lines: (steps) =>
-      steps.map(({ input, output, cacheRead, cacheWrite }) => ({
+      steps.map((step) => ({
         type: "message_end",
         message: {
           role: "assistant",
           content: [{ type: "text", text: "done" }],
           stopReason: "stop",
-          usage: { input, output, cacheRead, cacheWrite },
+          usage: reported(step, (counts) => counts),
         },
       })),
   },
@@ -75,21 +83,31 @@ const count = fc.oneof(
 );
 const malformed = fc.constantFrom<unknown>(undefined, null, "12", -1, 1.5, 2 ** 60, true, {});
 const required = fc.oneof({ weight: 12, arbitrary: count }, { weight: 1, arbitrary: malformed });
-const step = fc.record({
+const counts = fc.record({
   input: required,
   output: required,
   cacheRead: fc.oneof({ weight: 6, arbitrary: count }, { weight: 1, arbitrary: malformed }),
   cacheWrite: fc.oneof({ weight: 6, arbitrary: count }, { weight: 1, arbitrary: malformed }),
 });
 
+const step = fc.oneof(
+  { weight: 9, arbitrary: counts },
+  {
+    weight: 1,
+    arbitrary: fc.record({ instead: fc.constantFrom<unknown>(undefined, null, "12", 12, []) }),
+  },
+);
+
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
-/** Exact totals, or undefined as soon as one reported count is not a count. */
+/** Exact totals, or undefined as soon as one step has no counts or an invalid one. */
 function expectedUsage(steps: Step[], nullCacheIsZero: boolean) {
   let inputTokens = 0;
   let outputTokens = 0;
-  for (const { input, output, cacheRead, cacheWrite } of steps) {
+  for (const step of steps) {
+    if ("instead" in step) return undefined;
+    const { input, output, cacheRead, cacheWrite } = step;
     const cache = [cacheRead, cacheWrite].map((value) =>
       value === undefined || (value === null && nullCacheIsZero) ? 0 : value,
     );
@@ -105,7 +123,7 @@ function expectedUsage(steps: Step[], nullCacheIsZero: boolean) {
 
 describe("reported usage", () => {
   // Fix: d48bd775 (#601)
-  it("is the exact sum of valid counts or absent, and a failed run reports the same usage", async () => {
+  it("is the exact sum of valid counts, or absent when any step has none, in failed runs too", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.constantFrom("claude-code" as const, "opencode" as const, "pi" as const),
@@ -135,11 +153,11 @@ describe("reported usage", () => {
             events.push(event);
 
           const completions = events.filter((event) => event.type === "completion");
-          const reported = completions.flatMap(({ usage }) =>
+          const usages = completions.flatMap(({ usage }) =>
             usage ? [{ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }] : [],
           );
           const expected = expectedUsage(steps, nullCacheIsZero);
-          expect(reported).toEqual(expected ? [expected] : []);
+          expect(usages).toEqual(expected ? [expected] : []);
           expect(events.some((event) => event.type === "error")).toBe(outcome !== "success");
           for (const completion of completions)
             expect(completion.taskComplete).toBe(outcome === "success");

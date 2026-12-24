@@ -162,6 +162,12 @@ describe("runner excerpts", () => {
     { weight: 1, arbitrary: fc.nat(700) },
   );
 
+  // The name alone marks these values as secret: the value has no telling shape.
+  const secretField = fc.record({
+    name: fc.constantFrom("api_key", "password", "clientSecret", "GITHUB_TOKEN", "authorization"),
+    first: fc.boolean(),
+  });
+
   function toolCall(provider: Provider, input: Record<string, string>): unknown {
     switch (provider) {
       case "opencode":
@@ -194,13 +200,17 @@ describe("runner excerpts", () => {
         valueText,
         offset,
         fc.nat(9),
-        async (shape, value, position, fields) => {
+        fc.option(secretField),
+        async (shape, value, position, fields, named) => {
           const text = `${"log ".repeat(200).slice(0, position)}\n${shape(value)}\nend`;
+          const secretInput = named ? { [named.name]: value } : {};
           const input = {
+            ...(named?.first ? secretInput : {}),
             ...Object.fromEntries(
               Array.from({ length: fields }, (_, index) => [`f${index}`, "word ".repeat(96)]),
             ),
             command: text,
+            ...(named?.first ? {} : secretInput),
           };
           for (const provider of providers) {
             const sandbox = new FakeSandbox();
