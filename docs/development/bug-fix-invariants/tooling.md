@@ -11,6 +11,15 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: expected [ [ …(2) ], …(296) ] to deeply equal []`
 - Note: A second test runs the gate script for all 16 result pairs and passes only on success/success. That database-tests is a required check is a GitHub setting outside the repository.
 
+### 0f476f40-1: Settings specs did not expect the lazily loaded Bot spending section
+
+- Fix: [`0f476f40`](https://github.com/anantjain-xyz/wallie-dev/commit/0f476f407f0e1a3e0efa9815331c5d4bc4968024) ([#1301](https://github.com/anantjain-xyz/wallie-dev/pull/1301))
+- Invariant: For the usage page as owner and as member at two widths, and for the settings workbench usage page, the section headings each spec lists equal the headings of the fully loaded page, including the lazy Bot spending section.
+- Root cause: async-content-missing-from-test-expectation
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > the Usage section list each settings spec expects is the fully loaded page, for every role and width”
+  - With the bug back: `AssertionError: page #workspace-sections h2[data-settings-heading] toHaveText(Usage,Run exports,Maintenance); found ["Usage","Bot spending","Run exports","Maintenance"]: expected false to be true // Object.is equality`
+- Note: The spec enumerates its roles; both specs run in full against the real fixture page.
+
 ### 13cfc028-1: The iOS page ran under the home indicator and rounded corners
 
 - Fix: [`13cfc028`](https://github.com/anantjain-xyz/wallie-dev/commit/13cfc0280b14fc887b64d7bece7af18c0797454f) ([#1322](https://github.com/anantjain-xyz/wallie-dev/pull/1322))
@@ -62,6 +71,15 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/user-event-isolation.invariants.test.ts`, “user input a finished test left behind > never reaches the next test's focused field, whatever the text, the point it stopped at and the API”
   - With the bug back: `AssertionError: [{"after":1,"direct":true,"text":" "},{"after":3,"direct":false,"text":" r b"},{"after":1,"direct":true,"text":"kgN"},{"after":1,"direct":true,"text":" z.d...h"},{"after":1,"direct":false,"text":".dtlAz"…`
 
+### 18b6bb55-4: First Cloudflare sandbox test paid the SDK import in its own timeout
+
+- Fix: [`18b6bb55`](https://github.com/anantjain-xyz/wallie-dev/commit/18b6bb55a0d03f3c862e0392ac87d9e969756135) ([#1174](https://github.com/anantjain-xyz/wallie-dev/pull/1174))
+- Invariant: Every workerd test file that imports an unmocked exported async function of the sandbox index or the provider contract, which load adapters lazily, statically imports, directly or through one local helper, every provider adapter it names, or all of them when it names none or takes the whole provider list.
+- Root cause: lazy-import-in-test-budget
+- Test: `src/lib/verification/cloudflare-adapter-imports.invariants.test.ts`, “Cloudflare runtime tests > every workerd test file that calls a lazy sandbox loader imports each adapter it can reach during collection”
+  - With the bug back: `AssertionError: expected [ …(3) ] to deeply equal []`
+- Note: Scan over every cloudflare/tests/\*.test.ts file; the loader functions are read from the two modules, so a new one is covered. Loads that production code triggers indirectly are not traced.
+
 ### 18b6bb55-5: Maintenance tests passed while their tasks were failing
 
 - Fix: [`18b6bb55`](https://github.com/anantjain-xyz/wallie-dev/commit/18b6bb55a0d03f3c862e0392ac87d9e969756135) ([#1174](https://github.com/anantjain-xyz/wallie-dev/pull/1174))
@@ -88,6 +106,17 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: an Error: .env.local not found. Continuing without it.`
 - Note: The domain is the finite product of failure moment and thrown value kind, enumerated in full. The pre-fix command also exited 1 through the Node default; what it lacked was the worker-labelled report.
 
+### 251d42b7-2: 16 of 24 factory-reference e2e tests failed on main because the spec was stale
+
+- Fix: [`251d42b7`](https://github.com/anantjain-xyz/wallie-dev/commit/251d42b76b7b880ed526f94ff9a8cd369b73427a) ([#1272](https://github.com/anantjain-xyz/wallie-dev/pull/1272))
+- Invariant: For both viewports (1440 and 390 px, light theme), the reference suite Pipeline, Review, Workspace and Settings, and Onboarding tests pass against the real fixture pages, its Sessions test finds the scope control shown at that width, and the Pipeline, Workspace, Settings and Onboarding pages make no request the suite leaves unstubbed.
+- Root cause: stale-test-after-ui-change
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > the reference suite stubs every request its Pipeline, Settings and Onboarding pages make and names what they show, at every width”
+  - With the bug back: `AssertionError: Unstubbed fixture requests: expected [ …(2) ] to deeply equal []`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > the reference suite finds the Sessions scope and the focused feedback field where the app puts them, at every width”
+  - With the bug back: `Error: no element for page role=radio[/^All/]`
+- Note: Enumerates the page tests at both widths. The Sessions test runs up to its row links, which the phone ledger hides by container width, a rule jsdom cannot evaluate; every line the fix changed there comes before that point. The dark theme repeats the same steps and is not run.
+
 ### 2bc0eb91-1: Codex environment setup failed on Corepack signatures
 
 - Fix: [`2bc0eb91`](https://github.com/anantjain-xyz/wallie-dev/commit/2bc0eb9148de1ff53ca7f0fdc3fef5f061af86ed)
@@ -96,6 +125,15 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/codex-environment.invariants.test.ts`, “Codex environment setup > every Codex environment installs the lockfile with the pinned pnpm when Corepack's signing keys are stale, with or without a Corepack pnpm shim”
   - With the bug back: `Counterexample: [{"path":".codex/environments/environment.toml","script":"cd \"$CODEX_WORKTREE_PATH\"\n\ncorepack enable\ncorepack prepare pnpm@10.15.0 --activate\npnpm install --frozen-lockfile\n\n# For Codex-created l…`
 - Note: The old Corepack is a stub that fails as the real one did ("Cannot find matching keyid"); npm is a stub that records the package it is asked to run.
+
+### 2bf5a42d-1: Debian 13 runtime base still failed the release vulnerability gate
+
+- Fix: [`2bf5a42d`](https://github.com/anantjain-xyz/wallie-dev/commit/2bf5a42d50d881c76706cbd16521ccdb1ff7aca4) ([#492](https://github.com/anantjain-xyz/wallie-dev/pull/492))
+- Invariant: Every tracked Dockerfile except the benchmark replay image starts only from a digest-pinned minimal Amazon Linux release, copies from no other image, and installs system packages only through dnf pinned to that same release.
+- Root cause: vulnerable-base-image
+- Test: `src/lib/verification/container-images.invariants.test.ts`, “runtime container images > every deployed Dockerfile builds only on a digest-pinned minimal Amazon Linux release and installs system packages only from that same release”
+  - With the bug back: `AssertionError: expected { …(2) } to deeply equal { 'docker/web.Dockerfile': [], …(1) }`
+- Note: Scan over every Dockerfile and every install command.
 
 ### 2ebb96d5-1: Seeded capability payload has the wrong shape
 
@@ -185,6 +223,15 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[],{"html":"<h2>Confidence Score: 0/5<a href=\"https://app.greptile.com/Retrigger?id=1&amp;sig=a\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://greptile-static-assets.s3.amaz…`
 - Note: The commands are extracted from SKILL.md and run with bash and perl against a stub gh. That GitHub garbles raw HTML on write is outside the repository and not reproduced; the test checks that no such HTML is written back.
 
+### 4fc30fdf-3: factory-navigation e2e expected a legacy ?category=personal URL the page no longer emits
+
+- Fix: [`4fc30fdf`](https://github.com/anantjain-xyz/wallie-dev/commit/4fc30fdf0d56791aba3fd80142bd0cef2ec5ac57) ([#1226](https://github.com/anantjain-xyz/wallie-dev/pull/1226))
+- Invariant: Every href expectation (toHaveAttribute) in a browser spec whose written value names Settings or Workspace matches a URL the current section homes table produces, except two named stale expectations.
+- Root cause: stale-test-after-ui-change
+- Test: `src/lib/verification/e2e-spec-sources.invariants.test.ts`, “destinations the browser specs expect > every Settings or Workspace href a spec expects is one the current route helpers can produce, outside the named exceptions”
+  - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
+- Note: Scan over every spec, checked against the real route helpers; a matching value the scan cannot turn into a pattern fails. Values held in variables that name neither area are not recognised as Settings links.
+
 ### 50014cdc-1: Creating a tagged CloudWatch log group was denied
 
 - Fix: [`50014cdc`](https://github.com/anantjain-xyz/wallie-dev/commit/50014cdc672f06a98e7860d14db8a7bdb77988dc) ([#496](https://github.com/anantjain-xyz/wallie-dev/pull/496))
@@ -216,6 +263,15 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/trusted-prompts.invariants.test.ts`, “trusted prompt minting > accepts an allowlisted expression only for its own source, module and exact text”
   - With the bug back: `Counterexample: [[{"expression":"session.reviewed","module":"src/module-0.ts","source":"wallie.policy"},{"expression":"session.reviewed","module":"src/module-11.ts","source":"wallie.policy"},{"expression":"session.revie…`
 
+### 5327ea1d-1: Evidence e2e specs clicked a hidden button on phones
+
+- Fix: [`5327ea1d`](https://github.com/anantjain-xyz/wallie-dev/commit/5327ea1d6a339d25fdec2c0fddeea83c05eaff4d) ([#1124](https://github.com/anantjain-xyz/wallie-dev/pull/1124))
+- Invariant: On both device profiles (desktop and 390 px phone), both evidence specs open the evidence panel through a control the compiled styles show at that width, and reach their screenshot or recording content.
+- Root cause: test-uses-hidden-control
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > both evidence specs open evidence through a control that is visible on every device profile”
+  - With the bug back: `Error: page text=Evidence is hidden`
+- Note: Enumerates both specs and both profiles; visibility comes from the compiled Tailwind classes, not from assumptions in the test.
+
 ### 54a0e99c-4: Typed ESLint exceeded Node's default heap
 
 - Fix: [`54a0e99c`](https://github.com/anantjain-xyz/wallie-dev/commit/54a0e99cf1137bde47cc965d76a1ee39ea8bc080) ([#1062](https://github.com/anantjain-xyz/wallie-dev/pull/1062))
@@ -226,6 +282,15 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/eslint-config.invariants.test.ts`, “ESLint type information > starts no TypeScript program for a file whose every rpc reference is a direct call or a member of a local object”
   - With the bug back: `Counterexample: [["export const NAME = () => client.rpc(\"f\", {});"]]`
 - Note: Peak memory itself depends on the machine; the tests cover its cause, which files get a TypeScript program.
+
+### 54a0e99c-5: Supabase lint rule missed destructuring in a for-of loop
+
+- Fix: [`54a0e99c`](https://github.com/anantjain-xyz/wallie-dev/commit/54a0e99cf1137bde47cc965d76a1ee39ea8bc080) ([#1062](https://github.com/anantjain-xyz/wallie-dev/pull/1062))
+- Invariant: In 15 parameter, declaration, loop declaration and assignment expression positions and 4 key spellings, destructuring rpc is reported when the value is a Supabase client and never when it is another object.
+- Root cause: ast-shape-not-handled
+- Test: `src/verifiers/wallie-supabase.invariants.test.ts`, “no-unbound-client-methods > taking rpc off a Supabase client by an identifier or computed key is reported in every parameter, declaration, loop declaration and assignment expression, and never for another object”
+  - With the bug back: `AssertionError: expected [ 'for-await loop: { rpc }', …(7) ] to deeply equal []`
+- Note: Enumerates every position and key spelling through the real ESLint configuration.
 
 ### 575740cd-7: Production worker cannot start without devDependencies
 
@@ -274,6 +339,39 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: expected [ …(21) ] to deeply equal []`
 - Note: All specs and all workflow steps are enumerated, following pnpm scripts.
 
+### 6877ff03-2: Settings heading spec used a page-wide text locator that matched two elements
+
+- Fix: [`6877ff03`](https://github.com/anantjain-xyz/wallie-dev/commit/6877ff03edd007ae122bfd3c0744088997209912) ([#1283](https://github.com/anantjain-xyz/wallie-dev/pull/1283))
+- Invariant: For each of the three Settings and Workspace pages with an empty state (integrations, members, usage), the spec test locates exactly one visible title inside the owning section of the real fixture page.
+- Root cause: unscoped-test-locator
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > the empty-state title of every settings page is exactly one element inside its own section”
+  - With the bug back: `Error: strict mode violation: page text=No repositories available resolved to 2 elements`
+- Note: Runs the real spec against the rendered fixture for all three pages; the domain is finite and fully enumerated.
+
+### 6877ff03-3: Shell entry spec walked a sibling that no longer exists
+
+- Fix: [`6877ff03`](https://github.com/anantjain-xyz/wallie-dev/commit/6877ff03edd007ae122bfd3c0744088997209912) ([#1283](https://github.com/anantjain-xyz/wallie-dev/pull/1283))
+- Invariant: The shell entry spec reaches the send button on the rendered login page through the parent group of the delivery note, and its text contains "Send sign-in email".
+- Root cause: test-coupled-to-dom-structure
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > the shell entry spec finds the send button through the email field group the login page renders”
+  - With the bug back: `AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string`
+- Outcome: **example**
+- Reason: One spec step reads one form, so there is no input to vary; the test runs the whole first test of the spec against the real login page.
+
+### 6877ff03-4: Three fixture specs asserted copy and styles the app no longer had
+
+- Fix: [`6877ff03`](https://github.com/anantjain-xyz/wallie-dev/commit/6877ff03edd007ae122bfd3c0744088997209912) ([#1283](https://github.com/anantjain-xyz/wallie-dev/pull/1283))
+- Invariant: The failure guidance and stage startup specs pass against their fixture pages at desktop and phone width, and the resting color tokens, font weights and corner radius token in the review-ready hold spec equal what the stylesheet declares for .ui-button-primary and .ui-button.
+- Root cause: stale-test-expectation
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > every step of the failure guidance spec finds the text the app shows, at every width”
+  - With the bug back: `AssertionError: page [data-failure-scenario="configuration"] text=/Provider request failed/ toHaveText(Provider request failed (403). Authorization: Bearer [redacted]; api_key=[redacted]); found ["Provider request faile…`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > every step of the stage startup spec finds the stage label the app shows, at every width”
+  - With the bug back: `Error: no element for page role=navigation[Pipeline stages] role=button[Plan: Not running]`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “button paint > every resting color token, font weight and corner radius the review-ready hold spec expects of a button is what the stylesheet declares”
+  - With the bug back: `AssertionError: expected { background: 'var(--ink)', …(2) } to deeply equal { background: 'var(--accent)', …(2) }`
+- Outcome: **example**
+- Reason: Each expected value is one literal in one spec, so the test runs those specs and compares those literals; hover colors, padding and font size of the hold spec need browser layout and are not compared.
+
 ### 6ad52846-4: Repository setup could create branches and pull requests for a workspace being deleted
 
 - Fix: [`6ad52846`](https://github.com/anantjain-xyz/wallie-dev/commit/6ad528462f1ea95e19acae6eae256d8eb0495645) ([#561](https://github.com/anantjain-xyz/wallie-dev/pull/561))
@@ -283,6 +381,17 @@ How to read this: [README](README.md).
   - With the bug back: `Looks like you failed 1 test of 1`
 - Test: `src/lib/repo-onboarding/workspace-deletion.invariants.test.ts`, “repository setup during workspace deletion > leaves no branch or pull request of its own and starts at most the write already past its check, at whatever step before setup is saved deletion is requested”
   - With the bug back: `Counterexample: [{"files":["current","current","current","current","missing"],"retired":[false,false,false,false,false],"saved":"nothing","tiedSnapshot":false}]`
+
+### 749d011e-2: Browser specs assert copy and links the app no longer renders
+
+- Fix: [`749d011e`](https://github.com/anantjain-xyz/wallie-dev/commit/749d011ef5beecb71cc9d7fb616b2ff88a86ac98) ([#933](https://github.com/anantjain-xyz/wallie-dev/pull/933))
+- Invariant: Every text or accessible name written as a literal in an e2e spec locator or text matcher that expects it to be shown comes from application source, database copy or fixture data, outside the named exceptions in the test; and the peer navigation spec expects of each unavailable run or factory what that route's own page shows.
+- Root cause: stale-test-locator
+- Test: `src/lib/verification/e2e-spec-copy.invariants.test.ts`, “copy the browser specs expect > every literal text or accessible name an e2e spec expects to see comes from application source or fixture data, outside the named exceptions”
+  - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
+- Test: `src/app/dev/e2e-signed-in-specs.invariants.test.tsx`, “unavailable selections > the peer navigation spec expects of each unavailable run or factory what that route's own page shows”
+  - With the bug back: `Error: no element for page role=main[] role=heading[This page isn’t available]`
+- Note: Scan over all specs, plus the whole unavailable-selections test of the peer navigation spec run against the real Runs, run not-found and scope recovery components inside a stand-in shell. Names held in variables, regular expressions or templates are not scanned. Copy the app composes from templates and numbers is listed by name as an exception, and an exception that is no longer needed fails the test.
 
 ### 75697bdd-1: Cloud container snapshots left origin/main and node_modules stale, so changed-file checks reported untouched files
 
@@ -355,6 +464,20 @@ How to read this: [README](README.md).
 - Test: `src/lib/aws/iam-policy-templates.invariants.test.ts`, “IAM policy templates > let every service-linked role a template may create be looked up before and after it exists”
   - With the bug back: `AssertionError: ecs-service-role-bootstrap-policy.template.json: iam:GetRole on arn:aws:iam::<ACCOUNT_ID>:role/AWSServiceRoleForECS: expected false to be true // Object.is equality`
 - Note: All matching statements are enumerated (one role today).
+
+### 93887585-2: Browser tests used selectors the interface no longer had
+
+- Fix: [`93887585`](https://github.com/anantjain-xyz/wallie-dev/commit/938875854ac3ebf6a03cb8e0229c843237ae1181) ([#628](https://github.com/anantjain-xyz/wallie-dev/pull/628))
+- Invariant: Every control the navigation-continuity filter test and the pipeline-layout status tests look up by a written-out role and name (text or pattern) exists on the Sessions and Pipeline fixture pages they filter, and the short desktop test measures the one container that fills the window below the header on the loading and loaded Pipeline page.
+- Root cause: stale-test-selector
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “filter controls > every control 'e2e/navigation-continuity.spec.ts' filters with has that role and name on the page it filters”
+  - With the bug back: `AssertionError: expected [ 'button Archived' ] to deeply equal []`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “filter controls > every control 'e2e/pipeline-layout.spec.ts' filters with has that role and name on the page it filters”
+  - With the bug back: `AssertionError: expected [ 'button All statuses' ] to deeply equal []`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > the short desktop spec measures the container that fills the window below the header, loading and loaded”
+  - With the bug back: `AssertionError: expected NaN to be 432 // Object.is equality`
+- Outcome: **example**
+- Reason: Limited to the lookups of two specs because names built at run time cannot be resolved from source. The scroll-overlay-shell part needs a signed-in browser with real document scrolling and history restoration and is not covered.
 
 ### 9693e1f2-1: Signing policy put an unsupported tag condition on revocation checks
 
@@ -431,6 +554,26 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[]]`
 - Note: A second test checks for every job of every workflow and every set of failing steps that the job fails, so continue-on-error cannot hide the drift.
 
+### 9ddeaab2-1: Navigation bench waited for a URL and link it could never or wrongly match
+
+- Fix: [`9ddeaab2`](https://github.com/anantjain-xyz/wallie-dev/commit/9ddeaab23d3e16389caf95ed21505604b5d7e361) ([#870](https://github.com/anantjain-xyz/wallie-dev/pull/870))
+- Invariant: For generated session numbers and query strings, the navigation bench readiness checks accept exactly the seeded session pathname, and a Pipeline board that links it, and reject every other session.
+- Root cause: over-loose-test-selector
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “readiness checks > the navigation benchmark accepts the seeded session's URL with any query and no other session's URL”
+  - With the bug back: `Counterexample: ["1001","?returnTo=%2Fw%2Facme-corp"]`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “readiness checks > the navigation benchmark calls the Pipeline ready only when its board links the seeded session”
+  - With the bug back: `Counterexample: [[["1002",""]]]`
+- Note: Runs the real waitForSession and waitForPipeline of the benchmark against generated URLs and boards.
+
+### 9ddeaab2-2: Navigation bench wrote signed-in storage state to a predictable /tmp file
+
+- Fix: [`9ddeaab2`](https://github.com/anantjain-xyz/wallie-dev/commit/9ddeaab23d3e16389caf95ed21505604b5d7e361) ([#870](https://github.com/anantjain-xyz/wallie-dev/pull/870))
+- Invariant: Every storageState call in e2e/ and scripts/bench/ is made without arguments or with a testInfo.outputPath path; nothing else is accepted.
+- Root cause: credential-written-to-shared-path
+- Test: `src/lib/verification/e2e-spec-sources.invariants.test.ts`, “signed-in browser state > no browser spec or benchmark writes storage state to a file outside the test's own output folder”
+  - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
+- Note: Source scan over every call; any argument it cannot classify fails.
+
 ### a0fc9bc0-1: E2B SDK cannot load in the bundled Cloudflare Worker
 
 - Fix: [`a0fc9bc0`](https://github.com/anantjain-xyz/wallie-dev/commit/a0fc9bc078d4dd76ff3e3dcae7c28f932e700264) ([#966](https://github.com/anantjain-xyz/wallie-dev/pull/966))
@@ -495,6 +638,17 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [["20260101000000_a.sql","20260101000000_second_file.sql"],false]`
 - Note: The original fix only renamed a file; the checker is its successor, and the existing migration-versions.test.ts scans the real files too.
 
+### b3a748df-2: The interaction benchmark hangs and matches the wrong headings
+
+- Fix: [`b3a748df`](https://github.com/anantjain-xyz/wallie-dev/commit/b3a748df50719b97dfc730a699126cae99e229b2) ([#414](https://github.com/anantjain-xyz/wallie-dev/pull/414))
+- Invariant: For any mix of finished, failed and never-ending requests, a measurement completes and reports exact completed, failed and pending counts and sizes only completed requests; the benchmark also recognises the opened session for any title its row had.
+- Root cause: unbounded-wait
+- Test: `src/lib/verification/e2e-spec-sources.invariants.test.ts`, “interaction benchmark > a measurement ends with every request counted, whichever requests are still open”
+  - With the bug back: `Counterexample: [[{"bytes":0,"ends":"during the click","outcome":"open"}]]`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “readiness checks > the interaction benchmark recognises the session it opened by whatever title its row had”
+  - With the bug back: `Counterexample: ["Aa",1]`
+- Note: Runs the real measureClickToVisible and the whole benchmark body with a fake page. The Pipeline and Sessions heading matchers of the fix were later replaced by the Sessions views check, so only the detail heading is proved.
+
 ### c0211e3f-2: Cloudflare Workflow retried an attempt whose deadline had already expired
 
 - Fix: [`c0211e3f`](https://github.com/anantjain-xyz/wallie-dev/commit/c0211e3ffaf075f2578feeae809bf6a68ae35072) ([#732](https://github.com/anantjain-xyz/wallie-dev/pull/732))
@@ -522,6 +676,15 @@ How to read this: [README](README.md).
 - Root cause: heuristic-instead-of-comparison
 - Test: `src/lib/supabase/db-types-drift.invariants.test.ts`, “generated database types check > passes exactly when the committed file is identical to the types generated from the schema”
   - With the bug back: `Counterexample: ["export type Database = {\n Row: {\n };\n};\n","a changed character",0,"Z",false]`
+
+### ca3ef936-1: Two e2e specs asserted onboarding copy that had been removed
+
+- Fix: [`ca3ef936`](https://github.com/anantjain-xyz/wallie-dev/commit/ca3ef936513cb0f4f0a08de0f51e8dbdeed025e8) ([#1252](https://github.com/anantjain-xyz/wallie-dev/pull/1252))
+- Invariant: Every text or accessible name written as a literal in an e2e spec locator or text matcher that expects it to be shown comes from application source, database copy or fixture data, outside the named exceptions in the test.
+- Root cause: stale-test-after-ui-change
+- Test: `src/lib/verification/e2e-spec-copy.invariants.test.ts`, “copy the browser specs expect > every literal text or accessible name an e2e spec expects to see comes from application source or fixture data, outside the named exceptions”
+  - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
+- Note: Scan over all specs, which includes both onboarding messages this fix changed.
 
 ### d2841540-1: AWS image publishing reused credentials resolved before a long push
 
@@ -551,6 +714,23 @@ How to read this: [README](README.md).
 - Outcome: **example**
 - Reason: The one-hour limit is a fact about the connected provider account that the repository only states in a comment, and there is one deployed value to compare with it, so there is no input to generate.
 
+### dab455e3-1: E2E specs and the settings fixture still described the removed Settings categories
+
+- Fix: [`dab455e3`](https://github.com/anantjain-xyz/wallie-dev/commit/dab455e300526bce2204b25cbe50308700e28826) ([#1225](https://github.com/anantjain-xyz/wallie-dev/pull/1225))
+- Invariant: Every #anchor written into a /dev/settings URL of a browser spec is a section that page renders, and every step of five settings scope tests, both settings workbench Workspace tests and the reference suite Settings test succeeds against the real fixture.
+- Root cause: stale-test-after-ui-change
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > the reference suite stubs every request its Pipeline, Settings and Onboarding pages make and names what they show, at every width”
+  - With the bug back: `AssertionError: Unstubbed fixture requests: expected [ …(2) ] to deeply equal []`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > every Settings and Workspace link the settings scope spec follows lands on the page and section it expects”
+  - With the bug back: `Error: no element for page role=heading[Agent runtime]`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “settings anchors > every section anchor a spec opens on the settings fixture is a section that page renders”
+  - With the bug back: `AssertionError: page #pipeline toHaveCount(1); found []: expected false to be true // Object.is equality`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > the empty-state title of every settings page is exactly one element inside its own section”
+  - With the bug back: `Error: no element for page #workspace-sections section#members text=No pending invitations`
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > the settings workbench spec names the page and every section the Workspace fixture shows, at every phone width”
+  - With the bug back: `AssertionError: page role=heading[] toHaveText(Workspace); found ["General"]: expected false to be true // Object.is equality`
+- Note: Scans every spec for /dev/settings URLs with an anchor and renders each; a URL built from a value the scan cannot resolve must be a named exception. The settings fixture's own Workspace frame has a separate proof. The changes to factory-oauth and workspace-factories run only signed in against a database and are not covered. The missing-usage URL the fix also rewrote (?category=advanced) is a working alias on the fixture, so its old form is no defect and has no proof.
+
 ### de91d057-1: Lint fails on untracked local plugin files
 
 - Fix: [`de91d057`](https://github.com/anantjain-xyz/wallie-dev/commit/de91d057884d517781efe2a94ddd120e862f9402) ([#173](https://github.com/anantjain-xyz/wallie-dev/pull/173))
@@ -577,6 +757,20 @@ How to read this: [README](README.md).
 - Test: `src/lib/validation/ci-provisioning.invariants.test.ts`, “CI provisioning time limits > bounded-retry.sh stops every attempt at its limit and inside the shared deadline, and reports its own error”
   - With the bug back: `Counterexample: [{"attempts":1,"budget":25,"limits":[1],"queue":[{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":1000,…`
 
+### eba7625e-2: The responsive suite waits forever on pages with an active run
+
+- Fix: [`eba7625e`](https://github.com/anantjain-xyz/wallie-dev/commit/eba7625e3ab58603a4cba3f80229a88f324850d8) ([#430](https://github.com/anantjain-xyz/wallie-dev/pull/430))
+- Invariant: The responsive suite readiness check passes on the session page in every phase of the startup fixture and fails while the settings and loading-continuity skeletons show; for any routes and any reads they start, the route matrix leaves or reloads a page only once its reads ended; and the keyboard check moves focus onto every page with the tab key each browser uses.
+- Root cause: overbroad-selector
+- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “readiness checks > the responsive suite treats a page as ready through every phase of a live run, and never while a loading skeleton shows”
+  - With the bug back: `AssertionError: page [role="status"][aria-busy="true"] toHaveCount(0); found ["Plan · Run in progress"]: expected false to be true // Object.is equality`
+- Test: `src/app/dev/e2e-signed-in-specs.invariants.test.tsx`, “responsive suite > the route matrix never leaves or reloads a page whose reads are still in flight”
+  - With the bug back: `Counterexample: [["a"],[]]`
+- Test: `src/app/dev/e2e-signed-in-specs.invariants.test.tsx`, “responsive suite > the keyboard check moves focus onto every page in 'webkit'”
+  - With the bug back: `AssertionError: expected false to be true // Object.is equality`
+- Outcome: **example**
+- Reason: The readiness check is one selector run on one live-run fixture and two skeletons, not a generated domain; the run-progress element it excludes was later removed from the app, so the proof puts its attributes back. The route matrix part is a generated property. The Safari part models which key reaches links, since no WebKit runs here.
+
 ### fc8b4abb-1: Generated next-env.d.ts was tracked
 
 - Fix: [`fc8b4abb`](https://github.com/anantjain-xyz/wallie-dev/commit/fc8b4abbe855cdc54ec4e931b393b4db59376ac8) ([#74](https://github.com/anantjain-xyz/wallie-dev/pull/74))
@@ -584,6 +778,15 @@ How to read this: [README](README.md).
 - Root cause: generated-file-tracked
 - Test: `src/lib/verification/ignored-files.invariants.test.ts`, “files that tools write into the checkout > whatever next dev or next build writes to next-env.d.ts and .next/, nothing becomes committable and nothing there is tracked”
   - With the bug back: `Counterexample: ["./.next/types/routes.d.ts",[]]`
+
+### fe83e230-2: Data health spec drained the queue before Resume had landed
+
+- Fix: [`fe83e230`](https://github.com/anantjain-xyz/wallie-dev/commit/fe83e23082968b0bb3bdd36f682980005cd08413) ([#1200](https://github.com/anantjain-xyz/wallie-dev/pull/1200))
+- Invariant: For each projection action and any other responses around it, confirmProjection clicks both controls and returns only after a POST to /projection-control is answered.
+- Root cause: test-race-on-optimistic-ui
+- Test: `src/lib/verification/e2e-spec-sources.invariants.test.ts`, “Data health controls > confirming any projection action returns only once its own control request is answered”
+  - With the bug back: `Counterexample: ["Pause data updates",[],[]]`
+- Note: Runs the real helper of the spec with a fake page over generated unrelated responses.
 
 ### fea06d7f-1: Bundle analyzer mistook the create-session loading skeleton for the dialog
 

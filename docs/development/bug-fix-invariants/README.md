@@ -9,11 +9,11 @@ One entry per bug fixed on `main` (up to `fdac584a2`): the rule the bug broke, t
 | [Pipeline, agent runners, sandboxes and evidence](lib.md)                  | 142   | 142           | 0            | 0       | 0         |
 | [Integrations, bots, factory and shared library code](lib-integrations.md) | 107   | 107           | 0            | 0       | 0         |
 | [Route handlers and pages](app-and-routes.md)                              | 86    | 85            | 0            | 0       | 1         |
-| [Feature UI](features.md)                                                  | 95    | 95            | 0            | 0       | 0         |
-| [Scripts, CI and configuration](tooling.md)                                | 64    | 62            | 1            | 1       | 0         |
-| Total                                                                      | 649   | 645           | 1            | 1       | 2         |
+| [Feature UI](features.md)                                                  | 172   | 169           | 1            | 2       | 0         |
+| [Scripts, CI and configuration](tooling.md)                                | 83    | 77            | 5            | 1       | 0         |
+| Total                                                                      | 745   | 734           | 6            | 3       | 2         |
 
-456 more fixes are still being worked through and are not listed yet.
+360 more fixes are still being worked through and are not listed yet.
 
 ## How each entry was proven
 
