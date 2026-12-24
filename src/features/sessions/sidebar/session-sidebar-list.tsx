@@ -249,18 +249,21 @@ export function SessionSidebarView({
           {hidden || list.hasMore ? (
             <button
               className="ui-shell-nav-link ui-session-more"
-              disabled={loadingMore}
+              disabled={!hidden && loadingMore}
               onClick={() => {
                 setShowAll(true);
                 if (!hidden) onLoadMore();
               }}
               type="button"
             >
-              {loadingMore
-                ? "Loading…"
-                : loadMoreFailed
-                  ? "Couldn’t load more. Try again"
-                  : "Show more"}
+              {/* With loaded rows still hidden, a click only reveals them. */}
+              {hidden
+                ? "Show more"
+                : loadingMore
+                  ? "Loading…"
+                  : loadMoreFailed
+                    ? "Couldn’t load more. Try again"
+                    : "Show more"}
             </button>
           ) : null}
           {showAll && list.recent.length > RECENTS_PREVIEW ? (

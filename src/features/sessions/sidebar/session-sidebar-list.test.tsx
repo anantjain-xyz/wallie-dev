@@ -302,6 +302,35 @@ describe("SessionSidebarList", () => {
     expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
+  it("offers the retry of a failed page only when a click would load it", () => {
+    const onLoadMore = vi.fn();
+    const recent = Array.from({ length: RECENTS_PREVIEW + 2 }, (_, index) =>
+      session(50 - index, `2026-12-23T07:${String(50 - index).padStart(2, "0")}:00Z`),
+    );
+    render(
+      <OverlayProvider>
+        <SessionSidebarView
+          collapsed={false}
+          list={{ hasMore: true, pinned: [], recent }}
+          loadingMore={false}
+          loadMoreFailed
+          onArchive={vi.fn()}
+          onLoadMore={onLoadMore}
+          onToggleCollapsed={vi.fn()}
+          onTogglePin={vi.fn()}
+          pathname="/w/acme/inbox"
+          verified
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+    // Loaded rows are hidden: this click only reveals them.
+    act(() => screen.getByRole("button", { name: "Show more" }).click());
+    expect(onLoadMore).not.toHaveBeenCalled();
+    act(() => screen.getByRole("button", { name: /Try again/ }).click());
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
   it("shows nothing without Supabase", async () => {
     const { container } = render(<SessionSidebarList workspace={{ id: "w", slug: "acme" }} />);
     await act(async () => {
