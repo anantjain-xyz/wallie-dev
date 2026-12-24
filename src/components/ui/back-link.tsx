@@ -14,7 +14,7 @@ export function BackLink({ children, className, ...props }: ComponentProps<typeo
   return (
     <Link
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 text-start",
+        "inline-flex max-w-full items-center gap-1.5 rounded-content text-start",
         BACK_LINK_TOUCH_TARGET_CLASS,
         className,
       )}
