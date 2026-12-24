@@ -116,17 +116,20 @@ export function useGlassKit() {
 const PINNED = "[data-shell-header], .ui-pinned-bar, [data-glass-pinned]";
 /** Rows repeat their buttons, and each piece of clear glass pictures the page as it scrolls in. */
 const ROW = "li, tr";
+/** Dialogs, sheets and toasts: clear glass in one pictures the page behind it, not the pane. */
+const FLOATING = "[data-glass-skip]";
 
 /**
  * Which glass suits a host. Coloured buttons are painted in their own colour (`tinted`); neutral
  * ones are clear frosted glass; a control styled without a fill (a quiet text action) gets none.
  * In a pinned bar neutral ones keep the CSS look: the bar is frosted already, and clear glass in it
  * would picture the page again on every frame of a scroll. The same goes for the rows of a list.
+ * In a dialog it would show a dark or red button of the page underneath the label.
  */
 function glassFor(host: Element): GlassLayerProps | null {
   if (host.matches(".ui-button-primary, .ui-button-danger")) return { material: "tinted" };
   if (host.matches(".bg-transparent, .ui-link-action")) return null;
-  if (host.closest(`${PINNED}, ${ROW}`)) return null;
+  if (host.closest(`${PINNED}, ${ROW}, ${FLOATING}`)) return null;
   return { material: "clear", surface: "hybrid" };
 }
 

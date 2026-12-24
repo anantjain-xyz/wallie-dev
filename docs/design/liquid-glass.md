@@ -89,6 +89,10 @@ Dense rows and icon buttons stay CSS-only: dozens of small canvases cost more th
 button in a list item or table row (`ROW` in `glass.tsx`) keeps the CSS look by itself, because every
 piece of clear glass takes its own picture of the page when it scrolls into view.
 
+Neutral buttons in a dialog, sheet or toast (`FLOATING` in `glass.tsx`) keep the CSS look too. Clear
+glass there pictures the page and not the dialog, so a dark button of the page would show through
+under the label.
+
 The landing page's example factory card is the one glass card. It sits over a wallpaper made for it,
 which is the case the kit recommends a card for.
 
