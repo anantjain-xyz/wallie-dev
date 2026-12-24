@@ -3244,6 +3244,11 @@
     backdrop-filter: none !important;
     box-shadow: none !important;
   }
+
+  /* Glass is a canvas, so it prints without "background graphics": keep the label's own colour. */
+  [data-glass-host] {
+    print-color-adjust: exact;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
