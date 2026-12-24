@@ -67,14 +67,12 @@ The development-only `/dev/ui-primitives` route exercises all seven patterns in 
 reduced-motion override. The override exists only for deterministic visual testing; the production
 styles also honor `prefers-reduced-motion: reduce`.
 
-## Ink, paper, and square corners
+## Surfaces and glass
 
-The app and the landing page share one look. Neutrals are a warm ink-on-paper ramp. The primary
-action (`ui-button-primary`) is ink on paper (`--ink`, `--ink-hover`, `--on-ink`); indigo `accent` is
-kept for links, focus, and selection. Corners are square: use `rounded-content` and
-`rounded-overlay`, which read `--content-radius` and `--overlay-radius`, instead of a pixel radius or
-a Tailwind radius step. `rounded-full` stays reserved for status, avatars, dots, and the phone
-pill of a selected view tab (below).
+Primitives take their look from the Liquid Glass system: plain translucent panels over the ambient
+field, and glass for controls and floating overlays. [Liquid Glass](liquid-glass.md) has the layers,
+radii, gaps, contrast rules and the steps for adding a glass control. The glass is decoration on top of
+a complete CSS look, so it never carries behaviour, a name or a state.
 
 ## View tabs
 
@@ -88,7 +86,7 @@ The link (`ui-view-tab`) and the visible state (`ui-view-tab-pill`) are separate
 - Below `sm` (640px) the link is a 44px tap target, and the selected pill inside it is a 32px
   `rounded-full` chip. Only the tap area is 44px tall, so the
   selected view does not crowd the row.
-- From `sm` up the pill fills the link as a 38px square-cornered tab. On a coarse pointer the link
+- From `sm` up the pill fills the link at 38px and stays fully round. On a coarse pointer the link
   still grows to 44px through the shared target-size rule.
 - The selected pill uses `border-border-control` on `bg-control-muted` with semibold text, and
   hover shades the pill. The focus ring is drawn on the pill, so a scrolling tab row cannot clip it.
@@ -99,11 +97,12 @@ narrow screens sits outside `@layer` and overrides Tailwind height utilities. Us
 for a compact boxed choice inside a filter bar, and `ui-filter-chip` for toggles that filter a list.
 `/dev/ui-primitives` shows a view-tab row.
 
-## Quiet borders
+## Borders
 
-Use `border-border` for decorative sheet edges, dividers, navigation rails, overlays, and labelled
-buttons. `border-border-strong` is a gentle hover or selected treatment, independent of text colors.
-Group content inside a sheet with headings and spacing instead of another outlined panel.
+A panel is framed by its fill, its lit upper edge and `--panel-edge`; an overlay by `--glass-edge`.
+Neither needs another border. Use `border-border` for dividers inside a panel and `border-border-strong`
+for labelled buttons. Group content inside a panel with headings and spacing instead of another
+outlined panel.
 
 Text fields and select triggers use `border-border-control`; selects use `border-border-control-hover`
 on hover and press. These edges retain at least 3:1 contrast on their sheet, overlay, and hover
