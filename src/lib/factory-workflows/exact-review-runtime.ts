@@ -17,6 +17,8 @@ import type { Database } from "@/lib/supabase/database.types";
 import { evaluateExactRunValidationEvidence } from "@/lib/validation-evidence/read-run-evidence";
 
 import { createOpenAiReadOnlyInference } from "./foreman-openai";
+import { createOpenRouterReadOnlyInference } from "./foreman-openrouter";
+import { openRouterForemanModelId } from "./foreman-provider-route";
 import { workflowReviewFindingsSchema } from "./review-repair-input";
 
 type Admin = SupabaseClient<Database>;
@@ -63,7 +65,13 @@ const reviewPermit = z.object({
 type ReviewPermit = z.output<typeof reviewPermit>;
 
 const profileSchema = z.strictObject({
-  model: z.string().regex(/^[a-z][a-z0-9._-]{0,199}$/),
+  // A Codex model id, or an OpenCode reference `openrouter/<author>/<model>`.
+  model: z
+    .string()
+    .refine(
+      (model) =>
+        /^[a-z][a-z0-9._-]{0,199}$/.test(model) || openRouterForemanModelId(model) !== null,
+    ),
   promptMd: z.string().min(1).max(24_576).refine(isFactoryDefinitionText),
   promptSha256: z.string().regex(/^[a-f0-9]{64}$/),
   encryptedCredential: z.string().min(1).max(8_192),
@@ -288,7 +296,13 @@ async function executeReview(admin: Admin, permit: ReviewPermit, key: string, si
     return;
   }
   const maxOutputTokens = Math.min(4096, permit.reservedTokens);
-  const infer = createOpenAiReadOnlyInference({
+  // The database returns only listed Codex models and exact OpenRouter references,
+  // whose shapes never overlap, so the model alone selects the inference API.
+  const createInference =
+    openRouterForemanModelId(profile.data.model) === null
+      ? createOpenAiReadOnlyInference
+      : createOpenRouterReadOnlyInference;
+  const infer = createInference({
     permit: {
       model: profile.data.model,
       encryptedCredential: profile.data.encryptedCredential,

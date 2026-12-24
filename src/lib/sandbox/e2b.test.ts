@@ -184,6 +184,27 @@ describe("E2B sandbox driver", () => {
     ]);
   });
 
+  it("does not emit an unhandled rejection when the stream drops before exitCode is awaited", async () => {
+    const fixture = e2bSandbox();
+    fixture.command.wait.mockRejectedValue(new Error("terminated"));
+    mocked.create.mockResolvedValue(fixture.sandbox);
+    const handle = await createE2BSessionSandbox(request(), connection);
+
+    const unhandled: unknown[] = [];
+    const onUnhandled = (error: unknown) => unhandled.push(error);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const proc = await handle.exec("codex", ["exec"]);
+      // The agent runners drain logs to completion before awaiting exitCode.
+      for await (const _ of proc.logs()) void _;
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(unhandled).toEqual([]);
+      await expect(proc.exitCode).rejects.toThrow("terminated");
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
   it("supports file modes, missing files, abort, and idempotent destruction", async () => {
     const fixture = e2bSandbox();
     mocked.create.mockResolvedValue(fixture.sandbox);

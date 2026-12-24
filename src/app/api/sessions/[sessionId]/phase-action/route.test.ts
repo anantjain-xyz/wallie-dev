@@ -760,6 +760,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
   });
 
   it.each([
+    ["PT412", 409, "stale_version"],
     ["40001", 409, "stale_version"],
     ["23505", 409, "mutation_conflict"],
     ["22023", 400, "invalid_input"],

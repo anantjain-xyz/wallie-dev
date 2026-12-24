@@ -317,8 +317,8 @@ describe("artifact review repository", () => {
   });
 
   it("preserves stale revision errors for an edit conflict", async () => {
-    const failure = { code: "40001", message: "Review comment revision is stale." };
-    const { supabase } = clientWithResponse(failure, 409);
+    const failure = { code: "PT412", message: "Review comment revision is stale." };
+    const { supabase } = clientWithResponse(failure, 412);
 
     await expect(
       writeArtifactReviewComment(supabase, {
