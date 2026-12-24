@@ -16,7 +16,7 @@ install, and the root lint, typecheck and format checks skip it.
 | `www/`                         | Files bundled into the app: placeholders Capacitor needs and the offline page |
 | `ios/App/`                     | The Xcode project (`App.xcodeproj`), app icon, launch screen, Info.plist      |
 | `ios/App/CapApp-SPM/`          | Swift package that links Capacitor; rewritten by `pnpm sync`, do not edit     |
-| `../.github/workflows/ios.yml` | Simulator build and launch check on pull requests, TestFlight upload by hand  |
+| `../.github/workflows/ios.yml` | Simulator checks on pull requests and automatic TestFlight delivery on main   |
 
 ## How the shell behaves
 
@@ -104,19 +104,25 @@ plain `http`, and run `pnpm sync`. Do not commit that change.
    | `ASC_ISSUER_ID` | The Issuer ID shown above the key list                                |
    | `ASC_KEY_P8`    | The full contents of the `.p8` file                                   |
 
+7. In TestFlight, invite testers to **Wallie Internal**. The workflow assigns
+   builds to this internal group. If you recreate the app or group, update
+   the corresponding App Store Connect IDs in `testflight.mjs`.
+
 ### Each release
 
-Run the **iOS** workflow by hand: Actions → iOS → Run workflow, on `main`. A
-run from any other branch builds but does not upload. The workflow builds an
-unsigned archive, has Apple sign it with the team's cloud-managed distribution
-certificate, and uploads it. The build number is the workflow's run number, so
-every upload is unique. The version shown to testers is `MARKETING_VERSION` in
-`project.pbxproj`.
+A push to `main` that changes `mobile/**` (except Markdown) or
+`.github/workflows/ios.yml` starts a release. Pull requests only run checks.
+For a manual release, choose **Actions → iOS → Run workflow** on `main`.
 
-After Apple finishes processing (usually a few minutes), the build appears in
-App Store Connect → TestFlight. Internal testers can install it straight away.
-External testers need the first build to pass Beta App Review, which asks for
-a sign-in the reviewer can use without reading an inbox.
+After the simulator checks pass, the workflow archives the app and uses
+Apple's cloud signing to upload it. Each new run uses its run number as the
+build number. The version comes from `MARKETING_VERSION` in `project.pbxproj`.
+
+The job waits up to 30 minutes for Apple to process the build and confirm
+that **Wallie Internal** can test it. If that step times out, check the
+matching build number in TestFlight and add it to the group if needed.
+Start a new workflow run if you need another upload. Reruns reuse the same
+build number.
 
 ## Update Capacitor
 

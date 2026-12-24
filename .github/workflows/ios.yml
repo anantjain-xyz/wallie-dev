@@ -4,8 +4,7 @@ name: iOS
 # - Pull requests and main pushes that touch the shell: an unsigned simulator
 #   build, launched in a simulator to prove the app starts and fits the
 #   screen.
-# - Run by hand on main (Actions → iOS → Run workflow): also archives, signs
-#   and uploads the build to TestFlight.
+# - Main pushes and manual runs on main also ship to Wallie Internal.
 
 on:
   push:
@@ -13,6 +12,7 @@ on:
       - main
     paths:
       - "mobile/**"
+      - "!mobile/**/*.md"
       - ".github/workflows/ios.yml"
   pull_request:
     branches:
@@ -60,6 +60,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Check internal distribution logic
+        run: node --test testflight.test.mjs
 
       # Copies mobile/www and capacitor.config.json into the Xcode project and
       # links the Capacitor Swift package from node_modules.
@@ -170,19 +173,19 @@ jobs:
     # `testflight` environment, which is limited to main in the repository
     # settings, so a run from another branch cannot read them even if that
     # branch edits this condition.
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     needs: ios-build
     runs-on: xcode-27
     timeout-minutes: 45
     environment: testflight
-    env:
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
 
     steps:
       - name: Check signing secrets
+        env: &signing-secrets
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         working-directory: ${{ github.workspace }}
         run: |
           missing=0
@@ -230,6 +233,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
       - name: Sign and upload to TestFlight
+        env: *signing-secrets
         run: |
           key_path="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           printf '%s\n' "$ASC_KEY_P8" > "$key_path"
@@ -262,3 +266,7 @@ jobs:
             -authenticationKeyPath "$key_path" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Wait for Apple processing and distribute to Wallie Internal
+        env: *signing-secrets
+        run: node testflight.mjs
