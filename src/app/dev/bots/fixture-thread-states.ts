@@ -54,6 +54,7 @@ export const THREAD_STATES = [
   "images",
   "images-uploading",
   "images-error",
+  "images-edit",
 ] as const;
 export type ThreadState = (typeof THREAD_STATES)[number];
 
@@ -1058,7 +1059,8 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
     }
     case "images":
     case "images-uploading":
-    case "images-error": {
+    case "images-error":
+    case "images-edit": {
       const turns = history(t);
       const d = turnId(5);
       const sent = t.user(
@@ -1095,6 +1097,32 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
           imageDrafts: [
             imageDraft(4, "build-log.png", "#0891b2", "ready"),
             imageDraft(5, "checks-tab.png", "#7c3aed", "uploading"),
+          ],
+        };
+      }
+      if (state === "images-edit") {
+        // A send with two images failed while three more wait in the composer:
+        // Edit can't bring both back without going over the limit.
+        const requestId = "00000000-0000-4000-c000-000000000001";
+        return {
+          ...fixture,
+          draft: "Also these from the retry.",
+          imageDrafts: [
+            imageDraft(10, "retry-1.png", "#0891b2", "ready"),
+            imageDraft(11, "retry-2.png", "#7c3aed", "ready"),
+            imageDraft(12, "retry-3.png", "#059669", "ready"),
+          ],
+          initialActions: [
+            {
+              type: "send-started",
+              requestId,
+              text: "Why does the canary stall at 50%?",
+              images: [
+                fixtureImage(8, "canary.png", "#ea580c"),
+                fixtureImage(9, "rollout.png", "#dc2626"),
+              ],
+            },
+            { type: "send-failed", requestId, error: "network" },
           ],
         };
       }

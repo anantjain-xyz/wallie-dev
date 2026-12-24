@@ -30,6 +30,7 @@ const LABELS: Record<ThreadState, string> = {
   images: "Images sent and attached",
   "images-uploading": "Image uploading",
   "images-error": "Image upload failed",
+  "images-edit": "Failed message with images, composer full",
 };
 
 function isThreadState(value: string | undefined): value is ThreadState {

@@ -260,6 +260,14 @@ function ArrowDownIcon() {
 /** The conversation's reading column, centred in the page. */
 const COLUMN = "mx-auto w-full max-w-3xl px-4 sm:px-8";
 
+/** How many images a failed message's Edit would put over the limit beside the composer's. */
+function imagesOverLimit(drafts: readonly BotImageDraft[], pending: PendingBotMessage) {
+  const missing = (pending.images ?? []).filter(
+    (image) => !drafts.some((draft) => draft.image?.id === image.id),
+  ).length;
+  return drafts.length + missing - BOT_MESSAGE_MAX_IMAGES;
+}
+
 export function BotChatView({
   canManageWorkspace,
   className,
@@ -306,6 +314,9 @@ export function BotChatView({
   const [draftError, setDraftError] = useState<string | null>(null);
   const [imageDrafts, setImageDrafts] = useState<BotImageDraft[]>(() => initialImageDrafts ?? []);
   const [imageError, setImageError] = useState<string | null>(initialImageError ?? null);
+  // The failed message whose Edit was refused for want of room. Its warning
+  // lasts only while that message is still waiting and still doesn't fit.
+  const [editBlockedRequestId, setEditBlockedRequestId] = useState<string | null>(null);
   const imageDraftsRef = useRef(imageDrafts);
   useLayoutEffect(() => {
     imageDraftsRef.current = imageDrafts;
@@ -314,13 +325,34 @@ export function BotChatView({
   useLayoutEffect(() => {
     imageUploadsRef.current = imageUploads;
   }, [imageUploads]);
-  // Leaving the thread: unsent uploads are removed (they would expire anyway).
+  // The object URLs this view made for local previews. Each is revoked once no
+  // composer image or unconfirmed message shows it: a confirmed message shows
+  // the image route instead.
+  const previewUrlsRef = useRef(new Set<string>());
+  useEffect(() => {
+    const owned = previewUrlsRef.current;
+    if (!owned.size) return;
+    const shown = new Set<string>();
+    for (const draft of imageDrafts) shown.add(draft.previewUrl);
+    for (const pending of state.pending) {
+      for (const image of pending.images ?? []) if (image.previewUrl) shown.add(image.previewUrl);
+    }
+    for (const url of owned) {
+      if (shown.has(url)) continue;
+      URL.revokeObjectURL(url);
+      owned.delete(url);
+    }
+  }, [imageDrafts, state.pending]);
+  // Leaving the thread: unsent uploads are removed (they would expire anyway),
+  // and every preview is released.
   useEffect(
     () => () => {
       for (const draft of imageDraftsRef.current) {
         if (draft.image && draft.status === "ready")
           imageUploadsRef.current?.remove(draft.image.id);
       }
+      for (const url of previewUrlsRef.current) URL.revokeObjectURL(url);
+      previewUrlsRef.current.clear();
     },
     [],
   );
@@ -371,6 +403,14 @@ export function BotChatView({
       : imageDrafts.length && !sendableBotMessage(draft)
         ? "Add a message to send with the images."
         : null;
+  const editBlocked = editBlockedRequestId
+    ? state.pending.find((pending) => pending.requestId === editBlockedRequestId)
+    : undefined;
+  const editOver = editBlocked ? imagesOverLimit(imageDrafts, editBlocked) : 0;
+  const editError =
+    editOver > 0
+      ? `A message can have up to ${BOT_MESSAGE_MAX_IMAGES} images. Remove ${editOver} ${editOver === 1 ? "image" : "images"} here to edit the message that wasn’t sent.`
+      : null;
   const integrationsHref = workspaceIntegrationsPath(workspaceSlug, "workspace-secrets");
   const spendSettingsHref = workspaceUsageAndRetentionPath(workspaceSlug, "bot-spending");
   const notice = connectionNotice(connection);
@@ -569,16 +609,18 @@ export function BotChatView({
     const checked = checkBotImageFiles(files, imageDraftsRef.current.length);
     setImageError(checked.error);
     if (!checked.accepted.length) return;
-    const added = checked.accepted.map(
-      (file): BotImageDraft => ({
+    const added = checked.accepted.map((file): BotImageDraft => {
+      const previewUrl = URL.createObjectURL(file);
+      previewUrlsRef.current.add(previewUrl);
+      return {
         clientId: crypto.randomUUID(),
         file,
         fileName: file.name || "image",
-        previewUrl: URL.createObjectURL(file),
+        previewUrl,
         sizeBytes: file.size,
         status: "uploading",
-      }),
-    );
+      };
+    });
     imageDraftsRef.current = [...imageDraftsRef.current, ...added];
     setImageDrafts(imageDraftsRef.current);
     for (const draft of added) void uploadImage(draft.clientId, draft.file!);
@@ -588,7 +630,6 @@ export function BotChatView({
     const draft = imageDraftsRef.current.find((item) => item.clientId === clientId);
     if (!draft) return;
     if (draft.image) imageUploads?.remove(draft.image.id);
-    if (draft.file) URL.revokeObjectURL(draft.previewUrl);
     imageDraftsRef.current = imageDraftsRef.current.filter((item) => item.clientId !== clientId);
     setImageDrafts(imageDraftsRef.current);
     setImageError(null);
@@ -620,10 +661,11 @@ export function BotChatView({
     );
     setDraft("");
     setDraftError(null);
-    // The sent message keeps showing the previews; they are not revoked here.
+    // The sent message keeps showing the previews until the server confirms it.
     imageDraftsRef.current = [];
     setImageDrafts([]);
     setImageError(null);
+    setEditBlockedRequestId(null);
     focusComposer(0);
   }
 
@@ -643,12 +685,20 @@ export function BotChatView({
   function editPending(pending: PendingBotMessage) {
     // A disabled composer offers "Dismiss": there is nowhere to edit the text.
     if (!composerDisabled) {
+      // Its images come back to the composer, still uploaded. When they don't
+      // all fit beside the images already there, nothing moves: the failed
+      // message stays, so no image is dropped without the member seeing it.
+      if (imagesOverLimit(imageDraftsRef.current, pending) > 0) {
+        setImageError(null);
+        setEditBlockedRequestId(pending.requestId);
+        focusComposer();
+        return;
+      }
+      setEditBlockedRequestId(null);
       // Keep both texts when a draft is already being written.
       updateDraft(draft.trim() ? `${draft.replace(/\s+$/u, "")}\n\n${pending.text}` : pending.text);
-      // Its images come back to the composer, still uploaded, as room allows.
       const restored = (pending.images ?? [])
         .filter((image) => !imageDraftsRef.current.some((draft) => draft.image?.id === image.id))
-        .slice(0, Math.max(0, BOT_MESSAGE_MAX_IMAGES - imageDraftsRef.current.length))
         .map(
           (image): BotImageDraft => ({
             clientId: crypto.randomUUID(),
@@ -1058,7 +1108,7 @@ export function BotChatView({
                 imageUploads
                   ? {
                       drafts: imageDrafts,
-                      error: imageError,
+                      error: imageError ?? editError,
                       hint: imageHint,
                       onFiles: addImages,
                       onRemove: removeImage,
