@@ -51,7 +51,8 @@ import {
   assertCurrentSandboxCapabilityCheck,
   SandboxCapabilityCheckStaleError,
 } from "@/lib/sandbox-capabilities/readiness";
-import { loadWorkspaceSandboxOverview, providerLabel } from "@/lib/sandbox-connections/server";
+import { loadWorkspaceSandboxOverview } from "@/lib/sandbox-connections/server";
+import { mapWallieSandboxConnectionStatus } from "@/lib/sandbox-connections/wallie-status";
 import type { SandboxProvider } from "@/lib/sandbox/types";
 
 type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
@@ -569,58 +570,7 @@ async function loadWallieVercelSandboxConnection(
   requestedProvider?: SandboxProvider,
 ): Promise<WallieVercelSandboxConnectionStatus> {
   const overview = await loadWorkspaceSandboxOverview(admin, workspaceId);
-  const provider = requestedProvider ?? overview.activeProvider;
-  const connection = overview.connections[provider];
-
-  if (!overview.enabledProviders.includes(provider)) {
-    return {
-      connected: false,
-      connectionRevision: connection ? String(connection.connectionRevision) : null,
-      displayName: null,
-      lastValidationError: `${providerLabel(provider)} is disabled in this Wallie deployment. Switch to an enabled sandbox provider.`,
-      provider,
-      providerLabel: providerLabel(provider),
-      projectId: null,
-      projectName: null,
-      status: "error",
-      teamId: null,
-    };
-  }
-
-  if (!connection) {
-    return {
-      connected: false,
-      connectionRevision: null,
-      displayName: null,
-      lastValidationError: null,
-      provider,
-      providerLabel: providerLabel(provider),
-      projectId: null,
-      projectName: null,
-      status: "missing",
-      teamId: null,
-    };
-  }
-
-  const vercel = provider === "vercel" ? overview.connections.vercel : null;
-  const displayName =
-    provider === "vercel"
-      ? (vercel?.projectName ?? vercel?.projectId ?? null)
-      : provider === "e2b"
-        ? (overview.connections.e2b?.apiKeyPreview ?? null)
-        : (overview.connections.daytona?.target ?? overview.connections.daytona?.apiUrl ?? null);
-  return {
-    connected: connection.status === "connected",
-    connectionRevision: String(connection.connectionRevision),
-    displayName,
-    lastValidationError: connection.lastValidationError,
-    provider,
-    providerLabel: providerLabel(provider),
-    projectId: vercel?.projectId ?? null,
-    projectName: vercel?.projectName ?? null,
-    status: connection.status,
-    teamId: vercel?.teamId ?? null,
-  };
+  return mapWallieSandboxConnectionStatus(overview, requestedProvider);
 }
 
 async function loadActiveRunForSession(admin: AdminClient, sessionId: string) {

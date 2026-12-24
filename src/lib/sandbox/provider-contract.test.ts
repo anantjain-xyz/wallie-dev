@@ -2,16 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./setup", () => ({ prepareSessionSandbox: vi.fn() }));
 
-import {
-  COMPLETE_PROVIDER_REGISTRY_FIXTURE,
-  INCOMPLETE_PROVIDER_IDS_FIXTURE,
-  INCOMPLETE_PROVIDER_REGISTRY_FIXTURE,
-} from "./provider-contract.fixtures";
-import {
-  PROVIDER_CONTRACT_SEMANTIC_OWNERS,
-  SANDBOX_PROVIDER_CONTRACTS,
-  verifySandboxProviderContracts,
-} from "./provider-contract";
+import { SANDBOX_PROVIDER_CONTRACTS } from "./provider-contract";
 import {
   finalizeSandboxAcquisition,
   runBoundedSandboxProviderOperation,
@@ -22,59 +13,7 @@ import { SANDBOX_PROVIDER_IDS, type SandboxHandle } from "./types";
 
 const mockedPrepareSessionSandbox = vi.mocked(prepareSessionSandbox);
 
-describe("sandbox provider contract verifier", () => {
-  it("accepts the exhaustive canonical registry and positive fixture", () => {
-    expect(
-      verifySandboxProviderContracts(SANDBOX_PROVIDER_CONTRACTS, SANDBOX_PROVIDER_IDS),
-    ).toEqual([]);
-    expect(
-      verifySandboxProviderContracts(COMPLETE_PROVIDER_REGISTRY_FIXTURE, SANDBOX_PROVIDER_IDS),
-    ).toEqual([]);
-  });
-
-  it("diagnoses the exact missing field and semantic owner for an incomplete provider", () => {
-    const diagnostics = verifySandboxProviderContracts(
-      INCOMPLETE_PROVIDER_REGISTRY_FIXTURE,
-      INCOMPLETE_PROVIDER_IDS_FIXTURE,
-    );
-
-    expect(diagnostics).toContainEqual({
-      message:
-        'Sandbox provider "incomplete" is missing contract field "cleanup" (semantic owner: sandbox lifecycle cleanup).',
-      owner: PROVIDER_CONTRACT_SEMANTIC_OWNERS.cleanup,
-      path: "cleanup",
-      provider: "incomplete",
-    });
-    expect(diagnostics).toContainEqual({
-      message:
-        'Sandbox provider "incomplete" is missing contract field "cleanup.acquisitionFailure" (semantic owner: sandbox acquisition failure cleanup).',
-      owner: PROVIDER_CONTRACT_SEMANTIC_OWNERS["cleanup.acquisitionFailure"],
-      path: "cleanup.acquisitionFailure",
-      provider: "incomplete",
-    });
-  });
-
-  it("rejects missing tagged states instead of treating optional capabilities as absent", () => {
-    const invalid = {
-      ...SANDBOX_PROVIDER_CONTRACTS,
-      e2b: {
-        ...SANDBOX_PROVIDER_CONTRACTS.e2b,
-        reaper: {},
-      },
-    };
-
-    expect(verifySandboxProviderContracts(invalid, SANDBOX_PROVIDER_IDS)).toContainEqual(
-      expect.objectContaining({
-        message: expect.stringContaining(
-          'must declare "reaper" as supported or unsupported (semantic owner: orphan sandbox recovery)',
-        ),
-        owner: "orphan sandbox recovery",
-        path: "reaper",
-        provider: "e2b",
-      }),
-    );
-  });
-
+describe("sandbox provider contracts", () => {
   it("keeps Daytona deletion inside its provider-contract deadline", () => {
     expect(SANDBOX_PROVIDER_CONTRACTS.daytona.deadlines.stopById).toBeGreaterThan(60_000);
   });

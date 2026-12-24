@@ -29,6 +29,7 @@ import {
   SandboxReplacementAccountError,
 } from "@/lib/sandbox-connections/replacement-ownership";
 import { SandboxCredentialsRefusedError } from "@/lib/sandbox/credentials-refused";
+import { providerLabel } from "@/lib/sandbox/provider-contract";
 import type {
   DaytonaSandboxCredentials,
   E2BSandboxCredentials,
@@ -244,12 +245,6 @@ async function loadExistingConnectionForCleanup(
     }
     throw error;
   }
-}
-
-function providerLabel(provider: "daytona" | "e2b" | "vercel") {
-  if (provider === "e2b") return "E2B";
-  if (provider === "daytona") return "Daytona";
-  return "Vercel Sandbox";
 }
 
 /** Answer 409 when the stored connection cannot change yet; rethrow anything else. */
