@@ -271,15 +271,16 @@ class DaytonaSandboxHandle implements SandboxHandle {
           const status = await daytonaCall(
             "command status",
             () => process.getSessionCommand(sessionId, commandId),
-            deadline,
+            waiting,
           );
           // The API omits the exit code, or sends null, while the command runs.
           exitCode = status?.exitCode ?? undefined;
           if (exitCode !== undefined) break;
           await delay(pollMs, undefined, { signal: waiting }).catch(() => waiting.throwIfAborted());
         }
+        // Long output can take a while to download, so only a kill or the deadline ends it.
         const output = await daytonaCall("command output", () =>
-          process.getSessionCommandLogs(sessionId, commandId),
+          observeUntilAbort(waiting, () => process.getSessionCommandLogs(sessionId, commandId)),
         );
         const { stderr = "", stdout = "" } = output;
         logs.complete({ stderr, stdout });

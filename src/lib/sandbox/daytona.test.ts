@@ -269,6 +269,34 @@ describe("Daytona sandbox driver", () => {
       expect(sandbox.process.getSessionCommand).toHaveBeenCalledTimes(reads);
     });
 
+    it.each(["status", "output"] as const)(
+      "stops at once when the caller aborts during a %s request",
+      async (pending) => {
+        const { finishAfter, sandbox } = droppedStream("première\n");
+        finishAfter(1);
+        const answer = Promise.withResolvers<unknown>();
+        const logs = sandbox.process.getSessionCommandLogs.getMockImplementation()!;
+        const asked = vi.fn(() => answer.promise as never);
+        if (pending === "status") sandbox.process.getSessionCommand.mockImplementation(asked);
+        else
+          sandbox.process.getSessionCommandLogs.mockImplementation((...args) =>
+            args[2] ? logs(...args) : asked(),
+          );
+        const handle = await createDaytonaSessionSandbox(request(), connection);
+        const attempt = new AbortController();
+        const command = await handle.exec("codex", ["exec"], { signal: attempt.signal });
+        await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+        attempt.abort();
+        const outcome = await Promise.race([
+          command.exitCode,
+          new Promise((resolve) => setTimeout(() => resolve("still waiting"), 200)),
+        ]);
+        answer.resolve(pending === "status" ? { exitCode: 0 } : { stderr: "", stdout: "late" });
+        expect(outcome).toBe(137);
+        expect(await command.exitCode).toBe(137);
+      },
+    );
+
     it("gives up when the command outlives the sandbox deadline", async () => {
       droppedStream("première\n").finishAfter(Infinity);
       const handle = await createDaytonaSessionSandbox(request({ timeoutMs: 300 }), connection);
