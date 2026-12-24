@@ -3,12 +3,18 @@
 import "@testing-library/jest-dom/vitest";
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useReducer } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BotChatView } from "./bot-chat-view";
 import type { BotImageUploads } from "./bot-image-drafts";
 import type { BotThreadMessage, BotThreadPage } from "./bot-thread-contracts";
-import { initialBotThreadState } from "./bot-thread-state";
+import {
+  botThreadReducer,
+  initialBotThreadState,
+  type BotThreadAction,
+  type PendingBotMessage,
+} from "./bot-thread-state";
 
 afterEach(cleanup);
 beforeAll(() => {
@@ -225,6 +231,183 @@ describe("bot composer images", () => {
     expect(screen.getByAltText("shot.png")).toHaveAttribute("src", "blob:preview");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onSend).toHaveBeenCalledWith("again", "req", images);
+  });
+
+  it("releases a sent image's preview once the server confirms it, and the rest on leaving", async () => {
+    let next = 0;
+    vi.mocked(URL.createObjectURL).mockImplementation(() => `blob:preview-${++next}`);
+    vi.mocked(URL.revokeObjectURL).mockClear();
+    const imageUploads: BotImageUploads = {
+      upload: vi.fn(async (file: File) => ({
+        ok: true as const,
+        image: uploaded(file.name === "a.png" ? "ia" : "ib", file.name),
+      })),
+      remove: vi.fn(),
+    };
+    let dispatch!: (action: BotThreadAction) => void;
+    // Like BotChat: Send adds the unconfirmed message in the same update.
+    function Thread() {
+      const [state, send] = useReducer(botThreadReducer, page(), initialBotThreadState);
+      dispatch = send;
+      return (
+        <BotChatView
+          canManageWorkspace
+          imageUploads={imageUploads}
+          initialNow="2026-12-19T10:00:00.000Z"
+          olderStatus="idle"
+          onConfirmCard={vi.fn()}
+          onDismissCard={vi.fn()}
+          onDismissPending={vi.fn()}
+          onLoadOlder={vi.fn()}
+          onRetryCardRecord={vi.fn()}
+          onSend={(text, requestId = "r1", images) =>
+            send({ type: "send-started", requestId, text, images })
+          }
+          state={state}
+          workspaceSlug="acme"
+        />
+      );
+    }
+    const { unmount } = render(<Thread />);
+    const fileInput = document.querySelector<HTMLInputElement>("input[type=file]")!;
+    await act(async () => fireEvent.change(fileInput, { target: { files: [png("a.png")] } }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Message Wallie" }), {
+      target: { value: "Look" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    // The unconfirmed message still shows the local preview.
+    expect(screen.getByAltText("a.png")).toHaveAttribute("src", "blob:preview-1");
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    // Confirmed: the message now shows the image route, so the preview goes.
+    act(() =>
+      dispatch({
+        type: "send-succeeded",
+        message: {
+          id: "m1",
+          sequence: 1,
+          requestId: "r1",
+          turnId: "t1",
+          createdAt: "2026-12-19T10:00:00.000Z",
+          view: "user",
+          text: "Look",
+          images: [uploaded("ia", "a.png")],
+        },
+      }),
+    );
+    expect(screen.getByAltText("a.png")).toHaveAttribute("src", "/api/bots/bot/images/ia");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview-1");
+    // A draft image left in the composer is released when the thread closes.
+    await act(async () => fireEvent.change(fileInput, { target: { files: [png("b.png")] } }));
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:preview-2");
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview-2");
+    expect(imageUploads.remove).toHaveBeenCalledWith("ib");
+    vi.mocked(URL.createObjectURL).mockImplementation(() => "blob:preview");
+  });
+
+  async function renderWithFailedMessage(images: ReturnType<typeof uploaded>[]) {
+    let next = 0;
+    const upload = vi.fn(async (file: File) => ({
+      ok: true as const,
+      image: uploaded(`d${++next}`, file.name),
+    }));
+    const onDismissPending = vi.fn();
+    const failed: PendingBotMessage = {
+      requestId: "req",
+      text: "the shots",
+      images,
+      status: "failed",
+      error: "network",
+    };
+    const view = (pending: PendingBotMessage[]) => (
+      <BotChatView
+        canManageWorkspace
+        imageUploads={{ upload, remove: vi.fn() }}
+        initialNow="2026-12-19T10:00:00.000Z"
+        olderStatus="idle"
+        onConfirmCard={vi.fn()}
+        onDismissCard={vi.fn()}
+        onDismissPending={onDismissPending}
+        onLoadOlder={vi.fn()}
+        onRetryCardRecord={vi.fn()}
+        onSend={vi.fn()}
+        state={{ ...initialBotThreadState(page()), pending }}
+        workspaceSlug="acme"
+      />
+    );
+    const { rerender } = render(view([failed]));
+    const fileInput = document.querySelector<HTMLInputElement>("input[type=file]")!;
+    await act(async () =>
+      fireEvent.change(fileInput, {
+        target: { files: [png("x.png"), png("y.png"), png("z.png")] },
+      }),
+    );
+    const composer = screen.getByRole("textbox", { name: "Message Wallie" });
+    fireEvent.change(composer, { target: { value: "draft" } });
+    return {
+      composer,
+      onDismissPending,
+      settle: () => rerender(view([])),
+      show: (change: Partial<PendingBotMessage>) => rerender(view([{ ...failed, ...change }])),
+    };
+  }
+  const roomWarning = (count: number) =>
+    `A message can have up to 4 images. Remove ${count} ${count === 1 ? "image" : "images"} here to edit the message that wasn’t sent.`;
+
+  it("keeps a failed message when its images don't all fit beside the composer's", async () => {
+    const { composer, onDismissPending } = await renderWithFailedMessage([
+      uploaded("f1", "one.png"),
+      uploaded("f2", "two.png"),
+      uploaded("f3", "three.png"),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    // Nothing moves: the failed message, the draft and its images stay as they were.
+    expect(onDismissPending).not.toHaveBeenCalled();
+    expect(composer).toHaveValue("draft");
+    expect(document.querySelectorAll("[data-bot-image]")).toHaveLength(3);
+    expect(screen.getByText(roomWarning(2))).toBeInTheDocument();
+    // The count follows the composer's images, and the warning goes once they fit.
+    fireEvent.click(screen.getByRole("button", { name: "Remove x.png" }));
+    expect(screen.getByText(roomWarning(1))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove y.png" }));
+    expect(screen.queryByText(/here to edit the message/)).toBeNull();
+    // With room for all of them, Edit brings back the text and every image.
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(onDismissPending).toHaveBeenCalledWith("req");
+    expect(composer).toHaveValue("draft\n\nthe shots");
+    expect(document.querySelectorAll("[data-bot-image]")).toHaveLength(4);
+    for (const name of ["one.png", "two.png", "three.png"]) {
+      expect(screen.getByRole("button", { name: `Remove ${name}` })).toBeInTheDocument();
+    }
+  });
+
+  it("drops the room warning once the failed message is sent on retry", async () => {
+    const { settle } = await renderWithFailedMessage([
+      uploaded("f1", "one.png"),
+      uploaded("f2", "two.png"),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByText(roomWarning(1))).toBeInTheDocument();
+    // Retry succeeded: the message is confirmed and no longer waiting here.
+    settle();
+    expect(screen.queryByText(/here to edit the message/)).toBeNull();
+    expect(document.querySelectorAll("[data-bot-image]")).toHaveLength(3);
+  });
+
+  it("drops the room warning when Retry starts, and it stays gone if the retry fails", async () => {
+    const { show } = await renderWithFailedMessage([
+      uploaded("f1", "one.png"),
+      uploaded("f2", "two.png"),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByText(roomWarning(1))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(screen.queryByText(/here to edit the message/)).toBeNull();
+    // Sending again under the same request id, then failing again.
+    show({ status: "sending", error: null });
+    expect(screen.queryByText(/here to edit the message/)).toBeNull();
+    show({});
+    expect(screen.queryByText(/here to edit the message/)).toBeNull();
   });
 
   it("shows a sent message's images as links to the owner-only image route", () => {
