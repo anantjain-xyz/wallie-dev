@@ -428,7 +428,7 @@ export function PinnedStatus({
         ) : null}
       </div>
       {children ? (
-        <div className="min-w-0 space-y-2 border-t border-border pt-3">{children}</div>
+        <div className="min-w-0 space-y-2 border-t border-border pt-3 empty:hidden">{children}</div>
       ) : null}
     </div>
   );
