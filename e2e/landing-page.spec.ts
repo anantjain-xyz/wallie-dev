@@ -222,10 +222,7 @@ test("the narrow dark tour keeps the cutaway and the session usable with reduced
       ratio: 1,
     });
   }
-  await expect(page.getByRole("main").locator("..")).toHaveCSS(
-    "background-color",
-    "rgb(25, 25, 25)",
-  );
+  await expect(page.locator("html")).toHaveCSS("background-color", "rgb(17, 17, 16)");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
   const line = page.getByRole("region", { name: "Add CSV export to the invoices page." });
@@ -267,10 +264,7 @@ test("an explicit app theme overrides the system on the signed-out route", async
   await page.goto("/");
 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(page.getByRole("main").locator("..")).toHaveCSS(
-    "background-color",
-    "rgb(255, 255, 255)",
-  );
+  await expect(page.locator("html")).toHaveCSS("background-color", "rgb(245, 245, 242)");
   const ticket = page.getByRole("region", { name: "Add CSV export to the invoices page." });
   // The deck label comes before the conveyor carrier, which also reads WEB-585.
   await expect(ticket.getByText("WEB-585", { exact: true }).first()).toHaveCSS(

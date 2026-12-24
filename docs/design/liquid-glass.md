@@ -44,7 +44,7 @@ when the browser is idle, so glass adds nothing to first-load JavaScript or to s
 When the first frame is ready the kit sets `data-glass-ready` on the host, whose own background,
 border and shadow then become transparent.
 
-The CSS look is therefore not a loading state. It is permanent without WebGL2, in forced colours, with
+The CSS look is therefore not a loading state. It is permanent without WebGL2 or a GPU, in forced colours, with
 `prefers-reduced-transparency`, and in tests. Every glass element must be finished without the engine.
 
 Things to know about what the engine sees:

@@ -727,7 +727,7 @@
   }
 
   .mast nav [aria-current="page"] {
-    outline: 1px solid Highlight;
-    outline-offset: -1px;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

@@ -37,10 +37,29 @@ function glassWanted() {
     .matches;
 }
 
+/** The names software renderers give themselves: SwiftShader, Mesa and Windows' fallback. */
+const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render/iu;
+
+/** Without a GPU the browser draws WebGL on the CPU, and the glass would stall every update. */
+function drawsOnGpu() {
+  // Chromium ignores this flag for SwiftShader, so the renderer's name is checked as well.
+  const probe = document
+    .createElement("canvas")
+    .getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+  if (!probe) return false;
+  const debug = probe.getExtension("WEBGL_debug_renderer_info");
+  const renderer: unknown = probe.getParameter(
+    debug ? debug.UNMASKED_RENDERER_WEBGL : probe.RENDERER,
+  );
+  probe.getExtension("WEBGL_lose_context")?.loseContext();
+  return !SOFTWARE_RENDERER.test(String(renderer));
+}
+
 function requestKit() {
   if (requested || !glassWanted()) return;
   requested = true;
   const load = () => {
+    if (!drawsOnGpu()) return;
     void import("@/components/ui/glass-kit").then(
       (loaded) => {
         kit = loaded;
