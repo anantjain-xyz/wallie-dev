@@ -24,6 +24,8 @@ vi.mock("@/lib/vercel-sandbox/server", async (importActual) => ({
 
 import { PUT } from "./route";
 
+const realImmediate = globalThis.setImmediate;
+
 type Answer = { body: "valid" | "html" | "empty"; status: number } | "network-error" | "never";
 
 const answer = fc.oneof(
@@ -48,6 +50,21 @@ async function respond(given: Answer, valid: unknown): Promise<Response> {
   if (given === "network-error") throw new TypeError("fetch failed");
   const body = { empty: "", html: "<html>Bad gateway</html>", valid: JSON.stringify(valid) };
   return new Response(body[given.body], { status: given.status });
+}
+/** Moves the clock only while the request waits for a timer, never past work still under way. */
+async function settle(pending: Promise<Response>): Promise<Response> {
+  let settled = false;
+  const mark = () => {
+    settled = true;
+  };
+  pending.then(mark, mark);
+  for (let timers = 0; !settled && timers < 50; timers += 1) {
+    for (let turn = 0; !settled && turn < 20; turn += 1) {
+      await new Promise<void>((resolve) => realImmediate(resolve));
+    }
+    if (!settled) await vi.advanceTimersToNextTimerAsync();
+  }
+  return pending;
 }
 const statusOf = (given: Answer) => (typeof given === "string" ? null : given.status);
 
@@ -92,8 +109,8 @@ describe("saving a Vercel sandbox connection", () => {
             }),
             { params: Promise.resolve({ provider: "vercel", workspaceId }) },
           );
-          await vi.runAllTimersAsync();
-          const response = await pending;
+          vi.mocked(console.warn).mockClear();
+          const response = await settle(pending);
 
           const refused =
             sandboxes === null
@@ -104,7 +121,8 @@ describe("saving a Vercel sandbox connection", () => {
             typeof sandboxes !== "string" &&
             sandboxes.status === 200 &&
             sandboxes.body === "valid";
-          expect(response.status).toBe(accepted ? 200 : refused ? 422 : 400);
+          const logged = JSON.stringify(vi.mocked(console.warn).mock.calls);
+          expect(response.status, logged).toBe(accepted ? 200 : refused ? 422 : 400);
         },
       ),
       { numRuns: 200 },
