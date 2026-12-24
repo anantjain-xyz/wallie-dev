@@ -260,7 +260,7 @@ export function GitHubConnectionPanel({
     return (
       <div className={source === "settings" ? "space-y-3" : "space-y-6"}>
         {hasGitHubAppConfig || source !== "onboarding" ? null : (
-          <div className="space-y-3 rounded-content border border-border bg-control-hover px-5 py-4">
+          <div className="ui-sheet space-y-3 px-5 py-4">
             <p className="text-[14px] font-semibold text-foreground">
               Wallie needs a GitHub App to read your repositories
             </p>
@@ -285,7 +285,7 @@ export function GitHubConnectionPanel({
         )}
         {onboardingDiagnostics}
         {settingsDiagnostics}
-        <div className="flex flex-wrap items-center gap-3 rounded-content border border-border bg-sheet p-3">
+        <div className="ui-sheet flex flex-wrap items-center gap-3 p-4">
           {source === "settings" ? (
             <ConnectionEvidence label="Not connected" state="neutral" />
           ) : null}
@@ -319,7 +319,7 @@ export function GitHubConnectionPanel({
     <div className={source === "settings" ? "space-y-3" : "space-y-6"}>
       {onboardingDiagnostics}
 
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-content border border-border bg-sheet p-3">
+      <div className="ui-sheet flex min-w-0 flex-wrap items-start justify-between gap-3 p-4">
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <p

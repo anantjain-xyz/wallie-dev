@@ -300,7 +300,7 @@ export function RepositoryProfileEditor({
             {canManage ? "Enter the commands you use for this repository." : null}
           </p>
         ) : (
-          <ul className="mt-2 divide-y divide-border border-y border-border font-mono text-xs text-foreground">
+          <ul className="mt-2 divide-y divide-border rounded-content border border-border bg-control-muted px-3 font-mono text-xs text-foreground">
             {profile.inferenceSources.map((source) => (
               <li className="break-all py-1.5" key={source.path}>
                 {source.path}
