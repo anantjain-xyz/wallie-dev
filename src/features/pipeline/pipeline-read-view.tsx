@@ -4,7 +4,7 @@ import type { PipelineConfiguration } from "@/features/sessions/types";
 
 /** Long prompts scroll inside their disclosure instead of stretching the page. */
 const boundedTextClassName =
-  "max-h-80 overflow-auto whitespace-pre-wrap rounded-content border border-border bg-control-muted/40 px-3 py-2 text-xs leading-5 text-muted [overflow-wrap:anywhere]";
+  "max-h-80 overflow-auto whitespace-pre-wrap rounded-content border border-(--panel-edge) bg-control-muted/40 px-3 py-2 text-xs leading-5 text-muted [overflow-wrap:anywhere]";
 
 /** A pipeline's stages, read-only. Setup has one default pipeline, so its name isn't shown. */
 export function PipelineReadView({
@@ -37,7 +37,7 @@ export function PipelineReadView({
         </Disclosure>
       ) : null}
       {pipeline.stages.length ? (
-        <ol className="divide-y divide-border border-y border-border">
+        <ol className="ui-sheet divide-y divide-border px-4">
           {pipeline.stages.map((stage, index) => (
             <li className="min-w-0 space-y-1 py-3" key={stage.id}>
               <p className="flex min-w-0 items-baseline gap-2 text-sm font-medium text-foreground">

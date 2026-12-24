@@ -1283,7 +1283,7 @@ function PipelinePageContent({
                     className={cn(
                       pipelineLayout.stageTab,
                       selected
-                        ? "font-semibold text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent"
+                        ? "bg-control-muted font-semibold text-foreground"
                         : "font-medium text-muted hover:text-foreground",
                     )}
                     data-pipeline-stage-tab={key}

@@ -29,17 +29,12 @@
   }
 }
 
-/* Narrow Board lanes and cards (below pipeline-wide): one edge-to-edge lane without its header
-   (the stage strip names it) and two-line cards. Selectors instead of utilities keep the board
+/* Narrow Board lanes and cards (below pipeline-wide): one lane without its header (the stage
+   strip names it) and two-line cards. Selectors instead of utilities keep the board
    document under its byte budget, and being unlayered they override the desktop utilities. The
    PR / Linear links can't get a 44px target in the meta line, so taps go to the card; the links
    stay keyboard-reachable here and on the session page. */
 @media not all and (min-width: 48rem) and (min-height: 32rem) {
-  .pipeline-board > section {
-    border-inline-width: 0;
-    border-top-width: 0;
-    border-radius: 0;
-  }
   .pipeline-board > section > header {
     display: none;
   }
@@ -1059,7 +1054,7 @@
   }
 
   .artifact-inline-code {
-    border-radius: var(--content-radius);
+    border-radius: 0.375rem;
     background: var(--control-muted);
     padding: 0.125rem 0.25rem;
     color: var(--foreground);
@@ -1076,7 +1071,7 @@
     overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: var(--content-radius);
-    background: var(--surface-canvas);
+    background: var(--control-muted);
     padding: 0.875rem;
     font-size: 0.8125rem;
     line-height: 1.25rem;
