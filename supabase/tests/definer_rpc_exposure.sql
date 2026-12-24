@@ -96,7 +96,7 @@ select set_eq(
   ('list_provider_model_catalog()'),
   ('mark_bot_read(p_bot_id uuid, p_sequence integer)'),
   ('my_bot_unread(p_workspace_id uuid)'),
-  ('post_bot_message(p_bot_id uuid, p_body_md text, p_request_id uuid)'),
+  ('post_bot_message(p_bot_id uuid, p_body_md text, p_request_id uuid, p_image_ids uuid[])'),
   ('preview_workspace_slug(requested_slug text)'),
   ('propose_factory_memory(p_workspace_id uuid, p_factory_id uuid, p_artifact_id uuid, p_artifact_version integer, p_title text, p_expires_at timestamp with time zone)'),
   ('read_factory_analytics_export(p_workspace_id uuid, p_factory_id uuid, p_export_id uuid)'),

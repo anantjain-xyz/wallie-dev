@@ -934,6 +934,75 @@ export type Database = {
           },
         ]
       }
+      bot_message_images: {
+        Row: {
+          attached_at: string | null
+          bot_id: string
+          content_type: string
+          created_at: string
+          delete_claimed_at: string | null
+          expires_at: string | null
+          id: string
+          message_id: string | null
+          original_filename: string
+          owner_member_id: string
+          position: number | null
+          size_bytes: number
+          status: string
+          storage_path: string
+          workspace_id: string
+        }
+        Insert: {
+          attached_at?: string | null
+          bot_id: string
+          content_type: string
+          created_at?: string
+          delete_claimed_at?: string | null
+          expires_at?: string | null
+          id?: string
+          message_id?: string | null
+          original_filename: string
+          owner_member_id: string
+          position?: number | null
+          size_bytes: number
+          status?: string
+          storage_path: string
+          workspace_id: string
+        }
+        Update: {
+          attached_at?: string | null
+          bot_id?: string
+          content_type?: string
+          created_at?: string
+          delete_claimed_at?: string | null
+          expires_at?: string | null
+          id?: string
+          message_id?: string | null
+          original_filename?: string
+          owner_member_id?: string
+          position?: number | null
+          size_bytes?: number
+          status?: string
+          storage_path?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_message_images_bot_id_workspace_id_fkey"
+            columns: ["bot_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "bots"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "bot_message_images_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "bot_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bot_messages: {
         Row: {
           author: Database["public"]["Enums"]["bot_message_author"]
@@ -12910,6 +12979,14 @@ export type Database = {
           provider: Database["public"]["Enums"]["connector_provider"]
         }[]
       }
+      claim_expired_bot_message_images: {
+        Args: { max_count?: number }
+        Returns: {
+          delete_claimed_at: string
+          id: string
+          storage_path: string
+        }[]
+      }
       claim_expired_session_attachments: {
         Args: { max_count?: number }
         Returns: {
@@ -17105,7 +17182,12 @@ export type Database = {
         }
       }
       post_bot_message: {
-        Args: { p_body_md: string; p_bot_id: string; p_request_id: string }
+        Args: {
+          p_body_md: string
+          p_bot_id: string
+          p_image_ids?: string[]
+          p_request_id: string
+        }
         Returns: {
           author: Database["public"]["Enums"]["bot_message_author"]
           body_md: string

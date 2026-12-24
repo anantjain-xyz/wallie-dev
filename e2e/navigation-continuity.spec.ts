@@ -293,6 +293,55 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
   await expect(page.locator("#runtime")).toBeVisible();
 });
 
+test("dragging the sidebar's edge resizes it within its limits and keeps the width after a reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await signIn(page, "/w/acme-corp/sessions");
+  const sidebar = page.locator("[data-shell-rail]");
+  const handle = page.getByRole("separator", { name: "Resize sidebar" });
+  const railWidth = () => sidebar.evaluate((element) => element.getBoundingClientRect().width);
+  await expect(sidebar).toBeVisible();
+  await expect(handle).toHaveAttribute("aria-valuenow", "264");
+  expect(await railWidth()).toBe(264);
+
+  const drag = async (dx: number) => {
+    const box = (await handle.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx / 2, y);
+    await page.mouse.move(x + dx, y);
+    await page.mouse.up();
+  };
+
+  await drag(100);
+  await expect(handle).toHaveAttribute("aria-valuenow", "364");
+  expect(await railWidth()).toBe(364);
+  await drag(1000);
+  await expect(handle).toHaveAttribute("aria-valuenow", "400");
+  await drag(-1000);
+  await expect(handle).toHaveAttribute("aria-valuenow", "200");
+  await drag(120);
+  await expect(handle).toHaveAttribute("aria-valuenow", "320");
+
+  // The first-paint script applies the saved width before the rail renders.
+  await page.reload();
+  await expect(sidebar).toBeVisible();
+  expect(await railWidth()).toBe(320);
+
+  await handle.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(handle).toHaveAttribute("aria-valuenow", "336");
+  await page.keyboard.press("Home");
+  await expect(handle).toHaveAttribute("aria-valuenow", "200");
+  await handle.dblclick();
+  await expect(handle).toHaveAttribute("aria-valuenow", "264");
+  expect(await railWidth()).toBe(264);
+});
+
 test("filter changes combine immediately, retain results, and preserve an in-progress search edit", async ({
   page,
 }) => {

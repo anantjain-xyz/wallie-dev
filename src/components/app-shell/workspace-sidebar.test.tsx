@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,6 +83,25 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe("WorkspaceSidebar width", () => {
+  it("takes its width from the resizable variable and keeps the handle outside the scrolling list", async () => {
+    render(sidebar("/w/acme/inbox"));
+    const rail = document.querySelector<HTMLElement>("[data-shell-rail]")!;
+    expect(rail).toHaveClass("shrink-0", "sticky");
+    // The width is in the stylesheet, not a fixed class, so the handle's variable sets it.
+    expect(rail.className).not.toMatch(/(^|\s)w-/u);
+    const stylesheet = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(stylesheet).toMatch(
+      /\[data-shell-rail\] \{\s*width: var\(--shell-rail-width, 16\.5rem\);\s*\}/u,
+    );
+    // The handle loads after hydration, outside the shell's first-load JavaScript.
+    const handle = await screen.findByRole("separator", { name: "Resize sidebar" });
+    // A child of the rail itself, so it spans the full height and never scrolls away.
+    expect(handle.parentElement).toBe(rail);
+    expect(handle).toHaveClass("ui-sidebar-resize-handle");
+  });
 });
 
 describe("WorkspaceSidebar groups", () => {

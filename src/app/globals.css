@@ -588,6 +588,48 @@
     @apply bg-control-muted text-foreground;
   }
 
+  /* The desktop rail's width (src/components/app-shell/workspace-sidebar.tsx), set by
+     its resize handle. In CSS rather than a class string: every workspace page ships it. */
+  [data-shell-rail] {
+    width: var(--shell-rail-width, 16.5rem);
+  }
+
+  /* The rail's draggable right edge (src/components/app-shell/sidebar-resize-handle.tsx):
+     an 8px hit area over the border that shows an accent line when in use. */
+  .ui-sidebar-resize-handle {
+    position: absolute;
+    inset-block: 0;
+    right: -4px;
+    z-index: 10;
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+  }
+
+  .ui-sidebar-resize-handle::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 3px;
+    width: 2px;
+    background: var(--color-accent);
+    opacity: 0;
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  .ui-sidebar-resize-handle:hover::after,
+  .ui-sidebar-resize-handle:focus-visible::after,
+  .ui-sidebar-resize-handle[data-dragging]::after {
+    opacity: 1;
+  }
+
+  html[data-sidebar-resizing],
+  html[data-sidebar-resizing] * {
+    cursor: col-resize !important;
+    user-select: none !important;
+  }
+
   /* The sidebar's bot list (src/features/bots/bot-nav-row.tsx). In CSS rather
      than class strings: every workspace page ships the list's first row. */
   .ui-bot-nav {

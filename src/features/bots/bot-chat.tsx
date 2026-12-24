@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import {
@@ -18,6 +18,7 @@ import {
   type BotCardStoredOutcome,
 } from "./bot-card-actions";
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
+import { botImageUploadsFor, type BotSentImage } from "./bot-image-drafts";
 import { deleteBotNote } from "./bot-memory-contracts";
 import type { BotDetailsChange } from "./bot-details-panel";
 import { BotDetailsPanel } from "./bot-details-panel-lazy";
@@ -96,6 +97,7 @@ export function BotChat({
   const config = useSupabasePublicConfig();
   const { recovery, connection } = useRealtimeRecovery();
   const botId = state.bot.id;
+  const imageUploads = useMemo(() => botImageUploadsFor(botId), [botId]);
   const stateRef = useRef(state);
   useLayoutEffect(() => {
     stateRef.current = state;
@@ -211,11 +213,19 @@ export function BotChat({
     });
   }, [botId, config]);
 
-  async function send(text: string, requestId: string = crypto.randomUUID()) {
-    dispatch({ type: "send-started", requestId, text });
+  async function send(
+    text: string,
+    requestId: string = crypto.randomUUID(),
+    images: BotSentImage[] = [],
+  ) {
+    dispatch({ type: "send-started", requestId, text, images });
     try {
       const response = await fetch(botMessagesApiPath(botId), {
-        body: JSON.stringify({ body: text, requestId }),
+        body: JSON.stringify(
+          images.length
+            ? { body: text, requestId, imageIds: images.map(({ id }) => id) }
+            : { body: text, requestId },
+        ),
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
         method: "POST",
@@ -463,7 +473,8 @@ export function BotChat({
         onRetryCardRecord={retryCardRecord}
         onRetryTurn={(turnId) => void retryTurn(turnId)}
         onSeen={markSeen}
-        onSend={(text, requestId) => void send(text, requestId)}
+        imageUploads={imageUploads}
+        onSend={(text, requestId, images) => void send(text, requestId, images)}
         onStop={() => void stopTurn()}
         onToggleDetails={
           state.unavailable
