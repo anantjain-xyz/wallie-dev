@@ -58,18 +58,23 @@ export function FactoryLinearStageRouting({
   workspaceId: string;
 }) {
   const [view, setView] = useState<FactoryLinearStageRoutingView | null>(null);
+  const [loads, setLoads] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
-  const load = useCallback(async () => {
-    const next = await fetchStageRouting(workspaceId, factoryId);
+  const showLoaded = useCallback((next: FactoryLinearStageRoutingView) => {
     setView(next);
+    setLoads((count) => count + 1);
     setLoadFailed(false);
-  }, [factoryId, workspaceId]);
+  }, []);
+  const load = useCallback(
+    async () => showLoaded(await fetchStageRouting(workspaceId, factoryId)),
+    [factoryId, showLoaded, workspaceId],
+  );
 
   useEffect(() => {
     let current = true;
     fetchStageRouting(workspaceId, factoryId).then(
       (next) => {
-        if (current) setView(next);
+        if (current) showLoaded(next);
       },
       () => {
         if (current) setLoadFailed(true);
@@ -78,7 +83,7 @@ export function FactoryLinearStageRouting({
     return () => {
       current = false;
     };
-  }, [factoryId, workspaceId]);
+  }, [factoryId, showLoaded, workspaceId]);
 
   if (loadFailed) {
     return (
@@ -98,7 +103,8 @@ export function FactoryLinearStageRouting({
     <FactoryLinearStageRoutingControls
       factoryId={factoryId}
       factoryName={factoryName}
-      key={`${view.revisionId ?? "live"}:${view.routing.reworkStageSlug}:${view.routing.landStageSlug ?? ""}`}
+      // A load starts a new draft. A save keeps the controls, which show its confirmation.
+      key={loads}
       onDirtyChange={onDirtyChange}
       onReload={load}
       onSaved={(routing) => setView((current) => current && { ...current, routing })}
