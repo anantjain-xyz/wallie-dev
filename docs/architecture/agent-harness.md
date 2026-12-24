@@ -149,7 +149,9 @@ subscription credentials are written to an isolated Codex home under a private
 `/tmp/wallie-codex-*` directory with owner-only permissions. Refreshed auth caches are persisted after the run with optimistic
 credential-version and generation guards. Runs may use the same saved
 credential concurrently; stale refresh and reconnect writes do not replace
-newer state, including after a disconnect and reconnect. Within one credential
+newer state, including after a disconnect and reconnect. A run cut short by a
+budget, deadline, or cancellation also saves its refreshed cache, best effort
+and within five seconds, unless Codex already reported an authentication failure. Within one credential
 generation, the provider's latest `last_refresh` wins when concurrent runs
 rotate auth tokens.
 
