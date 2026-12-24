@@ -18,7 +18,7 @@ export function OnboardingLoading() {
               <SkeletonBlock className="mt-1.5 h-8 w-72 max-w-full" />
             </div>
             <div className="grid gap-y-4 lg:grid-cols-[184px_minmax(0,1fr)] lg:gap-x-8">
-              <div className="flex min-h-[3.75rem] flex-col justify-center gap-2.5 border-y border-border px-2 lg:hidden">
+              <div className="flex min-h-[4.5rem] flex-col justify-center gap-2.5 rounded-panel border border-(--panel-edge) bg-panel px-3 shadow-(--shadow-panel) lg:hidden">
                 <SkeletonBlock className="h-4 w-36" />
                 <SkeletonBlock className="h-1 w-full" />
               </div>

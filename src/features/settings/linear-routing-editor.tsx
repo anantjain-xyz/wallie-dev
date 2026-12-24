@@ -112,7 +112,7 @@ export function LinearStatusMappingsEditor({
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       <section className="space-y-4">
         <div className="max-w-2xl space-y-1">
           <h4 className={settingsMinorHeadingClass}>Status mappings</h4>
@@ -128,7 +128,7 @@ export function LinearStatusMappingsEditor({
             <span>Wallie action</span>
           </div>
 
-          <div className="divide-y divide-border rounded-content border border-border bg-sheet">
+          <div className="ui-sheet divide-y divide-border">
             {LINEAR_ROUTE_KEYS.map((key) => (
               <div
                 className="grid gap-2 px-3 py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] md:items-center md:gap-x-12"
@@ -169,7 +169,7 @@ export function LinearStatusMappingsEditor({
       </section>
 
       {canManage ? (
-        <div className="flex flex-col items-end gap-2 border-t border-border pt-4">
+        <div className="flex flex-col items-end gap-2">
           <Button
             className="ui-button-primary"
             disabled={pending}

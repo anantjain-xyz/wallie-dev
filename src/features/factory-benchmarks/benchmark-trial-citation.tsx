@@ -36,7 +36,7 @@ export function BenchmarkTrialCitation({ label, href }: { label: string; href: s
 
   return (
     <details
-      className="rounded-content border border-border px-3 py-2"
+      className="ui-sheet px-3 py-2"
       onToggle={(event) => {
         if (event.currentTarget.open && state === null) void load();
       }}

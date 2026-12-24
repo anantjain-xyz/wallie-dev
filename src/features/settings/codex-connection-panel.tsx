@@ -172,7 +172,7 @@ export function ChatGptSubscriptionControls({
       </Button>
 
       {deviceFlow ? (
-        <div className="space-y-2 rounded-content border border-border bg-sheet p-3">
+        <div className="ui-sheet space-y-2 p-3">
           <Status compact value={codexDeviceFlowStatusValues[deviceFlow.status]} />
           <p className="text-xs font-medium text-foreground" role="status">
             {deviceFlowMessage(deviceFlow)}

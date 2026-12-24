@@ -38,11 +38,8 @@ function ExportParts({
       ? { label: "Trial rows", partLabel: "trial", segment: "parts" }
       : { label: "Configuration rows", partLabel: "configuration", segment: "candidate-parts" };
   return (
-    <details
-      className="rounded-content border border-border"
-      onToggle={(event) => setShowParts(event.currentTarget.open)}
-    >
-      <summary className="type-label cursor-pointer px-3 py-2">
+    <details className="ui-sheet" onToggle={(event) => setShowParts(event.currentTarget.open)}>
+      <summary className="type-label cursor-pointer px-3 py-2 focus-visible:-outline-offset-2!">
         {label} · {count.format(pages)} {pages === 1 ? "part" : "parts"}
       </summary>
       {showParts ? (

@@ -14,7 +14,7 @@ export function BenchmarkTrialRefresh({ className = "ui-button" }: { className?:
   return (
     <Button
       aria-disabled={pending}
-      className={`${className} aria-disabled:opacity-60`}
+      className={`${className} aria-disabled:cursor-not-allowed aria-disabled:text-muted`}
       onClick={() => {
         if (!pending) startTransition(() => router.refresh());
       }}

@@ -375,12 +375,12 @@ export function OpenCodeConnectionPanel({
             title="No provider API keys saved yet"
           />
         ) : (
-          <ul className="divide-y divide-border border-y border-border">
+          <ul className="divide-y divide-border rounded-content border border-border">
             {providers.map(({ providerId: id, updatedAt }) => {
               const name = Object.hasOwn(namedProviders, id) ? namedProviders[id] : null;
               const identity = name ? `${name} (${id})` : id;
               return (
-                <li className="py-2.5" key={id}>
+                <li className="px-3 py-2.5" key={id}>
                   <CredentialSummary
                     label="Key saved"
                     meta={

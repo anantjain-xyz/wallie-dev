@@ -644,7 +644,7 @@ export function QualityCostSection({
                   return (
                     <tr
                       className={cn(
-                        "scroll-mt-10 border-t border-border align-top focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+                        "scroll-mt-10 border-t border-border align-top focus-visible:outline-2 focus-visible:-outline-offset-2! focus-visible:outline-accent",
                         item.isRecommended && "bg-accent-soft/40",
                       )}
                       id={rowId(item.candidateKey)}

@@ -149,7 +149,7 @@ export function ProjectionControls({
               <AlertDialogTrigger asChild>
                 <Button
                   aria-disabled={disabled}
-                  className="ui-button min-h-9 px-3 py-1.5 text-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                  className="ui-button min-h-9 px-3 py-1.5 text-sm aria-disabled:cursor-not-allowed aria-disabled:text-muted"
                   onClick={(event) => {
                     if (disabled) event.preventDefault();
                   }}

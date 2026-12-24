@@ -275,13 +275,13 @@ export function CandidateTestPanel({
       {tests.length > 0 && (
         <ol
           aria-label="Configuration test receipts"
-          className="divide-y divide-border border-y border-border text-xs"
+          className="divide-y divide-border rounded-content border border-border text-xs"
         >
           {tests.map((test) => {
             const timestamp = formatUtcTimestamp(test.createdAt);
             const expanded = selectedTestId === test.id;
             return (
-              <li key={test.id} className="py-2">
+              <li key={test.id} className="px-3 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-x-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">

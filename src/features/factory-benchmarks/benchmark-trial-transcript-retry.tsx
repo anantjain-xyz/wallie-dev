@@ -85,7 +85,7 @@ export function BenchmarkTrialTranscriptRetry({
             ref={button}
             type="button"
             aria-disabled={pending}
-            className="ui-button aria-disabled:opacity-60"
+            className="ui-button aria-disabled:cursor-not-allowed aria-disabled:text-muted"
             onClick={() => {
               if (state === "retry") void retry();
             }}

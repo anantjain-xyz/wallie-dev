@@ -187,10 +187,7 @@ export function PersonalSlackAccountPanel({
               {accounts.entries.map(({ endpoint, installation }) => {
                 const link = installation.linkedActor;
                 return (
-                  <li
-                    className="space-y-2 rounded-content border border-border p-3"
-                    key={installation.id}
-                  >
+                  <li className="ui-sheet space-y-2 p-3 sm:p-4" key={installation.id}>
                     <p className="text-sm text-muted">
                       <strong className="text-base font-semibold text-foreground">
                         {slackWorkspaceName(installation)}

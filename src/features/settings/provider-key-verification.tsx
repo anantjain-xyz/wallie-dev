@@ -133,7 +133,7 @@ export function ProviderKeyVerificationNotice({ notice }: { notice: ProviderKeyN
   if (notice.status === "rejected") {
     return (
       <div
-        className="space-y-1 rounded-r-content border-l-2 border-danger bg-control-hover p-3"
+        className="space-y-1 rounded-content border border-danger/40 bg-control-hover p-3"
         data-key-verification="rejected"
       >
         <ConnectionEvidence label="Rejected" state="attention" />
@@ -151,7 +151,7 @@ export function ProviderKeyVerificationNotice({ notice }: { notice: ProviderKeyN
     : "";
   return (
     <div
-      className="space-y-1 rounded-r-content border-l-2 border-border bg-control-hover p-3"
+      className="space-y-1 rounded-content border border-border bg-control-hover p-3"
       data-key-verification="unverifiable"
     >
       <ConnectionEvidence label="Not verified" state="unavailable" />

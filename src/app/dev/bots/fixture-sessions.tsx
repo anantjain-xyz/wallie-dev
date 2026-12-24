@@ -81,7 +81,7 @@ export function FixtureSessionNavState({
   const [showAll, setShowAll] = useState(false);
   return (
     <div
-      className="w-62 rounded-content border border-border bg-canvas p-2"
+      className="w-62 rounded-panel border border-(--panel-edge) bg-panel shadow-(--shadow-panel) p-2"
       data-testid="session-nav-state"
     >
       <WorkspaceNavigation pathname={pathname}>

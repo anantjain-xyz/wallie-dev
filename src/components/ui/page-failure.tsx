@@ -84,7 +84,8 @@ export function PageFailure({
           className={canRetry ? "ui-link-action" : "ui-button-primary min-h-11"}
           href={returnHref}
         >
-          {canRetry ? null : <GlassFill />}
+          {/* BackLink brings its own glass. */}
+          {canRetry || returnIsBack ? null : <GlassFill />}
           {returnLabel}
         </ReturnLink>
         {actions}

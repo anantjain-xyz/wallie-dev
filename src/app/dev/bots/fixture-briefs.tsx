@@ -18,7 +18,7 @@ export function FixtureBriefs({
   saving?: boolean;
 }) {
   return (
-    <div className="mx-auto w-full max-w-[40rem] rounded-content border border-border bg-sheet p-5 shadow-sm">
+    <div className="ui-sheet mx-auto w-full max-w-[40rem] p-5">
       <BotBriefsPanel
         botName="Wallie"
         loaded={loaded}

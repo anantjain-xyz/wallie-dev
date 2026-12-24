@@ -63,8 +63,8 @@ export function ValidationEvidenceDownload({
         aria-label={state === "error" ? `Retry download: ${label}` : undefined}
         className={
           report
-            ? "type-secondary break-words text-left underline underline-offset-4 aria-disabled:opacity-70"
-            : "ui-button aria-disabled:opacity-70"
+            ? "type-secondary bg-transparent break-words text-left underline underline-offset-4 aria-disabled:cursor-not-allowed aria-disabled:text-muted"
+            : "ui-button aria-disabled:cursor-not-allowed aria-disabled:text-muted"
         }
         onClick={() => void download()}
         type="button"

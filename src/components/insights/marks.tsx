@@ -621,7 +621,7 @@ export function HeatStrip({
             <Tooltip content={`${cell.label}: ${formatValue(cell.value, format)}`} key={index}>
               <i
                 className={cn(
-                  "block rounded-content",
+                  "block rounded-[3px]",
                   size === "sm" && "h-2 w-2",
                   size === "md" && "aspect-square max-h-[22px]",
                   size === "fill" && "flex-1",

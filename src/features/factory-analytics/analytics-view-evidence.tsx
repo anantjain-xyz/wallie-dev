@@ -691,7 +691,7 @@ export function AnalyticsEvidence({
     >
       <div
         aria-label="Evidence filters"
-        className="space-y-2 border-y border-border py-3"
+        className="space-y-2 rounded-panel border border-(--panel-edge) bg-panel p-3 shadow-(--shadow-panel)"
         role="group"
       >
         <div className="flex flex-wrap items-center gap-2">

@@ -127,7 +127,7 @@ export function WorkspaceSecretsPanel({
   }
 
   return canManage ? (
-    <div className="space-y-4">
+    <div className="ui-sheet space-y-4 p-4">
       <p className="type-secondary max-w-2xl text-muted">{WORKSPACE_SECRETS_RUN_NOTE}</p>
       <form
         className="space-y-1.5"
@@ -206,7 +206,7 @@ export function WorkspaceSecretsPanel({
           title={secrets.length ? "No other workspace secrets yet" : "No workspace secrets yet"}
         />
       ) : (
-        <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
+        <ul className="ui-sheet divide-y divide-border">
           {otherSecrets.map((secret) => (
             <li
               className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
