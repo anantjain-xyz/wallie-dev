@@ -16,10 +16,10 @@ export default function LoadingBenchmarks() {
           <SkeletonBlock className="h-9 w-24" />
           <SkeletonBlock className="h-9 w-20" />
         </div>
-        <SkeletonBlock className="h-20 w-full" />
+        <SkeletonBlock className="h-20 w-full rounded-panel" />
         <div className="space-y-4">
           <SkeletonBlock className="h-5 w-48" />
-          <SkeletonBlock className="h-16 w-full" />
+          <SkeletonBlock className="h-16 w-full rounded-panel" />
         </div>
         <div className="space-y-4">
           <SkeletonBlock className="h-5 w-32" />
