@@ -437,7 +437,7 @@
     --panel-fill: var(--surface-sheet);
   }
 
-  .ui-dialog-sheet-footer,
+  .ui-dialog-sheet-footer::before,
   .ui-drawer-footer {
     background: var(--surface-overlay);
   }
@@ -1787,11 +1787,34 @@
       bottom: 0;
       flex-direction: column-reverse;
       align-items: stretch;
+      isolation: isolate;
+      container-type: scroll-state;
       margin-inline: calc(var(--overlay-gutter-inline) * -1);
-      background: var(--glass-fill);
-      backdrop-filter: blur(20px);
       padding: 12px var(--overlay-gutter-inline) 0;
       padding-bottom: 14px;
+    }
+
+    .ui-dialog-sheet-footer::before {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--glass-fill);
+      backdrop-filter: blur(20px);
+      content: "";
+    }
+
+    /* A second coat of glass shows as a lighter band, so it is there only while the body
+       scrolls behind the footer. */
+    @supports (container-type: scroll-state) {
+      .ui-dialog-sheet-footer::before {
+        display: none;
+      }
+
+      @container scroll-state(stuck: bottom) {
+        .ui-dialog-sheet-footer::before {
+          display: block;
+        }
+      }
     }
   }
 
