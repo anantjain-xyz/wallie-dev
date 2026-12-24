@@ -1060,7 +1060,7 @@ function SessionWalliePanelContent({
   );
 
   return (
-    <div className="min-w-0 space-y-5 overflow-x-clip [overflow-clip-margin:1rem]">
+    <div className="-mx-4 min-w-0 space-y-5 overflow-x-clip px-4">
       {flashMessage ? (
         <div
           aria-live="polite"
