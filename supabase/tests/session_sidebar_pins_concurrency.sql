@@ -30,7 +30,8 @@ select is((select count(*) from public.session_pins where member_id = pg_temp.id
 commit;
 
 begin;
-select extensions.dblink_connect(name, current_setting('wallie.test_db_connection'))
+select extensions.dblink_connect(name, coalesce(nullif(current_setting('wallie.test_db_connection', true), ''),
+  'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'))
 from unnest(array['pin_owner', 'pin_contender']) name;
 select extensions.dblink_exec(name, format(
   'begin; set local statement_timeout = ''15s''; set local role authenticated; '

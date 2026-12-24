@@ -21,8 +21,9 @@ begin
   return started;
 end;
 $$;
+-- Cancellation stamps the transaction time, so the run is aged from that time too.
 create temp table started_child as select pg_temp.start_paused_child() as run_id;
-update public.agent_runs run set started_at = clock_timestamp()
+update public.agent_runs run set started_at = now()
   - ((policy.requirements->>'maxExecutionMs')::bigint + 1000) * interval '1 millisecond'
 from public.sessions session join public.execution_policy_revisions policy on policy.id = session.execution_policy_revision_id
 where run.id = (select run_id from started_child) and session.id = run.session_id;
