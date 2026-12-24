@@ -231,7 +231,7 @@ export class CodexRunner implements AgentRunner {
               env: { ...options.env, ...credentialEnv },
             });
 
-    const errors: string[] = [];
+    const turnErrors = new CodexTurnErrors();
     const tools = new ToolEventTracker();
     let lastMessage: string | undefined;
     let stdoutBuf = "";
@@ -248,29 +248,24 @@ export class CodexRunner implements AgentRunner {
       stdoutBuf = lines.pop() ?? "";
 
       for (const line of lines) {
-        for (const event of trackedCodexLine(line, tools)) {
-          if (event.type === "error") errors.push(event.message);
-          else {
-            if (event.type === "progress") lastMessage = event.text;
-            yield event;
-          }
-        }
-      }
-    }
-
-    if (stdoutBuf.trim()) {
-      for (const event of trackedCodexLine(stdoutBuf, tools)) {
-        if (event.type === "error") errors.push(event.message);
-        else {
+        for (const event of trackedCodexLine(line, tools, turnErrors)) {
           if (event.type === "progress") lastMessage = event.text;
           yield event;
         }
       }
     }
 
+    if (stdoutBuf.trim()) {
+      for (const event of trackedCodexLine(stdoutBuf, tools, turnErrors)) {
+        if (event.type === "progress") lastMessage = event.text;
+        yield event;
+      }
+    }
+
     yield* tools.gaps();
     const code = await proc.exitCode;
     const stderr = safety.redact(stderrBuf);
+    const errors = turnErrors.settle(code);
     if (code !== 0) errors.push(codexExitErrorMessage(code, stderr));
     if (mcp && !errors.length) yield await mcp.verifyReady();
 
@@ -326,7 +321,7 @@ export class CodexRunner implements AgentRunner {
       },
     );
 
-    const errors: string[] = [];
+    const turnErrors = new CodexTurnErrors();
     const tools = new ToolEventTracker();
     let lastMessage: string | undefined;
     let stdoutBuf = "";
@@ -346,23 +341,17 @@ export class CodexRunner implements AgentRunner {
         stdoutBuf = lines.pop() ?? "";
 
         for (const line of lines) {
-          for (const event of trackedCodexLine(line, tools)) {
-            if (event.type === "error") errors.push(event.message);
-            else {
-              if (event.type === "progress") lastMessage = event.text;
-              yield event;
-            }
+          for (const event of trackedCodexLine(line, tools, turnErrors)) {
+            if (event.type === "progress") lastMessage = event.text;
+            yield event;
           }
         }
       }
 
       if (stdoutBuf.trim()) {
-        for (const event of trackedCodexLine(stdoutBuf, tools)) {
-          if (event.type === "error") errors.push(event.message);
-          else {
-            if (event.type === "progress") lastMessage = event.text;
-            yield event;
-          }
+        for (const event of trackedCodexLine(stdoutBuf, tools, turnErrors)) {
+          if (event.type === "progress") lastMessage = event.text;
+          yield event;
         }
       }
 
@@ -392,6 +381,7 @@ export class CodexRunner implements AgentRunner {
         });
       }
 
+      const errors = turnErrors.settle(code);
       if (errorMessage) errors.push(errorMessage);
 
       yield* codexSessionCompletion(
@@ -448,8 +438,53 @@ export function parseCodexStreamLine(raw: string): AgentEvent[] {
   return event ? [event] : [];
 }
 
-function trackedCodexLine(raw: string, tools: ToolEventTracker): AgentEvent[] {
-  const parsed = parseCodexStreamLine(raw);
+/**
+ * Which errors in a Codex stream fail the run.
+ *
+ * Codex reports a dropped provider stream as a top-level `error` ("Reconnecting...
+ * 1/5"), then retries and finishes the same turn. Such an error is settled by a
+ * later `turn.completed` when the process also exits 0. `turn.failed` is Codex's
+ * own verdict on the turn, so nothing later in the stream settles it.
+ */
+class CodexTurnErrors {
+  private readonly errors: { message: string; recovered: boolean; final: boolean }[] = [];
+
+  fail(message: string, final: boolean) {
+    this.errors.push({ message, recovered: false, final });
+  }
+
+  turnCompleted() {
+    for (const error of this.errors) if (!error.final) error.recovered = true;
+  }
+
+  settle(exitCode: number) {
+    return this.errors
+      .filter(({ recovered }) => exitCode !== 0 || !recovered)
+      .map(({ message }) => message);
+  }
+}
+
+/** The JSONL event type, for the control events `AgentEvent` does not tell apart. */
+function codexEventType(raw: string): unknown {
+  try {
+    const event: unknown = JSON.parse(raw);
+    return isRecord(event) ? event.type : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function trackedCodexLine(
+  raw: string,
+  tools: ToolEventTracker,
+  errors: CodexTurnErrors,
+): AgentEvent[] {
+  const parsed = parseCodexStreamLine(raw).filter((event) => {
+    if (event.type === "error") errors.fail(event.message, codexEventType(raw) === "turn.failed");
+    if (event.type === "completion" && codexEventType(raw) === "turn.completed")
+      errors.turnCompleted();
+    return event.type !== "error";
+  });
   const tracked = parsed.flatMap((event): AgentEvent[] => {
     if (event.type === "tool_use") return tools.start(event);
     if (event.type === "tool_result") return tools.finish(event);

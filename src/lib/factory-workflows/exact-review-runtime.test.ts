@@ -9,6 +9,7 @@ import { evaluateExactRunValidationEvidence } from "@/lib/validation-evidence/re
 
 import { drainExactFactoryWorkflowReview } from "./exact-review-runtime";
 import { createOpenAiReadOnlyInference } from "./foreman-openai";
+import { createOpenRouterReadOnlyInference } from "./foreman-openrouter";
 import { trustedPromptValue } from "@/lib/pipeline/prompt-safety";
 
 vi.mock("@/lib/factory-context/github-source", () => ({ createGitHubResourceReader: vi.fn() }));
@@ -17,6 +18,7 @@ vi.mock("@/lib/validation-evidence/read-run-evidence", () => ({
   evaluateExactRunValidationEvidence: vi.fn(),
 }));
 vi.mock("./foreman-openai", () => ({ createOpenAiReadOnlyInference: vi.fn() }));
+vi.mock("./foreman-openrouter", () => ({ createOpenRouterReadOnlyInference: vi.fn() }));
 vi.mock("@/lib/pipeline/prompt-safety", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/pipeline/prompt-safety")>();
   // Observes classification while keeping the real typed boundary.
@@ -69,12 +71,14 @@ function fixture({
   checkpointInputSha = inputSha,
   comparisonBaseSha = checkpointInputSha,
   priorReview = null,
+  model = "gpt-5.5",
 }: {
   created?: boolean;
   active?: boolean;
   recordAccepted?: boolean;
   checkpointInputSha?: string;
   comparisonBaseSha?: string;
+  model?: string;
   priorReview?: {
     checkpointRunId: string;
     commitSha: string;
@@ -100,7 +104,7 @@ function fixture({
             });
           case "read_factory_workflow_exact_review_provider":
             return Response.json({
-              model: "gpt-5.5",
+              model,
               promptMd,
               promptSha256: createHash("sha256").update(promptMd).digest("hex"),
               inputSha: checkpointInputSha,
@@ -155,6 +159,7 @@ beforeEach(() => {
     { key: "tests", status: "passed" },
   ]);
   vi.mocked(createOpenAiReadOnlyInference).mockReturnValue(provider);
+  vi.mocked(createOpenRouterReadOnlyInference).mockReturnValue(provider);
   provider.mockResolvedValue({
     status: "completed",
     output:
@@ -199,6 +204,34 @@ it("records one bounded report for the retained checkpoint, with evidence and so
       p_tree_sha: exact.treeSha,
       p_report: expect.objectContaining({ verdict: "findings" }),
     }),
+  });
+});
+
+it("reviews an OpenCode definition through OpenRouter with its own model", async () => {
+  const model = "openrouter/anthropic/claude-opus-5.5";
+  const { admin, commands } = fixture({ model });
+  await drainExactFactoryWorkflowReview(admin);
+
+  expect(createOpenRouterReadOnlyInference).toHaveBeenCalledExactlyOnceWith({
+    permit: expect.objectContaining({
+      model,
+      encryptedCredential: "synthetic-ciphertext",
+      reservedTokens: 6000,
+      reservedCostUsd: 0.2,
+    }),
+  });
+  expect(createOpenAiReadOnlyInference).not.toHaveBeenCalled();
+  expect(commands.at(-1)?.name).toBe("record_factory_workflow_exact_review");
+});
+
+it("refuses a model that names neither inference API", async () => {
+  const { admin, commands } = fixture({ model: "anthropic/claude-opus-5.5" });
+  await drainExactFactoryWorkflowReview(admin);
+
+  expect(provider).not.toHaveBeenCalled();
+  expect(commands.at(-1)).toEqual({
+    name: "fail_factory_workflow_exact_review",
+    args: expect.objectContaining({ p_reason: "provider_unavailable" }),
   });
 });
 

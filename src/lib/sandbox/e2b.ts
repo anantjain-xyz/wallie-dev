@@ -84,9 +84,14 @@ class E2BSandboxHandle implements SandboxHandle {
     void result
       .finally(() => opts.signal?.removeEventListener("abort", abort))
       .catch(() => undefined);
+    // Callers drain logs before awaiting exitCode, so a dropped E2B stream can
+    // reject it first. Handle it here as well; awaiting exitCode still observes
+    // the error, but the worker no longer exits on an unhandled rejection.
+    const exitCode = result.then((value) => value.exitCode);
+    void exitCode.catch(() => undefined);
 
     return {
-      exitCode: result.then((value) => value.exitCode),
+      exitCode,
       kill,
       logs: () => logs.stream(),
       output: async () => {

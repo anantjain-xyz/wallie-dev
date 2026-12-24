@@ -94,6 +94,7 @@ async function collectCodexRecords(
     type: "codex_access_token",
   },
   secrets: string[] = [],
+  exitCode = 0,
 ) {
   const sandbox = new FakeSandbox();
   sandbox.scriptExec(
@@ -110,6 +111,7 @@ async function collectCodexRecords(
         { stream: "stdout", data: stream.slice(19) },
       ];
     },
+    { exitCode },
   );
   const runner = new CodexRunner({
     credential,
@@ -324,6 +326,49 @@ describe("CodexRunner", () => {
       expect(events.filter((event) => event.type === "progress")).toEqual([
         { type: "progress", text: finalOutput },
       ]);
+    });
+
+    const reconnecting = (attempt: number) => ({
+      type: "error",
+      message: `Reconnecting... ${attempt}/5 (stream disconnected before completion)`,
+    });
+    const answer = { type: "item.completed", item: { type: "agent_message", text: "Done" } };
+    const turnCompleted = {
+      type: "turn.completed",
+      usage: { input_tokens: 21, output_tokens: 13 },
+    };
+
+    it("publishes when the turn completes after dropped provider streams", async () => {
+      const events = await collectCodexRecords(
+        [{ type: "turn.started" }, reconnecting(1), reconnecting(2), answer, turnCompleted],
+        credential,
+      );
+      expect(events.at(-1)).toMatchObject({
+        type: "completion",
+        finalOutput: "authoritative file",
+      });
+      expect(events.some((event) => event.type === "error")).toBe(false);
+    });
+
+    it.each([
+      { name: "no turn completes", records: [reconnecting(1), answer], exitCode: 0 },
+      {
+        name: "the process fails after the turn",
+        records: [reconnecting(1), answer, turnCompleted],
+        exitCode: 1,
+      },
+      {
+        name: "the error follows the completed turn",
+        records: [answer, turnCompleted, reconnecting(1)],
+        exitCode: 0,
+      },
+    ])("reports a stream error when $name", async ({ records, exitCode }) => {
+      const events = await collectCodexRecords(records, credential, [], exitCode);
+      expect(events.at(-1)).toMatchObject({
+        type: "error",
+        message: expect.stringContaining("Reconnecting... 1/5"),
+      });
+      expect(events.some((event) => event.type === "completion" && event.finalOutput)).toBe(false);
     });
 
     it("does not publish after a provider error even when the process exits zero", async () => {

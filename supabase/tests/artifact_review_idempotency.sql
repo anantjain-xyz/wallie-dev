@@ -100,7 +100,7 @@ select is((pg_temp.retry_create('50100000-0000-4000-8000-000000000201')).revisio
  'a retried creation retains the original thread response despite later replies');
 select throws_ok($$select public.write_artifact_review_comment_once('50100000-0000-4000-8000-000000000205',
  '50100000-0000-4000-8000-000000000010',(select id from retry_thread),'Stale edit',(select id from retry_comment),1)$$,
- '40001','Review comment revision is stale.','fresh retry keys do not bypass optimistic concurrency');
+ 'PT412','Review comment revision is stale.','fresh retry keys do not bypass optimistic concurrency');
 select is((public.write_artifact_review_comment_once('50100000-0000-4000-8000-000000000205',
  '50100000-0000-4000-8000-000000000010',(select id from retry_thread),'Accepted after conflict',(select id from retry_comment),3)).revision,4,
  'a failed mutation does not leave a reserved receipt or duplicate side effects');

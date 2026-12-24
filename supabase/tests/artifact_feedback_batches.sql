@@ -224,6 +224,13 @@ select is(pg_temp.batch_failure($q$delete from public.artifact_feedback_batch_th
   where batch_id=(select (value->>'feedback_batch_id')::uuid from batch_receipt)$q$)->>'code','23514',
   'accepted per-thread snapshots cannot be removed while their batch exists');
 
+-- PostgREST replays a transaction that fails with 40001, so a refusal that a
+-- replay cannot change would never reach the caller.
+select is_empty($$select procedure.oid::regprocedure::text from pg_proc procedure
+  where procedure.pronamespace in ('public'::regnamespace,'internal'::regnamespace)
+    and procedure.prosrc ~* 'errcode\s*=\s*''(40001|serialization_failure)'''$$,
+  'no application refusal is raised as a retryable serialization failure');
+
 -- Invalid requests must leave this still-reviewable fixture and its queue unchanged.
 select pg_temp.batch_fixture('invalid');
 create temp table invalid_thread as select * from pg_temp.batch_thread('invalid');
@@ -234,7 +241,7 @@ select is(pg_temp.batch_failure($q$select pg_temp.batch_send('invalid',gen_rando
 select is(pg_temp.batch_failure($q$select pg_temp.batch_send('invalid',null,'{}','Whole note')$q$)->>'code','22023',
   'a submission requires a request UUID');
 select is(pg_temp.batch_failure($q$select pg_temp.batch_send('invalid',gen_random_uuid(),array[(select id from invalid_thread)],'',0)$q$)->>'code',
-  '40001','a stale review token conflicts before enqueueing');
+  'PT412','a stale review token conflicts before enqueueing');
 select is(pg_temp.batch_failure($q$select pg_temp.batch_send('invalid',gen_random_uuid(),array[(select id from invalid_thread),(select id from invalid_thread)],'')$q$)->>'code',
   '22023','duplicate selected thread IDs are rejected rather than silently deduplicated');
 select is(pg_temp.batch_failure($q$select pg_temp.batch_send('invalid',gen_random_uuid(),array[(select id from batch_first_thread)],'')$q$)->>'code',
@@ -262,7 +269,7 @@ select is(pg_temp.batch_failure($q$select public.submit_artifact_feedback_batch(
   'b1b2c3d4-0001-4000-8000-000000000001',2,target.stage_id,target.artifact_id,
   (select artifact_review_revision from public.sessions where id=target.session_id),gen_random_uuid(),'{}','Version stale',
   'codex','gpt-5.5','project','c1b2c3d4-0001-4000-8000-000000000001') from batch_targets target where label='invalid'$q$)->>'code',
-  '40001','a stale artifact version conflicts without creating a generation');
+  'PT412','a stale artifact version conflicts without creating a generation');
 select is((select count(*) from public.agent_jobs where session_id=(select session_id from batch_targets where label='invalid')),
   (select count from invalid_queue_before),'all invalid submissions leave the generation count unchanged');
 select is((select count(*) from public.artifact_feedback_batches where session_id=(select session_id from batch_targets where label='invalid')),
@@ -510,7 +517,7 @@ select is(pg_temp.batch_failure($q$select pg_temp.carry_send(array[(select id fr
   'carried feedback cannot cross session or stage boundaries');
 create temp table carry_token as select artifact_review_revision as revision from public.sessions where id=(select session_id from batch_targets where label='carry-forward');
 select public.write_artifact_review_comment_once(gen_random_uuid(),'b1b2c3d4-0001-4000-8000-000000000001',(select id from carried_thread),'Explicitly added after version two');
-select is(pg_temp.batch_failure($q$select pg_temp.carry_send(array[(select id from carried_thread)],(select revision from carry_token))$q$)->>'code','40001',
+select is(pg_temp.batch_failure($q$select pg_temp.carry_send(array[(select id from carried_thread)],(select revision from carry_token))$q$)->>'code','PT412',
   'concurrent edits to a carried thread invalidate the current review token');
 create temp table resubmitted as select pg_temp.carry_send(array[(select id from carried_thread)]) as value;
 select ok((select batch.artifact_id=output.artifact_id and batch.artifact_version=2 and snapshot.artifact_id=original.artifact_id
