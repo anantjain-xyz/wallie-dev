@@ -419,7 +419,6 @@ export function FailureGroupDetailView({
           >
             <div className="ui-sheet">
               <Stepper
-                className="px-2 pt-1"
                 label="Where this group is in the improvement loop"
                 steps={lifecycle(cohort, timeline, proposals)}
               />

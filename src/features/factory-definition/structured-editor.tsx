@@ -708,7 +708,7 @@ export function StructuredFactoryDefinitionEditor({
                       name={`${editorId}-stages`}
                       open={index === 0}
                     >
-                      <summary className="m-1 min-h-9 cursor-pointer rounded-lg px-2 py-2 text-muted group-open/stage:bg-accent-soft group-open/stage:text-foreground hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px]! focus-visible:outline-accent">
+                      <summary className="m-1 min-h-9 cursor-pointer rounded-lg pointer-coarse:min-h-11 px-2 py-2 text-muted group-open/stage:bg-accent-soft group-open/stage:text-foreground hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px]! focus-visible:outline-accent">
                         <h3
                           className="inline break-words text-sm font-semibold text-foreground"
                           id={`${stagePrefix}-title`}
