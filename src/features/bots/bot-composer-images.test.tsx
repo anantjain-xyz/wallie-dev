@@ -300,7 +300,7 @@ describe("bot composer images", () => {
     vi.mocked(URL.createObjectURL).mockImplementation(() => "blob:preview");
   });
 
-  it("keeps a failed message when its images don't all fit beside the composer's", async () => {
+  async function renderWithFailedMessage(images: ReturnType<typeof uploaded>[]) {
     let next = 0;
     const upload = vi.fn(async (file: File) => ({
       ok: true as const,
@@ -309,12 +309,12 @@ describe("bot composer images", () => {
     const onDismissPending = vi.fn();
     const failed = {
       requestId: "req",
-      text: "two shots",
-      images: [uploaded("f1", "one.png"), uploaded("f2", "two.png")],
+      text: "the shots",
+      images,
       status: "failed" as const,
       error: "network" as const,
     };
-    render(
+    const view = (pending: (typeof failed)[]) => (
       <BotChatView
         canManageWorkspace
         imageUploads={{ upload, remove: vi.fn() }}
@@ -326,10 +326,11 @@ describe("bot composer images", () => {
         onLoadOlder={vi.fn()}
         onRetryCardRecord={vi.fn()}
         onSend={vi.fn()}
-        state={{ ...initialBotThreadState(page()), pending: [failed] }}
+        state={{ ...initialBotThreadState(page()), pending }}
         workspaceSlug="acme"
-      />,
+      />
     );
+    const { rerender } = render(view([failed]));
     const fileInput = document.querySelector<HTMLInputElement>("input[type=file]")!;
     await act(async () =>
       fireEvent.change(fileInput, {
@@ -338,24 +339,53 @@ describe("bot composer images", () => {
     );
     const composer = screen.getByRole("textbox", { name: "Message Wallie" });
     fireEvent.change(composer, { target: { value: "draft" } });
+    return {
+      composer,
+      onDismissPending,
+      settle: () => rerender(view([])),
+    };
+  }
+  const roomWarning = (count: number) =>
+    `A message can have up to 4 images. Remove ${count} ${count === 1 ? "image" : "images"} here to edit the message that wasn’t sent.`;
+
+  it("keeps a failed message when its images don't all fit beside the composer's", async () => {
+    const { composer, onDismissPending } = await renderWithFailedMessage([
+      uploaded("f1", "one.png"),
+      uploaded("f2", "two.png"),
+      uploaded("f3", "three.png"),
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     // Nothing moves: the failed message, the draft and its images stay as they were.
     expect(onDismissPending).not.toHaveBeenCalled();
     expect(composer).toHaveValue("draft");
     expect(document.querySelectorAll("[data-bot-image]")).toHaveLength(3);
-    expect(
-      screen.getByText(
-        "A message can have up to 4 images. Remove 1 image here to edit the message that wasn’t sent.",
-      ),
-    ).toBeInTheDocument();
-    // With room for both, Edit brings back the text and every image.
+    expect(screen.getByText(roomWarning(2))).toBeInTheDocument();
+    // The count follows the composer's images, and the warning goes once they fit.
     fireEvent.click(screen.getByRole("button", { name: "Remove x.png" }));
+    expect(screen.getByText(roomWarning(1))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove y.png" }));
+    expect(screen.queryByText(/here to edit the message/)).toBeNull();
+    // With room for all of them, Edit brings back the text and every image.
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(onDismissPending).toHaveBeenCalledWith("req");
-    expect(composer).toHaveValue("draft\n\ntwo shots");
+    expect(composer).toHaveValue("draft\n\nthe shots");
     expect(document.querySelectorAll("[data-bot-image]")).toHaveLength(4);
-    expect(screen.getByRole("button", { name: "Remove one.png" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remove two.png" })).toBeInTheDocument();
+    for (const name of ["one.png", "two.png", "three.png"]) {
+      expect(screen.getByRole("button", { name: `Remove ${name}` })).toBeInTheDocument();
+    }
+  });
+
+  it("drops the room warning once the failed message is sent on retry", async () => {
+    const { settle } = await renderWithFailedMessage([
+      uploaded("f1", "one.png"),
+      uploaded("f2", "two.png"),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByText(roomWarning(1))).toBeInTheDocument();
+    // Retry succeeded: the message is confirmed and no longer waiting here.
+    settle();
+    expect(screen.queryByText(/here to edit the message/)).toBeNull();
+    expect(document.querySelectorAll("[data-bot-image]")).toHaveLength(3);
   });
 
   it("shows a sent message's images as links to the owner-only image route", () => {
