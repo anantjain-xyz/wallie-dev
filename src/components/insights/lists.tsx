@@ -34,23 +34,24 @@ export function Stepper({
   return (
     <ol
       aria-label={label}
-      className={cn("flex flex-col text-[13px] leading-5 sm:flex-row", className)}
+      className={cn("flex flex-col p-2 text-[13px] leading-5 sm:flex-row", className)}
     >
       {steps.map((step, index) => (
         <li
           aria-current={step.state === "current" ? "step" : undefined}
           className={cn(
-            "relative flex-1 border-t-2 py-2.5 pl-10 pr-3 text-muted",
-            step.state === "done" && "border-viz-good",
-            step.state === "current" && "border-accent",
-            step.state === "upcoming" && "border-border",
+            // The rule is a rounded bar inside the sheet, clear of its corners.
+            "relative flex-1 pt-3 pb-2 pl-10 pr-3 text-muted before:absolute before:inset-x-2 before:top-0 before:rounded-full before:border-t-2",
+            step.state === "done" && "before:border-viz-good",
+            step.state === "current" && "before:border-accent",
+            step.state === "upcoming" && "before:border-border",
           )}
           key={step.key === undefined ? `step:${index}:${step.label}` : `key:${step.key}`}
         >
           <span
             aria-hidden="true"
             className={cn(
-              "absolute left-2.5 top-[9px] grid h-[22px] w-[22px] place-items-center rounded-full text-xs font-semibold",
+              "absolute left-2 top-[11px] grid h-[22px] w-[22px] place-items-center rounded-full text-xs font-semibold",
               step.state === "done" && "bg-success-soft text-success",
               step.state === "current" && "bg-accent text-accent-foreground",
               step.state === "upcoming" && "bg-control-muted text-muted",

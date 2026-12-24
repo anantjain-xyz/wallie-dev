@@ -1537,6 +1537,7 @@
   .ui-button-primary {
     border-color: var(--ink);
     background: var(--ink);
+    box-shadow: none;
     color: var(--on-ink);
     font-weight: 600;
   }
@@ -1554,6 +1555,7 @@
   .ui-button-danger {
     border-color: color-mix(in srgb, var(--danger) 26%, var(--surface-sheet));
     background: var(--danger-soft);
+    box-shadow: none;
     color: var(--danger);
   }
 

@@ -211,7 +211,7 @@ export function CreateWorkflowDialog({
             </div>
             <fieldset aria-describedby={helpId} className="min-w-0 space-y-1.5">
               <legend className="type-label mb-1.5">Start from</legend>
-              <div className="ui-input divide-y divide-border p-0">
+              <div className="ui-input divide-y divide-border overflow-clip p-0">
                 {workflowStartingPoints(prerequisites).map(({ id, label, summary }) => (
                   <label
                     key={id || "blank"}
