@@ -27,6 +27,7 @@ begin
 end;
 $$;
 create function pg_temp.remove_fixture() returns void language sql as $$
+  select extensions.dblink_exec('rri_first', format('delete from internal.bot_session_events where workspace_id = %L', pg_temp.rri_id(1)));
   select extensions.dblink_exec('rri_first', format('delete from public.workspaces where id = %L', pg_temp.rri_id(1)));
   select extensions.dblink_exec('rri_first', format('delete from auth.users where id = %L', pg_temp.rri_id(2)));
 $$;
