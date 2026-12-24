@@ -39,7 +39,7 @@ export function FactoryDefinitionSwitch({
 
   return (
     <>
-      <div className="min-w-0">
+      <div className="min-w-0 empty:hidden">
         <FactorySelector
           {...selection}
           disabled={disabled}
