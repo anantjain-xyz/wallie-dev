@@ -49,10 +49,7 @@ export default function BotSidebarFixturePage() {
             <FixtureSessionNavState list={{ hasMore: false, pinned: [], recent: [] }} />
           </Scenario>
           <Scenario title="Sessions: last list kept while a re-read fails">
-            <FixtureSessionNavState
-              list={{ ...FIXTURE_SIDEBAR_SESSIONS, hasMore: false }}
-              verified={false}
-            />
+            <FixtureSessionNavState list={FIXTURE_SIDEBAR_SESSIONS} verified={false} />
           </Scenario>
         </div>
         <Scenario title="Phone drawer">

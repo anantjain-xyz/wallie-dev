@@ -5,8 +5,8 @@
  */
 
 export const SIDEBAR_PAGE_SIZE = 30;
-/** The most recents one re-read asks for, so Show more pages survive a refresh. */
-export const SIDEBAR_MAX_REREAD = 100;
+/** The most recents the RPC answers at once: the page size while every session shows. */
+export const SIDEBAR_MAX_PAGE_SIZE = 100;
 
 export type SidebarSessionPhase = "in_progress" | "approved" | "awaiting_review" | "rejected";
 
@@ -127,7 +127,7 @@ export function sidebarCursor(list: SidebarSessionList) {
 /**
  * The list as the member should see it now: archived rows gone, new pins in
  * Pinned, unpinned or restored rows in Recents at their place. A recent
- * older than the loaded page waits for Show more rather than jumping in.
+ * older than the loaded page waits for Show all rather than jumping in.
  */
 export function applySidebarOverrides(
   list: SidebarSessionList,

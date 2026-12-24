@@ -594,9 +594,12 @@
     width: var(--shell-rail-width, 16.5rem);
   }
 
-  /* The rail scrolls down only: long names truncate. */
+  /* The rail scrolls down only, by itself and not with the page (every session
+     shown makes it long): long names truncate. */
   [data-shell-rail] > :first-child {
     overflow-x: hidden;
+    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: thin;
   }
 
   /* The rail's draggable right edge (src/components/app-shell/sidebar-resize-handle.tsx):

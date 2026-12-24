@@ -23,9 +23,12 @@ function fixtureSession(
   };
 }
 
-/** Two pins, then recents newest first (more than the preview shows): long titles, one still running. */
+/**
+ * Two pins, then recents newest first: long titles, one still running, and
+ * enough of them that Show all makes the sidebar scroll.
+ */
 export const FIXTURE_SIDEBAR_SESSIONS: SidebarSessionList = {
-  hasMore: true,
+  hasMore: false,
   pinned: [
     fixtureSession(212, "Release checklist for 2.4", "2026-12-22T15:00:00Z", {
       pinnedAt: "2026-12-23T09:00:00Z",
@@ -57,5 +60,8 @@ export const FIXTURE_SIDEBAR_SESSIONS: SidebarSessionList = {
     fixtureSession(221, "Retry failed publishes", "2026-12-22T09:00:00Z"),
     fixtureSession(219, "Show token usage per stage", "2026-12-21T16:00:00Z"),
     fixtureSession(217, "Tidy the empty states", "2026-12-21T12:00:00Z"),
+    ...Array.from({ length: 30 }, (_, index) =>
+      fixtureSession(190 - index, `Earlier session ${190 - index}`, "2026-12-19T12:00:00Z"),
+    ),
   ],
 };
