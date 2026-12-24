@@ -38,7 +38,11 @@ const mobile = {
   canManage: true,
 } satisfies FactorySelectionOption;
 
-function sidebar(pathname: string, factory: FactorySelectionOption = mobile) {
+function sidebar(
+  pathname: string,
+  factory: FactorySelectionOption = mobile,
+  sessions?: { id: string; slug: string },
+) {
   const { rail, sidebar: items } = getGroupedWorkspaceNavigation({
     canManageDefinition: factory.canManage ?? false,
     factories: [factory],
@@ -52,6 +56,7 @@ function sidebar(pathname: string, factory: FactorySelectionOption = mobile) {
       items={items}
       pathname={pathname}
       rail={rail}
+      sessions={sessions}
       sidebarRef={() => {}}
       wideContent={false}
     />
@@ -204,5 +209,22 @@ describe("WorkspaceSidebar groups", () => {
     const current = views("Analytics")!.querySelectorAll('[aria-current="page"]');
     expect(Array.from(current).map((link) => link.textContent)).toEqual(["Failure groups"]);
     expect(current[0]).toHaveAttribute("href", "/w/acme/failure-groups?factory=mobile");
+  });
+});
+
+describe("WorkspaceSidebar session list", () => {
+  it("holds a place for the session list below the destinations in a workspace", () => {
+    const { container } = render(sidebar("/w/acme/inbox", mobile, { id: "w", slug: "acme" }));
+    const placeholder = container.querySelector(".ui-session-skeleton");
+    expect(placeholder).not.toBeNull();
+    // Its own section after the destination links, which the drawer reuses without it.
+    expect(placeholder!.previousElementSibling).toBe(
+      screen.getByRole("navigation", { name: "Workspace navigation" }),
+    );
+  });
+
+  it("shows no session list without a workspace", () => {
+    const { container } = render(sidebar("/w/acme/inbox"));
+    expect(container.querySelector(".ui-session-skeleton, .ui-session-nav")).toBeNull();
   });
 });

@@ -540,3 +540,38 @@ export async function unarchiveSessionFromClient(input: {
 }): Promise<SessionArchiveResult> {
   return mutateSessionArchive(input.sessionId, "DELETE", input.expectedArchivedAt);
 }
+
+export type SessionPinResult = { pinnedAt: string | null; sessionId: string };
+
+async function mutateSessionPin(
+  sessionId: string,
+  method: "DELETE" | "PUT",
+): Promise<SessionPinResult> {
+  const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/pin`, {
+    cache: "no-store",
+    method,
+  });
+  const payload = (await response.json().catch(() => null)) as {
+    code?: string;
+    pinnedAt?: unknown;
+    sessionId?: unknown;
+  } | null;
+  if (!response.ok) throw new SessionWriteResponseError(response.status, payload?.code);
+  if (
+    payload?.sessionId !== sessionId ||
+    (payload.pinnedAt !== null && typeof payload.pinnedAt !== "string") ||
+    (method === "PUT") !== (typeof payload.pinnedAt === "string")
+  ) {
+    throw new Error("Session pin response was invalid.");
+  }
+  return { pinnedAt: payload.pinnedAt, sessionId };
+}
+
+/** Pins the session to the top of the caller's sidebar (their own pin only). */
+export function pinSessionFromClient(input: { sessionId: string }): Promise<SessionPinResult> {
+  return mutateSessionPin(input.sessionId, "PUT");
+}
+
+export function unpinSessionFromClient(input: { sessionId: string }): Promise<SessionPinResult> {
+  return mutateSessionPin(input.sessionId, "DELETE");
+}

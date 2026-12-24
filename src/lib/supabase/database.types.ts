@@ -8430,6 +8430,49 @@ export type Database = {
           },
         ]
       }
+      session_pins: {
+        Row: {
+          member_id: string
+          pinned_at: string
+          session_id: string
+          workspace_id: string
+        }
+        Insert: {
+          member_id: string
+          pinned_at?: string
+          session_id: string
+          workspace_id: string
+        }
+        Update: {
+          member_id?: string
+          pinned_at?: string
+          session_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_pins_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_pins_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_pins_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       session_pr_epochs: {
         Row: {
           acknowledged_fence_sha: string | null
@@ -16763,6 +16806,15 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      list_sidebar_sessions: {
+        Args: {
+          p_cursor_id?: string
+          p_cursor_updated_at?: string
+          p_limit?: number
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       list_workspace_run_catalog: {
         Args: {
           p_agent_id?: string
@@ -20510,6 +20562,10 @@ export type Database = {
           revision: number
           updated_at: string
         }[]
+      }
+      set_session_pin: {
+        Args: { p_pinned: boolean; p_session_id: string }
+        Returns: Json
       }
       set_workspace_bot_spend_limits: {
         Args: {

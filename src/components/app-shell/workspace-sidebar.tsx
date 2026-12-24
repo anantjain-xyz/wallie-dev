@@ -17,6 +17,10 @@ import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/short
 import { Tooltip } from "@/components/ui/tooltip";
 import { BotNav } from "@/features/bots/bot-nav";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
+import {
+  SessionSidebarNav,
+  type SessionSidebarWorkspace,
+} from "@/features/sessions/sidebar/session-sidebar-nav";
 import { cn } from "@/lib/utils";
 
 export type ShellNavItem = {
@@ -271,11 +275,14 @@ export function WorkspaceSidebar({
   items,
   pathname,
   rail,
+  sessions,
   sidebarRef,
   wideContent,
 }: WorkspaceNavLinksProps & {
   pathname: string;
   rail: RailSections;
+  /** The workspace whose unarchived sessions the rail lists; none without it. */
+  sessions?: SessionSidebarWorkspace;
   sidebarRef: Ref<HTMLElement>;
   wideContent: boolean;
 }) {
@@ -292,6 +299,8 @@ export function WorkspaceSidebar({
         <WorkspaceNavigation pathname={pathname} className="flex flex-1 flex-col gap-4">
           <WorkspaceNavLinks getLinkProps={getLinkProps} items={items} rail={rail} />
         </WorkspaceNavigation>
+        {/* Desktop rail only (touch has no hover): below the destinations, filling the rail. */}
+        {sessions ? <SessionSidebarNav workspace={sessions} /> : null}
         <WorkspaceUtilityLinks />
       </div>
       <SidebarResizeHandle />
