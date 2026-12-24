@@ -177,6 +177,26 @@ describe("dialog drawer presentation", () => {
     expect(css).toMatch(/\.ui-drawer-content \{[^}]*width: var\(--drawer-inline-size\);/);
   });
 
+  it("keeps the docked title bar as tall as the app's top bar beside it", () => {
+    // jsdom has no layout, so this pins the two declarations the geometry depends on: the
+    // shell header's 3rem row (`sm:min-h-12`) and the drawer header's matching minimum.
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(css).toMatch(
+      /\.ui-drawer-header \{[^}]*min-height: calc\(3rem \+ 1px \+ env\(safe-area-inset-top\)\);/,
+    );
+    expect(css).toMatch(
+      /\.ui-drawer-header \{[^}]*padding: calc\(env\(safe-area-inset-top\) \+ 0\.75rem\) 3\.25rem 0\.75rem 1\.25rem;/,
+    );
+    expect(css).toMatch(
+      /\.ui-drawer-content > \.ui-dialog-close \{\s*top: calc\(env\(safe-area-inset-top\) \+ 0\.5rem\);/,
+    );
+    const shellHeader = readFileSync(
+      join(process.cwd(), "src/components/app-shell/shell-header.tsx"),
+      "utf8",
+    );
+    expect(shellHeader).toMatch(/data-shell-header=""[\s\S]*?sm:min-h-12/);
+  });
+
   it("keeps the fixed inline-comment surfaces beside a docked drawer", () => {
     // Between the dock breakpoint and the comments grid, these are fixed to the viewport edge the
     // drawer covers, so the page offset alone would leave "Add comment" underneath it.

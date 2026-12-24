@@ -1429,14 +1429,23 @@
     outline-offset: -4px;
   }
 
+  /* The drawer docks beside the app's top bar, so a title-only header is exactly as tall
+     (the shell header's `sm:min-h-12` row, its 1px border and the same safe-area inset)
+     and the two bottom borders form one line. A description makes it grow. */
   .ui-drawer-header {
+    display: flex;
+    min-height: calc(3rem + 1px + env(safe-area-inset-top));
     flex-shrink: 0;
-    padding: max(1rem, env(safe-area-inset-top)) 3.25rem 0.875rem 1.25rem;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: calc(env(safe-area-inset-top) + 0.75rem) 3.25rem 0.75rem 1.25rem;
     border-block-end: 1px solid var(--border);
   }
 
-  .ui-drawer-header > * + * {
-    margin-block-start: 0.25rem;
+  /* Centred on the title of a 3rem header row: 0.5rem + half the 2rem button. */
+  .ui-drawer-content > .ui-dialog-close {
+    top: calc(env(safe-area-inset-top) + 0.5rem);
   }
 
   .ui-drawer-body {
