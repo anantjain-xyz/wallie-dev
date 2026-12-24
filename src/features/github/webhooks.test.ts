@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
+  fetchGitHubInstallationFromApp: vi.fn(),
   syncGitHubRepositoriesForWorkspace: vi.fn(),
   getInstallationOctokit: vi.fn(),
   request: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 vi.mock("@/features/github/service", () => ({
+  fetchGitHubInstallationFromApp: mocked.fetchGitHubInstallationFromApp,
   syncGitHubRepositoriesForWorkspace: mocked.syncGitHubRepositoriesForWorkspace,
 }));
 
@@ -837,6 +839,9 @@ describe("handleGitHubInstallationEvent", () => {
   it("toggles the suspended flag in every linked workspace on suspend and unsuspend", async () => {
     const { admin, calls } = buildInstallationsAdmin();
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
+    mocked.fetchGitHubInstallationFromApp
+      .mockResolvedValueOnce({ id: 999, suspended_at: "2026-10-11T00:00:00Z" })
+      .mockResolvedValueOnce({ id: 999, suspended_at: null });
 
     await handleGitHubInstallationEvent({ action: "suspend", installation: { id: 999 } }, env);
     await handleGitHubInstallationEvent({ action: "unsuspend", installation: { id: 999 } }, env);
@@ -858,6 +863,46 @@ describe("handleGitHubInstallationEvent", () => {
       filters: { installation_id: 999 },
       patch: { suspended: false },
     });
+  });
+
+  it.each([
+    { action: "suspend", suspendedAt: null, suspended: false },
+    { action: "unsuspend", suspendedAt: "2026-10-11T00:00:00Z", suspended: true },
+  ])(
+    "stores GitHub's current state when a late $action delivery disagrees with it",
+    async ({ action, suspendedAt, suspended }) => {
+      const { admin, calls } = buildInstallationsAdmin();
+      mocked.createSupabaseAdminClient.mockReturnValue(admin);
+      mocked.fetchGitHubInstallationFromApp.mockResolvedValue({
+        id: 999,
+        suspended_at: suspendedAt,
+      });
+
+      await handleGitHubInstallationEvent({ action, installation: { id: 999 } }, env);
+
+      expect(calls.map((call) => call.patch)).toEqual([{ suspended }]);
+    },
+  );
+
+  it("leaves removal to the uninstall event when GitHub no longer has the installation", async () => {
+    const { admin, calls } = buildInstallationsAdmin();
+    mocked.createSupabaseAdminClient.mockReturnValue(admin);
+    mocked.fetchGitHubInstallationFromApp.mockRejectedValue({ status: 404 });
+
+    await handleGitHubInstallationEvent({ action: "suspend", installation: { id: 999 } }, env);
+
+    expect(calls).toHaveLength(0);
+  });
+
+  it("fails the delivery without a write when GitHub's current state is unreadable", async () => {
+    const { admin, calls } = buildInstallationsAdmin();
+    mocked.createSupabaseAdminClient.mockReturnValue(admin);
+    mocked.fetchGitHubInstallationFromApp.mockRejectedValue({ status: 503 });
+
+    await expect(
+      handleGitHubInstallationEvent({ action: "suspend", installation: { id: 999 } }, env),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(calls).toHaveLength(0);
   });
 
   it("ignores actions that aren't lifecycle transitions (e.g. created)", async () => {

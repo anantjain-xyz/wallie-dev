@@ -382,6 +382,65 @@ describe("GitHub repository sync", () => {
     expect(result.repositories).toMatchObject([{ id: retained.id, fullName: "fixture/renamed" }]);
   });
 
+  it("keeps a repository granted while an older listing was still in flight", async () => {
+    const repo = (id: number) => ({
+      id,
+      name: `r${id}`,
+      full_name: `fixture/r${id}`,
+      html_url: `https://github.com/fixture/r${id}`,
+      private: true,
+      archived: false,
+    });
+    const table = new Map<number, Record<string, unknown>>([
+      [1, { id: "row-1", repo_id: 1, full_name: "fixture/r1" }],
+    ]);
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/github_installations")) return Response.json(installation);
+      if (request.method === "POST") {
+        for (const row of (await request.json()) as { repo_id: number }[])
+          table.set(row.repo_id, { id: `row-${row.repo_id}`, ...table.get(row.repo_id), ...row });
+        return new Response(null, { status: 201 });
+      }
+      if (request.method === "DELETE") {
+        const ids = url.searchParams.get("repo_id")!.match(/\d+/g)!.map(Number);
+        ids.forEach((id) => table.delete(id));
+        return new Response(null, { status: 204 });
+      }
+      return Response.json([...table.values()]);
+    };
+    mocked.createSupabaseAdminClient.mockReturnValue(
+      createClient<Database>("http://localhost:54321", "fixture-key", {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch },
+      }),
+    );
+    let granted = [repo(1)];
+    let releaseOlder!: () => void;
+    const olderHeld = new Promise<void>((resolve) => (releaseOlder = resolve));
+    let listings = 0;
+    mocked.request.mockImplementation(async () => {
+      const repositories = granted;
+      if (listings++ === 0) await olderHeld;
+      return { data: { repositories } };
+    });
+    const values = { installationId: installation.installation_id, workspaceId: workspaceA };
+
+    const older = syncGitHubRepositoriesForWorkspace(values, {});
+    await vi.waitFor(() => expect(listings).toBe(1));
+    granted = [repo(1), repo(2)];
+    await syncGitHubRepositoriesForWorkspace(values, {});
+    releaseOlder();
+    await older;
+
+    expect([...table.keys()]).toEqual([1, 2]);
+    // A listing that starts later still removes what GitHub stopped granting.
+    granted = [repo(2)];
+    await syncGitHubRepositoriesForWorkspace(values, {});
+    expect([...table.keys()]).toEqual([2]);
+  });
+
   it("propagates unrelated database errors before mutating existing inventory", async () => {
     const requests = mockRepositorySync("42501");
 

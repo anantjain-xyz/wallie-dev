@@ -6,7 +6,10 @@ import { z } from "zod";
 import { resolveGitHubAppConfig, resolveGitHubWebhookSecret } from "@/features/github/config";
 import { readCanonicalGitHubMerge } from "@/lib/pipeline/canonical-pr-api";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { syncGitHubRepositoriesForWorkspace } from "@/features/github/service";
+import {
+  fetchGitHubInstallationFromApp,
+  syncGitHubRepositoriesForWorkspace,
+} from "@/features/github/service";
 
 import {
   pullRequestEventSchema,
@@ -109,6 +112,12 @@ export async function handleGitHubVerificationEvent(
   if (error) throw error;
 }
 
+function readStatus(error: unknown): unknown {
+  return typeof error === "object" && error !== null && "status" in error
+    ? error.status
+    : undefined;
+}
+
 export async function handleGitHubInstallationEvent(
   payload: InstallationEventPayload,
   input: Record<string, string | undefined> = process.env,
@@ -132,10 +141,22 @@ export async function handleGitHubInstallationEvent(
     }
     case "suspend":
     case "unsuspend": {
+      // Deliveries can arrive late or out of order, so the action alone doesn't
+      // say whether the installation is suspended now.
+      const installation = await fetchGitHubInstallationFromApp(
+        payload.installation.id,
+        input,
+      ).catch((error: unknown) => {
+        // Uninstalled: the `deleted` event removes the rows.
+        if (readStatus(error) === 404) return null;
+        throw error;
+      });
+      if (!installation) return;
+
       const { error } = await admin
         .from("github_installations")
         .update({
-          suspended: payload.action === "suspend",
+          suspended: Boolean(installation.suspended_at),
         })
         .eq("installation_id", payload.installation.id);
 

@@ -295,7 +295,6 @@ export async function syncGitHubRepositoriesForWorkspace(
   input: Record<string, string | undefined> = process.env,
 ) {
   const admin = createSupabaseAdminClient(input);
-  const repositories = await listInstallationRepositories(values.installationId, input);
   const { data: installationRow, error: installationError } = await admin
     .from("github_installations")
     .select(installationSelect)
@@ -316,6 +315,9 @@ export async function syncGitHubRepositoriesForWorkspace(
     throw existingReposError;
   }
 
+  // List after reading the rows: a repository another sync adds while this
+  // listing is in flight is then never treated as removed.
+  const repositories = await listInstallationRepositories(values.installationId, input);
   const existingRepoIds = new Set((existingRepos ?? []).map((repo) => repo.repo_id));
   const currentRepoIds = new Set(repositories.map((repo) => repo.id));
 
