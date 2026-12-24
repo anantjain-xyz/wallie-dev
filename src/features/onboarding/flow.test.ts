@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   ONBOARDING_STEPS,
-  ONBOARDING_GROUPS,
   buildOnboardingAdvancePatch,
   buildOnboardingContinuePatch,
   buildOnboardingExitPatch,
@@ -36,17 +35,6 @@ function onboardingState(
 }
 
 describe("onboarding flow helpers", () => {
-  it("groups every setup step exactly once without changing the persisted sequence", () => {
-    expect(ONBOARDING_GROUPS.flatMap((group) => group.steps)).toEqual(
-      ONBOARDING_STEPS.map((step) => step.id),
-    );
-    expect(ONBOARDING_GROUPS).toEqual([
-      { title: "Repository", steps: ["github", "repository"] },
-      { title: "Session setup", steps: ["pipeline", "linear"] },
-      { title: "Execution access", steps: ["sandbox", "runtime"] },
-      { title: "Verification", steps: ["verify"] },
-    ]);
-  });
   it("names the optional Linear integration and agent setup separately", () => {
     expect(
       ONBOARDING_STEPS.filter((step) => step.id === "linear" || step.id === "runtime").map(

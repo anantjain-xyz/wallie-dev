@@ -277,11 +277,6 @@ export function botStopErrorFromResponse(status: number, body: unknown): BotStop
   return "server";
 }
 
-/** Whether pressing Stop once more can work. */
-export function botStopErrorIsTransient(code: BotStopErrorCode) {
-  return code === "rate_limited" || code === "network" || code === "server";
-}
-
 export function botStopErrorCopy(code: BotStopErrorCode, botName: string): string {
   switch (code) {
     case "rate_limited":

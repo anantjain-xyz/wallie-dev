@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
-import { AnalyticsScorerSelectionForm } from "@/features/factory-analytics/analytics-scorer-selection-form";
 import type {
   ScoreCohort,
   ScoreMetrics,
@@ -468,8 +467,6 @@ export function ScorerTrends({
   data,
   path,
   preserved,
-  selectRevision,
-  reportingWindow,
   description,
   blocked,
 }: {
@@ -478,8 +475,6 @@ export function ScorerTrends({
   data: ScoreTrendPanelData | null;
   path: string;
   preserved: Fields;
-  selectRevision?: boolean;
-  reportingWindow?: { from: string; to: string };
   /** What the numbers measure. Replaces the scorer · revision · cohort line. */
   description?: ReactNode;
   /** Says why there are no results and links the fix, in place of "No sampling cohorts…". */
@@ -487,12 +482,8 @@ export function ScorerTrends({
 }) {
   const unavailable = !query || !data;
   const trend = data?.trend;
-  const revision = data?.revisionId;
-  const revisions = data?.revisions ?? [];
   const cohorts = data?.cohorts ?? [];
-  const range = reportingWindow ?? query;
-  const fields = range ? { ...preserved, from: range.from, to: range.to } : preserved;
-  const revisionField = selectRevision ? { scorerRevision: revision } : {};
+  const fields = query ? { ...preserved, from: query.from, to: query.to } : preserved;
   const revisionPage = {
     beforeRevisionAt: query?.beforeRevisionAt,
     beforeRevisionPolicy: query?.beforeRevisionPolicy,
@@ -503,7 +494,6 @@ export function ScorerTrends({
   };
   const frozenFields = {
     ...fields,
-    ...revisionField,
     ...revisionPage,
     ...cohortPage,
     cohort: data?.policyId,
@@ -524,16 +514,9 @@ export function ScorerTrends({
     );
   const dayHref = (day: string) =>
     withFields(path, { ...frozenFields, evaluationDay: day }, "scorer-cohort-results");
-  const showRevisionOptions =
-    selectRevision && (revisions.length > 0 || Boolean(query?.beforeRevisionPolicy));
   const showCohortOptions = cohorts.length > 0 || Boolean(query?.beforeCohortPolicy);
-  const hasRevisionOption = revisions.some(
-    ({ scorer_revision_id }) => scorer_revision_id === revision,
-  );
-  const defaultRevision = hasRevisionOption ? (revision ?? "") : "";
   const hasCohortOption = cohorts.some(({ policy_id }) => policy_id === data?.policyId);
   const defaultCohort = hasCohortOption ? (data?.policyId ?? "") : (cohorts[0]?.policy_id ?? "");
-  const SelectionForm = reportingWindow ? AnalyticsScorerSelectionForm : "form";
   return (
     <ContentSection
       description={description}
@@ -542,190 +525,88 @@ export function ScorerTrends({
       title="Scorer trends"
     >
       <div className="ui-sheet min-w-0 divide-y divide-border">
-        {reportingWindow && (
-          <p className="type-secondary px-4 py-3 text-muted sm:px-5">
-            Reporting range: {calendar.format(new Date(reportingWindow.from))} to{" "}
-            {calendar.format(new Date(reportingWindow.to))} UTC (end excluded).{" "}
-            <a className={linkClass} href="#analytics-filters">
-              Change reporting dates
-            </a>
-            {!unavailable &&
-              (query?.scorerRevision ||
-                query?.cohort ||
-                query?.beforeRevisionPolicy ||
-                query?.beforeCohortPolicy) && (
-                <>
-                  {" · "}
-                  <Link
-                    className={linkClass}
-                    href={withFields(path, fields, "scorer-trends")}
-                    prefetch={false}
-                  >
-                    Reset scorer filters
-                  </Link>
-                </>
-              )}
-          </p>
-        )}
         {unavailable ? (
           <p className="type-secondary px-4 py-4 text-muted sm:px-5">
             {query ? "Scorer trends are unavailable." : "The scorer filters are invalid."}{" "}
-            {reportingWindow && query && (
-              <>
-                <a
-                  className={linkClass}
-                  href={withFields(path, { ...query, ...fields }, "scorer-trends")}
-                >
-                  Try again
-                </a>
-                {" · "}
-              </>
-            )}
             <Link
               className={linkClass}
-              href={withFields(path, reportingWindow ? fields : preserved, "scorer-trends")}
+              href={withFields(path, preserved, "scorer-trends")}
               prefetch={false}
             >
               Reset scorer filters
             </Link>
           </p>
         ) : null}
-        {query && data && (showRevisionOptions || showCohortOptions) ? (
-          <>
-            {showRevisionOptions ? (
-              <div className="space-y-3 px-4 py-4 sm:px-5">
-                {revisions.length ? (
-                  <SelectionForm
-                    action={`${path}#scorer-trends`}
-                    className="flex flex-wrap items-end gap-3"
-                    method="get"
-                    {...(reportingWindow
-                      ? { unchanged: { name: "scorerRevision", value: revision } }
-                      : {})}
-                  >
-                    <HiddenFields values={fields} />
-                    <SelectField
-                      className="min-w-52 max-w-full"
-                      defaultValue={defaultRevision}
-                      emptyOption={
-                        hasRevisionOption
-                          ? undefined
-                          : { disabled: true, label: "Choose a revision", value: "" }
-                      }
-                      key={defaultRevision || "__missing__"}
-                      label="Scorer revision"
-                      labelClassName="type-label"
-                      name="scorerRevision"
-                      options={revisions.map((cohort) => ({
-                        label: `${cohort.scorer_name} · Revision ${cohort.scorer_revision_number}`,
-                        value: cohort.scorer_revision_id,
-                      }))}
-                      required
-                      wrap
-                    />
-                    <Button className="ui-button" type="submit">
-                      Show revision
-                    </Button>
-                  </SelectionForm>
-                ) : null}
-                <OptionPages
-                  label="scorer revisions"
-                  latest={
-                    query.beforeRevisionPolicy
-                      ? optionHref({ beforeRevisionAt: undefined, beforeRevisionPolicy: undefined })
-                      : undefined
-                  }
-                  older={
-                    data.nextRevision
-                      ? optionHref({
-                          beforeRevisionAt: data.nextRevision.createdAt,
-                          beforeRevisionPolicy: data.nextRevision.policyId,
-                        })
-                      : undefined
-                  }
+        {query && data && showCohortOptions ? (
+          <div className="space-y-3 px-4 py-4 sm:px-5">
+            {cohorts.length ? (
+              <form
+                action={`${path}#scorer-trends`}
+                className="flex flex-wrap items-end gap-3"
+                method="get"
+              >
+                <HiddenFields
+                  values={{
+                    ...preserved,
+                    ...revisionPage,
+                    ...cohortPage,
+                  }}
                 />
-              </div>
-            ) : null}
-            {showCohortOptions ? (
-              <div className="space-y-3 px-4 py-4 sm:px-5">
-                {cohorts.length ? (
-                  <SelectionForm
-                    action={`${path}#scorer-trends`}
-                    className="flex flex-wrap items-end gap-3"
-                    method="get"
-                    {...(reportingWindow
-                      ? { unchanged: { name: "cohort", value: data.policyId } }
-                      : {})}
-                  >
-                    <HiddenFields
-                      values={{
-                        ...(reportingWindow ? fields : preserved),
-                        ...revisionField,
-                        ...revisionPage,
-                        ...cohortPage,
-                      }}
-                    />
-                    <SelectField
-                      className="min-w-52 max-w-full"
-                      defaultValue={defaultCohort}
-                      key={defaultCohort}
-                      label="Sampling cohort"
-                      labelClassName="type-label"
-                      name="cohort"
-                      options={cohorts.map((cohort) => ({
-                        label: cohortLabel(cohort),
-                        value: cohort.policy_id,
-                      }))}
-                      wrap
-                    />
-                    {!reportingWindow && (
-                      <>
-                        <label className="type-label flex flex-col gap-1.5">
-                          From (UTC)
-                          <input
-                            className="ui-input"
-                            defaultValue={query.from}
-                            name="from"
-                            required
-                            type="date"
-                          />
-                        </label>
-                        <label className="type-label flex flex-col gap-1.5">
-                          To (exclusive)
-                          <input
-                            className="ui-input"
-                            defaultValue={query.to}
-                            name="to"
-                            required
-                            type="date"
-                          />
-                        </label>
-                      </>
-                    )}
-                    <Button className="ui-button" type="submit">
-                      Apply scorer filters
-                    </Button>
-                  </SelectionForm>
-                ) : null}
-                <OptionPages
-                  label="sampling cohorts"
-                  latest={
-                    query.beforeCohortPolicy
-                      ? optionHref({ beforeCohortAt: undefined, beforeCohortPolicy: undefined })
-                      : undefined
-                  }
-                  older={
-                    data.nextCohort
-                      ? optionHref({
-                          beforeCohortAt: data.nextCohort.createdAt,
-                          beforeCohortPolicy: data.nextCohort.policyId,
-                        })
-                      : undefined
-                  }
+                <SelectField
+                  className="min-w-52 max-w-full"
+                  defaultValue={defaultCohort}
+                  key={defaultCohort}
+                  label="Sampling cohort"
+                  labelClassName="type-label"
+                  name="cohort"
+                  options={cohorts.map((cohort) => ({
+                    label: cohortLabel(cohort),
+                    value: cohort.policy_id,
+                  }))}
+                  wrap
                 />
-              </div>
+                <label className="type-label flex flex-col gap-1.5">
+                  From (UTC)
+                  <input
+                    className="ui-input"
+                    defaultValue={query.from}
+                    name="from"
+                    required
+                    type="date"
+                  />
+                </label>
+                <label className="type-label flex flex-col gap-1.5">
+                  To (exclusive)
+                  <input
+                    className="ui-input"
+                    defaultValue={query.to}
+                    name="to"
+                    required
+                    type="date"
+                  />
+                </label>
+                <Button className="ui-button" type="submit">
+                  Apply scorer filters
+                </Button>
+              </form>
             ) : null}
-          </>
+            <OptionPages
+              label="sampling cohorts"
+              latest={
+                query.beforeCohortPolicy
+                  ? optionHref({ beforeCohortAt: undefined, beforeCohortPolicy: undefined })
+                  : undefined
+              }
+              older={
+                data.nextCohort
+                  ? optionHref({
+                      beforeCohortAt: data.nextCohort.createdAt,
+                      beforeCohortPolicy: data.nextCohort.policyId,
+                    })
+                  : undefined
+              }
+            />
+          </div>
         ) : null}
         {trend && query ? (
           <>

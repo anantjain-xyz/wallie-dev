@@ -8,10 +8,10 @@ import {
   normalizeShortcutKey,
   shouldIgnoreShortcutEvent,
   shortcutAriaKeyShortcuts,
-  shortcutSequenceDescription,
   WorkspaceShortcutMatcher,
   type RegisteredShortcut,
 } from "@/components/app-shell/workspace-shortcuts";
+import { shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 
 function shortcut(overrides: Partial<RegisteredShortcut>): RegisteredShortcut {
   return {

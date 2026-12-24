@@ -19,23 +19,15 @@ import { signOutEverywhereLabel } from "@/lib/auth-copy";
 type AccountMenuProps = {
   avatarUrl?: string | null;
   email: string | null;
-  mobileHeader?: boolean;
   /** Phones only: the app header drops its theme button below `sm`, so the menu carries it. */
   phoneThemeItem?: boolean;
 };
 
 /** Leave a visible gap below the sticky header. */
 export const ACCOUNT_MENU_SIDE_OFFSET = 20;
-/** Same gap on mobile now that workspace nav shares the single header row. */
-export const ACCOUNT_MENU_MOBILE_SIDE_OFFSET = ACCOUNT_MENU_SIDE_OFFSET;
 
 /** A dropdown menu at `sm` and up; below `sm` a bottom sheet: identity, then actions, sign-out last. */
-export function AccountMenu({
-  avatarUrl = null,
-  email,
-  mobileHeader = false,
-  phoneThemeItem = false,
-}: AccountMenuProps) {
+export function AccountMenu({ avatarUrl = null, email, phoneThemeItem = false }: AccountMenuProps) {
   const signOutFormRef = useRef<HTMLFormElement>(null);
   const triggerLabel = email ? `Account: ${email}` : "Account";
 
@@ -53,7 +45,7 @@ export function AccountMenu({
         className="min-w-56"
         label="Account"
         presentation="sheet"
-        sideOffset={mobileHeader ? ACCOUNT_MENU_MOBILE_SIDE_OFFSET : ACCOUNT_MENU_SIDE_OFFSET}
+        sideOffset={ACCOUNT_MENU_SIDE_OFFSET}
       >
         <DropdownMenuLabel className="normal-case tracking-normal">
           <span className="block type-secondary font-medium text-muted">Signed in as</span>

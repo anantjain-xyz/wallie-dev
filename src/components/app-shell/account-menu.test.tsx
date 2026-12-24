@@ -9,11 +9,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  ACCOUNT_MENU_SIDE_OFFSET,
-  ACCOUNT_MENU_MOBILE_SIDE_OFFSET,
-  AccountMenu,
-} from "@/components/app-shell/account-menu";
+import { ACCOUNT_MENU_SIDE_OFFSET, AccountMenu } from "@/components/app-shell/account-menu";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 
 const accountMenuSource = readFileSync(
@@ -78,23 +74,20 @@ describe("AccountMenu", () => {
       headerHeight: 48,
       triggerRowHeight: 48,
       triggerHeight: 44,
-      offset: ACCOUNT_MENU_MOBILE_SIDE_OFFSET,
+      offset: ACCOUNT_MENU_SIDE_OFFSET,
     },
     {
       headerHeight: 48,
       triggerRowHeight: 48,
       triggerHeight: 32,
-      offset: ACCOUNT_MENU_MOBILE_SIDE_OFFSET,
+      offset: ACCOUNT_MENU_SIDE_OFFSET,
     },
   ])(
     "clears the $headerHeight px header with a $triggerHeight px trigger",
     ({ headerHeight, triggerRowHeight, triggerHeight, offset }) => {
       const triggerBottom = (triggerRowHeight + triggerHeight) / 2;
       expect(triggerBottom + offset - headerHeight).toBeGreaterThanOrEqual(6);
-      expect(ACCOUNT_MENU_MOBILE_SIDE_OFFSET).toBe(ACCOUNT_MENU_SIDE_OFFSET);
-      expect(accountMenuSource).toContain(
-        "mobileHeader ? ACCOUNT_MENU_MOBILE_SIDE_OFFSET : ACCOUNT_MENU_SIDE_OFFSET",
-      );
+      expect(accountMenuSource).toContain("sideOffset={ACCOUNT_MENU_SIDE_OFFSET}");
     },
   );
 

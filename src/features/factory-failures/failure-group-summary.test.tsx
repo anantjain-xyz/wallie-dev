@@ -8,7 +8,6 @@ import {
   failureGroupRule,
   failureGroupState,
   FailureGroupStatus,
-  failureGroupTask,
   failureGroupTitle,
 } from "./failure-group-summary";
 
@@ -33,7 +32,9 @@ const group = {
 const open = { ...group, review: { ...group.review, disposition: "open" as const } };
 
 it("formats a recorded task-class slug for display", () => {
-  expect(failureGroupTask({ ...group, task_class_slug: "verify-build" })).toBe("Verify Build");
+  expect(failureGroupRule({ ...group, task_class_slug: "verify-build" }, "Builder")).toContain(
+    "on Verify Build tasks",
+  );
 });
 
 it("shows one status per group, with closed states ahead of the evidence verdict", () => {

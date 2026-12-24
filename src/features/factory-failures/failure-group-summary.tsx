@@ -14,10 +14,6 @@ export function failureGroupKind(cohort: Pick<FailureCohortSummary, "symptom_kin
   return cohort.symptom_kind === "scorer" ? "Scorer" : "Validation check";
 }
 
-export function failureGroupTask(cohort: FailureCohortSummary) {
-  return cohort.task_class_slug ? titleFromSlug(cohort.task_class_slug) : "Task class not recorded";
-}
-
 export function failureGroupTitle(cohort: FailureCohortSummary) {
   if (cohort.review.label) return cohort.review.label;
   const symptom = failureGroupSymptom(cohort);

@@ -9,7 +9,6 @@ import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
 import { RunsList } from "@/features/wallie/runs-list";
 import {
   parseRunsListQuery,
-  runCatalogActivityWarning,
   runCatalogCostCell,
   runDurationLabel,
   orderRunsInFlight,
@@ -770,35 +769,6 @@ describe("Runs list state", () => {
     expect(runsListPageHref("acme", { provider: "cursor", limit: 20 }, cursor)).toBe(
       `/w/acme/runs?provider=cursor&limit=20&cursor=${cursor}`,
     );
-  });
-
-  it("surfaces missing or interrupted capture without repeating routine activity states", () => {
-    expect(
-      runCatalogActivityWarning({ ...run, transcript: { ...run.transcript, hasEvents: false } }),
-    ).toBe("No transcript entries.");
-    expect(
-      runCatalogActivityWarning({
-        ...run,
-        status: "running",
-        transcript: { ...run.transcript, hasEvents: false },
-      }),
-    ).toBeNull();
-    expect(
-      runCatalogActivityWarning({ ...run, transcript: { ...run.transcript, captureEnded: false } }),
-    ).toBe("Capture incomplete");
-    expect(
-      runCatalogActivityWarning({
-        ...run,
-        transcript: { ...run.transcript, captureInterrupted: true },
-      }),
-    ).toBe("Capture interrupted");
-    expect(
-      runCatalogActivityWarning({
-        ...run,
-        status: "running",
-        transcript: { ...run.transcript, captureEnded: false },
-      }),
-    ).toBeNull();
   });
 
   it("keeps a single row follow-up and prefers an action over a newer attempt", () => {

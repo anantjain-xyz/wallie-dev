@@ -128,22 +128,6 @@ function threadComments(node: z.infer<typeof threadNodeSchema>) {
   return [root, ...recent];
 }
 
-/**
- * The newest comment id, not written by Wallie, whose text the repair
- * received (a comment cut to nothing was not received). A disposition's
- * watermark never goes past it, so a reviewer comment the agent never saw
- * can never count as addressed.
- */
-export function suppliedReviewerCommentId(thread: ReviewEvidenceThread): number | null {
-  let newest: number | null = null;
-  for (const comment of thread.comments) {
-    if (comment.self || comment.commentId === null) continue;
-    if (!comment.body.replace(TRUNCATION_MARKER, "").trim()) continue;
-    if (newest === null || comment.commentId > newest) newest = comment.commentId;
-  }
-  return newest;
-}
-
 function locationOnly(thread: ReviewThreadRef): ReviewEvidenceThread {
   return {
     key: thread.key,
@@ -420,13 +404,4 @@ export function renderReviewCommentEvidenceWithCoverage(
     text: clipHead(text, maxChars).text,
     received: new Map(evidence.threads.map((thread) => [thread.key, null])),
   };
-}
-
-/** The rendered text alone; see `renderReviewCommentEvidenceWithCoverage`. */
-export function renderReviewCommentEvidence(
-  evidence: ReviewCommentEvidence,
-  headSha: string,
-  maxChars = 14_000,
-): string {
-  return renderReviewCommentEvidenceWithCoverage(evidence, headSha, maxChars).text;
 }

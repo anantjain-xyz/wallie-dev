@@ -7,7 +7,6 @@ import {
   type RunCatalogQuery,
 } from "@/features/wallie/run-catalog-contracts";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
-import { isWallieRunTerminalStatus } from "@/features/wallie/utils";
 import { workspaceRunDetailPath, workspaceRunsPath } from "@/lib/routes";
 
 const factoryScope = z.union([z.literal("all"), z.string().uuid()]);
@@ -70,18 +69,6 @@ export function runListReturn(
         ? "Back to older runs"
         : "Back to runs",
   };
-}
-
-export function runCatalogActivityWarning(run: WorkspaceRunCatalogItem) {
-  if (run.transcript.expiredAt) return "Transcript expired";
-  if (run.transcript.hasEvents) {
-    if (run.transcript.captureInterrupted) return "Capture interrupted";
-    if (!run.transcript.captureEnded && isWallieRunTerminalStatus(run.status)) {
-      return "Capture incomplete";
-    }
-    return null;
-  }
-  return isWallieRunTerminalStatus(run.status) ? "No transcript entries." : null;
 }
 
 const supersededRecoveryLabel = "Newer attempt exists";

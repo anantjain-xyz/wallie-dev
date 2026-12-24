@@ -11,14 +11,12 @@ import {
   formatPoints,
   formatScore,
   formatTick,
-  formatTokens,
   formatUsd,
   formatUtcDate,
   formatUtcDateTime,
   formatUtcDay,
   formatUtcRange,
   formatUtcTime,
-  formatUtcWeekday,
   formatValue,
   isAvailable,
   toMeasure,
@@ -86,7 +84,7 @@ describe("numbers", () => {
     expect(formatCompact(2_048_000)).toBe("2.05M");
     expect(formatCompact(6_000_000)).toBe("6M");
     expect(formatCompact(999_999)).toBe("1M");
-    expect(formatTokens(1_840_000)).toBe("1.84M");
+    expect(formatCompact(1_840_000)).toBe("1.84M");
   });
 
   it("formats ratios as percentages and points", () => {
@@ -161,7 +159,6 @@ describe("UTC dates", () => {
   it("formats days, dates and times in UTC", () => {
     expect(formatUtcDay(instant)).toBe("2 Dec");
     expect(formatUtcDate(instant)).toBe("2 Dec 2026");
-    expect(formatUtcWeekday(instant)).toBe("Wed 2");
     expect(formatUtcTime(instant)).toBe("14:05");
     expect(formatUtcTime(instant, { seconds: true })).toBe("14:05:09");
     expect(formatUtcDateTime(instant)).toBe("2 Dec, 14:05 UTC");

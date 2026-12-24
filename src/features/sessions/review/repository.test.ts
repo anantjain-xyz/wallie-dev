@@ -6,12 +6,10 @@ import type { Database } from "@/lib/supabase/database.types";
 import {
   createArtifactReviewThread,
   listArtifactReviewComments,
-  listArtifactReviewEvents,
   listArtifactReviewThreads,
   transitionArtifactReviewThread,
   writeArtifactReviewComment,
   type ArtifactReviewComment,
-  type ArtifactReviewEvent,
   type ArtifactReviewThread,
 } from "./repository";
 import { createArtifactSourceAnchor } from "./source-anchor";
@@ -50,20 +48,6 @@ function comment(id = "comment-1"): ArtifactReviewComment {
     revision: 1,
     created_at: createdAt,
     updated_at: createdAt,
-  };
-}
-
-function event(id = "event-1"): ArtifactReviewEvent {
-  return {
-    id,
-    workspace_id: "workspace-1",
-    thread_id: "thread-1",
-    actor_member_id: "member-1",
-    actor_label: "Reviewer",
-    event_type: "created",
-    detail: { body: "Please explain the retry policy." },
-    review_revision: 1,
-    created_at: createdAt,
   };
 }
 
@@ -232,19 +216,19 @@ describe("artifact review repository", () => {
     });
   });
 
-  it("pages events independently and reports an exhausted page", async () => {
-    const { supabase, fetcher } = clientWithResponse([event()]);
-    const cursor = { createdAt, id: "previous-event" };
+  it("resumes comments from a cursor and reports an exhausted page", async () => {
+    const { supabase, fetcher } = clientWithResponse([comment()]);
+    const cursor = { createdAt, id: "previous-comment" };
 
     expect(
-      await listArtifactReviewEvents(supabase, {
+      await listArtifactReviewComments(supabase, {
         workspaceId: "workspace-1",
         threadId: "thread-1",
         pageSize: 1,
         cursor,
       }),
-    ).toEqual({ items: [event()], nextCursor: null });
-    expectRequest(fetcher, "list_artifact_review_events", {
+    ).toEqual({ items: [comment()], nextCursor: null });
+    expectRequest(fetcher, "list_artifact_review_comments", {
       p_workspace_id: "workspace-1",
       p_thread_id: "thread-1",
       p_limit: 2,
@@ -305,8 +289,6 @@ describe("artifact review repository", () => {
       }),
     (supabase: ReturnType<typeof clientWithResponse>["supabase"]) =>
       listArtifactReviewComments(supabase, { workspaceId: "workspace-1", threadId: "thread-1" }),
-    (supabase: ReturnType<typeof clientWithResponse>["supabase"]) =>
-      listArtifactReviewEvents(supabase, { workspaceId: "workspace-1", threadId: "thread-1" }),
   ];
 
   it.each(operations)("propagates database authorization errors (%#)", async (operation) => {

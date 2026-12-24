@@ -87,8 +87,6 @@ export function formatCompact(value: Measure): string {
   });
 }
 
-export const formatTokens = formatCompact;
-
 /** A 0..1 ratio as a percentage: 0.861 → "86%" (or "86.1%" with `digits: 1`). */
 export function formatPercent(ratio: Measure, { digits = 0 }: { digits?: number } = {}): string {
   if (!isAvailable(ratio)) return UNAVAILABLE;
@@ -244,7 +242,6 @@ export function formatTick(value: number, format: ValueFormat = "num"): string {
 export type DateInput = Date | number | string | null | undefined;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function toDate(value: DateInput): Date | null {
   if (value === null || value === undefined || value === "") return null;
@@ -264,13 +261,6 @@ export function formatUtcDate(value: DateInput): string {
   const date = toDate(value);
   if (!date) return UNAVAILABLE;
   return `${formatUtcDay(date)} ${date.getUTCFullYear()}`;
-}
-
-/** "Thu 26", for day columns inside a short window. */
-export function formatUtcWeekday(value: DateInput): string {
-  const date = toDate(value);
-  if (!date) return UNAVAILABLE;
-  return `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()}`;
 }
 
 /** "14:05", or "13:45:40" with `seconds`. No zone suffix: say "UTC" once nearby. */

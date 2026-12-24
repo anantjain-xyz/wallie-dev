@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  botStopErrorCopy,
-  botStopErrorIsTransient,
-  type BotStopErrorCode,
-} from "./bot-settings-contracts";
+import { botStopErrorCopy, type BotStopErrorCode } from "./bot-settings-contracts";
 import { botStopResultTurns, stopBotTurnFromClient } from "./bot-turn-stop-client";
 import type { BotTurnView } from "./bot-thread-contracts";
 
@@ -81,10 +77,6 @@ describe("Stop errors", () => {
     "network",
     "server",
   ];
-
-  it("says which failures pressing Stop again can fix", () => {
-    expect(codes.filter(botStopErrorIsTransient)).toEqual(["rate_limited", "network", "server"]);
-  });
 
   it("explains every failure in plain words with the bot's name where it helps", () => {
     for (const code of codes) expect(botStopErrorCopy(code, "Research")).toMatch(/\S/);

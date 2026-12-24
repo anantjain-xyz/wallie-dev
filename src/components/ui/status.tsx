@@ -173,16 +173,6 @@ export const AGENT_RUN_STATUS_VALUES = {
   success: "complete",
 } satisfies Record<AgentRunStatus, StatusValue>;
 
-export type ConfigurationStatusTone = "accent" | "danger" | "neutral" | "success" | "warning";
-
-export const CONFIGURATION_STATUS_BY_TONE = {
-  accent: "running",
-  danger: "blocked",
-  neutral: "not_started",
-  success: "healthy",
-  warning: "needs_attention",
-} satisfies Record<ConfigurationStatusTone, StatusValue>;
-
 export function sessionPhaseStatusValue(status: PipelinePhaseStatus): StatusValue {
   return SESSION_PHASE_STATUS_VALUES[status];
 }

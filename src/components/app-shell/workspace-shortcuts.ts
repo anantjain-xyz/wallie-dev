@@ -25,10 +25,6 @@ export function shortcutAriaKeyShortcuts(sequence: readonly string[]) {
   return sequence.length === 1 ? sequence[0] : undefined;
 }
 
-export function shortcutSequenceDescription(keys: readonly string[]) {
-  return keys.length > 1 ? `Shortcut: ${keys.join(" then ")}` : undefined;
-}
-
 export function normalizeShortcutKey(event: Pick<KeyboardEvent, "key">) {
   const { key } = event;
   return key.length === 1 && /[A-Za-z]/u.test(key) ? key.toLowerCase() : key;

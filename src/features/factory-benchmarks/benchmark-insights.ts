@@ -99,15 +99,6 @@ export function trialProgressText(counts: Counts) {
   }`;
 }
 
-/** Newest comparison per suite. The list arrives newest first. */
-export function latestComparisonBySuite(items: readonly BenchmarkComparisonItem[]) {
-  const latest = new Map<string, BenchmarkComparisonItem>();
-  for (const item of items) {
-    if (!latest.has(item.suite.id)) latest.set(item.suite.id, item);
-  }
-  return latest;
-}
-
 export function countComparisonStates(items: readonly BenchmarkComparisonItem[]) {
   const counts: Record<ComparisonState, number> = {
     canceled: 0,
