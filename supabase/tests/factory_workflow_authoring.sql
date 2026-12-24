@@ -290,6 +290,58 @@ select throws_ok($$select pg_temp.op655_publish('colliding-repair',942,(result->
 create temp table exact_review_draft as
 select pg_temp.op655_save('scoped-review',943,p_draft=>(result->>'draftId')::uuid,p_workflow=>pg_temp.op651_id(904)) as result
 from invalid_review_draft;
+savepoint review_agent;
+create function pg_temp.op655_base_agent(p_provider text,p_model text,p_routing boolean default false) returns void language plpgsql as $$
+begin
+  set constraints all immediate;
+  alter table public.factory_definition_revisions disable trigger user;
+  -- The digest check would reject the edited copy; the savepoint restores it.
+  alter table public.factory_definition_revisions drop constraint if exists factory_definition_revisions_check;
+  update public.factory_definition_revisions revision
+  set definition_json=((jsonb_set(revision.definition_json::jsonb,'{agent}',
+    revision.definition_json::jsonb->'agent' || jsonb_build_object('provider',p_provider,'model',p_model)) - 'modelRouting')
+    || case when p_routing then '{"modelRouting":{}}'::jsonb else '{}'::jsonb end)::text
+  from op655_scope scope where revision.id=scope.revision_id;
+  alter table public.factory_definition_revisions enable trigger user;
+end;
+$$;
+create function pg_temp.op655_can_review(p_label text) returns boolean language sql as $$
+  select internal.can_run_factory_workflow_reviews(scope.workspace_id,scope.factory_id,base.definition,graph.body::jsonb)
+  from op655_scope scope cross join op655_graphs graph
+  cross join lateral internal.factory_workflow_authoring_base(scope.workspace_id,scope.factory_id) base
+  where graph.label=p_label
+$$;
+select ok(pg_temp.op655_can_review('scoped-review'),'a listed Codex definition can run its own review');
+select pg_temp.op655_base_agent('opencode','openrouter/anthropic/claude-opus-5.5');
+select ok(pg_temp.op655_can_review('scoped-review'),'an OpenRouter definition can run its own review');
+select pg_temp.op655_base_agent('claude-code','claude-opus-5-5',true);
+select ok(pg_temp.op655_can_review('scoped-review'),'a routed definition chooses its review agent at admission');
+select pg_temp.op655_base_agent('claude-code','claude-opus-5-5');
+select ok(pg_temp.op655_can_review('initial'),'a graph without a review accepts any agent');
+select throws_ok($$select pg_temp.op655_publish('scoped-review',944,(result->>'draftId')::uuid,p_workflow=>pg_temp.op651_id(904))
+  from exact_review_draft$$,'PT422',
+  'The commit review runs on the agent of the definition it reviews. Choose a supported Codex model or an OpenCode openrouter/<author>/<model> model, or remove the review.',
+  'publication refuses a review that its own definition can never run');
+-- A review below a delegated agent belongs to that child, not to the root.
+insert into op655_graphs(label,body,digest)
+select 'delegated-review',changed.body,encode(sha256(convert_to(changed.body,'UTF8')),'hex')
+from op655_graphs graph
+cross join lateral (select graph.body::jsonb as plan) source
+cross join lateral (select edge->>'from' as fork_id,edge->>'to' as arm_id from jsonb_array_elements(source.plan->'edges') edge
+  where edge->>'kind'='branch' limit 1) arm
+cross join lateral (
+  select (source.plan || jsonb_build_object('entryNodeId','route.first',
+    'nodes',source.plan->'nodes' || '[{"id":"route.first","kind":"route"},{"id":"work.first","kind":"agent"}]'::jsonb,
+    'edges',source.plan->'edges' || jsonb_build_array(
+      jsonb_build_object('id','first.work','kind','route','from','route.first','to','work.first'),
+      jsonb_build_object('id','first.fork','kind','next','from','work.first','to',arm.fork_id)),
+    'delegationPolicy',jsonb_set(source.plan->'delegationPolicy','{targets,work.first}',
+      source.plan#>array['delegationPolicy','targets',arm.arm_id])))::text as body
+) changed where graph.label='scoped-review';
+select ok(pg_temp.op655_can_review('delegated-review'),
+  'a review below a delegated agent runs on that agent, whatever the root runs');
+rollback to savepoint review_agent;
+
 create temp table exact_review_activation as
 select pg_temp.op655_publish('scoped-review',944,(result->>'draftId')::uuid,p_workflow=>pg_temp.op651_id(904)) as result
 from exact_review_draft;

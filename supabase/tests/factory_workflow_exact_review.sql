@@ -309,6 +309,43 @@ select ok((select profile.provider->>'comparisonBaseSha' = repeat('a',40)
   cross join lateral (select pg_temp.read_fixture_review_provider(captured.claim, pg_temp.op651_id(405))) profile(provider)),
   'the initial review compares from the exact sealed join base without prior findings');
 
+-- Definitions and bindings are immutable, so this proof swaps the agent of the
+-- reviewed session's own definition with triggers off and then rolls back.
+savepoint review_agent;
+create function pg_temp.set_review_agent(p_provider text, p_model text) returns void language sql as $$
+  update public.factory_definition_revisions revision
+  set definition_json = jsonb_set(revision.definition_json::jsonb, '{agent}',
+    revision.definition_json::jsonb->'agent' || jsonb_build_object('provider', p_provider, 'model', p_model))::text
+  from public.sessions owner cross join captured_review captured
+  where owner.id = (captured.claim->>'parentSessionId')::uuid and revision.id = owner.factory_definition_revision_id;
+  update public.factory_secret_bindings binding
+  set agent_provider = p_provider, open_code_provider_id = case when p_provider = 'opencode' then 'openrouter' end
+  from public.factory_definition_revisions revision, public.sessions owner, captured_review captured
+  where owner.id = (captured.claim->>'parentSessionId')::uuid and revision.id = owner.factory_definition_revision_id
+    and binding.id::text = revision.definition_json::jsonb->>'credentialBindingId';
+$$;
+create function pg_temp.review_agent_model(p_provider text, p_model text) returns text language plpgsql as $$
+begin
+  set constraints all immediate;
+  alter table public.factory_definition_revisions disable trigger user;
+  -- The digest check would reject the edited copy; the savepoint restores it.
+  alter table public.factory_definition_revisions drop constraint if exists factory_definition_revisions_check;
+  alter table public.factory_secret_bindings disable trigger user;
+  perform pg_temp.set_review_agent(p_provider, p_model);
+  alter table public.factory_definition_revisions enable trigger user;
+  alter table public.factory_secret_bindings enable trigger user;
+  return (select pg_temp.read_fixture_review_provider(captured.claim, pg_temp.op651_id(405))->>'model'
+    from captured_review captured);
+end;
+$$;
+select is(pg_temp.review_agent_model('opencode', 'openrouter/anthropic/claude-opus-5.5'),
+  'openrouter/anthropic/claude-opus-5.5', 'an OpenCode definition reviews with its own OpenRouter model');
+select is(pg_temp.review_agent_model('opencode', 'anthropic/claude-opus-5.5'), null,
+  'an OpenCode model outside OpenRouter has no review inference');
+select is(pg_temp.review_agent_model('claude-code', 'claude-opus-5-5'), null,
+  'an agent without a review inference API issues no provider');
+rollback to savepoint review_agent;
+
 
 create function pg_temp.record_exact_review(p_report jsonb, p_tree_sha text default repeat('f',40),
   p_checkpoint uuid default null, p_permit uuid default pg_temp.op651_id(405), p_claim jsonb default null)
