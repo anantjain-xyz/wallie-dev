@@ -1,0 +1,74 @@
+select throws_ok($q$select * from first_question question cross join lateral public.approve_session_stage(
+  question.session_id,question.workspace_id,question.stage_id,question.artifact_id,question.artifact_version,
+  pg_temp.spec_id(3),'codex','gpt-5.5','code',0)$q$, 'PT423',
+  'Answer the open specification clarification before approving.', 'exact approval cannot skip the pending human question');
+select throws_ok($q$select * from first_question question cross join lateral public.approve_session_stage(
+  question.session_id,question.workspace_id,question.stage_id,question.artifact_id,question.artifact_version,
+  pg_temp.spec_id(3),'codex','gpt-5.5','code',1)$q$, 'PT412',
+  'Review changed. Refresh the review before approving.', 'a stale review revision cannot act on the same pending question');
+insert into auth.users(id,email) values (pg_temp.spec_id(4),'spec-reviewer@example.test');
+insert into public.workspace_members(id,workspace_id,user_id,kind,role)
+values (pg_temp.spec_id(5),pg_temp.spec_id(2),pg_temp.spec_id(4),'human','member');
+select public.revoke_factory_membership(pg_temp.spec_id(2),pg_temp.spec_factory(),pg_temp.spec_id(1),pg_temp.spec_id(5));
+select throws_ok($q$select * from first_question question cross join lateral public.approve_session_stage(
+  question.session_id,question.workspace_id,question.stage_id,question.artifact_id,question.artifact_version,
+  pg_temp.spec_id(5),'codex','gpt-5.5','code',0)$q$, '42501',
+  'The service execution invoker no longer has factory access.', 'approval rechecks revoked factory access inside the exact specification transaction');
+select ok(exists(select 1 from public.session_conversation_messages where artifact_id=(select artifact_id from first_question)
+  and body_md='Clarification needed: What deadline applies?' and author_kind='agent'), 'the conversation carries the agent’s next human action');
+
+create function pg_temp.spec_answer(p_question uuid, p_key integer, p_answer text default 'Friday.', p_review bigint default 0)
+returns table(clarification_id uuid,feedback_batch_id uuid,job_id uuid,run_id uuid,execution_exhausted boolean,replayed boolean)
+language sql as $$
+  select accepted.* from public.session_specification_clarifications question
+  cross join lateral public.answer_session_specification_clarification_once(question.workspace_id,question.factory_id,
+    question.session_id,pg_temp.spec_id(3),question.id,question.artifact_id,question.artifact_version,p_review,
+    pg_temp.spec_id(p_key),p_answer,'codex','gpt-5.5','code') accepted where question.id=p_question;
+$$;
+select throws_ok($q$select * from pg_temp.spec_answer((select id from first_question),201,p_review=>1)$q$,
+  'P0003','The specification review changed. Refresh before answering.','a stale review revision cannot start work');
+select throws_ok($q$select * from first_question question cross join lateral public.submit_session_follow_up_once(
+  question.session_id,question.workspace_id,question.factory_id,question.artifact_version,question.stage_id,question.artifact_id,
+  'An unbound response',p_requested_by_member_id=>pg_temp.spec_id(3))$q$,
+  '22023','Specification feedback requires an exact review receipt.','specification follow-up cannot bypass exact feedback');
+create temp table first_answer as select * from pg_temp.spec_answer((select id from first_question),201);
+
+set local request.jwt.claim.role='authenticated';
+select is(public.get_factory_inbox(pg_temp.spec_id(2),pg_temp.spec_factory())->'counts',
+  '{"review":0,"clarification":0}'::jsonb,'answering the exact question removes it as soon as the revision is queued');
+set local request.jwt.claim.role='service_role';
+
+select ok((select not replayed and not execution_exhausted and feedback_batch_id is not null and job_id is not null and run_id is not null from first_answer),
+  'a clarification answer queues one exact canonical revision and returns its receipt');
+select ok(exists(select 1 from public.artifact_feedback_batches batch join first_answer answer on answer.feedback_batch_id=batch.id
+  where batch.job_id=answer.job_id and batch.run_id=answer.run_id
+    and batch.whole_stage_feedback=E'Clarification question: What deadline applies?\n\nClarification answer: Friday.'),
+  'the exact successor retains the question and answer in its own immutable feedback batch');
+select results_eq($q$select * from pg_temp.spec_answer((select id from first_question),201,' Friday. ')$q$,
+  'select clarification_id,feedback_batch_id,job_id,run_id,execution_exhausted,true from first_answer',
+  'equivalent answer retries replay the same work');
+select throws_ok($q$select * from pg_temp.spec_answer((select id from first_question),201,'Changed answer')$q$,
+  'P0005','This clarification request was already used for different input.','reusing the receipt with changed text conflicts');
+select throws_ok($q$select * from pg_temp.spec_answer((select id from first_question),222)$q$,
+  'P0003','The specification review changed. Refresh before answering.','another request for the answered generation cannot compete');
+select is((select count(*) from public.agent_jobs where session_id=(select session_id from main_spec)
+  and status in('queued','started','running')),1::bigint,'only one successor remains eligible');
+
+create temp table second_spec_run as select pg_temp.spec_start('main') id;
+select throws_ok($q$select * from first_question question cross join lateral public.cancel_session_command_once(
+  question.workspace_id,question.factory_id,pg_temp.spec_id(3),question.session_id,pg_temp.spec_id(210),repeat('b',64),question.run_id)$q$,
+  'P0003','Session generation changed.','a late cancel targeting the prior publication does not retire the clarification successor');
+select ok(pg_temp.spec_publish((select id from second_spec_run),pg_temp.spec_marker('Who receives the report?')),
+  'the answer’s successor publishes another exact specification version');
+select ok(exists(select 1 from pg_temp.spec_answer((select id from public.session_specification_clarifications
+  where session_id=(select session_id from main_spec) and ordinal=2),202,'The project coordinator.') where job_id is not null),
+  'the next exact question can be answered independently');
+select ok(pg_temp.spec_publish(pg_temp.spec_start('main'),pg_temp.spec_marker('Which repository should later stages use?')),
+  'the third question still produces a versioned specification');
+select ok(exists(select 1 from pg_temp.spec_answer((select id from public.session_specification_clarifications
+  where session_id=(select session_id from main_spec) and ordinal=3),203,'Use the original repository.') where job_id is not null),
+  'the third answer can still queue a final specification');
+create temp table final_spec_run as select pg_temp.spec_start('main') id;
+select throws_ok($q$select pg_temp.spec_prepare((select id from final_spec_run),pg_temp.spec_marker('A fourth question'))$q$,
+  '23514','Specification clarification limit reached. Publish a final specification.',
+  'the cap rejects a fourth durable question before creating an immutable intent');

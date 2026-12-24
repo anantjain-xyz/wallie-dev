@@ -346,110 +346,21 @@ begin
 end;
 $function$
 $legacy$);
-create function pg_temp.legacy_resolve_policy(policy jsonb, admission session_factory_admission_inputs, session_row sessions, task_class_slug text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SET search_path TO ''
-AS $function$
+do $$
 declare
-  matching_classes jsonb;
-  matching_rules jsonb;
-  task_class_id text;
-  rule jsonb;
-  configuration jsonb;
-  constraints jsonb;
-  prefix jsonb;
-  decision record;
-  source text;
-  reason text;
-  initial_reason text;
+  target record;
+  definition text;
 begin
-  if policy is null then return null; end if;
-
-  if policy->'version' is distinct from '1'::jsonb
-    or jsonb_typeof(policy->'taskClasses') is distinct from 'array'
-    or jsonb_typeof(policy->'rules') is distinct from 'array' then
-    reason := 'invalid_policy';
-  else
-    select jsonb_agg(entry) into matching_classes
-    from jsonb_array_elements(policy->'taskClasses') as classes(entry)
-    where entry->>'slug' = task_class_slug;
-    if jsonb_array_length(matching_classes) > 1 then
-      reason := 'ambiguous_class';
-    else
-      task_class_id := matching_classes->0->>'id';
-      select jsonb_agg(entry) into matching_rules
-      from jsonb_array_elements(policy->'rules') as rules(entry)
-      where entry->>'taskClassId' = task_class_id;
-      if jsonb_array_length(matching_rules) > 1 then
-        reason := 'ambiguous_rule';
-      else
-        rule := matching_rules->0;
-      end if;
-    end if;
-  end if;
-  prefix := jsonb_build_object('version', 1, 'taskClassSlug', task_class_slug,
-    'taskClassId', task_class_id, 'ruleId', rule->>'id');
-
-  if reason is null and rule is null then
-    reason := case when task_class_id is null then 'unmatched_class' else 'no_rule' end;
-    if policy#>>'{onUnmatched,kind}' = 'fallback' then
-      configuration := policy#>'{onUnmatched,configuration}';
-      constraints := policy#>'{onUnmatched,constraints}';
-      source := 'unmatched_fallback';
-      initial_reason := reason;
-    end if;
-  elsif reason is null then
-    configuration := rule->'configuration';
-    constraints := rule->'constraints';
-    source := 'primary';
-  end if;
-
-  if configuration is not null then
-    select * into decision from internal.check_factory_model_routing_target(admission, session_row, configuration, constraints);
-    reason := decision.reason;
-    if reason is not null and source = 'primary' and rule#>>'{onUnavailable,kind}' = 'fallback' then
-      initial_reason := reason;
-      configuration := rule#>'{onUnavailable,configuration}';
-      source := 'rule_fallback';
-      select * into decision from internal.check_factory_model_routing_target(admission, session_row, configuration, constraints);
-      reason := decision.reason;
-    end if;
-    if reason is null then
-      return prefix || jsonb_build_object('disposition', 'selected', 'source', source, 'reason', 'qualified',
-        'configuration', configuration, 'benchmarkCandidateKey', decision.benchmark_candidate_key,
-        'initialReason', initial_reason);
-    end if;
-  end if;
-  return prefix || jsonb_build_object('disposition', 'escalated', 'source', null, 'reason', coalesce(reason, 'invalid_policy'),
-    'configuration', null, 'benchmarkCandidateKey', null, 'initialReason', initial_reason);
+  for target in select * from (values
+    ('internal.resolve_factory_model_routing_policy(jsonb,session_factory_admission_inputs,sessions,text)', 'pg_temp.legacy_resolve_policy('),
+    ('internal.effective_factory_routing_execution(uuid,uuid,uuid,uuid)', 'pg_temp.legacy_effective(')
+  ) as copies(name, header) loop
+    select replace(body, 'FUNCTION ' || split_part(target.name, '(', 1) || '(', 'FUNCTION ' || target.header)
+      into strict definition from legacy_bodies where name = target.name;
+    execute definition;
+  end loop;
 end;
-$function$;
-create function pg_temp.legacy_effective(p_workspace_id uuid, p_factory_id uuid, p_session_id uuid, p_stage_id uuid DEFAULT NULL::uuid)
- RETURNS jsonb
- LANGUAGE sql
- STABLE
- SET search_path TO ''
-AS $function$
-  select case when admission.routing_scope = 'stage' then (
-      select coalesce(
-        case when override.stage_id = decision.stage_id then override.routing_execution end,
-        decision.execution, decision.canary_baseline_execution)
-      from public.session_factory_stage_routing_decisions decision
-      where (decision.session_id, decision.workspace_id, decision.factory_id, decision.activation_number) =
-          (admission.session_id, admission.workspace_id, admission.factory_id, admission.activation_number)
-        and decision.stage_id = coalesce(p_stage_id, (select owner.current_stage_id from public.sessions owner
-          where (owner.id, owner.workspace_id) = (admission.session_id, admission.workspace_id))))
-    else coalesce(case when override.stage_id is null then override.routing_execution end,
-      admission.routing_execution, admission.routing_canary_baseline_execution)
-  end
-  from public.session_factory_admission_inputs admission
-  left join public.session_factory_routing_overrides override
-    on (override.workspace_id, override.factory_id, override.session_id, override.activation_number) =
-       (admission.workspace_id, admission.factory_id, admission.session_id, admission.activation_number)
-  where (admission.workspace_id, admission.factory_id, admission.session_id) =
-    (p_workspace_id, p_factory_id, p_session_id)
-$function$;
+$$;
 
 \ir fixtures/stage_routing.psql
 
