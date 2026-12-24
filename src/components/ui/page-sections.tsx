@@ -400,7 +400,7 @@ export function PinnedStatus({
   items: readonly PinnedStatusItem[];
 }) {
   return (
-    <div className={cn("ui-sheet min-w-0 space-y-3 px-4 py-3", className)} id={id}>
+    <div className={cn("ui-sheet flex min-w-0 flex-col gap-3 px-4 py-3", className)} id={id}>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <dl className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-1 text-[13px]">
           {items.map((item) => (
