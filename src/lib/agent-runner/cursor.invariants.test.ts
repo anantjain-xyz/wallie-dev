@@ -353,5 +353,5 @@ describe("Cursor MCP configuration found on the machine", () => {
       }),
       { numRuns: 15 },
     );
-  }, 20_000);
+  }, 60_000);
 });

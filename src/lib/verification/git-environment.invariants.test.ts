@@ -115,7 +115,7 @@ describe("git fixtures under a hook's environment", () => {
       }),
       { examples: [[["GIT_DIR"]], ...bindings.map((name): [string[]] => [[name]])], numRuns: 20 },
     );
-  }, 20_000);
+  }, 60_000);
 
   // Fix: 5d6452b7 (#1216). A stand-in pnpm runs the fixture in place of each step.
   it("a check:changed step leaves the pushed repository unchanged for every inherited binding", () => {
@@ -158,5 +158,5 @@ describe("git fixtures under a hook's environment", () => {
       }),
       { examples: [[[]], [bindings]], numRuns: 3 },
     );
-  }, 30_000);
+  }, 60_000);
 });

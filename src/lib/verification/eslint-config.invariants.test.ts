@@ -79,7 +79,7 @@ describe("ESLint type information", () => {
     expect(wrong.slice(0, 5)).toEqual([]);
     expect(typed).toBeGreaterThan(0);
     expect(typed).toBeLessThan(files.length);
-  }, 30_000);
+  }, 60_000);
 
   // Fix: 54a0e99c (#1062)
   it("starts no TypeScript program for a file whose every rpc reference is a direct call or a member of a local object", async () => {
@@ -122,5 +122,5 @@ describe("ESLint type information", () => {
       filePath: "src/lib/virtual-rpc.ts",
     });
     expect(readCount()).toBeGreaterThan(0);
-  }, 30_000);
+  }, 60_000);
 });

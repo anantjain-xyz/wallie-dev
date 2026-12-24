@@ -86,7 +86,7 @@ describe("Vercel file upload under workerd", () => {
     const driver = await loadSandboxProviderDriver("vercel");
     const handle = await driver.createUtility(
       {
-        onSandboxCreated: () => {},
+        onSandboxCreated: async () => {},
         ownerId: "run",
         timeoutMs: 120_000,
         workspaceId: "workspace",

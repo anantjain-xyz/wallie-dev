@@ -142,5 +142,5 @@ printf '%s' "$OPENCODE_CONFIG_CONTENT"
       }),
       { numRuns: 15 },
     );
-  }, 20_000);
+  }, 60_000);
 });

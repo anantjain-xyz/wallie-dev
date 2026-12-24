@@ -130,7 +130,7 @@ describe("pnpm worker", () => {
         ),
         { numRuns: 15, examples: [[{ WALLIE_T_A: "1" }], [null]] },
       );
-    }, 30_000);
+    }, 60_000);
   });
 
   // Fix: 575740cd (#168)

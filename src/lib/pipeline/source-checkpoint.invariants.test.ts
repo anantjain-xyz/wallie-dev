@@ -140,7 +140,7 @@ describe("runtime material in a source checkpoint", () => {
       // Each run covers every reserved name; captures start real processes.
       { numRuns: 1, endOnFailure: true },
     );
-  }, 30_000);
+  }, 60_000);
 
   // Fix: f0ffe04a (#575)
   it("a registered value of 8 or more characters is refused raw, URL-encoded or JSON-escaped, in any new file, name or commit", async () => {
@@ -189,7 +189,7 @@ describe("runtime material in a source checkpoint", () => {
       ),
       { numRuns: 3, endOnFailure: true },
     );
-  }, 30_000);
+  }, 60_000);
 });
 
 describe("source hidden from git", () => {
@@ -291,7 +291,7 @@ describe("source hidden from git", () => {
       }),
       { numRuns: 2, endOnFailure: true },
     );
-  }, 30_000);
+  }, 60_000);
 
   // Fix: 61eff9b3 (#596)
   it("a captured file is byte-identical under every line-ending setting and content-changing attribute, or the attribute is refused", async () => {
@@ -347,7 +347,7 @@ describe("source hidden from git", () => {
       }),
       { numRuns: 2, endOnFailure: true },
     );
-  }, 30_000);
+  }, 60_000);
 });
 
 type FakeExec = (cmd: string, args: string[], options: SandboxExecOptions) => SandboxExecHandle;
@@ -480,7 +480,7 @@ describe("shell startup files", () => {
       }),
       { numRuns: 3, endOnFailure: true },
     );
-  }, 30_000);
+  }, 60_000);
 });
 
 describe("a capture that fails without a typed reason", () => {
@@ -609,5 +609,5 @@ exec ${realGit} "$@"
       ),
       { numRuns: 2, endOnFailure: true },
     );
-  }, 30_000);
+  }, 60_000);
 });

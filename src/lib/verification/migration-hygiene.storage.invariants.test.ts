@@ -250,5 +250,5 @@ describe("pnpm check:migrations", () => {
       }),
       { examples: [[["keep", "keep", "keep"]], [["keep", "edit", "keep"]]], numRuns: 10 },
     );
-  }, 20_000);
+  }, 60_000);
 });

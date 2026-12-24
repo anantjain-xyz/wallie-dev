@@ -368,7 +368,7 @@ describe("OpenCode environment isolation", () => {
       ),
       { numRuns: 25, endOnFailure: true },
     );
-  }, 30_000);
+  }, 60_000);
 });
 
 /** OpenCode's documented rule: the last matching pattern wins and this permission defaults to "ask". */

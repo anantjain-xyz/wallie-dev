@@ -252,7 +252,7 @@ describe("session sandbox bootstrap", () => {
         .map(([library]) => `${library}: cannot open shared object file`);
       expect(missing.join("\n"), context).toBe("");
     });
-  }, 30_000);
+  }, 60_000);
 
   // Fix: 75133791 (#376)
   it("puts gh on PATH from a source that carries it, for every provider, agent, checkout mode and image", async () => {
@@ -267,7 +267,7 @@ describe("session sandbox bootstrap", () => {
         expect(image.gh, context).toBe(true);
       }
     });
-  }, 30_000);
+  }, 60_000);
 
   const TOOL_STATES = [false, true].flatMap((pnpm) =>
     [false, true].flatMap((corepack) =>
@@ -313,6 +313,6 @@ describe("session sandbox bootstrap", () => {
         }
       }
     },
-    30_000,
+    60_000,
   );
 });

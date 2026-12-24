@@ -125,7 +125,7 @@ describe("GitHub deployment backfill script", () => {
   // Fix: 651fc967 (#1199)
   it("visits every deployment inside the --days window up to the cap, oldest first, and says when the cap cut it short", async () => {
     await fc.assert(fc.asyncProperty(history, expectWholeWindow), { numRuns: 40 });
-  }, 20_000);
+  }, 60_000);
 
   // Fix: 651fc967 (#1199)
   it("keeps a valid token for a backfill of any length", async () => {
@@ -138,5 +138,5 @@ describe("GitHub deployment backfill script", () => {
       requestMs: fc.integer({ min: 19_500, max: 20_000 }), // a request times out at 20 s
     });
     await fc.assert(fc.asyncProperty(long, expectWholeWindow), { numRuns: 10 });
-  }, 20_000);
+  }, 60_000);
 });

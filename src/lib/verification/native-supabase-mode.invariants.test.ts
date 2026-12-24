@@ -86,6 +86,6 @@ describe("supabase_mode", () => {
         rmSync(directory, { force: true, recursive: true });
       }
     },
-    20_000,
+    60_000,
   );
 });

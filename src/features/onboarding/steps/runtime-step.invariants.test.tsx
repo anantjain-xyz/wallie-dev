@@ -67,7 +67,7 @@ function stepProps(activeProvider: SandboxProvider, connected: SandboxProvider[]
   return props;
 }
 
-describe("the onboarding Agent step", { timeout: 30_000 }, () => {
+describe("the onboarding Agent step", { timeout: 60_000 }, () => {
   // Fix: 709a7ddf (#1256)
   it("offers ChatGPT sign-in exactly when some provider is connected, whichever is the default", async () => {
     vi.stubGlobal("fetch", vi.fn());

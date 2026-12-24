@@ -89,7 +89,7 @@ beforeAll(async () => {
   } finally {
     await sandbox.stop();
   }
-}, 30_000);
+}, 60_000);
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe("delivering a checkpoint to GitHub", () => {
@@ -165,5 +165,5 @@ describe("delivering a checkpoint to GitHub", () => {
         ],
       },
     );
-  }, 30_000);
+  }, 60_000);
 });

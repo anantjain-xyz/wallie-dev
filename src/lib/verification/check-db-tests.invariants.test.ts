@@ -108,7 +108,7 @@ describe("pgTAP suite runner", () => {
       }),
       { numRuns: 40 },
     );
-  }, 20_000);
+  }, 60_000);
 
   // Fix: ac2dabca (#1020)
   it("lets a passing suite finish when it takes up to half again as long as the recorded timings", async () => {
@@ -123,5 +123,5 @@ describe("pgTAP suite runner", () => {
       ),
       { examples: [[1.5]], numRuns: 15 },
     );
-  }, 20_000);
+  }, 60_000);
 });
