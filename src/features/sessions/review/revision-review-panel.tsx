@@ -12,8 +12,7 @@ import type { FeedbackBatchDetail, FeedbackHistoryPage, ReviewRun } from "./feed
 import type { ReviewCursor, ReviewThreadListPayload } from "./types";
 import { RunActivityLink } from "./run-activity-link";
 
-const buttonClass =
-  "min-h-11 rounded-content border border-border px-3 py-2 text-xs font-medium hover:bg-control-muted disabled:opacity-60";
+const buttonClass = "ui-button min-h-11 text-xs";
 const textClass = "whitespace-pre-wrap break-words [overflow-wrap:anywhere]";
 
 async function read<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -397,7 +396,7 @@ export function RevisionReviewPanel({
                             : "Mapping unavailable."}
                       </p>
                       <ButtonAnchor
-                        className={`${buttonClass} mt-2 inline-flex items-center`}
+                        className={`${buttonClass} mt-2`}
                         href={reviewArtifactLink(
                           thread.artifact_id,
                           thread.artifact_version,
@@ -459,12 +458,12 @@ export function RevisionReviewPanel({
         {history?.batches.length === 0 ? (
           <p className="text-xs text-muted">No submitted feedback.</p>
         ) : null}
-        <ul className="space-y-2">
+        <ul className="ui-sheet divide-y divide-border empty:hidden">
           {history?.batches.map((batch) => (
             <li key={batch.id}>
-              <Button
+              <button
                 type="button"
-                className={`${buttonClass} w-full text-left [overflow-wrap:anywhere]`}
+                className="min-h-11 w-full px-3 py-2.5 text-left text-xs font-medium [overflow-wrap:anywhere] hover:bg-control-hover focus-visible:-outline-offset-2"
                 onClick={() => void showBatch(batch.id)}
               >
                 Feedback on version {batch.artifact_version} ·{" "}
@@ -476,7 +475,7 @@ export function RevisionReviewPanel({
                     "Unknown time"
                   )}
                 </span>
-              </Button>
+              </button>
             </li>
           ))}
         </ul>

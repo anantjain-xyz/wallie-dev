@@ -5,7 +5,7 @@ import { SessionsWorkbench } from "@/features/sessions/components/sessions-workb
 const listRowTitleWidths = ["w-7/12", "w-5/12", "w-8/12", "w-6/12", "w-9/12", "w-4/12"];
 
 function FilterChipSkeleton({ className = "w-20" }: { className?: string }) {
-  return <SkeletonBlock className={`h-11 md:h-9 rounded-content ${className}`} />;
+  return <SkeletonBlock className={`h-11 md:h-9 rounded-full ${className}`} />;
 }
 
 function SessionRowSkeleton({ index }: { index: number }) {
@@ -32,7 +32,7 @@ function SessionRowSkeleton({ index }: { index: number }) {
         <SkeletonBlock className="h-3 w-14" />
       </div>
       <div className="sessions-ledger-cell sessions-ledger-cell-actions">
-        <SkeletonBlock className="h-7 w-7" />
+        <SkeletonBlock className="h-7 w-7 rounded-full" />
       </div>
     </li>
   );
@@ -40,9 +40,9 @@ function SessionRowSkeleton({ index }: { index: number }) {
 
 function StageRailSkeleton() {
   return (
-    <div className="mb-4 flex flex-wrap gap-1.5 border-b border-border pb-3" aria-hidden="true">
+    <div className="mb-4 flex flex-wrap gap-1.5" aria-hidden="true">
       {Array.from({ length: 3 }, (_, index) => (
-        <SkeletonBlock key={index} className="h-10 w-28" />
+        <SkeletonBlock key={index} className="h-10 w-28 rounded-full" />
       ))}
     </div>
   );
@@ -50,7 +50,7 @@ function StageRailSkeleton() {
 
 function ArtifactPanelSkeleton() {
   return (
-    <section className="ui-sheet flex min-h-0 flex-col lg:rounded-r-none lg:border-r-0">
+    <section className="flex min-h-0 flex-col">
       <div className="space-y-2 border-b border-border px-4 py-3">
         <SkeletonBlock className="h-4 w-40 max-w-full" />
         <SkeletonBlock className="h-3 w-56 max-w-full" />
@@ -84,7 +84,7 @@ export function SessionsListLoadingSkeleton() {
           </div>
           <div className="mt-2 min-h-4" />
         </div>
-        <div aria-hidden="true" className="ui-sheet sessions-ledger overflow-hidden">
+        <div aria-hidden="true" className="ui-sheet sessions-ledger">
           <div className="sessions-ledger-header">
             {["Session", "Stage", "Status", "Repository", "Updated", ""].map((label) => (
               <div key={label}>{label}</div>
@@ -111,17 +111,17 @@ export function SessionDetailLoadingSkeleton() {
           eyebrow={<SkeletonBlock className="h-4 w-32" />}
           titleAsChild
           title={<SkeletonBlock className="h-8 w-full max-w-[520px]" />}
-          actions={<SkeletonBlock className="h-9 w-24" />}
+          actions={<SkeletonBlock className="h-9 w-24 rounded-full" />}
         />
 
         <StageRailSkeleton />
 
         <div
-          className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(18rem,3fr)] lg:gap-0 lg:gap-x-0"
+          className="ui-sheet grid grid-cols-1 lg:grid-cols-[minmax(0,7fr)_minmax(18rem,3fr)]"
           aria-hidden="true"
         >
           <ArtifactPanelSkeleton />
-          <aside className="ui-sheet space-y-5 p-4 lg:rounded-l-none">
+          <aside className="space-y-5 border-t border-border p-4 lg:border-s lg:border-t-0">
             <SkeletonBlock className="h-4 w-20" />
             {Array.from({ length: 4 }, (_, index) => (
               <div key={index} className="flex items-center justify-between gap-4">

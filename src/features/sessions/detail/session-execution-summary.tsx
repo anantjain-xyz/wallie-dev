@@ -47,11 +47,7 @@ export function SessionExecutionSummary({
               ? snapshot.activity
               : "Follow the latest run for execution details and recovery actions.";
   return (
-    <section
-      ref={motionRef}
-      aria-label="Current execution"
-      className="mb-4 rounded-content border border-border bg-sheet px-4 py-3"
-    >
+    <section ref={motionRef} aria-label="Current execution" className="ui-sheet mb-4 px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground" role="status">

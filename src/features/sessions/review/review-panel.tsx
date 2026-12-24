@@ -13,7 +13,7 @@ import {
 
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { Button, ButtonAnchor } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import {
   SessionWriteResponseError,
@@ -76,10 +76,8 @@ export type PassageThreadRequest =
 
 type LoadedReviewSnapshot = ReviewThreadListPayload & { knownCoverageIds: Set<string> };
 
-const buttonClass =
-  "min-h-11 rounded-content border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-control-muted disabled:cursor-wait disabled:opacity-60";
-const fieldClass =
-  "w-full rounded-content border border-border bg-sheet px-3 py-2 text-sm text-foreground";
+const buttonClass = "ui-button min-h-11 text-xs";
+const fieldClass = "ui-input";
 const inlineLinkClass =
   "inline-flex min-h-11 items-center text-xs font-medium text-accent hover:underline";
 
@@ -654,15 +652,15 @@ export function ArtifactReviewPanel({
       aria-labelledby={headingId}
       id={panelId}
       className={cn(
-        "min-w-0 bg-sheet p-3 sm:p-4",
-        !inline && "rounded-content border border-border",
+        "min-w-0 p-3 sm:p-4",
+        !inline && "rounded-panel border border-(--panel-edge) bg-panel",
       )}
     >
       <div
         className={cn(
           "flex items-center justify-between gap-2",
           inline &&
-            "sticky top-0 z-10 -mx-3 -mt-3 mb-3 border-b border-border bg-sheet px-3 py-2 sm:-mx-4 sm:-mt-4 sm:px-4",
+            "sticky top-0 z-10 -mx-3 -mt-3 mb-3 border-b border-border bg-overlay px-3 py-2 sm:-mx-4 sm:-mt-4 sm:px-4",
         )}
       >
         <div>
@@ -706,7 +704,7 @@ export function ArtifactReviewPanel({
             aria-label="Close comments"
             className={
               inline
-                ? "flex size-11 shrink-0 items-center justify-center rounded-content border border-border text-muted hover:bg-control-muted"
+                ? "flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-muted hover:bg-control-muted"
                 : buttonClass
             }
             onClick={() => {
@@ -813,7 +811,7 @@ export function ArtifactReviewPanel({
           <div className="flex flex-wrap gap-2">
             <Button
               aria-busy={pending}
-              className={cn(buttonClass, "border-accent bg-accent-soft text-accent")}
+              className={"ui-button-primary min-h-11 text-xs"}
               disabled={pending || !body.trim()}
               type="submit"
             >
@@ -856,10 +854,7 @@ export function ArtifactReviewPanel({
           ) : (
             (["open", "closed"] as const).map((filter) => (
               <Button
-                className={cn(
-                  buttonClass,
-                  filter === threadFilter && "border-accent bg-accent-soft text-accent",
-                )}
+                className={cn(buttonClass, filter === threadFilter && "border-accent text-accent")}
                 key={filter}
                 aria-pressed={filter === threadFilter}
                 onClick={() => setThreadFilter(filter)}
@@ -968,8 +963,8 @@ export function ArtifactReviewPanel({
                 Jump to passage
               </button>
             ) : null}
-            <ButtonAnchor
-              className={inline ? inlineLinkClass : cn(buttonClass, "inline-flex items-center")}
+            <a
+              className={inlineLinkClass}
               href={reviewArtifactLink(
                 artifactId,
                 artifactVersion,
@@ -978,7 +973,7 @@ export function ArtifactReviewPanel({
               )}
             >
               Thread link
-            </ButtonAnchor>
+            </a>
           </div>
           {inline?.passageMessage ? (
             <p className="text-xs text-muted" role="status">
@@ -1027,7 +1022,7 @@ export function ArtifactReviewPanel({
                     aria-label="Edit comment"
                     className={
                       inline
-                        ? "flex size-11 items-center justify-center rounded-content text-muted hover:bg-control-muted"
+                        ? "flex size-11 items-center justify-center rounded-full bg-transparent text-muted hover:bg-control-muted"
                         : cn(buttonClass, "mt-1")
                     }
                     disabled={pending}

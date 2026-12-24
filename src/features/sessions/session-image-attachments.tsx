@@ -62,7 +62,7 @@ export function SessionImageAttachments({
             >
               <Image
                 alt={`Preview of ${image.fileName}`}
-                className="h-12 w-12 shrink-0 rounded-content border border-border object-cover"
+                className="h-12 w-12 shrink-0 rounded-lg border border-border object-cover"
                 height={48}
                 src={image.previewUrl}
                 unoptimized
@@ -78,11 +78,11 @@ export function SessionImageAttachments({
               {image.status === "uploading" || image.status === "removing" ? (
                 <Spinner className="h-4 w-4 shrink-0" label={statusLabel(image.status)} />
               ) : (
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-2">
                   {image.status === "error" ? (
                     <Button
                       aria-label={`Retry ${image.fileName}`}
-                      className="ui-button px-2 py-1 text-xs"
+                      className="ui-button px-3 py-1 text-xs"
                       disabled={disabled}
                       onClick={() => onRetry(image.clientId)}
                       type="button"
@@ -92,7 +92,7 @@ export function SessionImageAttachments({
                   ) : null}
                   <Button
                     aria-label={`Remove ${image.fileName}`}
-                    className="ui-button px-2 py-1 text-xs"
+                    className="ui-button px-3 py-1 text-xs"
                     disabled={disabled}
                     onClick={() => onRemove(image.clientId)}
                     type="button"

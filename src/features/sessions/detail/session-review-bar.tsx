@@ -575,7 +575,7 @@ export function SessionReviewBar({
       mode.kind === "historical_version")
   ) {
     return (
-      <div className="mt-4 rounded-content border border-border px-3 py-2" role="status">
+      <div className="ui-sheet mt-4 px-4 py-3" role="status">
         <p className="text-sm text-muted">{mode.reason}</p>
       </div>
     );
@@ -693,7 +693,7 @@ export function SessionReviewBar({
         data-drawer-open={drawerOpen ? "" : undefined}
         className={cn(
           reviewLayout.decision,
-          "min-w-0 rounded-b-content pt-2",
+          "min-w-0 pt-2",
           "pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]",
           "pb-[max(0.75rem,env(safe-area-inset-bottom))]",
           drawerOpen && "invisible",

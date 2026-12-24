@@ -1309,7 +1309,7 @@ function ArtifactPanelStage({
           <div ref={setCommentControlHost} />
         ) : hasComments ? (
           <button
-            className="min-h-11 min-w-11 rounded-content px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
+            className="min-h-11 min-w-11 rounded-full px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
             onClick={() => {
               setSelectedTab("rendered");
               setOpenComments(true);
@@ -1327,7 +1327,7 @@ function ArtifactPanelStage({
             aria-controls={evidenceId}
             onClick={toggleEvidence}
             ref={evidenceDisclosure}
-            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-content px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent max-sm:hidden sm:min-h-8 sm:px-2"
+            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-full px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent max-sm:hidden sm:min-h-8 sm:px-2"
           >
             Evidence
             <ChevronDownIcon
@@ -1373,10 +1373,7 @@ function ArtifactPanelStage({
             <EmptyHint text="No artifact versions recorded for this stage." />
           ) : null}
           {metadata && metadata.length > 0 ? (
-            <ul
-              aria-label="Artifact versions"
-              className="divide-y divide-border border-y border-border"
-            >
+            <ul aria-label="Artifact versions" className="ui-sheet divide-y divide-border">
               {metadata.map((artifact) => {
                 const isLatest = artifact.id
                   ? artifact.id === latestArtifactId
@@ -1570,9 +1567,9 @@ function TabButton({
       aria-controls={controls}
       aria-selected={active}
       className={cn(
-        "min-h-11 min-w-11 rounded-content px-0.5 py-1 text-xs font-medium focus-visible:outline-accent sm:min-h-8 sm:px-2.5",
+        "min-h-11 min-w-11 rounded-full px-2 py-1 text-xs font-medium focus-visible:outline-accent sm:min-h-8 sm:px-3",
         active
-          ? "rounded-b-none text-foreground shadow-[inset_0_-2px_var(--accent)]"
+          ? "bg-control-muted text-foreground"
           : "text-muted hover:bg-control-hover hover:text-foreground",
         className,
       )}
@@ -1709,7 +1706,7 @@ function ArtifactBodyView({
         data-te={isMarkdown ? Array.from(formatted).length : undefined}
         className={cn(
           "whitespace-pre-wrap break-words rounded-content p-3 text-xs leading-5 text-foreground",
-          !isMarkdown && "bg-canvas",
+          !isMarkdown && "bg-control-muted",
         )}
       >
         {formatted}
@@ -1725,9 +1722,9 @@ function ArtifactBodyView({
     >
       {showRaw && isMarkdown ? (
         <div className="mb-2 flex justify-end">
-          <button
+          <Button
             type="button"
-            className="inline-grid min-h-11 items-center justify-center rounded-content border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-control-muted focus-visible:outline-accent sm:min-h-8"
+            className="ui-button inline-grid min-h-11 text-xs sm:min-h-8"
             aria-disabled={copyPending}
             aria-busy={copyPending}
             onClick={() => {
@@ -1743,7 +1740,7 @@ function ArtifactBodyView({
                 {copyPending ? "Copying…" : copiedKey === key ? "Copied" : "Copy Markdown"}
               </span>
             </span>
-          </button>
+          </Button>
         </div>
       ) : null}
       {isMarkdown && artifact.id ? (
@@ -1785,7 +1782,7 @@ export function leadingHeadingRepeatsTitle(markdown: string, title = ""): boolea
 
 function EmptyHint({ text }: { text: string }) {
   return (
-    <p className="rounded-content border border-dashed border-border px-3 py-6 text-center text-xs text-muted">
+    <p className="rounded-content border border-border bg-control-muted px-3 py-6 text-center text-xs text-muted">
       {text}
     </p>
   );

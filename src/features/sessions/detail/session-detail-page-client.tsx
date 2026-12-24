@@ -1948,7 +1948,7 @@ function SessionDetailContent({
           mergeRequest={prMerge ? prMerge.request : undefined}
           session={session}
         />
-        <div className="mb-3 flex min-w-0 items-center gap-3 border-b border-border">
+        <div className="mb-3 flex min-w-0 items-center gap-3">
           <StageTimeline
             onSelect={handleSelectStage}
             archived={Boolean(session.archivedAt)}

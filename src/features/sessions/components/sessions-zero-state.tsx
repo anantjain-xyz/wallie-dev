@@ -3,7 +3,6 @@ import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { onboardingSetupAction, type OnboardingResumeState } from "@/features/onboarding/resume";
 import { workspaceOnboardingPath } from "@/lib/routes";
-import { cn } from "@/lib/utils";
 
 type SessionsZeroStateProps = {
   /** Owners and admins resume setup; members can only view it. */
@@ -54,7 +53,7 @@ export function SessionsZeroState({
           </ButtonLink>
         )
       }
-      className={cn("border-dashed", className)}
+      className={className}
       description={
         hasArchivedSessions
           ? shouldResumeSetup

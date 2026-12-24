@@ -136,7 +136,7 @@ export function SessionsSearchForm({
       <label className="sr-only" htmlFor={inputId}>
         Search
       </label>
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <FilterSearch
           aria-keyshortcuts={shortcutsEnabled ? "/" : undefined}
           aria-label={accessibleLabel}

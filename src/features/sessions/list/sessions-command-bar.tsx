@@ -350,7 +350,7 @@ export function SessionsCommandBar({
         aria-busy={isPending}
         className={cn(
           FILTER_BAR_CLASS,
-          "items-stretch gap-1.5 border-0 py-1.5 max-sm:flex-nowrap max-sm:py-0 sm:items-end",
+          "items-stretch gap-2 border-0 py-1.5 max-sm:flex-nowrap max-sm:py-0 sm:items-end",
         )}
       >
         <SessionsSearchForm
@@ -385,14 +385,14 @@ export function SessionsCommandBar({
           {activeFilterCount > 0 ? (
             <span
               aria-hidden="true"
-              className="type-annotation inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 font-semibold tabular-nums text-white"
+              className="type-annotation inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 font-semibold tabular-nums text-primary-foreground"
             >
               {activeFilterCount}
             </span>
           ) : null}
         </Button>
 
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-sm:hidden">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:hidden">
           <Select
             value={optimisticQuery.stageSlug ?? "__all__"}
             onValueChange={(nextValue) =>

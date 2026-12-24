@@ -126,7 +126,7 @@ function PreviousArtifact({
   const [open, setOpen] = useState(false);
   return (
     <details
-      className="group/previous min-w-0 border-t border-border pt-3"
+      className="group/previous min-w-0"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-2 rounded-content text-xs text-muted hover:text-foreground focus-visible:outline-accent [&::-webkit-details-marker]:hidden">

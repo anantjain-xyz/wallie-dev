@@ -1,6 +1,5 @@
 .surface {
   min-block-size: calc(100svh - var(--shell-scroll-padding));
-  background: light-dark(var(--surface-sheet), var(--surface-canvas));
 }
 
 .workbench {
@@ -23,7 +22,6 @@
 
 .decision {
   position: relative;
-  background: var(--surface-sheet);
   border-block-start: 1px solid var(--border);
 }
 
@@ -148,6 +146,9 @@
     inset-block-end: var(--wallie-visual-viewport-bottom-offset);
     /* Below the sticky shell header (z-index 20) so it never paints over it. */
     z-index: 10;
+    /* The artifact scrolls under it. */
+    background: var(--glass-fill);
+    backdrop-filter: var(--glass-filter);
   }
 }
 
@@ -160,7 +161,10 @@
     > .decision {
     position: fixed;
     inset-inline: 0;
-    border-radius: 0;
+    border: solid var(--glass-edge);
+    border-width: 1px 0 0;
+    border-radius: var(--panel-radius) var(--panel-radius) 0 0;
+    box-shadow: var(--shadow-elevated);
   }
 
   .surface:has(.workbench > .rail > .decision):not(
