@@ -559,7 +559,8 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background-color: var(--surface-canvas);
+    /* No canvas colour here: glass pictures fixed elements last, so an opaque field would hide the page
+       from it. `html` paints the canvas. */
     background-image:
       radial-gradient(60vmax 50vmax at 8% -6%, var(--ambient-1), transparent),
       radial-gradient(52vmax 46vmax at 98% 12%, var(--ambient-2), transparent),
@@ -1436,7 +1437,7 @@
   }
 
   .ui-command-bar {
-    @apply flex flex-wrap items-center gap-3 border-y border-border py-3;
+    @apply flex flex-wrap items-center gap-3 py-1;
   }
 
   .ui-metadata-list {

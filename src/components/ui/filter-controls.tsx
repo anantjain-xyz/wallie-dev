@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 /** Shared toolbar geometry; ordinary form fields elsewhere keep their own sizing. */
 export const FILTER_CONTROL_CLASS = "h-11 min-h-0 rounded-control text-base md:h-9 md:text-[13px]";
-export const FILTER_BAR_CLASS = "flex flex-wrap items-center gap-2 border-y border-border py-3";
+export const FILTER_BAR_CLASS = "flex flex-wrap items-center gap-2 py-1";
 export const FILTER_SEARCH_CLASS = "min-w-0 flex-1 basis-full sm:basis-60";
 
 export function FilterSearch({

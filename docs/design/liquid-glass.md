@@ -33,8 +33,9 @@ say what state a control is in, never how high it stands. Only floating overlays
 | `rounded-full`    | —    | Chips, tabs, avatars, dots and status pills                               |
 
 A nested corner is never rounder than the one around it, and nothing square may reach into a rounded
-corner. Keep separate glass buttons at least 8px apart: closer than 6px, the kit melts them into one
-body.
+corner. Keep separate glass buttons at least 8px apart. The kit can melt close neighbours into one
+body; `glass-kit.ts` turns that off, because a sticky bar's buttons would melt into the ones scrolling
+under it.
 
 ## How the glass is drawn
 
@@ -52,8 +53,8 @@ Things to know about what the engine sees:
   It cannot see `::before`, `::after`, shadows, conic gradients, rotation or filters. Colour that glass
   should bend goes in the `background` of a real element, and a glass host is never rotated.
 - It paints `position: fixed` and `sticky` elements last. A fixed element with an opaque background
-  hides everything else from the glass, which is why the landing page gives `[data-ambient]` a
-  transparent `background-color`; `html` paints the canvas.
+  hides everything else from the glass, which is why `[data-ambient]` has no `background-color`; `html`
+  paints the canvas.
 - Clear glass that stays still while the page scrolls under it takes a new picture on every frame. The
   landing and docs headers are frosted with `backdrop-filter` instead: it looks the same, and the
   browser does it off the main thread.

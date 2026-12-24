@@ -81,7 +81,7 @@ export function useGlassKit() {
  */
 function glassFor(host: Element): GlassLayerProps | null {
   if (host.matches(".ui-button-primary, .ui-button-danger")) return { material: "tinted" };
-  if (host.matches(".bg-transparent")) return null;
+  if (host.matches(".bg-transparent, .ui-link-action")) return null;
   return { material: "clear", surface: "hybrid" };
 }
 

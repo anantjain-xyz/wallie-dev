@@ -305,7 +305,7 @@ export function ChartFigure({
         <div
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute z-10 rounded-content border border-border bg-overlay px-2.5 py-2 text-xs leading-[18px] shadow-[var(--shadow-elevated)]",
+            "pointer-events-none absolute z-10 rounded-content border border-(--glass-edge) bg-(--glass-fill) px-2.5 py-2 text-xs leading-[18px] shadow-(--shadow-elevated) [backdrop-filter:var(--glass-filter)]",
             // Phones show a selection in the read-out row instead.
             tip.touch && "max-sm:hidden",
           )}

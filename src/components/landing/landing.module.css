@@ -39,11 +39,6 @@
   --ambient-3: rgba(60, 200, 180, 0.28);
   scroll-padding-block-start: 0;
 }
-/* The kit paints fixed elements last in its picture of the page: an opaque field would cover the
-   wallpaper the example card bends. `html` already has the canvas colour. */
-:global(html):has(.page) :global([data-ambient]) {
-  background-color: transparent;
-}
 :global(html[data-theme="dark"]):has(.page) {
   --ambient-1: rgba(116, 104, 255, 0.38);
   --ambient-2: rgba(226, 110, 60, 0.22);
