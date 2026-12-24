@@ -9,7 +9,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BotChatView } from "./bot-chat-view";
 import type { BotImageUploads } from "./bot-image-drafts";
 import type { BotThreadMessage, BotThreadPage } from "./bot-thread-contracts";
-import { botThreadReducer, initialBotThreadState, type BotThreadAction } from "./bot-thread-state";
+import {
+  botThreadReducer,
+  initialBotThreadState,
+  type BotThreadAction,
+  type PendingBotMessage,
+} from "./bot-thread-state";
 
 afterEach(cleanup);
 beforeAll(() => {
@@ -307,14 +312,14 @@ describe("bot composer images", () => {
       image: uploaded(`d${++next}`, file.name),
     }));
     const onDismissPending = vi.fn();
-    const failed = {
+    const failed: PendingBotMessage = {
       requestId: "req",
       text: "the shots",
       images,
-      status: "failed" as const,
-      error: "network" as const,
+      status: "failed",
+      error: "network",
     };
-    const view = (pending: (typeof failed)[]) => (
+    const view = (pending: PendingBotMessage[]) => (
       <BotChatView
         canManageWorkspace
         imageUploads={{ upload, remove: vi.fn() }}
@@ -343,6 +348,7 @@ describe("bot composer images", () => {
       composer,
       onDismissPending,
       settle: () => rerender(view([])),
+      show: (change: Partial<PendingBotMessage>) => rerender(view([{ ...failed, ...change }])),
     };
   }
   const roomWarning = (count: number) =>
@@ -386,6 +392,22 @@ describe("bot composer images", () => {
     settle();
     expect(screen.queryByText(/here to edit the message/)).toBeNull();
     expect(document.querySelectorAll("[data-bot-image]")).toHaveLength(3);
+  });
+
+  it("drops the room warning when Retry starts, and it stays gone if the retry fails", async () => {
+    const { show } = await renderWithFailedMessage([
+      uploaded("f1", "one.png"),
+      uploaded("f2", "two.png"),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByText(roomWarning(1))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(screen.queryByText(/here to edit the message/)).toBeNull();
+    // Sending again under the same request id, then failing again.
+    show({ status: "sending", error: null });
+    expect(screen.queryByText(/here to edit the message/)).toBeNull();
+    show({});
+    expect(screen.queryByText(/here to edit the message/)).toBeNull();
   });
 
   it("shows a sent message's images as links to the owner-only image route", () => {

@@ -315,7 +315,8 @@ export function BotChatView({
   const [imageDrafts, setImageDrafts] = useState<BotImageDraft[]>(() => initialImageDrafts ?? []);
   const [imageError, setImageError] = useState<string | null>(initialImageError ?? null);
   // The failed message whose Edit was refused for want of room. Its warning
-  // lasts only while that message is still waiting and still doesn't fit.
+  // lasts only while that message is still failed (not retrying, sent or
+  // dismissed) and its images still don't fit.
   const [editBlockedRequestId, setEditBlockedRequestId] = useState<string | null>(null);
   const imageDraftsRef = useRef(imageDrafts);
   useLayoutEffect(() => {
@@ -404,7 +405,9 @@ export function BotChatView({
         ? "Add a message to send with the images."
         : null;
   const editBlocked = editBlockedRequestId
-    ? state.pending.find((pending) => pending.requestId === editBlockedRequestId)
+    ? state.pending.find(
+        (pending) => pending.requestId === editBlockedRequestId && pending.status === "failed",
+      )
     : undefined;
   const editOver = editBlocked ? imagesOverLimit(imageDrafts, editBlocked) : 0;
   const editError =
@@ -720,6 +723,8 @@ export function BotChatView({
 
   function retryPending(pending: PendingBotMessage) {
     scrollToEndRef.current = true;
+    // Retrying answers the Edit warning: it is not shown again if this send fails too.
+    if (pending.requestId === editBlockedRequestId) setEditBlockedRequestId(null);
     if (pending.images?.length) onSend(pending.text, pending.requestId, pending.images);
     else onSend(pending.text, pending.requestId);
   }
