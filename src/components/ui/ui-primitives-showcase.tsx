@@ -297,6 +297,28 @@ export function UiPrimitivesShowcase() {
                     name="workspace-name"
                   />
                 </label>
+                <div className="mt-4 space-y-4">
+                  <SelectField
+                    label="Default repository"
+                    onValueChange={setRepository}
+                    options={repositoryOptions}
+                    value={repository}
+                  />
+                  <fieldset className="space-y-2 text-sm">
+                    <legend className="type-label">Visibility</legend>
+                    {["Everyone", "Members", "Owners"].map((audience) => (
+                      <label className="flex items-center gap-2" key={audience}>
+                        <input
+                          defaultChecked={audience === "Members"}
+                          disabled={audience === "Owners"}
+                          name="workspace-visibility"
+                          type="radio"
+                        />
+                        {audience}
+                      </label>
+                    ))}
+                  </fieldset>
+                </div>
                 <DialogFooter>
                   <DialogClose asChild>
                     <Button className="ui-button" type="button">
