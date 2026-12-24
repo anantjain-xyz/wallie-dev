@@ -10,11 +10,11 @@ type TokenMap = Record<string, string>;
 const semanticPairings = [
   {
     foreground: "text-primary",
-    backgrounds: ["surface-canvas", "surface-sheet", "surface-overlay", "control-muted"],
+    backgrounds: ["surface-canvas", "surface-sheet", "surface-overlay", "control-muted", "pill"],
   },
   {
     foreground: "text-secondary",
-    backgrounds: ["surface-canvas", "surface-sheet", "surface-overlay", "control-muted"],
+    backgrounds: ["surface-canvas", "surface-sheet", "surface-overlay", "control-muted", "pill"],
   },
   {
     foreground: "primary",

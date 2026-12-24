@@ -205,7 +205,7 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
   const context = useMemo(() => ({ setNoticeHost, startNavigation }), [startNavigation]);
   const notice = slow ? (
     <div
-      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border bg-sheet px-2 py-1"
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-(--panel-edge) px-2 py-1"
       data-route-notice=""
     >
       <p className="type-body font-semibold text-foreground" role="status">
