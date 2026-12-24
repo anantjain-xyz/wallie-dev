@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceSidebar } from "@/components/app-shell/workspace-sidebar";
@@ -28,6 +28,19 @@ vi.mock("next/link", () => ({
       {children}
     </a>
   ),
+}));
+
+// The bot list reads the page's path; outside an app router it would be null.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  usePathname: () => "/w/acme/inbox",
+}));
+
+// Null is a page without the provider: shortcuts count as on, as in the shell's default.
+const shortcuts = vi.hoisted(() => ({ value: null as { enabled: boolean } | null }));
+vi.mock("@/components/app-shell/workspace-shortcuts-context", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useOptionalWorkspaceShortcuts: () => shortcuts.value,
 }));
 
 const mobile = {
@@ -78,10 +91,24 @@ beforeEach(() => {
       disconnect() {}
     },
   );
+  // For the bot list's avatars.
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
 });
 
 afterEach(() => {
   cleanup();
+  shortcuts.value = null;
   vi.unstubAllGlobals();
 });
 
@@ -209,6 +236,41 @@ describe("WorkspaceSidebar groups", () => {
     const current = views("Analytics")!.querySelectorAll('[aria-current="page"]');
     expect(Array.from(current).map((link) => link.textContent)).toEqual(["Failure groups"]);
     expect(current[0]).toHaveAttribute("href", "/w/acme/failure-groups?factory=mobile");
+  });
+});
+
+describe("WorkspaceSidebar Bots shortcut", () => {
+  const bots = () => within(screen.getByRole("group", { name: "Bots" }));
+  const keycaps = () =>
+    Array.from(screen.getByRole("group", { name: "Bots" }).querySelectorAll("kbd")).map(
+      (key) => key.textContent,
+    );
+
+  // The keys come with the bot list, which the shell's placeholder loads after the page.
+  // Importing it first keeps that load quick here.
+  beforeAll(() => import("@/features/bots/bot-nav-list"), 30_000);
+  // The list replaces the placeholder's group, so look from the page.
+  const loaded = () => screen.findByText("Keeps an eye on your sessions");
+
+  it("shows G then T, which opens the first bot, on the Bots group", async () => {
+    render(sidebar("/w/acme/inbox"));
+    await loaded();
+    expect(keycaps()).toEqual(["G", "T"]);
+    expect(bots().getByRole("link", { name: "Wallie" })).toHaveAttribute(
+      "aria-description",
+      "Keeps an eye on your sessions. Shortcut: G then T",
+    );
+  });
+
+  it("shows no chord while shortcuts are off", async () => {
+    shortcuts.value = { enabled: false };
+    render(sidebar("/w/acme/inbox"));
+    await loaded();
+    expect(keycaps()).toEqual([]);
+    expect(bots().getByRole("link", { name: "Wallie" })).toHaveAttribute(
+      "aria-description",
+      "Keeps an eye on your sessions",
+    );
   });
 });
 
