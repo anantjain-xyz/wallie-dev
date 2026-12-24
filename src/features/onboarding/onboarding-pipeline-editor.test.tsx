@@ -195,6 +195,26 @@ describe("OnboardingPipelineEditor", () => {
     expect(screen.getByRole("textbox", { name: /Pipeline name/ })).toHaveFocus();
   });
 
+  it("retries an unconfirmed save with the same id for the new stage", async () => {
+    renderEditor();
+    fireEvent.click(screen.getByRole("button", { name: "+ Add stage" }));
+    fireEvent.change(promptField(2), { target: { value: "Check it." } });
+    const anyone = document.querySelectorAll<HTMLInputElement>('input[value="anyone"]');
+    fireEvent.click(anyone[anyone.length - 1]!);
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Save pipeline" }));
+    await screen.findByText(/Couldn’t confirm the pipeline was saved/);
+    fireEvent.click(screen.getByRole("button", { name: "Save pipeline" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    const newStageIds = fetchMock.mock.calls.map(
+      ([, init]) => JSON.parse(String(init!.body)).stages[2].id,
+    );
+    expect(newStageIds[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f-]{27}$/);
+    expect(newStageIds[1]).toBe(newStageIds[0]);
+  });
+
   describe("footer Continue", () => {
     function renderReporting(props: Partial<Parameters<typeof OnboardingPipelineEditor>[0]> = {}) {
       const reports: Array<OnboardingStepActionState | null> = [];

@@ -8,6 +8,7 @@ import type {
 } from "@/features/pipeline/types";
 import { PIPELINE_DASHBOARD_PAGE_SIZE } from "@/features/pipeline/types";
 import { encodePipelineDashboardCursor } from "@/features/pipeline/cursor";
+import { compareSessionTimestamps } from "@/features/sessions/optimistic";
 
 export type PipelineRecoveryChanges = {
   sessions: Map<string, PipelineDashboardCard | null>;
@@ -19,11 +20,15 @@ export type PipelineRecoveryChanges = {
   pullRequests: Map<string, PipelineDashboardPullRequest[]>;
 };
 
+/** Session version at which Realtime removed each card; null for a deleted session. */
+type RemovedPipelineCards = ReadonlyMap<string, string | null>;
+
 export type PipelineBoardAction =
   | { lanes: PipelineDashboardLane[]; changes?: PipelineRecoveryChanges; type: "recover" }
   | {
       invalidatedCardIds?: ReadonlySet<string>;
       lanes: PipelineDashboardLane[];
+      removedCards?: RemovedPipelineCards;
       type: "reconcile";
     }
   | { card: PipelineDashboardCard; isInsert: boolean; type: "upsert" }
@@ -164,15 +169,70 @@ export function createPipelineBoardState(lanes: PipelineDashboardLane[]): Pipeli
     return { ...lane, cardIds: sortCardIds(cardIds, cardsById) };
   });
 
-  return { cardsById, lanes: normalizedLanes, offPageCardLaneKeys: {} };
+  return {
+    cardsById,
+    lanes: normalizedLanes,
+    liveRelatedFields: {},
+    offPageCardLaneKeys: {},
+    offPageCards: {},
+  };
+}
+
+/** A route refresh can be read before Realtime rows this board already applied. */
+function withNewerLiveCards(
+  refreshed: PipelineBoardState,
+  current: PipelineBoardState,
+  invalidatedCardIds: ReadonlySet<string>,
+  removedCards: RemovedPipelineCards,
+): PipelineBoardState {
+  let board = refreshed;
+  for (const [id, card] of Object.entries(refreshed.cardsById)) {
+    const removedAt = removedCards.get(id);
+    if (
+      removedAt === null ||
+      (removedAt !== undefined && compareSessionTimestamps(card.updatedAt, removedAt) <= 0)
+    ) {
+      board = removePipelineCard(board, id);
+      continue;
+    }
+    const live = current.cardsById[id] ?? current.offPageCards[id];
+    if (
+      !live ||
+      invalidatedCardIds.has(id) ||
+      compareSessionTimestamps(live.updatedAt, card.updatedAt) <= 0
+    )
+      continue;
+    // Runs and PRs arrive in their own events. Keep the live ones only if such an
+    // event arrived; otherwise the snapshot repairs what this board missed.
+    const related = current.liveRelatedFields[id];
+    const combined = {
+      ...live,
+      latestRunId: related?.run ? live.latestRunId : card.latestRunId,
+      latestRunStatus: related?.run ? live.latestRunStatus : card.latestRunStatus,
+      pullRequests: related?.pullRequests ? live.pullRequests : card.pullRequests,
+    };
+    const next = sameCard(live, combined) ? live : combined;
+    const moved = upsertPipelineCard(board, next, false);
+    if (moved === board) continue; // The snapshot has no lane for the live stage.
+    // The upsert keeps the snapshot's pull requests, so put the combined card back.
+    const key = moved.cardsById[id] ? "cardsById" : "offPageCards";
+    board = { ...moved, [key]: { ...moved[key], [id]: next } };
+  }
+  return board;
 }
 
 function reconcilePipelineBoard(
   current: PipelineBoardState,
   refreshedLanes: PipelineDashboardLane[],
   invalidatedCardIds: ReadonlySet<string> = new Set(),
+  removedCards: RemovedPipelineCards = new Map(),
 ): PipelineBoardState {
-  const refreshed = createPipelineBoardState(refreshedLanes);
+  const refreshed = withNewerLiveCards(
+    createPipelineBoardState(refreshedLanes),
+    current,
+    invalidatedCardIds,
+    removedCards,
+  );
   const currentByLane = new Map(current.lanes.map((lane) => [pipelineLaneKey(lane), lane]));
   const refreshedCardOwner = new Map(
     refreshed.lanes.flatMap((lane) =>
@@ -243,7 +303,11 @@ function reconcilePipelineBoard(
     }),
   );
 
-  return { cardsById, lanes, offPageCardLaneKeys };
+  const offPageCards = Object.fromEntries(
+    Object.entries(current.offPageCards).filter(([cardId]) => cardId in offPageCardLaneKeys),
+  );
+
+  return { cardsById, lanes, liveRelatedFields: {}, offPageCardLaneKeys, offPageCards };
 }
 
 function upsertPipelineCard(
@@ -273,6 +337,7 @@ function upsertPipelineCard(
           ...state.offPageCardLaneKeys,
           [card.id]: pipelineLaneKey(targetLane),
         };
+    const offPageCards = hasRoom ? state.offPageCards : { ...state.offPageCards, [card.id]: card };
     const lanes = state.lanes.map((lane, laneIndex) =>
       laneIndex === targetLaneIndex
         ? {
@@ -283,10 +348,12 @@ function upsertPipelineCard(
           }
         : lane,
     );
-    return { cardsById, lanes, offPageCardLaneKeys };
+    return { ...state, cardsById, lanes, offPageCardLaneKeys, offPageCards };
   }
 
-  if (sourceLaneIndex === targetLaneIndex && existingLaneIndex < 0) return state;
+  if (sourceLaneIndex === targetLaneIndex && existingLaneIndex < 0) {
+    return { ...state, offPageCards: { ...state.offPageCards, [card.id]: card } };
+  }
 
   const targetHasRoom =
     sourceLaneIndex === targetLaneIndex ||
@@ -298,12 +365,15 @@ function upsertPipelineCard(
       : card;
   const cardsById = { ...state.cardsById };
   const offPageCardLaneKeys = { ...state.offPageCardLaneKeys };
+  const offPageCards = { ...state.offPageCards };
   delete offPageCardLaneKeys[card.id];
+  delete offPageCards[card.id];
   if (targetHasRoom) {
     cardsById[card.id] = nextCard;
   } else {
     delete cardsById[card.id];
     offPageCardLaneKeys[card.id] = pipelineLaneKey(state.lanes[targetLaneIndex]!);
+    offPageCards[card.id] = nextCard;
   }
   const lanes = state.lanes.map((lane, laneIndex) => {
     if (laneIndex !== sourceLaneIndex && laneIndex !== targetLaneIndex) return lane;
@@ -324,7 +394,7 @@ function upsertPipelineCard(
     };
   });
 
-  return { cardsById, lanes, offPageCardLaneKeys };
+  return { ...state, cardsById, lanes, offPageCardLaneKeys, offPageCards };
 }
 
 function removePipelineCard(state: PipelineBoardState, cardId: string): PipelineBoardState {
@@ -340,10 +410,12 @@ function removePipelineCard(state: PipelineBoardState, cardId: string): Pipeline
   delete cardsById[cardId];
   const offPageCardLaneKeys = { ...state.offPageCardLaneKeys };
   delete offPageCardLaneKeys[cardId];
+  const offPageCards = { ...state.offPageCards };
+  delete offPageCards[cardId];
   const lanes = state.lanes.map((lane, index) =>
     index === sourceLaneIndex ? removeCardFromLane(lane, cardId) : lane,
   );
-  return { cardsById, lanes, offPageCardLaneKeys };
+  return { ...state, cardsById, lanes, offPageCardLaneKeys, offPageCards };
 }
 
 function appendPipelineBoardLanePage(
@@ -368,9 +440,11 @@ function appendPipelineBoardLanePage(
   );
   const cardsById = { ...state.cardsById };
   const offPageCardLaneKeys = { ...state.offPageCardLaneKeys };
+  const offPageCards = { ...state.offPageCards };
   for (const card of safeCards) {
     cardsById[card.id] = card;
     delete offPageCardLaneKeys[card.id];
+    delete offPageCards[card.id];
   }
 
   const lanes = state.lanes.map((lane, laneIndex) =>
@@ -384,7 +458,7 @@ function appendPipelineBoardLanePage(
       : lane,
   );
 
-  return { cardsById, lanes, offPageCardLaneKeys };
+  return { ...state, cardsById, lanes, offPageCardLaneKeys, offPageCards };
 }
 
 function updatePipelineCardPullRequests(
@@ -397,9 +471,13 @@ function updatePipelineCardPullRequests(
   if (!card || laneIndex < 0 || samePullRequests(card.pullRequests, pullRequests)) return state;
 
   return {
+    ...state,
     cardsById: { ...state.cardsById, [sessionId]: { ...card, pullRequests } },
     lanes: state.lanes.map((lane, index) => (index === laneIndex ? { ...lane } : lane)),
-    offPageCardLaneKeys: state.offPageCardLaneKeys,
+    liveRelatedFields: {
+      ...state.liveRelatedFields,
+      [sessionId]: { ...state.liveRelatedFields[sessionId], pullRequests: true },
+    },
   };
 }
 
@@ -425,6 +503,10 @@ function updatePipelineCardRun(
         latestRunId: input.runId,
         latestRunStatus: input.runStatus,
       },
+    },
+    liveRelatedFields: {
+      ...state.liveRelatedFields,
+      [input.sessionId]: { ...state.liveRelatedFields[input.sessionId], run: true },
     },
   };
 }
@@ -502,7 +584,12 @@ export function pipelineBoardReducer(
     case "append-page":
       return appendPipelineBoardLanePage(state, action.page);
     case "reconcile":
-      return reconcilePipelineBoard(state, action.lanes, action.invalidatedCardIds);
+      return reconcilePipelineBoard(
+        state,
+        action.lanes,
+        action.invalidatedCardIds,
+        action.removedCards,
+      );
     case "remove":
       return removePipelineCard(state, action.cardId);
     case "update-pull-requests":

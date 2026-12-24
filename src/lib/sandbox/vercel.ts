@@ -690,6 +690,12 @@ async function attachVercelDetachedSandbox(
 }
 
 export const vercelSandboxDriver: SandboxProviderDriver<VercelConnection> = {
+  isCredentialRefusal: (error) => {
+    const status =
+      vercelSandboxErrorStatus(error) ??
+      (error instanceof Error ? vercelSandboxErrorStatus(error.cause) : undefined);
+    return status === 401 || status === 403;
+  },
   create: createVercelSessionSandbox,
   createUtility: (input, connection) => createVercelUtilitySandbox(input, connection, "utility"),
   createDetached: createVercelDetachedSandbox,

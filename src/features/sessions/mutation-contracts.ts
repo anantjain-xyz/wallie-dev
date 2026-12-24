@@ -35,11 +35,18 @@ export type SessionMutationStage = {
   slug: string;
 };
 
+/**
+ * Feedback that was saved with the rejection after the execution budget ran
+ * out: the batch exists, and no rerun was or will be queued for it.
+ */
+export type ExhaustedFeedbackReceipt = { feedbackBatchId: string; executionExhausted: true };
+
 export type SessionPhaseMutationResult = {
   feedbackBatchId?: string;
   revisionJobId?: string;
   revisionRunId?: string;
   revisionGeneration?: string;
+  executionExhausted?: boolean;
   archivedAt: string | null;
   currentArtifactId?: string | null;
   artifactVersion: number;

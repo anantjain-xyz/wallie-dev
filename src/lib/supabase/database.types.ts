@@ -6620,6 +6620,7 @@ export type Database = {
           requested_at: string
           requested_by: string
           snapshot_at: string | null
+          snapshot_attempts: number
           snapshot_visibility: unknown
           source_expires_at: string | null
           status: string
@@ -6640,6 +6641,7 @@ export type Database = {
           requested_at?: string
           requested_by: string
           snapshot_at?: string | null
+          snapshot_attempts?: number
           snapshot_visibility?: unknown
           source_expires_at?: string | null
           status?: string
@@ -6660,6 +6662,7 @@ export type Database = {
           requested_at?: string
           requested_by?: string
           snapshot_at?: string | null
+          snapshot_attempts?: number
           snapshot_visibility?: unknown
           source_expires_at?: string | null
           status?: string
@@ -14510,6 +14513,7 @@ export type Database = {
           p_expected_revision_id?: string
           p_factory_id: string
           p_name: string
+          p_new_suite_id?: string
           p_preserve_selection?: boolean
           p_preview_task_revision_ids?: string[]
           p_purpose: string
@@ -15798,6 +15802,7 @@ export type Database = {
           requested_at: string
           requested_by: string
           snapshot_at: string | null
+          snapshot_attempts: number
           snapshot_visibility: unknown
           source_expires_at: string | null
           status: string
@@ -16837,6 +16842,7 @@ export type Database = {
           requested_at: string
           requested_by: string
           snapshot_at: string | null
+          snapshot_attempts: number
           snapshot_visibility: unknown
           source_expires_at: string | null
           status: string
@@ -19063,6 +19069,7 @@ export type Database = {
           requested_at: string
           requested_by: string
           snapshot_at: string | null
+          snapshot_attempts: number
           snapshot_visibility: unknown
           source_expires_at: string | null
           status: string
@@ -19934,6 +19941,7 @@ export type Database = {
           p_expected_revision_id?: string
           p_factory_id: string
           p_name: string
+          p_new_suite_id?: string
           p_purpose: string
           p_selection_tags?: string[]
           p_suite_id?: string

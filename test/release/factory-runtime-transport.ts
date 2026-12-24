@@ -216,6 +216,7 @@ export function createFactoryRuntimeTransport() {
       return false;
     },
     async stopById() {},
+    isCredentialRefusal: () => false,
     async validate() {
       return { ok: true };
     },

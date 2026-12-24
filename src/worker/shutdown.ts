@@ -29,7 +29,8 @@ export function createTimerTaskTracker(
   }
 
   async function waitForIdle(): Promise<void> {
-    await Promise.allSettled([...activeTasks]);
+    // A finishing task can start another one, so one snapshot is not enough.
+    while (activeTasks.size > 0) await Promise.allSettled([...activeTasks]);
   }
 
   return { run, waitForIdle };

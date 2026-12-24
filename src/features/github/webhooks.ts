@@ -6,7 +6,10 @@ import { z } from "zod";
 import { resolveGitHubAppConfig, resolveGitHubWebhookSecret } from "@/features/github/config";
 import { readCanonicalGitHubMerge } from "@/lib/pipeline/canonical-pr-api";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { syncGitHubRepositoriesForWorkspace } from "@/features/github/service";
+import {
+  fetchGitHubInstallationFromApp,
+  syncGitHubRepositoriesForWorkspace,
+} from "@/features/github/service";
 
 import {
   pullRequestEventSchema,
@@ -109,6 +112,15 @@ export async function handleGitHubVerificationEvent(
   if (error) throw error;
 }
 
+function readStatus(error: unknown): unknown {
+  return typeof error === "object" && error !== null && "status" in error
+    ? error.status
+    : undefined;
+}
+
+/** Each write follows a state change on GitHub, so more than a few means it is still changing. */
+const MAX_SUSPENSION_WRITES = 4;
+
 export async function handleGitHubInstallationEvent(
   payload: InstallationEventPayload,
   input: Record<string, string | undefined> = process.env,
@@ -132,15 +144,38 @@ export async function handleGitHubInstallationEvent(
     }
     case "suspend":
     case "unsuspend": {
-      const { error } = await admin
-        .from("github_installations")
-        .update({
-          suspended: payload.action === "suspend",
-        })
-        .eq("installation_id", payload.installation.id);
+      // Deliveries can arrive late, out of order or at the same time, so the
+      // action alone doesn't say whether the installation is suspended now. Read
+      // GitHub again after each write: whichever delivery writes last then sees
+      // any change that its own read missed.
+      let stored: boolean | null = null;
+      for (let attempt = 0; attempt < MAX_SUSPENSION_WRITES; attempt++) {
+        let suspended: boolean;
+        try {
+          const installation = await fetchGitHubInstallationFromApp(payload.installation.id, input);
+          suspended = Boolean(installation.suspended_at);
+        } catch (error) {
+          // Uninstalled: the `deleted` event removes the rows.
+          if (readStatus(error) === 404) return;
+          console.error("[github] installation read failed; using the last known state", {
+            action: payload.action,
+            error: error instanceof Error ? error.message : String(error),
+            installationId: payload.installation.id,
+          });
+          if (stored !== null) return;
+          // GitHub does not redeliver failed deliveries by itself, so record what
+          // this one reports instead of losing it.
+          suspended = payload.action === "suspend";
+          attempt = MAX_SUSPENSION_WRITES;
+        }
+        if (suspended === stored) return;
 
-      if (error) {
-        throw error;
+        const { error } = await admin
+          .from("github_installations")
+          .update({ suspended })
+          .eq("installation_id", payload.installation.id);
+        if (error) throw error;
+        stored = suspended;
       }
 
       return;

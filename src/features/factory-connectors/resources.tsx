@@ -108,7 +108,9 @@ export function ConnectorResources({
   const [selectedProvider, setProvider] = useState<ConnectorProvider>();
   const fromSlack = search.get("connector") === "slack";
   const provider = selectedProvider ?? (fromSlack ? "slack" : "github");
-  const slackResult = fromSlack ? search.get("slackResult") : null;
+  // The return message describes the connection as it was on arrival.
+  const [arrived, setArrived] = useState(true);
+  const slackResult = fromSlack && arrived ? search.get("slackResult") : null;
   const [inventory, setInventory] = useState<ConnectorInventory | null>(null);
   const [error, setError] = useState(false);
   const [reload, setReload] = useState(0);
@@ -149,6 +151,7 @@ export function ConnectorResources({
         label="Provider"
         onValueChange={(next) => {
           if (next === provider) return;
+          setArrived(false);
           if (next === "github" || next === "linear" || next === "slack") setProvider(next);
         }}
         options={providerOptions}
@@ -170,7 +173,10 @@ export function ConnectorResources({
           factoryName={factoryName}
           inventory={inventory}
           key={provider}
-          onChanged={refresh}
+          onChanged={() => {
+            setArrived(false);
+            refresh();
+          }}
           provider={provider}
           refreshing={refreshing}
           slackResult={slackResult}

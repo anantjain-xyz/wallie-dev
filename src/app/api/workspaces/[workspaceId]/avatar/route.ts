@@ -90,9 +90,12 @@ export async function POST(request: Request, context: WorkspaceAvatarRouteContex
     .eq("id", access.context.workspace.id);
 
   if (updateError) {
-    // best-effort: the workspace still points at its old avatar, so a failed
-    // cleanup leaves only an unreferenced object; the update error is reported.
-    await admin.storage.from(workspaceAvatarBucket).remove([nextAvatarPath]);
+    // Only an error code proves the database refused the update. After a lost
+    // response the workspace may already point at the new object, so keep it.
+    if (updateError.code) {
+      // best-effort: a failed cleanup leaves only an unreferenced object.
+      await admin.storage.from(workspaceAvatarBucket).remove([nextAvatarPath]);
+    }
     throw updateError;
   }
 

@@ -1,5 +1,6 @@
 import {
   archiveSessionFromClient,
+  isExhaustedFeedbackReceipt,
   isSessionPhaseMutationResult,
   unarchiveSessionFromClient,
 } from "@/features/sessions/client";
@@ -18,6 +19,8 @@ import {
 } from "@/lib/bots/contracts";
 import { workspaceSessionDetailPath } from "@/lib/routes";
 import { specificationAnswerReceiptSchema } from "@/lib/sessions/specification-contracts";
+
+import { BOT_CARD_NO_RERUN } from "./bot-card-copy";
 
 import type { BotNewSessionCard, BotSessionCard } from "@/lib/bots/message-payload";
 import type { BotThreadMessage } from "./bot-thread-contracts";
@@ -40,7 +43,10 @@ import type { BotThreadMessage } from "./bot-thread-contracts";
 
 export type BotCardActionResult = {
   outcome: Exclude<BotCardOutcome, "dismissed">;
-  /** Null when confirmed; otherwise why it failed, in `resolve_bot_card`'s code format. */
+  /**
+   * Why it failed, in `resolve_bot_card`'s code format. Null when confirmed, except
+   * `BOT_CARD_NO_RERUN`: the feedback was saved and the budget refused its rerun.
+   */
   resultCode: string | null;
   /** A confirmed new-session card: the new session's page, as the route answered it. */
   sessionPath?: string;
@@ -238,10 +244,11 @@ type PhaseFeedbackAnswer = Partial<SessionPhaseMutationResult> & {
   revisionJobId?: unknown;
   revisionRunId?: unknown;
   revisionGeneration?: unknown;
+  executionExhausted?: unknown;
   reconciliationRequired?: unknown;
 };
 
-/** The receipt the session page requires after sending feedback. */
+/** The receipt the session page requires for feedback that queued a rerun. */
 function isFeedbackReceipt(body: PhaseFeedbackAnswer | null) {
   return (
     body !== null &&
@@ -274,11 +281,14 @@ async function requestChanges(card: BotSessionCard, text: string) {
       version: artifactVersion,
     },
   )) as PhaseFeedbackAnswer | null;
-  if (!isFeedbackReceipt(body)) throw new UnconfirmedAnswer();
-  // 202: the feedback is saved and its rerun is still being reconciled.
-  if (body?.reconciliationRequired === true) return confirmed;
-  if (!isPhaseResultFor(body, card.session.id)) throw new UnconfirmedAnswer();
-  return confirmed;
+  const reconciling = body?.reconciliationRequired === true;
+  const savedWithoutRerun = isExhaustedFeedbackReceipt(body);
+  if (!savedWithoutRerun && !isFeedbackReceipt(body)) throw new UnconfirmedAnswer();
+  // 202: the feedback is saved and the session is still being reconciled.
+  if (!reconciling && !isPhaseResultFor(body, card.session.id)) {
+    throw new UnconfirmedAnswer();
+  }
+  return savedWithoutRerun ? { ...confirmed, resultCode: BOT_CARD_NO_RERUN } : confirmed;
 }
 
 /**
@@ -391,6 +401,25 @@ async function runBotCardAction(
 }
 
 /**
+ * How a card ends whose action was started in this browser with no outcome
+ * stored (a reload during the request, or another tab's request): `failed` /
+ * `unconfirmed`, with the edited text that may have gone out, so the record
+ * claims neither that nothing happened nor that the draft was sent. Null when
+ * the action was not started.
+ */
+export function startedBotCardOutcome(
+  messageId: string,
+  card: BotActionCard,
+): BotCardActionResult | null {
+  if (!botCardOutcomeStore.started(messageId)) return null;
+  const kept = botCardOutcomeStore.startedText(messageId);
+  const check = kept === null ? null : checkBotCardDraft(card, kept);
+  return check?.ok && check.edited
+    ? { ...failed("unconfirmed"), sentText: check.text }
+    : failed("unconfirmed");
+}
+
+/**
  * Confirm: runs the card's action at most once in this browser. The card is
  * marked as started before the request goes out, so a reload or a second tab
  * that finds the mark without an outcome reports `failed` / `unconfirmed`
@@ -404,14 +433,8 @@ export async function confirmBotCardOnce(
   deps: BotCardActionDeps,
   editedText?: string,
 ): Promise<BotCardActionResult> {
-  if (botCardOutcomeStore.started(messageId)) {
-    // What the earlier attempt may have sent, so the record does not claim the draft went out.
-    const kept = botCardOutcomeStore.startedText(messageId);
-    const check = kept === null ? null : checkBotCardDraft(card, kept);
-    return check?.ok && check.edited
-      ? { ...failed("unconfirmed"), sentText: check.text }
-      : failed("unconfirmed");
-  }
+  const started = startedBotCardOutcome(messageId, card);
+  if (started) return started;
   const check = editedText === undefined ? null : checkBotCardDraft(card, editedText);
   botCardOutcomeStore.start(messageId, check?.ok && check.edited ? check.text : undefined);
   return performBotCardAction(card, deps, editedText);

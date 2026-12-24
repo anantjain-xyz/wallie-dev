@@ -473,6 +473,7 @@ function PipelinePageContent({
   const visibleBoardRef = useRef<PipelineBoardState>(board);
   const initialLanesRef = useRef(initialData.lanes);
   const invalidatedCardIds = useRef(new Set<string>());
+  const removedCards = useRef(new Map<string, string | null>());
   const loadingLaneKeyRef = useRef<string | null>(null);
   const pendingCardFocus = useRef<PendingCardFocus | null>(null);
   const { recovery } = useRealtimeRecovery();
@@ -679,8 +680,14 @@ function PipelinePageContent({
     initialLanesRef.current = initialData.lanes;
     if (filterHrefRef.current) invalidateFilters();
     const invalidated = new Set(invalidatedCardIds.current);
+    const removed = new Map(removedCards.current);
     startTransition(() => {
-      dispatch({ invalidatedCardIds: invalidated, lanes: initialData.lanes, type: "reconcile" });
+      dispatch({
+        invalidatedCardIds: invalidated,
+        lanes: initialData.lanes,
+        removedCards: removed,
+        type: "reconcile",
+      });
     });
     invalidatedCardIds.current.clear();
   }, [initialData.lanes]);
@@ -819,6 +826,7 @@ function PipelinePageContent({
                       }
                       eventRevision.current += 1;
                       recoveryChanges.current?.sessions.set(oldId, null);
+                      removedCards.current.set(oldId, null);
                       dispatch({ cardId: oldId, type: "remove" });
                     }
                     return;
@@ -835,10 +843,12 @@ function PipelinePageContent({
                     )
                       recovery.invalidate();
                     recoveryChanges.current?.sessions.set(row.id, null);
+                    removedCards.current.set(row.id, row.updated_at);
                     dispatch({ cardId: row.id, type: "remove" });
                     return;
                   }
 
+                  removedCards.current.delete(row.id);
                   const currentBoard = boardRef.current;
                   const existing = currentBoard.cardsById[row.id];
                   const next: PipelineDashboardCard = {

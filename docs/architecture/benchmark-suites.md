@@ -14,6 +14,10 @@ edits append revisions under stable identities.
 
 - Factory managers save through service-role RPCs. Each edit provides the
   current revision ID. A stale edit returns `PT409` so the caller can reload.
+- A new suite carries an ID its client chose and keeps while the form is open
+  (`p_new_suite_id`). Saving it again after a lost response returns the suite's
+  first revision, even if the matching tasks changed since. The same ID with
+  another name, purpose or selection returns `PT409`.
 - Specify task revision IDs to curate a suite explicitly, including an empty
   suite. Specify tags to select the latest revision of each task that has every
   requested tag. The save writes those members in the same transaction.

@@ -173,7 +173,7 @@ select results_eq($$select id, content, deadline_at from internal.connector_outb
 update public.sessions set phase_status = 'approved', archived_at = clock_timestamp() where id in (
   pg_temp.linear_outcome_session(101), pg_temp.linear_outcome_session(102), pg_temp.linear_outcome_session(103));
 select is((select count(*) from internal.connector_outbound_deliveries where workspace_id = pg_temp.op651_id(11)
-  and logical_key = 'linear:approved' and operation = 'reply'), 3::bigint,
+  and content->>'kind' = 'outcome' and operation = 'reply'), 3::bigint,
   'archiving on final approval queues immutable outcomes, including for a prior session with no span');
 select is((select count(*) from internal.connector_outbound_deliveries where workspace_id = pg_temp.op651_id(11)
   and operation = 'linear_status'), 1::bigint,
@@ -232,7 +232,7 @@ select ok(exists (select 1 from linear_status_observation claim cross join later
 select ok((select public.settle_connector_outbound_delivery(delivery_id, lease_id, 'found', pg_temp.op651_id(55)::text)
   from linear_status_observation), 'a known status outcome can be recorded without a second update');
 
-select pg_temp.focus_linear_notice(102, 'linear:approved');
+select pg_temp.focus_linear_notice(102, 'linear:approved:' || pg_temp.op651_id(301)::text);
 create temp table linear_revoked_outcome as select * from public.claim_connector_outbound_delivery('linear');
 select public.confirm_connector_outbound_authority(delivery_id, lease_id) from linear_revoked_outcome;
 select ok(exists (select 1 from linear_revoked_outcome claim cross join lateral public.resolve_linear_connector_delivery(
@@ -240,6 +240,59 @@ select ok(exists (select 1 from linear_revoked_outcome claim cross join lateral 
   where not target.may_send and claim.kind = 'sending'), 'revocation also fences an unwritten final comment');
 select is((select count(*) from public.sessions where workspace_id = pg_temp.op651_id(11) and phase_status = 'approved' and archived_at is not null),
   3::bigint, 'reply and status delivery leave every approved Wallie session intact');
+
+-- Moving the issue to Rework runs an approved session again, so one session can complete twice.
+\ir fixtures/factory_workflow_checkpoint_evidence.psql
+select public.settle_connector_outbound_delivery(delivery_id, lease_id, 'rejected') from linear_revoked_outcome;
+select is(pg_temp.configure_linear_write(2,true,53,54,55), 3::bigint, 'the owner opts into Linear writes again');
+select is(pg_temp.admit_linear_outcomes(3, jsonb_build_array(pg_temp.linear_outcome_issue(104, 'original-span-104'))), 1,
+  'another issue starts a session');
+create function pg_temp.publish_and_approve_linear(p_version integer) returns text language plpgsql as $$
+declare queued uuid; result text;
+begin
+  select id into strict queued from public.agent_jobs
+  where session_id = pg_temp.linear_outcome_session(104) and status = 'queued';
+  perform pg_temp.adopt_source_checkpoint(pg_temp.linear_outcome_session(104), queued, p_version - 1);
+  perform pg_temp.approve_branch(pg_temp.linear_outcome_session(104));
+  select phase_status::text into strict result from public.sessions where id = pg_temp.linear_outcome_session(104);
+  return result;
+end;
+$$;
+create function pg_temp.linear_notices(p_slot integer, p_kind text)
+returns setof internal.connector_outbound_deliveries language sql as $$
+  select * from internal.connector_outbound_deliveries
+  where session_id = pg_temp.linear_outcome_session(p_slot) and content->>'kind' = p_kind
+$$;
+select is(pg_temp.publish_and_approve_linear(1), 'approved', 'the first artifact completes the session');
+create temp table first_linear_outcome as select id, logical_key from pg_temp.linear_notices(104, 'outcome');
+select is((select count(*) from first_linear_outcome), 1::bigint, 'the first completion queues one outcome');
+insert into public.workspace_linear_routing(workspace_id) values (pg_temp.op651_id(11)) on conflict do nothing;
+select public.save_factory_linear_stage_routing(scope.workspace_id, scope.factory_id, pg_temp.op651_id(1), stage.slug)
+from linear_outcome_scope scope join public.sessions session on session.id = pg_temp.linear_outcome_session(104)
+join public.pipeline_stages stage on stage.id = session.current_stage_id;
+select is((select moved.outcome from public.sessions session
+  join public.workspace_linear_routing routing on routing.workspace_id = session.workspace_id
+  cross join lateral public.apply_observed_linear_session_transition(session.workspace_id, jsonb_build_object(
+    'sessionId', session.id, 'linkedIssueId', session.linear_issue_id, 'issueId', pg_temp.op651_id(104),
+    'spanId', 'rework-span', 'startedAt', clock_timestamp(), 'issueUpdatedAt', clock_timestamp() + interval '1 second',
+    'stateId', pg_temp.op651_id(58), 'teamId', pg_temp.op651_id(53), 'projectId', pg_temp.op651_id(57)),
+    session.updated_at, routing.updated_at, 'Rework', false, 'codex', 'gpt-5.5', 'code') moved
+  where session.id = pg_temp.linear_outcome_session(104)), 'routed', 'Linear Rework runs the approved session again');
+select is(pg_temp.publish_and_approve_linear(2), 'approved', 'the reworked artifact completes the session again');
+select is((select count(*) from pg_temp.linear_notices(104, 'review_ready')), 2::bigint,
+  'each artifact announces its own review');
+select is((select count(*) from pg_temp.linear_notices(104, 'outcome')), 2::bigint,
+  'each completion queues its own outcome');
+select is((select count(*) from pg_temp.linear_notices(104, 'linear_status')), 1::bigint,
+  'a repeated completion does not queue another move of the original Linear state');
+select pg_temp.focus_linear_notice(104, (select second.logical_key from pg_temp.linear_notices(104, 'outcome') second
+  where second.id not in (select id from first_linear_outcome)));
+create temp table second_linear_outcome as select * from public.claim_connector_outbound_delivery('linear');
+select public.confirm_connector_outbound_authority(delivery_id, lease_id) from second_linear_outcome;
+select ok(exists (select 1 from second_linear_outcome claim cross join lateral public.resolve_linear_connector_delivery(
+  claim.delivery_id, claim.lease_id, claim.credential_ref, claim.credential_material_revision) target
+  where claim.operation = 'reply' and target.may_send and target.issue_id = pg_temp.op651_id(104)),
+  'the second outcome is sent to the same issue');
 
 select * from finish();
 rollback;

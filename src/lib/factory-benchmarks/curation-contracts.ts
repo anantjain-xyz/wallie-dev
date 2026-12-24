@@ -27,11 +27,21 @@ export const saveBenchmarkSuiteSchema = z
     z
       .object({
         ...suiteFields,
+        // The client's id for the new suite: sent again, the same save returns
+        // the same suite.
+        newSuiteId: id.optional(),
         suiteId: z.never().optional(),
         expectedRevisionId: z.never().optional(),
       })
       .strict(),
-    z.object({ ...suiteFields, suiteId: id, expectedRevisionId: id }).strict(),
+    z
+      .object({
+        ...suiteFields,
+        newSuiteId: z.never().optional(),
+        suiteId: id,
+        expectedRevisionId: id,
+      })
+      .strict(),
   ])
   .superRefine((command, ctx) => {
     if (command.selection.kind === "preserve" && !command.suiteId) {

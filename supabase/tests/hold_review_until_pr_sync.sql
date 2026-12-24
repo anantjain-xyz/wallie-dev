@@ -389,5 +389,128 @@ select ok((
   join public.agent_runs run on run.id = (select run_id from retried_run)
 ), 'the retry publishes its own artifact behind a new pending-review gate');
 
+-- 9. A Linear status that only means "continue" is recorded, not acted on, while the
+-- finished artifact waits behind the gate. Rework still replaces that artifact.
+create function pg_temp.linked_gate_fixture(label text, issue text, output_sha text)
+returns uuid language plpgsql as $$
+declare fixture record; started uuid;
+begin
+  select * into strict fixture from public.create_session_with_first_job(
+    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
+    label,'Gate review until PR sync','codex','gpt-5.5',issue,null,'12b2c3d4-0001-4000-8000-000000000001',null);
+  started:=pg_temp.gate_start(fixture.job_id);
+  perform pg_temp.gate_publish_as_service_role(fixture.job_id,started,output_sha);
+  return fixture.session_id;
+end;
+$$;
+create function pg_temp.gate_linear_status(target_session uuid, status_name text)
+returns text language sql as $$
+  select transition.outcome from public.sessions s
+  cross join lateral public.apply_observed_linear_session_transition(
+    s.workspace_id,
+    jsonb_build_object('sessionId',s.id,'linkedIssueId',s.linear_issue_id,'issueId',gen_random_uuid(),
+      'spanId','span-'||status_name,'startedAt',clock_timestamp(),'issueUpdatedAt',clock_timestamp()+interval '1 second',
+      'stateId','state-'||status_name,'teamId','team','projectId',null),
+    s.updated_at,(select updated_at from public.workspace_linear_routing where workspace_id=s.workspace_id),
+    status_name,false,'codex','gpt-5.5','project') transition
+  where s.id=target_session;
+$$;
+create function pg_temp.active_jobs(target_session uuid) returns integer language sql as $$
+  select count(*)::integer from public.agent_jobs
+  where session_id=target_session and status in ('queued','started','running');
+$$;
+create temp table continued_session as
+  select pg_temp.linked_gate_fixture('Linear continue behind the gate', 'GATE-CONTINUE-1', repeat('4',40)) as session_id;
+select ok((
+  select s.phase_status = 'in_progress' and sync.pending_review_artifact_id = s.current_artifact_id
+    and pg_temp.active_jobs(s.id) = 0
+  from continued_session f
+  join public.sessions s on s.id = f.session_id
+  join public.session_pr_sync sync on sync.session_id = s.id
+), 'the linked session''s finished artifact waits behind the gate with no active job');
+select is(pg_temp.gate_linear_status((select session_id from continued_session), 'Todo'), 'observed',
+  'Todo is only recorded while the finished artifact waits for its PR');
+select is(pg_temp.gate_linear_status((select session_id from continued_session), 'In Progress'), 'observed',
+  'In Progress is only recorded while the finished artifact waits for its PR');
+select is(pg_temp.active_jobs((select session_id from continued_session)), 0,
+  'the finished stage is not queued again');
+create temp table continued_op as select * from pg_temp.gate_claim((select session_id from continued_session));
+select ok((select pg_temp.gate_finish(id, claim_id, 9104) from continued_op),
+  'PR sync settles after the Linear status changes');
+select is((select phase_status::text from public.sessions where id = (select session_id from continued_session)),
+  'awaiting_review', 'the finished artifact''s review opens');
+select lives_ok($q$
+  select * from public.sessions s cross join lateral public.approve_session_stage(
+    s.id,s.workspace_id,s.current_stage_id,s.current_artifact_id,s.current_artifact_version,
+    'c1b2c3d4-0001-4000-8000-000000000001','codex','gpt-5.5','project',s.artifact_review_revision)
+  where s.id = (select session_id from continued_session)
+$q$, 'the opened review can be approved');
+
+create temp table reworked_session as
+  select pg_temp.linked_gate_fixture('Linear rework behind the gate', 'GATE-CONTINUE-2', repeat('5',40)) as session_id;
+select is(pg_temp.gate_linear_status((select session_id from reworked_session), 'Rework'), 'routed',
+  'Rework still replaces an artifact waiting behind the gate');
+select is(pg_temp.active_jobs((select session_id from reworked_session)), 1, 'Rework queues one replacement');
+
+-- 10. An event on a closed predecessor PR does not open the review of a version
+-- whose own successor PR does not exist yet.
+create temp table successor_session as
+  select pg_temp.gate_fixture('Predecessor pull request event', repeat('6',40)) as session_id;
+create temp table predecessor_op as
+  select * from pg_temp.gate_claim((select session_id from successor_session));
+select ok((select pg_temp.gate_finish(id, claim_id, 9106) from predecessor_op),
+  'the first version synchronizes its PR');
+create function pg_temp.gate_observe(target_epoch uuid, new_state text, observed_at timestamptz)
+returns boolean language plpgsql as $$
+declare epoch public.session_pr_epochs; observation uuid;
+begin
+  select * into strict epoch from public.session_pr_epochs where id=target_epoch;
+  observation:=public.begin_session_pr_observation(epoch.workspace_id,epoch.repository_id,
+    epoch.branch_name,epoch.pr_number);
+  return public.finish_session_pr_observation(observation,epoch.pr_url,new_state,false,epoch.pr_head_sha,observed_at);
+end;
+$$;
+select ok(pg_temp.gate_observe((select epoch_id from predecessor_op),'closed',clock_timestamp()+interval '1 second'),
+  'the first PR is observed closed');
+create temp table successor_epoch as
+  select public.authorize_session_pr_successor('a1b2c3d4-0001-4000-8000-000000000001',
+    (select session_id from successor_session),(select epoch_id from predecessor_op),gen_random_uuid()) as epoch_id;
+create temp table successor_revision as
+  select r.job_id from public.sessions s
+  cross join lateral public.reject_session_stage(
+    s.id, s.workspace_id, s.current_artifact_version, 'Revise behind a successor PR',
+    'codex', 'gpt-5.5', s.current_stage_id, s.current_artifact_id, 'project',
+    'c1b2c3d4-0001-4000-8000-000000000001'
+  ) r
+  where s.id = (select session_id from successor_session);
+do $$
+declare next_job uuid; started uuid;
+begin
+  select job_id into strict next_job from successor_revision;
+  started := pg_temp.gate_start(next_job);
+  perform pg_temp.gate_publish_as_service_role(next_job, started, repeat('7',40));
+end;
+$$;
+create function pg_temp.gate_waits_for_successor() returns boolean language sql as $$
+  select s.phase_status = 'in_progress'
+    and sync.pending_review_artifact_id = s.current_artifact_id
+    and sync.current_epoch_id = (select epoch_id from successor_epoch)
+    and epoch.pr_number is null
+  from successor_session f
+  join public.sessions s on s.id = f.session_id
+  join public.session_pr_sync sync on sync.session_id = s.id
+  join public.session_pr_epochs epoch on epoch.id = sync.current_epoch_id;
+$$;
+select ok(pg_temp.gate_waits_for_successor(), 'the new version waits for its successor PR');
+select ok(pg_temp.gate_observe((select epoch_id from predecessor_op),'closed',clock_timestamp()+interval '2 seconds'),
+  'a later event on the closed predecessor is recorded');
+select ok(pg_temp.gate_waits_for_successor(), 'a predecessor PR event leaves the new version waiting for its own PR');
+create temp table successor_op as
+  select * from pg_temp.gate_claim((select session_id from successor_session));
+select ok((select pg_temp.gate_finish(id, claim_id, 9107) from successor_op),
+  'the successor PR synchronizes');
+select is((select s.phase_status::text from successor_session f join public.sessions s on s.id = f.session_id),
+  'awaiting_review', 'the successor PR opens the review');
+
 select * from finish();
 rollback;

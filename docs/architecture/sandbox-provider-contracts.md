@@ -19,6 +19,7 @@ Every production provider implements:
   supported scope.
 - `stopById`: idempotently request cleanup of a known resource.
 - `validate`: check connection credentials without starting a session job.
+- `isCredentialRefusal`: tell refused credentials from an outage or timeout.
 - `createDetached` / `attachDetached`: boot a short-lived sandbox with no
   checkout for one background command that later requests reattach to by
   sandbox and command id. Codex device sign-in uses it. Vercel uses its native
@@ -49,6 +50,12 @@ errors.
 | Default lifetime | 30 minutes                                   | 30 minutes with kill-on-timeout     | Requested lifetime plus TTL margin   |
 | Discovery        | Project-scoped, reconciled with DB ownership | Wallie metadata and workspace scope | Wallie labels and workspace scope    |
 | Stop             | Provider stop                                | Kill sandbox                        | Forced delete and client disposal    |
+
+A command's result is its exit code, not the end of its log stream. When a
+Daytona log socket closes while the command runs, `exec` polls the command
+until it exits, the caller aborts, or the requested lifetime passes, then
+appends the output the stream missed to the logs. No live output arrives in
+between.
 
 Daytona custom endpoints must be HTTPS, contain no embedded credentials, query,
 or fragment, and exactly match the cloud endpoint or operator allowlist.
@@ -127,6 +134,18 @@ It relies on provider TTL or operator cleanup.
   previous connection; rotation then skips that cleanup and overwrites the
   credentials and revision. Resources reachable only through the old endpoint
   can remain without credentials for later Wallie cleanup.
+- When the provider refuses the stored credentials (`SandboxCredentialsRefusedError`),
+  the validated replacement retires the previous revision's sandboxes, records
+  their receipts, and clears its failed acquisitions. A Vercel token must be for
+  the same team and project. An E2B or Daytona key carries no account identity,
+  so `assertReplacementOwnsSandboxes()` requires it to see a recorded sandbox, or
+  every recorded sandbox to be past its longest possible lifetime (about a day
+  for runs, 45 minutes otherwise). Finished runs without recoverable source do
+  not count: their sandboxes were already stopped, and one that was not expires
+  on its own. Daytona must also keep its endpoint. Otherwise the save answers 409
+  and changes nothing.
+- Disconnecting needs working stored credentials: a refusal answers 409, and
+  saving a replacement first clears it.
 - The active connection cannot be disconnected before another provider is
   selected.
 
@@ -160,7 +179,13 @@ A session is ready only when the latest check row for the workspace and
 repository is itself successful, matches agent provider/model, sandbox
 provider, and connection revision, and reports every required capability as
 passed. An older successful row is not authoritative when a newer check is
-running, failed, or mismatched.
+running, failed, or mismatched. Checks are ordered by `checked_at`, the time they
+started, so an older check that finishes late cannot replace a newer result.
+
+Only the process that runs a check completes its row. A row still `running`
+after an hour (`STALE_SANDBOX_CAPABILITY_CHECK_MS`) reads as an interrupted,
+failed check everywhere, so a manager can run another one. The row itself is
+not rewritten, and a late completion still applies.
 
 The current readiness function does not apply a wall-clock expiration. "Stale"
 currently includes a latest check that is not successful or whose configuration

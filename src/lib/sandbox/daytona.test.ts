@@ -24,6 +24,7 @@ import {
   stopDaytonaSandboxById,
   validateDaytonaConnection,
 } from "./daytona";
+import { outboundWebSocketTrace } from "./outbound-websocket";
 import type { CreateSessionSandboxInput, SandboxConnection } from "./types";
 
 const connection: Extract<SandboxConnection, { provider: "daytona" }> = {
@@ -180,6 +181,128 @@ describe("Daytona sandbox driver", () => {
       { data: "warn", stream: "stderr" },
     ]);
     expect(deleteSession).toHaveBeenCalledTimes(1);
+  });
+
+  describe("when the log stream ends before the command", () => {
+    // The SDK resolves its log promise on any socket close, and the provider
+    // omits exitCode while the command runs.
+    function droppedStream(streamed: string, onDrop?: () => void) {
+      const { deleteSession, sandbox } = fixture();
+      let exited = false;
+      const deletions: string[] = [];
+      deleteSession.mockImplementation(async () => {
+        deletions.push(exited ? "after exit" : "while running");
+      });
+      sandbox.process.getSessionCommandLogs.mockImplementation(
+        async (_sessionId, _commandId, onStdout) => {
+          if (onStdout) {
+            onStdout(streamed);
+            onDrop?.();
+            return undefined;
+          }
+          return { stderr: "", stdout: exited ? "première\nresult\n" : "première\n" };
+        },
+      );
+      const finishAfter = (reads: number) => {
+        sandbox.process.getSessionCommand.mockImplementation(async () => {
+          exited = --reads <= 0;
+          return exited ? { exitCode: 0 } : { exitCode: undefined };
+        });
+      };
+      finishAfter(3);
+      return { deletions, finishAfter, sandbox };
+    }
+
+    async function observe(streamed: string, onDrop?: () => void) {
+      const { deletions } = droppedStream(streamed, onDrop);
+      const handle = await createDaytonaSessionSandbox(request(), connection);
+      const command = await handle.exec("codex", ["exec"]);
+      let logs = "";
+      for await (const entry of command.logs()) logs += entry.data;
+      return {
+        deletions,
+        exitCode: await command.exitCode,
+        logs,
+        stdout: (await command.output()).stdout,
+      };
+    }
+
+    it("waits for the exit code and replays the output the stream missed", async () => {
+      expect(await observe("première\n")).toEqual({
+        deletions: ["after exit"],
+        exitCode: 0,
+        logs: "première\nresult\n",
+        stdout: "première\nresult\n",
+      });
+    });
+
+    it("replays from a character that the closing stream cut in half", async () => {
+      expect((await observe("premi\uFFFD")).logs).toBe("premi\uFFFDère\nresult\n");
+    });
+
+    it("survives a socket that fails midstream instead of closing", async () => {
+      expect(
+        await observe("première\n", () => {
+          outboundWebSocketTrace.getStore()!.failure = { phase: "midstream" };
+          throw new Error("WebSocket error");
+        }),
+      ).toMatchObject({
+        deletions: ["after exit"],
+        exitCode: 0,
+        logs: "première\nresult\n",
+      });
+    });
+
+    it("stops waiting when the caller aborts", async () => {
+      const { finishAfter, sandbox } = droppedStream("première\n");
+      finishAfter(Infinity);
+      const handle = await createDaytonaSessionSandbox(request(), connection);
+      const attempt = new AbortController();
+      const command = await handle.exec("codex", ["exec"], { signal: attempt.signal });
+      await vi.waitFor(() =>
+        expect(sandbox.process.getSessionCommand.mock.calls.length).toBeGreaterThan(1),
+      );
+      attempt.abort();
+      expect(await command.exitCode).toBe(137);
+      const reads = sandbox.process.getSessionCommand.mock.calls.length;
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(sandbox.process.getSessionCommand).toHaveBeenCalledTimes(reads);
+    });
+
+    it.each(["status", "output"] as const)(
+      "stops at once when the caller aborts during a %s request",
+      async (pending) => {
+        const { finishAfter, sandbox } = droppedStream("première\n");
+        finishAfter(1);
+        const answer = Promise.withResolvers<unknown>();
+        const logs = sandbox.process.getSessionCommandLogs.getMockImplementation()!;
+        const asked = vi.fn(() => answer.promise as never);
+        if (pending === "status") sandbox.process.getSessionCommand.mockImplementation(asked);
+        else
+          sandbox.process.getSessionCommandLogs.mockImplementation((...args) =>
+            args[2] ? logs(...args) : asked(),
+          );
+        const handle = await createDaytonaSessionSandbox(request(), connection);
+        const attempt = new AbortController();
+        const command = await handle.exec("codex", ["exec"], { signal: attempt.signal });
+        await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+        attempt.abort();
+        const outcome = await Promise.race([
+          command.exitCode,
+          new Promise((resolve) => setTimeout(() => resolve("still waiting"), 200)),
+        ]);
+        answer.resolve(pending === "status" ? { exitCode: 0 } : { stderr: "", stdout: "late" });
+        expect(outcome).toBe(137);
+        expect(await command.exitCode).toBe(137);
+      },
+    );
+
+    it("gives up when the command outlives the sandbox deadline", async () => {
+      droppedStream("première\n").finishAfter(Infinity);
+      const handle = await createDaytonaSessionSandbox(request({ timeoutMs: 300 }), connection);
+      const command = await handle.exec("codex", ["exec"]);
+      await expect(command.exitCode).rejects.toMatchObject({ name: "TimeoutError" });
+    });
   });
 
   it("supports files, idempotent deletion, validation, listing, and cleanup by id", async () => {

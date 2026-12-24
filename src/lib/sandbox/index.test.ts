@@ -7,6 +7,7 @@ import {
   DETACHED_SANDBOX_ATTACH_TIMEOUT_MS,
   createSessionSandbox,
   createUtilitySandbox,
+  findSandboxAcquisition,
   hasRecoverableSandboxSource,
   listRunningSandboxes,
   stopSandboxById,
@@ -138,7 +139,10 @@ describe("retained source inspection boundary", () => {
     const originalLoad = contract.driver.load;
     const inspect = vi.fn().mockRejectedValue(new Error("Rejected e2b-secret"));
     contract.driver.load = async () =>
-      ({ hasRecoverableSource: inspect }) as unknown as SandboxProviderDriver;
+      ({
+        hasRecoverableSource: inspect,
+        isCredentialRefusal: () => false,
+      }) as unknown as SandboxProviderDriver;
     const connection = {
       provider: "e2b" as const,
       revision: "revision-1",
@@ -221,7 +225,8 @@ describe("sandbox stop and list outcomes", () => {
   function withDriver(driver: Partial<SandboxProviderDriver>) {
     const contract = getSandboxProviderContract("e2b");
     const originalLoad = contract.driver.load;
-    contract.driver.load = async () => driver as unknown as SandboxProviderDriver;
+    contract.driver.load = async () =>
+      ({ isCredentialRefusal: () => false, ...driver }) as unknown as SandboxProviderDriver;
     return () => {
       contract.driver.load = originalLoad;
     };
@@ -263,6 +268,34 @@ describe("sandbox stop and list outcomes", () => {
     });
     try {
       await expect(listRunningSandboxes({ connection })).rejects.toThrow("401 invalid key");
+    } finally {
+      restore();
+    }
+  });
+
+  it("types refused credentials for every existing-resource call and redacts them", async () => {
+    const refuse = vi.fn().mockRejectedValue(new Error("401 invalid key provider-secret"));
+    const restore = withDriver({
+      findAcquisition: refuse,
+      hasRecoverableSource: refuse,
+      isCredentialRefusal: () => true,
+      listRunning: refuse,
+      stopById: refuse,
+    });
+    const refused = expect.objectContaining({
+      message: "401 invalid key [REDACTED]",
+      name: "SandboxCredentialsRefusedError",
+      provider: "e2b",
+    });
+    try {
+      await expect(listRunningSandboxes({ connection })).rejects.toEqual(refused);
+      await expect(hasRecoverableSandboxSource("sbx-1", connection)).rejects.toEqual(refused);
+      await expect(
+        findSandboxAcquisition({ operationId: "operation", workspaceId: "workspace" }, connection),
+      ).rejects.toEqual(refused);
+      await expect(stopSandboxById("sbx-1", { connection, throwOnError: true })).rejects.toEqual(
+        refused,
+      );
     } finally {
       restore();
     }
@@ -373,5 +406,24 @@ describe("sandbox stop and list outcomes", () => {
       restore();
       vi.useRealTimers();
     }
+  });
+});
+
+describe("provider credential refusals", () => {
+  const failure = (message: string, fields: object = {}) =>
+    Object.assign(new Error(message), fields);
+
+  it.each([
+    ["e2b", failure("Unauthorized", { name: "AuthenticationError" }), true],
+    ["e2b", failure("503: unavailable", { name: "SandboxError" }), false],
+    ["daytona", failure("Invalid credentials", { statusCode: 401 }), true],
+    ["daytona", failure("Forbidden", { statusCode: 403 }), true],
+    ["daytona", failure("Bad gateway", { statusCode: 502 }), false],
+    ["vercel", failure("Refused", { response: { status: 401 } }), true],
+    ["vercel", failure("Wrapped", { cause: failure("", { response: { status: 403 } }) }), true],
+    ["vercel", failure("Unavailable", { response: { status: 503 } }), false],
+  ] as const)("reads a %s failure (%s) as refused: %s", async (provider, error, refused) => {
+    const driver = await getSandboxProviderContract(provider).driver.load();
+    expect(driver.isCredentialRefusal(error)).toBe(refused);
   });
 });
