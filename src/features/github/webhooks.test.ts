@@ -894,15 +894,18 @@ describe("handleGitHubInstallationEvent", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("fails the delivery without a write when GitHub's current state is unreadable", async () => {
+  it("records what the delivery reports when GitHub's current state is unreadable", async () => {
     const { admin, calls } = buildInstallationsAdmin();
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     mocked.fetchGitHubInstallationFromApp.mockRejectedValue({ status: 503 });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await expect(
-      handleGitHubInstallationEvent({ action: "suspend", installation: { id: 999 } }, env),
-    ).rejects.toMatchObject({ status: 503 });
-    expect(calls).toHaveLength(0);
+    await handleGitHubInstallationEvent({ action: "suspend", installation: { id: 999 } }, env);
+    await handleGitHubInstallationEvent({ action: "unsuspend", installation: { id: 999 } }, env);
+
+    expect(calls.map((call) => call.patch)).toEqual([{ suspended: true }, { suspended: false }]);
+    expect(consoleError).toHaveBeenCalledTimes(2);
+    consoleError.mockRestore();
   });
 
   it("ignores actions that aren't lifecycle transitions (e.g. created)", async () => {

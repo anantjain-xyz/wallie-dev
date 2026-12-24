@@ -66,6 +66,8 @@ export type PipelineBoardState = {
   cardsById: Record<string, PipelineDashboardCard>;
   lanes: PipelineBoardLane[];
   offPageCardLaneKeys: Record<string, string>;
+  /** Last live version of each off-page card, so an older snapshot cannot move it back. */
+  offPageCards: Record<string, PipelineDashboardCard>;
 };
 
 export type PipelineDashboardData = {

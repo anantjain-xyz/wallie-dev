@@ -35,7 +35,9 @@ export class SandboxReplacementAccountError extends Error {
  * account sees every sandbox of the first one as already gone. Trust "not
  * found" only when the replacement can see at least one recorded sandbox, which
  * proves the account, or when each recorded sandbox is past the lifetime its
- * provider enforces. `connection` holds the replacement credentials with the
+ * provider enforces. Finished runs without recoverable source are not asked
+ * about: Wallie already stopped their sandboxes, keeps nothing in them, and
+ * could not reach a leftover with the refused key either. `connection` holds the replacement credentials with the
  * stored revision. Callers hold the connection mutation lease.
  */
 export async function assertReplacementOwnsSandboxes(input: {
@@ -94,6 +96,9 @@ async function loadUnexpiredSandboxIds({
         .gt("updated_at", cutoff)
         .order("id")
         .limit(100);
+      if (table === "agent_runs") {
+        query = query.or("status.in.(queued,started,running),source_recovery_required.is.true");
+      }
       if (afterId) query = query.gt("id", afterId);
       const { data, error } = await query;
       if (error) throw error;

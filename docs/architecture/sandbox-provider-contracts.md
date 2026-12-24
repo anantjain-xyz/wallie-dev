@@ -140,8 +140,10 @@ It relies on provider TTL or operator cleanup.
   the same team and project. An E2B or Daytona key carries no account identity,
   so `assertReplacementOwnsSandboxes()` requires it to see a recorded sandbox, or
   every recorded sandbox to be past its longest possible lifetime (about a day
-  for runs, 45 minutes otherwise); Daytona must also keep its endpoint. Otherwise
-  the save answers 409 and changes nothing.
+  for runs, 45 minutes otherwise). Finished runs without recoverable source do
+  not count: their sandboxes were already stopped, and one that was not expires
+  on its own. Daytona must also keep its endpoint. Otherwise the save answers 409
+  and changes nothing.
 - Disconnecting needs working stored credentials: a refusal answers 409, and
   saving a replacement first clears it.
 - The active connection cannot be disconnected before another provider is

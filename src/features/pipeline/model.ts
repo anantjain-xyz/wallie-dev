@@ -169,7 +169,7 @@ export function createPipelineBoardState(lanes: PipelineDashboardLane[]): Pipeli
     return { ...lane, cardIds: sortCardIds(cardIds, cardsById) };
   });
 
-  return { cardsById, lanes: normalizedLanes, offPageCardLaneKeys: {} };
+  return { cardsById, lanes: normalizedLanes, offPageCardLaneKeys: {}, offPageCards: {} };
 }
 
 /** A route refresh can be read before Realtime rows this board already applied. */
@@ -189,7 +189,7 @@ function withNewerLiveCards(
       board = removePipelineCard(board, id);
       continue;
     }
-    const live = current.cardsById[id];
+    const live = current.cardsById[id] ?? current.offPageCards[id];
     if (
       !live ||
       invalidatedCardIds.has(id) ||
@@ -288,7 +288,11 @@ function reconcilePipelineBoard(
     }),
   );
 
-  return { cardsById, lanes, offPageCardLaneKeys };
+  const offPageCards = Object.fromEntries(
+    Object.entries(current.offPageCards).filter(([cardId]) => cardId in offPageCardLaneKeys),
+  );
+
+  return { cardsById, lanes, offPageCardLaneKeys, offPageCards };
 }
 
 function upsertPipelineCard(
@@ -318,6 +322,7 @@ function upsertPipelineCard(
           ...state.offPageCardLaneKeys,
           [card.id]: pipelineLaneKey(targetLane),
         };
+    const offPageCards = hasRoom ? state.offPageCards : { ...state.offPageCards, [card.id]: card };
     const lanes = state.lanes.map((lane, laneIndex) =>
       laneIndex === targetLaneIndex
         ? {
@@ -328,10 +333,12 @@ function upsertPipelineCard(
           }
         : lane,
     );
-    return { cardsById, lanes, offPageCardLaneKeys };
+    return { cardsById, lanes, offPageCardLaneKeys, offPageCards };
   }
 
-  if (sourceLaneIndex === targetLaneIndex && existingLaneIndex < 0) return state;
+  if (sourceLaneIndex === targetLaneIndex && existingLaneIndex < 0) {
+    return { ...state, offPageCards: { ...state.offPageCards, [card.id]: card } };
+  }
 
   const targetHasRoom =
     sourceLaneIndex === targetLaneIndex ||
@@ -343,12 +350,15 @@ function upsertPipelineCard(
       : card;
   const cardsById = { ...state.cardsById };
   const offPageCardLaneKeys = { ...state.offPageCardLaneKeys };
+  const offPageCards = { ...state.offPageCards };
   delete offPageCardLaneKeys[card.id];
+  delete offPageCards[card.id];
   if (targetHasRoom) {
     cardsById[card.id] = nextCard;
   } else {
     delete cardsById[card.id];
     offPageCardLaneKeys[card.id] = pipelineLaneKey(state.lanes[targetLaneIndex]!);
+    offPageCards[card.id] = nextCard;
   }
   const lanes = state.lanes.map((lane, laneIndex) => {
     if (laneIndex !== sourceLaneIndex && laneIndex !== targetLaneIndex) return lane;
@@ -369,7 +379,7 @@ function upsertPipelineCard(
     };
   });
 
-  return { cardsById, lanes, offPageCardLaneKeys };
+  return { cardsById, lanes, offPageCardLaneKeys, offPageCards };
 }
 
 function removePipelineCard(state: PipelineBoardState, cardId: string): PipelineBoardState {
@@ -385,10 +395,12 @@ function removePipelineCard(state: PipelineBoardState, cardId: string): Pipeline
   delete cardsById[cardId];
   const offPageCardLaneKeys = { ...state.offPageCardLaneKeys };
   delete offPageCardLaneKeys[cardId];
+  const offPageCards = { ...state.offPageCards };
+  delete offPageCards[cardId];
   const lanes = state.lanes.map((lane, index) =>
     index === sourceLaneIndex ? removeCardFromLane(lane, cardId) : lane,
   );
-  return { cardsById, lanes, offPageCardLaneKeys };
+  return { cardsById, lanes, offPageCardLaneKeys, offPageCards };
 }
 
 function appendPipelineBoardLanePage(
@@ -413,9 +425,11 @@ function appendPipelineBoardLanePage(
   );
   const cardsById = { ...state.cardsById };
   const offPageCardLaneKeys = { ...state.offPageCardLaneKeys };
+  const offPageCards = { ...state.offPageCards };
   for (const card of safeCards) {
     cardsById[card.id] = card;
     delete offPageCardLaneKeys[card.id];
+    delete offPageCards[card.id];
   }
 
   const lanes = state.lanes.map((lane, laneIndex) =>
@@ -429,7 +443,7 @@ function appendPipelineBoardLanePage(
       : lane,
   );
 
-  return { cardsById, lanes, offPageCardLaneKeys };
+  return { cardsById, lanes, offPageCardLaneKeys, offPageCards };
 }
 
 function updatePipelineCardPullRequests(
@@ -445,6 +459,7 @@ function updatePipelineCardPullRequests(
     cardsById: { ...state.cardsById, [sessionId]: { ...card, pullRequests } },
     lanes: state.lanes.map((lane, index) => (index === laneIndex ? { ...lane } : lane)),
     offPageCardLaneKeys: state.offPageCardLaneKeys,
+    offPageCards: state.offPageCards,
   };
 }
 

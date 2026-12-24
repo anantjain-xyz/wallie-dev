@@ -371,6 +371,42 @@ describe("pipelineBoardReducer", () => {
     expect(next.cardsById[moved.id]).toBe(moved);
   });
 
+  it.each([false, true])(
+    "keeps a card that moved into a full lane when an older snapshot is reconciled (updated again: %s)",
+    (updatedAgain) => {
+      const buildCards = Array.from({ length: 25 }, (_, index) => card(index + 10, BUILD_STAGE_ID));
+      const snapshot = [
+        lane(PLAN_STAGE_ID, "Plan", [
+          { ...card(1), updatedAt: updatedAgain ? "2026-07-19T12:00:00Z" : card(1).updatedAt },
+        ]),
+        lane(BUILD_STAGE_ID, "Build", buildCards),
+      ];
+      const moved = {
+        ...card(1),
+        currentStageId: BUILD_STAGE_ID,
+        updatedAt: "2026-07-19T00:00:00Z",
+      };
+      let live = pipelineBoardReducer(createPipelineBoardState(snapshot), {
+        card: moved,
+        isInsert: false,
+        type: "upsert",
+      });
+      if (updatedAgain) {
+        live = pipelineBoardReducer(live, {
+          card: { ...moved, updatedAt: "2026-07-20T00:00:00Z" },
+          isInsert: false,
+          type: "upsert",
+        });
+      }
+      const next = pipelineBoardReducer(live, { lanes: snapshot, type: "reconcile" });
+
+      expect(next.lanes.map((item) => item.totalCount)).toEqual([0, 26]);
+      expect(next.lanes[0]?.cardIds).toEqual([]);
+      expect(next.cardsById[moved.id]).toBeUndefined();
+      expect(next.offPageCardLaneKeys[moved.id]).toBe(`${PIPELINE_ID}:${BUILD_STAGE_ID}`);
+    },
+  );
+
   it("keeps a full destination slice bounded when a loaded card moves into it", () => {
     const buildCards = Array.from({ length: 25 }, (_, index) =>
       card(

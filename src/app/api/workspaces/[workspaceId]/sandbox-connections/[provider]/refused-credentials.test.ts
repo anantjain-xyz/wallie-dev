@@ -234,6 +234,17 @@ function memoryAdmin(tables: Tables) {
         maybeSingle: first,
         not: (column: string, _operator: string, value: unknown) =>
           where((row) => (row[column] ?? null) !== value),
+        // Mirrors the one filter the ownership check sends to PostgREST.
+        or: (filter: string) => {
+          expect(filter).toBe(
+            "status.in.(queued,started,running),source_recovery_required.is.true",
+          );
+          return where(
+            (row) =>
+              ["queued", "started", "running"].includes(String(row.status)) ||
+              row.source_recovery_required === true,
+          );
+        },
         order: () => builder,
         select: () => builder,
         single: first,
@@ -368,7 +379,7 @@ describe.each(["e2b", "daytona"] as const)("replacing a revoked %s key", (provid
   });
 
   it.each([
-    ["a finished run", { agent_runs: [run(provider)] }],
+    ["an active run", { agent_runs: [run(provider, { status: "running" })] }],
     [
       "a run whose source can still be recovered",
       { agent_runs: [run(provider, { source_recovery_required: true })] },
@@ -392,6 +403,13 @@ describe.each(["e2b", "daytona"] as const)("replacing a revoked %s key", (provid
     expect(f.receipts()).toEqual([]);
     expect(remote.stopped).toEqual([]);
     expect(f.tables).toMatchObject(owned);
+  });
+
+  it("saves the replacement when the last run finished and its sandbox is already gone", async () => {
+    const f = fixture(provider, { agent_runs: [run(provider, { status: "success" })] });
+    remote.sandboxes = { "account-a": [] };
+    expect(await save(provider)).toMatchObject({ status: 200 });
+    expect(f.savedKey()).toBe("new-key");
   });
 
   it("accepts any account once every recorded sandbox is past its lifetime", async () => {
