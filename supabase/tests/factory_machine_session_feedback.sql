@@ -199,7 +199,7 @@ set local request.jwt.claim.role = 'service_role';
 
 select throws_ok(
   $q$select pg_temp.machine_feedback('follow_up',104,pg_temp.follow_up_intent('review',review=>0))$q$,
-  '40001','Artifact or inline review changed. Refresh the review before submitting feedback.',
+  'PT412','Artifact or inline review changed. Refresh the review before submitting feedback.',
   'a machine follow-up cannot cross a changed human thread revision');
 select throws_ok(
   $q$select pg_temp.machine_feedback('follow_up',105,pg_temp.follow_up_intent('clarification'))$q$,

@@ -152,7 +152,7 @@ select extensions.dblink_send_query('feedback_contender','select public.test_fee
 select pg_temp.wait_feedback_lock('feedback_contender');
 select extensions.dblink_exec('feedback_owner','commit');
 select is((select value->>'error' from extensions.dblink_get_result('feedback_contender') as result(value jsonb)),
-  '40001','feedback waiting behind approval rechecks the changed review identity');
+  'PT412','feedback waiting behind approval rechecks the changed review identity');
 select count(*) from extensions.dblink_get_result('feedback_contender') as result(value jsonb);
 select is((select count(*) from public.artifact_feedback_batches where session_id='aef50200-0000-4000-8000-000000000002'),
   0::bigint,'losing feedback records no batch after approval');
@@ -215,7 +215,7 @@ select extensions.dblink_send_query('feedback_contender','select public.test_fee
 select pg_temp.wait_feedback_lock('feedback_contender');
 select extensions.dblink_exec('feedback_owner','commit');
 select is((select value->>'error' from extensions.dblink_get_result('feedback_contender') as result(value jsonb)),
-  '40001','new feedback rechecks archival after waiting for session ownership');
+  'PT412','new feedback rechecks archival after waiting for session ownership');
 select count(*) from extensions.dblink_get_result('feedback_contender') as result(value jsonb);
 select is((select count(*) from public.artifact_feedback_batches where session_id='aef50200-0000-4000-8000-000000000005'),
   0::bigint,'archive-winning race creates no feedback batch');
@@ -232,7 +232,7 @@ select extensions.dblink_send_query('feedback_contender','select public.test_fee
 select pg_temp.wait_feedback_lock('feedback_contender');
 select extensions.dblink_exec('feedback_owner','commit; reset role; set request.jwt.claim.role=''service_role''');
 select is((select value->>'error' from extensions.dblink_get_result('feedback_contender') as result(value jsonb)),
-  '40001','submission waiting behind a comment edit conflicts on the expected review revision');
+  'PT412','submission waiting behind a comment edit conflicts on the expected review revision');
 select count(*) from extensions.dblink_get_result('feedback_contender') as result(value jsonb);
 select is((select count(*) from public.artifact_feedback_batches where session_id='aef50200-0000-4000-8000-000000000006'),
   0::bigint,'a changed review cannot create a partial snapshot');
