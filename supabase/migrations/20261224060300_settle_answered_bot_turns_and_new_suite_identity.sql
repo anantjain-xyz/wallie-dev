@@ -90,7 +90,12 @@ begin
 end;
 $$;
 
+-- Recreated below, in the same transaction, with one more defaulted argument, so
+-- existing calls keep working.
+-- squawk-ignore ban-drop-function
 drop function public.curate_factory_benchmark_suite(uuid, uuid, uuid, text, text, uuid, uuid, uuid[], text[], uuid[], boolean, boolean);
+-- Recreated below in the same way.
+-- squawk-ignore ban-drop-function
 drop function public.save_factory_benchmark_suite_revision(uuid, uuid, uuid, text, text, uuid, uuid, uuid[], text[]);
 
 create function public.save_factory_benchmark_suite_revision(
