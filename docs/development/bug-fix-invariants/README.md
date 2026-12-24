@@ -10,10 +10,10 @@ One entry per bug fixed on `main` (up to `fdac584a2`): the rule the bug broke, t
 | [Integrations, bots, factory and shared library code](lib-integrations.md) | 107   | 107           | 0            | 0       | 0         |
 | [Route handlers and pages](app-and-routes.md)                              | 46    | 45            | 0            | 0       | 1         |
 | [Feature UI](features.md)                                                  | 37    | 37            | 0            | 0       | 0         |
-| [Scripts, CI and configuration](tooling.md)                                | 21    | 20            | 0            | 1       | 0         |
-| Total                                                                      | 508   | 505           | 0            | 1       | 2         |
+| [Scripts, CI and configuration](tooling.md)                                | 43    | 41            | 1            | 1       | 0         |
+| Total                                                                      | 530   | 526           | 1            | 1       | 2         |
 
-597 more fixes are still being worked through and are not listed yet.
+575 more fixes are still being worked through and are not listed yet.
 
 ## How each entry was proven
 

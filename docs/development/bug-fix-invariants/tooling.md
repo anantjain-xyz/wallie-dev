@@ -37,6 +37,82 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[{"how":"attached","link":"blob","download":"export.csv","bytes":Uint8Array.from([]),"readable":true,"pageStopsEvent":false}]]`
 - Note: The script is taken from the Swift source of the plugins the main web view registers and run in jsdom; the native share sheet is checked only in ios.yml.
 
+### 1643f1be-2: Late-identity pgTAP test could not fail
+
+- Fix: [`1643f1be`](https://github.com/anantjain-xyz/wallie-dev/commit/1643f1befef5c06438177cc5ec9508819a0220b6) ([#1025](https://github.com/anantjain-xyz/wallie-dev/pull/1025))
+- Invariant: In every statement of supabase/tests, no argument of is(), isnt(), ok(), is_deeply(), jsonb_build_object() or jsonb_build_array() reads a table that the body of a public or internal RPC called directly in a sibling argument writes, except two named sites.
+- Root cause: stale-snapshot-read
+- Test: `src/lib/verification/pgtap-suite.invariants.test.ts`, “pgTAP suite > never reads a table in the same assertion or JSON value as a product RPC call that writes it, outside two named places”
+  - With the bug back: `AssertionError: expected [ …(2) ] to deeply equal []`
+
+### 18b6bb55-3: Keystrokes from a timed-out test leaked into the next one
+
+- Fix: [`18b6bb55`](https://github.com/anantjain-xyz/wallie-dev/commit/18b6bb55a0d03f3c862e0392ac87d9e969756135) ([#1174](https://github.com/anantjain-xyz/wallie-dev/pull/1174))
+- Invariant: For every text and every keystroke at which a test ends before its user-event typing does, through setup() or the direct API, none of the remaining keystrokes reach the next test's focused field.
+- Root cause: cross-test-state-leak
+- Test: `src/lib/verification/user-event-isolation.invariants.test.ts`, “user input a finished test left behind > never reaches the next test's focused field, whatever the text, the point it stopped at and the API”
+  - With the bug back: `AssertionError: [{"after":1,"direct":true,"text":" "},{"after":3,"direct":false,"text":" r b"},{"after":1,"direct":true,"text":"kgN"},{"after":1,"direct":true,"text":" z.d...h"},{"after":1,"direct":false,"text":".dtlAz"…`
+
+### 23544aec-1: Worker startup crashes print no stack trace
+
+- Fix: [`23544aec`](https://github.com/anantjain-xyz/wallie-dev/commit/23544aecd3d5bde53f0568794fdf2a17a351dcd7) ([#170](https://github.com/anantjain-xyz/wallie-dev/pull/170))
+- Invariant: For every value thrown (Error with stack, 300 kB message, string, undefined) while the entry's module graph loads, while the entry is evaluated, after start, or in a floating promise, the package.json worker command, run on a stand-in entry module, writes a `[worker]` line with the stack or value to stderr and exits 1.
+- Root cause: handler-installed-too-late
+- Test: `src/lib/verification/worker-crash-handlers.invariants.test.ts`, “worker start command > logs a [worker] line with the stack or thrown value and exits 1 for any failure while the module graph loads”
+  - With the bug back: `AssertionError: an Error: .env.local not found. Continuing without it.`
+- Test: `src/lib/verification/worker-crash-handlers.invariants.test.ts`, “worker start command > logs a [worker] line with the stack or thrown value and exits 1 for any failure after start”
+  - With the bug back: `AssertionError: an Error: .env.local not found. Continuing without it.`
+- Test: `src/lib/verification/worker-crash-handlers.invariants.test.ts`, “worker start command > logs a [worker] line with the stack or thrown value and exits 1 for any failure in a floating promise”
+  - With the bug back: `AssertionError: an Error: .env.local not found. Continuing without it.`
+- Test: `src/lib/verification/worker-crash-handlers.invariants.test.ts`, “worker start command > logs a [worker] line with the stack or thrown value and exits 1 for any failure while the entry is evaluated”
+  - With the bug back: `AssertionError: an Error: .env.local not found. Continuing without it.`
+- Note: The domain is the finite product of failure moment and thrown value kind, enumerated in full. The pre-fix command also exited 1 through the Node default; what it lacked was the worker-labelled report.
+
+### 2ebb96d5-1: Seeded capability payload has the wrong shape
+
+- Fix: [`2ebb96d5`](https://github.com/anantjain-xyz/wallie-dev/commit/2ebb96d5e979cdcbbc593d35d75f8590aa170aed) ([#224](https://github.com/anantjain-xyz/wallie-dev/pull/224))
+- Invariant: For every capability of every sandbox check the seed records for the demo workspace, the name is one the probe reports and the value holds a boolean ok and a text detail.
+- Root cause: seed-data-wrong-shape
+- Test: `supabase/tests/demo_seed_invariants.sql`, “every capability of every seeded check is a probed capability with a boolean ok and a text detail”
+  - With the bug back: `(18b2c3d4-0001-4000-8000-000000000001,test) (18b2c3d4-0001-4000-8000-000000000001,build)`
+
+### 2ebb96d5-2: Seeded sessions have no matching run history
+
+- Fix: [`2ebb96d5`](https://github.com/anantjain-xyz/wallie-dev/commit/2ebb96d5e979cdcbbc593d35d75f8590aa170aed) ([#224](https://github.com/anantjain-xyz/wallie-dev/pull/224))
+- Invariant: For every seeded demo session: it has a run; each stage with an artifact or approval has a successful run; if it is in progress, its current stage has a queued run without a job; and none of its runs is running.
+- Root cause: seed-data-inconsistent
+- Test: `supabase/tests/demo_seed_invariants.sql`, “every seeded session has runs, and every stage with an artifact or an approval has a successful one”
+  - With the bug back: `(18,build) (18,land)`
+- Test: `supabase/tests/demo_seed_invariants.sql`, “every seeded session in progress has a queued run without a job for its stage, and no seeded run is running”
+  - With the bug back: `(2) (2)`
+
+### 3a1fa312-2: Live-finish pgTAP test passed on the wrong error
+
+- Fix: [`3a1fa312`](https://github.com/anantjain-xyz/wallie-dev/commit/3a1fa312e2c6d26c96b3c0c1a64f200dd81ffbe4) ([#1011](https://github.com/anantjain-xyz/wallie-dev/pull/1011))
+- Invariant: For every throws_ok in supabase/tests whose SQLSTATE a called product RPC (directly or through one pg_temp helper) raises from more than one check, the expected message is given, except for at most the frozen number of older assertions per file.
+- Root cause: assertion-too-weak
+- Test: `src/lib/verification/pgtap-suite.invariants.test.ts`, “pgTAP suite > gives the expected message in throws_ok when the called RPC raises that SQLSTATE from several checks, beyond the frozen per-file counts”
+  - With the bug back: `AssertionError: expected [ [ …(2) ] ] to deeply equal []`
+- Note: A ratchet: 49 older files hold assertions without a message. Those in files that roll back were run once with a wrong expected message to print the error they catch; each caught the check its description names.
+
+### 3e2dc560-1: Email links land on the app root without sign-in parameters
+
+- Fix: [`3e2dc560`](https://github.com/anantjain-xyz/wallie-dev/commit/3e2dc56058d842a2ab43547bc0815f3130be48ff) ([#181](https://github.com/anantjain-xyz/wallie-dev/pull/181))
+- Invariant: For every return path outside /w/ or invitation token and every emailed token hash, each link and each printed address in the magic-link and invitation emails opens /auth/confirm on the app origin, which verifies that hash with the right type and redirects to the requested page.
+- Root cause: callback-parameters-lost
+- Test: `src/lib/verification/auth-email-links.invariants.test.ts`, “auth email links > signs in from every link and printed address of the magic-link email with the emailed token hash and returns to the requested page”
+  - With the bug back: `Counterexample: ["/0","00a00a000aa00a0a0a00aa00a000aa0aaa00aaa0a0aaa0a0aaa0a000"]`
+- Test: `src/lib/verification/auth-email-links.invariants.test.ts`, “auth email links > accepts every link and printed address of the invitation email with the emailed token hash and opens that invitation”
+  - With the bug back: `Counterexample: ["--aaa---aa--a-a-aa--a-aa---a-------a-a----a","0a00aaa0aaa0a0aa0aaaaa0aa0000aa0000aaa0aa00a00aa0a000a00"]`
+
+### 3e2dc560-4: Local auth config rejects redirects with a path
+
+- Fix: [`3e2dc560`](https://github.com/anantjain-xyz/wallie-dev/commit/3e2dc56058d842a2ab43547bc0815f3130be48ff) ([#181](https://github.com/anantjain-xyz/wallie-dev/pull/181))
+- Invariant: For every origin in additional_redirect_urls and every return path, Supabase Auth's glob rules accept the /auth/confirm URL on that origin.
+- Root cause: allowlist-too-narrow
+- Test: `src/lib/verification/auth-email-links.invariants.test.ts`, “auth email links > allows a confirmation redirect with any return path from every local origin Supabase Auth lists”
+  - With the bug back: `Counterexample: ["/0"]`
+
 ### 4479c60e-1: Network apply policy lacked the Elastic IP attribute read
 
 - Fix: [`4479c60e`](https://github.com/anantjain-xyz/wallie-dev/commit/4479c60eda989c40c9d60a861ba5268bcc7fe7b6) ([#532](https://github.com/anantjain-xyz/wallie-dev/pull/532))
@@ -54,6 +130,28 @@ How to read this: [README](README.md).
 - Test: `src/lib/aws/iam-policy-templates.invariants.test.ts`, “IAM policy templates > let every log group a template may create with tags be tagged under both forms of its ARN”
   - With the bug back: `Counterexample: [[]," "]`
 - Note: Requests are evaluated by a small model of IAM in the test; which ARN form AWS checks comes from the live denial in the fix.
+
+### 51c372aa-1: Any server module could import the service-role client
+
+- Fix: [`51c372aa`](https://github.com/anantjain-xyz/wallie-dev/commit/51c372aa657f9b176d727c629509d54cd82c5f0a) ([#1151](https://github.com/anantjain-xyz/wallie-dev/pull/1151))
+- Invariant: For every production module outside src/worker and cloudflare that value-imports src/lib/supabase/admin.ts by an import or export declaration, require() or import() of a literal path, whether or not it is a route handler or imports "server-only", the check rejects it unless its exact path is in the allowlist; and every allowlist entry without such an import is reported as stale.
+- Root cause: over-broad-allow-rule
+- Test: `src/lib/verification/privileged-imports.invariants.test.ts`, “service-role client import boundary > rejects exactly the value importers of the admin client that are neither worker modules nor allowlisted by path”
+  - With the bug back: `Counterexample: [[{"importsAdmin":"value","path":"src/app/api/agent-config/route.ts","source":"import { admin } from \"@/lib/supabase/admin\";\nvoid admin;\n"},{"importsAdmin":"value","path":"src/lib/a/server.ts","sourc…`
+- Test: `src/lib/verification/privileged-imports.invariants.test.ts`, “service-role client import boundary > reports exactly the allowlist entries whose module does not value-import the admin client as stale”
+  - With the bug back: `Counterexample: [[{"importsAdmin":"value","path":"src/app/api/agent-config/route-copy.ts","source":"import { admin } from \"@/lib/supabase/admin\";\nvoid admin;\n"},{"importsAdmin":"value","path":"src/features/a/data.ts…`
+
+### 51c372aa-2: Any module could mark any string as trusted prompt text
+
+- Fix: [`51c372aa`](https://github.com/anantjain-xyz/wallie-dev/commit/51c372aa657f9b176d727c629509d54cd82c5f0a) ([#1151](https://github.com/anantjain-xyz/wallie-dev/pull/1151))
+- Invariant: For every direct trustedPromptValue(source, value) call, the check passes only if the source is mapped to the calling module and every part of the value is a literal, an unmutated const built from such parts, or an expression allowlisted for that source and module.
+- Root cause: missing-trust-check
+- Test: `src/lib/verification/trusted-prompts.invariants.test.ts`, “trusted prompt minting > rejects exactly the values with a part that is not a literal or an unmutated const”
+  - With the bug back: `Counterexample: [[{"module":"src/module-0.ts","value":{"text":"session.prompt","trusted":false}},{"module":"src/module-1.ts","value":{"text":"'plain template'","trusted":true}},{"module":"src/module-2.ts","value":{"text…`
+- Test: `src/lib/verification/trusted-prompts.invariants.test.ts`, “trusted prompt minting > rejects exactly the calls whose source is unmapped or not mapped to the calling module”
+  - With the bug back: `Counterexample: [[["wallie.policy","wallie.policy"],["wallie.policy","wallie.policy"],["wallie.policy","wallie.policy"],["wallie.policy","wallie.policy"],["wallie.policy","wallie.policy"],["wallie.policy","wallie.policy…`
+- Test: `src/lib/verification/trusted-prompts.invariants.test.ts`, “trusted prompt minting > accepts an allowlisted expression only for its own source, module and exact text”
+  - With the bug back: `Counterexample: [[{"expression":"session.reviewed","module":"src/module-0.ts","source":"wallie.policy"},{"expression":"session.reviewed","module":"src/module-11.ts","source":"wallie.policy"},{"expression":"session.revie…`
 
 ### 54a0e99c-4: Typed ESLint exceeded Node's default heap
 
@@ -113,6 +211,33 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: expected [ …(21) ] to deeply equal []`
 - Note: All specs and all workflow steps are enumerated, following pnpm scripts.
 
+### 6ad52846-4: Repository setup could create branches and pull requests for a workspace being deleted
+
+- Fix: [`6ad52846`](https://github.com/anantjain-xyz/wallie-dev/commit/6ad528462f1ea95e19acae6eae256d8eb0495645) ([#561](https://github.com/anantjain-xyz/wallie-dev/pull/561))
+- Invariant: For every step at which workspace deletion is requested before setup is saved, the request starts no GitHub creation or onboarding write except one whose deletion check had just passed, and leaves no branch or open pull request; and the database refuses every onboarding write once deletion is requested.
+- Root cause: check-then-act-race
+- Test: `src/lib/repo-onboarding/workspace-deletion.invariants.test.ts`, “repository setup during workspace deletion > leaves no branch or pull request and starts at most the write already past its check, at whatever step before setup is saved deletion is requested”
+  - With the bug back: `Counterexample: [{"files":["current","current","current","current","missing"],"openPullRequest":false,"retired":[false,false,false,false,false],"tiedSnapshot":false}]`
+- Test: `supabase/tests/repository_onboarding_invariants.sql`, “once deletion is requested, every service-role insert, upsert or update of setup state is refused and changes no row”
+  - With the bug back: `Looks like you failed 1 test of 1`
+
+### 786dae2b-1: create_session_with_first_job.sql left a committed session behind and broke the next pgTAP file
+
+- Fix: [`786dae2b`](https://github.com/anantjain-xyz/wallie-dev/commit/786dae2ba577d8c5e0b664e8c2fc7d51873ea992) ([#1224](https://github.com/anantjain-xyz/wallie-dev/pull/1224))
+- Invariant: For every pgTAP file that commits after rewinding the seeded workspace's session counter to a recorded value, each session it creates at the top level goes into a temp table, and each such table is named in its DELETE from public.sessions; every other counter write in a committing file follows the highest session number.
+- Root cause: missing-cleanup
+- Test: `src/lib/verification/pgtap-suite.invariants.test.ts`, “pgTAP suite > deletes every session it created before a committed file rewinds the seeded session counter”
+  - With the bug back: `AssertionError: create_session_with_first_job.sql rewinds the counter but keeps the sessions of selected_result: expected false to be true // Object.is equality`
+- Note: A static rule over all such files (3 at HEAD): the harness cannot run one committing file after another, and an assertion inside a pgTAP file cannot see what a later file finds.
+
+### 79166541-1: Postgres image mirror demanded a credential lifetime no operator session has
+
+- Fix: [`79166541`](https://github.com/anantjain-xyz/wallie-dev/commit/79166541638308699ae34fa5fa99fbd150d6e9c6) ([#531](https://github.com/anantjain-xyz/wallie-dev/pull/531))
+- Invariant: For every login lifetime above the time its identity check takes plus the 150 s one AWS call needs, every duration of AWS calls within their 120 s timeout, and every copy duration up to the 30-minute copy timeout, the mirror completes with a confirmed receipt.
+- Root cause: wrong-precondition
+- Test: `src/lib/aws/postgres-image-mirror.invariants.test.ts`, “PostgreSQL ECR image mirror credentials > completes with every login that outlives its identity check and one AWS call, however long the registry copy takes”
+  - With the bug back: `Counterexample: [[720000],{"call":0,"copy":1000,"identity":0}]`
+
 ### 82419b4e-1: Cloud dev setup could not start Supabase on Docker's vfs driver
 
 - Fix: [`82419b4e`](https://github.com/anantjain-xyz/wallie-dev/commit/82419b4eafc182aef30023bcb8930174a4b185c5) ([#1246](https://github.com/anantjain-xyz/wallie-dev/pull/1246))
@@ -142,6 +267,18 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
 - Note: The table of tag-supplying actions is hand kept and was checked against the AWS service reference JSON for all 65 actions; an action missing from it fails the test. Grants built inside scripts/\*.mjs are not scanned.
 
+### 980924c5-1: Checkpoint and fence bookkeeping refs were published as Git branches
+
+- Fix: [`980924c5`](https://github.com/anantjain-xyz/wallie-dev/commit/980924c5007830396806c678a406d79a31f52d0d) ([#623](https://github.com/anantjain-xyz/wallie-dev/pull/623))
+- Invariant: For every mix of attempts with and without new code, and every pull request that stays open, closes or merges, each checkpoint ref and each fence ref Wallie allocates is under refs/wallie/, never under refs/heads/.
+- Root cause: internal-state-in-user-namespace
+- Test: `supabase/tests/internal_git_ref_invariants.sql`, “no allocated checkpoint ref is a branch in the customer repository”
+  - With the bug back: `(checkpoint,refs/heads/wallie/checkpoints/4bfa400a-2df6-4ad4-b182-df38e3b5fb99/9180eb38a6399c37803035432bb58697451a737a) (checkpoint,refs/heads/wallie/checkpoints/a495cb89-cece-4d67-8557-1c1e8dc5bc69/94a21a7bc13638154e2…`
+- Test: `supabase/tests/internal_git_ref_invariants.sql`, “no fence ref allocated for a first pull request is a branch in the customer repository”
+  - With the bug back: `(fence,refs/heads/wallie/session-fences/fe473b6d-bd4e-4b97-ba46-03017af08ad2) (fence,refs/heads/wallie/session-fences/ee0038d4-d211-442c-a095-62b9e28ec70e)`
+- Test: `supabase/tests/internal_git_ref_invariants.sql`, “no fence ref allocated for a successor pull request is a branch in the customer repository”
+  - With the bug back: `("successor fence",refs/heads/wallie/session-fences/bd023628-cec1-462c-9f4a-30a213194f2a) ("successor fence",refs/heads/wallie/session-fences/afb402bd-be39-4b15-9862-899e321a0fb5)`
+
 ### 9d7ec3b6-1: ESLint linted other branches' agent worktrees
 
 - Fix: [`9d7ec3b6`](https://github.com/anantjain-xyz/wallie-dev/commit/9d7ec3b6436ac17a2a04b506451ca274a56bf197) ([#1164](https://github.com/anantjain-xyz/wallie-dev/pull/1164))
@@ -149,6 +286,14 @@ How to read this: [README](README.md).
 - Root cause: tool-scans-nested-checkout
 - Test: `src/lib/verification/eslint-config.invariants.test.ts`, “ESLint scope > ignores every file of every checkout below .claude/worktrees, and no file below .claude/hooks”
   - With the bug back: `Counterexample: ["src.js"]`
+
+### a0fc9bc0-1: E2B SDK cannot load in the bundled Cloudflare Worker
+
+- Fix: [`a0fc9bc0`](https://github.com/anantjain-xyz/wallie-dev/commit/a0fc9bc078d4dd76ff3e3dcae7c28f932e700264) ([#966](https://github.com/anantjain-xyz/wallie-dev/pull/966))
+- Invariant: For every tracked Wrangler config and each of its environments, import.meta.url is defined as a string that createRequire accepts as a file URL.
+- Root cause: bundled-runtime-global-missing
+- Test: `src/worker/deployment-config.invariants.test.ts`, “Worker deployment configs > give bundled SDKs an import.meta.url that createRequire accepts, in every config and environment”
+  - With the bug back: `AssertionError: wrangler.jsonc: expected [Function] to not throw an error but 'TypeError [ERR_INVALID_ARG_VALUE]: Th…' was thrown`
 
 ### ac2dabca-1: Database test suite was killed at its normal duration without a message
 
@@ -160,6 +305,17 @@ How to read this: [README](README.md).
 - Test: `src/lib/verification/check-db-tests.invariants.test.ts`, “pgTAP suite runner > lets a passing suite finish when it takes up to half again as long as the recorded timings”
   - With the bug back: `Counterexample: [1.5]`
 - Note: The Supabase CLI is replaced at execFile by a model of Node's timeout. The factor 1.5 is the test's choice of headroom for a slow machine.
+
+### ac2dabca-4: Canary routing tests depended on a random bucket
+
+- Fix: [`ac2dabca`](https://github.com/anantjain-xyz/wallie-dev/commit/ac2dabcafe1b740cba4d5008e3769a5339d1b1a6) ([#1020](https://github.com/anantjain-xyz/wallie-dev/pull/1020))
+- Invariant: In stage_routing_admission.sql, every assertion about the canary stage of a canary session takes its expectation from the recorded arm or bucket, and every parity comparison made while a canary is active names the arm both sessions must have drawn.
+- Root cause: test-depends-on-random-value
+- Test: `src/lib/verification/pgtap-suite.invariants.test.ts`, “pgTAP suite > takes the expected arm of every canary-stage assertion in stage_routing_admission.sql from the recorded arm or bucket”
+  - With the bug back: `AssertionError: expected '\nselect is(pg_temp.effective(\'canar…' to match /\bcase\s+when\s+\(pg_temp\.decision\(…/`
+- Test: `src/lib/verification/pgtap-suite.invariants.test.ts`, “pgTAP suite > names the arm of every parity comparison stage_routing_admission.sql makes while a canary is active”
+  - With the bug back: `AssertionError: expected '\'canary-candidate\'' to match /^(?:p_arm\s*=>\s*)?'(?:candidate|base…/`
+- Note: The defect is in the test file, whose session ids are random; the rule enumerates all of its canary assertions and parity comparisons.
 
 ### b1977eaf-1: Two migrations shared one version
 
@@ -189,6 +345,34 @@ How to read this: [README](README.md).
 - Test: `src/lib/supabase/db-types-drift.invariants.test.ts`, “generated database types check > passes exactly when the committed file is identical to the types generated from the schema”
   - With the bug back: `Counterexample: ["export type Database = {\n Row: {\n };\n};\n","a changed character",0,"Z",false]`
 
+### d2841540-1: AWS image publishing reused credentials resolved before a long push
+
+- Fix: [`d2841540`](https://github.com/anantjain-xyz/wallie-dev/commit/d2841540638349fa5ce47f1e87df9d7a7b10b898) ([#485](https://github.com/anantjain-xyz/wallie-dev/pull/485))
+- Invariant: For every sequence of login lifetimes above the time an identity check takes plus 150 s, and every duration of the build, smoke test, push and AWS calls within their timeouts, each AWS call of an unsigned publish starts with credentials whose remaining lifetime exceeds its timeout, and the pushed digest is verified; the publish also completes when AWS ends the login early at any subset of the registry calls.
+- Root cause: stale-credentials
+- Test: `src/lib/aws/image-publishing.invariants.test.ts`, “AWS image publishing > starts every AWS call with credentials that outlive its timeout, however long earlier steps take, and verifies the push”
+  - With the bug back: `Counterexample: [[1],{"batch-get-image":0,"batch-get-repository-scanning-configuration":0,"buildx":0,"describe-image-scan-findings":0,"describe-images":0,"describe-repositories":0,"get-caller-identity":0,"get-login-pass…`
+- Test: `src/lib/aws/image-publishing.invariants.test.ts`, “AWS image publishing > verifies the push when AWS ends the login early at any registry calls, whichever expiry code it answers”
+  - With the bug back: `Counterexample: ["ExpiredToken",["list-tags-for-resource"]]`
+
+### d2841540-2: Docker subprocesses inherited content-trust variables and passphrases
+
+- Fix: [`d2841540`](https://github.com/anantjain-xyz/wallie-dev/commit/d2841540638349fa5ce47f1e87df9d7a7b10b898) ([#485](https://github.com/anantjain-xyz/wallie-dev/pull/485))
+- Invariant: For every parent environment, no docker subprocess of the image publisher receives a variable whose upper-cased name starts with DOCKER_CONTENT_TRUST.
+- Root cause: inherited-environment
+- Test: `src/lib/aws/image-publishing.invariants.test.ts`, “AWS image publishing > gives no docker subprocess a DOCKER_CONTENT_TRUST\* variable, in any letter case, and keeps the others”
+  - With the bug back: `Counterexample: [{"docker_content_trust_a":" "},{}]`
+
+### d4c28423-1: Production attempt deadline exceeded what the sandbox plan allows
+
+- Fix: [`d4c28423`](https://github.com/anantjain-xyz/wallie-dev/commit/d4c2842334cc363b20dd27892f3ceb6a444d8ad1) ([#1037](https://github.com/anantjain-xyz/wallie-dev/pull/1037))
+- Invariant: For every tracked Wrangler config and each of its environments, the attempt deadline is at most one hour, the longest sandbox lifetime the connected E2B Hobby plan grants.
+- Root cause: config-exceeds-provider-limit
+- Test: `src/worker/deployment-config.invariants.test.ts`, “Worker deployment configs > give an attempt no longer than the hour the connected E2B Hobby plan allows, in every config and environment”
+  - With the bug back: `AssertionError: wrangler.jsonc: expected 86400000 to be less than or equal to 3600000`
+- Outcome: **example**
+- Reason: The one-hour limit is a fact about the connected provider account that the repository only states in a comment, and there is one deployed value to compare with it, so there is no input to generate.
+
 ### de91d057-1: Lint fails on untracked local plugin files
 
 - Fix: [`de91d057`](https://github.com/anantjain-xyz/wallie-dev/commit/de91d057884d517781efe2a94ddd120e862f9402) ([#173](https://github.com/anantjain-xyz/wallie-dev/pull/173))
@@ -196,3 +380,29 @@ How to read this: [README](README.md).
 - Root cause: tooling-scope-too-wide
 - Test: `src/lib/verification/eslint-config.invariants.test.ts`, “ESLint scope > ignores every file below .codex, whatever its depth and extension, and no file below src/features”
   - With the bug back: `Counterexample: ["_.js"]`
+
+### e59148b0-1: Staging task definition accepted a hosted Supabase project
+
+- Fix: [`e59148b0`](https://github.com/anantjain-xyz/wallie-dev/commit/e59148b0df6da8d6c78e5cf38952a5413ca580c3) ([#515](https://github.com/anantjain-xyz/wallie-dev/pull/515))
+- Invariant: For every schemaVersion 1 (self-hosted) staging manifest, an NEXT_PUBLIC_SUPABASE_URL whose hostname is supabase.co or any subdomain of it is rejected, and other domains, including lookalikes, are accepted.
+- Root cause: missing-validation
+- Test: `src/lib/aws/app-task-definition.invariants.test.ts`, “self-hosted staging task definitions > reject every origin at or below supabase.co and accept every other domain, lookalikes included”
+  - With the bug back: `Counterexample: [{"hosted":true,"host":"supabase.co"},"web"]`
+
+### e598b96d-1: A trickling mirror escaped the inactivity timeouts
+
+- Fix: [`e598b96d`](https://github.com/anantjain-xyz/wallie-dev/commit/e598b96d4e5697a785affe7239adbac6429bac9b) ([#1015](https://github.com/anantjain-xyz/wallie-dev/pull/1015))
+- Invariant: For every sequence of command durations and exit codes, bounded-retry.sh (with or without --sudo) ends each attempt within its limit plus the 15 s kill grace and before the shared deadline, and otherwise exits 1 with its own ::error::; and the browser provisioning steps of test.yml browser-screenshot-runtime and e2e.yml e2e-fixtures together end before the job timeout.
+- Root cause: unbounded-wait
+- Test: `src/lib/validation/ci-provisioning.invariants.test.ts`, “CI provisioning time limits > the browser provisioning steps of test.yml browser-screenshot-runtime end before the job timeout however slowly a mirror sends”
+  - With the bug back: `Counterexample: [[{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":0,"stubborn":false},{"exit":0,"seconds":0,"stubborn":false},{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":0,"stubborn":fa…`
+- Test: `src/lib/validation/ci-provisioning.invariants.test.ts`, “CI provisioning time limits > bounded-retry.sh stops every attempt at its limit and inside the shared deadline, and reports its own error”
+  - With the bug back: `Counterexample: [{"attempts":1,"budget":25,"limits":[1],"queue":[{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":1000,"stubborn":false},{"exit":0,"seconds":1000,…`
+
+### fea06d7f-1: Bundle analyzer mistook the create-session loading skeleton for the dialog
+
+- Fix: [`fea06d7f`](https://github.com/anantjain-xyz/wallie-dev/commit/fea06d7f9aa727fe78582cd2b3169e8ee26ca447) ([#581](https://github.com/anantjain-xyz/wallie-dev/pull/581))
+- Invariant: For every layout of shell, route and lazy chunks, the analyzer treats as dialog chunks exactly those that hold both form markers, never one that holds a single marker or only the loading skeleton with the same title, and it fails if the shell or a route loads one.
+- Root cause: ambiguous-marker-match
+- Test: `src/lib/verification/authenticated-bundle.invariants.test.ts`, “authenticated bundle analyzer > treats exactly the chunks that hold the create-session form as dialog chunks, not those with its loading skeleton”
+  - With the bug back: `Counterexample: [{"lazy":["form"],"routes":["other","other","other","other"],"shell":["skeleton"]}]`
