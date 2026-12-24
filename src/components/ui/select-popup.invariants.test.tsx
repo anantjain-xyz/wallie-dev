@@ -172,7 +172,7 @@ const geometry: fc.Arbitrary<Geometry> = fc
     return bottom - Math.max(bounds.top, viewport.offsetTop) > GUTTER * 4;
   });
 
-function expectInsideVisibleBounds(popup: Sides, { bounds, viewport }: Geometry) {
+function expectVerticallyInsideVisibleBounds(popup: Sides, { bounds, viewport }: Geometry) {
   expect(popup.top).toBeGreaterThanOrEqual(Math.max(bounds.top, viewport.offsetTop));
   expect(popup.bottom).toBeLessThanOrEqual(
     Math.min(bounds.bottom, viewport.offsetTop + viewport.height) + 0.001,
@@ -181,22 +181,22 @@ function expectInsideVisibleBounds(popup: Sides, { bounds, viewport }: Geometry)
 
 describe("SelectPopup invariants", () => {
   // Fix: 31ef8d1e (#613)
-  it("stays inside its scroll boundary and the visual viewport for every trigger position", () => {
+  it("keeps its top and bottom inside its scroll boundary and the visual viewport for every trigger position", () => {
     fc.assert(
       fc.property(geometry, fc.boolean(), (screen, containingBlock) => {
         const popup = openPopup(screen, { boundary: "marked", containingBlock });
-        expectInsideVisibleBounds(popup, screen);
+        expectVerticallyInsideVisibleBounds(popup, screen);
       }),
       { numRuns: 150 },
     );
   });
 
   // Fix: 76c75ce2 (#967)
-  it("stays inside every portal container that clips its overflow", () => {
+  it("keeps its top and bottom inside every portal container that clips its overflow", () => {
     fc.assert(
       fc.property(geometry, fc.boolean(), (screen, containingBlock) => {
         const popup = openPopup(screen, { boundary: "container", containingBlock });
-        expectInsideVisibleBounds(popup, screen);
+        expectVerticallyInsideVisibleBounds(popup, screen);
       }),
       { numRuns: 150 },
     );

@@ -13,22 +13,43 @@ const loadingFiles = readdirSync(appDirectory, { recursive: true, encoding: "utf
   (file) => /(^|\/)loading\.tsx$/.test(file),
 );
 
+/** Skeletons without the loading marker: only the missing heading keeps them from counting. */
+const UNMARKED = new Set(
+  [
+    "agents",
+    "agents/[agentId]",
+    "failure-groups",
+    "improvements",
+    "improvements/[proposalId]",
+    "scorers",
+    "workspace",
+  ].map((route) => `w/[workspaceSlug]/(app)/${route}/loading.tsx`),
+);
+
 afterEach(cleanup);
 
 describe("route loading files", () => {
   // Fix: b87bb1d1 (#429)
-  it("never count as loaded content, whichever route is loading", async () => {
-    expect(loadingFiles.length).toBeGreaterThan(0);
+  it("never count as loaded content on their own, nor beside a heading unless listed as unmarked", async () => {
+    expect(loadingFiles.length).toBeGreaterThan(UNMARKED.size);
     const countedAsLoaded: string[] = [];
     for (const file of loadingFiles) {
       const loaded = (await import(/* @vite-ignore */ join(appDirectory, file))) as {
         default: ComponentType;
       };
-      const view = render(<loaded.default />);
-      if (!document.getElementById("main-content")) view.container.id = "main-content";
-      if (hasUsableRouteContent()) countedAsLoaded.push(file);
-      view.unmount();
-      view.container.remove();
+      for (const heading of UNMARKED.has(file) ? [false] : [false, true]) {
+        const view = render(
+          <>
+            {heading ? <h1>Heading</h1> : null}
+            <loaded.default />
+          </>,
+        );
+        if (!document.getElementById("main-content")) view.container.id = "main-content";
+        if (hasUsableRouteContent())
+          countedAsLoaded.push(heading ? `${file} beside a heading` : file);
+        view.unmount();
+        view.container.remove();
+      }
     }
     expect(countedAsLoaded).toEqual([]);
   });

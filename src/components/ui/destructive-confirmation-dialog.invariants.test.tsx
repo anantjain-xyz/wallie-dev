@@ -115,68 +115,126 @@ function cancelButton() {
 
 describe("destructive confirmation invariants", () => {
   // Fix: 3beb48a7 (#247)
-  it("stays open while its action is pending and after every failure, and closes on success or an idle cancel", async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.constantFrom(...destructiveActions.map(({ action }) => action)),
-        fc.array(fc.record({ dismissals: fc.array(dismissal, { maxLength: 3 }), failure }), {
-          maxLength: 3,
-          minLength: 1,
-        }),
-        fc.boolean(),
-        async (action, attempts, succeeds) => {
-          const target = destructiveActions.find((candidate) => candidate.action === action);
-          if (!target) throw new Error(`Unknown action ${action}`);
-          const { element, success, trigger } = target;
-          let respond: (response: Response) => void = () => {};
-          let refuse: (reason: Error) => void = () => {};
-          vi.stubGlobal(
-            "fetch",
-            () =>
-              new Promise<Response>((resolve, reject) => {
-                [respond, refuse] = [resolve, reject];
-              }),
-          );
-          const view = renderInPage(element, flatPage);
-          fireEvent.click(screen.getByRole("button", { name: trigger }));
-          await settle();
-          const typed = dialog()?.querySelector("input");
-          if (typed) fireEvent.change(typed, { target: { value: workspace.workspaceName } });
-          const confirm = async () => {
-            fireEvent.click(screen.getByRole("button", { name: action }));
+  it.each(destructiveActions)(
+    "keeps the $action confirmation open while pending and after every failure, until success or an idle cancel",
+    async ({ action, element, success, trigger }) => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(fc.record({ dismissals: fc.array(dismissal, { maxLength: 3 }), failure }), {
+            maxLength: 3,
+            minLength: 1,
+          }),
+          fc.boolean(),
+          async (attempts, succeeds) => {
+            let respond: (response: Response) => void = () => {};
+            let refuse: (reason: Error) => void = () => {};
+            vi.stubGlobal(
+              "fetch",
+              () =>
+                new Promise<Response>((resolve, reject) => {
+                  [respond, refuse] = [resolve, reject];
+                }),
+            );
+            const view = renderInPage(element, flatPage);
+            fireEvent.click(screen.getByRole("button", { name: trigger }));
             await settle();
-          };
-
-          for (const attempt of attempts) {
-            await confirm();
-            for (const way of attempt.dismissals) {
-              dismiss(way);
+            const typed = dialog()?.querySelector("input");
+            if (typed) fireEvent.change(typed, { target: { value: workspace.workspaceName } });
+            const confirm = async () => {
+              fireEvent.click(screen.getByRole("button", { name: action }));
               await settle();
-              expect(dialog(), `${way} while pending`).not.toBeNull();
-            }
-            if (attempt.failure === "network") refuse(new TypeError("Failed to fetch"));
-            else respond(new Response(attempt.failure.body, { status: attempt.failure.status }));
-            await settle();
-            expect(dialog()?.querySelector('[role="alert"]')?.textContent).toMatch(/\S/);
-          }
+            };
 
-          if (success !== null && succeeds) {
-            await confirm();
-            respond(Response.json(success));
-          } else fireEvent.click(cancelButton());
-          await settle();
-          expect(dialog()).toBeNull();
-          view.unmount();
-        },
-      ),
-      { numRuns: 24 },
-    );
-  });
+            for (const attempt of attempts) {
+              await confirm();
+              expect(dialog(), "just confirmed").not.toBeNull();
+              for (const way of attempt.dismissals) {
+                dismiss(way);
+                await settle();
+                expect(dialog(), `${way} while pending`).not.toBeNull();
+              }
+              if (attempt.failure === "network") refuse(new TypeError("Failed to fetch"));
+              else respond(new Response(attempt.failure.body, { status: attempt.failure.status }));
+              await settle();
+              expect(dialog()?.querySelector('[role="alert"]')?.textContent).toMatch(/\S/);
+            }
+
+            if (success !== null && succeeds) {
+              await confirm();
+              respond(Response.json(success));
+            } else fireEvent.click(cancelButton());
+            await settle();
+            expect(dialog()).toBeNull();
+            view.unmount();
+          },
+        ),
+        { numRuns: 10 },
+      );
+    },
+  );
 });
 
-type CallSite = { labels: string[]; place: string; tone: string | null };
+type Branch = { node: ts.Node; when: ReadonlyMap<string, boolean> };
+type CallSite = { labels: Branch[]; place: string; tones: Branch[] | null };
 
-/** Every `<DestructiveConfirmationDialog>` in the app with the action labels its source spells out. */
+/** Whether two branches can be taken in the same render. */
+const together = (a: Branch, b: Branch) =>
+  [...a.when].every(([condition, value]) => (b.when.get(condition) ?? value) === value);
+
+/** The constant a name refers to: the innermost declaration around the reference. */
+function constantNamed(reference: ts.Identifier): ts.Expression | undefined {
+  for (let scope: ts.Node = reference.parent; scope; scope = scope.parent) {
+    if (!ts.isBlock(scope) && !ts.isSourceFile(scope)) continue;
+    for (const statement of scope.statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
+      for (const { initializer, name } of statement.declarationList.declarations)
+        if (ts.isIdentifier(name) && name.text === reference.text) return initializer;
+    }
+  }
+  return undefined;
+}
+
+/** Every expression a node can evaluate to, with the conditions that select it. */
+function branches(node: ts.Node, when: Branch["when"] = new Map()): Branch[] {
+  const properties = (object: ts.Expression, name?: string) =>
+    branches(object, when).flatMap((branch) => {
+      if (!ts.isObjectLiteralExpression(branch.node)) return [branch];
+      return branch.node.properties
+        .filter((property) => name === undefined || property.name?.getText() === name)
+        .flatMap((property) =>
+          ts.isPropertyAssignment(property)
+            ? branches(property.initializer, branch.when)
+            : [{ node: property, when: branch.when }],
+        );
+    });
+  if (ts.isJsxExpression(node) && node.expression) return branches(node.expression, when);
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node)
+  )
+    return branches(node.expression, when);
+  if (ts.isConditionalExpression(node)) {
+    const condition = node.condition.getText();
+    return [
+      ...branches(node.whenTrue, new Map(when).set(condition, true)),
+      ...branches(node.whenFalse, new Map(when).set(condition, false)),
+    ];
+  }
+  if (ts.isElementAccessExpression(node)) return properties(node.expression);
+  if (ts.isPropertyAccessExpression(node)) return properties(node.expression, node.name.text);
+  const constant = ts.isIdentifier(node) ? constantNamed(node) : undefined;
+  return constant ? branches(constant, when) : [{ node, when }];
+}
+
+/** The text a branch starts with, or null when the source does not spell it out. */
+function spelledOut({ node }: Branch) {
+  if (ts.isStringLiteralLike(node)) return node.text;
+  return ts.isTemplateExpression(node) ? node.head.text : null;
+}
+
+/** Every `<DestructiveConfirmationDialog>` in the app. */
 function confirmationCallSites(): CallSite[] {
   const sourceDirectory = join(process.cwd(), "src");
   const sites: CallSite[] = [];
@@ -185,66 +243,64 @@ function confirmationCallSites(): CallSite[] {
     const text = readFileSync(join(sourceDirectory, file), "utf8");
     if (!text.includes("<DestructiveConfirmationDialog")) continue;
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-
-    const constants = new Map<string, ts.Expression>();
-    const elements: (ts.JsxOpeningElement | ts.JsxSelfClosingElement)[] = [];
     (function visit(node: ts.Node) {
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer)
-        constants.set(node.name.text, node.initializer);
-      if (
-        (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-        node.tagName.getText() === "DestructiveConfirmationDialog"
-      )
-        elements.push(node);
       ts.forEachChild(node, visit);
-    })(source);
-
-    /** The strings an expression can evaluate to, through conditionals and local constants. */
-    const strings = (node: ts.Node | undefined): string[] => {
-      if (!node) return [];
-      if (ts.isStringLiteralLike(node)) return [node.text];
-      if (ts.isJsxExpression(node)) return strings(node.expression);
-      if (ts.isConditionalExpression(node))
-        return [...strings(node.whenTrue), ...strings(node.whenFalse)];
-      if (ts.isIdentifier(node)) return strings(constants.get(node.text));
-      return [];
-    };
-    for (const element of elements) {
-      const attribute = (name: string) =>
-        element.attributes.properties.find(
-          (property): property is ts.JsxAttribute =>
-            ts.isJsxAttribute(property) && property.name.getText() === name,
-        )?.initializer;
-      const line = source.getLineAndCharacterOfPosition(element.getStart()).line + 1;
-      const tones = strings(attribute("actionTone"));
+      if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
+      if (node.tagName.getText() !== "DestructiveConfirmationDialog") return;
+      const attribute = (name: string) => {
+        const found = node.attributes.properties.find(
+          (property) => ts.isJsxSpreadAttribute(property) || property.name.getText() === name,
+        );
+        if (!found) return null;
+        return branches(ts.isJsxAttribute(found) ? (found.initializer ?? found) : found);
+      };
+      const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
       sites.push({
-        labels: strings(attribute("actionLabel")),
+        // Without a label there is no confirm button to style.
+        labels: (attribute("actionLabel") ?? [{ node, when: new Map() }]).filter(
+          (label) => label.node.kind !== ts.SyntaxKind.NullKeyword,
+        ),
         place: `src/${file}:${line}`,
-        tone: tones.length > 1 ? "depends" : (tones[0] ?? null),
+        tones: attribute("actionTone"),
       });
-    }
+    })(source);
   }
   return sites;
 }
 
 /** Actions that put something into service. None of them deletes, revokes or discards anything. */
-const CONSTRUCTIVE = /^(activate|adopt|create|enable|open|publish|queue|start|verify)\b/i;
+const CONSTRUCTIVE =
+  /^(activate|adopt|create|enable|open|publish|queue|restore|start|verify|retry pull request)\b/i;
+/** Actions that end, withdraw or overwrite something: content, access, progress or unsaved edits. */
 const REMOVING =
-  /^(archive|delete|discard|disconnect|erase|forget|leave|remove|revoke|stop|unlink)\b/i;
+  /^(archive|delete|disable|discard|disconnect|dismiss|erase|forget|leave|release|remove|revoke|stop|unlink|analyze again|apply retention limits|change repository|mark for archive|retry cleanup)\b/i;
+/** Labels the rule is not applied to. */
+const UNDECIDED = new Map([
+  ["Mark ready", "danger on main although it removes nothing: a live violation of the rule"],
+  ["Roll back", "#970 deliberately kept it red although existing sessions keep their revision"],
+]);
 
 describe("confirmation tone invariants", () => {
   // Fix: d8d64df8 (#970)
-  it("signals danger at a call site exactly when its action takes something away", () => {
+  it("signals danger at every call site exactly when its action takes something away, except Mark ready and Roll back", () => {
     const sites = confirmationCallSites();
-    const every = (pattern: RegExp) =>
-      sites.filter(
-        ({ labels }) => labels.length > 0 && labels.every((label) => pattern.test(label)),
-      );
-    expect(every(CONSTRUCTIVE).length).toBeGreaterThan(0);
-    expect(every(REMOVING).length).toBeGreaterThan(0);
-
-    expect(every(CONSTRUCTIVE).filter(({ tone }) => tone !== "primary")).toEqual([]);
-    expect(every(REMOVING).filter(({ tone }) => tone !== null && tone !== "danger")).toEqual([]);
+    expect(sites.length).toBeGreaterThan(0);
+    const wrong: string[] = [];
+    for (const { labels, place, tones } of sites)
+      for (const label of labels) {
+        const text = spelledOut(label);
+        if (text !== null && UNDECIDED.has(text)) continue;
+        const constructive = text !== null && CONSTRUCTIVE.test(text);
+        if (text === null || constructive === REMOVING.test(text)) {
+          wrong.push(`${place} cannot classify ${text ?? label.node.getText()}`);
+          continue;
+        }
+        const expected = constructive ? "primary" : "danger";
+        const shown = tones?.filter((tone) => together(label, tone)).map(spelledOut) ?? ["danger"];
+        for (const tone of shown)
+          if (tone !== expected) wrong.push(`${place} shows ${text} as ${tone}, not ${expected}`);
+      }
+    expect(wrong).toEqual([]);
   });
 
   // Fix: d8d64df8 (#970)
