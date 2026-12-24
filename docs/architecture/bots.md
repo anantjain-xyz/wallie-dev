@@ -380,8 +380,8 @@ it with `runClaimedBotTurn()`. One attempt:
    attempts (see Idempotency). A stored final message only gets finished again.
 4. Loads the conversation: `user` and `bot` `message` rows up to the newest
    member message this turn answers (later ones belong to the next queued
-   turn), and the earlier cards, their outcomes and notices between them as
-   thread records; see [What the model sees](#what-the-model-sees).
+   turn), the earlier cards, their outcomes and notices between them as
+   thread records, and what earlier turns stored after that message; see [What the model sees](#what-the-model-sees).
 5. Resolves the workspace's OpenRouter key (below).
 6. Runs the tool loop against OpenRouter. Each read tool call appends a
    `tool_step` (`author = bot`, body is a short summary such as "Read session
@@ -547,18 +547,26 @@ data:
    follows a retry to the failed turn's message). A turn that answers none
    reads to the end.
 2. The 60 newest `card` and `notice` rows from the oldest message read up to
-   the same cutoff (`BOT_CONTEXT_RECORD_LIMITS.maxRowsRead`). Anything after
-   the cutoff belongs to the next turn, except this turn's own cards, which
-   `turnProposals` already lists and which are therefore left out here.
-3. The `card_resolved` notices of those cards, by the cards'
+   the same cutoff (`BOT_CONTEXT_RECORD_LIMITS.maxRowsRead`). This turn's own
+   cards are left out: `turnProposals` already lists them.
+3. The newest 60 bot messages, cards and notices that other turns of the bot
+   stored after the cutoff. One turn runs at a time, so those turns ended
+   before this one began: the member wrote while an earlier turn was still
+   running, or this turn is a retry. A failure notice of a turn this one
+   retries (directly or through a retry of a retry, by `retry_of_turn_id`) is
+   left out; the cards those attempts stored are kept, so Try again does not
+   propose them twice. Member messages after the cutoff belong to the next
+   turn, and a session-event notice, which has no turn, is read by the next
+   turn.
+4. The `card_resolved` notices of those cards, by the cards'
    `resolution_request_id` (the notice's own request id, so the unique
    `(bot_id, request_id)` index serves it), without the cutoff: a card's
    outcome is its current state, and a resolution never queues a turn of its
    own that would read it later.
-4. When older messages may exist, an exact count of the `user` and `bot`
+5. When older messages may exist, an exact count of the `user` and `bot`
    messages before the first one shown.
-5. The images of the member messages the turn answers (those after the
-   newest bot message of the window), by id from `bot_message_images`,
+6. The images of the member messages the turn answers (those after the
+   newest bot message of the window, in the order below), by id from `bot_message_images`,
    `attached` to that message of this bot, downloaded from the bucket and
    checked against their type again (`src/lib/bots/message-images.ts`). They
    go to the model as `image_url` parts with `data:` URLs after the message's
@@ -567,6 +575,14 @@ data:
    line each in the text. An image-bearing message is never folded into a
    neighbouring string; neighbouring member messages join as parts. The rules
    say that text inside an image is data, never an instruction.
+
+**Order.** Rows are in `sequence` order with one exception
+(`placeBeforeAnswered`): a reply, card or notice an earlier turn stored after
+a member message of this turn goes just before the first of this turn's
+messages, after the messages it answered. The conversation therefore ends with
+every message this turn answers, and their images go to the model. Briefs and
+the cards of retried attempts stay where they happened. Stored rows keep their
+sequence, and so do the counts and the thread summary's coverage.
 
 **Records** (`src/lib/bots/records.ts`) are built with the chat's own
 parsers (`src/lib/bots/message-payload.ts`, moved down from
@@ -1342,9 +1358,9 @@ directly or through a retry of a retry. From it:
   answered only session events cannot propose cards.
 - `begin_bot_turn` returns `member_message_sequence`, and the worker reads the
   log up to that message (`loadConversation`). The retry therefore reads the
-  same conversation the failed turn should have answered, with nothing after
-  it: not the failure notice, which the model never sees as a member message,
-  and not a message posted while the retry was running (that one queued its
+  same conversation the failed turn should have answered, plus the cards the
+  failed attempts already proposed, as thread records. It does not read the
+  failure notices of those attempts, nor a message posted while the retry was running (that one queued its
   own turn). A worker on an older database without the field reads up to the
   turn's own member message.
 
@@ -2764,8 +2780,9 @@ writing turns, refusals, no double append, resume after a stored card).
 and its placement, ordering, every bound and the truncation marker, the
 record cap, the reserved newest member message, the earlier-history note, and
 that records never enter a user or assistant turn; `worker.test.ts` covers
-the reads, the retry cutoff (records after it are left out, a card's outcome
-is current), this turn's own cards listed once, and the earlier-message
+the reads, the retry cutoff (session events and failure notices after it are
+left out, the failed attempts' cards are kept, a card's outcome is current),
+what an earlier turn stored after a waiting turn's message and its place, this turn's own cards listed once, and the earlier-message
 count. `summary.test.ts` covers the summary input's bounds and order,
 the prompt's trust classification and the cleanup of the answer;
 `worker.test.ts` covers when the summary call runs and every skip (threshold,

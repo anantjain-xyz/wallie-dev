@@ -97,6 +97,10 @@ type Options = {
   ) => string | { status: number; code?: string } | null;
   /** Queued turns of the bot, as `bot_turns` reads them. */
   queuedTurns?: number;
+  /** The bot's retry turns, as `bot_turns` reads them. */
+  retryTurns?: Array<{ id: string; retry_of_turn_id: string }>;
+  /** Attached images of the bot's messages, all with these bytes. */
+  images?: { rows: Array<{ id: string; message_id: string }>; bytes: Uint8Array };
 };
 
 type LedgerRow = {
@@ -395,6 +399,8 @@ function fakeDatabase(options: Options = {}) {
               if (["select", "order", "limit"].includes(key)) continue;
               const value = ({ ...message, bot_id: botId } as Record<string, unknown>)[key];
               if (raw.startsWith("eq.") && String(value) !== raw.slice(3)) return false;
+              if (raw.startsWith("neq.") && String(value) === raw.slice(4)) return false;
+              if (raw === "not.is.null" && value === null) return false;
               if (raw.startsWith("in.") && !raw.slice(4, -1).split(",").includes(String(value)))
                 return false;
               if (raw.startsWith("lte.") && Number(value) > Number(raw.slice(4))) return false;
@@ -422,12 +428,24 @@ function fakeDatabase(options: Options = {}) {
         }
         if (url.pathname === "/rest/v1/bot_turns") {
           restReads.push(`bot_turns${url.search}`);
+          if (url.searchParams.has("retry_of_turn_id"))
+            return Response.json(options.retryTurns ?? []);
           return Response.json(
             Array.from({ length: options.queuedTurns ?? 0 }, (_, index) => ({
               id: id(600 + index),
             })),
           );
         }
+        if (options.images && url.pathname === "/rest/v1/bot_message_images")
+          return Response.json(
+            options.images.rows.map((row) => ({
+              ...row,
+              content_type: "image/png",
+              storage_path: `${row.id}.png`,
+            })),
+          );
+        if (options.images && url.pathname.startsWith("/storage/v1/object/"))
+          return new Response(new Uint8Array(options.images.bytes));
         return Response.json({ message: "unexpected" }, { status: 500 });
       },
     },
@@ -1688,6 +1706,143 @@ describe("runClaimedBotTurn with thread records", () => {
     expect(text).not.toContain("review_ready");
     expect(text).not.toContain(BOT_TURN_ERROR_DETAILS.provider_unavailable);
     expect(text).not.toContain("A later question");
+  });
+
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
+  const withImage = (message: StoredMessage): StoredMessage => ({
+    ...message,
+    id: id(500 + message.sequence),
+    payload: {
+      images: [
+        { id: id(40), fileName: "shot.png", contentType: "image/png", sizeBytes: png.length },
+      ],
+    },
+  });
+  const failure = (sequence: number, turn: string): StoredMessage => ({
+    sequence,
+    request_id: id(970 + sequence),
+    author: "system",
+    kind: "notice",
+    body_md: BOT_TURN_ERROR_DETAILS.provider_unavailable,
+    payload: { code: "bot_turn_failed", error_code: "provider_unavailable", final: true },
+    turn_id: turn,
+  });
+
+  it("shows a turn that waited the reply and card of the turn before it, ahead of its own message", async () => {
+    // Message 2 was posted while turn 90 ran, so that turn's card and reply
+    // are stored after it.
+    const db = fakeDatabase({
+      writes: true,
+      memberSequence: 2,
+      images: { rows: [{ id: id(40), message_id: id(502) }], bytes: png },
+    });
+    db.messages.splice(
+      0,
+      db.messages.length,
+      say(1, "user", "Stop the build on #12", id(90)),
+      withImage(say(2, "user", "And what does this show?", turnId)),
+      cancelCard(3, id(90)),
+      say(4, "bot", "I proposed it; confirm it on the card.", id(90)),
+    );
+    const { fetcher, bodies } = provider(completion({ content: "A build log." }));
+    expect(await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).toBe(
+      "succeeded",
+    );
+    const sent = (bodies[0] as Body).messages;
+    expect(sent.slice(1, -1)).toEqual([
+      { role: "user", content: "Stop the build on #12" },
+      { role: "assistant", content: "I proposed it; confirm it on the card." },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "And what does this show?" },
+          {
+            type: "image_url",
+            image_url: { url: `data:image/png;base64,${Buffer.from(png).toString("base64")}` },
+          },
+        ],
+      },
+    ]);
+    expect(sent[0]!.content).toMatch(
+      /"after_member_message":1,"member_message_starts":"Stop the build on #12","records":\[\{"type":"card","action":"cancel"[^\]]*"outcome":"waiting"/u,
+    );
+  });
+
+  it("keeps the messages a turn answers together when an earlier reply landed between them", async () => {
+    const db = fakeDatabase({
+      memberSequence: 4,
+      images: { rows: [{ id: id(40), message_id: id(502) }], bytes: png },
+    });
+    db.messages.splice(
+      0,
+      db.messages.length,
+      say(1, "user", "First question", id(90)),
+      withImage(say(2, "user", "What does this show?", turnId)),
+      say(3, "bot", "First answer.", id(90)),
+      say(4, "user", "And is it new?", turnId),
+    );
+    const { fetcher, bodies } = provider(completion({ content: "A build log." }));
+    await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt });
+    const sent = (bodies[0] as Body).messages;
+    expect(sent.slice(1, -1)).toEqual([
+      { role: "user", content: "First question" },
+      { role: "assistant", content: "First answer." },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "What does this show?" },
+          expect.objectContaining({ type: "image_url" }),
+          { type: "text", text: "And is it new?" },
+        ],
+      },
+    ]);
+  });
+
+  it("tells a turn that waited that the turn before it failed", async () => {
+    const db = fakeDatabase({ memberSequence: 2 });
+    db.messages.splice(
+      0,
+      db.messages.length,
+      say(1, "user", "First question", id(90)),
+      say(2, "user", "Second question", turnId),
+      failure(3, id(90)),
+    );
+    const { fetcher, bodies } = provider(completion({ content: "Hi." }));
+    await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt });
+    const sent = (bodies[0] as Body).messages;
+    expect(sent[0]!.content).toMatch(
+      /"after_member_message":1,"member_message_starts":"First question","records":\[\{"type":"reply_failed","error_code":"provider_unavailable"/u,
+    );
+    expect(sent.at(-2)).toEqual({ role: "user", content: "First question\n\nSecond question" });
+  });
+
+  it("shows a retry the cards its failed attempts stored, but not their failure notices", async () => {
+    // Turn 89 answered message 1 and failed, its retry 88 failed too, and this
+    // turn retries that one.
+    const db = fakeDatabase({
+      writes: true,
+      memberSequence: 1,
+      retryTurns: [
+        { id: turnId, retry_of_turn_id: id(88) },
+        { id: id(88), retry_of_turn_id: id(89) },
+      ],
+    });
+    db.messages.splice(
+      0,
+      db.messages.length,
+      say(1, "user", "Stop the build on #12", id(89)),
+      cancelCard(2, id(89)),
+      failure(3, id(89)),
+      failure(4, id(88)),
+    );
+    const { fetcher, bodies } = provider(completion({ content: "It waits on the card." }));
+    await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt });
+    const sent = (bodies[0] as Body).messages;
+    expect(sent[0]!.content).toMatch(
+      /"after_member_message":1,"member_message_starts":"Stop the build on #12","records":\[\{"type":"card","action":"cancel"[^\]]*"outcome":"waiting"/u,
+    );
+    expect(sent.at(-2)).toEqual({ role: "user", content: "Stop the build on #12" });
+    expect(JSON.stringify(sent)).not.toContain(BOT_TURN_ERROR_DETAILS.provider_unavailable);
   });
 
   it("lists this turn's own cards once, as proposals, not as thread records", async () => {

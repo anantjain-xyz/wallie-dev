@@ -821,12 +821,97 @@ export type BotTurnConversation = BotConversation & {
 };
 
 /**
+ * What other turns of the bot stored after `last`, the newest member message
+ * this turn answers: a turn that was still running when the member posted, or
+ * the failed attempts a retry follows. One turn of a bot runs at a time, so
+ * they all ended before this one began. `answering` holds this turn and the
+ * turns it retries, whose failure notices are left out: they are what the
+ * retry replaces. A session-event notice belongs to no turn and is not read.
+ */
+async function loadRowsAfterMemberMessage(
+  admin: Admin,
+  claim: BotTurnClaim,
+  last: number,
+  signal: () => AbortSignal,
+) {
+  const [stored, retries] = await Promise.all([
+    admin
+      .from("bot_messages")
+      .select(LOG_COLUMNS)
+      .eq("bot_id", claim.bot_id)
+      .in("author", ["bot", "system"])
+      .in("kind", ["message", "card", "notice"])
+      .gt("sequence", last)
+      .not("turn_id", "is", null)
+      .neq("turn_id", claim.turn_id)
+      .order("sequence", { ascending: false })
+      .limit(BOT_CONTEXT_RECORD_LIMITS.maxRowsRead)
+      .abortSignal(signal()),
+    // Only the newest failed turn can be retried, so a chain is among the newest.
+    admin
+      .from("bot_turns")
+      .select("id, retry_of_turn_id")
+      .eq("bot_id", claim.bot_id)
+      .not("retry_of_turn_id", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(64)
+      .abortSignal(signal()),
+  ]);
+  if (stored.error || retries.error) throw new Error("Could not read the bot conversation.");
+  const retryOf = new Map(retries.data.map((turn) => [turn.id, turn.retry_of_turn_id]));
+  const answering = new Set<string>();
+  for (
+    let turn: string | null | undefined = claim.turn_id;
+    turn && !answering.has(turn);
+    turn = retryOf.get(turn)
+  )
+    answering.add(turn);
+  return { rows: stored.data.map((row) => botLogMessageSchema.parse(row)), answering };
+}
+
+/**
+ * Places what an earlier turn stored after a member message of this turn just
+ * before the first of them: its reply answers what came before, and without
+ * the move this turn's messages would look answered. Only the copies' order
+ * changes (a position between two sequences); member messages keep theirs.
+ * Briefs, session-event notices and the cards of the attempts this turn
+ * retries are thread records only and stay where they happened.
+ */
+function placeBeforeAnswered(
+  rows: readonly BotLogMessage[],
+  answering: ReadonlySet<string>,
+  last: number,
+): BotLogMessage[] {
+  const first = Math.min(
+    last,
+    ...rows
+      .filter((row) => row.author === "user" && row.turn_id && answering.has(row.turn_id))
+      .map((row) => row.sequence),
+  );
+  const moved = rows
+    .filter(
+      (row) =>
+        row.author !== "user" &&
+        row.sequence > first &&
+        row.turn_id !== null &&
+        !answering.has(row.turn_id) &&
+        !parseBotBrief(row.payload),
+    )
+    .sort((left, right) => left.sequence - right.sequence);
+  const position = new Map(
+    moved.map((row, index) => [row, first - 1 + (index + 1) / (moved.length + 1)]),
+  );
+  return rows.map((row) => ({ ...row, sequence: position.get(row) ?? row.sequence }));
+}
+
+/**
  * The turn's conversation: user and bot messages up to the newest member
  * message this turn answers (`begin_bot_turn`'s `member_message_sequence`,
  * which follows a retry to the failed turn's messages), and the cards and
- * notices between them as thread records. Messages, cards and notices posted
- * later belong to the bot's next queued turn; this turn's own cards are
- * `turnProposals`. A card's outcome is read without the cutoff: it is the
+ * notices between them as thread records. What earlier turns stored after
+ * that message is read too, and placed before the messages this turn answers.
+ * Member messages posted later belong to the bot's next queued turn; this
+ * turn's own cards are `turnProposals`. A card's outcome is read without the cutoff: it is the
  * card's current state, and a resolution never queues a turn of its own. A
  * turn that answers no member message reads to the end. All reads are the
  * bot's own log by `bot_id`; nothing here reads session data.
@@ -857,12 +942,9 @@ async function loadConversation(
     .abortSignal(signal());
   if (window.error) throw new Error("Could not read the bot conversation.");
   const read: BotLogMessage[] = window.data.map((row) => botLogMessageSchema.parse(row));
-  // Briefs answered no member message and were written from session data:
-  // they are thread records, not assistant turns.
-  const briefs = read.filter((row) => row.author === "bot" && parseBotBrief(row.payload));
-  const rows = read.filter((row) => !briefs.includes(row));
+  const isBrief = (row: BotLogMessage) => row.author === "bot" && parseBotBrief(row.payload);
   const empty = { messages: [], recordGroups: [], firstSequence: null, recordsLeftOut: 0 };
-  if (rows.length === 0)
+  if (read.every(isBrief))
     return { ...empty, earlier: { messages: 0, records: 0, summarized: 0 }, uncoveredOlder: 0 };
 
   // Cards and notices from the oldest message read up to the cutoff, newest first.
@@ -879,12 +961,31 @@ async function loadConversation(
     .limit(BOT_CONTEXT_RECORD_LIMITS.maxRowsRead)
     .abortSignal(signal());
   if (recordRows.error) throw new Error("Could not read the bot conversation.");
-  const logRecords = recordRows.data.map((row) => botLogMessageSchema.parse(row));
+  let log = [...read, ...recordRows.data.map((row) => botLogMessageSchema.parse(row))];
+  if (last !== null) {
+    const { rows: later, answering } = await loadRowsAfterMemberMessage(admin, claim, last, signal);
+    // The turn that owns the message is one this turn retries, or this turn.
+    const owner = read.find((row) => row.sequence === last)?.turn_id;
+    if (owner) answering.add(owner);
+    log = placeBeforeAnswered(
+      [
+        ...log,
+        ...later.filter(
+          (row) => !(row.turn_id && answering.has(row.turn_id) && row.payload.final === true),
+        ),
+      ],
+      answering,
+      last,
+    );
+  }
+  // Briefs answered no member message and were written from session data:
+  // they are thread records, not assistant turns.
+  const rows = log.filter((row) => row.kind === "message" && !isBrief(row));
 
   const records = await contextRecords(
     admin,
     claim,
-    [...logRecords, ...briefs],
+    log.filter((row) => row.kind !== "message" || isBrief(row)),
     signal,
     now,
     currentNoteIds,
