@@ -185,8 +185,13 @@ export async function publishCanonicalPullRequest(
       // it never repeats an uncertain write or silently creates a successor.
       throw new CanonicalPrApiError("pr_creation_uncertain");
     }
-    // Arming validated the claim under lock. Any other step that can fail
-    // before the POST would spend the attempt without sending it.
+    // The claim can lose its authority while the arming response is in flight.
+    // Nothing was sent yet, so a failed check gives the attempt back.
+    try {
+      await assertClaim();
+    } catch {
+      throw new CanonicalPrApiError("pr_creation_rejected", { retryCreationSafe: true });
+    }
     try {
       pr = await api.create({ title: session.title.slice(0, 256), body });
     } catch (error) {

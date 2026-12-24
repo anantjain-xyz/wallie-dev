@@ -8,6 +8,10 @@
 -- 3. `internal.settle_pr_merge_requests_for_epoch`: an observed merge also settles
 --    the epoch's newest request when it failed without learning GitHub's answer.
 --
+-- 4. `internal.fail_session_pr_sync`: a claim that armed PR creation but sent no
+--    request gives the attempt back even after it lost its authority. Otherwise a
+--    pause at that moment would stop PR creation for good.
+--
 -- Signatures, security, search_path, grants and lock order are unchanged.
 
 set lock_timeout = '5s';
@@ -193,11 +197,51 @@ begin
       settled_at = clock_timestamp(), updated_at = clock_timestamp()
     where request.epoch_id = new.id and request.status = 'failed'
       and request.last_error_code in ('merge_outcome_unknown', 'github_unavailable')
-      and (new.pr_head_sha is null or new.pr_head_sha = request.expected_head_sha)
+      -- GitHub may stop reporting the head, and an unknown head proves nothing.
+      and new.pr_head_sha = request.expected_head_sha
       and not exists (select 1 from public.session_pr_merge_requests newer
         where newer.epoch_id = request.epoch_id
           and (newer.created_at, newer.id) > (request.created_at, request.id));
   end if;
   return null;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION internal.fail_session_pr_sync(p_operation_id uuid, p_claim_id uuid, p_error_code text, p_is_conflict boolean DEFAULT false, p_retry_creation_safe boolean DEFAULT false)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare operation public.session_pr_operations; sync public.session_pr_sync; terminal boolean;
+begin
+  operation:=internal.lock_session_pr_operation(p_operation_id);
+  -- Only the claim that armed creation knows that it sent nothing, so its own
+  -- identity is enough here. Everything below still needs a live claim.
+  if p_retry_creation_safe and p_error_code='pr_creation_rejected' and operation.id is not null
+    and p_claim_id is not null and operation.claim_id is not distinct from p_claim_id then
+    update public.session_pr_epochs set create_attempted=false where id=operation.epoch_id and pr_number is null and pr_state is null;
+  end if;
+  if operation.id is null or operation.status<>'claimed' or operation.claim_id is distinct from p_claim_id
+    or p_claim_id is null or operation.lease_expires_at<=clock_timestamp()
+    or not internal.assert_session_pr_sync_claim(p_operation_id,p_claim_id) then return false; end if;
+  if p_error_code is null or p_error_code !~ '^[a-z][a-z0-9_]{0,63}$' then
+    raise exception 'A safe canonical PR error code is required.' using errcode='22023';
+  end if;
+  select * into sync from public.session_pr_sync where session_id=operation.session_id;
+  terminal := p_is_conflict or p_error_code in ('pr_creation_uncertain','repository_unavailable','legacy_pr_cutover_required')
+    or operation.attempt_count >= 5
+    or (sync.pending_review_since is not null and clock_timestamp() - sync.pending_review_since >= interval '5 minutes');
+  update public.session_pr_operations set status=case when p_is_conflict then 'conflict' else 'pending' end,
+    claim_id=null,lease_expires_at=null,last_error_code=p_error_code,
+    next_attempt_at=clock_timestamp()+make_interval(secs=>least(300,5*power(2,least(attempt_count,6)))::integer)
+    where id=operation.id;
+  update public.session_pr_sync set status=case when p_is_conflict then 'conflict' else 'error' end,last_error_code=p_error_code,
+    next_attempt_at=clock_timestamp()+make_interval(secs=>least(300,5*power(2,least(operation.attempt_count,6)))::integer),
+    updated_at=clock_timestamp() where session_id=operation.session_id;
+  if terminal and operation.target_generation = sync.target_generation then
+    perform internal.promote_session_pending_review(operation.session_id);
+  end if;
+  return true;
 end;
 $function$;

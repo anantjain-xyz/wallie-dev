@@ -387,6 +387,18 @@ select public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_cl
 select pg_temp.mr_observe_merged(id,repeat('7',40)) from public.sessions where title='Merge other head';
 select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
   where s.title='Merge other head'),('failed','github_unavailable')::text,'a merge of another head does not settle it');
+select pg_temp.mr_final('Merge unknown head','60600000-0000-4000-8000-000000000001',620,repeat('d',40));
+select pg_temp.mr_approve(id) from public.sessions where title='Merge unknown head';
+insert into mr_claims select 'unknown head',pg_temp.mr_claim(id) from public.sessions where title='Merge unknown head';
+update public.session_pr_merge_requests set deadline_at=clock_timestamp()-interval '1 second'
+where id=(select (claim->0->>'id')::uuid from mr_claims where label='unknown head');
+select public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='unknown head'),
+  (select (claim->0->>'claimToken')::uuid from mr_claims where label='unknown head'),'retry','github_unavailable');
+select is(pg_temp.mr_observe_merged(id,null),true,'a merge without a reported head is observed')
+from public.sessions where title='Merge unknown head';
+select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
+  where s.title='Merge unknown head'),('failed','github_unavailable')::text,
+  'a merge whose head GitHub no longer reports does not settle it');
 select pg_temp.mr_final('Merge refused','60600000-0000-4000-8000-000000000001',619,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge refused';
 insert into mr_claims select 'refused',pg_temp.mr_claim(id) from public.sessions where title='Merge refused';

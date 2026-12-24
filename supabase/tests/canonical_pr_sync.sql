@@ -290,6 +290,23 @@ select is((select pg_temp.pr_finish(operation.id,operation.claim_id,102) from cr
 
 create temp table safe_post_session as select pg_temp.pr_fixture('Known rejected PR creation') as session_id;
 create temp table safe_post_first as select claimed.* from pg_temp.pr_claim((select session_id from safe_post_session)) claimed;
+-- Publication can pause after the arm commits and before the POST is sent.
+savepoint paused_after_arm;
+select ok(public.arm_session_pr_creation(epoch_id,id,claim_id),'an attempt is armed before the pause') from safe_post_first;
+update internal.git_continuity_release_control set enabled=false where singleton;
+select is(public.fail_session_pr_sync(id,claim_id,'publication_failed',false,true),false,'a paused claim reports no failure')
+from safe_post_first;
+select is((select create_attempted from public.session_pr_epochs where id=(select epoch_id from safe_post_first)),true,
+  'only a rejected creation gives the attempt back');
+select is(public.fail_session_pr_sync(id,gen_random_uuid(),'pr_creation_rejected',false,true),false,'another claim is refused')
+from safe_post_first;
+select is((select create_attempted from public.session_pr_epochs where id=(select epoch_id from safe_post_first)),true,
+  'another claim cannot give the attempt back');
+select is(public.fail_session_pr_sync(id,claim_id,'pr_creation_rejected',false,true),false,'the paused claim stays without authority')
+from safe_post_first;
+select is((select create_attempted from public.session_pr_epochs where id=(select epoch_id from safe_post_first)),false,
+  'the claim that sent no POST gives its attempt back while paused');
+rollback to savepoint paused_after_arm;
 select is((select public.arm_session_pr_creation(epoch_id,id,claim_id) from safe_post_first),true,'first POST can be armed');
 select is((select public.fail_session_pr_sync(id,claim_id,'publication_failed',false,true) from safe_post_first),true,
   'a generic API failure can release the lease but cannot assert creation was rejected');

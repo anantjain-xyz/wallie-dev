@@ -288,12 +288,14 @@ function makeState(input: { pinned?: boolean; terminal?: "closed" | "merged" } =
     if (name === "fail_session_pr_sync") {
       state.events.push("fail");
       if (state.failWait) return request(state.failWait);
+      // An unused arm is given back even when the claim has lost its authority.
+      if (args.p_retry_creation_safe && args.p_claim_id === state.operation.claim_id)
+        state.epoch.create_attempted = false;
       if (!validClaim(args)) return request(response(false));
       state.operation.status = args.p_is_conflict ? "conflict" : "pending";
       state.operation.last_error_code = args.p_error_code as string;
       state.operation.claim_id = null;
       state.operation.lease_expires_at = null;
-      if (args.p_retry_creation_safe) state.epoch.create_attempted = false;
       return request(response(true));
     }
     throw new Error(`Unexpected canonical PR RPC ${name}`);
@@ -1137,6 +1139,23 @@ it("creates one PR when a claim check fails right after arming", async () => {
   await drainCanonicalPullRequests(admin, { limit: 1 });
   expect(mocked.create).toHaveBeenCalledTimes(1);
   expect(state.epoch.pr_number).toBe(17);
+});
+
+it("sends no POST when publication is paused while the arming response is in flight", async () => {
+  const { state, admin, rpc } = makeState();
+  const original = rpc.getMockImplementation()!;
+  rpc.mockImplementation((name: string, args: Record<string, unknown> = {}) => {
+    const result = original(name, args);
+    if (name === "arm_session_pr_creation") state.current = false;
+    return result;
+  });
+  await drainCanonicalPullRequests(admin, { limit: 1 });
+  expect(mocked.create).not.toHaveBeenCalled();
+  expect(rpc).toHaveBeenCalledWith(
+    "fail_session_pr_sync",
+    expect.objectContaining({ p_retry_creation_safe: true }),
+  );
+  expect(state.epoch.create_attempted).toBe(false);
 });
 
 it("releases the creation arm when the drain is aborted before the POST is sent", async () => {
