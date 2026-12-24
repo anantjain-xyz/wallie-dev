@@ -502,6 +502,8 @@
     min-height: 100%;
     overflow-x: clip;
     background-color: var(--surface-canvas);
+    /* Classic scrollbars: no opaque track beside the colour field or inside a panel. */
+    scrollbar-color: var(--border-control) transparent;
     scroll-padding-block-start: var(--shell-scroll-padding);
     -webkit-tap-highlight-color: var(--accent-soft);
   }
@@ -3227,6 +3229,20 @@
 
   to {
     transform: translateX(340%);
+  }
+}
+
+/* On paper: no colour field, frost or floating shadows, even when backgrounds are printed. */
+@media print {
+  [data-ambient] {
+    display: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    backdrop-filter: none !important;
+    box-shadow: none !important;
   }
 }
 

@@ -38,7 +38,8 @@ install, and the root lint, typecheck and format checks skip it.
 - The web view fills the safe area and nothing else, so the page never runs
   under the status bar, the home indicator or the screen's rounded corners.
   `WallieShellViewController` pins it there and paints the strips outside it
-  in the web app's canvas colour. The simulator launch check in CI fails if
+  to match the page: the top of the colour field above, the canvas colour
+  elsewhere. The simulator launch check in CI fails if
   the web view and the safe area differ.
 - The launch image stays up until the first page has loaded, or for 10
   seconds if the load is slow.

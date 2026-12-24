@@ -4,8 +4,8 @@
   "description": "Wallie is a self-improving software factory. Bring your own agent and sandbox, review each stage, and make every run improve the next.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f5f5f5",
-  "theme_color": "#f5f5f5",
+  "background_color": "#f5f5f2",
+  "theme_color": "#ebe6ec",
   "icons": [
     {
       "src": "/icon-192.png",

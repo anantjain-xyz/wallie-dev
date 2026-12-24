@@ -122,9 +122,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
+  // The top of the ambient field in globals.css as a phone shows it, between the open page and the
+  // frosted shell header, so browser chrome continues the page.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f5f2" },
-    { media: "(prefers-color-scheme: dark)", color: "#111110" },
+    { media: "(prefers-color-scheme: light)", color: "#ebe6ec" },
+    { media: "(prefers-color-scheme: dark)", color: "#221c29" },
   ],
 };
 
