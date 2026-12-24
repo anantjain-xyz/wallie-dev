@@ -559,7 +559,10 @@ it("qualifies signed GitHub and scoped Linear conversation continuity through Wa
       assert.equal(session.approvals[0]?.id, approval.approvalId);
       assert.equal(session.approvals[0]?.artifactId, approval.artifactId);
       assert.equal(session.approvals[0]?.memberId, approval.approvedByMemberId);
-      assert.equal(exactDelivery(complete, `${provider}:approved`).status, "delivered");
+      // Each approved Linear artifact has its own outcome comment.
+      const outcomeKey =
+        provider === "linear" ? `linear:approved:${approval.artifactId}` : "github:approved";
+      assert.equal(exactDelivery(complete, outcomeKey).status, "delivered");
     }
     assert.equal(exactDelivery(complete, "linear:approved-status").status, "delivered");
     assert.equal(transport.statusWrites, 1);
