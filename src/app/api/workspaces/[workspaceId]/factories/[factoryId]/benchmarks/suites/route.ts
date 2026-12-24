@@ -97,7 +97,8 @@ export async function POST(request: Request, { params }: RouteContext) {
     );
     if (!command.ok) return command.response;
 
-    const { name, purpose, selection, suiteId, expectedRevisionId, allowEmpty } = command.data;
+    const { name, purpose, selection, newSuiteId, suiteId, expectedRevisionId, allowEmpty } =
+      command.data;
     const { data, error } = await createSupabaseAdminClient()
       .rpc("curate_factory_benchmark_suite", {
         p_workspace_id: context.workspaceId,
@@ -106,6 +107,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         p_name: name,
         p_purpose: purpose,
         ...(allowEmpty ? { p_allow_empty: true } : {}),
+        ...(newSuiteId ? { p_new_suite_id: newSuiteId } : {}),
         ...(suiteId ? { p_suite_id: suiteId, p_expected_revision_id: expectedRevisionId } : {}),
         ...(selection.kind === "explicit"
           ? { p_task_revision_ids: selection.taskRevisionIds }
@@ -132,6 +134,12 @@ export async function POST(request: Request, { params }: RouteContext) {
       return Response.json(
         { error: "Confirm that you want to save a suite with no tasks." },
         { headers, status: 428 },
+      );
+    }
+    if (error?.code === "PT409" && newSuiteId) {
+      return Response.json(
+        { error: "This suite was already saved with other details. Check the benchmark suites." },
+        { headers, status: 409 },
       );
     }
     if (error) throw error;

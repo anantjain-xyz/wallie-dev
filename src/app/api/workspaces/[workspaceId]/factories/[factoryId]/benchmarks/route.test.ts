@@ -237,6 +237,32 @@ describe("benchmark suite and task routes", () => {
     ]);
   });
 
+  it("passes a new suite's identity to the database and refuses one on an edit", async () => {
+    const newSuiteId = "61300000-0000-4000-8000-000000000099";
+    const { write } = useDatabase();
+    const created = await saveSuite(post("suites", { ...createCommand, newSuiteId }), { params });
+    expect(created.status).toBe(200);
+    expect(JSON.parse(String(write.mock.calls[0]?.[1]?.body))).toMatchObject({
+      p_new_suite_id: newSuiteId,
+      p_name: "UI regressions",
+    });
+
+    expect((await saveSuite(post("suites", { ...suiteEdit, newSuiteId }), { params })).status).toBe(
+      400,
+    );
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that a new suite may already be saved when its identity is in use", async () => {
+    useDatabase({ writeError: "PT409" });
+    const newSuiteId = "61300000-0000-4000-8000-000000000099";
+    const response = await saveSuite(post("suites", { ...createCommand, newSuiteId }), { params });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "This suite was already saved with other details. Check the benchmark suites.",
+    });
+  });
+
   it("reads the scoped current task and preserves its eligibility evidence when criteria change", async () => {
     const { read, write } = useDatabase();
     const edited = await saveTask(post("tasks", taskEdit), { params });
