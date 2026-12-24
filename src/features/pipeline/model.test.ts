@@ -371,6 +371,45 @@ describe("pipelineBoardReducer", () => {
     expect(next.cardsById[moved.id]).toBe(moved);
   });
 
+  it("takes missed run and PR changes from a snapshot whose session row is older", () => {
+    const pullRequest = {
+      id: "pr-1",
+      pullRequestNumber: 7,
+      pullRequestUrl: "https://example.test/7",
+    };
+    const snapshotCard = {
+      ...card(1),
+      latestRunId: "run-2",
+      latestRunStatus: "running" as const,
+      pullRequests: [pullRequest],
+    };
+    const lanes = [lane(PLAN_STAGE_ID, "Plan", [snapshotCard, card(2)])];
+    const renamed = { ...card(1), title: "Renamed", updatedAt: "2026-07-19T00:00:00Z" };
+    const live = pipelineBoardReducer(board(), { card: renamed, isInsert: false, type: "upsert" });
+
+    const repaired = pipelineBoardReducer(live, { lanes, type: "reconcile" });
+    expect(repaired.cardsById[renamed.id]).toEqual({
+      ...snapshotCard,
+      title: "Renamed",
+      updatedAt: renamed.updatedAt,
+    });
+
+    // A run or PR change that did arrive live is newer than the same snapshot.
+    const updated = pipelineBoardReducer(
+      pipelineBoardReducer(live, {
+        isInsert: true,
+        runId: "run-3",
+        runStatus: "queued",
+        sessionId: renamed.id,
+        type: "update-run",
+      }),
+      { pullRequests: [], sessionId: renamed.id, type: "update-pull-requests" },
+    );
+    expect(
+      pipelineBoardReducer(updated, { lanes, type: "reconcile" }).cardsById[renamed.id],
+    ).toMatchObject({ latestRunId: "run-3", pullRequests: [pullRequest], title: "Renamed" });
+  });
+
   it.each([false, true])(
     "keeps a card that moved into a full lane when an older snapshot is reconciled (updated again: %s)",
     (updatedAgain) => {

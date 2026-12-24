@@ -169,7 +169,13 @@ export function createPipelineBoardState(lanes: PipelineDashboardLane[]): Pipeli
     return { ...lane, cardIds: sortCardIds(cardIds, cardsById) };
   });
 
-  return { cardsById, lanes: normalizedLanes, offPageCardLaneKeys: {}, offPageCards: {} };
+  return {
+    cardsById,
+    lanes: normalizedLanes,
+    liveRelatedFields: {},
+    offPageCardLaneKeys: {},
+    offPageCards: {},
+  };
 }
 
 /** A route refresh can be read before Realtime rows this board already applied. */
@@ -196,12 +202,21 @@ function withNewerLiveCards(
       compareSessionTimestamps(live.updatedAt, card.updatedAt) <= 0
     )
       continue;
-    const moved = upsertPipelineCard(board, live, false);
+    // Runs and PRs arrive in their own events. Keep the live ones only if such an
+    // event arrived; otherwise the snapshot repairs what this board missed.
+    const related = current.liveRelatedFields[id];
+    const combined = {
+      ...live,
+      latestRunId: related?.run ? live.latestRunId : card.latestRunId,
+      latestRunStatus: related?.run ? live.latestRunStatus : card.latestRunStatus,
+      pullRequests: related?.pullRequests ? live.pullRequests : card.pullRequests,
+    };
+    const next = sameCard(live, combined) ? live : combined;
+    const moved = upsertPipelineCard(board, next, false);
     if (moved === board) continue; // The snapshot has no lane for the live stage.
-    // The upsert keeps the snapshot's pull requests; the live card's are newer too.
-    board = moved.cardsById[id]
-      ? { ...moved, cardsById: { ...moved.cardsById, [id]: live } }
-      : moved;
+    // The upsert keeps the snapshot's pull requests, so put the combined card back.
+    const key = moved.cardsById[id] ? "cardsById" : "offPageCards";
+    board = { ...moved, [key]: { ...moved[key], [id]: next } };
   }
   return board;
 }
@@ -292,7 +307,7 @@ function reconcilePipelineBoard(
     Object.entries(current.offPageCards).filter(([cardId]) => cardId in offPageCardLaneKeys),
   );
 
-  return { cardsById, lanes, offPageCardLaneKeys, offPageCards };
+  return { cardsById, lanes, liveRelatedFields: {}, offPageCardLaneKeys, offPageCards };
 }
 
 function upsertPipelineCard(
@@ -333,7 +348,7 @@ function upsertPipelineCard(
           }
         : lane,
     );
-    return { cardsById, lanes, offPageCardLaneKeys, offPageCards };
+    return { ...state, cardsById, lanes, offPageCardLaneKeys, offPageCards };
   }
 
   if (sourceLaneIndex === targetLaneIndex && existingLaneIndex < 0) {
@@ -379,7 +394,7 @@ function upsertPipelineCard(
     };
   });
 
-  return { cardsById, lanes, offPageCardLaneKeys, offPageCards };
+  return { ...state, cardsById, lanes, offPageCardLaneKeys, offPageCards };
 }
 
 function removePipelineCard(state: PipelineBoardState, cardId: string): PipelineBoardState {
@@ -400,7 +415,7 @@ function removePipelineCard(state: PipelineBoardState, cardId: string): Pipeline
   const lanes = state.lanes.map((lane, index) =>
     index === sourceLaneIndex ? removeCardFromLane(lane, cardId) : lane,
   );
-  return { cardsById, lanes, offPageCardLaneKeys, offPageCards };
+  return { ...state, cardsById, lanes, offPageCardLaneKeys, offPageCards };
 }
 
 function appendPipelineBoardLanePage(
@@ -443,7 +458,7 @@ function appendPipelineBoardLanePage(
       : lane,
   );
 
-  return { cardsById, lanes, offPageCardLaneKeys, offPageCards };
+  return { ...state, cardsById, lanes, offPageCardLaneKeys, offPageCards };
 }
 
 function updatePipelineCardPullRequests(
@@ -456,10 +471,13 @@ function updatePipelineCardPullRequests(
   if (!card || laneIndex < 0 || samePullRequests(card.pullRequests, pullRequests)) return state;
 
   return {
+    ...state,
     cardsById: { ...state.cardsById, [sessionId]: { ...card, pullRequests } },
     lanes: state.lanes.map((lane, index) => (index === laneIndex ? { ...lane } : lane)),
-    offPageCardLaneKeys: state.offPageCardLaneKeys,
-    offPageCards: state.offPageCards,
+    liveRelatedFields: {
+      ...state.liveRelatedFields,
+      [sessionId]: { ...state.liveRelatedFields[sessionId], pullRequests: true },
+    },
   };
 }
 
@@ -485,6 +503,10 @@ function updatePipelineCardRun(
         latestRunId: input.runId,
         latestRunStatus: input.runStatus,
       },
+    },
+    liveRelatedFields: {
+      ...state.liveRelatedFields,
+      [input.sessionId]: { ...state.liveRelatedFields[input.sessionId], run: true },
     },
   };
 }

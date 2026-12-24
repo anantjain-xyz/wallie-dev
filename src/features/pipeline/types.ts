@@ -68,6 +68,8 @@ export type PipelineBoardState = {
   offPageCardLaneKeys: Record<string, string>;
   /** Last live version of each off-page card, so an older snapshot cannot move it back. */
   offPageCards: Record<string, PipelineDashboardCard>;
+  /** Fields that Realtime changed since the last snapshot; the session row's version does not cover them. */
+  liveRelatedFields: Record<string, { pullRequests?: true; run?: true }>;
 };
 
 export type PipelineDashboardData = {
