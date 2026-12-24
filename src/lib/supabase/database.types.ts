@@ -6620,6 +6620,7 @@ export type Database = {
           requested_at: string
           requested_by: string
           snapshot_at: string | null
+          snapshot_attempts: number
           snapshot_visibility: unknown
           source_expires_at: string | null
           status: string
@@ -6640,6 +6641,7 @@ export type Database = {
           requested_at?: string
           requested_by: string
           snapshot_at?: string | null
+          snapshot_attempts?: number
           snapshot_visibility?: unknown
           source_expires_at?: string | null
           status?: string
@@ -6660,6 +6662,7 @@ export type Database = {
           requested_at?: string
           requested_by?: string
           snapshot_at?: string | null
+          snapshot_attempts?: number
           snapshot_visibility?: unknown
           source_expires_at?: string | null
           status?: string
@@ -15799,6 +15802,7 @@ export type Database = {
           requested_at: string
           requested_by: string
           snapshot_at: string | null
+          snapshot_attempts: number
           snapshot_visibility: unknown
           source_expires_at: string | null
           status: string
@@ -16838,6 +16842,7 @@ export type Database = {
           requested_at: string
           requested_by: string
           snapshot_at: string | null
+          snapshot_attempts: number
           snapshot_visibility: unknown
           source_expires_at: string | null
           status: string
@@ -19064,6 +19069,7 @@ export type Database = {
           requested_at: string
           requested_by: string
           snapshot_at: string | null
+          snapshot_attempts: number
           snapshot_visibility: unknown
           source_expires_at: string | null
           status: string
