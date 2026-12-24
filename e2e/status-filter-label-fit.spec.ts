@@ -51,6 +51,11 @@ async function expectOptionsFit(page: Page, listbox: Locator) {
 }
 
 test("Board status filter shows the full rejection option on desktop", async ({ page }) => {
+  // Choosing a status loads the filtered board. Unstubbed, the server answers 401 and the page
+  // leaves for /login, which can happen before the label is measured.
+  await page.route("**/api/workspaces/proof-workspace/pipeline-dashboard?*", (route) =>
+    route.fulfill({ json: { lanes: [] } }),
+  );
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/dev/pipeline-layout");
   const { listbox, option, status } = await openStatusFilter(page);
