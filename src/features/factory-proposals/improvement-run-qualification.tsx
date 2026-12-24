@@ -247,7 +247,6 @@ export function ImprovementRunQualification({
         </Button>
       </DialogTrigger>
       <DialogContent
-        bodyClassName="max-h-[70vh] overflow-y-auto pr-1"
         className="sm:max-w-2xl"
         description="Runs this candidate and the active release side by side on a targeted and a held-out benchmark suite. Trials spend real inference and sandbox budget within the limits you set."
         dismissible={!pending}

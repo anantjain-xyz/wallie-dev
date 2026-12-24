@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 
 import { Wallie } from "@/components/shared/wallie";
 import { XIcon } from "@/components/shared/icons/x-icon";
+import { GlassPane } from "@/components/ui/glass";
 import { useAnnouncementContainer, useOverlayContainer } from "@/components/ui/portal-root";
 import { cn } from "@/lib/utils";
 
@@ -48,6 +49,8 @@ const optionalToastContext: ToastContextValue = {
   pushToast: () => 0,
 };
 let toastId = 0;
+/** Toasts move up as others arrive and follow a swipe: each takes a picture of the page with room to spare. */
+const TOAST_SLACK = { fixedWidth: true, x: 96, y: 240 };
 
 export function useToast() {
   const context = useContext(ToastContext);
@@ -121,6 +124,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     ref={unmountRef(toast.id)}
                     type={toast.priority === "assertive" ? "foreground" : "background"}
                   >
+                    <GlassPane slack={TOAST_SLACK} />
                     <div className="flex min-w-0 gap-2.5">
                       {toast.tone === "success" || toast.tone === "danger" ? (
                         <span
@@ -166,7 +170,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     </ToastPrimitive.Close>
                   </ToastPrimitive.Root>
                 ))}
-                <ToastPrimitive.Viewport aria-label="Notifications" className="ui-toast-viewport" />
+                <ToastPrimitive.Viewport
+                  aria-label="Notifications"
+                  className="ui-toast-viewport"
+                  data-glass-skip=""
+                />
               </>,
               overlayContainer,
             )
