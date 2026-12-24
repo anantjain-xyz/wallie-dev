@@ -51,6 +51,8 @@ const ERROR_TEXT: Record<string, string> = {
   pr_identity_conflict: "The pull request no longer matches this session.",
   repository_identity_changed: "The repository changed since the pull request was opened.",
   merge_deadline_exceeded: "Wallie stopped retrying 24 hours after approval.",
+  merge_outcome_unknown:
+    "GitHub didn’t confirm the merge before the deadline. Check the pull request on GitHub.",
   pr_head_changed: "The pull request changed after approval, so the reviewed commit wasn’t merged.",
   head_changed: "The session changed after approval, so the reviewed commit wasn’t merged.",
   pr_closed: "The pull request was closed.",

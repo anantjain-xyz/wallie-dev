@@ -603,7 +603,10 @@ never merge.
   head mismatch is `superseded`. 401/403, workflow-file permission, disabled
   squash merging, 404 and 422 are `failed` at once. Rate limits and unknown or
   5xx answers are retried. A lost merge response is never treated as a result;
-  the next GET decides.
+  the next GET decides. If the lease expires after the deadline there is no next
+  GET: the request fails with `merge_outcome_unknown`. An observed merge of the
+  reviewed head then settles the epoch's newest request as `merged` when it
+  failed with that code or `github_unavailable`; other failures stand.
 - **Supersede.** When the session leaves `approved` (Linear Rework, a new
   run), a trigger supersedes its active request; a new final approval replaces
   any older one; a closed or merged epoch settles it. Approval, rejection and

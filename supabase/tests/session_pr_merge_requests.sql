@@ -322,6 +322,81 @@ select is((select jsonb_array_length(pg_temp.mr_claim(id)) from public.sessions 
 select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
   where s.title='Merge expired'),('failed','branch_protection')::text,'it fails with its last reason');
 
+-- A merge that was sent but never answered before the deadline has an unknown
+-- outcome, whatever an earlier attempt reported; a later observed merge settles it.
+create function pg_temp.mr_observe_merged(target_session uuid, head_sha text)
+returns boolean language plpgsql as $$
+declare epoch public.session_pr_epochs; observation uuid;
+begin
+  select e.* into strict epoch from public.session_pr_epochs e
+    join public.session_pr_sync sync on sync.current_epoch_id=e.id where sync.session_id=target_session;
+  observation:=public.begin_session_pr_observation(epoch.workspace_id,epoch.repository_id,
+    epoch.branch_name,epoch.pr_number);
+  return public.finish_session_pr_observation(observation,epoch.pr_url,'merged',false,head_sha,
+    clock_timestamp()+interval '1 second');
+end;
+$$;
+select pg_temp.mr_final('Merge lost at deadline','60600000-0000-4000-8000-000000000001',616,repeat('d',40));
+select pg_temp.mr_approve(id) from public.sessions where title='Merge lost at deadline';
+insert into mr_claims select 'lost first',pg_temp.mr_claim(id) from public.sessions where title='Merge lost at deadline';
+select is(public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='lost first'),
+  (select (claim->0->>'claimToken')::uuid from mr_claims where label='lost first'),'blocked','required_checks_pending'),
+  true,'an earlier attempt is refused');
+update public.session_pr_merge_requests set next_attempt_at=clock_timestamp()-interval '1 second'
+where id=(select (claim->0->>'id')::uuid from mr_claims where label='lost first');
+insert into mr_claims select 'lost',pg_temp.mr_claim(id) from public.sessions where title='Merge lost at deadline';
+select is(public.begin_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='lost'),
+  (select (claim->0->>'claimToken')::uuid from mr_claims where label='lost')),true,'the next attempt may send the merge');
+-- The worker exits before it records the answer; its lease and the deadline pass.
+update public.session_pr_merge_requests set lease_expires_at=clock_timestamp()-interval '2 seconds',
+  deadline_at=clock_timestamp()-interval '1 second'
+where id=(select (claim->0->>'id')::uuid from mr_claims where label='lost');
+select is((select jsonb_array_length(pg_temp.mr_claim(id)) from public.sessions where title='Merge lost at deadline'),0,
+  'an unanswered merge is not sent again past its deadline');
+select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
+  where s.title='Merge lost at deadline'),('failed','merge_outcome_unknown')::text,
+  'it fails with an unknown outcome instead of the earlier refusal');
+select is(pg_temp.mr_observe_merged(id,repeat('d',40)),true,'the merged PR is observed')
+from public.sessions where title='Merge lost at deadline';
+select is((select (r.status,r.last_error_code is null,r.settled_at is not null)::text from public.sessions s
+  cross join lateral pg_temp.mr_request(s.id) r where s.title='Merge lost at deadline'),('merged',true,true)::text,
+  'the observed merge replaces the unknown outcome');
+
+select pg_temp.mr_final('Merge unreadable at deadline','60600000-0000-4000-8000-000000000001',617,repeat('d',40));
+select pg_temp.mr_approve(id) from public.sessions where title='Merge unreadable at deadline';
+insert into mr_claims select 'unreadable',pg_temp.mr_claim(id) from public.sessions where title='Merge unreadable at deadline';
+update public.session_pr_merge_requests set deadline_at=clock_timestamp()-interval '1 second'
+where id=(select (claim->0->>'id')::uuid from mr_claims where label='unreadable');
+select is(public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='unreadable'),
+  (select (claim->0->>'claimToken')::uuid from mr_claims where label='unreadable'),'retry','github_unavailable'),true,
+  'an unreadable answer past the deadline is recorded');
+select is(pg_temp.mr_observe_merged(id,repeat('d',40)),true,'its merged PR is observed')
+from public.sessions where title='Merge unreadable at deadline';
+select is((select (r.status,r.last_error_code is null)::text from public.sessions s
+  cross join lateral pg_temp.mr_request(s.id) r where s.title='Merge unreadable at deadline'),('merged',true)::text,
+  'the observed merge replaces the unreadable answer');
+
+-- A merge Wallie did not send stays failed: another head, or a definitive refusal.
+select pg_temp.mr_final('Merge other head','60600000-0000-4000-8000-000000000001',618,repeat('d',40));
+select pg_temp.mr_approve(id) from public.sessions where title='Merge other head';
+insert into mr_claims select 'other head',pg_temp.mr_claim(id) from public.sessions where title='Merge other head';
+update public.session_pr_merge_requests set deadline_at=clock_timestamp()-interval '1 second'
+where id=(select (claim->0->>'id')::uuid from mr_claims where label='other head');
+select public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='other head'),
+  (select (claim->0->>'claimToken')::uuid from mr_claims where label='other head'),'retry','github_unavailable');
+select pg_temp.mr_observe_merged(id,repeat('7',40)) from public.sessions where title='Merge other head';
+select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
+  where s.title='Merge other head'),('failed','github_unavailable')::text,'a merge of another head does not settle it');
+select pg_temp.mr_final('Merge refused','60600000-0000-4000-8000-000000000001',619,repeat('d',40));
+select pg_temp.mr_approve(id) from public.sessions where title='Merge refused';
+insert into mr_claims select 'refused',pg_temp.mr_claim(id) from public.sessions where title='Merge refused';
+select public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='refused'),
+  (select (claim->0->>'claimToken')::uuid from mr_claims where label='refused'),'failed','github_permission_denied');
+select pg_temp.mr_observe_merged(id,repeat('d',40)) from public.sessions where title='Merge refused';
+select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
+  where s.title='Merge refused'),('failed','github_permission_denied')::text,
+  'a definitive refusal stays failed when a person merges the PR');
+
 -- ------------------------------------------------------------------ supersede
 
 select pg_temp.mr_final('Merge reopened','60600000-0000-4000-8000-000000000001',604,repeat('d',40));
