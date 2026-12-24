@@ -92,8 +92,8 @@ export async function POST(request: Request, context: WorkspaceAvatarRouteContex
   if (updateError) {
     // Only an error code proves the database refused the update. After a lost
     // response the workspace may already point at the new object, so keep it.
-    // best-effort: a failed cleanup leaves only an unreferenced object.
     if (updateError.code) {
+      // best-effort: a failed cleanup leaves only an unreferenced object.
       await admin.storage.from(workspaceAvatarBucket).remove([nextAvatarPath]);
     }
     throw updateError;
