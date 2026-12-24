@@ -1,0 +1,175 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import { withoutRepositoryGitEnv } from "./git-environment";
+
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const gitEnv = withoutRepositoryGitEnv(process.env);
+
+type HookGroup = { matcher?: string; hooks: { command: string }[] };
+const settings = JSON.parse(readFileSync(join(root, ".claude/settings.json"), "utf8")) as {
+  hooks: Record<string, HookGroup[] | undefined>;
+};
+
+function git(cwd: string, ...args: string[]) {
+  return execFileSync(
+    "git",
+    ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args],
+    { cwd, encoding: "utf8", env: gitEnv, stdio: ["ignore", "pipe", "pipe"] },
+  ).trim();
+}
+
+/** A cloud checkout with a remote, and a `pnpm` that only records its calls. */
+function cloudContainer(directory: string) {
+  const remote = join(directory, "remote.git");
+  const checkout = join(directory, "checkout");
+  const bin = join(directory, "bin");
+  const calls = join(directory, "pnpm-calls");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "pnpm"),
+    `#!/bin/sh\n[ "$1" = install ] || exit 0\necho "$*" >> "${calls}"\nexit "$PNPM_STATUS"\n`,
+  );
+  chmodSync(join(bin, "pnpm"), 0o755);
+  git(directory, "init", "--bare", "--quiet", "--initial-branch=main", remote);
+  const tree = git(remote, "hash-object", "-t", "tree", "-w", "--stdin");
+  const advance = () => {
+    const parent = spawnSync("git", ["rev-parse", "--verify", "--quiet", "main"], {
+      cwd: remote,
+      encoding: "utf8",
+      env: gitEnv,
+    }).stdout.trim();
+    const parents = parent ? ["-p", parent] : [];
+    const commit = git(remote, "commit-tree", tree, "-m", "base moved", ...parents);
+    git(remote, "update-ref", "refs/heads/main", commit);
+  };
+  advance();
+  git(directory, "clone", "--quiet", remote, checkout);
+
+  return {
+    checkout,
+    remote,
+    advance,
+    /** Runs whatever `.claude/settings.json` registers for a session start. */
+    start(source: string, installSucceeds: boolean) {
+      writeFileSync(calls, "");
+      let context = "";
+      for (const group of settings.hooks.SessionStart ?? []) {
+        if (group.matcher && !new RegExp(`^(?:${group.matcher})$`).test(source)) continue;
+        for (const { command } of group.hooks) {
+          context += spawnSync("sh", ["-c", command], {
+            cwd: checkout,
+            encoding: "utf8",
+            env: {
+              ...gitEnv,
+              CLAUDE_CODE_REMOTE: "true",
+              CLAUDE_PROJECT_DIR: root,
+              MIGRATIONS_BASE_REF: "origin/main",
+              PATH: `${bin}${delimiter}${process.env.PATH}`,
+              PNPM_STATUS: installSucceeds ? "0" : "1",
+              WALLIE_AGENT_HOOKS: "1",
+              WALLIE_AGENT_SESSION_START: "1",
+            },
+            input: JSON.stringify({ cwd: checkout, hook_event_name: "SessionStart", source }),
+          }).stdout;
+        }
+      }
+      return { context, installs: readFileSync(calls, "utf8").split("\n").filter(Boolean) };
+    },
+  };
+}
+
+describe("cloud session start", () => {
+  const DEPENDENCY_FILES = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"] as const;
+  const step = fc.record({
+    source: fc.constantFrom("startup", "resume"),
+    baseMoves: fc.integer({ min: 0, max: 2 }),
+    remoteDown: fc.boolean(),
+    edited: fc.constantFrom(...DEPENDENCY_FILES, "README.md", undefined),
+    nodeModulesLost: fc.boolean(),
+    installSucceeds: fc.boolean(),
+  });
+
+  // Fix: 75697bdd (#1229)
+  it("every session start brings origin/main to the remote tip or says it could not, and installs exactly when node_modules is not from a good install of the current dependency files", () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom("startup", "resume"),
+        fc.array(step, { minLength: 1, maxLength: 3 }),
+        (firstSource, later) => {
+          const directory = mkdtempSync(join(tmpdir(), "wallie-cloud-start-"));
+          try {
+            const container = cloudContainer(directory);
+            const files: Record<string, string> = {};
+            const edit = (name: string, text: string) => {
+              files[name] = text;
+              writeFileSync(join(container.checkout, name), text);
+            };
+            for (const name of [...DEPENDENCY_FILES, "README.md"]) edit(name, "snapshot");
+            const dependencies = () => DEPENDENCY_FILES.map((name) => files[name]).join("|");
+            // The dependency files node_modules was last installed from.
+            let installed: string | undefined;
+
+            // A session restored from a snapshot older than the base branch.
+            const stale = {
+              source: firstSource,
+              baseMoves: 1,
+              remoteDown: false,
+              edited: undefined,
+              nodeModulesLost: true,
+              installSucceeds: true,
+            };
+            for (const [index, session] of [stale, ...later].entries()) {
+              for (let move = 0; move < session.baseMoves; move += 1) container.advance();
+              if (session.edited) edit(session.edited, `edit ${index}`);
+              if (session.nodeModulesLost) {
+                const modules = join(container.checkout, "node_modules");
+                rmSync(modules, { force: true, recursive: true });
+                mkdirSync(modules);
+                installed = undefined;
+              }
+              const before = git(container.checkout, "rev-parse", "origin/main");
+              const away = `${container.remote}.away`;
+              if (session.remoteDown) renameSync(container.remote, away);
+              const { context, installs } = container.start(
+                session.source,
+                session.installSucceeds,
+              );
+              if (session.remoteDown) renameSync(away, container.remote);
+
+              const after = git(container.checkout, "rev-parse", "origin/main");
+              expect(after).toBe(
+                session.remoteDown ? before : git(container.remote, "rev-parse", "main"),
+              );
+              expect(context.includes("Could not refresh origin/main")).toBe(session.remoteDown);
+
+              const needed = installed !== dependencies();
+              expect(installs).toEqual(needed ? ["install --frozen-lockfile"] : []);
+              if (needed) installed = session.installSucceeds ? dependencies() : undefined;
+              expect(context.includes("node_modules may not match")).toBe(
+                needed && !session.installSucceeds,
+              );
+            }
+          } finally {
+            rmSync(directory, { force: true, recursive: true });
+          }
+        },
+      ),
+      { numRuns: 6 },
+    );
+  }, 30_000);
+});

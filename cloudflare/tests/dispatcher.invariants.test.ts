@@ -1,0 +1,163 @@
+import { env } from "cloudflare:workers";
+import { runInDurableObject } from "cloudflare:test";
+import fc from "fast-check";
+import { afterEach, beforeEach, expect, it, vi, type MockInstance } from "vitest";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { Dispatcher, type Env } from "../index";
+
+vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
+// Session-event notices drain in the background and have their own test.
+vi.mock("@/lib/bots/events", () => ({
+  drainBotSessionEvents: vi.fn(),
+  createBotSessionEventDrainer: () => ({
+    run: () => false,
+    running: () => false,
+    hasMore: () => false,
+  }),
+}));
+
+type Result = { data: unknown; error: { message: string } | null };
+const EMPTY: Result = { data: [], error: null };
+
+/** An admin client whose reads and RPCs are answered by table or function name. */
+function stubAdmin(answer: (name: string) => Result | Promise<Result>) {
+  const from = (table: string) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      is: () => query,
+      in: () => query,
+      lte: () => query,
+      order: () => query,
+      limit: () => query,
+      then: (resolve: (value: Result) => unknown, reject?: (error: unknown) => unknown) =>
+        Promise.resolve()
+          .then(() => answer(table))
+          .then(resolve, reject),
+    };
+    return query;
+  };
+  const rpc = async (name: string) => answer(name);
+  vi.mocked(createSupabaseAdminClient).mockReturnValue({ from, rpc } as never);
+}
+
+/** Runs `work` against a dispatcher with its own storage and a stub maintenance binding. */
+async function withDispatcher<T>(
+  options: { dispatch: boolean; previous?: string; onSchedule?: (id: string) => void },
+  work: (dispatcher: Dispatcher, storage: DurableObjectStorage) => Promise<T>,
+) {
+  const bindings = env as unknown as Env;
+  const stub = bindings.DISPATCHER.getByName(`dispatcher-${crypto.randomUUID()}`);
+  return runInDurableObject(stub, async (_instance, state) => {
+    if (options.previous) await state.storage.put("maintenance", "maintenance-1");
+    const maintenance = {
+      get: async () => ({ status: async () => ({ status: options.previous }) }),
+      create: async ({ id }: { id: string }) => options.onSchedule?.(id),
+    };
+    const dispatcher = new Dispatcher(state, {
+      ...bindings,
+      MAINTENANCE: maintenance as unknown as Env["MAINTENANCE"],
+      WALLIE_WORKER_DISPATCH_ENABLED: String(options.dispatch),
+      WALLIE_WORKER_AUTH_ENABLED: "true",
+    });
+    try {
+      return await work(dispatcher, state.storage);
+    } finally {
+      await state.storage.deleteAlarm();
+    }
+  });
+}
+
+let warn: MockInstance<typeof console.warn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+// Fix: 465f5607 (#790)
+it("however the dispatch batch ends, the first dispatch-enabled alarm of a minute schedules maintenance once, before a slow batch finishes, unless an earlier pass is still running", async () => {
+  const failed: Result = { data: null, error: { message: "unavailable" } };
+  await fc.assert(
+    fc.asyncProperty(
+      fc.constantFrom("succeeds", "returns an error", "rejects", "hangs"),
+      fc.constantFrom("worker_dispatches", "claim_next_worker_dispatch", "worker_auth_dispatches"),
+      fc.constantFrom(undefined, "complete", "errored", "terminated", "running"),
+      async (batch, step, previous) => {
+        let release = () => {};
+        const released = new Promise<void>((resolve) => (release = resolve));
+        const events: string[] = [];
+        stubAdmin((name) => {
+          if (name !== step || batch === "succeeds") return EMPTY;
+          if (batch === "returns an error") return failed;
+          if (batch === "rejects") throw new Error("connection reset");
+          return released.then(() => EMPTY);
+        });
+        const stored = await withDispatcher(
+          { dispatch: true, previous, onSchedule: (id) => events.push(id) },
+          async (dispatcher, storage) => {
+            const alarm = dispatcher.alarm();
+            // Ample turns for maintenance to be scheduled while the batch hangs.
+            for (let turn = 0; turn < 30; turn += 1) await storage.get("turn");
+            events.push("batch released");
+            release();
+            await alarm;
+            return storage.get<string>("maintenance");
+          },
+        );
+        const scheduled = events.filter((event) => event !== "batch released");
+        if (previous === "running") {
+          expect(scheduled).toEqual([]);
+          expect(stored).toBe("maintenance-1");
+        } else {
+          expect(scheduled).toEqual([expect.stringMatching(/^maintenance-\d{6,}$/)]);
+          expect(stored).toBe(scheduled[0]);
+          if (batch === "hangs") expect(events).toEqual([stored, "batch released"]);
+        }
+      },
+    ),
+    {
+      numRuns: 40,
+      examples: [
+        ["returns an error", "worker_dispatches", undefined],
+        ["hangs", "worker_dispatches", "complete"],
+      ],
+    },
+  );
+}, 30_000);
+
+// Fix: 41a704a8 (#1163)
+it("every subset of the dispatcher's wake-up reads that fails is logged, each read once with its error, and no other read is", async () => {
+  // `always`: also read when only Cursor sign-in is enabled.
+  const READS = [
+    { table: "agent_jobs", read: "active jobs", always: true },
+    { table: "cursor_auth_flows", read: "Cursor sign-ins", always: true },
+    { table: "session_pr_sync", read: "due canonical PRs", always: false },
+    { table: "bot_turns", read: "bot turns", always: false },
+  ];
+  await fc.assert(
+    fc.asyncProperty(
+      fc.subarray(READS),
+      fc.stringMatching(/^[a-z]{1,12}( [a-z]{1,12})?$/),
+      fc.boolean(),
+      async (failing, reason, dispatch) => {
+        warn.mockClear();
+        stubAdmin((name) =>
+          failing.some(({ table }) => table === name)
+            ? { data: null, error: { message: `${name}: ${reason}` } }
+            : EMPTY,
+        );
+        await withDispatcher({ dispatch }, (dispatcher) => dispatcher.alarm());
+        const logged = warn.mock.calls.filter(([message]) =>
+          String(message).includes("wake-up check failed"),
+        );
+        expect(logged.map(([, detail]) => detail as unknown)).toEqual(
+          failing
+            .filter(({ always }) => always || dispatch)
+            .map(({ table, read }) => ({ read, error: `${table}: ${reason}` })),
+        );
+      },
+    ),
+    { numRuns: 40, examples: [[READS, "statement timeout", true]] },
+  );
+});
