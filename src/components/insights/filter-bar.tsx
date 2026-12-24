@@ -16,9 +16,9 @@ import { isAvailable, type Measure } from "./format";
  */
 
 /**
- * The bordered filter row. `children` are controls only; the "data current as
+ * The filter row, on its own panel. `children` are controls only; the "data current as
  * of" line goes in `freshness`, as a caption under the controls. `plain` drops
- * the rules above and below for a page whose row sits right under its header.
+ * the panel for a page whose row sits right under its header.
  */
 export function FilterBar({
   children,
@@ -39,7 +39,8 @@ export function FilterBar({
       aria-label={label}
       className={cn(
         "mb-6 space-y-2",
-        variant === "bordered" && "border-y border-border py-3",
+        variant === "bordered" &&
+          "rounded-panel border border-(--panel-edge) bg-panel p-3 shadow-(--shadow-panel)",
         className,
       )}
       role="group"
@@ -128,12 +129,12 @@ export function SegmentedControl({
   value: string;
 }) {
   const item =
-    "inline-flex items-center whitespace-nowrap rounded-content px-2.5 font-medium text-muted transition-colors hover:text-foreground data-[selected=true]:bg-control-muted data-[selected=true]:font-semibold data-[selected=true]:text-foreground disabled:cursor-not-allowed disabled:opacity-60";
+    "inline-flex items-center whitespace-nowrap rounded-full px-2.5 font-medium text-muted transition-colors hover:text-foreground data-[selected=true]:bg-control-muted data-[selected=true]:font-semibold data-[selected=true]:text-foreground disabled:cursor-not-allowed disabled:opacity-60";
   return (
     <div
       aria-label={label}
       className={cn(
-        "inline-flex max-w-full items-stretch gap-0.5 overflow-x-auto rounded-content border border-border-control bg-sheet p-0.5",
+        "inline-flex max-w-full items-stretch gap-0.5 overflow-x-auto rounded-full border border-border-control bg-sheet p-0.5",
         FILTER_CONTROL_CLASS,
         className,
       )}
