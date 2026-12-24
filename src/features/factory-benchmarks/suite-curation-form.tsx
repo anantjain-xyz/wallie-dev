@@ -67,6 +67,8 @@ export function SuiteCurationForm({
   const tagsField = useRef<HTMLInputElement>(null);
   const feedback = useRef<HTMLDivElement>(null);
   const saved = useRef(false);
+  /** Kept across saves, so a retry after a lost response finds the suite it created. */
+  const newSuiteId = useRef<string | null>(null);
   const initialMode = draft?.selectionTags ? "preserve" : "explicit";
   const [mode, setMode] = useState<Mode>(initialMode);
   const [name, setName] = useState(draft?.name ?? "");
@@ -239,7 +241,9 @@ export function SuiteCurationForm({
       return;
     }
     const parsed = saveBenchmarkSuiteSchema.safeParse({
-      ...(draft ? { suiteId: draft.suiteId, expectedRevisionId: draft.revisionId } : {}),
+      ...(draft
+        ? { suiteId: draft.suiteId, expectedRevisionId: draft.revisionId }
+        : { newSuiteId: (newSuiteId.current ??= crypto.randomUUID()) }),
       ...(empty && allowEmpty ? { allowEmpty: true } : {}),
       name,
       purpose,

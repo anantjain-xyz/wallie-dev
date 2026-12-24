@@ -16,6 +16,7 @@ import { createWorkspaceSessionSandbox } from "@/lib/workspaces/resource-operati
 import type { AgentProvider, SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
 import { loadRequiredWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import type { Database, TablesUpdate } from "@/lib/supabase/database.types";
+import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
 import {
   capabilityReportSucceeded,
   probeSandboxCapabilities,
@@ -67,7 +68,7 @@ function mapCheckRow(row: Record<string, unknown>): SandboxCapabilityCheckState 
         ? (row.capabilities as SandboxCapabilityCheckState["capabilities"])
         : {},
     checkedAt: typeof row.checked_at === "string" ? row.checked_at : new Date().toISOString(),
-    errorText: typeof row.error_text === "string" ? row.error_text : null,
+    ...readSandboxCapabilityCheckOutcome(row),
     githubRepositoryId:
       typeof row.github_repository_id === "string" ? row.github_repository_id : null,
     id: typeof row.id === "string" ? row.id : null,
@@ -84,10 +85,6 @@ function mapCheckRow(row: Record<string, unknown>): SandboxCapabilityCheckState 
       typeof row.sandbox_vercel_project_id === "string" ? row.sandbox_vercel_project_id : null,
     sandboxVercelTeamId:
       typeof row.sandbox_vercel_team_id === "string" ? row.sandbox_vercel_team_id : null,
-    status:
-      row.status === "success" || row.status === "error" || row.status === "running"
-        ? row.status
-        : "error",
   };
 }
 
@@ -226,9 +223,10 @@ async function updateCheck(input: {
     admin: input.admin,
     checkId: input.checkId,
     candidate: input.candidate,
+    // checked_at stays the start time: the latest check is the one started last,
+    // even when an earlier one finishes after it.
     patch: {
       capabilities: input.capabilities,
-      checked_at: new Date().toISOString(),
       error_text: input.errorText,
       status: input.status,
     },

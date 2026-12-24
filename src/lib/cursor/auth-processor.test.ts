@@ -308,6 +308,177 @@ describe("processClaimedCursorAuthFlow", () => {
   });
 });
 
+describe("processClaimedCursorAuthFlow lease renewal", () => {
+  const release = {
+    claimed_at: null,
+    claimed_by: null,
+    error_message: null,
+    login_url: null,
+    status: "starting",
+  };
+  type Renewal = { data: { id: string } | null; error: { message: string } | null };
+  const renewed: Renewal = { data: { id: "flow-1" }, error: null };
+  const failed: Renewal = { data: null, error: { message: "fetch failed" } };
+
+  /** Runs a sign-in the user has not approved yet; `renew` answers each one-second renewal. */
+  function pendingSignIn(renew: (count: number) => Renewal | Promise<Renewal>, ttlMs = 600_000) {
+    vi.useFakeTimers({ now: Date.parse("2026-08-29T23:30:00.000Z") });
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    loginCursor.mockImplementation(
+      (input: { signal: AbortSignal }) =>
+        new Promise((_, reject) => {
+          input.signal.addEventListener("abort", () => reject(new Error("canceled")), {
+            once: true,
+          });
+        }),
+    );
+    const outcomes: Array<Record<string, unknown>> = [];
+    let renewals = 0;
+    const admin = {
+      from: () => ({
+        update: (values: Record<string, unknown>) => {
+          const isRenewal = Object.keys(values).join() === "claimed_at";
+          if (!isRenewal) outcomes.push(values);
+          const result = isRenewal ? renew(++renewals) : renewed;
+          const builder = {
+            eq: () => builder,
+            in: () => builder,
+            lt: () => builder,
+            maybeSingle: async () => result,
+            select: () => builder,
+            then: (resolve: (value: unknown) => void) => resolve(result),
+          };
+          return builder;
+        },
+        // Reads whether a renewal that changed no row still holds the claim.
+        select: () => {
+          const builder = {
+            eq: () => builder,
+            in: () => builder,
+            maybeSingle: async () => ({ data: null, error: null }),
+          };
+          return builder;
+        },
+      }),
+    };
+    const shutdown = new AbortController();
+    const done = processClaimedCursorAuthFlow(
+      admin as never,
+      { expires_at: new Date(Date.now() + ttlMs).toISOString(), id: "flow-1" },
+      "worker-1:claim-1",
+      shutdown.signal,
+    );
+    return { done, outcomes, shutdown };
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ["returns an error", () => failed],
+    ["throws", () => Promise.reject(new Error("socket closed"))],
+  ])("keeps the sign-in open when one renewal %s", async (_label, fail) => {
+    const { done, outcomes, shutdown } = pendingSignIn((count) => (count === 3 ? fail() : renewed));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(outcomes).toEqual([]);
+    shutdown.abort();
+    await done;
+  });
+
+  it.each([
+    ["fail", (): Renewal => failed],
+    ["hang", () => new Promise<Renewal>((resolve) => setTimeout(() => resolve(failed), 30_000))],
+  ])("releases the flow before its lease lapses when all renewals %s", async (_label, renew) => {
+    const { done, outcomes } = pendingSignIn(renew);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(outcomes).toEqual([]);
+    await vi.advanceTimersByTimeAsync(CURSOR_AUTH_FLOW_LEASE_MS - 10_001);
+    expect(outcomes).toEqual([release]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await done;
+    expect(outcomes).toEqual([release]);
+  });
+
+  it("never moves the lease back when a slow renewal lands after newer ones", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-08-29T23:30:00.000Z") });
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let signal: AbortSignal | undefined;
+    loginCursor.mockImplementation(
+      (input: { signal: AbortSignal }) =>
+        new Promise((_, reject) => {
+          signal = input.signal;
+          input.signal.addEventListener("abort", () => reject(new Error("canceled")), {
+            once: true,
+          });
+        }),
+    );
+    const row = {
+      claimed_at: new Date().toISOString(),
+      claimed_by: "worker-1:claim-1",
+      id: "flow-1",
+    };
+    const leases: string[] = [];
+    let renewals = 0;
+    /** Applies one statement to the row when it reaches the database. */
+    const statement = (values: Record<string, unknown> | null) => {
+      let olderThan: string | null = null;
+      const delayMs = values && ++renewals === 1 ? 5_500 : 0;
+      const run = async () => {
+        if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+        if (olderThan !== null && !(row.claimed_at < olderThan)) return { data: null, error: null };
+        if (values) Object.assign(row, values);
+        if (values?.claimed_at) leases.push(row.claimed_at);
+        return { data: { id: row.id }, error: null };
+      };
+      const builder = {
+        eq: () => builder,
+        in: () => builder,
+        lt: (_column: string, value: string) => {
+          olderThan = value;
+          return builder;
+        },
+        maybeSingle: run,
+        select: () => builder,
+        then: (resolve: (value: unknown) => void) => void run().then(resolve),
+      };
+      return builder;
+    };
+    const shutdown = new AbortController();
+    const done = processClaimedCursorAuthFlow(
+      {
+        from: () => ({
+          select: () => statement(null),
+          update: (values: Record<string, unknown>) => statement(values),
+        }),
+      } as never,
+      { expires_at: new Date(Date.now() + 600_000).toISOString(), id: "flow-1" },
+      "worker-1:claim-1",
+      shutdown.signal,
+    );
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(leases.length).toBeGreaterThan(5);
+    expect(leases).toEqual([...leases].sort());
+    // The late renewal changed no row, but the claim is still this worker's.
+    expect(signal?.aborted).toBe(false);
+    shutdown.abort();
+    await done;
+  });
+
+  it("stops at once when the claim is gone, without reporting an expiry", async () => {
+    const { done, outcomes } = pendingSignIn(() => ({ data: null, error: null }));
+    await vi.advanceTimersByTimeAsync(1_000);
+    await done;
+    // The claimed_by filter makes this a no-op once another worker holds the flow.
+    expect(outcomes).toEqual([release]);
+  });
+
+  it("still expires a sign-in that nobody approves in time", async () => {
+    const { done, outcomes } = pendingSignIn(() => renewed, 20_000);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await done;
+    expect(outcomes).toEqual([{ error_message: "Cursor sign-in expired.", status: "expired" }]);
+  });
+});
+
 describe("startCursorAuthProcessor request budget", () => {
   it("sends one request per poll while idle", async () => {
     vi.useFakeTimers();

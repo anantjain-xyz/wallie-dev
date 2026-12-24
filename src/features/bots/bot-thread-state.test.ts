@@ -8,6 +8,7 @@ import {
   botCardStatus,
   botMessageLength,
   botThreadReducer,
+  type BotThreadAction,
   botThreadSyncedThrough,
   botRetryableTurnId,
   botActiveTurnId,
@@ -125,6 +126,29 @@ describe("bot thread state", () => {
     expect(state.sessionStates).toEqual({ s1: approved, s2: other });
     expect(initialBotThreadState(page([])).sessionStates).toEqual({});
   });
+
+  it.each(["older-loaded", "newer-loaded"] as const)(
+    "keeps a change of the bot over the summary of an %s read begun before it",
+    (type) => {
+      const change = (action: BotThreadAction) => {
+        const before = initialBotThreadState(page([user(51)], { hasOlder: true }));
+        const after = botThreadReducer(before, action);
+        const read = { type, page: page([reply(52)]), botRevision: before.botRevision };
+        const late = botThreadReducer(after, read);
+        // Only the summary is stale: its messages are kept.
+        expect(late.messages.map(({ sequence }) => sequence)).toEqual([51, 52]);
+        // A read begun after the change replaces the summary.
+        expect(botThreadReducer(after, { ...read, botRevision: after.botRevision }).bot).toEqual(
+          bot,
+        );
+        return late.bot;
+      };
+      expect(change({ type: "bot-updated", bot: { name: "Research" } }).name).toBe("Research");
+      const refused = { requestId: "req-1", error: "archived" } as const;
+      expect(change({ type: "send-failed", ...refused }).status).toBe("archived");
+      expect(change({ type: "retry-failed", turnId: "t1", ...refused }).status).toBe("archived");
+    },
+  );
 
   it("replaces an optimistic message once the server confirms its request id", () => {
     let state = initialBotThreadState(page([]));

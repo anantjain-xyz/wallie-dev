@@ -678,6 +678,46 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     });
   });
 
+  describe("feedback saved after the execution budget ran out", () => {
+    // submit_session_follow_up_once stores the batch and queues no job or run.
+    beforeEach(() => {
+      mocked.handleRejection.mockResolvedValue({
+        feedbackBatchId: "batch-1",
+        jobId: null,
+        revisionRunId: null,
+        success: true,
+      });
+    });
+
+    it("returns the batch and says that no rerun was queued", async () => {
+      const response = await POST(
+        makeRequest({ action: "reject", version: 1, feedbackSubmission: submission }),
+        routeContext(),
+      );
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body).toMatchObject({ feedbackBatchId: "batch-1", executionExhausted: true });
+      expect(body).not.toHaveProperty("revisionJobId");
+      expect(body).not.toHaveProperty("revisionRunId");
+    });
+
+    it("keeps the accepted receipt when the reconciliation read is unavailable", async () => {
+      mocked.createSupabaseServerClient.mockResolvedValue(
+        buildSupabase({ resultError: { message: "Private DB detail" } }).client,
+      );
+      const response = await POST(
+        makeRequest({ action: "reject", version: 1, feedbackSubmission: submission }),
+        routeContext(),
+      );
+      expect(response.status).toBe(202);
+      expect(await response.json()).toEqual({
+        feedbackBatchId: "batch-1",
+        executionExhausted: true,
+        reconciliationRequired: true,
+      });
+    });
+  });
+
   it.each([
     {
       ...submission,

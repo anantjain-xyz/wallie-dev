@@ -45,6 +45,8 @@ app. `tokens_revoked` disconnects the rows whose bot user's token was revoked.
 Mappings and history are kept. Slack retries events with their original
 `event_time`, so a revocation skips any row whose token was stored at or after
 that time: a retried or late uninstall cannot disconnect a later reconnect.
+The check runs again after the installation row is locked, so it also covers a
+reconnect that commits while the event waits.
 
 A resource (a repository, Linear team or project, or Slack channel) maps to at
 most one factory across all workspaces, even when several workspaces share the
@@ -258,6 +260,9 @@ active session.
 
 Slack send and edit work uses the shared outbox. Each attempt rechecks the
 current lease, installation generation, channel, bot, and linked thread.
+A review card whose earlier attempts made no write gets a new action target
+when Slack was reconnected or the channel mapping changed in between, so its
+buttons match the current installation.
 When a write result is unknown, the worker looks for the original marker and
 bot identity on the exact thread. A lookup that finds no marker leaves the
 receipt open for observation. This allows for a reply that Slack accepted and

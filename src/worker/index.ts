@@ -191,7 +191,8 @@ async function main() {
     // single-flight task so a slow GitHub call cannot delay another tick.
     let drainingPullRequests = false;
     const triggerCanonicalPrDrain = () => {
-      if (drainingPullRequests) return;
+      // A stall sweep can finish during a drain; it must not start new GitHub work.
+      if (draining || drainingPullRequests) return;
       drainingPullRequests = true;
       timerTasks.run("canonical PR retry", async () => {
         try {

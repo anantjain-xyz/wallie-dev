@@ -103,3 +103,12 @@ Deploy the migrations before the application and workers. The Node worker and
 the native Cloudflare worker process exports and retention outside the browser.
 A transient Storage error leaves the durable cursor or cleanup claim available
 for retry. An export that cannot finish within 24 hours becomes failed.
+
+The first claim builds the snapshot under the API statement timeout (8 seconds
+on Supabase) while it holds the workspace row lock. If the snapshot fails or
+times out, `claim_run_export` keeps the claim transaction, returns no row, and
+counts the attempt in `run_exports.snapshot_attempts`. The export waits 5 and
+then 10 minutes, so other workspaces' exports are claimed in between. The third
+failure ends it as `failed` with `build_timeout`, and an admin can request a new
+export. Postgres logs each failed attempt as a warning. A workspace whose
+snapshot never fits the timeout cannot be exported.

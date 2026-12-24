@@ -113,8 +113,17 @@ it("starts on Slack after OAuth and switches provider panels without mutating co
   await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "GitHub" }));
   expect(provider).toHaveTextContent("GitHub");
   expect(screen.getByText(githubPurpose)).toBeVisible();
+
+  request.mockResolvedValueOnce(
+    Response.json({ configured: true, canConfigure: true, installations: [] }),
+  );
+  await user.click(provider);
+  await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Slack" }));
+  expect(await screen.findByRole("heading", { name: "Slack access" })).toBeVisible();
+  expect(screen.queryByText("Your Slack identity is linked.")).not.toBeInTheDocument();
   expect(request.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
     [endpoint, "GET"],
+    [`${endpoint}/slack`, "GET"],
     [`${endpoint}/slack`, "GET"],
   ]);
 });

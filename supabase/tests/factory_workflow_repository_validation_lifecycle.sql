@@ -74,6 +74,9 @@ select ok((select old_job.status = 'canceled' and old_run.status = 'canceled'
   from retired_validation retired join public.agent_jobs old_job on old_job.id = (retired.claim->>'jobId')::uuid
   join public.agent_runs old_run on old_run.id = (retired.claim->>'runId')::uuid),
   'the earlier exact attempt remains canceled even after the replacement starts');
+select is((select session.phase_status::text || '/' || (session.archived_at is not null)
+  from retired_validation join public.sessions session on session.id = (claim->>'parentSessionId')::uuid),
+  'rejected/true', 'the validation session that resume replaces is closed when pause retires it');
 select is(pg_temp.finish_multi_validation(), false,
   'matching commit and tree evidence from the paused attempt cannot validate the replacement');
 select pg_temp.record_multi_evidence((claim->>'runId')::uuid, repeat('4',40), repeat('5',40)) from secondary_claim;

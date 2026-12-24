@@ -3497,3 +3497,55 @@ it("renews files after an authoritative attachment conflict without duplicating 
     ),
   );
 });
+
+describe("recovering a background failure over an unsent draft", () => {
+  it("does not discard the draft the user has since written", async () => {
+    prepareDraftOptions();
+    let fail!: (error: Error) => void;
+    clientMocks.createSessionFromClient.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (fail = reject)),
+    );
+    const user = userEvent.setup();
+    render(<OptimisticDraftHarness />);
+    await fillImageDraft(user);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // A second draft, with its own uploaded image, is written and set aside.
+    await user.click(screen.getByText("Reopen composer"));
+    clientMocks.uploadSessionAttachmentFromClient.mockResolvedValue({
+      contentType: "image/png",
+      fileName: "second.png",
+      id: "attachment-2",
+      sizeBytes: 8,
+    });
+    await user.type(await screen.findByLabelText("Prompt"), "Second draft");
+    await user.upload(
+      screen.getByLabelText("Add images"),
+      new File(["12345678"], "second.png", { type: "image/png" }),
+    );
+    await screen.findByText(/8 B · Ready/);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // The first request fails and its toast offers the first draft back.
+    await act(async () => fail(new TypeError("Failed to fetch")));
+    await user.click(await screen.findByRole("button", { name: "Open draft" }));
+    expect(await screen.findByLabelText("Prompt")).toHaveValue("Build a useful thing");
+
+    // Nobody submitted or discarded the second draft: it must still be there.
+    expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalledWith(
+      expect.objectContaining({ attachmentId: "attachment-2" }),
+    );
+
+    // It is offered back the same way, and opening it sets the first draft aside again.
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(await screen.findByRole("button", { name: "Open draft" }));
+    expect(await screen.findByLabelText("Prompt")).toHaveValue("Second draft");
+    expect(await screen.findByText("second.png")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(await screen.findByRole("button", { name: "Open draft" }));
+    expect(await screen.findByLabelText("Prompt")).toHaveValue("Build a useful thing");
+    expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
+  });
+});

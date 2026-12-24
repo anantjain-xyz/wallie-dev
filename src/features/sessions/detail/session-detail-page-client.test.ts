@@ -965,6 +965,85 @@ describe("SessionDetailPageClient", () => {
   });
 
   it.each([
+    { label: "with the session state", reconciled: true },
+    { label: "while the session state is unavailable", reconciled: false },
+  ])("accepts feedback saved after the budget ran out, $label", async ({ reconciled }) => {
+    const data = makeSessionDetailData();
+    data.session.currentArtifactId = feedbackArtifactId;
+    data.session.artifacts = [
+      {
+        stageSlug: "product",
+        version: 1,
+        payload: "Review this",
+        id: feedbackArtifactId,
+        createdAt: data.session.updatedAt,
+      },
+    ];
+    const accepted = watchFeedbackSubmission(data.session.id);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input).includes("/reviews?"))
+        return Response.json({
+          reviewRevision: 7,
+          submittedThreadRevisions: {},
+          threads: [],
+          nextCursor: null,
+          counts: { total: 0, open: 0, blocking: 0 },
+          viewer: { memberId: "member-1", canReview: true, readOnlyReason: null },
+        });
+      if (!String(input).includes("phase-action")) return Response.json({});
+      const receipt = { feedbackBatchId, executionExhausted: true };
+      return reconciled
+        ? Response.json({
+            ...receipt,
+            id: data.session.id,
+            archivedAt: null,
+            currentArtifactId: feedbackArtifactId,
+            artifactVersion: 1,
+            currentStageId: data.session.currentStageId,
+            currentStage: data.session.pipeline.stages[0],
+            phaseStatus: "rejected",
+            rejectionCount: 1,
+            updatedAt: "2026-06-07T12:00:00.000Z",
+          })
+        : Response.json({ ...receipt, reconciliationRequired: true }, { status: 202 });
+    });
+    function Phase() {
+      const phase = useSessionActivityPresentation()?.currentStage.phaseStatus;
+      return createElement("span", { "data-testid": "phase" }, phase);
+    }
+    render(
+      createElement(SessionDetailPageClient, {
+        activity: createElement(Phase),
+        initialData: data,
+        initialFormattedArtifact: createElement("p", null, "Review this"),
+        initialFormattedArtifactKey: `${data.session.id}:product:id:${feedbackArtifactId}`,
+      }),
+      { wrapper: OverlayProvider },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    fireEvent.change(await screen.findByLabelText("Feedback for Wallie"), {
+      target: { value: "Please revise this." },
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Queue rerun" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Queue rerun" }));
+    await waitFor(() => expect(mocked.pushToast).toHaveBeenCalled());
+
+    expect(mocked.pushToast).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        title: "Feedback saved.",
+        description: "The execution budget is exhausted, so no rerun was queued.",
+      }),
+    );
+    expect(screen.getByTestId("phase")).toHaveTextContent("rejected");
+    expect(screen.queryByRole("dialog", { name: "Request changes" })).toBeNull();
+    expect(accepted).toHaveBeenCalledExactlyOnceWith({
+      sessionId: data.session.id,
+      artifactId: feedbackArtifactId,
+      batchId: feedbackBatchId,
+    });
+  });
+
+  it.each([
     {
       label: "a normal accepted batch",
       action: "reject" as const,

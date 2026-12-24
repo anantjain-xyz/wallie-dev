@@ -115,9 +115,8 @@ function cardOutcome(
       return { outcome: "unconfirmed" };
     return {
       outcome: resolution.outcome,
-      ...(resolution.outcome === "failed" && resolution.resultCode
-        ? { reason: resolution.resultCode }
-        : {}),
+      // A confirmed card has a code only when its action fell short, e.g. feedback without a rerun.
+      ...(resolution.resultCode ? { reason: resolution.resultCode } : {}),
     };
   }
   if (expiresAt === null) return { outcome: "not_confirmable" };

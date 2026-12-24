@@ -10,6 +10,7 @@ Wallie can pin a versioned execution policy to each new session. The policy boun
 - A legacy session with no policy remains unlimited. The migration does not invent historical repair counts or usage measurements.
 - Every policy requires `maxRepairAttempts` (0–100) and `maxExecutionMs` (1 second–24 hours). `maxTotalTokens` and `maxCostUsd` are optional.
 - Exhaustion stores its first durable code, time, observed/limit details, and policy identity on the session. `repair_attempts`, `elapsed_execution`, `tokens`, `tokens_unavailable`, `spend`, and `spend_unavailable` are separate reasons.
+- A rejection that the budget refuses to rerun still commits its feedback batch, without a job or run. `phase-action` then answers with `feedbackBatchId` and `executionExhausted: true` instead of revision ids, and the session page and bot cards say that the feedback was saved and no rerun was queued.
 - Final artifact approval and manual PR delivery remain available. An exhausted session cannot start or enqueue another execution; archive and cancellation remain available.
 
 ## Repair and elapsed semantics

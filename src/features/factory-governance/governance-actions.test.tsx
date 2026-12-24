@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -112,6 +112,54 @@ it("searches beyond the principal display page and submits the exact reviewed pe
     budgetPayerMemberId: id(3),
     expiresAt: new Date(expiry).toISOString(),
   });
+});
+
+it.each([
+  ["while the approved grant is opening", () => Response.json({ grant: { id: id(6) } })],
+  ["after an unconfirmed approval", () => new Response("Bad gateway", { status: 502 })],
+])("sends no second approval %s", async (_label, answer) => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => answer());
+  vi.stubGlobal("fetch", fetch);
+  push.mockReturnValue(new Promise(() => {}));
+  const { container } = mount(
+    <ApproveGrant
+      isOperator
+      members={[{ id: id(3), label: "Jamie Sample" }]}
+      policies={[
+        {
+          id: id(4),
+          label: "Revision 3",
+          requirements: {
+            version: 1,
+            maxRepairAttempts: 2,
+            maxExecutionMs: 90000,
+            maxTotalTokens: 1200,
+            maxCostUsd: 0.05,
+          },
+        },
+      ]}
+      principals={[{ id: id(5), label: "Runner" }]}
+      repositories={[{ id: id(7), label: "example/releases" }]}
+      scope={scope}
+      selectedPrincipal={id(5)}
+      tools={[]}
+    />,
+  );
+  for (const [label, name] of [
+    ["Writable repository", "example/releases"],
+    ["Execution policy", /Revision 3/],
+    ["Budget payer", "Jamie Sample"],
+  ] as const) {
+    fireEvent.click(screen.getByRole("combobox", { name: label }));
+    fireEvent.click(await screen.findByRole("option", { name }));
+  }
+  fireEvent.change(screen.getByLabelText("Expires at"), { target: { value: expiry } });
+
+  const form = container.querySelector("form")!;
+  await act(async () => fireEvent.submit(form));
+  await act(async () => fireEvent.submit(form));
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: /Approve grant|Approving/ })).toBeDisabled();
 });
 
 it("suggests an editable machine identifier and reports identifier collisions", async () => {

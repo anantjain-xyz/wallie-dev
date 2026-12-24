@@ -346,6 +346,106 @@ describe("pipelineBoardReducer", () => {
     expect(removed.offPageCardLaneKeys[inserted.id]).toBeUndefined();
   });
 
+  it("keeps a live card in its newer lane when an older snapshot is reconciled", () => {
+    const initial = board();
+    const moved = {
+      ...initial.cardsById[card(1).id]!,
+      currentStageId: BUILD_STAGE_ID,
+      updatedAt: "2026-07-19T00:00:00Z",
+    };
+    const live = pipelineBoardReducer(
+      pipelineBoardReducer(initial, { card: moved, isInsert: false, type: "upsert" }),
+      { cardId: card(2).id, type: "remove" },
+    );
+    const next = pipelineBoardReducer(live, {
+      lanes: [
+        lane(PLAN_STAGE_ID, "Plan", [card(1), card(2)]),
+        lane(BUILD_STAGE_ID, "Build", [card(3, BUILD_STAGE_ID)]),
+      ],
+      removedCards: new Map([[card(2).id, null]]),
+      type: "reconcile",
+    });
+
+    expect(next.lanes.map((item) => item.cardIds)).toEqual([[], [moved.id, card(3).id]]);
+    expect(next.lanes.map((item) => item.totalCount)).toEqual([0, 2]);
+    expect(next.cardsById[moved.id]).toBe(moved);
+  });
+
+  it("takes missed run and PR changes from a snapshot whose session row is older", () => {
+    const pullRequest = {
+      id: "pr-1",
+      pullRequestNumber: 7,
+      pullRequestUrl: "https://example.test/7",
+    };
+    const snapshotCard = {
+      ...card(1),
+      latestRunId: "run-2",
+      latestRunStatus: "running" as const,
+      pullRequests: [pullRequest],
+    };
+    const lanes = [lane(PLAN_STAGE_ID, "Plan", [snapshotCard, card(2)])];
+    const renamed = { ...card(1), title: "Renamed", updatedAt: "2026-07-19T00:00:00Z" };
+    const live = pipelineBoardReducer(board(), { card: renamed, isInsert: false, type: "upsert" });
+
+    const repaired = pipelineBoardReducer(live, { lanes, type: "reconcile" });
+    expect(repaired.cardsById[renamed.id]).toEqual({
+      ...snapshotCard,
+      title: "Renamed",
+      updatedAt: renamed.updatedAt,
+    });
+
+    // A run or PR change that did arrive live is newer than the same snapshot.
+    const updated = pipelineBoardReducer(
+      pipelineBoardReducer(live, {
+        isInsert: true,
+        runId: "run-3",
+        runStatus: "queued",
+        sessionId: renamed.id,
+        type: "update-run",
+      }),
+      { pullRequests: [], sessionId: renamed.id, type: "update-pull-requests" },
+    );
+    expect(
+      pipelineBoardReducer(updated, { lanes, type: "reconcile" }).cardsById[renamed.id],
+    ).toMatchObject({ latestRunId: "run-3", pullRequests: [pullRequest], title: "Renamed" });
+  });
+
+  it.each([false, true])(
+    "keeps a card that moved into a full lane when an older snapshot is reconciled (updated again: %s)",
+    (updatedAgain) => {
+      const buildCards = Array.from({ length: 25 }, (_, index) => card(index + 10, BUILD_STAGE_ID));
+      const snapshot = [
+        lane(PLAN_STAGE_ID, "Plan", [
+          { ...card(1), updatedAt: updatedAgain ? "2026-07-19T12:00:00Z" : card(1).updatedAt },
+        ]),
+        lane(BUILD_STAGE_ID, "Build", buildCards),
+      ];
+      const moved = {
+        ...card(1),
+        currentStageId: BUILD_STAGE_ID,
+        updatedAt: "2026-07-19T00:00:00Z",
+      };
+      let live = pipelineBoardReducer(createPipelineBoardState(snapshot), {
+        card: moved,
+        isInsert: false,
+        type: "upsert",
+      });
+      if (updatedAgain) {
+        live = pipelineBoardReducer(live, {
+          card: { ...moved, updatedAt: "2026-07-20T00:00:00Z" },
+          isInsert: false,
+          type: "upsert",
+        });
+      }
+      const next = pipelineBoardReducer(live, { lanes: snapshot, type: "reconcile" });
+
+      expect(next.lanes.map((item) => item.totalCount)).toEqual([0, 26]);
+      expect(next.lanes[0]?.cardIds).toEqual([]);
+      expect(next.cardsById[moved.id]).toBeUndefined();
+      expect(next.offPageCardLaneKeys[moved.id]).toBe(`${PIPELINE_ID}:${BUILD_STAGE_ID}`);
+    },
+  );
+
   it("keeps a full destination slice bounded when a loaded card moves into it", () => {
     const buildCards = Array.from({ length: 25 }, (_, index) =>
       card(

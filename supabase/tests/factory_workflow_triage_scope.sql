@@ -506,7 +506,7 @@ cross join lateral public.configure_factory_workflow_triage(definition.workspace
 select public.issue_factory_machine_token(workspace_id,factory_id,pg_temp.spec_id(1),id,version,
   pg_temp.spec_id(812),repeat('b',64),'Triage proof machine','{sessions:create}') from op649_machine_grant;
 
-create function pg_temp.op649_machine_create()
+create function pg_temp.op649_machine_create(p_slot integer default 813)
 returns jsonb language plpgsql as $$
 declare
   admission record;
@@ -520,7 +520,7 @@ begin
   if admission.status <> 'admitted' then raise exception 'Machine triage fixture admission failed.'; end if;
   receipt := public.execute_factory_session_mutation(pg_temp.spec_id(2),pg_temp.spec_factory(),'machine_token',
     pg_temp.spec_id(812),repeat('b',64),request,repeat('a',64),'api',admission.admission_id,admission.lease_id,'create',
-    pg_temp.spec_id(813),jsonb_build_object('title','Machine triage','prompt','Build the direct request.',
+    pg_temp.spec_id(p_slot),jsonb_build_object('title','Machine triage','prompt','Build the direct request.',
       'agentId',agent_id,'repositoryId',pg_temp.spec_id(21),'draftSpecification',true));
   perform public.release_factory_command_admission(admission.admission_id,admission.lease_id);
   return receipt;
@@ -703,6 +703,49 @@ from op649_retried_child retry cross join lateral public.pin_factory_run_context
 select is((select root.context->>'status' from main_spec main
   cross join lateral (select public.read_factory_workflow_delegated_scope(pg_temp.spec_id(2), main.job_id, main.run_id, 1)) root(context)),
   'ordinary','a nondelegated session receives no child scope');
+-- Maintenance reads due routes in bounded batches. Canceled and paused workflows
+-- keep their row, so they must not fill the batch ahead of a running workflow.
+create temp table op649_queued_roots(slot integer primary key, session_id uuid not null);
+create function pg_temp.op649_accept_scope(p_slot integer) returns void language plpgsql as $$
+declare
+  started uuid;
+  accepted boolean;
+  created uuid := (pg_temp.op649_machine_create(p_slot)->>'sessionId')::uuid;
+begin
+  insert into op649_queued_roots values (p_slot, created);
+  insert into spec_targets values ('queued-scope-' || p_slot, created);
+  started := pg_temp.spec_start('queued-scope-' || p_slot);
+  perform pg_temp.freeze_op649_context(started);
+  if not pg_temp.spec_publish(started, pg_temp.op649_scope_artifact('Produce the CSV.', 'Include dates.')) then
+    raise exception 'The scope was not published';
+  end if;
+  select decision.phase_status = 'approved' into strict accepted
+  from public.sessions owner cross join lateral public.approve_session_stage(
+    owner.id,owner.workspace_id,owner.current_stage_id,owner.current_artifact_id,owner.current_artifact_version,
+    pg_temp.spec_id(3),'codex','gpt-5.5','code',owner.artifact_review_revision) decision where owner.id = created;
+  if not accepted then raise exception 'The scope was not accepted'; end if;
+end;
+$$;
+select pg_temp.op649_accept_scope(slot) from generate_series(1001,1012) slot;
+select is((select count(*) from op649_queued_roots root
+  join internal.factory_workflow_executions workflow on workflow.root_session_id = root.session_id
+  cross join lateral public.control_factory_workflow_lifecycle_for_user(root.session_id,pg_temp.spec_id(2),
+    pg_temp.spec_factory(),pg_temp.spec_id(1),workflow.generation,pg_temp.spec_id(slot + 1000),
+    case when slot <= 1006 then 'cancel' else 'pause' end) receipt),
+  12::bigint, 'a manager cancels or pauses twelve accepted workflows before their first route');
+update internal.factory_workflow_triage_route_dispatches set due_at = due_at - interval '1 hour' where finished_at is null;
+select pg_temp.op649_accept_scope(1013);
+select is((select root_session_id from public.claim_factory_workflow_accepted_triage_route(pg_temp.spec_id(905))),
+  (select session_id from op649_queued_roots where slot = 1013),
+  'stopped workflows do not hide the due route of a later running workflow');
+select ok(exists (select 1 from op649_queued_roots root
+  join internal.factory_workflow_executions workflow on workflow.root_session_id = root.session_id
+  cross join lateral public.control_factory_workflow_lifecycle_for_user(root.session_id,pg_temp.spec_id(2),
+    pg_temp.spec_factory(),pg_temp.spec_id(1),workflow.generation,pg_temp.spec_id(3012),'resume') receipt
+  where root.slot = 1012), 'the manager resumes one paused workflow');
+select is((select root_session_id from public.claim_factory_workflow_accepted_triage_route(pg_temp.spec_id(906))),
+  (select session_id from op649_queued_roots where slot = 1012), 'a resumed workflow still receives its due route');
+
 select ok(not has_function_privilege(role.name,'public.read_factory_workflow_delegated_scope(uuid,uuid,uuid,integer)','execute')
   and not has_function_privilege(role.name,'public.claim_factory_workflow_accepted_triage_route(uuid)','execute'),
   role.name || ' cannot read scope or claim a triage route')

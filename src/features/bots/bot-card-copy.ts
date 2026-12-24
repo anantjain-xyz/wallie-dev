@@ -5,6 +5,11 @@ import type { BotNewSessionCard, BotSessionCard } from "@/lib/bots/message-paylo
 type CardAction = BotSessionCardAction | "create_session";
 type ActionCard = BotSessionCard | BotNewSessionCard;
 
+/** Result code of a confirmed feedback card whose rerun the execution budget refused. */
+export const BOT_CARD_NO_RERUN = "execution_budget_exhausted";
+
+const NO_RERUN = "The execution budget is exhausted, so the stage doesn’t run again.";
+
 /** The confirm button's visible text. */
 export const BOT_CARD_BUTTON: Record<CardAction, string> = {
   approve: "Approve",
@@ -152,7 +157,7 @@ export function botCardTitle(card: ActionCard) {
 }
 
 /** The one line a confirmed card collapses to: "Approved Plan v2 of #12". */
-export function botCardDoneLine(card: ActionCard) {
+export function botCardDoneLine(card: ActionCard, resultCode: string | null = null) {
   if (card.kind === "new_session") return `Started a session in ${card.factory.name}.`;
   const number = `#${card.session.number}`;
   switch (card.action) {
@@ -167,7 +172,9 @@ export function botCardDoneLine(card: ActionCard) {
     case "unarchive":
       return `Unarchived ${number}.`;
     case "request_changes":
-      return `Sent feedback on ${stageName(card)} v${card.expected.artifactVersion} of ${number}. The stage runs again.`;
+      return `Sent feedback on ${stageName(card)} v${card.expected.artifactVersion} of ${number}. ${
+        resultCode === BOT_CARD_NO_RERUN ? NO_RERUN : "The stage runs again."
+      }`;
     case "answer_clarification":
       return `Sent the answer to the question on ${number}.`;
   }
@@ -188,7 +195,8 @@ export function botCardInProgress(card: ActionCard) {
   return IN_PROGRESS[card.action];
 }
 
-export function botCardDone(card: ActionCard) {
+export function botCardDone(card: ActionCard, resultCode: string | null = null) {
+  if (resultCode === BOT_CARD_NO_RERUN) return `Feedback sent. ${NO_RERUN}`;
   return DONE[card.action];
 }
 

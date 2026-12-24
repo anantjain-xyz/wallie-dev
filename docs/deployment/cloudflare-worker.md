@@ -119,7 +119,7 @@ remains available through `pnpm worker`.
 - About one minute before the agent's handoff cutoff, the worker tries to save a private Git checkpoint of the attempt's committed changes. An agent that is still working at the cutoff also has its working tree, uncommitted changes included, saved for Retry. After a worker timeout, **Retry** restores that checkpoint in a fresh sandbox when the stage and accepted Git input match.
 - Each executing Workflow sends ten-second heartbeats. Dispatcher and maintenance activity never advertise job ownership.
 - Scheduled maintenance recovers stalls, delivers durable source, reconciles Linear, reaps sandboxes, cleans attachments, and resumes workspace deletion. One maintenance Workflow runs at a time.
-- Cursor flows retain a fifteen-second renewable lease and a four-flow concurrency cap. Superseded or canceled claims cannot publish credentials.
+- Cursor flows retain a fifteen-second renewable lease and a four-flow concurrency cap. A failed renewal request is retried until the lease is about to lapse; the flow then returns to `starting` with a new sign-in link instead of expiring. Superseded or canceled claims cannot publish credentials.
 - During credential reconnection, enable only `WALLIE_WORKER_AUTH_ENABLED`. Agent claims and maintenance remain paused until `WALLIE_WORKER_DISPATCH_ENABLED` is enabled. Normal processing also enables sign-in dispatch.
 - Cloudflare-specific HTTP pooling and WebSocket adapters keep Node socket implementations out of provider request paths. Native tests exercise every provider's HTTP validation path and all twelve runner/setup combinations.
 

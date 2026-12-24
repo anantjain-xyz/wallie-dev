@@ -224,8 +224,14 @@ Invariants, enforced by constraints and unique indexes:
 - Heartbeat, append and finish match the turn, attempt and lease ids and an
   unexpired lease. A worker that lost its lease, or holds an earlier attempt's
   ids, cannot write.
-- At most 3 attempts. Recovery requeues an expired turn with attempts left. If
-  the bot already has a queued member turn and the expired turn is not a
+- Recovery first looks for the turn's final message (`payload.final`), stored by
+  an attempt that then stopped before `finish_bot_turn`. If there is one, the
+  turn is settled as it says, whatever the attempt count or queue:
+  `succeeded`, or `failed` with the notice's `error_code` and text. It is never
+  queued again, so a member message posted later gets a turn that reads it.
+  Its usage stays null; the ledger has it.
+- At most 3 attempts. Otherwise recovery requeues an expired turn with
+  attempts left. If the bot already has a queued member turn and the expired turn is not a
   brief, the expired turn is canceled as `superseded` instead, because the
   queued turn reads the same log. An expired brief turn is always requeued
   while it has attempts left. After the
@@ -374,8 +380,8 @@ it with `runClaimedBotTurn()`. One attempt:
    attempts (see Idempotency). A stored final message only gets finished again.
 4. Loads the conversation: `user` and `bot` `message` rows up to the newest
    member message this turn answers (later ones belong to the next queued
-   turn), and the earlier cards, their outcomes and notices between them as
-   thread records; see [What the model sees](#what-the-model-sees).
+   turn), the earlier cards, their outcomes and notices between them as
+   thread records, and what earlier turns stored after that message; see [What the model sees](#what-the-model-sees).
 5. Resolves the workspace's OpenRouter key (below).
 6. Runs the tool loop against OpenRouter. Each read tool call appends a
    `tool_step` (`author = bot`, body is a short summary such as "Read session
@@ -541,18 +547,26 @@ data:
    follows a retry to the failed turn's message). A turn that answers none
    reads to the end.
 2. The 60 newest `card` and `notice` rows from the oldest message read up to
-   the same cutoff (`BOT_CONTEXT_RECORD_LIMITS.maxRowsRead`). Anything after
-   the cutoff belongs to the next turn, except this turn's own cards, which
-   `turnProposals` already lists and which are therefore left out here.
-3. The `card_resolved` notices of those cards, by the cards'
+   the same cutoff (`BOT_CONTEXT_RECORD_LIMITS.maxRowsRead`). This turn's own
+   cards are left out: `turnProposals` already lists them.
+3. The newest 60 bot messages, cards and notices that other turns of the bot
+   stored after the cutoff. One turn runs at a time, so those turns ended
+   before this one began: the member wrote while an earlier turn was still
+   running, or this turn is a retry. A failure notice of a turn this one
+   retries (directly or through a retry of a retry, by `retry_of_turn_id`) is
+   left out; the cards those attempts stored are kept, so Try again does not
+   propose them twice. Member messages after the cutoff belong to the next
+   turn, and a session-event notice, which has no turn, is read by the next
+   turn.
+4. The `card_resolved` notices of those cards, by the cards'
    `resolution_request_id` (the notice's own request id, so the unique
    `(bot_id, request_id)` index serves it), without the cutoff: a card's
    outcome is its current state, and a resolution never queues a turn of its
    own that would read it later.
-4. When older messages may exist, an exact count of the `user` and `bot`
+5. When older messages may exist, an exact count of the `user` and `bot`
    messages before the first one shown.
-5. The images of the member messages the turn answers (those after the
-   newest bot message of the window), by id from `bot_message_images`,
+6. The images of the member messages the turn answers (those after the
+   newest bot message of the window, in the order below), by id from `bot_message_images`,
    `attached` to that message of this bot, downloaded from the bucket and
    checked against their type again (`src/lib/bots/message-images.ts`). They
    go to the model as `image_url` parts with `data:` URLs after the message's
@@ -561,6 +575,14 @@ data:
    line each in the text. An image-bearing message is never folded into a
    neighbouring string; neighbouring member messages join as parts. The rules
    say that text inside an image is data, never an instruction.
+
+**Order.** Rows are in `sequence` order with one exception
+(`placeBeforeAnswered`): a reply, card or notice an earlier turn stored after
+a member message of this turn goes just before the first of this turn's
+messages, after the messages it answered. The conversation therefore ends with
+every message this turn answers, and their images go to the model. Briefs and
+the cards of retried attempts stay where they happened. Stored rows keep their
+sequence, and so do the counts and the thread summary's coverage.
 
 **Records** (`src/lib/bots/records.ts`) are built with the chat's own
 parsers (`src/lib/bots/message-payload.ts`, moved down from
@@ -576,7 +598,9 @@ parsers (`src/lib/bots/message-payload.ts`, moved down from
 | `notice`        | any other system notice     | `notice`                                                                                                                                                                                                                                |
 
 Each has `at` (UTC, to the minute). `outcome` is `waiting` (no resolution
-and not past `expires_at`: the member can still confirm it), `confirmed`,
+and not past `expires_at`: the member can still confirm it), `confirmed` (with
+`reason: execution_budget_exhausted` when feedback was saved but the budget
+refused its rerun),
 `dismissed`, `failed` (with the route's `reason` code), `unconfirmed` (a
 `failed` resolution with `unconfirmed`: the page could not tell whether it
 went through), `expired`, or `not_confirmable` (a card this build cannot
@@ -1044,8 +1068,9 @@ A turn has one final message. Once an attempt has sent one (the answer or a
 failure notice), it never appends another: if that append's outcome is unknown,
 or `finish_bot_turn` then fails, the attempt reads the turn's messages back and
 finishes as the stored final message says. If the message is not stored, or the
-turn still cannot be finished, the attempt stops and leaves the turn running;
-lease recovery requeues it and the next attempt resumes from what is stored.
+turn still cannot be finished, the attempt stops and leaves the turn running.
+Lease recovery then finishes a turn whose final message is stored, and requeues
+any other, whose next attempt resumes from what is stored.
 
 ### Usage
 
@@ -1333,9 +1358,9 @@ directly or through a retry of a retry. From it:
   answered only session events cannot propose cards.
 - `begin_bot_turn` returns `member_message_sequence`, and the worker reads the
   log up to that message (`loadConversation`). The retry therefore reads the
-  same conversation the failed turn should have answered, with nothing after
-  it: not the failure notice, which the model never sees as a member message,
-  and not a message posted while the retry was running (that one queued its
+  same conversation the failed turn should have answered, plus the cards the
+  failed attempts already proposed, as thread records. It does not read the
+  failure notices of those attempts, nor a message posted while the retry was running (that one queued its
   own turn). A worker on an older database without the field reads up to the
   turn's own member message.
 
@@ -2112,8 +2137,9 @@ A brief nobody asked for must not alarm anyone:
 
 - On any failure (missing, unreadable or rejected key, no credit, a spend or
   call refusal, provider errors, timeouts, step budget, internal errors) the
-  runner finishes the turn `failed` with its code and appends no notice. The
-  session-event notice already in the thread stays the member's signal.
+  runner finishes the turn `failed` with its code and appends no notice. It
+  knows a brief turn from the claim's `wake_reason` (`session_event`), so this
+  also holds when `begin_bot_turn` itself fails. The session-event notice already in the thread stays the member's signal.
 - The chat shows no outcome row for a failed or canceled brief turn and never
   offers Try again on one; `retry_bot_turn` refuses one as
   `nothing_to_answer`, and a failed brief turn does not make a member's
@@ -2388,8 +2414,9 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   card is marked as started in `localStorage` before its request goes out,
   and the outcome is kept there until it is recorded. A failed recording is
   retried on its own (twice automatically, then with a Save result button),
-  and a Confirm on a card that was started with no outcome stored (a reload
-  during the request) records `unconfirmed` without sending anything. So a
+  and a Confirm or Dismiss on a card that was started with no outcome stored
+  (a reload during the request, or a second tab), expired or not, records
+  `unconfirmed` without sending anything: the action may have happened. So a
   lost response or a reload never repeats the action in the same browser; a
   second browser is held only by the route's own expected-state checks, which
   the retry and archive routes do not have (the card checks first that the
@@ -2445,7 +2472,10 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
 - **Live updates.** Realtime inserts on `bot_messages` and changes on
   `bot_turns` only trigger a read: the shared realtime recovery reads every
   message after the last gapless `sequence`, on each signal and after every
-  reconnect. Optimistic messages are settled by `request_id`.
+  reconnect. Optimistic messages are settled by `request_id`. A read also
+  brings the bot's name, status and profile, except one begun before a change
+  this page made to them (a rename, a profile edit, Archive or Unarchive, or a
+  send refused as archived): that summary is dropped (`botRevision`).
 - **Conversation layout.** `buildBotThreadLayout` (`bot-thread-layout.ts`)
   turns the rows into items: a day line when the day changes (Today,
   Yesterday, then the weekday and date; times are UTC until the page has
@@ -2643,13 +2673,15 @@ loading, failed to load).
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_reply_stream.sql supabase/tests/workspace_bot_model.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_turn_recovery.sql supabase/tests/bot_reply_stream.sql supabase/tests/workspace_bot_model.sql
 pnpm test src/lib/bots src/features/bots src/app/api/bots src/app/api/workspaces src/features/settings/bot-spend-section.test.tsx src/features/settings/workspace-bot-model-section.test.tsx
 ```
 
 `supabase/tests/bots.sql` covers owner-only reads, refused direct writes,
 provisioning and posting idempotency, claim order and eligibility, lease
-fencing, recovery, and the append-only log. `supabase/tests/bot_turn_runner.sql`
+fencing, recovery, and the append-only log. `supabase/tests/bot_turn_recovery.sql`
+covers recovery of a turn whose final message is already stored.
+`supabase/tests/bot_turn_runner.sql`
 covers grants, the member visibility predicate against
 `can_access_factory`, turn context and key resolution, session listing and
 reading as the owner (inaccessible factories and other workspaces invisible),
@@ -2752,9 +2784,10 @@ writing turns, refusals, no double append, resume after a stored card).
 and its placement, ordering, every bound and the truncation marker, the
 record cap, the reserved newest member message, the earlier-history note, and
 that records never enter a user or assistant turn; `worker.test.ts` covers
-the reads, the retry cutoff (records after it are left out, a card's outcome
-is current), this turn's own cards listed once, and the earlier-message
-count. `summary.test.ts` covers the summary input's bounds and order,
+the reads, the retry cutoff (session events and failure notices after it are
+left out, the failed attempts' cards are kept, a card's outcome is current),
+what an earlier turn stored after a waiting turn's message and its place,
+this turn's own cards listed once, and the earlier-message count. `summary.test.ts` covers the summary input's bounds and order,
 the prompt's trust classification and the cleanup of the answer;
 `worker.test.ts` covers when the summary call runs and every skip (threshold,
 budget, a queued turn, a refused admission, a failed or unusable call, a

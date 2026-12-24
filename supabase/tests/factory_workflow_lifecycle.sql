@@ -98,6 +98,24 @@ select ok(not has_function_privilege('authenticated', 'public.control_factory_wo
   and not has_table_privilege('service_role', 'internal.factory_workflow_lifecycle_commands', 'select'),
   'root lifecycle writes and history require the scoped service command');
 
+-- Pause keeps a retired child in progress for a resume. Canceling the paused
+-- workflow ends that possibility, so the child must leave in_progress too.
+insert into lifecycle_children
+select 'late-registration', child.* from pg_temp.admit_scoped_child('late-registration') child;
+create temp table paused_child as select * from pg_temp.prepare_child_publication('late-registration');
+select pg_temp.control_workflow('late-registration',1,661,'pause');
+select is((select session.phase_status::text from lifecycle_children child
+  join public.sessions session on session.id = child.child_session_id where child.scenario = 'late-registration'),
+  'in_progress', 'pause keeps the retired child stage in progress');
+select is(pg_temp.control_workflow('late-registration',2,662,'cancel')->>'lifecycleStatus', 'canceled',
+  'a manager cancels the paused workflow');
+select is((select session.phase_status::text from lifecycle_children child
+  join public.sessions session on session.id = child.child_session_id where child.scenario = 'late-registration'),
+  'rejected', 'canceling a paused workflow parks the child that pause retired');
+select is((select count(*) from internal.runtime_invariant_violations() violation
+  join lifecycle_children child on child.child_session_id = violation.entity_id
+  where child.scenario = 'late-registration'), 0::bigint, 'the canceled child violates no runtime invariant');
+
 select pg_temp.control_workflow('budget-root',1,659,'pause');
 select internal.exhaust_session_execution(root."sessionId",'elapsed_execution',60000,60000)
 from lifecycle_roots root where root.scenario = 'budget-root';
