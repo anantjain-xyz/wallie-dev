@@ -561,6 +561,12 @@
     text-rendering: optimizeLegibility;
   }
 
+  /* An open dialog hides the body's overflow. As `html` clips, that would make the body the scroll
+     box and send the sticky header and sidebar away on a scrolled page; clipping does not. */
+  html > body[data-scroll-locked] {
+    overflow: clip !important;
+  }
+
   code,
   kbd,
   pre,
