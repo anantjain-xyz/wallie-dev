@@ -27,6 +27,7 @@ import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { Button } from "@/components/ui/button";
 import { FilterSelectTrigger, ClearFilters } from "@/components/ui/filter-controls";
+import { GlassLens } from "@/components/ui/glass-lens";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
 import { SELECT_FIT_CONTENT_CLASS } from "@/components/ui/select-popup";
 import {
@@ -1266,53 +1267,54 @@ function PipelinePageContent({
               onKeyDown={handleStageTabKeyDown}
               role="tablist"
             >
-              {board.lanes.map((lane) => {
-                const key = pipelineLaneKey(lane);
-                const selected = activeLaneKey === key;
-                const context = !lane.pipeline.isDefault ? lane.pipeline.name : undefined;
-                const label = context ? `${context} — ${lane.name}` : lane.name;
-                const review = laneReviewCount(
-                  visibleCardsByLane.get(key)?.visibleCards ?? [],
-                  Boolean(lane.cursor),
-                );
-                return (
-                  <button
-                    aria-controls={`pipeline-lane-panel-${key}`}
-                    aria-label={`${label}, ${lane.totalCount} ${displayedFiltersActive ? "matching " : ""}${lane.totalCount === 1 ? "session" : "sessions"}${review.accessibleLabel}`}
-                    aria-selected={selected}
-                    className={cn(
-                      pipelineLayout.stageTab,
-                      selected
-                        ? "font-semibold text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent"
-                        : "font-medium text-muted hover:text-foreground",
-                    )}
-                    data-pipeline-stage-tab={key}
-                    id={`pipeline-stage-tab-${key}`}
-                    key={key}
-                    onClick={() => selectStage(key)}
-                    role="tab"
-                    tabIndex={selected ? 0 : -1}
-                    type="button"
-                  >
-                    <span className="flex max-w-full min-w-0 items-baseline gap-1.5 text-sm leading-5">
-                      <span className="min-w-0 truncate">{label}</span>
-                      <span className="font-medium tabular-nums text-muted">{lane.totalCount}</span>
-                    </span>
-                    {review.label ? (
-                      <span
-                        className={cn(
-                          "text-xs leading-4",
-                          review.accessibleLabel
-                            ? "font-semibold text-accent"
-                            : "font-normal text-muted",
-                        )}
-                      >
-                        {review.label}
+              <div className={pipelineLayout.stageTrack}>
+                <GlassLens value={activeLaneKey} />
+                {board.lanes.map((lane) => {
+                  const key = pipelineLaneKey(lane);
+                  const selected = activeLaneKey === key;
+                  const context = !lane.pipeline.isDefault ? lane.pipeline.name : undefined;
+                  const label = context ? `${context} — ${lane.name}` : lane.name;
+                  const review = laneReviewCount(
+                    visibleCardsByLane.get(key)?.visibleCards ?? [],
+                    Boolean(lane.cursor),
+                  );
+                  return (
+                    <button
+                      aria-controls={`pipeline-lane-panel-${key}`}
+                      aria-label={`${label}, ${lane.totalCount} ${displayedFiltersActive ? "matching " : ""}${lane.totalCount === 1 ? "session" : "sessions"}${review.accessibleLabel}`}
+                      aria-selected={selected}
+                      className={pipelineLayout.stageTab}
+                      data-pipeline-stage-tab={key}
+                      id={`pipeline-stage-tab-${key}`}
+                      key={key}
+                      onClick={() => selectStage(key)}
+                      role="tab"
+                      tabIndex={selected ? 0 : -1}
+                      type="button"
+                    >
+                      {selected ? <span data-glass-highlight="" /> : null}
+                      <span className="flex max-w-full min-w-0 items-baseline gap-1.5 text-sm leading-5">
+                        <span className="min-w-0 truncate">{label}</span>
+                        <span className="font-medium tabular-nums text-muted">
+                          {lane.totalCount}
+                        </span>
                       </span>
-                    ) : null}
-                  </button>
-                );
-              })}
+                      {review.label ? (
+                        <span
+                          className={cn(
+                            "text-xs leading-4",
+                            review.accessibleLabel
+                              ? "font-semibold text-accent"
+                              : "font-normal text-muted",
+                          )}
+                        >
+                          {review.label}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

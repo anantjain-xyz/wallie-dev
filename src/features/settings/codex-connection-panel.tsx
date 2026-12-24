@@ -5,6 +5,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState, useTransition
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
+import { GlassLens } from "@/components/ui/glass-lens";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
@@ -655,23 +656,21 @@ export function CodexConnectionPanel({
         <>
           <div
             aria-label="Codex credential method"
-            className="flex w-fit max-w-full flex-wrap rounded-content border border-border bg-sheet p-1"
+            className="ui-segmented w-fit flex-wrap"
             role="group"
           >
+            <GlassLens value={credentialType} />
             {CREDENTIAL_TYPES.map((type) => (
               <button
                 aria-pressed={credentialType === type}
-                className={`min-h-9 rounded-content px-3 py-1.5 text-xs font-medium transition-colors ${
-                  credentialType === type
-                    ? "bg-control-hover text-foreground"
-                    : "text-muted hover:text-foreground"
-                }`}
+                className="ui-segment"
                 disabled={isBusy || removal.checking}
                 key={type}
                 onClick={() => handleCredentialTypeChange(type)}
                 ref={credentialType === type ? methodRef : undefined}
                 type="button"
               >
+                {credentialType === type ? <span data-glass-highlight="" /> : null}
                 {codexCredentialTypeLabel(type)}
               </button>
             ))}

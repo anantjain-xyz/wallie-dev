@@ -57,7 +57,8 @@ export function AnalyticsFilterSheet({ open, onOpenChange, returnFocus, ...props
   );
 }
 
-const ROW_ITEMS = "w-full h-auto md:h-auto [&>*]:min-h-11 [&>*]:flex-1 [&>*]:justify-center";
+const ROW_ITEMS =
+  "w-full h-auto md:h-auto [&>div]:flex-1 [&_.ui-segment]:min-h-11 [&_.ui-segment]:flex-1 [&_.ui-segmented]:min-w-full";
 
 /** Mounted on each open, so the controls start from the applied filters. */
 function SheetBody({

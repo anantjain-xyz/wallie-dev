@@ -989,7 +989,7 @@ describe("PipelinePageClient", () => {
     expect(planTab.getAttribute("aria-label")).toBe("Plan, 2 sessions");
     expect(within(planTab).queryByText("None to review")).toBeNull();
     expect(within(buildTab).getByText("None to review")).toBeTruthy();
-    expect(buildTab.className).toContain("min-h-14");
+    expect(buildTab.className).toContain("min-h-12");
 
     planTab.focus();
     await userEvent.keyboard("{ArrowRight}");

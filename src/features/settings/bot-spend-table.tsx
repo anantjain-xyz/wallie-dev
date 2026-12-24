@@ -2,13 +2,13 @@
 
 import { useId, useState } from "react";
 
+import { GlassLens } from "@/components/ui/glass-lens";
 import { formatBotCost, formatBotTokens } from "@/features/bots/bot-settings-state";
 import type {
   BotSpendAxis,
   WorkspaceBotSpend,
   WorkspaceBotSpendWindowName,
 } from "@/lib/bots/spend-contracts";
-import { cn } from "@/lib/utils";
 
 const WINDOW_LABEL: Record<WorkspaceBotSpendWindowName, string> = {
   "24h": "24 hours",
@@ -53,24 +53,17 @@ export function WorkspaceBotSpendTable({ spend }: { spend: WorkspaceBotSpend }) 
   const { totals } = window;
   return (
     <div className="space-y-3" data-workspace-bot-spend={window.window}>
-      <div
-        aria-label="Window"
-        className="inline-flex rounded-md border border-border p-0.5"
-        role="group"
-      >
+      <div aria-label="Window" className="ui-segmented" role="group">
+        <GlassLens value={window.window} />
         {spend.windows.map((entry) => (
           <button
             aria-pressed={entry.window === window.window}
-            className={cn(
-              "min-h-8 rounded px-3 text-[13px]",
-              entry.window === window.window
-                ? "bg-accent-soft font-medium text-foreground"
-                : "text-muted hover:text-foreground",
-            )}
+            className="ui-segment"
             key={entry.window}
             onClick={() => setSelected(entry.window)}
             type="button"
           >
+            {entry.window === window.window ? <span data-glass-highlight="" /> : null}
             {WINDOW_LABEL[entry.window]}
           </button>
         ))}

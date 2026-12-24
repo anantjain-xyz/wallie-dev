@@ -18,6 +18,7 @@ import { flushSync } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
+import { GlassLens } from "@/components/ui/glass-lens";
 import { useChangeMotion } from "@/components/ui/use-change-motion";
 import { CheckIcon } from "@/components/shared/icons/check-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
@@ -1285,9 +1286,10 @@ function ArtifactPanelStage({
       >
         <div
           aria-label={specification ? "Specification views" : "Artifact views"}
-          className="flex min-w-0 flex-wrap items-center gap-x-1 sm:gap-x-0"
+          className="ui-segmented flex-wrap"
           role="tablist"
         >
+          <GlassLens value={toolbarTab} />
           {tabs.map((tab) => (
             <TabButton
               key={tab}
@@ -1569,13 +1571,7 @@ function TabButton({
       ref={ref}
       aria-controls={controls}
       aria-selected={active}
-      className={cn(
-        "min-h-11 min-w-11 rounded-content px-0.5 py-1 text-xs font-medium focus-visible:outline-accent sm:min-h-8 sm:px-2.5",
-        active
-          ? "rounded-b-none text-foreground shadow-[inset_0_-2px_var(--accent)]"
-          : "text-muted hover:bg-control-hover hover:text-foreground",
-        className,
-      )}
+      className={cn("ui-segment min-w-11 text-xs md:text-xs", className)}
       id={tabId}
       onClick={onClick}
       onKeyDown={onKeyDown}
@@ -1583,6 +1579,7 @@ function TabButton({
       tabIndex={active ? 0 : -1}
       type="button"
     >
+      {active ? <span data-glass-highlight="" /> : null}
       {label}
     </button>
   );

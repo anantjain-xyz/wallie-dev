@@ -14,6 +14,7 @@ import {
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button, ButtonAnchor } from "@/components/ui/button";
+import { GlassLens } from "@/components/ui/glass-lens";
 import { SelectField } from "@/components/ui/select";
 import {
   SessionWriteResponseError,
@@ -854,22 +855,23 @@ export function ArtifactReviewPanel({
               <span className="text-xs text-muted">Threads on this passage</span>
             </>
           ) : (
-            (["open", "closed"] as const).map((filter) => (
-              <Button
-                className={cn(
-                  buttonClass,
-                  filter === threadFilter && "border-accent bg-accent-soft text-accent",
-                )}
-                key={filter}
-                aria-pressed={filter === threadFilter}
-                onClick={() => setThreadFilter(filter)}
-                type="button"
-              >
-                {filter === "open"
-                  ? `Open ${snapshot.counts.open}`
-                  : `Closed ${snapshot.counts.total - snapshot.counts.open}`}
-              </Button>
-            ))
+            <div className="ui-segmented">
+              <GlassLens value={threadFilter} />
+              {(["open", "closed"] as const).map((filter) => (
+                <button
+                  className="ui-segment min-h-11"
+                  key={filter}
+                  aria-pressed={filter === threadFilter}
+                  onClick={() => setThreadFilter(filter)}
+                  type="button"
+                >
+                  {filter === threadFilter ? <span data-glass-highlight="" /> : null}
+                  {filter === "open"
+                    ? `Open ${snapshot.counts.open}`
+                    : `Closed ${snapshot.counts.total - snapshot.counts.open}`}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       ) : null}

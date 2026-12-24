@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { Button, ButtonLink } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
+import { LinkHighlight, LinkLens } from "@/components/ui/glass-lens";
 import { cn } from "@/lib/utils";
 
 import { isAvailable, type Measure } from "./format";
@@ -127,48 +128,48 @@ export function SegmentedControl({
   onValueChange?: (value: string) => void;
   value: string;
 }) {
-  const item =
-    "inline-flex items-center whitespace-nowrap rounded-content px-2.5 font-medium text-muted transition-colors hover:text-foreground data-[selected=true]:bg-control-muted data-[selected=true]:font-semibold data-[selected=true]:text-foreground disabled:cursor-not-allowed disabled:opacity-60";
   return (
     <div
       aria-label={label}
-      className={cn(
-        "inline-flex max-w-full items-stretch gap-0.5 overflow-x-auto rounded-content border border-border-control bg-sheet p-0.5",
-        FILTER_CONTROL_CLASS,
-        className,
-      )}
+      className={cn("inline-flex max-w-full items-center", FILTER_CONTROL_CLASS, className)}
       role="group"
     >
-      {items.map((option) => {
-        const selected = option.value === value;
-        // A disabled option must not navigate, so it falls back to a disabled button.
-        return option.href && !disabled ? (
-          <Link
-            aria-current={selected ? "true" : undefined}
-            className={item}
-            data-selected={selected}
-            href={option.href}
-            key={option.value}
-            scroll={false}
-          >
-            {option.label}
-          </Link>
-        ) : (
-          <button
-            aria-controls={option.expanded ? option.controls : undefined}
-            aria-expanded={option.expanded}
-            aria-pressed={selected}
-            className={item}
-            data-selected={selected}
-            disabled={disabled}
-            key={option.value}
-            onClick={onValueChange ? () => onValueChange(option.value) : undefined}
-            type="button"
-          >
-            {option.label}
-          </button>
-        );
-      })}
+      <div className="ui-lens-scroller">
+        <div className="ui-segmented">
+          <LinkLens value={value}>
+            {items.map((option) => {
+              const selected = option.value === value;
+              // A disabled option must not navigate, so it falls back to a disabled button.
+              return option.href && !disabled ? (
+                <Link
+                  aria-current={selected ? "true" : undefined}
+                  className="ui-segment"
+                  href={option.href}
+                  key={option.value}
+                  scroll={false}
+                >
+                  <LinkHighlight current={selected} />
+                  {option.label}
+                </Link>
+              ) : (
+                <button
+                  aria-controls={option.expanded ? option.controls : undefined}
+                  aria-expanded={option.expanded}
+                  aria-pressed={selected}
+                  className="ui-segment"
+                  disabled={disabled}
+                  key={option.value}
+                  onClick={onValueChange ? () => onValueChange(option.value) : undefined}
+                  type="button"
+                >
+                  <LinkHighlight current={selected} />
+                  {option.label}
+                </button>
+              );
+            })}
+          </LinkLens>
+        </div>
+      </div>
     </div>
   );
 }
@@ -189,7 +190,8 @@ export type FilterChipProps = {
 /**
  * A toggle filter with a count ("Open 8"). Same height as the selects beside
  * it. A link (`href`) marks the active chip with `aria-current`; a button uses
- * `aria-pressed`.
+ * `aria-pressed`. Its fill is what says it is on, so it is not a glass button:
+ * the glass would replace that fill.
  */
 export function FilterChip({
   children,
@@ -216,18 +218,18 @@ export function FilterChip({
   );
   if (href !== undefined && !disabled) {
     return (
-      <ButtonLink
+      <Link
         aria-current={pressed ? "true" : undefined}
         className={classes}
         href={href}
         scroll={false}
       >
         {content}
-      </ButtonLink>
+      </Link>
     );
   }
   return (
-    <Button
+    <button
       aria-pressed={pressed}
       className={classes}
       disabled={disabled}
@@ -235,7 +237,7 @@ export function FilterChip({
       type="button"
     >
       {content}
-    </Button>
+    </button>
   );
 }
 
