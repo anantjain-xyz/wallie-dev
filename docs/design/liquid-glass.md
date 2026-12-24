@@ -85,7 +85,9 @@ by `border-border-control`, which holds 3:1 (see
 5. Leave behaviour alone. Focus, keyboard and ARIA belong to the element; the glass is decoration.
 6. Look at it in both themes, on a phone, and without WebGL2.
 
-Dense rows and icon buttons stay CSS-only: dozens of small canvases cost more than they show.
+Dense rows and icon buttons stay CSS-only: dozens of small canvases cost more than they show. A neutral
+button in a list item or table row (`ROW` in `glass.tsx`) keeps the CSS look by itself, because every
+piece of clear glass takes its own picture of the page when it scrolls into view.
 
 The landing page's example factory card is the one glass card. It sits over a wallpaper made for it,
 which is the case the kit recommends a card for.

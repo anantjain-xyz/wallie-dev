@@ -2171,6 +2171,11 @@
     color: var(--foreground);
   }
 
+  /* Its column scrolls, which would cut a ring drawn outside the pill. */
+  .settings-anchor:focus-visible {
+    outline-offset: -2px !important;
+  }
+
   .settings-anchor:active {
     background: var(--control-muted);
   }
