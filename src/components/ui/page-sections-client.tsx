@@ -139,6 +139,8 @@ export function OnThisPage({ groups }: { groups: readonly OnThisPageGroup[] }) {
                             className={cn(
                               "type-annotation shrink-0 rounded-full px-1.5 py-px font-medium",
                               badgeTones[item.badge.tone],
+                              // The current row's fill would swallow the badge's soft one.
+                              active === item.id && "bg-page",
                             )}
                           >
                             {item.badge.text}
