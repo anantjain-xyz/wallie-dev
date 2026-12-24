@@ -841,7 +841,8 @@ describe("handleGitHubInstallationEvent", () => {
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     mocked.fetchGitHubInstallationFromApp
       .mockResolvedValueOnce({ id: 999, suspended_at: "2026-10-11T00:00:00Z" })
-      .mockResolvedValueOnce({ id: 999, suspended_at: null });
+      .mockResolvedValueOnce({ id: 999, suspended_at: "2026-10-11T00:00:00Z" })
+      .mockResolvedValue({ id: 999, suspended_at: null });
 
     await handleGitHubInstallationEvent({ action: "suspend", installation: { id: 999 } }, env);
     await handleGitHubInstallationEvent({ action: "unsuspend", installation: { id: 999 } }, env);
@@ -883,6 +884,27 @@ describe("handleGitHubInstallationEvent", () => {
       expect(calls.map((call) => call.patch)).toEqual([{ suspended }]);
     },
   );
+
+  it("ends with GitHub's state when a stalled suspend delivery writes after the unsuspend", async () => {
+    const { admin, calls } = buildInstallationsAdmin();
+    mocked.createSupabaseAdminClient.mockReturnValue(admin);
+    let suspendedAt: string | null = "2026-10-11T00:00:00Z";
+    mocked.fetchGitHubInstallationFromApp.mockImplementation(async () => ({
+      id: 999,
+      suspended_at: suspendedAt,
+    }));
+    // The suspend delivery read GitHub, then stalled until the unsuspend one had finished.
+    mocked.fetchGitHubInstallationFromApp.mockImplementationOnce(async () => {
+      const read = { id: 999, suspended_at: suspendedAt };
+      suspendedAt = null;
+      await handleGitHubInstallationEvent({ action: "unsuspend", installation: { id: 999 } }, env);
+      return read;
+    });
+
+    await handleGitHubInstallationEvent({ action: "suspend", installation: { id: 999 } }, env);
+
+    expect(calls.at(-1)!.patch).toEqual({ suspended: false });
+  });
 
   it("leaves removal to the uninstall event when GitHub no longer has the installation", async () => {
     const { admin, calls } = buildInstallationsAdmin();

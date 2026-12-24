@@ -118,6 +118,9 @@ function readStatus(error: unknown): unknown {
     : undefined;
 }
 
+/** Each write follows a state change on GitHub, so more than a few means it is still changing. */
+const MAX_SUSPENSION_WRITES = 4;
+
 export async function handleGitHubInstallationEvent(
   payload: InstallationEventPayload,
   input: Record<string, string | undefined> = process.env,
@@ -141,33 +144,38 @@ export async function handleGitHubInstallationEvent(
     }
     case "suspend":
     case "unsuspend": {
-      // Deliveries can arrive late or out of order, so the action alone doesn't
-      // say whether the installation is suspended now.
-      let suspended = payload.action === "suspend";
-      try {
-        const installation = await fetchGitHubInstallationFromApp(payload.installation.id, input);
-        suspended = Boolean(installation.suspended_at);
-      } catch (error) {
-        // Uninstalled: the `deleted` event removes the rows.
-        if (readStatus(error) === 404) return;
-        // GitHub does not redeliver failed deliveries by itself, so record what
-        // this one reports instead of losing it.
-        console.error("[github] installation read failed; using the delivery's action", {
-          action: payload.action,
-          error: error instanceof Error ? error.message : String(error),
-          installationId: payload.installation.id,
-        });
-      }
+      // Deliveries can arrive late, out of order or at the same time, so the
+      // action alone doesn't say whether the installation is suspended now. Read
+      // GitHub again after each write: whichever delivery writes last then sees
+      // any change that its own read missed.
+      let stored: boolean | null = null;
+      for (let attempt = 0; attempt < MAX_SUSPENSION_WRITES; attempt++) {
+        let suspended: boolean;
+        try {
+          const installation = await fetchGitHubInstallationFromApp(payload.installation.id, input);
+          suspended = Boolean(installation.suspended_at);
+        } catch (error) {
+          // Uninstalled: the `deleted` event removes the rows.
+          if (readStatus(error) === 404) return;
+          console.error("[github] installation read failed; using the last known state", {
+            action: payload.action,
+            error: error instanceof Error ? error.message : String(error),
+            installationId: payload.installation.id,
+          });
+          if (stored !== null) return;
+          // GitHub does not redeliver failed deliveries by itself, so record what
+          // this one reports instead of losing it.
+          suspended = payload.action === "suspend";
+          attempt = MAX_SUSPENSION_WRITES;
+        }
+        if (suspended === stored) return;
 
-      const { error } = await admin
-        .from("github_installations")
-        .update({
-          suspended,
-        })
-        .eq("installation_id", payload.installation.id);
-
-      if (error) {
-        throw error;
+        const { error } = await admin
+          .from("github_installations")
+          .update({ suspended })
+          .eq("installation_id", payload.installation.id);
+        if (error) throw error;
+        stored = suspended;
       }
 
       return;
