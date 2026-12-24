@@ -32,6 +32,7 @@ import {
   botTurnBriefSchema,
   type BotTurnBrief,
 } from "./brief-contracts";
+import { loadAnsweredImageParts } from "./message-images";
 import { parseBotBrief } from "./message-payload";
 import {
   addBotUsage,
@@ -887,7 +888,10 @@ async function loadConversation(
     now,
     currentNoteIds,
   );
-  const conversation = selectContextWindow(rows, records);
+  // The images of the member messages this turn answers go to the model as
+  // image parts; older ones (and any that cannot be read) as placeholders.
+  const images = await loadAnsweredImageParts(admin, claim.bot_id, rows, signal());
+  const conversation = selectContextWindow(rows, records, images);
 
   // How many older messages the model cannot see; counted only when some may exist.
   let earlierMessages = 0;

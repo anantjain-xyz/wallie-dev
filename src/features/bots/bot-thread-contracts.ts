@@ -1,6 +1,7 @@
 import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content";
 
 import type { BotColor, BotLook } from "@/lib/bots/appearance";
+import type { BotMessageImage } from "@/lib/bots/image-contracts";
 import type {
   BotBrief,
   BotCard,
@@ -19,6 +20,8 @@ export const BOT_THREAD_PAGE_SIZE = 50;
 export const BOT_THREAD_NEWER_PAGE_SIZE = 100;
 /** Turns a catch-up read may ask to have refreshed by id. */
 export const BOT_THREAD_MAX_REFRESHED_TURNS = 8;
+/** Sessions a read may report the review state of (`BotSessionReviewState`). */
+export const BOT_THREAD_MAX_REFRESHED_SESSIONS = 20;
 
 export type BotSummary = {
   id: string;
@@ -46,8 +49,8 @@ type BotThreadMessageBase = {
  * is plain text the browser renders as text.
  */
 export type BotThreadMessage = BotThreadMessageBase &
-  (
-    | { view: "user"; text: string }
+  /** `images`: what the member attached, in order; absent when none. */
+  (| { view: "user"; text: string; images?: BotMessageImage[] }
     /**
      * `brief`: the bot wrote this on its own about a session event (see
      * docs/architecture/bots.md, "Briefs"), not as an answer; null otherwise.
@@ -88,6 +91,23 @@ export type BotTurnView = {
 };
 
 /**
+ * What a session is waiting on now, as the member can read it through RLS, so
+ * a `review_ready` or `clarification_asked` notice stops waiting once the
+ * member (or anyone) acted on the session elsewhere.
+ */
+export type BotSessionReviewState = {
+  sessionId: string;
+  /**
+   * The artifact awaiting review: set only while the session is unarchived,
+   * `awaiting_review` and has a current artifact. Null otherwise, including a
+   * session the member can no longer read.
+   */
+  reviewArtifactId: string | null;
+  /** Its clarifications still `pending`. */
+  pendingClarificationIds: string[];
+};
+
+/**
  * A window of the thread. `latest` and `before` reads set `hasOlder`; `after`
  * reads set `hasMoreNewer` while another catch-up page is waiting.
  */
@@ -97,16 +117,28 @@ export type BotThreadPage = {
   turns: BotTurnView[];
   hasOlder: boolean;
   hasMoreNewer: boolean;
+  /**
+   * The live review state of sessions the page's recent notices (and an
+   * `after` read's `sessionIds`) are about. Absent when it could not be read:
+   * the thread then judges notices from its own rows alone.
+   */
+  sessionStates?: BotSessionReviewState[];
 };
 
 /**
  * `after` reads may name turns the reader still holds as queued or running, so
- * their current state comes back even when no returned message points at them.
+ * their current state comes back even when no returned message points at them,
+ * and sessions whose notices still wait, so their review state comes back too.
  */
 export type BotThreadWindow =
   | { direction: "latest" }
   | { direction: "before"; sequence: number }
-  | { direction: "after"; sequence: number; turnIds?: readonly string[] };
+  | {
+      direction: "after";
+      sequence: number;
+      turnIds?: readonly string[];
+      sessionIds?: readonly string[];
+    };
 
 export function botMessagesApiPath(
   botId: string,
@@ -117,6 +149,9 @@ export function botMessagesApiPath(
   const search = new URLSearchParams({ [window.direction]: String(window.sequence) });
   if (window.direction === "after" && window.turnIds?.length) {
     search.set("turns", window.turnIds.slice(0, BOT_THREAD_MAX_REFRESHED_TURNS).join(","));
+  }
+  if (window.direction === "after" && window.sessionIds?.length) {
+    search.set("sessions", window.sessionIds.slice(0, BOT_THREAD_MAX_REFRESHED_SESSIONS).join(","));
   }
   return `${path}?${search}`;
 }

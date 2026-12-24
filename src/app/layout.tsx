@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Inter } from "next/font/google";
 import { connection } from "next/server";
 
+import { sidebarWidthBootstrapScript } from "@/components/app-shell/sidebar-width";
 import { WorkspaceShortcutsRoot } from "@/components/app-shell/workspace-shortcuts-context";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { ProductionTelemetry } from "@/components/telemetry/production-telemetry";
@@ -147,7 +148,10 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full font-sans">
-        <script dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
+        {/* One tag for the theme and the sidebar's saved width, both before first paint. */}
+        <script
+          dangerouslySetInnerHTML={{ __html: themeBootstrapScript + sidebarWidthBootstrapScript }}
+        />
         <SupabasePublicConfigProvider value={supabaseConfig}>
           <OverlayProvider>
             <WorkspaceShortcutsRoot>

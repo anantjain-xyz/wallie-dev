@@ -18,9 +18,17 @@ export type BotToolCall = {
   function: { name: string; arguments: string };
 };
 
+/**
+ * A part of a multimodal member turn. Image parts are built only by the
+ * worker, from images stored for the member's message (a `data:` URL).
+ */
+export type BotUserContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
 export type BotChatMessage =
   | { role: "system"; content: string }
-  | { role: "user"; content: string }
+  | { role: "user"; content: string | BotUserContentPart[] }
   | { role: "assistant"; content: string | null; tool_calls?: BotToolCall[] }
   | { role: "tool"; tool_call_id: string; content: string };
 

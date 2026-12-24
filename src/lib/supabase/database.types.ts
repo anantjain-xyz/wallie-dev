@@ -934,6 +934,75 @@ export type Database = {
           },
         ]
       }
+      bot_message_images: {
+        Row: {
+          attached_at: string | null
+          bot_id: string
+          content_type: string
+          created_at: string
+          delete_claimed_at: string | null
+          expires_at: string | null
+          id: string
+          message_id: string | null
+          original_filename: string
+          owner_member_id: string
+          position: number | null
+          size_bytes: number
+          status: string
+          storage_path: string
+          workspace_id: string
+        }
+        Insert: {
+          attached_at?: string | null
+          bot_id: string
+          content_type: string
+          created_at?: string
+          delete_claimed_at?: string | null
+          expires_at?: string | null
+          id?: string
+          message_id?: string | null
+          original_filename: string
+          owner_member_id: string
+          position?: number | null
+          size_bytes: number
+          status?: string
+          storage_path: string
+          workspace_id: string
+        }
+        Update: {
+          attached_at?: string | null
+          bot_id?: string
+          content_type?: string
+          created_at?: string
+          delete_claimed_at?: string | null
+          expires_at?: string | null
+          id?: string
+          message_id?: string | null
+          original_filename?: string
+          owner_member_id?: string
+          position?: number | null
+          size_bytes?: number
+          status?: string
+          storage_path?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_message_images_bot_id_workspace_id_fkey"
+            columns: ["bot_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "bots"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "bot_message_images_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "bot_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bot_messages: {
         Row: {
           author: Database["public"]["Enums"]["bot_message_author"]
@@ -8361,6 +8430,49 @@ export type Database = {
           },
         ]
       }
+      session_pins: {
+        Row: {
+          member_id: string
+          pinned_at: string
+          session_id: string
+          workspace_id: string
+        }
+        Insert: {
+          member_id: string
+          pinned_at?: string
+          session_id: string
+          workspace_id: string
+        }
+        Update: {
+          member_id?: string
+          pinned_at?: string
+          session_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_pins_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_pins_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_pins_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       session_pr_epochs: {
         Row: {
           acknowledged_fence_sha: string | null
@@ -12906,6 +13018,14 @@ export type Database = {
           provider: Database["public"]["Enums"]["connector_provider"]
         }[]
       }
+      claim_expired_bot_message_images: {
+        Args: { max_count?: number }
+        Returns: {
+          delete_claimed_at: string
+          id: string
+          storage_path: string
+        }[]
+      }
       claim_expired_session_attachments: {
         Args: { max_count?: number }
         Returns: {
@@ -16729,6 +16849,15 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      list_sidebar_sessions: {
+        Args: {
+          p_cursor_id?: string
+          p_cursor_updated_at?: string
+          p_limit?: number
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       list_workspace_run_catalog: {
         Args: {
           p_agent_id?: string
@@ -17096,7 +17225,12 @@ export type Database = {
         }
       }
       post_bot_message: {
-        Args: { p_body_md: string; p_bot_id: string; p_request_id: string }
+        Args: {
+          p_body_md: string
+          p_bot_id: string
+          p_image_ids?: string[]
+          p_request_id: string
+        }
         Returns: {
           author: Database["public"]["Enums"]["bot_message_author"]
           body_md: string
@@ -20472,8 +20606,16 @@ export type Database = {
           updated_at: string
         }[]
       }
+      set_session_pin: {
+        Args: { p_pinned: boolean; p_session_id: string }
+        Returns: Json
+      }
       set_workspace_bot_model: {
-        Args: { p_expected_revision: number; p_model: string; p_workspace_id: string }
+        Args: {
+          p_expected_revision: number
+          p_model: string
+          p_workspace_id: string
+        }
         Returns: Json
       }
       set_workspace_bot_spend_limits: {

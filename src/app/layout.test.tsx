@@ -163,6 +163,32 @@ describe("first-paint theme", () => {
   });
 });
 
+describe("first-paint sidebar width", () => {
+  it("paints the saved sidebar width from the same script as the theme", async () => {
+    const html = renderToStaticMarkup(await RootLayout({ children: null }));
+    expect(html.match(/<script>/g)).toHaveLength(1);
+    const properties: Record<string, string> = {};
+    const dataset: ThemeDataset = {};
+    runInNewContext(await renderThemeScript(), {
+      document: {
+        documentElement: {
+          dataset,
+          style: { setProperty: (name: string, value: string) => (properties[name] = value) },
+        },
+      },
+      window: {
+        localStorage: {
+          getItem: (key: string) =>
+            key === "wallie:sidebar-width:v1" ? "320" : key === "wallie-theme" ? "dark" : null,
+        },
+        matchMedia: () => ({ matches: false }),
+      },
+    });
+    expect(properties).toEqual({ "--shell-rail-width": "320px" });
+    expect(dataset).toEqual({ theme: "dark", themePreference: "dark" });
+  });
+});
+
 describe("runtime deployment configuration", () => {
   it("resolves metadata for the current installation without reloading the module", async () => {
     expect((await generateMetadata()).metadataBase).toEqual(new URL("https://install-a.example"));

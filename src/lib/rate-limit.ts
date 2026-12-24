@@ -45,6 +45,8 @@ export const RATE_LIMITS = {
    * nothing, so it has its own bucket and never uses up the message budget.
    */
   botStops: { windowMs: 60_000, max: 30 },
+  /** POST and DELETE /api/bots/:id/images — uploads and removes images for a message. */
+  botImages: { windowMs: 60_000, max: 30 },
   /** GET and PUT /api/bots/:id/settings — reads usage, saves instructions. */
   botSettings: { windowMs: 60_000, max: 30 },
   /** POST /api/bots/:id/cards/:messageId/resolution — records how a card ended. */
@@ -212,6 +214,13 @@ export function describeRateLimits(): Array<{
       description:
         "Per signed-in user — one budget for messages to their bots and Try again, each of which queues a model turn.",
       ...RATE_LIMITS.botMessages,
+    },
+    {
+      endpoint: "POST /api/bots/:id/images, DELETE /api/bots/:id/images/:imageId",
+      scope: "botImages",
+      description:
+        "Per signed-in user — caps uploading and removing images for messages to their bots.",
+      ...RATE_LIMITS.botImages,
     },
     {
       endpoint: "POST /api/bots/:id/turns/:turnId/stop",

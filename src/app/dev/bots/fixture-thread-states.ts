@@ -6,6 +6,7 @@ import type {
   BotThreadPage,
   BotTurnView,
 } from "@/features/bots/bot-thread-contracts";
+import type { BotImageDraft } from "@/features/bots/bot-image-drafts";
 import type { BotCardLocalState, BotThreadAction } from "@/features/bots/bot-thread-state";
 import { type BotMessageRow, serializeBotMessage } from "@/features/bots/bot-thread.server";
 import {
@@ -50,6 +51,11 @@ export const THREAD_STATES = [
   "expired",
   "events",
   "waiting",
+  "waiting-resolved",
+  "images",
+  "images-uploading",
+  "images-error",
+  "images-edit",
 ] as const;
 export type ThreadState = (typeof THREAD_STATES)[number];
 
@@ -65,6 +71,11 @@ export type ThreadFixture = {
   createdSessions?: Record<string, string>;
   /** The member's edits of cards' drafted text, by card message id. */
   cardEdits?: Record<string, string>;
+  /** The composer's text and images to start with. */
+  draft?: string;
+  imageDrafts?: BotImageDraft[];
+  /** A refused-files message under the composer. */
+  imageError?: string;
   /** Actions applied before the first render, through the thread's reducer (a reply mid-stream). */
   initialActions?: BotThreadAction[];
   /** Actions played over time after the page opens, each `afterMs` after the one before. */
@@ -316,7 +327,14 @@ type FixtureSession = { number: number; title: string };
 const WORKSPACE_ID = "00000000-0000-4000-8000-0000000000aa";
 const sessionId = (number: number) => `00000000-0000-4000-b300-${pad(number)}`;
 
+const artifactId = (number: number, version: number) =>
+  `00000000-0000-4000-8000-${pad(7000 + number * 10 + version)}`;
+const clarificationId = (number: number) => `00000000-0000-4000-8000-${pad(6000 + number)}`;
+
 const CHECKOUT = { number: 142, title: "Fix flaky checkout test" };
+const FORMS = { number: 111, title: "Validate signup forms" };
+const EXPORTS = { number: 112, title: "Speed up report exports" };
+const ALERTS = { number: 113, title: "Quiet duplicate alerts" };
 const CSV = { number: 139, title: "Add CSV export" };
 const BILLING = { number: 131, title: "Migrate billing webhooks" };
 const ONBOARDING = { number: 150, title: "Ship the new onboarding" };
@@ -464,6 +482,39 @@ const page = (
   messages: BotThreadMessage[],
   turns: BotTurnView[],
 ): BotThreadPage => ({ bot, messages, turns, hasOlder: false, hasMoreNewer: false });
+
+/** A stand-in screenshot: the thread shows previews, as this tab's own uploads do. */
+function fixtureScreenshot(title: string, accent: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200"><rect width="320" height="200" fill="#f4f4f5"/><rect width="320" height="28" fill="${accent}"/><circle cx="14" cy="14" r="5" fill="#fff" opacity=".7"/><rect x="20" y="48" width="180" height="12" rx="3" fill="#d4d4d8"/><rect x="20" y="70" width="260" height="10" rx="3" fill="#e4e4e7"/><rect x="20" y="88" width="230" height="10" rx="3" fill="#e4e4e7"/><rect x="20" y="120" width="120" height="36" rx="6" fill="${accent}"/><text x="30" y="143" font-family="sans-serif" font-size="13" fill="#fff">${title}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+const fixtureImage = (n: number, fileName: string, accent: string) => ({
+  id: `00000000-0000-4000-b000-${pad(n)}`,
+  fileName,
+  contentType: "image/png" as const,
+  sizeBytes: 182_000 + n * 1_000,
+  previewUrl: fixtureScreenshot(fileName.replace(/\.png$/u, ""), accent),
+});
+
+function imageDraft(
+  n: number,
+  fileName: string,
+  accent: string,
+  status: BotImageDraft["status"],
+  error?: string,
+): BotImageDraft {
+  const { previewUrl, ...image } = fixtureImage(n, fileName, accent);
+  return {
+    clientId: `fixture-image-${String(n)}`,
+    fileName,
+    sizeBytes: image.sizeBytes,
+    previewUrl,
+    status,
+    ...(status === "ready" ? { image } : {}),
+    ...(error ? { error } : {}),
+  };
+}
 
 export function threadFixture(state: ThreadState, now: number): ThreadFixture {
   const t = thread(now);
@@ -988,6 +1039,75 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
         arrival: null,
       };
     }
+    case "waiting-resolved": {
+      // Reviews and a question answered on their session pages: the thread
+      // reads each session's live state and lists only what still waits.
+      const turns = history(t, 60);
+      const ready = (minutesAgo: number, session: FixtureSession, version: number) =>
+        t.event(
+          minutesAgo,
+          "review_ready",
+          `The Plan stage (version ${version}) of #${session.number} "${session.title}" is ready for review.`,
+          session,
+          {
+            stage: { slug: "plan", name: "Plan" },
+            artifact: { id: artifactId(session.number, version), version },
+          },
+        );
+      ready(40, FORMS, 1);
+      ready(36, EXPORTS, 1);
+      ready(32, ALERTS, 2);
+      t.event(
+        28,
+        "run_failed",
+        'The Build run of #131 "Migrate billing webhooks" failed and will not be retried automatically.',
+        BILLING,
+        { reason: "run_error", stage: { slug: "build", name: "Build" } },
+      );
+      t.event(
+        24,
+        "clarification_asked",
+        'The Specification stage (version 1) of #139 "Add CSV export" has a question waiting for an answer.',
+        CSV,
+        {
+          stage: { slug: "spec", name: "Specification" },
+          artifact: { id: artifactId(CSV.number, 1), version: 1 },
+          clarification_id: clarificationId(CSV.number),
+        },
+      );
+      return {
+        page: {
+          ...page(wallie, t.messages, turns),
+          sessionStates: [
+            // Approved.
+            {
+              sessionId: sessionId(FORMS.number),
+              reviewArtifactId: null,
+              pendingClarificationIds: [],
+            },
+            // Rejected, and version 2 is under review now (its notice is still on its way).
+            {
+              sessionId: sessionId(EXPORTS.number),
+              reviewArtifactId: artifactId(EXPORTS.number, 2),
+              pendingClarificationIds: [],
+            },
+            // Still waiting.
+            {
+              sessionId: sessionId(ALERTS.number),
+              reviewArtifactId: artifactId(ALERTS.number, 2),
+              pendingClarificationIds: [],
+            },
+            // The question was answered.
+            {
+              sessionId: sessionId(CSV.number),
+              reviewArtifactId: artifactId(CSV.number, 1),
+              pendingClarificationIds: [],
+            },
+          ],
+        },
+        arrival: null,
+      };
+    }
     case "empty":
       return { page: page(wallie, [], []), arrival: null };
     case "empty-custom":
@@ -1012,6 +1132,85 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       return {
         page: page(archived, t.messages, [turn(a, "succeeded", t.at(20 * 24 * 60))]),
         arrival: null,
+      };
+    }
+    case "images":
+    case "images-uploading":
+    case "images-error":
+    case "images-edit": {
+      const turns = history(t);
+      const d = turnId(5);
+      const sent = t.user(
+        3,
+        d,
+        "The deploy page shows this error after I click Promote. What does it mean?",
+      );
+      // Previews stand in for the owner-only image route, which needs a signed-in owner.
+      Object.assign(sent, {
+        images: [
+          fixtureImage(1, "promote-error.png", "#dc2626"),
+          fixtureImage(2, "deploy-settings.png", "#4f46e5"),
+        ],
+      });
+      t.reply(
+        2,
+        d,
+        "The first screenshot shows **Promote failed: environment locked**. The second shows the production environment is locked by the release freeze, so promotion is refused until the freeze ends or an admin lifts it.",
+      );
+      const fixture: ThreadFixture = {
+        page: page(wallie, t.messages, [...turns, turn(d, "succeeded", t.at(3))]),
+        arrival: null,
+      };
+      if (state === "images") {
+        return {
+          ...fixture,
+          draft: "And this one, after the freeze ended?",
+          imageDrafts: [imageDraft(3, "after-freeze.png", "#059669", "ready")],
+        };
+      }
+      if (state === "images-uploading") {
+        return {
+          ...fixture,
+          imageDrafts: [
+            imageDraft(4, "build-log.png", "#0891b2", "ready"),
+            imageDraft(5, "checks-tab.png", "#7c3aed", "uploading"),
+          ],
+        };
+      }
+      if (state === "images-edit") {
+        // A send with two images failed while three more wait in the composer:
+        // Edit can't bring both back without going over the limit.
+        const requestId = "00000000-0000-4000-c000-000000000001";
+        return {
+          ...fixture,
+          draft: "Also these from the retry.",
+          imageDrafts: [
+            imageDraft(10, "retry-1.png", "#0891b2", "ready"),
+            imageDraft(11, "retry-2.png", "#7c3aed", "ready"),
+            imageDraft(12, "retry-3.png", "#059669", "ready"),
+          ],
+          initialActions: [
+            {
+              type: "send-started",
+              requestId,
+              text: "Why does the canary stall at 50%?",
+              images: [
+                fixtureImage(8, "canary.png", "#ea580c"),
+                fixtureImage(9, "rollout.png", "#dc2626"),
+              ],
+            },
+            { type: "send-failed", requestId, error: "network" },
+          ],
+        };
+      }
+      return {
+        ...fixture,
+        draft: "Is this the same problem?",
+        imageDrafts: [
+          imageDraft(6, "runner.png", "#ea580c", "ready"),
+          imageDraft(7, "timeout.png", "#dc2626", "error", "Couldn’t upload the image. Retry."),
+        ],
+        imageError: "notes.pdf isn’t a PNG, JPEG or WebP image.",
       };
     }
   }

@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceSidebar } from "@/components/app-shell/workspace-sidebar";
@@ -27,6 +30,19 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+// The bot list reads the page's path; outside an app router it would be null.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  usePathname: () => "/w/acme/inbox",
+}));
+
+// Null is a page without the provider: shortcuts count as on, as in the shell's default.
+const shortcuts = vi.hoisted(() => ({ value: null as { enabled: boolean } | null }));
+vi.mock("@/components/app-shell/workspace-shortcuts-context", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useOptionalWorkspaceShortcuts: () => shortcuts.value,
+}));
+
 const mobile = {
   id: "mobile",
   name: "Mobile app",
@@ -35,7 +51,11 @@ const mobile = {
   canManage: true,
 } satisfies FactorySelectionOption;
 
-function sidebar(pathname: string, factory: FactorySelectionOption = mobile) {
+function sidebar(
+  pathname: string,
+  factory: FactorySelectionOption = mobile,
+  sessions?: { id: string; slug: string },
+) {
   const { rail, sidebar: items } = getGroupedWorkspaceNavigation({
     canManageDefinition: factory.canManage ?? false,
     factories: [factory],
@@ -49,6 +69,7 @@ function sidebar(pathname: string, factory: FactorySelectionOption = mobile) {
       items={items}
       pathname={pathname}
       rail={rail}
+      sessions={sessions}
       sidebarRef={() => {}}
       wideContent={false}
     />
@@ -70,11 +91,44 @@ beforeEach(() => {
       disconnect() {}
     },
   );
+  // For the bot list's avatars.
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
 });
 
 afterEach(() => {
   cleanup();
+  shortcuts.value = null;
   vi.unstubAllGlobals();
+});
+
+describe("WorkspaceSidebar width", () => {
+  it("takes its width from the resizable variable and keeps the handle outside the scrolling list", async () => {
+    render(sidebar("/w/acme/inbox"));
+    const rail = document.querySelector<HTMLElement>("[data-shell-rail]")!;
+    expect(rail).toHaveClass("shrink-0", "sticky");
+    // The width is in the stylesheet, not a fixed class, so the handle's variable sets it.
+    expect(rail.className).not.toMatch(/(^|\s)w-/u);
+    const stylesheet = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(stylesheet).toMatch(
+      /\[data-shell-rail\] \{\s*width: var\(--shell-rail-width, 16\.5rem\);\s*\}/u,
+    );
+    // The handle loads after hydration, outside the shell's first-load JavaScript.
+    const handle = await screen.findByRole("separator", { name: "Resize sidebar" });
+    // A child of the rail itself, so it spans the full height and never scrolls away.
+    expect(handle.parentElement).toBe(rail);
+    expect(handle).toHaveClass("ui-sidebar-resize-handle");
+  });
 });
 
 describe("WorkspaceSidebar groups", () => {
@@ -182,5 +236,57 @@ describe("WorkspaceSidebar groups", () => {
     const current = views("Analytics")!.querySelectorAll('[aria-current="page"]');
     expect(Array.from(current).map((link) => link.textContent)).toEqual(["Failure groups"]);
     expect(current[0]).toHaveAttribute("href", "/w/acme/failure-groups?factory=mobile");
+  });
+});
+
+describe("WorkspaceSidebar Bots shortcut", () => {
+  const bots = () => within(screen.getByRole("group", { name: "Bots" }));
+  const keycaps = () =>
+    Array.from(screen.getByRole("group", { name: "Bots" }).querySelectorAll("kbd")).map(
+      (key) => key.textContent,
+    );
+
+  // The keys come with the bot list, which the shell's placeholder loads after the page.
+  // Importing it first keeps that load quick here.
+  beforeAll(() => import("@/features/bots/bot-nav-list"), 30_000);
+  // The list replaces the placeholder's group, so look from the page.
+  const loaded = () => screen.findByText("Keeps an eye on your sessions");
+
+  it("shows G then T, which opens the first bot, on the Bots group", async () => {
+    render(sidebar("/w/acme/inbox"));
+    await loaded();
+    expect(keycaps()).toEqual(["G", "T"]);
+    expect(bots().getByRole("link", { name: "Wallie" })).toHaveAttribute(
+      "aria-description",
+      "Keeps an eye on your sessions. Shortcut: G then T",
+    );
+  });
+
+  it("shows no chord while shortcuts are off", async () => {
+    shortcuts.value = { enabled: false };
+    render(sidebar("/w/acme/inbox"));
+    await loaded();
+    expect(keycaps()).toEqual([]);
+    expect(bots().getByRole("link", { name: "Wallie" })).toHaveAttribute(
+      "aria-description",
+      "Keeps an eye on your sessions",
+    );
+  });
+});
+
+describe("WorkspaceSidebar session list", () => {
+  it("holds a place for the session list below the destinations in a workspace", () => {
+    const { container } = render(sidebar("/w/acme/inbox", mobile, { id: "w", slug: "acme" }));
+    const placeholder = container.querySelector(".ui-session-skeleton");
+    expect(placeholder).not.toBeNull();
+    // Its own section after the destination links, which the drawer reuses without it.
+    expect(placeholder!.previousElementSibling).toBe(
+      screen.getByRole("navigation", { name: "Workspace navigation" }),
+    );
+  });
+
+  it("shows no session list without a workspace", () => {
+    const { container } = render(sidebar("/w/acme/inbox"));
+    expect(container.querySelector(".ui-session-skeleton, .ui-session-nav")).toBeNull();
   });
 });

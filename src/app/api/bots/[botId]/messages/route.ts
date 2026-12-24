@@ -7,10 +7,12 @@ import {
 } from "@/features/bots/bot-send-errors";
 import {
   BOT_MESSAGE_MAX_CHARACTERS,
+  BOT_THREAD_MAX_REFRESHED_SESSIONS,
   BOT_THREAD_MAX_REFRESHED_TURNS,
   type BotThreadWindow,
 } from "@/features/bots/bot-thread-contracts";
 import { readBotThread, serializeBotMessage } from "@/features/bots/bot-thread.server";
+import { BOT_MESSAGE_MAX_IMAGES } from "@/lib/bots/image-contracts";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -25,12 +27,14 @@ const headers = { "Cache-Control": "private, no-store" };
 const botIdSchema = z.string().uuid();
 const sequenceSchema = z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const turnIdsSchema = z.array(z.string().uuid()).min(1).max(BOT_THREAD_MAX_REFRESHED_TURNS);
+const sessionIdsSchema = z.array(z.string().uuid()).min(1).max(BOT_THREAD_MAX_REFRESHED_SESSIONS);
 // A message is at most 16,000 code points; four UTF-8 bytes each, plus JSON escaping headroom.
 const MAX_BODY_BYTES = BOT_MESSAGE_MAX_CHARACTERS * 6 + 1024;
 const postSchema = z
   .object({
     body: z.string().refine((value) => Array.from(value).length <= BOT_MESSAGE_MAX_CHARACTERS),
     requestId: z.string().uuid(),
+    imageIds: z.array(z.string().uuid()).max(BOT_MESSAGE_MAX_IMAGES).optional(),
   })
   .strict();
 
@@ -44,23 +48,36 @@ function readWindow(search: URLSearchParams): BotThreadWindow | null {
   const before = search.getAll("before");
   const after = search.getAll("after");
   const turns = search.getAll("turns");
-  // Only a catch-up read refreshes turns by id.
+  const sessions = search.getAll("sessions");
+  // Only a catch-up read refreshes turns and sessions by id.
   if (turns.length > (after.length ? 1 : 0)) return null;
+  if (sessions.length > (after.length ? 1 : 0)) return null;
   if (before.length + after.length === 0) return { direction: "latest" };
   if (before.length + after.length > 1) return null;
   const sequence = sequenceSchema.safeParse(before[0] ?? after[0]);
   if (!sequence.success) return null;
   if (before.length) return { direction: "before", sequence: sequence.data };
-  if (!turns.length) return { direction: "after", sequence: sequence.data };
-  const turnIds = turnIdsSchema.safeParse(turns[0].split(","));
-  return turnIds.success
-    ? { direction: "after", sequence: sequence.data, turnIds: turnIds.data }
-    : null;
+  const window: Extract<BotThreadWindow, { direction: "after" }> = {
+    direction: "after",
+    sequence: sequence.data,
+  };
+  if (turns.length) {
+    const turnIds = turnIdsSchema.safeParse(turns[0].split(","));
+    if (!turnIds.success) return null;
+    window.turnIds = turnIds.data;
+  }
+  if (sessions.length) {
+    const sessionIds = sessionIdsSchema.safeParse(sessions[0].split(","));
+    if (!sessionIds.success) return null;
+    window.sessionIds = sessionIds.data;
+  }
+  return window;
 }
 
 /**
  * A window of the viewer's own bot thread: latest, `?before=<sequence>`, or
- * `?after=<sequence>`, which may add `&turns=<id,…>` to refresh those turns.
+ * `?after=<sequence>`, which may add `&turns=<id,…>` to refresh those turns
+ * and `&sessions=<id,…>` to report those sessions' review state.
  */
 export async function GET(request: Request, { params }: Params) {
   const botId = botIdSchema.safeParse((await params).botId);
@@ -81,7 +98,10 @@ export async function GET(request: Request, { params }: Params) {
   }
 }
 
-/** Posts the viewer's message; repeating a request id with the same body returns the stored message. */
+/**
+ * Posts the viewer's message with up to four uploaded image ids; repeating a
+ * request id with the same body and image ids returns the stored message.
+ */
 export async function POST(request: Request, { params }: Params) {
   const botId = botIdSchema.safeParse((await params).botId);
   if (!botId.success) return failure("unavailable", "Bot not found.");
@@ -111,6 +131,7 @@ export async function POST(request: Request, { params }: Params) {
     p_bot_id: botId.data,
     p_body_md: input.data.body,
     p_request_id: input.data.requestId,
+    p_image_ids: input.data.imageIds ?? [],
   });
   if (error || !data) {
     const code = botSendErrorFromDatabase(error?.code);

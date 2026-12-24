@@ -92,7 +92,7 @@ describe("brief contracts", () => {
 
 describe("buildBotBriefMessages", () => {
   const messages = buildBotBriefMessages(context, brief, new Date("2026-12-20T00:00:00Z"));
-  const system = messages[0]!.content!;
+  const system = messages[0]!.content as string;
 
   it("uses the read-only rules, then the trusted brief rule, then the event as untrusted data", () => {
     expect(messages[0]!.role).toBe("system");

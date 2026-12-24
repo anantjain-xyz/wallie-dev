@@ -524,6 +524,13 @@ export type BotSessionEventNotice = {
   stageName: string | null;
   /** Why a `run_failed` notice was sent. */
   reason: BotRunFailureReason | null;
+  /**
+   * The artifact a `review_ready` or `clarification_asked` notice is about;
+   * null for other events and for notices that did not name one.
+   */
+  artifactId: string | null;
+  /** The question a `clarification_asked` notice is about; null otherwise. */
+  clarificationId: string | null;
 };
 
 const SESSION_EVENTS: ReadonlySet<string> = new Set(BOT_SESSION_EVENTS);
@@ -557,6 +564,9 @@ export function parseBotSessionEventNotice(
     session: { id, number, title: text.parse(session.title) ?? `Session #${number}`, path },
     stageName: text.parse(stage.name) ?? text.parse(stage.slug) ?? null,
     reason,
+    artifactId: uuidSchema.parse(looseObject.parse(raw.artifact).id) ?? null,
+    clarificationId:
+      event === "clarification_asked" ? (uuidSchema.parse(raw.clarification_id) ?? null) : null,
   };
 }
 

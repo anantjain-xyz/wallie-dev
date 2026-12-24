@@ -14,7 +14,11 @@ export const establishedMaximumBytes = {
   onboarding: 625 * 1024,
   inbox: 480 * 1024,
   // +269 B: the shared shell's Workspace sidebar group, measured after #1207 left 0 B of headroom.
-  insights: 496 * 1024 + 269,
+  // +17 B: the sidebar's lazily loaded resize handle (241 B on every workspace route:
+  // the next/dynamic stub and its chunk loader), measured when 224 B were left.
+  // +392 B: the sidebar session list's shell placeholder and lazy loader (#1333), measured
+  // after merging the resize handle; together they split the shared shell differently.
+  insights: 496 * 1024 + 678,
   factory: 432 * 1024,
   connectors: 448 * 1024,
   // +1,015 B: the Wallie tab's unread badge and its lazily loaded provider in the
@@ -22,7 +26,10 @@ export const establishedMaximumBytes = {
   // +50 B: the bot Details panel's lazy chunks made the bundler split three shared
   // shell chunks into four. The modules are byte-identical; the fourth chunk's
   // wrapper costs 114 B on every workspace route, measured when 64 B were left.
-  policies: 544 * 1024 + 1065,
+  // +241 B: the sidebar's lazily loaded resize handle, as for insights, measured when 0 B
+  // were left. The handle and its width store stay out of first-load JavaScript.
+  // +512 B: the sidebar session list's shell placeholder and lazy loader (#1333).
+  policies: 544 * 1024 + 1818,
   workspace: 700 * 1024,
   "workspace-members": 700 * 1024,
   "workspace-factories": 700 * 1024,

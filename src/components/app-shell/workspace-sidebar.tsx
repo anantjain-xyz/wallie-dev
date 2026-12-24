@@ -8,6 +8,7 @@ import type {
   RailSections,
 } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
+import { SidebarResizeHandle } from "@/components/app-shell/sidebar-resize-handle-lazy";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
@@ -16,6 +17,10 @@ import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/short
 import { Tooltip } from "@/components/ui/tooltip";
 import { BotNav } from "@/features/bots/bot-nav";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
+import {
+  SessionSidebarNav,
+  type SessionSidebarWorkspace,
+} from "@/features/sessions/sidebar/session-sidebar-nav";
 import { cn } from "@/lib/utils";
 
 export type ShellNavItem = {
@@ -155,11 +160,13 @@ export function WorkspaceNavLinks({
   return (
     <ul className="flex flex-1 flex-col gap-1">
       {items.map((item) => {
+        const keys = DESTINATION_SHORTCUTS[item.id];
         // The member's bots, like contacts in a messaging app, in place of one link.
         if (item.id === "bots") {
           return (
             <li key={item.id}>
               <BotNav
+                chord={shortcutsEnabled && keys}
                 href={item.href}
                 icon={<ShellNavIcon id={item.id} />}
                 linkProps={(href) => getLinkProps({ ...item, href })}
@@ -167,7 +174,6 @@ export function WorkspaceNavLinks({
             </li>
           );
         }
-        const keys = DESTINATION_SHORTCUTS[item.id];
         // Only the destination you are in lists its pages, which keeps the
         // others' pages out of every page's HTML.
         const groups = (item.active && rail[item.id]) || [];
@@ -239,7 +245,7 @@ export function WorkspaceUtilityLinks({ mobile = false }: { mobile?: boolean }) 
             </NavigationIcon>
             <span className="truncate">Shortcuts</span>
           </span>
-          <ShortcutHint keys={["?"]} tone="on-control" />
+          <ShortcutHint keys={["?"]} />
         </button>
       )}
       <Link
@@ -270,18 +276,21 @@ export function WorkspaceSidebar({
   items,
   pathname,
   rail,
+  sessions,
   sidebarRef,
   wideContent,
 }: WorkspaceNavLinksProps & {
   pathname: string;
   rail: RailSections;
+  /** The workspace whose unarchived sessions the rail lists; none without it. */
+  sessions?: SessionSidebarWorkspace;
   sidebarRef: Ref<HTMLElement>;
   wideContent: boolean;
 }) {
   return (
     <aside
       className={cn(
-        "sticky top-[var(--shell-scroll-padding)] hidden h-[calc(100svh-var(--shell-scroll-padding))] w-66 shrink-0 self-start border-r border-border bg-canvas",
+        "sticky top-[var(--shell-scroll-padding)] hidden h-[calc(100svh-var(--shell-scroll-padding))] shrink-0 self-start border-r border-border bg-canvas",
         wideContent ? "xl:block" : "lg:block",
       )}
       data-shell-rail=""
@@ -291,8 +300,11 @@ export function WorkspaceSidebar({
         <WorkspaceNavigation pathname={pathname} className="flex flex-1 flex-col gap-4">
           <WorkspaceNavLinks getLinkProps={getLinkProps} items={items} rail={rail} />
         </WorkspaceNavigation>
+        {/* Desktop rail only (touch has no hover): below the destinations, filling the rail. */}
+        {sessions ? <SessionSidebarNav workspace={sessions} /> : null}
         <WorkspaceUtilityLinks />
       </div>
+      <SidebarResizeHandle />
     </aside>
   );
 }

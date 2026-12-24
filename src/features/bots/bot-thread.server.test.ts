@@ -232,7 +232,7 @@ describe("bot thread serialization", () => {
 
 type Call = [string, ...unknown[]];
 
-function fakeClient(tables: Record<string, unknown[]>) {
+function fakeClient(tables: Record<string, unknown[]>, failing: readonly string[] = []) {
   const calls: Record<string, Call[]> = {};
   const from = vi.fn((table: string) => {
     calls[table] ??= [];
@@ -245,7 +245,11 @@ function fakeClient(tables: Record<string, unknown[]>) {
     }
     builder.maybeSingle = async () => ({ data: tables[table][0] ?? null, error: null });
     builder.then = (resolve: (value: unknown) => void) =>
-      resolve({ data: tables[table], error: null });
+      resolve(
+        failing.includes(table)
+          ? { data: null, error: { message: "denied" } }
+          : { data: tables[table], error: null },
+      );
     return builder;
   });
   return { client: { from } as never, calls };
@@ -404,5 +408,134 @@ describe("readBotThread", () => {
     expect(
       await readBotThread({ supabase: client, botId: "b", window: { direction: "latest" } }),
     ).toBeNull();
+  });
+
+  describe("session review state", () => {
+    const S1 = "b0750000-0000-4000-8000-000000000001";
+    const S2 = "b0750000-0000-4000-8000-000000000002";
+    const S3 = "b0750000-0000-4000-8000-000000000003";
+    const A1 = "a0750000-0000-4000-8000-000000000001";
+    const notice = (
+      sequence: number,
+      sessionId: string,
+      event: string,
+      createdAt = new Date().toISOString(),
+    ) =>
+      row({
+        sequence,
+        author: "system",
+        kind: "notice",
+        turn_id: null,
+        created_at: createdAt,
+        body_md: "Ready.",
+        payload: {
+          code: "session_event",
+          event,
+          session: {
+            id: sessionId,
+            number: sequence,
+            title: "T",
+            path: `/w/a/sessions/${sequence}`,
+          },
+          artifact: { id: A1, version: 1 },
+        },
+      });
+    const tables = (extra: Record<string, unknown[]> = {}) => ({
+      bots: [bot],
+      bot_turns: [],
+      sessions: [
+        { id: S1, phase_status: "awaiting_review", archived_at: null, current_artifact_id: A1 },
+        { id: S2, phase_status: "approved", archived_at: null, current_artifact_id: A1 },
+      ],
+      session_specification_clarifications: [{ id: "q1", session_id: S1 }],
+      ...extra,
+    });
+
+    it("reports the live state of the sessions recent reviews and questions are about", async () => {
+      const { client, calls } = fakeClient(
+        tables({
+          bot_messages: [
+            notice(3, S1, "review_ready"),
+            notice(2, S2, "clarification_asked"),
+            notice(1, S3, "run_failed"),
+          ],
+        }),
+      );
+      const page = await readBotThread({
+        supabase: client,
+        botId: "b",
+        window: { direction: "latest" },
+      });
+      expect(page?.sessionStates).toEqual([
+        { sessionId: S1, reviewArtifactId: A1, pendingClarificationIds: ["q1"] },
+        // Approved: nothing awaits review.
+        { sessionId: S2, reviewArtifactId: null, pendingClarificationIds: [] },
+      ]);
+      expect(calls.sessions).toContainEqual([
+        "select",
+        "id, phase_status, archived_at, current_artifact_id",
+      ]);
+      expect(calls.sessions).toContainEqual(["in", "id", [S1, S2]]);
+      expect(calls.session_specification_clarifications).toContainEqual([
+        "eq",
+        "status",
+        "pending",
+      ]);
+    });
+
+    it("treats an archived or unreadable session as waiting on nothing", async () => {
+      const { client } = fakeClient(
+        tables({
+          sessions: [
+            {
+              id: S1,
+              phase_status: "awaiting_review",
+              archived_at: "2026-12-20T00:00:00.000Z",
+              current_artifact_id: A1,
+            },
+          ],
+          session_specification_clarifications: [],
+          bot_messages: [],
+        }),
+      );
+      const page = await readBotThread({
+        supabase: client,
+        botId: "b",
+        window: { direction: "after", sequence: 4, sessionIds: [S1, S3] },
+      });
+      expect(page?.sessionStates).toEqual([
+        { sessionId: S1, reviewArtifactId: null, pendingClarificationIds: [] },
+        { sessionId: S3, reviewArtifactId: null, pendingClarificationIds: [] },
+      ]);
+    });
+
+    it("skips notices older than a day", async () => {
+      const { client, calls } = fakeClient(
+        tables({ bot_messages: [notice(1, S1, "review_ready", "2026-01-01T00:00:00.000Z")] }),
+      );
+      const page = await readBotThread({
+        supabase: client,
+        botId: "b",
+        window: { direction: "latest" },
+      });
+      expect(page?.sessionStates).toEqual([]);
+      expect(calls.sessions).toBeUndefined();
+    });
+
+    it.each(["sessions", "session_specification_clarifications"])(
+      "still reads the thread when %s cannot be read, without session state",
+      async (table) => {
+        const { client } = fakeClient(tables({ bot_messages: [notice(1, S1, "review_ready")] }), [
+          table,
+        ]);
+        const page = await readBotThread({
+          supabase: client,
+          botId: "b",
+          window: { direction: "latest" },
+        });
+        expect(page?.messages).toHaveLength(1);
+        expect(page).not.toHaveProperty("sessionStates");
+      },
+    );
   });
 });

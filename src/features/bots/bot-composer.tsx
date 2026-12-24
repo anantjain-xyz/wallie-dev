@@ -1,11 +1,25 @@
 "use client";
 
-import { useLayoutEffect, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 
+import { ImagePlusIcon } from "@/components/shared/icons/image-plus-icon";
 import { Spinner } from "@/components/shared/spinner";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { DictationButton } from "@/features/dictation/dictation-button";
+import { BOT_MESSAGE_IMAGE_ACCEPT, BOT_MESSAGE_MAX_IMAGES } from "@/lib/bots/image-contracts";
+import { extractDroppedFiles, hasDraggedFiles } from "@/lib/files/dropped-files";
 import { cn } from "@/lib/utils";
+
+import { pastedImageFiles, type BotImageDraft } from "./bot-image-drafts";
 
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
 import { blankBotMessage } from "./bot-thread-state";
@@ -46,6 +60,100 @@ function StopIcon() {
   );
 }
 
+/** Images in the composer; without it the composer takes text only. */
+export type BotComposerImages = {
+  drafts: BotImageDraft[];
+  /** Why the last files were refused, or a send problem with images; shown under the composer. */
+  error: string | null;
+  /** Why Send waits on the images (for example, text is still needed). */
+  hint: string | null;
+  onFiles: (files: File[]) => void;
+  onRemove: (clientId: string) => void;
+  onRetry: (clientId: string) => void;
+};
+
+function imageStatusText(drafts: readonly BotImageDraft[]) {
+  if (drafts.length === 0) return "";
+  const uploading = drafts.filter((draft) => draft.status === "uploading").length;
+  const failed = drafts.filter((draft) => draft.status === "error");
+  const ready = drafts.length - uploading - failed.length;
+  const parts = [
+    uploading ? `Uploading ${uploading} ${uploading === 1 ? "image" : "images"}.` : "",
+    ready ? `${ready} ${ready === 1 ? "image" : "images"} attached.` : "",
+    ...failed.map((draft) => `${draft.fileName} did not upload.`),
+  ];
+  return parts.filter(Boolean).join(" ");
+}
+
+/** The composer's images as 48px thumbnails, each with Remove (and Retry when it failed). */
+function BotComposerThumbnails({
+  disabled,
+  images,
+}: {
+  disabled: boolean;
+  images: BotComposerImages;
+}) {
+  if (images.drafts.length === 0) return null;
+  return (
+    <ul aria-label="Attached images" className="flex flex-wrap gap-2 px-3 pt-3" data-bot-images="">
+      {images.drafts.map((draft) => (
+        <li className="flex items-center gap-1" data-bot-image={draft.status} key={draft.clientId}>
+          <span
+            className={cn(
+              "relative block size-12 shrink-0 overflow-hidden rounded-content border bg-control-muted",
+              draft.status === "error" ? "border-danger" : "border-border",
+            )}
+          >
+            {/* An object URL of the member's own file: next/image cannot optimise it. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              alt={`Preview of ${draft.fileName}`}
+              className={cn("size-full object-cover", draft.status === "uploading" && "opacity-50")}
+              height={48}
+              src={draft.previewUrl}
+              width={48}
+            />
+            {draft.status === "uploading" ? (
+              <span className="absolute inset-0 grid place-items-center">
+                <Spinner label={`Uploading ${draft.fileName}`} />
+              </span>
+            ) : null}
+          </span>
+          <span className="flex flex-col gap-0.5">
+            {draft.status === "error" ? (
+              <button
+                aria-label={`Retry ${draft.fileName}`}
+                className="ui-composer-action min-h-6 px-1.5 py-0.5"
+                disabled={disabled}
+                onClick={() => images.onRetry(draft.clientId)}
+                type="button"
+              >
+                Retry
+              </button>
+            ) : null}
+            <button
+              aria-label={`Remove ${draft.fileName}`}
+              className="ui-composer-action min-h-6 px-1.5 py-0.5"
+              disabled={disabled}
+              onClick={() => images.onRemove(draft.clientId)}
+              type="button"
+            >
+              <svg aria-hidden="true" className="size-3" fill="none" viewBox="0 0 12 12">
+                <path
+                  d="M3 3l6 6M9 3l-6 6"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeWidth="1.4"
+                />
+              </svg>
+            </button>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export type BotComposerStop = {
   /** A reply is in progress and Stop applies to it. */
   offered: boolean;
@@ -72,6 +180,7 @@ export function BotComposer({
   error,
   errorId,
   hintId,
+  images,
   length,
   onDictationBusyChange,
   onDictationTranscript,
@@ -90,6 +199,7 @@ export function BotComposer({
   error: string | null;
   errorId: string;
   hintId: string;
+  images?: BotComposerImages;
   length: number;
   onDictationBusyChange: (busy: boolean) => void;
   onDictationTranscript: (transcript: string) => void;
@@ -100,6 +210,10 @@ export function BotComposer({
   textareaRef: RefObject<HTMLTextAreaElement | null>;
 }) {
   useAutosize(textareaRef, draft);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const canAttach = Boolean(images) && !disabled;
+  const atImageLimit = (images?.drafts.length ?? 0) >= BOT_MESSAGE_MAX_IMAGES;
   const overLimit = length > BOT_MESSAGE_MAX_CHARACTERS;
   // Stop takes the button only while there is nothing to send, by the same
   // test Enter sends by: the button and the key never disagree about a draft.
@@ -112,6 +226,37 @@ export function BotComposer({
       return;
     }
     onSubmit();
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    if (!canAttach) return;
+    const files = pastedImageFiles(event.clipboardData);
+    // Text pastes as before; only a paste that carries images becomes attachments.
+    if (files.length === 0) return;
+    event.preventDefault();
+    images!.onFiles(files);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!canAttach || !hasDraggedFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    if (!dragging) setDragging(true);
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+      return;
+    }
+    setDragging(false);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    if (!canAttach || !hasDraggedFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDragging(false);
+    const files = extractDroppedFiles(event.dataTransfer);
+    if (files.length) images!.onFiles(files);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -127,7 +272,18 @@ export function BotComposer({
 
   return (
     <form aria-label={`Message ${botName}`} onSubmit={handleSubmit}>
-      <div className="ui-composer group/composer">
+      <div
+        className={cn(
+          "ui-composer group/composer",
+          dragging && "border-primary ring-2 ring-primary/40",
+        )}
+        data-bot-drop={dragging ? "active" : undefined}
+        onDragEnter={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+      >
+        {images ? <BotComposerThumbnails disabled={disabled} images={images} /> : null}
         <textarea
           aria-describedby={describedBy || undefined}
           aria-invalid={overLimit || Boolean(error)}
@@ -139,12 +295,50 @@ export function BotComposer({
           name="message"
           onChange={(event) => onDraftChange(event.target.value)}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           placeholder={disabled ? undefined : `Message ${botName}`}
           ref={textareaRef}
           rows={1}
           value={draft}
         />
         <div className="flex items-center gap-1 px-1.5 pb-1.5">
+          {images ? (
+            <>
+              <button
+                aria-label={
+                  atImageLimit
+                    ? `Attach images (up to ${BOT_MESSAGE_MAX_IMAGES} per message)`
+                    : "Attach images"
+                }
+                className="ui-composer-action ui-touch-target"
+                data-bot-attach=""
+                disabled={!canAttach || atImageLimit}
+                onClick={() => fileInputRef.current?.click()}
+                type="button"
+              >
+                <ImagePlusIcon />
+                <span className="max-sm:sr-only">Image</span>
+              </button>
+              <input
+                accept={BOT_MESSAGE_IMAGE_ACCEPT}
+                aria-hidden="true"
+                className="hidden"
+                disabled={!canAttach || atImageLimit}
+                multiple
+                onChange={(event) => {
+                  const files = Array.from(event.currentTarget.files ?? []);
+                  event.currentTarget.value = "";
+                  if (files.length) images.onFiles(files);
+                }}
+                ref={fileInputRef}
+                tabIndex={-1}
+                type="file"
+              />
+              <span aria-live="polite" className="sr-only" data-bot-image-status="">
+                {imageStatusText(images.drafts)}
+              </span>
+            </>
+          ) : null}
           <DictationButton
             disabled={disabled}
             onBusyChange={onDictationBusyChange}
@@ -207,6 +401,16 @@ export function BotComposer({
           )}
         </div>
       </div>
+      {images?.error ? (
+        <p className="mt-2 text-xs text-danger" data-bot-image-error="" role="alert">
+          {images.error}
+        </p>
+      ) : null}
+      {images?.hint && !images.error ? (
+        <p className="mt-2 text-xs text-muted" data-bot-image-hint="">
+          {images.hint}
+        </p>
+      ) : null}
       {error ? (
         <p className="mt-2 text-xs text-danger" id={errorId} role="alert">
           {error}

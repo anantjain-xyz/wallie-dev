@@ -108,6 +108,24 @@ describe("bot thread state", () => {
     expect(state.hasOlder).toBe(false);
   });
 
+  it("keeps the newest review state each read reported, by session", () => {
+    const awaiting = { sessionId: "s1", reviewArtifactId: "a1", pendingClarificationIds: [] };
+    const other = { sessionId: "s2", reviewArtifactId: "a2", pendingClarificationIds: ["q"] };
+    let state = initialBotThreadState(page([user(51)], { sessionStates: [awaiting, other] }));
+    expect(state.sessionStates).toEqual({ s1: awaiting, s2: other });
+    // Approved elsewhere: the next catch-up read says so; other sessions keep theirs.
+    const approved = { ...awaiting, reviewArtifactId: null };
+    state = botThreadReducer(state, {
+      type: "newer-loaded",
+      page: page([], { sessionStates: [approved] }),
+    });
+    expect(state.sessionStates).toEqual({ s1: approved, s2: other });
+    // A read that could not report any leaves what the thread knew.
+    state = botThreadReducer(state, { type: "older-loaded", page: page([user(50)]) });
+    expect(state.sessionStates).toEqual({ s1: approved, s2: other });
+    expect(initialBotThreadState(page([])).sessionStates).toEqual({});
+  });
+
   it("replaces an optimistic message once the server confirms its request id", () => {
     let state = initialBotThreadState(page([]));
     state = botThreadReducer(state, { type: "send-started", requestId: "req-1", text: "hi" });

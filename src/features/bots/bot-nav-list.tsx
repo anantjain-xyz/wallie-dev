@@ -6,6 +6,7 @@ import { useRef, useState, type RefObject } from "react";
 import { WallieAvatar } from "@/components/shared/wallie-avatar";
 import { WALLIE_POKE_HOST } from "@/components/shared/wallie-attention";
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
+import { shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_LOOK } from "@/lib/bots/appearance";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,14 @@ import { useOptionalBotUnread } from "./bot-unread-context";
 
 /** The default bot's own copy when it has no job and no messages yet. */
 const DEFAULT_BOT_LINE = "Keeps an eye on your sessions";
+
+/** A row's description with the chord that opens it, keeping its preview line. */
+function withShortcutDescription(line: string | undefined, keys: BotNavProps["chord"]) {
+  const shortcut = keys && shortcutSequenceDescription(keys);
+  if (!shortcut) return line;
+  if (!line) return shortcut;
+  return `${line}${/[.!?…]$/.test(line) ? "" : "."} ${shortcut}`;
+}
 
 function botHref(tabHref: string, bot: BotListEntry) {
   return bot.isDefault ? tabHref : `${tabHref}/${encodeURIComponent(bot.id)}`;
@@ -63,6 +72,7 @@ function RowEnd({ bot, verified }: { bot: BotListEntry; verified: boolean }) {
  */
 export function BotNavView({
   bots,
+  chord,
   href,
   icon,
   linkProps,
@@ -99,6 +109,7 @@ export function BotNavView({
           </Tooltip>
         ) : null
       }
+      chord={chord}
       icon={icon}
     >
       {rows.length ? (
@@ -112,7 +123,7 @@ export function BotNavView({
             <BotNavRow
               key={bot.id}
               {...WALLIE_POKE_HOST}
-              aria-description={line}
+              aria-description={bot.isDefault ? withShortcutDescription(line, chord) : line}
               aria-label={botRowLabel(bot, verified)}
               avatar={
                 <WallieAvatar
@@ -147,7 +158,7 @@ export function BotNavView({
       ) : (
         <BotNavRow
           {...WALLIE_POKE_HOST}
-          aria-description={bots ? DEFAULT_BOT_LINE : undefined}
+          aria-description={withShortcutDescription(bots ? DEFAULT_BOT_LINE : undefined, chord)}
           aria-label="Wallie"
           avatar={
             <WallieAvatar

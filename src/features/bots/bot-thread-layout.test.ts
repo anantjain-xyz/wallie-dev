@@ -6,6 +6,7 @@ import {
   BOT_EVENT_WAITING_MS,
   botNewBelowCount,
   botOpenEventKeys,
+  botOpenEventSessionIds,
   botWaitingItems,
   buildBotThreadLayout,
 } from "./bot-thread-layout";
@@ -191,6 +192,8 @@ describe("botWaitingItems", () => {
         },
         stageName: "Plan",
         reason,
+        artifactId: null,
+        clarificationId: null,
       },
     }) as BotThreadMessage;
   const other = { id: "b0730000-0000-4000-8000-0000000000e1", number: 31 };
@@ -204,6 +207,7 @@ describe("botWaitingItems", () => {
       closed?: boolean;
       cards?: Parameters<typeof botWaitingItems>[0]["cards"];
       cardBoundaries?: Record<string, number>;
+      sessions?: Parameters<typeof botWaitingItems>[0]["sessions"];
     } = {},
   ) {
     const rows = buildBotThreadRows({
@@ -217,6 +221,7 @@ describe("botWaitingItems", () => {
       cards: options.cards ?? {},
       closed: options.closed ?? false,
       now,
+      sessions: options.sessions,
     });
   }
 
@@ -355,6 +360,98 @@ describe("botWaitingItems", () => {
         ({ label }) => label,
       ),
     ).toEqual(["Question waiting · #31"]);
+  });
+
+  describe("with the sessions' live review state", () => {
+    const ARTIFACT_V1 = "a0000000-0000-4000-8000-000000000001";
+    const ARTIFACT_V2 = "a0000000-0000-4000-8000-000000000002";
+    const QUESTION = "c0000000-0000-4000-8000-000000000001";
+    const about = (
+      message: BotThreadMessage,
+      artifactId: string | null,
+      clarificationId: string | null = null,
+    ) => {
+      const notice = message as Extract<BotThreadMessage, { view: "session_event" }>;
+      return { ...notice, event: { ...notice.event, artifactId, clarificationId } };
+    };
+    const review = (artifactId: string | null = ARTIFACT_V1, createdAt = at(20, 9)) =>
+      about(sessionEvent("review_ready", createdAt), artifactId);
+    const state = (
+      reviewArtifactId: string | null,
+      pendingClarificationIds: string[] = [],
+      sessionId = CARD_SESSION.id,
+    ) => ({ [sessionId]: { sessionId, reviewArtifactId, pendingClarificationIds } });
+
+    it("drops a review once its session is no longer awaiting it", () => {
+      // Approved, rejected or archived anywhere: nothing awaits review.
+      const answered = [review()];
+      expect(waiting(answered, { sessions: state(null) })).toEqual([]);
+      expect([
+        ...botOpenEventKeys({
+          rows: buildBotThreadRows({ messages: answered, turns: {}, pending: [] }),
+          cards: {},
+          closed: false,
+          now,
+          sessions: state(null),
+        }),
+      ]).toEqual([]);
+      // Still awaiting this artifact: it waits, exactly as before.
+      expect(waiting([review()], { sessions: state(ARTIFACT_V1) })).toHaveLength(1);
+      // A notice from before artifacts were named waits while anything awaits review.
+      expect(waiting([review(null)], { sessions: state(ARTIFACT_V2) })).toHaveLength(1);
+      expect(waiting([review(null)], { sessions: state(null) })).toEqual([]);
+    });
+
+    it("drops a review of an older version, not the one under review", () => {
+      expect(waiting([review(ARTIFACT_V1)], { sessions: state(ARTIFACT_V2) })).toEqual([]);
+      expect(
+        waiting([review(ARTIFACT_V2)], { sessions: state(ARTIFACT_V2) }).map(({ label }) => label),
+      ).toEqual(["Ready for review · #12"]);
+    });
+
+    it("drops a question once it is no longer pending", () => {
+      const question = about(sessionEvent("clarification_asked", at(20, 9)), ARTIFACT_V1, QUESTION);
+      expect(waiting([question], { sessions: state(ARTIFACT_V1, [QUESTION]) })).toHaveLength(1);
+      expect(waiting([question], { sessions: state(ARTIFACT_V1, []) })).toEqual([]);
+      expect(waiting([question], { sessions: state(null, [QUESTION]) })).toEqual([]);
+    });
+
+    it("falls back to the thread's own rules when a session's state is unknown", () => {
+      const sessions = state(null, [], other.id);
+      expect(waiting([review()], { sessions })).toHaveLength(1);
+      expect(waiting([review()])).toHaveLength(1);
+      const old = new Date(now - BOT_EVENT_WAITING_MS).toISOString();
+      expect(waiting([review(ARTIFACT_V1, old)], { sessions: state(ARTIFACT_V1) })).toEqual([]);
+    });
+
+    it("leaves failed runs to the thread's own rules", () => {
+      const failed = sessionEvent("run_failed", at(20, 9), CARD_SESSION, "run_error");
+      expect(waiting([failed], { sessions: state(null) }).map(({ kind }) => kind)).toEqual([
+        "event",
+      ]);
+    });
+
+    it("names the sessions of open reviews and questions for the next read", () => {
+      const question = about(
+        sessionEvent("clarification_asked", at(20, 9), other),
+        ARTIFACT_V1,
+        QUESTION,
+      );
+      const messages = [
+        review(),
+        question,
+        sessionEvent("run_failed", at(20, 10), { id: "s-failed", number: 50 }, "run_error"),
+      ];
+      const input = {
+        rows: buildBotThreadRows({ messages, turns: {}, pending: [] }),
+        cards: {},
+        closed: false,
+        now,
+      };
+      expect(botOpenEventSessionIds(input)).toEqual([CARD_SESSION.id, other.id]);
+      // A review answered elsewhere is no longer asked about.
+      expect(botOpenEventSessionIds({ ...input, sessions: state(null) })).toEqual([other.id]);
+    });
   });
 
   it("stops counting an event after a day", () => {

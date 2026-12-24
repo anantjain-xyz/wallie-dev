@@ -1,4 +1,4 @@
--- Workspace bot model (migration 20261224003500_workspace_bot_model,
+-- Workspace bot model (migration 20261224004100_workspace_bot_model,
 -- docs/architecture/bots.md "Model"): the default model of a workspace's
 -- bots. Members read it, owners and admins set it (only a listed model that
 -- calls tools, the expected revision, clearing it, deleting workspaces), and

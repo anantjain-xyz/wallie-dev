@@ -47,6 +47,7 @@ import { refreshProviderModelCatalog } from "@/lib/agent-config/provider-model-c
 import { drainFactoryWorkflowSandboxStops } from "@/lib/factory-workflows/sandbox-stop-drain";
 import { drainCheckpointCleanup } from "@/lib/pipeline/checkpoint-cleanup";
 import { cleanupRunExports, drainRunExports } from "@/lib/run-exports/worker";
+import { cleanupExpiredBotMessageImages } from "@/lib/storage/bot-message-image-cleanup";
 import { cleanupExpiredSessionAttachments } from "@/lib/storage/session-attachment-cleanup";
 import { drainRunRetention } from "@/lib/run-retention/maintenance";
 import { pruneFactoryOAuthCredentials } from "@/lib/factory-oauth/maintenance";
@@ -542,6 +543,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
         },
       ],
       ["attachment cleanup", () => cleanupExpiredSessionAttachments(admin)],
+      ["bot image cleanup", () => cleanupExpiredBotMessageImages(admin)],
       ["run retention", () => drainRunRetention(admin)],
       ["OAuth credential cleanup", () => pruneFactoryOAuthCredentials(admin)],
       ["factory command cleanup", () => pruneFactoryCommandAdmissions(admin)],

@@ -1,4 +1,6 @@
+import { AppShell } from "@/components/app-shell/app-shell";
 import type { BotDetailsTab } from "@/features/bots/bot-details-panel";
+import { BOT_PAGE_FRAME } from "@/features/bots/bot-page-frame";
 import type { BotThreadPage } from "@/features/bots/bot-thread-contracts";
 
 import { FIXTURE_BOT_IDS } from "../fixture-bot-list";
@@ -39,21 +41,38 @@ function thread(bot: string | undefined): BotThreadPage {
  * A bot's conversation with the Details panel open beside it, running the
  * real panel against fixture routes. `?bot=default|archived|long` picks the bot
  * (Research, a custom bot, by default; `long` has the longest name and a long job), `?tab=` the first tab, and
- * `?open=0` starts with the panel closed.
+ * `?open=0` starts with the panel closed. `?shell=1` puts the conversation inside the real app
+ * shell, as the Wallie tab does, so the docked panel's title bar sits beside the app's top bar.
  */
 export default async function BotDetailsFixturePage({
   searchParams,
 }: {
-  searchParams: Promise<{ bot?: string; open?: string; tab?: string }>;
+  searchParams: Promise<{ bot?: string; open?: string; shell?: string; tab?: string }>;
 }) {
   const params = await searchParams;
   const tab = params.tab && TABS.has(params.tab) ? (params.tab as BotDetailsTab) : "profile";
-  return (
+  const inShell = params.shell === "1";
+  const details = (
     <FixtureDetails
       key={`${params.bot}-${tab}`}
+      className={inShell ? BOT_PAGE_FRAME : undefined}
       defaultTab={tab}
       open={params.open !== "0"}
       page={thread(params.bot)}
     />
+  );
+  if (!inShell) return details;
+  return (
+    <AppShell
+      onboarding={null}
+      pathnameOverride="/w/acme/wallie"
+      viewerAvatarUrl={null}
+      viewerEmail="preview@example.com"
+      viewerId="00000000-0000-4000-8000-0000000000bb"
+      workspace={{ id: "00000000-0000-4000-8000-0000000000aa", name: "Acme", slug: "acme" }}
+      workspaceAvatarUrl={null}
+    >
+      {details}
+    </AppShell>
   );
 }

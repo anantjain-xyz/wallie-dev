@@ -925,6 +925,8 @@ describe("BotChatView action cards", () => {
         },
         stageName: "Plan",
         reason,
+        artifactId: null,
+        clarificationId: null,
       },
     });
 
@@ -1008,7 +1010,15 @@ describe("BotChatView action cards", () => {
         within(log)
           .getAllByRole("button")
           .map((button) => button.textContent),
-      ).toEqual(["Brief me", "Draft feedback", "Why?", "Retry", "Why?", "Draft an answer"]);
+      ).toEqual([
+        "Brief me",
+        "Draft feedback",
+        "Approve",
+        "Why?",
+        "Retry",
+        "Why?",
+        "Draft an answer",
+      ]);
       expect(log.querySelector("[data-bot-session-event='run_failed']")).toHaveTextContent(
         /Build run of #131/u,
       );
@@ -1016,6 +1026,9 @@ describe("BotChatView action cards", () => {
         within(log).getByRole("button", { name: "Ask Wallie: Draft feedback for #142" }),
       );
       expect(onSend).toHaveBeenCalledWith("Draft feedback for #142");
+      // Approving only asks the bot, which proposes a card the member confirms.
+      fireEvent.click(within(log).getByRole("button", { name: "Ask Wallie: Approve #142" }));
+      expect(onSend).toHaveBeenLastCalledWith("Approve #142");
       fireEvent.click(within(log).getByRole("button", { name: "Ask Wallie: Retry #131" }));
       expect(onSend).toHaveBeenLastCalledWith("Retry #131");
       // A run that stopped on its budget cannot be retried.
@@ -1058,6 +1071,8 @@ describe("BotChatView action cards", () => {
         },
         stageName: "Build",
         reason: "run_error",
+        artifactId: null,
+        clarificationId: null,
       },
     };
     const tray = () => screen.getByRole("group", { name: /waiting on you/u });
@@ -1110,6 +1125,50 @@ describe("BotChatView action cards", () => {
       cleanup();
       renderCards([approve], { archived: true });
       expect(document.querySelector("[data-bot-waiting-tray]")).toBeNull();
+    });
+
+    it("drops a review the session no longer awaits, and its questions", () => {
+      const artifactId = "a0750000-0000-4000-8000-000000000031";
+      const review: BotThreadMessage =
+        failedEvent.view === "session_event"
+          ? {
+              ...failedEvent,
+              event: {
+                ...failedEvent.event,
+                event: "review_ready",
+                sentence: "The Plan stage (version 2) of #31 is ready for review.",
+                stageName: "Plan",
+                reason: null,
+                artifactId,
+              },
+            }
+          : failedEvent;
+      const sessionId = "b0750000-0000-4000-8000-000000000031";
+      const show = (reviewArtifactId: string | null) =>
+        renderView(
+          initialBotThreadState(
+            page([user, review], {
+              sessionStates: [{ sessionId, reviewArtifactId, pendingClarificationIds: [] }],
+            }),
+          ),
+        );
+      show(artifactId);
+      expect(tray()).toHaveAccessibleName("1 waiting on you");
+      expect(within(tray()).getByRole("button")).toHaveTextContent("Ready for review · #31");
+      expect(screen.getByRole("button", { name: "Ask Wallie: Brief me on #31" })).toBeTruthy();
+      expect(document.querySelector("[data-bot-session-event='review_ready']")).toHaveAttribute(
+        "data-bot-event-waiting",
+      );
+      cleanup();
+      // Approved on the session page: nothing waits, and the notice asks nothing.
+      show(null);
+      expect(screen.queryByRole("group", { name: /waiting on you/u })).toBeNull();
+      const log = screen.getByRole("log", { name: "Conversation with Wallie" });
+      const notice = log.querySelector("[data-bot-session-event='review_ready']");
+      expect(notice).toHaveTextContent(/Ready for review/u);
+      // Its dot goes hollow: the event no longer waits.
+      expect(notice).not.toHaveAttribute("data-bot-event-waiting");
+      expect(within(log).queryByRole("button", { name: /Brief me|Draft feedback/u })).toBeNull();
     });
 
     it("moves focus to the card or event a chip names", () => {
