@@ -83,7 +83,7 @@ export function PipelineLoadingSkeleton({
 
           <div aria-hidden="true" className={pipelineLayout.controls}>
             <div className={cn(FILTER_SEARCH_CLASS, "max-w-[44rem] max-sm:basis-56")}>
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 <SkeletonBlock
                   className={cn(FILTER_CONTROL_CLASS, "min-w-0 flex-1 pointer-coarse:h-11")}
                 />

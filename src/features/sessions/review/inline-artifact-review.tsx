@@ -318,10 +318,10 @@ export function InlineArtifactReview({
       aria-expanded={open}
       aria-controls="artifact-review-panel"
       className={cn(
-        "min-h-11 rounded-content text-xs font-medium focus-visible:outline-accent hover:bg-control-muted",
+        "min-h-11 rounded-full text-xs font-medium focus-visible:outline-accent hover:bg-control-muted",
         commentControlHost === undefined
           ? "border border-border px-3"
-          : "min-w-11 px-1 sm:min-h-8 sm:px-2",
+          : "min-w-11 px-2 sm:min-h-8 sm:px-3",
         open ? "border-accent bg-accent-soft text-accent" : "text-muted hover:text-foreground",
       )}
       onClick={(event) => {
@@ -334,7 +334,7 @@ export function InlineArtifactReview({
       {loadedThreads ? (
         <span
           aria-hidden="true"
-          className="ml-1 rounded-content bg-control-muted px-1 text-muted max-[410px]:hidden"
+          className="ml-1 rounded-full bg-control-muted px-1.5 text-muted max-[410px]:hidden"
         >
           {loadedThreads.counts.open}
         </span>
@@ -440,7 +440,7 @@ export function InlineArtifactReview({
                     }
                     aria-current={active ? "true" : undefined}
                     className={cn(
-                      "absolute end-0 flex size-11 items-center justify-center gap-0.5 rounded-content border border-border bg-sheet text-xs text-muted hover:bg-control-muted disabled:opacity-50",
+                      "absolute end-0 flex size-11 items-center justify-center gap-0.5 rounded-full border border-border bg-sheet text-xs text-muted hover:bg-control-muted disabled:opacity-50",
                       blocking && "bg-warning-soft text-warning",
                       active && "border-accent bg-accent-soft text-accent",
                     )}
@@ -480,10 +480,7 @@ export function InlineArtifactReview({
               data-artifact-selection=""
               disabled={readOnly}
               aria-describedby={readOnly ? permissionNoticeId : undefined}
-              className={cn(
-                "ui-button-primary inline-flex min-h-11 items-center gap-1.5 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-60",
-                styles.selectionAction,
-              )}
+              className={cn("ui-button-primary min-h-11 gap-1.5 text-xs", styles.selectionAction)}
               onClick={() => {
                 returnFocus.current = opener.current;
                 beginComment(selection.anchor);

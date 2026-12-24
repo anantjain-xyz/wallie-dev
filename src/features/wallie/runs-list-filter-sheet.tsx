@@ -102,7 +102,7 @@ export function RunsListFilterSheet({
 }
 
 const choiceClass = cn(
-  "ui-filter-chip whitespace-nowrap border-border-control px-3",
+  "ui-filter-chip whitespace-nowrap px-3",
   FILTER_CONTROL_CLASS,
   // The radio itself is visually hidden, so its focus ring is drawn on the chip.
   "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus-ring)]",

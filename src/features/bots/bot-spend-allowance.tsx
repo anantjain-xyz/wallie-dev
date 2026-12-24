@@ -34,7 +34,7 @@ export function BotSpendAllowance({ spend }: { spend: BotMemberSpend }) {
   return (
     <section
       aria-labelledby={headingId}
-      className="rounded-md border border-border p-3"
+      className="rounded-content border border-border p-3"
       data-bot-spend-allowance={limitUsd === null ? "no-limit" : (spendLevel ?? "under")}
     >
       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted" id={headingId}>

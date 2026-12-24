@@ -129,7 +129,7 @@ export function VisualProofsInspector(scope: BrowserEvidenceInspectorProps) {
         {expanded && proofs.length ? (
           <ul
             aria-label="Harness-captured visual proofs"
-            className="min-w-0 divide-y divide-border border-y border-border"
+            className="ui-sheet min-w-0 divide-y divide-border px-3"
           >
             {proofs.map((proof, index) => (
               <VisualProofRecord key={proof.id} proof={proof} scope={scope} number={index + 1} />

@@ -736,7 +736,7 @@ export function SessionsLedger({ children }: { children: ReactNode }) {
   });
   return (
     <SessionDetailLinkPrefetchBoundary>
-      <div className="ui-sheet sessions-ledger overflow-hidden" role="table" aria-label="Sessions">
+      <div className="ui-sheet sessions-ledger" role="table" aria-label="Sessions">
         <div role="row" className="sessions-ledger-header">
           <div role="columnheader">Session</div>
           <div role="columnheader">Stage</div>

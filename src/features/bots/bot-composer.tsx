@@ -382,7 +382,7 @@ export function BotComposer({
               aria-label={stop.pending ? "Stopping the reply" : "Stop replying"}
               className={cn(
                 "ui-button-primary size-8 shrink-0 p-0",
-                stop.pending && "cursor-progress opacity-60",
+                stop.pending && "cursor-progress",
               )}
               data-bot-send="stop"
               type="submit"
@@ -392,7 +392,7 @@ export function BotComposer({
           ) : (
             <Button
               aria-label="Send message"
-              className="ui-button-primary size-8 shrink-0 p-0 disabled:opacity-35"
+              className="ui-button-primary size-8 shrink-0 p-0"
               data-bot-send="send"
               disabled={disabled || dictationBusy || !sendable}
               type="submit"

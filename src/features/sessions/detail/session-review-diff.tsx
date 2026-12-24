@@ -84,7 +84,7 @@ function SessionReviewDiffRevision({
           {open ? (
             <button
               type="button"
-              className="min-h-11 rounded-content px-3 text-xs font-medium text-muted hover:bg-control-muted hover:text-foreground"
+              className="min-h-11 rounded-full px-3 text-xs font-medium text-muted hover:bg-control-muted hover:text-foreground"
               disabled={loading}
               onClick={() => void refresh()}
             >
@@ -95,7 +95,7 @@ function SessionReviewDiffRevision({
             type="button"
             aria-controls="review-evidence-diff-region"
             aria-expanded={open}
-            className="min-h-11 rounded-content px-3 text-xs font-medium text-accent hover:bg-control-muted"
+            className="min-h-11 rounded-full px-3 text-xs font-medium text-accent hover:bg-control-muted"
             onClick={onToggle}
           >
             {open ? "Hide code changes" : "Show code changes"}
@@ -203,7 +203,7 @@ function SessionReviewDiffRevision({
                   {value.files.map((file) => (
                     <li
                       key={`${file.status}:${file.filename}`}
-                      className="min-w-0 rounded-content border border-border p-3"
+                      className="min-w-0 border-t border-border pt-4 first:border-t-0 first:pt-0"
                     >
                       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">

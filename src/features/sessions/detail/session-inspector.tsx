@@ -106,7 +106,7 @@ export function SessionInspector({
             Details
             <ChevronDownIcon className="size-3.5 group-open/metadata:rotate-180" />
           </summary>
-          <MetadataList className="rounded-content bg-control-muted px-3 py-2" variant="compact">
+          <MetadataList className="ui-sheet px-4 py-2.5" variant="compact">
             {repository ? (
               <MetadataItem
                 label="Repository"
@@ -146,7 +146,7 @@ export function SessionInspector({
           {inputOpen ? (
             <div
               aria-label="Original request"
-              className="mt-3 max-w-[72ch] space-y-3 rounded-content bg-sheet p-4"
+              className="ui-sheet mt-3 max-w-[72ch] space-y-3 p-4"
               role="region"
             >
               {session.promptMd ? (
@@ -198,7 +198,7 @@ export function SessionInspector({
         <WorkflowInspectionDisclosure {...workflowInspection} initialNow={initialNow} />
       ) : null}
       {monitoring && workspaceSlug ? (
-        <details className="mt-2 max-w-[72ch] rounded-content border border-border bg-sheet px-3 py-2 text-sm">
+        <details className="ui-sheet mt-2 max-w-[72ch] px-4 py-2 text-sm">
           <summary className="flex min-h-11 cursor-pointer items-center font-medium focus-visible:outline-accent">
             Sentry incident · {monitoring.environment}
           </summary>

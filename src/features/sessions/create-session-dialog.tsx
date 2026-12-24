@@ -2030,7 +2030,7 @@ function CreateSessionDialogBody({
                         }
                       }}
                       options={factoryOptions.map(({ id, name }) => ({ label: name, value: id }))}
-                      triggerClassName="min-h-11 bg-sheet sm:min-h-9"
+                      triggerClassName="min-h-11 sm:min-h-9"
                       value={destination.factory?.id ?? ""}
                       wrap
                     />
@@ -2155,7 +2155,7 @@ function CreateSessionDialogBody({
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center"
                   >
-                    <span className="rounded-full border border-accent bg-sheet px-3 py-1 text-xs font-medium text-accent shadow-sm">
+                    <span className="rounded-full border border-accent bg-sheet px-3 py-1 text-xs font-medium text-accent">
                       Drop images to attach
                     </span>
                   </div>
@@ -2261,7 +2261,7 @@ function CreateSessionDialogBody({
                   />
                   <button
                     aria-label="Remove Linear issue"
-                    className="ui-icon-button h-auto w-10 shrink-0"
+                    className="ui-icon-button size-10 shrink-0 self-center"
                     disabled={dialogDisabled}
                     onClick={() => {
                       setLinearUrl("");
@@ -2354,21 +2354,21 @@ function CreateSessionDialogBody({
                     {stageOptions.map((stage, index) => (
                       <li className="flex min-w-0 items-center gap-1.5" key={stage.id}>
                         {index > 0 ? <ArrowRightIcon className="size-3.5 text-muted" /> : null}
-                        <span className="flex min-w-0 items-center gap-1.5 rounded-content border border-border bg-sheet py-1 ps-1 pe-2.5 text-[13px] font-medium">
+                        <span className="flex min-w-0 items-center gap-1.5 rounded-control border border-border bg-sheet py-1 ps-1 pe-2.5 text-[13px] font-medium">
                           <span
                             aria-hidden="true"
-                            className="grid size-5 shrink-0 place-items-center rounded-content bg-control-muted type-annotation font-semibold text-muted tabular-nums"
+                            className="grid size-5 shrink-0 place-items-center rounded-full bg-control-muted type-annotation font-semibold text-muted tabular-nums"
                           >
                             {index + 1}
                           </span>
                           <span className="min-w-0 wrap-anywhere">{stage.name}</span>
                           {index === 0 && draftSpecification ? (
-                            <span className="rounded-content bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
+                            <span className="rounded-full bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
                               Spec
                             </span>
                           ) : null}
                           {stage.slug === "plan" && autoApprovePlanStage ? (
-                            <span className="rounded-content bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
+                            <span className="rounded-full bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
                               Auto-approve
                             </span>
                           ) : null}

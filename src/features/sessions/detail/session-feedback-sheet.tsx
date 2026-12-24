@@ -169,7 +169,7 @@ export function SessionFeedbackSheet({
           {feedbackVersion ? (
             <span
               aria-hidden="true"
-              className="rounded-content bg-control-muted px-1.5 py-0.5 text-xs font-medium [overflow-wrap:anywhere]"
+              className="rounded-full bg-control-muted px-2 py-0.5 text-xs font-medium [overflow-wrap:anywhere]"
             >
               {feedbackVersion}
             </span>

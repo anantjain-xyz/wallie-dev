@@ -32,7 +32,7 @@ export function BotSpendNotice({
   const calls = errorCode === "bot_call_limit_reached";
   return (
     <div
-      className="rounded-content border border-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground"
+      className="rounded-content border border-warning/25 bg-warning-soft px-3 py-2.5 text-sm text-foreground"
       data-bot-notice="bot_spend_limit"
     >
       <p className="font-medium">{botSpendNoticeTitle(botName, errorCode)}</p>

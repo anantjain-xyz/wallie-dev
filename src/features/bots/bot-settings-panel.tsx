@@ -252,7 +252,7 @@ function BotUsageWindowView({ window }: { window: BotUsageWindow }) {
   return (
     <section
       aria-labelledby={headingId}
-      className="rounded-md border border-border p-3"
+      className="rounded-content border border-border p-3"
       data-bot-usage-window={window.window}
     >
       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted" id={headingId}>

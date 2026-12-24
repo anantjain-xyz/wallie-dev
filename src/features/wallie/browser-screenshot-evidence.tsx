@@ -115,7 +115,7 @@ export function BrowserScreenshotInspector(scope: BrowserEvidenceInspectorProps)
         {expanded && evidence && screenshots.length ? (
           <ul
             aria-label="Browser screenshots"
-            className="min-w-0 divide-y divide-border border-y border-border"
+            className="ui-sheet min-w-0 divide-y divide-border px-3"
           >
             {screenshots.map((record, index) => (
               <ScreenshotRecord

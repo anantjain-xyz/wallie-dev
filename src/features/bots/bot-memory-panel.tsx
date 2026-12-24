@@ -87,7 +87,7 @@ export function BotMemoryPanel(props: BotMemoryPanelProps) {
         </div>
       ) : count === 0 ? (
         <p
-          className="rounded-content border border-dashed border-border px-3 py-3 text-sm text-muted"
+          className="rounded-content border border-border bg-control-muted px-3 py-3 text-sm text-muted"
           data-bot-memory-empty=""
         >
           No notes yet. Ask {botName} to “remember that …” and the note shows up here.
