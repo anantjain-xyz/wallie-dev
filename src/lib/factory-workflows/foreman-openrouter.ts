@@ -243,7 +243,7 @@ export function createOpenRouterForemanProvider({
  * model and bound key. Output is capped against the reserve at the highest
  * published endpoint price, and `max_price` keeps routing at or below it.
  */
-function createOpenRouterReadOnlyInference({
+export function createOpenRouterReadOnlyInference({
   permit,
   fetcher = fetch,
   decrypt = decryptSecretValue,

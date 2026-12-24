@@ -106,7 +106,7 @@ export function reviewErrorResponse(error: unknown) {
       409,
     );
   }
-  if (code === "40001") {
+  if (code === "PT412" || code === "40001") {
     return reviewJson(
       {
         code: "stale_revision",

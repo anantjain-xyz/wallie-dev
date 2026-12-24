@@ -143,7 +143,7 @@ select is((select anchor from public.artifact_review_threads where id=(select id
  (select anchor from review_discussion),'comment editing preserves the exact source anchor');
 select throws_ok($$select public.write_artifact_review_comment_once(gen_random_uuid(),'50000000-0000-4000-8000-000000000010',
  (select id from review_discussion),'Stale edit',(select id from review_reply),1)$$,
- '40001','Review comment revision is stale.','stale comment edits are rejected');
+ 'PT412','Review comment revision is stale.','stale comment edits are rejected');
 select is((select detail->>'previousBody' from public.artifact_review_events where thread_id=(select id from review_discussion) and event_type='edited'),
  'Reply','edit history retains the previous body');
 select is((select detail->>'body' from public.artifact_review_events where thread_id=(select id from review_discussion) and event_type='commented'),
@@ -172,7 +172,7 @@ select is((public.transition_artifact_review_thread_once(gen_random_uuid(),'5000
  (select id from review_blocking),1,'resolved','Owner verified')).status,'resolved','owner may resolve under fallback policy');
 select throws_ok($$select public.transition_artifact_review_thread_once(gen_random_uuid(),'50000000-0000-4000-8000-000000000010',
  (select id from review_blocking),1,'open','Stale reopen')$$,
- '40001','Review thread revision is stale.','lifecycle writes fence stale thread revisions');
+ 'PT412','Review thread revision is stale.','lifecycle writes fence stale thread revisions');
 set local "request.jwt.claim.sub"='50000000-0000-4000-8000-000000000006';
 select is((public.transition_artifact_review_thread_once(gen_random_uuid(),'50000000-0000-4000-8000-000000000010',
  (select id from review_blocking),2,'open','Admin reopened')).status,'open','admin may reopen under fallback policy');
