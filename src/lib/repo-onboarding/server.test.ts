@@ -19,8 +19,16 @@ function buildAdmin(input: {
   repository?: Record<string, unknown>;
   writeError?: { code: string; message: string };
 }) {
+  /** Saved setup results, without the branch reservations that precede them. */
   const upserts: unknown[] = [];
-  const state = { onboardingRow: input.onboardingRow, deleting: false };
+  const reservations: unknown[] = [];
+  const record = (values: Record<string, unknown>) =>
+    (values.setup_branch_name && !values.setup_pr_number ? reservations : upserts).push(values);
+  const state = {
+    onboardingRow: input.onboardingRow,
+    deleting: false,
+    writeError: input.writeError ?? null,
+  };
   const repository = input.repository ?? {
     default_branch: "main",
     full_name: "acme/app",
@@ -101,11 +109,11 @@ function buildAdmin(input: {
         },
         upsert(values: Record<string, unknown>, options?: { ignoreDuplicates?: boolean }) {
           const ignored = Boolean(options?.ignoreDuplicates && state.onboardingRow);
-          if (!ignored) upserts.push(values);
-          if (!input.writeError && !ignored) state.onboardingRow = { ...values };
+          if (!ignored) record(values);
+          if (!state.writeError && !ignored) state.onboardingRow = { ...values };
           const result = async () => ({
             data: ignored ? null : values,
-            error: input.writeError ?? null,
+            error: state.writeError,
           });
           return { select: () => ({ maybeSingle: result, single: result }) };
         },
@@ -122,10 +130,16 @@ function buildAdmin(input: {
             },
             select: () => ({
               maybeSingle: async () => {
-                if (input.writeError) return { data: null, error: input.writeError };
+                if (state.writeError) return { data: null, error: state.writeError };
                 const row = state.onboardingRow;
-                if (!row || (row.setup_pr_number ?? null) !== filters.setup_pr_number)
+                if (
+                  !row ||
+                  ["setup_branch_name", "setup_pr_number"].some(
+                    (key) => key in filters && (row[key] ?? null) !== filters[key],
+                  )
+                )
                   return { data: null, error: null };
+                record(values);
                 state.onboardingRow = { ...row, ...values };
                 return { data: state.onboardingRow, error: null };
               },
@@ -137,7 +151,7 @@ function buildAdmin(input: {
     },
   };
 
-  return { admin, upserts, state };
+  return { admin, reservations, state, upserts };
 }
 
 const openSnapshot = {
@@ -294,7 +308,6 @@ describe("startRepositoryOnboarding", () => {
     const f = buildAdmin({ onboardingRow });
     const github = setupGitHub();
     const pulls = new Map<number, { branch: string; open: boolean }>();
-    const deletedRefs: string[] = [];
     const octokit = {
       request: vi.fn(async (route: string, params?: Record<string, unknown>) => {
         const number = Number(params?.pull_number);
@@ -314,12 +327,8 @@ describe("startRepositoryOnboarding", () => {
             },
           };
         }
-        if (route === "PATCH /repos/{owner}/{repo}/pulls/{pull_number}") {
-          pulls.get(number)!.open = false;
-          return { data: null };
-        }
-        if (route === "DELETE /repos/{owner}/{repo}/git/refs/{ref}")
-          deletedRefs.push(String(params?.ref));
+        // GitHub is unavailable for clean-up, so a second PR would stay open.
+        if (/^(PATCH|DELETE) /.test(route)) throw new Error("GitHub timed out");
         return github.request(route, params);
       }),
     };
@@ -332,16 +341,69 @@ describe("startRepositoryOnboarding", () => {
 
     clock.mockRestore();
     const tracked = f.state.onboardingRow?.setup_pr_number;
-    expect(pulls.size).toBe(2);
-    expect([...pulls].filter(([, pull]) => pull.open).map(([number]) => number)).toEqual([tracked]);
-    expect(deletedRefs).toEqual(
-      [...pulls].filter(([, pull]) => !pull.open).map(([, pull]) => `heads/${pull.branch}`),
+    expect([...pulls.keys()]).toEqual([tracked]);
+    expect(results.map((result) => result.pullRequestResult)).toContain("created");
+    expect(f.state.onboardingRow).toMatchObject({ status: "pr_open" });
+  });
+
+  it("reserves the branch before creating it on GitHub", async () => {
+    const f = buildAdmin({ onboardingRow: null });
+    const reservedAt: Record<string, number> = {};
+    const octokit = setupGitHub({
+      afterMutation: (route) => {
+        reservedAt[route.split("/").at(-1)!] = f.reservations.length;
+      },
+    });
+    await start(f, octokit);
+    expect(reservedAt).toEqual({ commits: 0, pulls: 1, refs: 1, trees: 0 });
+  });
+
+  it.each([
+    { created: true, label: "after the PR was opened" },
+    { created: false, label: "after the branch was created" },
+  ])("continues on the reserved branch when a request stopped $label", async ({ created }) => {
+    const branch = "wallie/setup-app-reserved";
+    const f = buildAdmin({
+      onboardingRow: {
+        github_repository_id: "repo-1",
+        setup_branch_name: branch,
+        setup_pr_number: null,
+        setup_pr_url: null,
+        status: "not_set_up",
+      },
+    });
+    const github = setupGitHub();
+    const existing = { ...openSnapshot, head: { ref: branch, sha: "created" } };
+    let open = created;
+    const octokit = {
+      request: vi.fn(async (route: string, params?: Record<string, unknown>) => {
+        if (route === "GET /repos/{owner}/{repo}/pulls") {
+          expect(params).toMatchObject({ head: `acme:${branch}`, state: "all" });
+          return { data: open ? [existing] : [] };
+        }
+        if (route === "POST /repos/{owner}/{repo}/git/refs")
+          throw Object.assign(new Error("Reference already exists"), { status: 422 });
+        if (route === "POST /repos/{owner}/{repo}/pulls") {
+          expect(params).toMatchObject({ head: branch });
+          open = true;
+          // Another request opened the PR for this branch a moment earlier.
+          throw Object.assign(new Error("A pull request already exists"), { status: 422 });
+        }
+        return github.request(route, params);
+      }),
+    };
+
+    const result = await start(f, octokit as never);
+
+    expect(result.pullRequestResult).toBe("existing");
+    expect(f.state.onboardingRow).toMatchObject({
+      setup_branch_name: branch,
+      setup_pr_number: 12,
+      status: "pr_open",
+    });
+    expect(octokit.request.mock.calls.some(([route]) => /^(PATCH|DELETE) /.test(route))).toBe(
+      false,
     );
-    expect(results.map((result) => result.onboarding.setupPrNumber)).toEqual([tracked, tracked]);
-    expect(results.map((result) => result.pullRequestResult).sort()).toEqual([
-      "created",
-      "existing",
-    ]);
   });
 
   it("opens a setup PR that only removes exact retired Wallie skills", async () => {
@@ -399,7 +461,8 @@ describe("startRepositoryOnboarding", () => {
       let identityAbsentAtDelivery = false;
       const octokit = setupGitHub({
         afterMutation: (route) => {
-          if (route.endsWith("/pulls")) identityAbsentAtDelivery = f.state.onboardingRow === null;
+          if (route.endsWith("/pulls"))
+            identityAbsentAtDelivery = !f.state.onboardingRow?.setup_pr_number;
         },
         snapshot: () => ({ ...openSnapshot, ...outcome, updated_at: "2026-10-11T00:00:02Z" }),
       });
@@ -755,10 +818,14 @@ describe("startRepositoryOnboarding", () => {
   ])(
     "cleans its new PR when database admission rejects the later write with $code",
     async (writeError) => {
-      const f = buildAdmin({ onboardingRow: null, writeError });
-      const octokit = setupGitHub();
+      const f = buildAdmin({ onboardingRow: null });
+      const octokit = setupGitHub({
+        afterMutation: (route) => {
+          if (route.endsWith("/pulls")) f.state.writeError = writeError;
+        },
+      });
       await expect(start(f, octokit)).rejects.toBeInstanceOf(WorkspaceDeletingError);
-      expect(f.state.onboardingRow).toBeNull();
+      expect(f.upserts).toEqual([]);
       expect(octokit.request).toHaveBeenCalledWith(
         "PATCH /repos/{owner}/{repo}/pulls/{pull_number}",
         expect.objectContaining({
