@@ -44,6 +44,12 @@ const sandboxActionMessages: Readonly<Record<string, string>> = {
     "Sandbox connection update is already in progress. Try again shortly.",
   "Sandbox provider setting changed. Refresh and try again.":
     "The workspace default changed elsewhere. Refresh this page before trying again.",
+  "Sandbox acquisition cleanup is still pending.":
+    "Wallie is still cleaning up a sandbox from this connection. Try again in a few minutes.",
+  "The new key cannot see sandboxes started with the saved key. Use a key from the same account, or try again after they expire.":
+    "This key can’t see sandboxes started with the saved key. Use a key from the same account, or try again after they expire (within a day or so).",
+  "The sandbox provider refused the saved credentials, so earlier sandboxes cannot be cleaned up.":
+    "The provider refused the saved credentials, so Wallie can’t clean up earlier sandboxes. Save a working key for the same account, endpoint or project first.",
   "Sandbox provider is disabled.": "Ask your deployment admin to enable this sandbox provider.",
   "Vercel rejected the token or team access.":
     "Vercel rejected the token or team access. Check both, then try again.",

@@ -64,6 +64,7 @@ describe("SessionCompletionSummary", () => {
     ["blocked", "required_checks_pending", "Required checks haven’t passed yet."],
     ["failed", "workflow_permission", "changes GitHub workflow files"],
     ["failed", "merge_deadline_exceeded", "Wallie stopped retrying 24 hours after approval."],
+    ["failed", "merge_outcome_unknown", "GitHub didn’t confirm the merge before the deadline."],
     ["superseded", "pr_head_changed", "the reviewed commit wasn’t merged"],
   ] as const)("explains a %s merge (%s)", (status, lastErrorCode, text) => {
     render(

@@ -329,6 +329,8 @@ async function attachE2BDetachedSandbox(
 }
 
 export const e2bSandboxDriver: SandboxProviderDriver<E2BConnection> = {
+  // The SDK reports a 401 only through this error's name.
+  isCredentialRefusal: (error) => error instanceof Error && error.name === "AuthenticationError",
   create: createE2BSessionSandbox,
   createUtility: async (input, connection) => {
     const sandbox = await createE2BSandbox(connection, {

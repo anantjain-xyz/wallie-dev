@@ -219,6 +219,43 @@ select is(pg_temp.join_conflict_digest((select (claim->>'runId')::uuid from conf
 
 set local request.jwt.claim.role = 'service_role';
 select set_config('request.jwt.claim.sub',pg_temp.op651_id(1)::text,true);
+-- A member can cancel the visible join run from the session, and can archive the
+-- session while it runs. Both keep the review or approval the join reopened.
+create function pg_temp.cancel_join(p_claim jsonb,p_request integer) returns uuid[] language sql as $$
+  select canceled.job_ids from public.cancel_session_command_once((p_claim->>'workspaceId')::uuid,
+    (p_claim->>'factoryId')::uuid,pg_temp.op651_id(21),(p_claim->>'parentSessionId')::uuid,
+    pg_temp.op651_id(p_request),repeat('1',64),(p_claim->>'runId')::uuid) canceled
+$$;
+create function pg_temp.archive_join(p_claim jsonb) returns uuid[] language sql as $$
+  select archived.job_ids from public.archive_session_job_attempts((p_claim->>'parentSessionId')::uuid,
+    (p_claim->>'workspaceId')::uuid,'Archived by a member.') archived
+$$;
+create temp table member_canceled as select pg_temp.claim_join(pg_temp.request_join('parallel',231)) as claim;
+select is((select pg_temp.cancel_join(claim,331) from member_canceled),
+  (select array[(claim->>'jobId')::uuid] from member_canceled),'a member cancels the running join');
+select is((select parent.phase_status::text from member_canceled
+  join public.sessions parent on parent.id=(claim->>'parentSessionId')::uuid),'awaiting_review',
+  'canceling the join restores the parent review that it reopened');
+select lives_ok($$select pg_temp.request_join('parallel',232)$$,'the branch outputs can be joined again');
+create temp table archived_review as select pg_temp.claim_join(pg_temp.request_join('parallel',232)) as claim;
+select pg_temp.archive_join(claim) from archived_review;
+select is((select parent.phase_status::text||'/'||(parent.archived_at is not null) from archived_review
+  join public.sessions parent on parent.id=(claim->>'parentSessionId')::uuid),'awaiting_review/true',
+  'archiving during a join keeps the parent review');
+select pg_temp.approve_branch(root."sessionId") from branch_owner root where root.scenario='canceled';
+create temp table approved_archive as
+select parent.archived_at from branch_owner root join public.sessions parent on parent.id=root."sessionId" where root.scenario='canceled';
+create temp table approved_canceled as select pg_temp.claim_join(pg_temp.request_join('canceled',233)) as claim;
+select pg_temp.cancel_join(claim,332) from approved_canceled;
+select is((select parent.phase_status::text||'/'||(parent.archived_at=original.archived_at) from approved_canceled
+  join public.sessions parent on parent.id=(claim->>'parentSessionId')::uuid cross join approved_archive original),
+  'approved/true','canceling the join restores an approved parent and its original archive time');
+create temp table approved_archived as select pg_temp.claim_join(pg_temp.request_join('canceled',234)) as claim;
+select pg_temp.archive_join(claim) from approved_archived;
+select is((select parent.phase_status::text||'/'||(parent.archived_at=original.archived_at) from approved_archived
+  join public.sessions parent on parent.id=(claim->>'parentSessionId')::uuid cross join approved_archive original),
+  'approved/true','archiving during a join restores an approved parent and its original archive time');
+
 create temp table queued_deadline as select pg_temp.request_join('bounded',226) as receipt;
 -- The dispatch uses transaction time. Keep fixture setup from consuming the cutoff.
 create temp table deadline_dispatch as

@@ -212,6 +212,7 @@
   "review_hold_member_release.sql": 0.6,
   "review_ready_hold.sql": 1.4,
   "routing_rule_receipts.sql": 4.3,
+  "run_export_snapshot_failure.sql": 1.5,
   "run_failure_guidance.sql": 0.2,
   "run_transcript_rls_access.sql": 0.2,
   "runtime_invariant_violations.sql": 0.3,

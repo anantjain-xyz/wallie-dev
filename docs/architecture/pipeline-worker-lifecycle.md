@@ -170,6 +170,9 @@ opts out, that final approval also queues a squash merge of the session's PR
 a status mapped to Rework, `apply_linear_session_transition` moves the session
 to its factory's configured rework stage as `rejected` and enqueues a new run. This is
 intended product behavior, not a lost race: Rework may reopen approved work.
+The exception is a triage session whose scope was accepted: that scope is final,
+so the transition returns `scope_accepted` and leaves the session approved. Start
+a new session to change the scope.
 Archived sessions are never rerouted. The [TLA+ model](tla/SessionLifecycle.tla)
 leaves Linear rerouting out, so its `ApprovedIsTerminal` property holds only
 within that scope.
@@ -177,6 +180,7 @@ within that scope.
 ## Stage identity
 
 - A stage is identified durably by `pipeline_stages.id`.
+- A pipeline save stores a new stage under the id submitted with it, so repeating a save whose response was lost updates that stage. A new stage without an id, or with one another pipeline uses, gets a generated id.
 - Its slug is workspace-editable display and template identity; artifact rows
   retain both stage ID and slug where the schema requires them.
 - Stage ordering comes from `pipeline_stages.position`.
@@ -374,6 +378,10 @@ attempt. Terminal jobs are never reactivated.
 `in_progress` session under one session lock. Run-level cancellation supplies
 `expectedRunId`; an outdated button cannot cancel a successor attempt.
 
+A workflow join reopens a reviewed or approved parent stage. Run-level
+cancellation and archive both return that stage to its earlier review or
+approval instead of rejecting it.
+
 The returned run IDs are the cleanup authority. Provider cleanup stops only
 those resources, including a successfully published run whose job was still
 active when canceled. That run and its artifact remain successful. A sandbox
@@ -495,6 +503,10 @@ stable stage IDs once the factory has a published definition.
 - A Rework route applies to unarchived `approved` sessions too and returns them
   to `rejected` at the rework stage; see
   [the three status domains](#the-three-status-domains).
+- Todo and In Progress queue a run of the current stage when its phase is
+  `in_progress` or `rejected`. They are only recorded while the current artifact
+  waits behind the pending-review gate: that stage has finished, and its review
+  opens on its own. Rework and landing targets still replace such an artifact.
 - Pause, ignore, and unmapped observations are also recorded. A changed effective
   route or a later source span can apply once; polls are latest-state observation,
   not replay of every intermediate Linear transition.
@@ -599,7 +611,10 @@ never merge.
   head mismatch is `superseded`. 401/403, workflow-file permission, disabled
   squash merging, 404 and 422 are `failed` at once. Rate limits and unknown or
   5xx answers are retried. A lost merge response is never treated as a result;
-  the next GET decides.
+  the next GET decides. If the lease expires after the deadline there is no next
+  GET: the request fails with `merge_outcome_unknown`. An observed merge of the
+  reviewed head then settles the epoch's newest request as `merged` when it
+  failed with that code or `github_unavailable`; other failures stand.
 - **Supersede.** When the session leaves `approved` (Linear Rework, a new
   run), a trigger supersedes its active request; a new final approval replaces
   any older one; a closed or merged epoch settles it. Approval, rejection and

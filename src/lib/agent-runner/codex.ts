@@ -61,8 +61,8 @@ export type CodexRunnerOptions = {
  * Runs `codex exec` inside a per-session sandbox. API keys and Codex access
  * tokens are injected only into the process environment. ChatGPT subscription
  * auth writes the saved Codex auth.json before the run and persists any
- * refreshed auth cache after the CLI exits. Streams stdout line-by-line as
- * AgentEvents.
+ * refreshed auth cache after the CLI exits, or when the run is cut short.
+ * Streams stdout line-by-line as AgentEvents.
  *
  * Expects `codex` on PATH inside the sandbox (installed at sandbox boot).
  */
@@ -332,18 +332,32 @@ export class CodexRunner implements AgentRunner {
     let stdoutBuf = "";
     let stderrBuf = "";
 
-    for await (const log of proc.logs()) {
-      if (log.stream === "stderr") {
-        stderrBuf += log.data;
-        continue;
+    let authSettled = false;
+
+    try {
+      for await (const log of proc.logs()) {
+        if (log.stream === "stderr") {
+          stderrBuf += log.data;
+          continue;
+        }
+
+        stdoutBuf += log.data;
+        const lines = stdoutBuf.split("\n");
+        stdoutBuf = lines.pop() ?? "";
+
+        for (const line of lines) {
+          for (const event of trackedCodexLine(line, tools)) {
+            if (event.type === "error") errors.push(event.message);
+            else {
+              if (event.type === "progress") lastMessage = event.text;
+              yield event;
+            }
+          }
+        }
       }
 
-      stdoutBuf += log.data;
-      const lines = stdoutBuf.split("\n");
-      stdoutBuf = lines.pop() ?? "";
-
-      for (const line of lines) {
-        for (const event of trackedCodexLine(line, tools)) {
+      if (stdoutBuf.trim()) {
+        for (const event of trackedCodexLine(stdoutBuf, tools)) {
           if (event.type === "error") errors.push(event.message);
           else {
             if (event.type === "progress") lastMessage = event.text;
@@ -351,50 +365,55 @@ export class CodexRunner implements AgentRunner {
           }
         }
       }
-    }
 
-    if (stdoutBuf.trim()) {
-      for (const event of trackedCodexLine(stdoutBuf, tools)) {
-        if (event.type === "error") errors.push(event.message);
-        else {
-          if (event.type === "progress") lastMessage = event.text;
-          yield event;
-        }
+      yield* tools.gaps();
+      const code = await proc.exitCode;
+      const stderr = safety.redact(stderrBuf);
+      const errorMessage = code === 0 ? null : codexExitErrorMessage(code, stderr);
+      const authenticationFailed =
+        code !== 0 && isAuthFailure(`codex CLI exited with code ${code}: ${stderr.slice(0, 500)}`);
+      // The outcome below decides what happens to the saved sign-in, even when it throws.
+      authSettled = true;
+      if (authenticationFailed) {
+        await store.markChatGptAuthReconnectRequired({
+          previousCredentialGeneration: credential.credentialGeneration,
+          previousCredentialVersion: credential.credentialVersion,
+          reason:
+            "The saved ChatGPT Codex sign-in is no longer valid. Reconnect Codex in Settings.",
+          userId: credential.userId,
+        });
+      } else {
+        await persistRefreshedChatGptAuthJson({
+          credential,
+          sandbox,
+          store,
+          authFile: codexAuthFile,
+          safety,
+        });
+      }
+
+      if (errorMessage) errors.push(errorMessage);
+
+      yield* codexSessionCompletion(
+        sandbox,
+        finalOutputFile,
+        errors,
+        lastMessage,
+        code !== 0 && redactRunSensitiveText(stderr).length > 500,
+      );
+    } finally {
+      // A consumer that stops early (budget, deadline, cancellation) closes this
+      // generator mid-stream, and the refreshed sign-in would go with the sandbox.
+      if (!authSettled && !isAuthFailure(stderrBuf)) {
+        await saveInterruptedChatGptAuth({
+          credential,
+          sandbox,
+          store,
+          authFile: codexAuthFile,
+          safety,
+        });
       }
     }
-
-    yield* tools.gaps();
-    const code = await proc.exitCode;
-    const stderr = safety.redact(stderrBuf);
-    const errorMessage = code === 0 ? null : codexExitErrorMessage(code, stderr);
-    const authenticationFailed =
-      code !== 0 && isAuthFailure(`codex CLI exited with code ${code}: ${stderr.slice(0, 500)}`);
-    if (authenticationFailed) {
-      await store.markChatGptAuthReconnectRequired({
-        previousCredentialGeneration: credential.credentialGeneration,
-        previousCredentialVersion: credential.credentialVersion,
-        reason: "The saved ChatGPT Codex sign-in is no longer valid. Reconnect Codex in Settings.",
-        userId: credential.userId,
-      });
-    } else {
-      await persistRefreshedChatGptAuthJson({
-        credential,
-        sandbox,
-        store,
-        authFile: codexAuthFile,
-        safety,
-      });
-    }
-
-    if (errorMessage) errors.push(errorMessage);
-
-    yield* codexSessionCompletion(
-      sandbox,
-      finalOutputFile,
-      errors,
-      lastMessage,
-      code !== 0 && redactRunSensitiveText(stderr).length > 500,
-    );
   }
 }
 
@@ -716,6 +735,34 @@ async function persistRefreshedChatGptAuthJson(input: {
     previousCredentialVersion: input.credential.credentialVersion,
     userId: input.credential.userId,
   });
+}
+
+/** Well under the processor's wait for a runner to close, which precedes its cutoff snapshot. */
+const INTERRUPTED_AUTH_SAVE_TIMEOUT_MS = 5_000;
+
+/** Best effort: never replaces the reason the run stopped, and never outlasts its time limit. */
+async function saveInterruptedChatGptAuth(
+  input: Parameters<typeof persistRefreshedChatGptAuthJson>[0],
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      persistRefreshedChatGptAuthJson(input),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new DOMException("Timed out.", "TimeoutError")),
+          INTERRUPTED_AUTH_SAVE_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } catch (error) {
+    // A parse error can quote the credential file, so log only the error's name.
+    console.warn("[codex] could not save the sign-in of an interrupted run", {
+      errorName: error instanceof Error ? error.name : "unknown",
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 type CodexMcpServers = Awaited<ReturnType<typeof prepareMcpAdapter>>["servers"];

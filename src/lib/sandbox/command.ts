@@ -60,6 +60,22 @@ export class SandboxLogBuffer {
     this.wake();
   }
 
+  /** Appends the part of the provider's final output that never reached the live stream. */
+  complete(output: { stderr: string; stdout: string }): void {
+    for (const stream of ["stdout", "stderr"] as const) {
+      const sent = this.entries
+        .filter((entry) => entry.stream === stream)
+        .map((entry) => entry.data)
+        .join("");
+      // A stream that closes inside a multi-byte character ends in replacement characters.
+      const received = [sent, sent.replace(/\uFFFD+$/, "")].find((prefix) =>
+        output[stream].startsWith(prefix),
+      );
+      const missed = received === undefined ? "" : output[stream].slice(received.length);
+      if (missed) this.push({ data: missed, stream });
+    }
+  }
+
   close(): void {
     this.closed = true;
     this.wake();

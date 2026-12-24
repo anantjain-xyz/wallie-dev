@@ -622,7 +622,9 @@ export function ArtifactReviewPanel({
       `${baseUrl}/${selectedThread.id}`,
       "PATCH",
       payload,
-      JSON.stringify({ threadId: selectedThread.id, status, reason }),
+      // The revision separates a retry from the same decision made after the thread changed:
+      // reusing the first request ID there would only return its old receipt.
+      JSON.stringify({ threadId: selectedThread.id, ...payload }),
       "transition",
     );
     if (!result) return;

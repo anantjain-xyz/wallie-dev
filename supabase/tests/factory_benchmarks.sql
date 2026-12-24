@@ -124,7 +124,7 @@ select ok(bool_and(has_function_privilege('service_role', signature, 'EXECUTE')
 from (values
   ('public.create_factory_benchmark_task(uuid,uuid,uuid,uuid,text,text,text[],text,text)'),
   ('public.save_factory_benchmark_task_revision(uuid,uuid,uuid,uuid,uuid,text,text,text[],text,text)'),
-  ('public.save_factory_benchmark_suite_revision(uuid,uuid,uuid,text,text,uuid,uuid,uuid[],text[])')
+  ('public.save_factory_benchmark_suite_revision(uuid,uuid,uuid,text,text,uuid,uuid,uuid[],text[],uuid)')
 ) commands(signature);
 select ok(bool_and(not has_table_privilege('anon', relation, 'SELECT')
     and has_table_privilege('authenticated', relation, 'SELECT')
@@ -281,17 +281,17 @@ create function pg_temp.curate_benchmark_suite(
   p_name text, p_base_key text default null, p_tags text[] default null,
   p_preview uuid[] default null, p_allow_empty boolean default false,
   p_preserve boolean default false, p_actor uuid default null,
-  p_purpose text default 'holdout', p_explicit uuid[] default null
+  p_purpose text default 'holdout', p_explicit uuid[] default null, p_new_suite uuid default null
 ) returns public.factory_benchmark_suite_revisions language sql as $$
   select revision.* from benchmark_scope scope left join benchmark_suite_keys base on base.key = p_base_key
   cross join lateral public.curate_factory_benchmark_suite(scope.workspace_id, scope.factory_id,
     coalesce(p_actor, scope.owner_id), p_name, p_purpose, base.suite_id, base.revision_id,
-    p_explicit, p_tags, p_preview, p_allow_empty, p_preserve) revision
+    p_explicit, p_tags, p_preview, p_allow_empty, p_preserve, p_new_suite_id => p_new_suite) revision
   where scope.key = 'primary'
 $$;
 
 select ok(not has_function_privilege('authenticated',
-  'public.curate_factory_benchmark_suite(uuid,uuid,uuid,text,text,uuid,uuid,uuid[],text[],uuid[],boolean,boolean)',
+  'public.curate_factory_benchmark_suite(uuid,uuid,uuid,text,text,uuid,uuid,uuid[],text[],uuid[],boolean,boolean,uuid)',
   'EXECUTE'), 'guarded curation remains a privileged write');
 
 set local role service_role;
@@ -328,6 +328,56 @@ insert into benchmark_suite_keys
 select 'intentional-empty', revision.id, revision.suite_id
 from pg_temp.curate_benchmark_suite('Invoice empty', p_tags => array['missing'], p_preview => '{}',
   p_allow_empty => true) revision;
+
+-- A client names the suite it creates, so a create whose response was lost can
+-- be sent again.
+create temp table new_suites as
+select 'explicit' as key, revision.id, revision.suite_id
+from pg_temp.curate_benchmark_suite('Named create', p_new_suite => pg_temp.benchmark_id(90),
+  p_explicit => array(select revision_id from benchmark_task_keys where key = 'ui-only')) revision
+union all
+select 'tags', revision.id, revision.suite_id
+from pg_temp.curate_benchmark_suite('Named by tag', p_new_suite => pg_temp.benchmark_id(91),
+  p_tags => array['UI'], p_preview => array(select revision_id from benchmark_task_keys where key = 'ui-only')) revision
+union all
+select 'empty', revision.id, revision.suite_id
+from pg_temp.curate_benchmark_suite('Named empty', p_new_suite => pg_temp.benchmark_id(92),
+  p_explicit => '{}', p_allow_empty => true) revision;
+select results_eq($$select suite_id from new_suites order by key$$,
+  $$values (pg_temp.benchmark_id(92)), (pg_temp.benchmark_id(90)), (pg_temp.benchmark_id(91))$$,
+  'a new suite takes the identity its client chose');
+select is((select revision.id from pg_temp.curate_benchmark_suite(' Named create ', p_new_suite => pg_temp.benchmark_id(90),
+    p_explicit => array(select revision_id from benchmark_task_keys where key = 'ui-only')) revision),
+  (select id from new_suites where key = 'explicit'), 'an identical retried create returns the first revision');
+select is((select revision.id from pg_temp.curate_benchmark_suite('Named empty', p_new_suite => pg_temp.benchmark_id(92),
+    p_explicit => '{}', p_allow_empty => true) revision),
+  (select id from new_suites where key = 'empty'), 'also for an empty suite');
+-- A task gains the tag after the create landed: the retry still finds its suite.
+insert into benchmark_task_keys
+select 'review-v4', revision.id, revision.task_id from pg_temp.edit_benchmark_task('review-v3', '{ui,triage}') revision;
+select is((select revision.id from pg_temp.curate_benchmark_suite('Named by tag', p_new_suite => pg_temp.benchmark_id(91),
+    p_tags => array['ui'], p_preview => array(select revision_id from benchmark_task_keys where key = 'ui-only')) revision),
+  (select id from new_suites where key = 'tags'), 'a retried tag create ignores matches that changed after it landed');
+select throws_ok($$select pg_temp.curate_benchmark_suite('Another name', p_new_suite => pg_temp.benchmark_id(90),
+  p_explicit => array(select revision_id from benchmark_task_keys where key = 'ui-only'))$$,
+  'PT409', null, 'the same identity with another name is refused');
+select throws_ok($$select pg_temp.curate_benchmark_suite('Named create', p_new_suite => pg_temp.benchmark_id(90),
+  p_explicit => array(select revision_id from benchmark_task_keys where key in ('ui-only', 'review-v4')))$$,
+  'PT409', null, 'and so is another task selection');
+select throws_ok($$select pg_temp.curate_benchmark_suite('Named create', p_new_suite => pg_temp.benchmark_id(90),
+  p_tags => array['ui'])$$, 'PT409', null, 'or another selection mode');
+select throws_ok($$select public.curate_factory_benchmark_suite(workspace_id, factory_id, owner_id, 'Named create', 'holdout',
+  p_task_revision_ids => '{}', p_allow_empty => true, p_new_suite_id => pg_temp.benchmark_id(90))
+  from benchmark_scope where key = 'foreign'$$,
+  'PT409', null, 'another workspace cannot reuse the identity');
+select throws_ok($$select pg_temp.curate_benchmark_suite('Both', p_base_key => 'tag-rename', p_preserve => true,
+  p_new_suite => pg_temp.benchmark_id(93))$$,
+  '22023', null, 'an edit takes no new identity');
+select isnt((select revision.suite_id from pg_temp.curate_benchmark_suite('Named create', p_new_suite => pg_temp.benchmark_id(94),
+    p_explicit => array(select revision_id from benchmark_task_keys where key = 'ui-only')) revision),
+  pg_temp.benchmark_id(90), 'two identities make two suites, also with equal names');
+select is((select count(*) from public.factory_benchmark_suite_revisions where name in ('Named create', 'Named by tag', 'Named empty')),
+  4::bigint, 'retries and refusals add no suite or revision');
 
 do $$
 begin

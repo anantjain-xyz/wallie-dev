@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { readSandboxCapabilityCheckOutcome } from "./check-status";
 import type { SandboxCapabilityReport } from "./contracts";
 import { capabilityReportSucceeded } from "./probe";
 import type { AgentProvider, SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
@@ -35,7 +36,7 @@ type SandboxCapabilityCheckInput = {
 /**
  * Where the latest applicable capability check stands. Only `current` lets a
  * run start; `failed` means the latest check for this exact runtime did not
- * pass, `running` that it has not finished, `stale` that the latest check was
+ * pass or was interrupted, `running` that it has not finished, `stale` that the latest check was
  * for another connection revision, agent, or qualification, and `missing` that
  * no check exists.
  */
@@ -48,7 +49,7 @@ export async function readSandboxCapabilityCheckState(
     const checks = input.admin
       .from("sandbox_capability_checks")
       .select(
-        "id, status, capabilities, agent_provider, agent_model, sandbox_provider, sandbox_connection_revision",
+        "id, status, checked_at, capabilities, agent_provider, agent_model, sandbox_provider, sandbox_connection_revision",
       )
       .eq("workspace_id", input.workspaceId)
       .eq("github_repository_id", input.repositoryId);
@@ -89,8 +90,9 @@ export async function readSandboxCapabilityCheckState(
     data.sandbox_connection_revision === input.connection.revision &&
     agentMatch;
   if (!runtimeMatch) return "stale";
-  if (data.status === "running") return "running";
-  return data.status === "success" &&
+  const { status } = readSandboxCapabilityCheckOutcome(data);
+  if (status === "running") return "running";
+  return status === "success" &&
     capabilityReportSucceeded(capabilities, input.connection.provider, input.agent.provider)
     ? "current"
     : "failed";

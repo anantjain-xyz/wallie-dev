@@ -11,6 +11,7 @@ import {
   performBotCardAction,
   recordBotCardResolution,
 } from "./bot-card-actions";
+import { botCardDone, botCardDoneLine } from "./bot-card-copy";
 import {
   TEST_ANSWER,
   TEST_FEEDBACK,
@@ -424,6 +425,38 @@ describe("text cards", () => {
   });
 
   it.each([
+    [
+      "with the session state",
+      () =>
+        json(200, {
+          ...phaseResult({ phaseStatus: "rejected" }),
+          feedbackBatchId: receipt.feedbackBatchId,
+          executionExhausted: true,
+        }),
+    ],
+    [
+      "still being reconciled",
+      () =>
+        json(202, {
+          feedbackBatchId: receipt.feedbackBatchId,
+          executionExhausted: true,
+          reconciliationRequired: true,
+        }),
+    ],
+  ])("confirms feedback saved without a rerun, %s", async (_label, reply) => {
+    fetchMock.mockImplementationOnce(reply);
+    await expect(performBotCardAction(testCard("request_changes"), deps)).resolves.toEqual({
+      outcome: "confirmed",
+      resultCode: "execution_budget_exhausted",
+    });
+    for (const line of [botCardDone, botCardDoneLine]) {
+      const card = testCard("request_changes");
+      expect(line(card, "execution_budget_exhausted")).toContain("doesn’t run again");
+      expect(line(card, null)).toContain("The stage runs again.");
+    }
+  });
+
+  it.each([
     ["a phase result without a feedback receipt", () => json(200, phaseResult())],
     [
       "a receipt for another session",
@@ -432,6 +465,10 @@ describe("text cards", () => {
     [
       "a mismatched revision generation",
       () => json(200, { ...phaseResult(), ...receipt, revisionGeneration: "x" }),
+    ],
+    [
+      "a batch without revision ids or an exhausted budget",
+      () => json(200, { ...phaseResult(), feedbackBatchId: receipt.feedbackBatchId }),
     ],
     ["a lost answer", () => Promise.reject(new TypeError("offline"))],
   ])("reports %s as unconfirmed", async (_label, reply) => {

@@ -123,10 +123,38 @@ it("saves a holdout suite by normalized tags with a separately described input",
   fireEvent.click(screen.getByRole("button", { name: "Save suite" }));
   await waitFor(() => expect(replace).toHaveBeenCalledOnce());
   expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
+    newSuiteId: expect.any(String),
     name: "UI holdout",
     purpose: "holdout",
     selection: { kind: "tags", tags: ["ui", "invoice"], previewTaskRevisionIds: [latest.id] },
   });
+});
+
+it("sends one new suite identity again when a save is retried after a lost response", async () => {
+  // The first response is lost after the database commits.
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValueOnce(
+      Response.json({ suiteId: draft.suiteId, revisionId: id(8), revisionNumber: 1 }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<SuiteCurationForm {...scope} taskChoices={[task]} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Suite name" }), {
+    target: { value: "UI regression" },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Include Invoice UI" }));
+  const save = screen.getByRole("button", { name: "Save suite" });
+  fireEvent.click(save);
+  expect(await screen.findByRole("alert")).toBeVisible();
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() => expect(replace).toHaveBeenCalledOnce());
+
+  const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0]).toMatchObject({ newSuiteId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  expect(bodies[1]).toEqual(bodies[0]);
 });
 
 it("keeps edited acceptance criteria on conflict and sends only task revision fields", async () => {

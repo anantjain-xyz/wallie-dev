@@ -197,8 +197,21 @@ describe("PATCH /api/profile", () => {
     expect(mocked.rpc).not.toHaveBeenCalled();
   });
 
+  it("keeps the new upload when the profile update may have committed", async () => {
+    // supabase-js reports a lost response without a database error code.
+    mocked.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "", message: "TypeError: fetch failed" },
+    });
+    const response = await PATCH(
+      formRequest("Anant Jain", "replace", imageFile("avatar.png", "image/png")),
+    );
+    expect(response.status).toBe(500);
+    expect(mocked.remove).not.toHaveBeenCalled();
+  });
+
   it("cleans up a new upload when database publication fails", async () => {
-    mocked.rpc.mockResolvedValue({ data: null, error: new Error("database unavailable") });
+    mocked.rpc.mockResolvedValue({ data: null, error: { code: "23514", message: "refused" } });
     const response = await PATCH(
       formRequest("Anant Jain", "replace", imageFile("avatar.webp", "image/webp")),
     );

@@ -359,6 +359,9 @@ export function ApproveGrant({
   const [expiresAt, setExpiresAt] = useState("");
   const [expiryPreview, setExpiryPreview] = useState("");
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
+  const [navigating, navigate] = useTransition();
+  // Approving creates a new grant each time, so an attempt that may have succeeded is not repeated.
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const expiryHint = useId();
   const action = useApiAction<unknown, [Command]>({
     call: (input) => requestAccess(route(scope, "execution-grants"), approvalUnavailable, input),
@@ -371,12 +374,17 @@ export function ApproveGrant({
         description: "The current release is unchanged.",
         tone: "success",
       });
-      router.push(
-        workspaceGovernancePath(scope.workspaceSlug, {
-          factory: scope.factoryId,
-          grant: receipt.data.grant.id,
-        }),
+      navigate(() =>
+        router.push(
+          workspaceGovernancePath(scope.workspaceSlug, {
+            factory: scope.factoryId,
+            grant: receipt.data.grant.id,
+          }),
+        ),
       );
+    },
+    onError: (message) => {
+      if (message === approvalUnavailable) setUnconfirmed(true);
     },
     setFlashMessage: setFeedback,
   });
@@ -386,6 +394,7 @@ export function ApproveGrant({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (navigating || unconfirmed) return;
     const fields = new FormData(event.currentTarget);
     const expiry = new Date(String(fields.get("expiresAt") ?? ""));
     if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now()) {
@@ -484,7 +493,7 @@ export function ApproveGrant({
   return (
     <form className="min-w-0 space-y-5" onSubmit={submit}>
       <InlineActionMessage message={feedback} />
-      <fieldset className="min-w-0 space-y-5" disabled={action.isBusy}>
+      <fieldset className="min-w-0 space-y-5" disabled={action.isBusy || navigating}>
         <legend className="sr-only">Execution grant scope</legend>
         <GrantFormGroup title="Who and where">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -611,10 +620,10 @@ export function ApproveGrant({
             This grants the selected permissions. It doesn’t change the current release.
           </p>
         </div>
-        <Button className="ui-button ui-button-primary" type="submit">
+        <Button className="ui-button ui-button-primary" disabled={unconfirmed} type="submit">
           <ActionButtonLabel
             idle="Approve grant"
-            pending={action.isBusy}
+            pending={action.isBusy || navigating}
             pendingLabel="Approving…"
           />
         </Button>

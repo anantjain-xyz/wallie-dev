@@ -5,10 +5,12 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
+  type Ref,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { z } from "zod/v4";
@@ -176,7 +178,8 @@ export type RecoverableSessionDraft = {
   githubRepositoryId: string;
   imageDrafts: SessionImageDraft[];
   invalidateOverride: boolean;
-  launchTarget: SessionCreationLaunchTarget;
+  /** Null when the draft was set aside before a factory was chosen. */
+  launchTarget: SessionCreationLaunchTarget | null;
   linearDraftUrl: string;
   linearFieldOpen: boolean;
   manualAutoApprovePlanStage: boolean;
@@ -220,6 +223,9 @@ type FailedCreationAttempt = {
   draft: RecoverableSessionDraft;
   toastId: number | null;
 };
+
+/** Hand the composer's draft and its uploaded images to the caller; null when it has no edits. */
+type SetAsideDraft = () => RecoverableSessionDraft | null;
 
 type SessionCreationNotice = {
   attemptId?: string;
@@ -349,6 +355,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
   const failedRef = useRef(new Map<string, FailedCreationAttempt>());
   const deferredNoticesRef = useRef<SessionCreationNotice[]>([]);
   const wasOpenRef = useRef(props.open);
+  const setAsideDraftRef = useRef<SetAsideDraft | null>(null);
 
   useLayoutEffect(() => {
     openRef.current = props.open;
@@ -428,15 +435,37 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
   );
 
   const recoverFailedAttempt = useCallback(
-    (attemptId: string) => {
+    function recoverDraft(attemptId: string) {
       const entry = failedRef.current.get(attemptId);
       if (!entry) return;
       failedRef.current.delete(attemptId);
       if (entry.toastId !== null) dismissToast(entry.toastId);
       detachActivePreview({ cancelCommittedNavigation: true });
-      restoreDraft(entry.draft, entry.draft.launchTarget);
+      // The composer holds one draft: offer the unsent one it replaces back the same way.
+      const unsent = setAsideDraftRef.current?.();
+      if (unsent) {
+        const unsentId = crypto.randomUUID();
+        failedRef.current.set(unsentId, { draft: unsent, toastId: null });
+        notifyResult({
+          attemptId: unsentId,
+          toast: {
+            title: "Your other draft is still here",
+            description: unsent.prompt.trim()
+              ? deriveSessionTitleFromPrompt(unsent.prompt)
+              : undefined,
+            duration: Infinity,
+            action: {
+              label: "Open draft",
+              altText: "Recover the unsent session draft",
+              onClick: () => recoverDraft(unsentId),
+            },
+            onDismiss: () => discardFailedAttempt(unsentId),
+          },
+        });
+      }
+      restoreDraft(entry.draft, entry.draft.launchTarget ?? undefined);
     },
-    [detachActivePreview, dismissToast, restoreDraft],
+    [detachActivePreview, discardFailedAttempt, dismissToast, notifyResult, restoreDraft],
   );
 
   const showPendingPreview = useCallback(
@@ -672,6 +701,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
       notifyResult={(toast) => publishNotice({ toast })}
       onSubmitInBackground={props.onPreviewChange ? submitInBackground : undefined}
       onReset={reset}
+      setAsideDraftRef={setAsideDraftRef}
     />
   );
 }
@@ -692,6 +722,7 @@ function CreateSessionDialogBody({
   onReset,
   open,
   returnTo,
+  setAsideDraftRef,
   userId,
   workspaceId,
   workflowLaunchActivationId,
@@ -701,6 +732,7 @@ function CreateSessionDialogBody({
   notifyResult: (toast: ToastInput) => void;
   onSubmitInBackground?: (submission: SessionCreationSubmission) => void;
   onReset: () => void;
+  setAsideDraftRef: Ref<SetAsideDraft>;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -736,7 +768,7 @@ function CreateSessionDialogBody({
     creationContextKey,
     initialFactories,
     // A restored draft goes back to the factory it was submitted to, not the page's.
-    initialDraft?.launchTarget.factoryId,
+    initialDraft?.launchTarget?.factoryId,
   );
   const targetFactoryId = destination.factory?.id.toLowerCase();
   const targetFactoryName = destination.catalogReady ? destination.factory?.name : undefined;
@@ -873,7 +905,7 @@ function CreateSessionDialogBody({
   if (fieldsFactoryId !== targetFactoryId) {
     setFieldsFactoryId(targetFactoryId);
     const restoringLaunch =
-      initialDraft !== null && targetFactoryId === initialDraft.launchTarget.factoryId;
+      initialDraft !== null && targetFactoryId === initialDraft.launchTarget?.factoryId;
     if (fieldsFactoryId !== undefined && !restoringLaunch) {
       setGithubRepositoryId("");
       setExcludedStageIds([]);
@@ -1422,13 +1454,7 @@ function CreateSessionDialogBody({
       return;
     }
 
-    const launchTarget: SessionCreationLaunchTarget = {
-      factoryId: targetFactoryId,
-      returnTo: returnTo ?? null,
-      workflowLaunchActivationId: workflowLaunchRequested
-        ? (workflowLaunchActivationId ?? null)
-        : null,
-    };
+    const launchTarget = currentLaunchTarget(targetFactoryId);
     const attempt: SessionCreationAttempt = {
       launchKey,
       launchTarget,
@@ -1504,7 +1530,19 @@ function CreateSessionDialogBody({
     await submitAttempt(attempt);
   }
 
-  function captureDraftState(launchTarget: SessionCreationLaunchTarget): RecoverableSessionDraft {
+  function currentLaunchTarget(factoryId: string): SessionCreationLaunchTarget {
+    return {
+      factoryId,
+      returnTo: returnTo ?? null,
+      workflowLaunchActivationId: workflowLaunchRequested
+        ? (workflowLaunchActivationId ?? null)
+        : null,
+    };
+  }
+
+  function captureDraftState(
+    launchTarget: SessionCreationLaunchTarget | null,
+  ): RecoverableSessionDraft {
     return {
       canDiscardAttachments: false,
       errorMessage,
@@ -1752,6 +1790,21 @@ function CreateSessionDialogBody({
     manualWorkflowActivationId ||
     manualOverrideChoice,
   );
+  useImperativeHandle(setAsideDraftRef, () => () => {
+    if (!draftHasEdits) return null;
+    const draft = captureDraftState(
+      unconfirmedAttempt?.launchTarget ??
+        (targetFactoryId ? currentLaunchTarget(targetFactoryId) : null),
+    );
+    // An upload this form will not see finish starts again when the draft reopens, and an
+    // image being removed stays removed.
+    draft.imageDrafts = draft.imageDrafts
+      .filter((image) => image.status !== "removing")
+      .map((image) => (image.status === "uploading" ? { ...image, status: "local" } : image));
+    draft.canDiscardAttachments = !unconfirmed;
+    transferDraftOwnership(draft);
+    return draft;
+  });
   const dialogDisabled = isSubmitting || unconfirmed;
   const atImageLimit = imageDrafts.length >= maxSessionAttachments;
   const canDropImages = scopeOptionsReady && !dialogDisabled && !atImageLimit;

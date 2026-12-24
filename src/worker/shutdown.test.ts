@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { createWorkerLifecycle } from "./lifecycle";
 import { createTimerTaskTracker, finishWorkerShutdown } from "./shutdown";
 
 function deferred() {
@@ -60,6 +61,32 @@ describe("createTimerTaskTracker", () => {
     task.resolve();
     await waiting;
     expect(idle).toBe(true);
+  });
+
+  it("waits for a callback that a running callback starts", async () => {
+    const sweep = deferred();
+    const followUp = deferred();
+    const tracker = createTimerTaskTracker();
+    tracker.run("stall sweep", async () => {
+      await sweep.promise;
+      tracker.run("canonical PR retry", () => followUp.promise);
+    });
+    const lifecycle = createWorkerLifecycle({
+      stopClaiming: () => {},
+      stopMaintenance: () => {},
+      stopAuxiliaryWork: async () => {},
+      waitForJobs: async () => {},
+      waitForMaintenance: () => tracker.waitForIdle(),
+    });
+    const settle = () => new Promise((done) => setTimeout(done, 0));
+    lifecycle.requestDrain();
+    sweep.resolve();
+    await settle();
+    expect(lifecycle.getPhase()).toBe("draining");
+
+    followUp.resolve();
+    await settle();
+    expect(lifecycle.getPhase()).toBe("drained");
   });
 
   it("reports callback failures without rejecting shutdown", async () => {

@@ -13,6 +13,7 @@ import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import {
   botCardOutcomeStore,
   confirmBotCardOnce,
+  startedBotCardOutcome,
   recordBotCardResolution,
   type BotActionCard,
   type BotCardStoredOutcome,
@@ -159,6 +160,7 @@ export function BotChat({
         }).slice(0, BOT_THREAD_MAX_REFRESHED_SESSIONS);
         for (;;) {
           let page: BotThreadPage;
+          const { botRevision } = stateRef.current;
           try {
             page = await fetchBotThread(
               botId,
@@ -177,7 +179,7 @@ export function BotChat({
             throw error;
           }
           if (!active || signal.aborted) return;
-          dispatch({ type: "newer-loaded", page });
+          dispatch({ type: "newer-loaded", page, botRevision });
           const next = page.messages.at(-1)?.sequence ?? after;
           if (!page.hasMoreNewer || next <= after) return;
           after = next;
@@ -382,6 +384,9 @@ export function BotChat({
     if (stateRef.current.cards[message.id]) return;
     void settleCard(message.id, async () => {
       dispatch({ type: "card-local", messageId: message.id, local: { phase: "confirming" } });
+      // Expired or not, an action already started may have happened.
+      const started = startedBotCardOutcome(message.id, card);
+      if (started) return started;
       // The button may have been pressed just as the card expired: never act on it.
       if (Date.parse(card.expiresAt) <= Date.now()) {
         return { outcome: "failed", resultCode: "expired" };
@@ -390,11 +395,12 @@ export function BotChat({
     });
   }
 
-  function dismissCard(message: CardMessage) {
+  function dismissCard(message: CardMessage, card: BotActionCard) {
     if (stateRef.current.cards[message.id]) return;
     void settleCard(message.id, async () => {
       dispatch({ type: "card-local", messageId: message.id, local: { phase: "dismissing" } });
-      return { outcome: "dismissed", resultCode: null };
+      // "Dismissed" says nothing happened, which a started action does not allow.
+      return startedBotCardOutcome(message.id, card) ?? { outcome: "dismissed", resultCode: null };
     });
   }
 
@@ -463,9 +469,10 @@ export function BotChat({
     const first = state.messages[0]?.sequence;
     if (first === undefined || olderStatus === "loading") return;
     setOlderStatus("loading");
+    const { botRevision } = stateRef.current;
     try {
       const page = await fetchBotThread(botId, { direction: "before", sequence: first });
-      dispatch({ type: "older-loaded", page });
+      dispatch({ type: "older-loaded", page, botRevision });
       setOlderStatus("idle");
     } catch {
       setOlderStatus("error");
@@ -473,7 +480,9 @@ export function BotChat({
   }
 
   // Changes saved from Details go into the thread's summary, so a later read
-  // (an edit made in another tab) replaces them rather than being masked.
+  // (an edit made in another tab) replaces them rather than being masked. A
+  // read already in flight may carry the bot as it was: its summary is dropped
+  // and the thread is read again.
   const currentBot = state.bot;
 
   function botChanged(change: BotDetailsChange) {
@@ -481,6 +490,7 @@ export function BotChat({
       Object.entries(change).filter(([, value]) => value !== undefined),
     ) as BotDetailsChange;
     dispatch({ type: "bot-updated", bot });
+    recovery.invalidate(`bot-thread:${botId}`);
     if (bot.name !== undefined || bot.status !== undefined) router.refresh();
     void unread?.refresh();
   }

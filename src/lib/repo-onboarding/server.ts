@@ -85,10 +85,20 @@ const setupPullRequestCleanupSchema = setupPullRequestSnapshotSchema.extend({
   head: z.object({ ref: z.string().min(1), sha: z.string().min(1) }),
 });
 
+const setupPullRequestListSchema = z.array(
+  setupPullRequestCleanupSchema.pick({ base: true, head: true, html_url: true, number: true }),
+);
+
 type CreatedSetupResources = {
   branchName: string;
   commitSha: string;
   prNumber?: number;
+};
+
+type SetupPullRequest = Required<CreatedSetupResources> & {
+  /** False when an earlier or concurrent request opened it. */
+  created: boolean;
+  prUrl: string;
 };
 
 type GitHubFileContent = {
@@ -211,6 +221,9 @@ export async function markRepositoryOnboardingReady(input: {
   return { onboarding };
 }
 
+const ONBOARDING_COLUMNS =
+  "github_repository_id, status, setup_branch_name, setup_pr_number, setup_pr_url, installed_skill_version, installed_skill_hash, conflict_report, last_error, updated_at";
+
 async function loadOnboardingRow(input: {
   admin: AdminClient;
   repositoryId: string;
@@ -218,9 +231,7 @@ async function loadOnboardingRow(input: {
 }): Promise<OnboardingRow | null> {
   const { data, error } = await input.admin
     .from("repository_onboarding_status")
-    .select(
-      "github_repository_id, status, setup_branch_name, setup_pr_number, setup_pr_url, installed_skill_version, installed_skill_hash, conflict_report, last_error, updated_at",
-    )
+    .select(ONBOARDING_COLUMNS)
     .eq("workspace_id", input.workspaceId)
     .eq("github_repository_id", input.repositoryId)
     .maybeSingle();
@@ -239,7 +250,7 @@ function hasInFlightSetupPullRequest(row: OnboardingRow | null): boolean {
   );
 }
 
-async function upsertOnboardingState(input: {
+type OnboardingStateWrite = {
   admin: AdminClient;
   conflictReport?: unknown;
   installedSkillHash?: string | null;
@@ -251,32 +262,99 @@ async function upsertOnboardingState(input: {
   setupPrUrl?: string | null;
   status: RepositoryOnboardingState["status"];
   workspaceId: string;
-}): Promise<RepositoryOnboardingState> {
+};
+
+function onboardingStateValues(input: OnboardingStateWrite) {
+  return {
+    conflict_report: (input.conflictReport ?? []) as Json,
+    github_repository_id: input.repositoryId,
+    installed_skill_hash: input.installedSkillHash ?? null,
+    installed_skill_version: input.installedSkillVersion ?? null,
+    last_error: input.lastError ?? null,
+    setup_branch_name: input.setupBranchName ?? null,
+    setup_pr_number: input.setupPrNumber ?? null,
+    setup_pr_url: input.setupPrUrl ?? null,
+    status: input.status,
+    workspace_id: input.workspaceId,
+  };
+}
+
+async function upsertOnboardingState(
+  input: OnboardingStateWrite,
+): Promise<RepositoryOnboardingState> {
   await assertWorkspaceAllowsSetup(input.admin, input.workspaceId);
   const { data, error } = await input.admin
     .from("repository_onboarding_status")
-    .upsert(
-      {
-        conflict_report: (input.conflictReport ?? []) as Json,
-        github_repository_id: input.repositoryId,
-        installed_skill_hash: input.installedSkillHash ?? null,
-        installed_skill_version: input.installedSkillVersion ?? null,
-        last_error: input.lastError ?? null,
-        setup_branch_name: input.setupBranchName ?? null,
-        setup_pr_number: input.setupPrNumber ?? null,
-        setup_pr_url: input.setupPrUrl ?? null,
-        status: input.status,
-        workspace_id: input.workspaceId,
-      },
-      { onConflict: "workspace_id,github_repository_id" },
-    )
-    .select(
-      "github_repository_id, status, setup_branch_name, setup_pr_number, setup_pr_url, installed_skill_version, installed_skill_hash, conflict_report, last_error, updated_at",
-    )
+    .upsert(onboardingStateValues(input), { onConflict: "workspace_id,github_repository_id" })
+    .select(ONBOARDING_COLUMNS)
     .single();
 
   throwOnboardingWriteError(error);
   return mapOnboardingRow(data as OnboardingRow, input.repositoryId);
+}
+
+/**
+ * Reserve the setup branch before anything is created on GitHub, unless another
+ * request changed the setup state since `previous` was read. A request that finds
+ * a reserved branch without a PR continues on it, and GitHub allows only one open
+ * PR per branch, so overlapping and retried requests cannot leave two.
+ */
+async function reserveSetupBranch(input: {
+  admin: AdminClient;
+  branchName: string;
+  previous: OnboardingRow | null;
+  repositoryId: string;
+  workspaceId: string;
+}): Promise<boolean> {
+  await assertWorkspaceAllowsSetup(input.admin, input.workspaceId);
+  const table = input.admin.from("repository_onboarding_status");
+  if (!input.previous) {
+    const { data, error } = await table
+      .upsert(
+        onboardingStateValues({
+          admin: input.admin,
+          repositoryId: input.repositoryId,
+          setupBranchName: input.branchName,
+          status: "not_set_up",
+          workspaceId: input.workspaceId,
+        }),
+        { ignoreDuplicates: true, onConflict: "workspace_id,github_repository_id" },
+      )
+      .select("setup_branch_name")
+      .maybeSingle();
+    throwOnboardingWriteError(error);
+    return data !== null;
+  }
+  const { setup_branch_name: branchName, setup_pr_number: prNumber } = input.previous;
+  let update = table
+    .update({ setup_branch_name: input.branchName, setup_pr_number: null, setup_pr_url: null })
+    .eq("workspace_id", input.workspaceId)
+    .eq("github_repository_id", input.repositoryId);
+  update = branchName
+    ? update.eq("setup_branch_name", branchName)
+    : update.is("setup_branch_name", null);
+  update = prNumber ? update.eq("setup_pr_number", prNumber) : update.is("setup_pr_number", null);
+  const { data, error } = await update.select("setup_branch_name").maybeSingle();
+  throwOnboardingWriteError(error);
+  return data !== null;
+}
+
+/** Track the PR of a reserved branch. Returns false when the reservation is gone or already used. */
+async function trackSetupPullRequest(
+  input: OnboardingStateWrite & { setupBranchName: string },
+): Promise<boolean> {
+  await assertWorkspaceAllowsSetup(input.admin, input.workspaceId);
+  const { data, error } = await input.admin
+    .from("repository_onboarding_status")
+    .update(onboardingStateValues(input))
+    .eq("workspace_id", input.workspaceId)
+    .eq("github_repository_id", input.repositoryId)
+    .eq("setup_branch_name", input.setupBranchName)
+    .is("setup_pr_number", null)
+    .select("setup_pr_number")
+    .maybeSingle();
+  throwOnboardingWriteError(error);
+  return data !== null;
 }
 
 function throwOnboardingWriteError(error: { code?: string; message?: string } | null): void {
@@ -475,6 +553,39 @@ async function readExistingFile(input: {
   }
 }
 
+/** The PR of a setup branch, whatever its state. */
+async function findSetupPullRequest(input: {
+  branchName: string;
+  githubRepoId: number;
+  octokit: InstallationOctokit;
+  owner: string;
+  repo: string;
+}): Promise<SetupPullRequest | null> {
+  const { data } = await input.octokit.request<unknown>("GET /repos/{owner}/{repo}/pulls", {
+    head: `${input.owner}:${input.branchName}`,
+    owner: input.owner,
+    per_page: 10,
+    repo: input.repo,
+    state: "all",
+  });
+  const pr = setupPullRequestListSchema
+    .parse(data)
+    .find(
+      (candidate) =>
+        candidate.head.ref === input.branchName && candidate.base.repo.id === input.githubRepoId,
+    );
+  return pr
+    ? {
+        branchName: input.branchName,
+        commitSha: pr.head.sha,
+        created: false,
+        prNumber: pr.number,
+        prUrl: pr.html_url,
+      }
+    : null;
+}
+
+/** Returns null when another request reserved the setup first. */
 async function createSetupPullRequest(input: {
   assertWorkspaceActive: () => Promise<void>;
   baseBranch: string;
@@ -485,8 +596,13 @@ async function createSetupPullRequest(input: {
   owner: string;
   repo: string;
   repositoryName: string;
-}): Promise<CreatedSetupResources & { prNumber: number; prUrl: string }> {
-  const branchName = `wallie/setup-${safeBranchSegment(input.repositoryName)}-${Date.now().toString(36)}`;
+  reserveBranch: (branchName: string) => Promise<boolean>;
+  /** Set when an earlier request reserved this branch and tracked no PR for it. */
+  reservedBranchName: string | null;
+}): Promise<SetupPullRequest | null> {
+  const branchName =
+    input.reservedBranchName ??
+    `wallie/setup-${safeBranchSegment(input.repositoryName)}-${Date.now().toString(36)}`;
 
   const { data: baseRef } = await input.octokit.request<GitRefResponse>(
     "GET /repos/{owner}/{repo}/git/ref/{ref}",
@@ -539,39 +655,58 @@ async function createSetupPullRequest(input: {
   );
 
   await input.assertWorkspaceActive();
-  await input.octokit.request("POST /repos/{owner}/{repo}/git/refs", {
-    owner: input.owner,
-    ref: `refs/heads/${branchName}`,
-    repo: input.repo,
-    sha: commit.sha,
-  });
+  if (!input.reservedBranchName && !(await input.reserveBranch(branchName))) return null;
+  let commitSha = commit.sha;
+  try {
+    await input.octokit.request("POST /repos/{owner}/{repo}/git/refs", {
+      owner: input.owner,
+      ref: `refs/heads/${branchName}`,
+      repo: input.repo,
+      sha: commitSha,
+    });
+  } catch (error) {
+    if (!input.reservedBranchName || readGitHubStatus(error) !== 422) throw error;
+    // The request that reserved the branch had already created it.
+    const { data: ref } = await input.octokit.request<GitRefResponse>(
+      "GET /repos/{owner}/{repo}/git/ref/{ref}",
+      { owner: input.owner, ref: `heads/${branchName}`, repo: input.repo },
+    );
+    commitSha = ref.object.sha;
+  }
 
   try {
     await input.assertWorkspaceActive();
   } catch (error) {
     await cleanupCreatedSetupResources({
       ...input,
-      created: { branchName, commitSha: commit.sha },
+      created: { branchName, commitSha },
     });
     throw error;
   }
-  const { data: pr } = await input.octokit.request<PullRequestResponse>(
-    "POST /repos/{owner}/{repo}/pulls",
-    {
-      base: input.baseBranch,
-      body: [
-        "Wallie setup adds or updates repo-local workflow skills so cloud agents can run the same mechanics every time.",
-        "",
-        "This PR only writes missing files or exact Wallie-owned legacy defaults, and removes retired Wallie skills only when they still match a version Wallie wrote. User-edited skill files are never overwritten or removed.",
-      ].join("\n"),
-      head: branchName,
-      owner: input.owner,
-      repo: input.repo,
-      title: "Set up Wallie workflow skills",
-    },
-  );
-
-  return { branchName, commitSha: commit.sha, prNumber: pr.number, prUrl: pr.html_url };
+  try {
+    const { data: pr } = await input.octokit.request<PullRequestResponse>(
+      "POST /repos/{owner}/{repo}/pulls",
+      {
+        base: input.baseBranch,
+        body: [
+          "Wallie setup adds or updates repo-local workflow skills so cloud agents can run the same mechanics every time.",
+          "",
+          "This PR only writes missing files or exact Wallie-owned legacy defaults, and removes retired Wallie skills only when they still match a version Wallie wrote. User-edited skill files are never overwritten or removed.",
+        ].join("\n"),
+        head: branchName,
+        owner: input.owner,
+        repo: input.repo,
+        title: "Set up Wallie workflow skills",
+      },
+    );
+    return { branchName, commitSha, created: true, prNumber: pr.number, prUrl: pr.html_url };
+  } catch (error) {
+    // GitHub refuses a second PR for the branch, so another request opened it.
+    const existing =
+      readGitHubStatus(error) === 422 ? await findSetupPullRequest({ ...input, branchName }) : null;
+    if (!existing) throw error;
+    return existing;
+  }
 }
 
 export async function startRepositoryOnboarding(input: {
@@ -642,22 +777,52 @@ export async function startRepositoryOnboarding(input: {
     return { onboarding };
   }
 
+  const reservedBranchName =
+    existingOnboarding?.setup_pr_number === null ? existingOnboarding.setup_branch_name : null;
   // Request failures must not overwrite a setup identity saved by this or a
   // concurrent request. Surface them to the caller and leave saved state intact.
-  const pr = await createSetupPullRequest({
-    assertWorkspaceActive: () => assertWorkspaceAllowsSetup(input.admin, input.workspaceId),
-    baseBranch,
-    deletePaths: plan.filesToDelete,
-    files: plan.filesToCreate,
-    githubRepoId: repository.repo_id,
-    octokit,
-    owner,
-    repo,
-    repositoryName: repository.name,
+  const pr =
+    (reservedBranchName
+      ? await findSetupPullRequest({
+          branchName: reservedBranchName,
+          githubRepoId: repository.repo_id,
+          octokit,
+          owner,
+          repo,
+        })
+      : null) ??
+    (await createSetupPullRequest({
+      assertWorkspaceActive: () => assertWorkspaceAllowsSetup(input.admin, input.workspaceId),
+      baseBranch,
+      deletePaths: plan.filesToDelete,
+      files: plan.filesToCreate,
+      githubRepoId: repository.repo_id,
+      octokit,
+      owner,
+      repo,
+      repositoryName: repository.name,
+      reserveBranch: (branchName) =>
+        reserveSetupBranch({ ...input, branchName, previous: existingOnboarding }),
+      reservedBranchName,
+    }));
+  const savedState = (current: OnboardingRow | null): StartRepositoryOnboardingResult => ({
+    onboarding: mapOnboardingRow(current, input.repositoryId),
+    ...(hasInFlightSetupPullRequest(current) ? { pullRequestResult: "existing" as const } : {}),
   });
+  // A concurrent request is setting this repository up. Its PR may not exist yet.
+  if (!pr) return savedState(await loadOnboardingRow(input));
 
+  const cleanupCreated = () =>
+    cleanupCreatedSetupResources({
+      githubRepoId: repository.repo_id,
+      octokit,
+      owner,
+      repo,
+      created: pr,
+    });
+  let tracked: boolean;
   try {
-    await upsertOnboardingState({
+    tracked = await trackSetupPullRequest({
       admin: input.admin,
       conflictReport: plan.conflicts,
       installedSkillHash: plan.conflicts.length === 0 ? plan.manifestHash : null,
@@ -670,16 +835,17 @@ export async function startRepositoryOnboarding(input: {
       workspaceId: input.workspaceId,
     });
   } catch (error) {
-    if (error instanceof WorkspaceDeletingError) {
-      await cleanupCreatedSetupResources({
-        githubRepoId: repository.repo_id,
-        octokit,
-        owner,
-        repo,
-        created: pr,
-      });
-    }
+    if (error instanceof WorkspaceDeletingError) await cleanupCreated();
     throw error;
+  }
+  if (!tracked) {
+    const current = await loadOnboardingRow(input);
+    if (current?.setup_pr_number !== pr.prNumber) {
+      // The setup state moved on without this PR, for example because a member
+      // marked the repository ready. Remove it and answer with the saved state.
+      await cleanupCreated();
+      return savedState(current);
+    }
   }
   const result = await refreshSetupPullRequest({
     ...input,
@@ -691,6 +857,6 @@ export async function startRepositoryOnboarding(input: {
     prNumber: pr.prNumber,
   });
   return result.onboarding.setupPrNumber === pr.prNumber
-    ? { ...result, pullRequestResult: "created" }
+    ? { ...result, pullRequestResult: pr.created ? "created" : "existing" }
     : result;
 }

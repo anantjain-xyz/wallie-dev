@@ -95,7 +95,7 @@ describe("startSandboxCapabilityCheck", () => {
       const rpc = vi.fn(async () => ({
         data: {
           capabilities: {},
-          checked_at: "2026-06-06T18:00:00.000Z",
+          checked_at: new Date().toISOString(),
           error_text: null,
           github_repository_id: "repo-1",
           id: "check-1",
