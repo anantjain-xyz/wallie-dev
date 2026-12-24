@@ -170,6 +170,9 @@ opts out, that final approval also queues a squash merge of the session's PR
 a status mapped to Rework, `apply_linear_session_transition` moves the session
 to its factory's configured rework stage as `rejected` and enqueues a new run. This is
 intended product behavior, not a lost race: Rework may reopen approved work.
+The exception is a triage session whose scope was accepted: that scope is final,
+so the transition returns `scope_accepted` and leaves the session approved. Start
+a new session to change the scope.
 Archived sessions are never rerouted. The [TLA+ model](tla/SessionLifecycle.tla)
 leaves Linear rerouting out, so its `ApprovedIsTerminal` property holds only
 within that scope.

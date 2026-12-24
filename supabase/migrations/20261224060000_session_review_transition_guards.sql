@@ -38,6 +38,10 @@ begin
 end;
 $function$;
 
+-- The transition runs with its caller's rights and checks only whether a scope
+-- was accepted for the session.
+grant select (session_id) on internal.factory_workflow_accepted_scopes to service_role;
+
 -- A Linear status mapped to Todo or In Progress is only recorded while a finished
 -- artifact waits for its review to open. Rework, landing, Done and Canceled still
 -- replace or end that work.
@@ -177,6 +181,19 @@ begin
   review_pending := s.phase_status = 'in_progress' and exists (
     select 1 from public.session_pr_sync sync
     where sync.session_id = s.id and sync.pending_review_artifact_id = s.current_artifact_id);
+  -- The first approval of a triage session freezes its accepted scope for the
+  -- workflow it starts. A rerun could never be approved, so refuse the move and
+  -- keep the approval. Approval locks the same session row before it records the
+  -- scope, so this read cannot race it.
+  if not initial_baseline and target.id is not null and exists (
+    select 1 from internal.factory_workflow_accepted_scopes accepted where accepted.session_id = s.id) then
+    update internal.session_linear_transition_receipts set source_span_id = p_source_span_id,
+      source_started_at = p_source_started_at, source_state_id = p_source_state_id,
+      issue_updated_at = p_source_issue_updated_at, routing_config = config_key, observed_at = now()
+    where session_id = s.id;
+    return query select 'scope_accepted', canceled_jobs, canceled_runs, queued_job, queued_run;
+    return;
+  end if;
   -- Refuse exhausted work before canceling jobs or deleting review history.
   if not initial_baseline and (target.id is not null or (route_key in('todo','in_progress')
       and s.phase_status in('in_progress','rejected') and not review_pending)) then
