@@ -495,6 +495,10 @@ stable stage IDs once the factory has a published definition.
 - A Rework route applies to unarchived `approved` sessions too and returns them
   to `rejected` at the rework stage; see
   [the three status domains](#the-three-status-domains).
+- Todo and In Progress queue a run of the current stage when its phase is
+  `in_progress` or `rejected`. They are only recorded while the current artifact
+  waits behind the pending-review gate: that stage has finished, and its review
+  opens on its own. Rework and landing targets still replace such an artifact.
 - Pause, ignore, and unmapped observations are also recorded. A changed effective
   route or a later source span can apply once; polls are latest-state observation,
   not replay of every intermediate Linear transition.
