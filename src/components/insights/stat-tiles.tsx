@@ -298,7 +298,14 @@ export function StatTile(props: StatTileProps) {
       )}
     >
       {props.href ? (
-        <Link className={cn(body, "transition-colors hover:bg-control-hover")} href={props.href}>
+        <Link
+          className={cn(
+            body,
+            // The sheet clips a ring drawn outside the tile.
+            "transition-colors hover:bg-control-hover focus-visible:-outline-offset-2!",
+          )}
+          href={props.href}
+        >
           <TileBody {...props} />
         </Link>
       ) : (
