@@ -1060,7 +1060,7 @@ function SessionWalliePanelContent({
   );
 
   return (
-    <div className="min-w-0 space-y-5 overflow-x-clip">
+    <div className="min-w-0 space-y-5 overflow-x-clip [overflow-clip-margin:1rem]">
       {flashMessage ? (
         <div
           aria-live="polite"
@@ -1088,18 +1088,14 @@ function SessionWalliePanelContent({
       ) : null}
 
       {isArchived ? (
-        <div
-          aria-live="polite"
-          className="rounded-content border border-border bg-control-muted p-3 text-sm leading-5 text-muted"
-          role="status"
-        >
+        <div aria-live="polite" className="ui-sheet p-4 text-sm leading-5 text-muted" role="status">
           Wallie is inactive in this archived session.
         </div>
       ) : null}
 
       {runs.length === 0 && !sessionRunBlock && blockingReasons.length > 0 ? (
         <details
-          className="rounded-content border border-border bg-control-muted p-4 text-sm leading-6 text-muted"
+          className="ui-sheet p-4 text-sm leading-6 text-muted"
           open={runs.length === 0 || Boolean(summaryRun?.canRetry)}
         >
           <summary className="cursor-pointer font-medium text-foreground">
@@ -1121,7 +1117,7 @@ function SessionWalliePanelContent({
       <div
         className={cn(
           "min-w-0",
-          focused ? "space-y-5" : "divide-y divide-border border-y border-border",
+          focused ? "space-y-5" : "ui-sheet divide-y divide-border px-4 sm:px-5",
         )}
       >
         {summaryRun ? (
@@ -1173,7 +1169,7 @@ function SessionWalliePanelContent({
         {historicalRuns.length > 0 || nextRunCursor ? (
           <SessionRunHistory count={historicalRuns.length} hasMore={Boolean(nextRunCursor)}>
             <div
-              className={cn("min-w-0 divide-y divide-border", focused && "border-y border-border")}
+              className={cn("min-w-0 divide-y divide-border", focused && "ui-sheet px-4 sm:px-5")}
             >
               {historyGroups.map((group) => (
                 <Fragment key={group.key}>

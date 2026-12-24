@@ -398,7 +398,7 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
                 </p>
                 <Button
                   aria-disabled={pending !== null}
-                  className="ui-button min-h-11 aria-disabled:opacity-70"
+                  className="ui-button min-h-11 aria-disabled:text-muted"
                   onClick={(event) =>
                     !pending && panel.target && select(panel, panel.target, event.currentTarget)
                   }
@@ -467,7 +467,7 @@ function ArtifactDetails({
 }) {
   const availability = AVAILABILITY[artifact.availability];
   return (
-    <div className="min-w-0 space-y-2 rounded-content border border-border bg-sheet p-3">
+    <div className="ui-sheet min-w-0 space-y-2 p-3">
       <div className="min-w-0 space-y-1" aria-live="polite">
         <p
           className="font-semibold text-foreground [overflow-wrap:anywhere]"
@@ -486,7 +486,7 @@ function ArtifactDetails({
         {artifact.downloadable && artifact.availability === "available" ? (
           <Button
             aria-disabled={pending !== null}
-            className="ui-button min-h-11 border-border-control aria-disabled:opacity-70 sm:min-h-9"
+            className="ui-button min-h-11 aria-disabled:text-muted sm:min-h-9"
             onClick={(event) => !pending && onDownload(event.currentTarget)}
             type="button"
           >
@@ -498,7 +498,7 @@ function ArtifactDetails({
         ) ? (
           <Button
             aria-disabled={pending !== null}
-            className="ui-button min-h-11 border-border-control aria-disabled:opacity-70 sm:min-h-9"
+            className="ui-button min-h-11 aria-disabled:text-muted sm:min-h-9"
             onClick={(event) => !pending && onCheck(event.currentTarget)}
             type="button"
           >
@@ -576,7 +576,7 @@ function CatalogItems({
       {hasPagedCatalog ? (
         <Button
           aria-disabled={pending !== null || !page.nextCursor}
-          className="ui-button min-h-11 aria-disabled:opacity-70"
+          className="ui-button min-h-11 aria-disabled:text-muted"
           onClick={() => !pending && page.nextCursor && onNextPage()}
           type="button"
         >

@@ -408,7 +408,7 @@ function TranscriptPanel({
       {!state.expiredAt && (state.hasOlder || earlierVisited) ? (
         <Button
           aria-disabled={!state.hasOlder || loadingOlder}
-          className="ui-button mt-3 aria-disabled:opacity-60"
+          className="ui-button mt-3 aria-disabled:text-muted"
           onClick={() => {
             if (state.hasOlder && !loadingOlder) void loadOlder();
           }}

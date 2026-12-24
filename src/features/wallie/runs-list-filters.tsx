@@ -322,7 +322,8 @@ export function RunsListRefresh({
   const [pending, startTransition] = useTransition();
   return (
     <Button
-      className={variant === "link" ? "ui-link-action text-xs" : "ui-button"}
+      // `bg-transparent` tells `Button` to draw no glass on the text link.
+      className={variant === "link" ? "ui-link-action bg-transparent text-xs" : "ui-button"}
       disabled={pending}
       onClick={() => startTransition(() => router.refresh())}
       type="button"

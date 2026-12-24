@@ -498,7 +498,7 @@ export function RunInspector({
           )}
 
           {workflowInspection ? (
-            <div className="scroll-mt-8 border-y border-border px-4 sm:px-5" id="workflow">
+            <div className="ui-sheet scroll-mt-8 px-4 sm:px-5" id="workflow">
               <WorkflowInspectionDisclosure
                 key={run.id}
                 header={workflowInspection}
@@ -749,9 +749,9 @@ function usageTiles(
 function RunUsageStrip({ tiles }: { tiles: readonly UsageTile[] }) {
   return (
     <div aria-label="Attempt summary" className="sm:hidden" role="group">
-      <dl className="ui-sheet grid grid-cols-2 gap-px overflow-hidden bg-border min-[380px]:grid-cols-4">
+      <dl className="ui-sheet grid grid-cols-2 min-[380px]:grid-cols-4 min-[380px]:divide-x min-[380px]:divide-border">
         {tiles.map((tile) => (
-          <div className="min-w-0 bg-sheet px-2.5 py-2" key={tile.label}>
+          <div className="min-w-0 px-2.5 py-2" key={tile.label}>
             <dt className="type-label text-muted">{tile.label}</dt>
             <dd
               className={cn(
@@ -1234,7 +1234,7 @@ function RunNextSteps({
       title: "Open the newer attempt",
       detail: "The activity and outcome here still belong to this attempt.",
       action: (
-        <ButtonLink className="ui-button px-2.5 py-1 text-xs" href={newerRunHref} prefetch={false}>
+        <ButtonLink className="ui-button px-3 py-1 text-xs" href={newerRunHref} prefetch={false}>
           Open newer attempt
         </ButtonLink>
       ),

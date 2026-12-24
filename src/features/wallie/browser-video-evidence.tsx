@@ -153,7 +153,7 @@ export function BrowserVideoInspector(scope: BrowserEvidenceInspectorProps) {
         {expanded && evidence && recordings.length ? (
           <ul
             aria-label="Browser recordings"
-            className="min-w-0 divide-y divide-border border-y border-border"
+            className="ui-sheet min-w-0 divide-y divide-border px-3"
           >
             {recordings.map((record, index) => (
               <RecordingReceipt
