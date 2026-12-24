@@ -23,7 +23,7 @@ function fixtureSession(
   };
 }
 
-/** Two pins, then recents newest first: one long title, one still running. */
+/** Two pins, then recents newest first (more than the preview shows): long titles, one still running. */
 export const FIXTURE_SIDEBAR_SESSIONS: SidebarSessionList = {
   hasMore: true,
   pinned: [
@@ -48,5 +48,14 @@ export const FIXTURE_SIDEBAR_SESSIONS: SidebarSessionList = {
     fixtureSession(225, "Document workspace secrets rotation", "2026-12-22T12:00:00Z", {
       phaseStatus: "approved",
     }),
+    fixtureSession(
+      224,
+      "Let users pick the default model for Bots in a Workspace setting",
+      "2026-12-22T11:00:00Z",
+    ),
+    fixtureSession(222, "Speed up the sessions ledger", "2026-12-22T10:00:00Z"),
+    fixtureSession(221, "Retry failed publishes", "2026-12-22T09:00:00Z"),
+    fixtureSession(219, "Show token usage per stage", "2026-12-21T16:00:00Z"),
+    fixtureSession(217, "Tidy the empty states", "2026-12-21T12:00:00Z"),
   ],
 };

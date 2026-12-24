@@ -275,13 +275,12 @@ describe("WorkspaceSidebar Bots shortcut", () => {
 });
 
 describe("WorkspaceSidebar session list", () => {
-  it("holds a place for the session list below the destinations in a workspace", () => {
+  it("holds a place for the session list under Sessions in a workspace", () => {
     const { container } = render(sidebar("/w/acme/inbox", mobile, { id: "w", slug: "acme" }));
     const placeholder = container.querySelector(".ui-session-skeleton");
     expect(placeholder).not.toBeNull();
-    // Its own section after the destination links, which the drawer reuses without it.
     expect(placeholder!.previousElementSibling).toBe(
-      screen.getByRole("navigation", { name: "Workspace navigation" }),
+      workspaceNav().getByRole("link", { name: "Sessions" }),
     );
   });
 

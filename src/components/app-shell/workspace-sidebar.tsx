@@ -150,11 +150,13 @@ function RailPages({
   );
 }
 
-export function WorkspaceNavLinks({
-  getLinkProps,
-  items,
-  rail = {},
-}: WorkspaceNavLinksProps & { rail?: RailSections }) {
+type RailNavLinksProps = WorkspaceNavLinksProps & {
+  rail: RailSections;
+  /** The workspace whose unarchived sessions are listed under Sessions; none without it. */
+  sessions?: SessionSidebarWorkspace;
+};
+
+function WorkspaceNavLinks({ getLinkProps, items, rail, sessions }: RailNavLinksProps) {
   const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
 
   return (
@@ -215,6 +217,7 @@ export function WorkspaceNavLinks({
             key={item.id}
           >
             {link}
+            {sessions && item.id === "sessions" ? <SessionSidebarNav workspace={sessions} /> : null}
             {groups.length ? (
               <RailPages getLinkProps={getLinkProps} groups={groups} item={item} />
             ) : null}
@@ -272,18 +275,12 @@ export function WorkspaceUtilityLinks({ mobile = false }: { mobile?: boolean }) 
 }
 
 export function WorkspaceSidebar({
-  getLinkProps,
-  items,
   pathname,
-  rail,
-  sessions,
   sidebarRef,
   wideContent,
-}: WorkspaceNavLinksProps & {
+  ...links
+}: RailNavLinksProps & {
   pathname: string;
-  rail: RailSections;
-  /** The workspace whose unarchived sessions the rail lists; none without it. */
-  sessions?: SessionSidebarWorkspace;
   sidebarRef: Ref<HTMLElement>;
   wideContent: boolean;
 }) {
@@ -298,10 +295,8 @@ export function WorkspaceSidebar({
     >
       <div className="flex h-full flex-col overflow-y-auto overscroll-contain p-2 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]">
         <WorkspaceNavigation pathname={pathname} className="flex flex-1 flex-col gap-4">
-          <WorkspaceNavLinks getLinkProps={getLinkProps} items={items} rail={rail} />
+          <WorkspaceNavLinks {...links} />
         </WorkspaceNavigation>
-        {/* Desktop rail only (touch has no hover): below the destinations, filling the rail. */}
-        {sessions ? <SessionSidebarNav workspace={sessions} /> : null}
         <WorkspaceUtilityLinks />
       </div>
       <SidebarResizeHandle />
