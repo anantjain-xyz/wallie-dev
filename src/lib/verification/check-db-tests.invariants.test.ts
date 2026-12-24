@@ -1,0 +1,127 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+
+import fc from "fast-check";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import timings from "../../../scripts/db-test-timings.json";
+
+const { runSuite } = vi.hoisted(() => ({ runSuite: vi.fn() }));
+vi.mock("node:child_process", () => ({
+  execFile: Object.assign(() => {}, { [promisify.custom]: runSuite }),
+  execFileSync: () =>
+    JSON.stringify({
+      API_URL: "http://127.0.0.1:1",
+      DB_URL: "postgresql://127.0.0.1:2/postgres",
+      SERVICE_ROLE_KEY: "synthetic",
+    }),
+}));
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({
+    rpc: async () => ({ data: [{ enabled: true, revision: 1 }], error: null }),
+  }),
+}));
+
+type Suite = { minutes: number; exitCode: number };
+let runs = 0;
+let workdir: string;
+
+/** Runs the script on a pgTAP suite that needs `minutes` and would then exit with `exitCode`. */
+async function checkDbTests({ minutes, exitCode }: Suite) {
+  const limits: (number | undefined)[] = [];
+  runSuite.mockImplementation((_file: string, _args: string[], options: { timeout?: number }) => {
+    limits.push(options.timeout);
+    // As Node's execFile: a run past `timeout` is killed and has no exit code.
+    const killed = Boolean(options.timeout) && minutes * 60_000 > options.timeout!;
+    const result =
+      killed || exitCode !== 0
+        ? Promise.reject(
+            Object.assign(new Error("Command failed"), {
+              code: killed ? null : exitCode,
+              killed,
+              signal: killed ? "SIGTERM" : null,
+            }),
+          )
+        : Promise.resolve({ stderr: "", stdout: "" });
+    return Object.assign(result, { child: { stderr: null, stdout: null } });
+  });
+  const errors: string[] = [];
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation((line: string) => void errors.push(line));
+
+  const original = process.argv;
+  const finished = new Promise<unknown>((resolve) => {
+    vi.stubGlobal(
+      "process",
+      Object.create(process, {
+        argv: { value: ["node", "check-db-tests", "--workdir", workdir] },
+        exitCode: { set: resolve },
+      }),
+    );
+  });
+  try {
+    runs += 1;
+    await import(/* @vite-ignore */ `../../../scripts/check-db-tests.ts?run=${runs}`);
+    const status = await finished;
+    expect(limits).toHaveLength(1);
+    return { errors, limit: limits[0], status };
+  } finally {
+    vi.unstubAllGlobals();
+    expect(process.argv).toBe(original);
+  }
+}
+
+describe("pgTAP suite runner", () => {
+  beforeAll(() => {
+    workdir = mkdtempSync(join(tmpdir(), "wallie-db-tests-"));
+    mkdirSync(join(workdir, "supabase/tests"), { recursive: true });
+    writeFileSync(
+      join(workdir, "supabase/tests/one.sql"),
+      "begin;\nselect plan(1);\nselect pass('ok');\nselect * from finish();\nrollback;\n",
+    );
+  });
+  afterAll(() => rmSync(workdir, { force: true, recursive: true }));
+  afterEach(() => vi.restoreAllMocks());
+
+  // Fix: ac2dabca (#1020)
+  it("fails and says after how many minutes it stopped the suite, for exactly the runs the limit stopped", async () => {
+    const suite = fc.record({
+      exitCode: fc.constantFrom(0, 0, 1, 2),
+      minutes: fc.oneof(
+        fc.double({ max: 4, min: 0, noNaN: true }),
+        fc.double({ max: 120, min: 20, noNaN: true }),
+        fc.double({ max: 20, min: 0, noNaN: true }),
+      ),
+    });
+    await fc.assert(
+      fc.asyncProperty(suite, async (input) => {
+        const { errors, limit, status } = await checkDbTests(input);
+        const limitMinutes = limit! / 60_000;
+        if (input.minutes > limitMinutes) {
+          expect(errors.join("\n")).toMatch(new RegExp(`stopped after ${limitMinutes} minutes\\b`));
+          expect(status).toBe(1);
+        } else {
+          expect({ errors, status }).toEqual({ errors: [], status: input.exitCode });
+        }
+      }),
+      { numRuns: 40 },
+    );
+  }, 20_000);
+
+  // Fix: ac2dabca (#1020)
+  it("lets a passing suite finish when it takes up to half again as long as the recorded timings", async () => {
+    const recordedMinutes = Object.values(timings).reduce((sum, seconds) => sum + seconds, 0) / 60;
+    await fc.assert(
+      fc.asyncProperty(
+        fc.oneof(fc.constant(1.5), fc.double({ max: 1.5, min: 0.5, noNaN: true })),
+        async (slowdown) => {
+          const run = await checkDbTests({ exitCode: 0, minutes: recordedMinutes * slowdown });
+          expect({ errors: run.errors, status: run.status }).toEqual({ errors: [], status: 0 });
+        },
+      ),
+      { examples: [[1.5]], numRuns: 15 },
+    );
+  }, 20_000);
+});
