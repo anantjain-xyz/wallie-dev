@@ -17,6 +17,7 @@ import {
   WorkspaceUsageSections,
 } from "@/features/settings/settings-shared-sections";
 import { Section } from "@/features/settings/settings-ui";
+import { WorkspaceBotModelSection } from "@/features/settings/workspace-bot-model-section-lazy";
 import {
   WORKSPACE_AREA_SECTIONS_ID,
   WorkspaceAreaNavigation,
@@ -53,7 +54,7 @@ const WORKSPACE_AREA_DATA_SCOPES: Record<WorkspaceAreaPage, SettingsDataScope> =
 };
 
 const WORKSPACE_AREA_TAGLINES: Record<WorkspaceAreaPage, string> = {
-  general: "This workspace’s name and avatar, and deleting it.",
+  general: "This workspace’s name and avatar, the default model for its bots, and deleting it.",
   members: "People in this workspace and pending invitations.",
   factories: "The factories in this workspace. Create, rename, archive and restore them here.",
   integrations:
@@ -113,6 +114,7 @@ export async function WorkspaceAreaPageView({
         sections = (
           <>
             <WorkspaceIdentityIsland initialData={initialData} />
+            <WorkspaceBotModelSection workspaceId={workspace.id} />
             <DangerActionsIsland initialData={initialData} />
           </>
         );

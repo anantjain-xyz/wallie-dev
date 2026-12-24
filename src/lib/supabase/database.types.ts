@@ -10914,6 +10914,45 @@ export type Database = {
           },
         ]
       }
+      workspace_bot_default_models: {
+        Row: {
+          model: string | null
+          revision: number
+          updated_at: string
+          updated_by_member_id: string | null
+          workspace_id: string
+        }
+        Insert: {
+          model?: string | null
+          revision: number
+          updated_at?: string
+          updated_by_member_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          model?: string | null
+          revision?: number
+          updated_at?: string
+          updated_by_member_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_bot_default_models_updated_by_member_id_fkey"
+            columns: ["updated_by_member_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_bot_default_models_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspace_bot_spend_limits: {
         Row: {
           member_daily_limit_usd: number | null
@@ -15888,6 +15927,10 @@ export type Database = {
           source_run_id: string
         }[]
       }
+      get_workspace_bot_model: {
+        Args: { p_workspace_id: string }
+        Returns: Json
+      }
       get_workspace_bot_spend: {
         Args: { p_workspace_id: string }
         Returns: Json
@@ -20565,6 +20608,14 @@ export type Database = {
       }
       set_session_pin: {
         Args: { p_pinned: boolean; p_session_id: string }
+        Returns: Json
+      }
+      set_workspace_bot_model: {
+        Args: {
+          p_expected_revision: number
+          p_model: string
+          p_workspace_id: string
+        }
         Returns: Json
       }
       set_workspace_bot_spend_limits: {

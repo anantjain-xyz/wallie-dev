@@ -80,7 +80,10 @@ export type BotTurnDependencies = {
   limits?: Partial<Record<keyof typeof BOT_TURN_LIMITS, number>>;
   /** Overrides of BOT_THREAD_SUMMARY_LIMITS for tests. */
   summaryLimits?: Partial<Record<keyof BotThreadSummaryLimits, number>>;
-  /** The model of a bot whose owner chose none; `resolveBotModel()` when absent. */
+  /**
+   * The model of a bot whose owner and workspace chose none;
+   * `resolveBotModel()` when absent.
+   */
   model?: string;
   /**
    * Where the answer is broadcast while it is written (see reply-stream.ts).
@@ -121,8 +124,9 @@ class MessageConflict extends Error {
 }
 
 /**
- * The model of a bot whose owner chose none (`bots.model` is null), from
- * WALLIE_BOT_MODEL. Throws on an invalid value.
+ * The last fallback model: a bot whose owner chose none (`bots.model` is
+ * null) in a workspace without a default bot model runs on WALLIE_BOT_MODEL.
+ * Throws on an invalid value.
  */
 export function resolveBotModel(input: Record<string, string | undefined> = process.env) {
   return botEnvSchema.parse({ WALLIE_BOT_MODEL: input.WALLIE_BOT_MODEL }).WALLIE_BOT_MODEL;
@@ -169,7 +173,7 @@ export async function runClaimedBotTurn(
     ...dependencies.summaryLimits,
   } as BotThreadSummaryLimits;
   const decrypt = dependencies.decrypt ?? decryptSecretValue;
-  // The worker's default until begin_bot_turn names the model the owner chose.
+  // The worker's default until begin_bot_turn names the owner's or the workspace's choice.
   let model = dependencies.model ?? resolveBotModel();
   const fence: BotTurnFence = {
     turnId: claim.turn_id,
@@ -567,8 +571,9 @@ export async function runClaimedBotTurn(
     }
     const context = botTurnContextSchema.safeParse(begun.data);
     if (!context.success) throw new Error("The bot turn context was invalid.");
-    // Read once: the attempt keeps this model if the owner changes it meanwhile.
-    model = context.data.model ?? model;
+    // The owner's choice, then the workspace default, then the worker's.
+    // Read once: the attempt keeps this model if either changes meanwhile.
+    model = context.data.model ?? context.data.workspace_model ?? model;
     const rawBrief = (begun.data as { brief?: unknown }).brief ?? null;
     let brief: BotTurnBrief | null = null;
     if (rawBrief !== null) {

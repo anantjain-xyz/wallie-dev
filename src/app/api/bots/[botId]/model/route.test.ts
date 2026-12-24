@@ -32,6 +32,7 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/supabase/auth", () => ({ getSupabaseUserOrNull: mocks.user }));
 
 const botId = "b0770000-0000-4000-8000-000000000701";
+const workspaceId = "b0770000-0000-4000-8000-000000000702";
 const params = (id = botId) => ({ params: Promise.resolve({ botId: id }) });
 const get = () => new Request(`https://wallie.test/api/bots/${botId}/model`);
 function put(body: unknown) {
@@ -42,13 +43,17 @@ function put(body: unknown) {
   });
 }
 
+function workspaceDefault(model: string | null) {
+  return { model, revision: model === null ? 0 : 1, updated_at: null, can_manage: false };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.filters.length = 0;
   clearRateLimitsForTesting();
   mocks.user.mockResolvedValue({ id: "user" });
   mocks.bot.mockResolvedValue({
-    data: { model: "openai/gpt-6.2-sol", model_revision: 2 },
+    data: { model: "openai/gpt-6.2-sol", model_revision: 2, workspace_id: workspaceId },
     error: null,
   });
   mocks.rpc.mockResolvedValue({
@@ -58,22 +63,49 @@ beforeEach(() => {
 });
 
 describe("bot model route: GET", () => {
-  it("returns the owner's choice and its revision through RLS", async () => {
+  it("returns the owner's choice, its revision and the workspace default through RLS", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: workspaceDefault("acme/team-model"), error: null });
     const response = await GET(get(), params());
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    await expect(response.json()).resolves.toEqual({ model: "openai/gpt-6.2-sol", revision: 2 });
+    await expect(response.json()).resolves.toEqual({
+      model: "openai/gpt-6.2-sol",
+      revision: 2,
+      workspaceDefault: "acme/team-model",
+    });
     expect(mocks.filters).toEqual([
-      ["bots", "select", "model, model_revision"],
+      ["bots", "select", "model, model_revision, workspace_id"],
       ["bots", "eq", "id", botId],
     ]);
+    expect(mocks.rpc).toHaveBeenCalledWith("get_workspace_bot_model", {
+      p_workspace_id: workspaceId,
+    });
   });
 
-  it("answers null for a bot that follows the default", async () => {
-    mocks.bot.mockResolvedValueOnce({ data: { model: null, model_revision: 0 }, error: null });
+  it("answers null for a bot that follows the default in a workspace without one", async () => {
+    mocks.bot.mockResolvedValueOnce({
+      data: { model: null, model_revision: 0, workspace_id: workspaceId },
+      error: null,
+    });
+    mocks.rpc.mockResolvedValueOnce({ data: workspaceDefault(null), error: null });
     await expect((await GET(get(), params())).json()).resolves.toEqual({
       model: null,
       revision: 0,
+      workspaceDefault: null,
+    });
+  });
+
+  it.each([
+    ["an error", { data: null, error: { code: "XX000" } }],
+    ["a malformed answer", { data: { model: "Not A Model" }, error: null }],
+  ])("answers no workspace default when reading it returns %s", async (_case, answer) => {
+    mocks.rpc.mockResolvedValueOnce(answer);
+    const response = await GET(get(), params());
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      model: "openai/gpt-6.2-sol",
+      revision: 2,
+      workspaceDefault: null,
     });
   });
 
@@ -87,7 +119,7 @@ describe("bot model route: GET", () => {
     mocks.bot.mockResolvedValueOnce({ data: null, error: { code: "XX000" } });
     expect((await GET(get(), params())).status).toBe(500);
     mocks.bot.mockResolvedValueOnce({
-      data: { model: "Not A Model", model_revision: 1 },
+      data: { model: "Not A Model", model_revision: 1, workspace_id: workspaceId },
       error: null,
     });
     expect((await GET(get(), params())).status).toBe(500);

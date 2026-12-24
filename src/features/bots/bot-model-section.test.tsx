@@ -13,7 +13,8 @@ import {
   botModelErrorFromResponse,
   botModelOfCatalogId,
 } from "./bot-model-contracts";
-import { BotModelSection, botModelWarning } from "./bot-model-section";
+import { botModelWarning } from "./bot-model-picker";
+import { BotModelSection } from "./bot-model-section";
 
 const botId = "b0770000-0000-4000-8000-000000000701";
 const fetchMock = vi.fn<typeof fetch>();
@@ -53,7 +54,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const stored = (model: string | null, revision: number) => Response.json({ model, revision });
+const stored = (model: string | null, revision: number, workspaceDefault: string | null = null) =>
+  Response.json({ model, revision, workspaceDefault });
+const saved = (model: string | null, revision: number) => Response.json({ model, revision });
 const section = (archived = false) =>
   render(<BotModelSection archived={archived} botId={botId} botName="Wallie" />);
 
@@ -195,6 +198,53 @@ describe("BotModelSection", () => {
     expect(await screen.findByText("openai/gpt-6.2-sol")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Change model" })).not.toBeInTheDocument();
     expect(screen.getByText(/archived, so its model can’t change/u)).toBeInTheDocument();
+  });
+
+  it("names the workspace default for a bot that follows it, with its price", async () => {
+    fetchMock.mockResolvedValueOnce(stored(null, 0, "anthropic/claude-opus-5.5"));
+    section();
+    expect(
+      await screen.findByText("Workspace default · anthropic/claude-opus-5.5"),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Anthropic: Claude Opus 5\.5 · \$5 in \/ \$25 out per M/u),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Wallie’s default")).not.toBeInTheDocument();
+  });
+
+  it("offers the workspace default as the picker's first option, and keeps it after a save", async () => {
+    fetchMock
+      .mockResolvedValueOnce(stored("openai/gpt-6.2-sol", 3, "anthropic/claude-opus-5.5"))
+      .mockResolvedValueOnce(saved(null, 4));
+    section();
+    fireEvent.click(await screen.findByRole("button", { name: "Change model" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Workspace default · anthropic\/claude-opus-5\.5/u }),
+    );
+    expect(screen.getByText(/owners and admins chose for bots without their own/u));
+    fireEvent.click(screen.getByRole("button", { name: "Save model" }));
+    expect(
+      await screen.findByText("Workspace default · anthropic/claude-opus-5.5"),
+    ).toBeInTheDocument();
+    expect(JSON.parse(fetchMock.mock.calls[1]![1]!.body as string)).toEqual({
+      model: null,
+      expectedRevision: 3,
+    });
+  });
+
+  it("shows the bot's own model over the workspace default", async () => {
+    fetchMock.mockResolvedValueOnce(stored("openai/gpt-6.2-sol", 1, "anthropic/claude-opus-5.5"));
+    section();
+    expect(await screen.findByText("openai/gpt-6.2-sol")).toBeInTheDocument();
+    expect(screen.queryByText(/Workspace default/u)).not.toBeInTheDocument();
+  });
+
+  it("warns when OpenRouter dropped the workspace default a bot follows", async () => {
+    fetchMock.mockResolvedValueOnce(stored(null, 0, "acme/retired"));
+    section();
+    expect(
+      await screen.findByText(/OpenRouter no longer lists acme\/retired/u),
+    ).toBeInTheDocument();
   });
 
   it("offers to load again after a failed read", async () => {

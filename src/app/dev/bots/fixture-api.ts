@@ -168,7 +168,7 @@ export function installBotFixtureApi({
     }
     if (part === "model") {
       if (method === "PUT") return json({ model: body.model ?? null, revision: 1 });
-      return json({ model: null, revision: 0 } satisfies BotModelPayload);
+      return json({ model: null, revision: 0, workspaceDefault: null } satisfies BotModelPayload);
     }
     if (part === "briefs") {
       const briefs: BotBriefsPayload = {
