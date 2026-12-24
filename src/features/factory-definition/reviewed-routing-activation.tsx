@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useId, useState, type RefObject } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { SelectField } from "@/components/ui/select";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
@@ -132,9 +133,9 @@ export function ReviewedRoutingActivation({
       restoreFocusRef={restoreFocusRef}
       title="Activate reviewed routing?"
       trigger={
-        <button className="ui-button-primary" disabled={!eligible} type="button">
+        <Button className="ui-button-primary" disabled={!eligible} type="button">
           Review routing rollout
-        </button>
+        </Button>
       }
     >
       {target ? (

@@ -6,6 +6,7 @@ import { useId, useState, useTransition, type FormEvent, type ReactNode } from "
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
@@ -235,13 +236,13 @@ export function CreateServicePrincipal({
   return (
     <Dialog open={open} onOpenChange={(next) => !action.isBusy && !navigating && setOpen(next)}>
       <DialogTrigger asChild>
-        <button
+        <Button
           className={primary ? "ui-button ui-button-primary" : "ui-button"}
           disabled={navigating}
           type="button"
         >
           New service principal
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent
         description={
@@ -299,17 +300,17 @@ export function CreateServicePrincipal({
             </div>
             <div className="flex flex-wrap justify-end gap-2">
               <DialogClose asChild>
-                <button className="ui-button" type="button">
+                <Button className="ui-button" type="button">
                   Close
-                </button>
+                </Button>
               </DialogClose>
-              <button className="ui-button ui-button-primary" type="submit">
+              <Button className="ui-button ui-button-primary" type="submit">
                 <ActionButtonLabel
                   idle="Create service principal"
                   pending={action.isBusy}
                   pendingLabel="Creating…"
                 />
-              </button>
+              </Button>
             </div>
           </fieldset>
         </form>
@@ -619,13 +620,13 @@ export function ApproveGrant({
             This grants the selected permissions. It doesn’t change the current release.
           </p>
         </div>
-        <button className="ui-button ui-button-primary" disabled={unconfirmed} type="submit">
+        <Button className="ui-button ui-button-primary" disabled={unconfirmed} type="submit">
           <ActionButtonLabel
             idle="Approve grant"
             pending={action.isBusy || navigating}
             pendingLabel="Approving…"
           />
-        </button>
+        </Button>
       </fieldset>
     </form>
   );
@@ -727,13 +728,13 @@ export function RevokeGrant({
       pendingLabel="Revoking…"
       title={`Revoke execution grant v${version}?`}
       trigger={
-        <button
+        <Button
           aria-label={`Revoke grant v${version} for ${target}`}
           className="ui-button-danger"
           type="button"
         >
           Revoke grant
-        </button>
+        </Button>
       }
     >
       <div className="mt-3 space-y-2 type-secondary text-muted [overflow-wrap:anywhere]">
@@ -781,9 +782,9 @@ export function RevokeGrant({
         />
       </label>
       {stale && (
-        <button className="ui-button mt-3" onClick={() => window.location.reload()} type="button">
+        <Button className="ui-button mt-3" onClick={() => window.location.reload()} type="button">
           Reload and review
-        </button>
+        </Button>
       )}
     </DestructiveConfirmationDialog>
   );

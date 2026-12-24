@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from "react";
 
 import { Spinner } from "@/components/shared/spinner";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { botNotesErrorCopy, type BotNoteView } from "./bot-memory-contracts";
@@ -79,14 +80,14 @@ export function BotMemoryPanel(props: BotMemoryPanelProps) {
             {loadErrorCopy(state, botName)}
           </p>
           {state.loadError === "not_found" ? null : (
-            <button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
+            <Button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
               Try again
-            </button>
+            </Button>
           )}
         </div>
       ) : count === 0 ? (
         <p
-          className="rounded-content border border-dashed border-border px-3 py-3 text-sm text-muted"
+          className="rounded-content border border-border bg-control-muted px-3 py-3 text-sm text-muted"
           data-bot-memory-empty=""
         >
           No notes yet. Ask {botName} to “remember that …” and the note shows up here.
@@ -146,21 +147,21 @@ function BotNoteRow({
         {phase === "confirming" ? (
           <span className="flex flex-wrap items-center gap-2" role="group">
             <span className="text-foreground">Delete this note?</span>
-            <button
+            <Button
               className="ui-button-danger min-h-9 text-xs"
               onClick={() => onConfirmDelete(note.id)}
               ref={confirmRef}
               type="button"
             >
               Delete
-            </button>
-            <button
+            </Button>
+            <Button
               className="ui-button min-h-9 text-xs"
               onClick={() => onCancelDelete(note.id)}
               type="button"
             >
               Keep
-            </button>
+            </Button>
           </span>
         ) : phase === "deleting" ? (
           <span className="inline-flex min-h-9 items-center gap-2" role="status">
@@ -168,7 +169,7 @@ function BotNoteRow({
             Deleting…
           </span>
         ) : (
-          <button
+          <Button
             aria-label={`${phase === "failed" ? "Try deleting" : "Delete"} the note “${note.text}”`}
             className="ui-button min-h-9 text-xs"
             onClick={() => (phase === "failed" ? onConfirmDelete(note.id) : onAskDelete(note.id))}
@@ -176,7 +177,7 @@ function BotNoteRow({
             type="button"
           >
             {phase === "failed" ? "Try again" : "Delete"}
-          </button>
+          </Button>
         )}
       </div>
       {local?.phase === "failed" ? (

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -18,6 +17,7 @@ import {
   AGENT_PROVIDER_SELECT_OPTIONS,
 } from "@/components/shared/agent-provider-options";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { SelectField, type SelectOption } from "@/components/ui/select";
 import type { AgentConfigMap } from "@/features/settings/data";
@@ -443,14 +443,14 @@ export function AgentConfigSection({
   return (
     <Section
       actions={
-        <Link
+        <ButtonLink
           className="ui-button min-h-10 border-transparent bg-transparent text-muted underline underline-offset-4 hover:text-foreground"
           href={personalSettingsPath(workspaceSlug, "provider-access", {
             provider: selectedAgentProvider,
           })}
         >
           Manage my provider access
-        </Link>
+        </ButtonLink>
       }
       anchorId={anchorId}
       disclosure={{
@@ -475,13 +475,7 @@ export function AgentConfigSection({
       title={title}
     >
       <div className="space-y-4">
-        <div
-          className={
-            canManage && !blocked
-              ? "space-y-5 rounded-content border border-border bg-sheet p-3 sm:p-4"
-              : "space-y-4"
-          }
-        >
+        <div className={canManage && !blocked ? "ui-sheet space-y-5 p-3 sm:p-4" : "space-y-4"}>
           {canManage && !blocked ? (
             <>
               {stale && revision ? (
@@ -524,16 +518,16 @@ export function AgentConfigSection({
                 ) : null}
                 <div className="ml-auto flex flex-wrap gap-2">
                   {dirtyFields.length && !stale ? (
-                    <button
+                    <Button
                       className="ui-button"
                       disabled={editorBusy}
                       onClick={discardDraft}
                       type="button"
                     >
                       Discard changes
-                    </button>
+                    </Button>
                   ) : null}
-                  <button
+                  <Button
                     className="ui-button-primary"
                     disabled={!canSave}
                     onClick={() => void handleSaveAll()}
@@ -544,7 +538,7 @@ export function AgentConfigSection({
                       pending={isSaving}
                       pendingLabel="Saving…"
                     />
-                  </button>
+                  </Button>
                 </div>
               </div>
             </>

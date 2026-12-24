@@ -1,7 +1,6 @@
-import Link from "next/link";
-
 import { StatTile, StatTiles } from "@/components/insights/stat-tiles";
 import { Verdict } from "@/components/insights/verdict";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 
 import type { AnalyticsQuery } from "./analytics-query";
@@ -31,9 +30,9 @@ export function AnalyticsVerdict({
     <Verdict
       action={
         verdict.action ? (
-          <Link className={actionClass} href={verdict.action.href} prefetch={false}>
+          <ButtonLink className={actionClass} href={verdict.action.href} prefetch={false}>
             {verdict.action.label}
-          </Link>
+          </ButtonLink>
         ) : undefined
       }
       className="mb-8"

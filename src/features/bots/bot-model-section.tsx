@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import {
   useProviderModelCatalog,
@@ -231,9 +232,9 @@ export function BotModelPanel({
           <p className="text-sm text-foreground" role="alert">
             Couldn’t load the model. {botModelErrorCopy(loaded.error)}
           </p>
-          <button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
+          <Button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
             Try again
-          </button>
+          </Button>
         </div>
       ) : choosing === null ? (
         <div className="space-y-2">
@@ -270,13 +271,13 @@ export function BotModelPanel({
               )}
             </div>
             {archived ? null : (
-              <button
+              <Button
                 className="ui-button min-h-9 shrink-0 text-sm"
                 onClick={onStart}
                 type="button"
               >
                 Change model
-              </button>
+              </Button>
             )}
           </div>
           {warning ? (

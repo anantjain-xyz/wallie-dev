@@ -22,6 +22,7 @@ import {
 import { compareMeasures, StatTile, StatTiles } from "@/components/insights/stat-tiles";
 import { timeAxisTicks, Timeline } from "@/components/insights/timeline";
 import { Verdict } from "@/components/insights/verdict";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { FilterSearch } from "@/components/ui/filter-controls";
 import { ContentSection } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
@@ -53,9 +54,9 @@ export function InsightsKitShowcase() {
     <PageContainer className="max-w-[1144px]">
       <PageHeader
         actions={
-          <button className="ui-button" type="button">
+          <Button className="ui-button" type="button">
             Export
-          </button>
+          </Button>
         }
         actionsRightOnDesktop
         description="Every shared Insights component, rendered with fixture data."
@@ -115,9 +116,9 @@ export function InsightsKitShowcase() {
       <div className="space-y-7">
         <Verdict
           action={
-            <a className="ui-button-primary" href="#outcomes">
+            <ButtonAnchor className="ui-button-primary" href="#outcomes">
               Open 6 waiting reviews
-            </a>
+            </ButtonAnchor>
           }
           detail="Most of the wait sits in the plan stage, where 6 artifacts wait on one approver."
           headline="Throughput is up 23%, and review wait fell to 4h 10m."
@@ -131,9 +132,9 @@ export function InsightsKitShowcase() {
         <Verdict headline="The run stopped after 41m: no activity for 15 minutes." tone="bad" />
         <Verdict
           action={
-            <a className="ui-button-primary" href="#outcomes">
+            <ButtonAnchor className="ui-button-primary" href="#outcomes">
               Review and adopt
-            </a>
+            </ButtonAnchor>
           }
           count={3}
           detail="One of them qualified on both suites."
@@ -381,9 +382,9 @@ export function InsightsKitShowcase() {
                 items={[
                   {
                     action: (
-                      <a className="ui-button px-2.5 py-1 text-xs" href="#decide">
+                      <ButtonAnchor className="ui-button px-2.5 py-1 text-xs" href="#decide">
                         Open
-                      </a>
+                      </ButtonAnchor>
                     ),
                     detail: "Plan stage, oldest 1d 6h",
                     title: "Review 6 waiting artifacts",

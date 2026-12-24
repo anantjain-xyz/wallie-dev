@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import {
   FactorySettingsForm,
   type FactorySettingsFormRevision,
@@ -394,7 +395,7 @@ function DeliveryPolicyControls({
           </fieldset>
           <div className="flex flex-wrap gap-3">
             {canManage ? (
-              <button className="ui-button-primary" disabled={isBusy || conflict} type="submit">
+              <Button className="ui-button-primary" disabled={isBusy || conflict} type="submit">
                 <ActionButtonLabel
                   idle={
                     factory
@@ -406,20 +407,20 @@ function DeliveryPolicyControls({
                   pending={save.isBusy || savingDraft}
                   pendingLabel="Saving…"
                 />
-              </button>
+              </Button>
             ) : null}
             {!factory ? (
-              <button className="ui-button" disabled={save.isBusy} onClick={reload} type="button">
+              <Button className="ui-button" disabled={save.isBusy} onClick={reload} type="button">
                 Reload saved policy
-              </button>
+              </Button>
             ) : null}
           </div>
         </form>
       ) : null}
       {loadState === "error" ? (
-        <button className="ui-button" onClick={reload} type="button">
+        <Button className="ui-button" onClick={reload} type="button">
           Retry loading policy
-        </button>
+        </Button>
       ) : null}
       <InlineActionMessage message={message} />
     </section>

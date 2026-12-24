@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { formatLocalizedTimestamp, timestampMs } from "@/components/shared/time-format";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import type { SessionArtifactMetadata } from "@/features/sessions/types";
 import { reviewArtifactLink } from "./artifact-review-link";
@@ -11,8 +12,7 @@ import type { FeedbackBatchDetail, FeedbackHistoryPage, ReviewRun } from "./feed
 import type { ReviewCursor, ReviewThreadListPayload } from "./types";
 import { RunActivityLink } from "./run-activity-link";
 
-const buttonClass =
-  "min-h-11 rounded-content border border-border px-3 py-2 text-xs font-medium hover:bg-control-muted disabled:opacity-60";
+const buttonClass = "ui-button min-h-11 text-xs";
 const textClass = "whitespace-pre-wrap break-words [overflow-wrap:anywhere]";
 
 async function read<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -264,7 +264,7 @@ export function RevisionReviewPanel({
         <p className="text-xs text-muted">
           Version {version} · Original feedback stays open until a reviewer changes its status.
         </p>
-        <button
+        <Button
           type="button"
           className={buttonClass}
           disabled={loading}
@@ -275,7 +275,7 @@ export function RevisionReviewPanel({
           }}
         >
           Refresh review
-        </button>
+        </Button>
       </div>
       {loading ? (
         <p role="status" className="text-xs text-muted">
@@ -395,8 +395,8 @@ export function RevisionReviewPanel({
                             ? `Mapped to code points ${mapping.anchor.start}–${mapping.anchor.end} in version ${version}.`
                             : "Mapping unavailable."}
                       </p>
-                      <a
-                        className={`${buttonClass} mt-2 inline-flex items-center`}
+                      <ButtonAnchor
+                        className={`${buttonClass} mt-2`}
                         href={reviewArtifactLink(
                           thread.artifact_id,
                           thread.artifact_version,
@@ -405,7 +405,7 @@ export function RevisionReviewPanel({
                         )}
                       >
                         Open original thread
-                      </a>
+                      </ButtonAnchor>
                     </li>
                   );
                 })}
@@ -416,14 +416,14 @@ export function RevisionReviewPanel({
           <p className="text-xs text-muted">No unresolved feedback on this page.</p>
         ) : null}
         {threads?.nextCursor ? (
-          <button
+          <Button
             type="button"
             className={buttonClass}
             disabled={loading}
             onClick={() => setThreadPage(threads.nextCursor)}
           >
             Load more unresolved threads
-          </button>
+          </Button>
         ) : null}
       </section>
       <section
@@ -447,23 +447,23 @@ export function RevisionReviewPanel({
           </p>
         ) : null}
         {history?.receivedBatchId ? (
-          <button
+          <Button
             className={buttonClass}
             type="button"
             onClick={() => void showBatch(history.receivedBatchId!)}
           >
             View feedback received by this revision
-          </button>
+          </Button>
         ) : null}
         {history?.batches.length === 0 ? (
           <p className="text-xs text-muted">No submitted feedback.</p>
         ) : null}
-        <ul className="space-y-2">
+        <ul className="ui-sheet divide-y divide-border empty:hidden">
           {history?.batches.map((batch) => (
             <li key={batch.id}>
               <button
                 type="button"
-                className={`${buttonClass} w-full text-left [overflow-wrap:anywhere]`}
+                className="min-h-11 w-full px-3 py-2.5 text-left text-xs font-medium [overflow-wrap:anywhere] hover:bg-control-hover focus-visible:-outline-offset-2"
                 onClick={() => void showBatch(batch.id)}
               >
                 Feedback on version {batch.artifact_version} ·{" "}
@@ -480,14 +480,14 @@ export function RevisionReviewPanel({
           ))}
         </ul>
         {history?.nextCursor ? (
-          <button
+          <Button
             type="button"
             className={buttonClass}
             disabled={loading}
             onClick={() => setBatchPage(history.nextCursor)}
           >
             Load more feedback batches
-          </button>
+          </Button>
         ) : null}
         {detailLoading ? (
           <p role="status" className="text-xs text-muted">
@@ -597,14 +597,14 @@ export function RevisionReviewPanel({
               </p>
             )}
             {detail.outputNextCursor ? (
-              <button
+              <Button
                 type="button"
                 className={buttonClass}
                 disabled={detailLoading}
                 onClick={() => void showBatch(detail.batch.id, detail.outputNextCursor)}
               >
                 Load more revision outputs
-              </button>
+              </Button>
             ) : null}
           </section>
         ) : null}

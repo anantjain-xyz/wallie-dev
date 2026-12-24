@@ -306,19 +306,16 @@ export function FactorySemanticDiffComparison({
       ) : (
         <>
           {comparison.fields.length ? (
-            <div className="rounded-content border border-border bg-sheet px-4 py-3">
+            <div className="ui-sheet px-4 py-3">
               <FieldChanges changes={comparison.fields} {...fieldLabels} />
             </div>
           ) : null}
           {comparison.stages.length ? (
             <ul aria-label="Stage changes" className="space-y-2">
               {comparison.stages.map((stage) => (
-                <li
-                  className="min-w-0 rounded-content border border-border bg-sheet"
-                  key={stage.id}
-                >
+                <li className="ui-sheet min-w-0" key={stage.id}>
                   <details>
-                    <summary className="min-h-11 cursor-pointer px-4 py-3 text-[13px] font-medium text-foreground [overflow-wrap:anywhere]">
+                    <summary className="min-h-11 cursor-pointer px-4 py-3 focus-visible:-outline-offset-2! text-[13px] font-medium text-foreground [overflow-wrap:anywhere]">
                       <span className="inline-flex flex-wrap items-center gap-2">
                         <span>{stage.name}</span>
                         <Status compact {...changeStatuses[stage.kind]} />

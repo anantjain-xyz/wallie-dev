@@ -13,6 +13,8 @@ import {
 
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
+import { GlassLens } from "@/components/ui/glass-lens";
 import { SelectField } from "@/components/ui/select";
 import {
   SessionWriteResponseError,
@@ -75,10 +77,8 @@ export type PassageThreadRequest =
 
 type LoadedReviewSnapshot = ReviewThreadListPayload & { knownCoverageIds: Set<string> };
 
-const buttonClass =
-  "min-h-11 rounded-content border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-control-muted disabled:cursor-wait disabled:opacity-60";
-const fieldClass =
-  "w-full rounded-content border border-border bg-sheet px-3 py-2 text-sm text-foreground";
+const buttonClass = "ui-button min-h-11 text-xs";
+const fieldClass = "ui-input";
 const inlineLinkClass =
   "inline-flex min-h-11 items-center text-xs font-medium text-accent hover:underline";
 
@@ -655,15 +655,15 @@ export function ArtifactReviewPanel({
       aria-labelledby={headingId}
       id={panelId}
       className={cn(
-        "min-w-0 bg-sheet p-3 sm:p-4",
-        !inline && "rounded-content border border-border",
+        "min-w-0 p-3 sm:p-4",
+        !inline && "rounded-panel border border-(--panel-edge) bg-panel",
       )}
     >
       <div
         className={cn(
           "flex items-center justify-between gap-2",
           inline &&
-            "sticky top-0 z-10 -mx-3 -mt-3 mb-3 border-b border-border bg-sheet px-3 py-2 sm:-mx-4 sm:-mt-4 sm:px-4",
+            "sticky top-0 z-10 -mx-3 -mt-3 mb-3 border-b border-border bg-overlay px-3 py-2 sm:-mx-4 sm:-mt-4 sm:px-4",
         )}
       >
         <div>
@@ -707,7 +707,7 @@ export function ArtifactReviewPanel({
             aria-label="Close comments"
             className={
               inline
-                ? "flex size-11 shrink-0 items-center justify-center rounded-content border border-border text-muted hover:bg-control-muted"
+                ? "flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-muted hover:bg-control-muted"
                 : buttonClass
             }
             onClick={() => {
@@ -748,7 +748,7 @@ export function ArtifactReviewPanel({
       {loadError ? (
         <div className="mt-3 text-xs text-danger" role="alert">
           {loadError}{" "}
-          <button
+          <Button
             className={buttonClass}
             onClick={() => {
               void loadThreads();
@@ -757,7 +757,7 @@ export function ArtifactReviewPanel({
             type="button"
           >
             Reload comments
-          </button>
+          </Button>
         </div>
       ) : null}
       {saveError ? (
@@ -812,15 +812,15 @@ export function ArtifactReviewPanel({
             value={body}
           />
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
               aria-busy={pending}
-              className={cn(buttonClass, "border-accent bg-accent-soft text-accent")}
+              className={"ui-button-primary min-h-11 text-xs"}
               disabled={pending || !body.trim()}
               type="submit"
             >
               <ActionButtonLabel idle="Post comment" pending={pending} pendingLabel="Posting…" />
-            </button>
-            <button
+            </Button>
+            <Button
               className={buttonClass}
               disabled={pending}
               onClick={() => {
@@ -832,7 +832,7 @@ export function ArtifactReviewPanel({
               type="button"
             >
               Discard draft
-            </button>
+            </Button>
           </div>
         </form>
       ) : !inline && !readOnly && snapshot ? (
@@ -844,33 +844,34 @@ export function ArtifactReviewPanel({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {passageThreadIds ? (
             <>
-              <button
+              <Button
                 className={buttonClass}
                 disabled={pending}
                 onClick={showAllThreads}
                 type="button"
               >
                 All threads
-              </button>
+              </Button>
               <span className="text-xs text-muted">Threads on this passage</span>
             </>
           ) : (
-            (["open", "closed"] as const).map((filter) => (
-              <button
-                className={cn(
-                  buttonClass,
-                  filter === threadFilter && "border-accent bg-accent-soft text-accent",
-                )}
-                key={filter}
-                aria-pressed={filter === threadFilter}
-                onClick={() => setThreadFilter(filter)}
-                type="button"
-              >
-                {filter === "open"
-                  ? `Open ${snapshot.counts.open}`
-                  : `Closed ${snapshot.counts.total - snapshot.counts.open}`}
-              </button>
-            ))
+            <div className="ui-segmented">
+              <GlassLens value={threadFilter} />
+              {(["open", "closed"] as const).map((filter) => (
+                <button
+                  className="ui-segment min-h-11"
+                  key={filter}
+                  aria-pressed={filter === threadFilter}
+                  onClick={() => setThreadFilter(filter)}
+                  type="button"
+                >
+                  {filter === threadFilter ? <span data-glass-highlight="" /> : null}
+                  {filter === "open"
+                    ? `Open ${snapshot.counts.open}`
+                    : `Closed ${snapshot.counts.total - snapshot.counts.open}`}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       ) : null}
@@ -930,7 +931,7 @@ export function ArtifactReviewPanel({
         </ul>
       ) : null}
       {showThreadList && !passageThreadIds && snapshot?.nextCursor ? (
-        <button
+        <Button
           className={cn(buttonClass, "mt-3")}
           disabled={loading || pending}
           onClick={() => {
@@ -939,7 +940,7 @@ export function ArtifactReviewPanel({
           type="button"
         >
           Load more threads
-        </button>
+        </Button>
       ) : null}
       {selectedId && !selectedThread && snapshot && !snapshot.nextCursor ? (
         <p className="mt-3 text-xs text-muted">Thread unavailable for this artifact.</p>
@@ -970,7 +971,7 @@ export function ArtifactReviewPanel({
               </button>
             ) : null}
             <a
-              className={inline ? inlineLinkClass : cn(buttonClass, "inline-flex items-center")}
+              className={inlineLinkClass}
               href={reviewArtifactLink(
                 artifactId,
                 artifactVersion,
@@ -1024,11 +1025,11 @@ export function ArtifactReviewPanel({
                   {comment.body}
                 </p>
                 {!readOnly && comment.author_member_id === snapshot?.viewer.memberId ? (
-                  <button
+                  <Button
                     aria-label="Edit comment"
                     className={
                       inline
-                        ? "flex size-11 items-center justify-center rounded-content text-muted hover:bg-control-muted"
+                        ? "flex size-11 items-center justify-center rounded-full bg-transparent text-muted hover:bg-control-muted"
                         : cn(buttonClass, "mt-1")
                     }
                     disabled={pending}
@@ -1041,13 +1042,13 @@ export function ArtifactReviewPanel({
                     type="button"
                   >
                     {inline ? <PencilIcon className="size-3.5" /> : "Edit comment"}
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             ))}
           </ol>
           {commentCursor ? (
-            <button
+            <Button
               className={buttonClass}
               onClick={() => {
                 void loadComments(selectedThread.id, commentCursor);
@@ -1055,7 +1056,7 @@ export function ArtifactReviewPanel({
               type="button"
             >
               Load more comments
-            </button>
+            </Button>
           ) : null}
           {!readOnly ? (
             <form
@@ -1085,7 +1086,7 @@ export function ArtifactReviewPanel({
                 value={reply}
               />
               <div className="flex flex-wrap gap-2">
-                <button
+                <Button
                   aria-busy={pending}
                   className={buttonClass}
                   disabled={pending || !reply.trim()}
@@ -1098,9 +1099,9 @@ export function ArtifactReviewPanel({
                     : editingId
                       ? "Save changes"
                       : "Reply"}
-                </button>
+                </Button>
                 {editingId ? (
-                  <button
+                  <Button
                     className={buttonClass}
                     disabled={pending}
                     onClick={() => {
@@ -1111,7 +1112,7 @@ export function ArtifactReviewPanel({
                     type="button"
                   >
                     Discard edit
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             </form>
@@ -1133,7 +1134,7 @@ export function ArtifactReviewPanel({
               <div className="flex flex-wrap gap-2">
                 {selectedThread.status === "open" ? (
                   <>
-                    <button
+                    <Button
                       className={buttonClass}
                       disabled={pending || !reason.trim()}
                       onClick={() => {
@@ -1142,8 +1143,8 @@ export function ArtifactReviewPanel({
                       type="button"
                     >
                       Resolve thread
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       className={buttonClass}
                       disabled={pending || !reason.trim()}
                       onClick={() => {
@@ -1152,10 +1153,10 @@ export function ArtifactReviewPanel({
                       type="button"
                     >
                       Supersede thread
-                    </button>
+                    </Button>
                   </>
                 ) : (
-                  <button
+                  <Button
                     className={buttonClass}
                     disabled={pending || !reason.trim()}
                     onClick={() => {
@@ -1164,7 +1165,7 @@ export function ArtifactReviewPanel({
                     type="button"
                   >
                     Reopen thread
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>

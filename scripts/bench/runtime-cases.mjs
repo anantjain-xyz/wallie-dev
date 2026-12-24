@@ -22,7 +22,7 @@ const eligible = (n, filtered) =>
 const heading = (title) => new RegExp(`<h1\\b[^>]*>\\s*${title}\\s*</h1>`);
 const pipelineHeading = heading("Pipeline");
 const selectedBoard =
-  /<nav\b[^>]*aria-label="Sessions views"[^>]*>(?:(?!<\/nav>)[\s\S])*?<span\b[^>]*aria-current="page"[^>]*>\s*Board\s*<\/span>/;
+  /<nav\b[^>]*aria-label="Sessions views"[^>]*>(?:(?!<\/nav>)[\s\S])*?<span\b[^>]*aria-current="page"[^>]*>(?:\s*<span\b[^>]*data-glass-highlight[^>]*>\s*<\/span>)?\s*Board\s*<\/span>/;
 
 function listLinks(body, names) {
   return [...body.matchAll(/<a\b[^>]*>/g)]

@@ -6,6 +6,7 @@ import { Legend } from "@/components/insights/legend";
 import { Stepper, type StepperStep } from "@/components/insights/lists";
 import { SegmentBar } from "@/components/insights/marks";
 import type { VerdictProps } from "@/components/insights/verdict";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { agentRunStatusValue, Status } from "@/components/ui/status";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
@@ -164,9 +165,9 @@ export function catalogVerdict({
   const newestState = newest ? comparisonState(newest) : undefined;
   const finished = newestState === "complete" ? newest : undefined;
   const link = (comparison: BenchmarkComparisonItem, label: string) => (
-    <Link className="ui-button ui-button-primary" href={comparisonHref(comparison)}>
+    <ButtonLink className="ui-button ui-button-primary" href={comparisonHref(comparison)}>
       {label}
-    </Link>
+    </ButtonLink>
   );
   const others = [
     running.length ? `${atLeast}${plural(running.length, "comparison")} still running` : null,

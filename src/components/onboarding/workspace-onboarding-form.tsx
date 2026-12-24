@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { ignorePasswordManagers } from "@/components/ui/password-manager";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import {
@@ -189,7 +189,11 @@ export function WorkspaceOnboardingForm({
   }
 
   return (
-    <form aria-busy={isPending} onSubmit={handleSubmit} className="max-w-lg space-y-5">
+    <form
+      aria-busy={isPending}
+      onSubmit={handleSubmit}
+      className="ui-sheet max-w-lg space-y-5 p-5 sm:p-6"
+    >
       <div className="space-y-1.5">
         <label className="block space-y-1.5" htmlFor="workspace-name">
           <span className="type-label text-foreground">Workspace name</span>
@@ -225,7 +229,7 @@ export function WorkspaceOnboardingForm({
               Address
             </label>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <div className="ui-prefixed-field flex min-h-11 min-w-0 flex-1 basis-64 items-center rounded-content border border-border-control bg-sheet transition-[border-color,box-shadow] duration-150">
+              <div className="ui-prefixed-field flex min-h-11 min-w-0 flex-1 basis-64 items-center rounded-[14px] border border-border-control bg-sheet transition-[border-color,box-shadow] duration-150">
                 <span
                   aria-hidden="true"
                   className="type-code shrink-0 select-none pl-3 text-muted max-md:text-base"
@@ -326,7 +330,7 @@ export function WorkspaceOnboardingForm({
 
       <div className="flex flex-col items-start gap-2">
         {submissionError === "unconfirmed" ? (
-          <Link
+          <ButtonLink
             className="ui-button-primary min-h-11"
             href="/"
             prefetch={false}
@@ -336,11 +340,11 @@ export function WorkspaceOnboardingForm({
             }}
           >
             Check Wallie home
-          </Link>
+          </ButtonLink>
         ) : (
           <>
             <p className="type-secondary text-muted">Next, connect GitHub and set up your agent.</p>
-            <button
+            <Button
               type="submit"
               disabled={isPending}
               className="ui-button-primary min-h-11 disabled:cursor-wait"
@@ -350,7 +354,7 @@ export function WorkspaceOnboardingForm({
                 pending={isPending}
                 pendingLabel="Creating…"
               />
-            </button>
+            </Button>
           </>
         )}
       </div>

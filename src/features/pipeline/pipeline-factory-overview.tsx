@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { ButtonLink } from "@/components/ui/button";
 import { withFactoryQuery } from "@/features/factories/factory-selection";
 import { pipelineLaneKey } from "@/features/pipeline/model";
 import type { PipelineBoardLane } from "@/features/pipeline/types";
@@ -34,7 +34,7 @@ export function PipelineFactoryOverview({
   return (
     <div aria-busy={busy} aria-label="All factories overview" className="space-y-6" role="region">
       {visibleGroups.length === 0 ? (
-        <p className="ui-sheet border-dashed px-6 py-12 text-center text-sm text-muted">
+        <p className="ui-sheet px-6 py-12 text-center text-sm text-muted">
           {filtersActive ? "No matching sessions" : "No active factories available"}
         </p>
       ) : null}
@@ -50,13 +50,13 @@ export function PipelineFactoryOverview({
                   {factory.name}
                 </h2>
               </div>
-              <Link
+              <ButtonLink
                 aria-label={`Open board for ${factory.name}`}
-                className="ui-button min-h-11 shrink-0 border-border-control px-3 md:min-h-9"
+                className="ui-button min-h-11 shrink-0 md:min-h-9"
                 href={withFactoryQuery(workspaceBasePath(workspaceSlug), factory.id)}
               >
                 Open board
-              </Link>
+              </ButtonLink>
             </header>
             <div className="ui-sheet divide-y divide-border">
               {stages.length === 0 ? (

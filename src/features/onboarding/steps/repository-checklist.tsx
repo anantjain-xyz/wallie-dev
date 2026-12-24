@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { CheckIcon } from "@/components/shared/icons/check-icon";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import {
   MarkRepositoryReadyDialog,
@@ -154,9 +155,9 @@ export function SelectedRepositorySummary({
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <RepositoryIdentity repository={repository} />
       {canChange ? (
-        <button className="ui-button shrink-0" disabled={disabled} onClick={onChange} type="button">
+        <Button className="ui-button shrink-0" disabled={disabled} onClick={onChange} type="button">
           Change
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -217,7 +218,7 @@ export function RepositoryChoiceList({
               {selected ? (
                 <span className="shrink-0 text-[13px] font-medium text-accent">Selected</span>
               ) : (
-                <button
+                <Button
                   aria-label={`Use ${repository.fullName}`}
                   className={cn(
                     "min-h-11 shrink-0",
@@ -228,7 +229,7 @@ export function RepositoryChoiceList({
                   type="button"
                 >
                   Use this repository
-                </button>
+                </Button>
               )}
             </li>
           );
@@ -325,7 +326,7 @@ export function WallieSkillsActions({
           : "Prepare Wallie skills";
   const prepareButton =
     status === "ready" && skillsCurrent ? null : (
-      <button
+      <Button
         className={emphasis === "prepare" ? "ui-button-primary" : "ui-button"}
         disabled={disabled}
         onClick={() => void actions.prepare(repository.id)}
@@ -336,10 +337,10 @@ export function WallieSkillsActions({
             ? "Checking…"
             : "Checking skill files…"
           : prepareLabel}
-      </button>
+      </Button>
     );
   const reviewLink = onboarding.setupPrUrl ? (
-    <a
+    <ButtonAnchor
       className="ui-button inline-flex items-center gap-1.5"
       href={onboarding.setupPrUrl}
       rel="noreferrer"
@@ -348,7 +349,7 @@ export function WallieSkillsActions({
       Review pull request
       <ArrowUpRightIcon className="size-3.5" />
       <span className="sr-only">(opens GitHub)</span>
-    </a>
+    </ButtonAnchor>
   ) : null;
   const markReady =
     status === "not_set_up" || status === "conflict" || status === "error" ? (
@@ -403,7 +404,7 @@ export function WallieSkillsActions({
 
 function CommandValue({ label, value }: { label: string; value: string | null }) {
   return (
-    <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-3 py-2">
+    <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-3 px-3 py-2">
       <dt className="text-xs font-medium text-muted">{label}</dt>
       <dd
         className={cn(
@@ -432,19 +433,19 @@ export function SetupCommandsSummary({
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <dl className="min-w-0 flex-1 divide-y divide-border border-y border-border">
+        <dl className="min-w-0 flex-1 divide-y divide-border rounded-content border border-border">
           <CommandValue label="Install" value={profile.installCommand} />
           <CommandValue label="Build" value={profile.buildCommand} />
           <CommandValue label="Test" value={profile.testCommand} />
         </dl>
-        <button
+        <Button
           className="ui-button min-h-11 shrink-0"
           disabled={disabled}
           onClick={onEdit}
           type="button"
         >
           Edit
-        </button>
+        </Button>
       </div>
       <ItemMessage message={message} />
     </div>

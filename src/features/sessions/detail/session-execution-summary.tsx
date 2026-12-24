@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonAnchor } from "@/components/ui/button";
 import { useChangeMotion } from "@/components/ui/use-change-motion";
 import { LiveConnectionNotice } from "@/features/wallie/live-connection-notice";
 import { TimeDisplay } from "@/components/shared/time-display";
@@ -46,11 +47,7 @@ export function SessionExecutionSummary({
               ? snapshot.activity
               : "Follow the latest run for execution details and recovery actions.";
   return (
-    <section
-      ref={motionRef}
-      aria-label="Current execution"
-      className="mb-4 rounded-content border border-border bg-sheet px-4 py-3"
-    >
+    <section ref={motionRef} aria-label="Current execution" className="ui-sheet mb-4 px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground" role="status">
@@ -58,9 +55,9 @@ export function SessionExecutionSummary({
           </p>
           <p className="mt-1 text-sm text-muted">{description}</p>
         </div>
-        <a className="ui-button shrink-0" href="#session-runs-heading">
+        <ButtonAnchor className="ui-button shrink-0" href="#session-runs-heading">
           View run history
-        </a>
+        </ButtonAnchor>
       </div>
       {run?.isActive ? (
         <p className="mt-2 text-xs text-muted">

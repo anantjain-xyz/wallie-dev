@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Dialog, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/page-sections";
@@ -205,10 +206,10 @@ export function WorkspaceInvitationsSection({
           }}
         >
           <DialogTrigger asChild>
-            <button className="ui-button-primary min-h-10 gap-2" type="button">
+            <Button className="ui-button-primary min-h-10 gap-2" type="button">
               <PlusIcon />
               Invite member
-            </button>
+            </Button>
           </DialogTrigger>
           <DialogContent
             description="Choose the role they’ll have when they accept."
@@ -261,15 +262,15 @@ export function WorkspaceInvitationsSection({
                 </div>
               ) : null}
               <DialogFooter>
-                <button
+                <Button
                   className="ui-button"
                   disabled={busyAction === "create"}
                   onClick={() => setInviteOpen(false)}
                   type="button"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   className="ui-button-primary"
                   disabled={busyAction !== null || !email.trim() || !fullName.trim()}
                   type="submit"
@@ -279,7 +280,7 @@ export function WorkspaceInvitationsSection({
                     pending={busyAction === "create"}
                     pendingLabel="Sending…"
                   />
-                </button>
+                </Button>
               </DialogFooter>
             </form>
           </DialogContent>
@@ -330,7 +331,7 @@ export function WorkspaceInvitationsSection({
                   </p>
                 </div>
                 <WorkspaceRosterActions label={invitation.email}>
-                  <button
+                  <Button
                     aria-label={`${resendLabel} for ${invitation.email}`}
                     className="ui-button min-h-9"
                     disabled={busyAction !== null}
@@ -342,7 +343,7 @@ export function WorkspaceInvitationsSection({
                       pending={resendBusy}
                       pendingLabel="Sending…"
                     />
-                  </button>
+                  </Button>
                   <DestructiveConfirmationDialog
                     actionLabel="Revoke invitation"
                     cancelLabel="Keep invitation"
@@ -360,7 +361,7 @@ export function WorkspaceInvitationsSection({
                     pendingLabel="Revoking…"
                     title={`Revoke invitation for ${invitation.email}?`}
                     trigger={
-                      <button
+                      <Button
                         aria-label={`Revoke invitation for ${invitation.email}`}
                         className="ui-button min-h-9 gap-2"
                         disabled={busyAction !== null}
@@ -368,7 +369,7 @@ export function WorkspaceInvitationsSection({
                       >
                         <XIcon />
                         Revoke
-                      </button>
+                      </Button>
                     }
                   />
                 </WorkspaceRosterActions>

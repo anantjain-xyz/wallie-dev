@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   connectorCatalogResponseSchema,
   type ConnectorCatalogOption,
@@ -118,9 +119,9 @@ export function CatalogStatus({
         <p className="text-xs text-danger" role="alert">
           Could not load {label} for this resource.
         </p>
-        <button className="ui-button" onClick={catalog.retry} type="button">
+        <Button className="ui-button" onClick={catalog.retry} type="button">
           Retry {label} lookup
-        </button>
+        </Button>
       </div>
     );
   if (catalog.loading)
@@ -132,9 +133,9 @@ export function CatalogStatus({
   const cursor = catalog.catalog?.nextCursor;
   if (cursor)
     return (
-      <button className="ui-button" onClick={() => catalog.load(cursor)} type="button">
+      <Button className="ui-button" onClick={() => catalog.load(cursor)} type="button">
         Load more {label}
-      </button>
+      </Button>
     );
   return null;
 }

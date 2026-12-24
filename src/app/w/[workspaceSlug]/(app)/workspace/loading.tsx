@@ -2,7 +2,7 @@ const bar = "animate-pulse rounded-content bg-control-hover motion-reduce:animat
 
 export default function WorkspaceAreaLoading() {
   return (
-    <div className="min-h-full bg-sheet dark:bg-canvas">
+    <div className="min-h-full bg-page">
       <div className="mx-auto max-w-[880px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
         <div aria-hidden="true" className="mb-3 border-b border-border pb-2 sm:mb-6 sm:pb-3">
           <div className={`h-4 w-20 ${bar}`} />
@@ -12,7 +12,7 @@ export default function WorkspaceAreaLoading() {
         <section
           aria-busy="true"
           aria-label="Loading workspace settings"
-          className="min-h-96 rounded-content border border-border bg-sheet p-5"
+          className="ui-sheet min-h-96 p-5"
           role="status"
         >
           <div className={`h-5 w-40 ${bar}`} />

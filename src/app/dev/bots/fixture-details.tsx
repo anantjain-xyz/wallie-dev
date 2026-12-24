@@ -2,6 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { BotChatView } from "@/features/bots/bot-chat-view";
 import { BotCreateDialog } from "@/features/bots/bot-create-dialog";
 import {
@@ -114,7 +115,7 @@ export function FixtureCreateDialog({ activeCount = 3 }: { activeCount?: number 
     <main className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-8">
       <h1 className="type-title">New bot</h1>
       <div>
-        <button
+        <Button
           className="ui-button min-h-9 text-sm"
           data-fixture-new-bot=""
           onClick={() => setOpen(true)}
@@ -122,7 +123,7 @@ export function FixtureCreateDialog({ activeCount = 3 }: { activeCount?: number 
           type="button"
         >
           New bot
-        </button>
+        </Button>
       </div>
       {ready ? (
         <BotCreateDialog

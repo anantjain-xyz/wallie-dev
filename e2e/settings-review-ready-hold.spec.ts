@@ -37,7 +37,7 @@ async function expectPaint(button: Locator, variant: "primary" | "secondary", ho
       : {
           background: hover ? "var(--control-hover)" : "var(--surface-sheet)",
           foreground: "var(--foreground)",
-          border: hover ? "var(--border-strong)" : "var(--border)",
+          border: "var(--border-strong)",
         };
   const paint = await button.evaluate((element, { background, foreground, border }) => {
     // Resolve theme tokens to the same computed color format Playwright reads.
@@ -176,13 +176,12 @@ for (const profile of ["desktop-dark", "desktop-light", "mobile-390"] as const) 
     await expect(save).toBeEnabled();
     await expect(reload).toBeEnabled();
     const metrics = await buttonMetrics(save);
-    // Corners follow the square surface contract (--content-radius). The primary action is
-    // ink at weight 600; secondary buttons share its geometry at weight 500.
+    // Buttons are pills (--control-radius). The primary action is ink at weight 600; secondary buttons share its geometry at weight 500.
     expect(metrics).toMatchObject({
       radius: await page.evaluate(() =>
-        getComputedStyle(document.documentElement).getPropertyValue("--content-radius").trim(),
+        getComputedStyle(document.documentElement).getPropertyValue("--control-radius").trim(),
       ),
-      padding: "8px 12px",
+      padding: "8px 16px",
       fontSize: "13px",
       fontWeight: "600",
       fontFamily: await page.locator("body").evaluate((body) => getComputedStyle(body).fontFamily),

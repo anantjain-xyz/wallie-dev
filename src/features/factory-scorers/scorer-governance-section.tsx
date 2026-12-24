@@ -3,6 +3,7 @@ import "server-only";
 import Link from "next/link";
 import { z } from "zod";
 
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import type { ScoreMetrics } from "@/lib/factory-evaluations/score-trend-contracts";
@@ -107,18 +108,18 @@ function PauseHistory({
       {beforeRevision || state.next_before_pause_revision ? (
         <nav aria-label="Pause history pages" className="mt-2 flex flex-wrap gap-2">
           {beforeRevision ? (
-            <Link className="ui-button" href={href()} prefetch={false}>
+            <ButtonLink className="ui-button" href={href()} prefetch={false}>
               Latest pause changes
-            </Link>
+            </ButtonLink>
           ) : null}
           {state.next_before_pause_revision ? (
-            <Link
+            <ButtonLink
               className="ui-button"
               href={href(state.next_before_pause_revision)}
               prefetch={false}
             >
               Older pause changes
-            </Link>
+            </ButtonLink>
           ) : null}
         </nav>
       ) : null}
@@ -362,21 +363,21 @@ export function ScorerCalibrationSection({
               {setId || setPage || data.next_before_set_id ? (
                 <nav aria-label="Calibration history pages" className="flex flex-wrap gap-2">
                   {setId ? (
-                    <Link className="ui-button" href={calibrationHref(path)} prefetch={false}>
+                    <ButtonLink className="ui-button" href={calibrationHref(path)} prefetch={false}>
                       All calibration sets
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                   {versionPage || setPage ? (
-                    <Link
+                    <ButtonLink
                       className="ui-button"
                       href={calibrationHref(path, { calibrationSet: setId })}
                       prefetch={false}
                     >
                       Latest {setId ? "versions" : "sets"}
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                   {setId && data.next_before_revision ? (
-                    <Link
+                    <ButtonLink
                       className="ui-button"
                       href={calibrationHref(path, {
                         calibrationSet: setId,
@@ -385,10 +386,10 @@ export function ScorerCalibrationSection({
                       prefetch={false}
                     >
                       Older versions
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                   {!setId && data.next_before_set_at && data.next_before_set_id ? (
-                    <Link
+                    <ButtonLink
                       className="ui-button"
                       href={calibrationHref(path, {
                         beforeCalibrationSetAt: data.next_before_set_at,
@@ -397,7 +398,7 @@ export function ScorerCalibrationSection({
                       prefetch={false}
                     >
                       Older sets
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                 </nav>
               ) : null}

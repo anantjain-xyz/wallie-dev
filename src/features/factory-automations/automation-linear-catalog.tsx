@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import { CatalogStatus, useConnectorCatalog } from "@/features/factory-connectors/catalog";
 import { readConnectorResponse } from "@/features/factory-connectors/request";
@@ -233,9 +234,9 @@ export function AutomationLinearCatalog({
           <p className="text-danger" role="alert">
             Could not load Linear mappings.
           </p>
-          <button className="ui-button" type="button" onClick={() => setRequest(request + 1)}>
+          <Button className="ui-button" type="button" onClick={() => setRequest(request + 1)}>
             Retry Linear mappings
-          </button>
+          </Button>
         </div>
       ) : scope ? (
         <>

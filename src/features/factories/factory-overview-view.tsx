@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
+import { ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { ContentSection, ListSheet } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
@@ -451,7 +452,7 @@ export function FactoryOverviewView({
         ) : null}
 
         {/* Phones: one sheet, one collapsed line per group. From sm: the groups written out. */}
-        <div className="min-w-0 space-y-10 max-sm:space-y-0 max-sm:divide-y max-sm:divide-border max-sm:rounded-content max-sm:border max-sm:border-border max-sm:bg-sheet">
+        <div className="min-w-0 space-y-10 max-sm:space-y-0 max-sm:divide-y max-sm:divide-border max-sm:overflow-clip max-sm:rounded-panel max-sm:border max-sm:border-(--panel-edge) max-sm:bg-panel max-sm:shadow-(--shadow-panel)">
           {sections.map((group) => {
             const title = group.label ?? group.id;
             const rows = group.items.map((item) => ({
@@ -477,7 +478,7 @@ export function FactoryOverviewView({
                   id={`overview-${group.id}`}
                   title={title}
                 >
-                  <ListSheet className="max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:bg-transparent">
+                  <ListSheet className="max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:bg-transparent max-sm:shadow-none">
                     {rows.map(({ content, item }) => (
                       <OverviewLinkRow
                         details={content.details}
@@ -565,13 +566,17 @@ function SetupChecklist({
         <OverviewSetupStep
           action={
             runtimeHref && unknownDraft ? (
-              <Link className="ui-button shrink-0" href={runtimeHref} prefetch={false}>
+              <ButtonLink className="ui-button shrink-0" href={runtimeHref} prefetch={false}>
                 Open Runtime &amp; Releases
-              </Link>
+              </ButtonLink>
             ) : runtimeHref && hasDraft === false ? (
-              <Link className="ui-button-primary shrink-0" href={runtimeHref} prefetch={false}>
+              <ButtonLink
+                className="ui-button-primary shrink-0"
+                href={runtimeHref}
+                prefetch={false}
+              >
                 Configure runtime
-              </Link>
+              </ButtonLink>
             ) : undefined
           }
           description={
@@ -589,13 +594,13 @@ function SetupChecklist({
         <OverviewSetupStep
           action={
             runtimeHref && hasDraft ? (
-              <Link
+              <ButtonLink
                 className="ui-button-primary shrink-0"
                 href={`${runtimeHref}${TEST_ANCHOR}`}
                 prefetch={false}
               >
                 Test and publish
-              </Link>
+              </ButtonLink>
             ) : undefined
           }
           description={
@@ -684,13 +689,13 @@ function LiveRelease({
                 </p>
               ) : null}
             </div>
-            <Link
+            <ButtonLink
               className="ui-button-primary shrink-0 max-sm:w-full"
               href={newSessionHref}
               prefetch={false}
             >
               New session
-            </Link>
+            </ButtonLink>
           </div>
           <PhoneDisclosure
             className="border-t border-border"
@@ -756,9 +761,9 @@ function LiveRelease({
               : "Couldn’t load or verify the live release for this factory. Refresh this page to try again."}
           </p>
           {runtimeHref ? (
-            <Link className="ui-button" href={runtimeHref} prefetch={false}>
+            <ButtonLink className="ui-button" href={runtimeHref} prefetch={false}>
               Open Runtime &amp; Releases
-            </Link>
+            </ButtonLink>
           ) : null}
         </div>
       )}

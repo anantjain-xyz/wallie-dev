@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import { ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 import {
   type RoutingDraftEvidence,
@@ -128,12 +127,12 @@ function RoutingDraftEvidenceDetails({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Link className="ui-button" href={hrefs.comparison}>
+        <ButtonLink className="ui-button" href={hrefs.comparison}>
           Open exact comparison configuration
-        </Link>
-        <Link className="ui-button" href={hrefs.suite}>
+        </ButtonLink>
+        <ButtonLink className="ui-button" href={hrefs.suite}>
           Open frozen suite revision
-        </Link>
+        </ButtonLink>
       </div>
     </section>
   );

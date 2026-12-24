@@ -17,6 +17,7 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { Button } from "@/components/ui/button";
 import { PAGE_HEADER_TITLE_CLASS, PageContainer } from "@/components/ui/page-shell";
 import { ArchiveIcon } from "@/components/shared/icons/archive-icon";
 import { Spinner } from "@/components/shared/spinner";
@@ -1773,7 +1774,7 @@ function SessionDetailContent({
           }}
           sessionId={session.id}
         >
-          <button
+          <Button
             ref={archiveFocusRef}
             type="button"
             className="ui-button gap-1.5"
@@ -1788,7 +1789,7 @@ function SessionDetailContent({
             ) : (
               "Unarchive session"
             )}
-          </button>
+          </Button>
         </ArchivedRetentionActions>
       </div>
       {archiveError ? <span className="text-xs text-danger">{archiveError}</span> : null}
@@ -1878,14 +1879,14 @@ function SessionDetailContent({
     !publishingPullRequest &&
     (session.phaseStatus === "in_progress" || stopPending) &&
     phaseActionPending === null ? (
-    <button
+    <Button
       type="button"
       className="ui-button text-danger"
       disabled={stopPending || archivePending !== null || !stoppableRunId}
       onClick={() => void handleStopRun()}
     >
       <ActionButtonLabel idle="Stop run" pending={stopPending} pendingLabel="Stopping…" />
-    </button>
+    </Button>
   ) : !session.archivedAt &&
     session.phaseStatus === "rejected" &&
     phaseActionPending === null &&
@@ -1989,7 +1990,7 @@ function SessionDetailContent({
           mergeRequest={prMerge ? prMerge.request : undefined}
           session={session}
         />
-        <div className="mb-3 flex min-w-0 items-center gap-3 border-b border-border">
+        <div className="mb-3 flex min-w-0 items-center gap-3">
           <StageTimeline
             onSelect={handleSelectStage}
             archived={Boolean(session.archivedAt)}

@@ -1,8 +1,9 @@
 import { WorkspaceResourceScope } from "@/components/app-shell/workspace-factory-page.server";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
+import { ButtonAnchor, ButtonLink } from "@/components/ui/button";
+import { GlassFill } from "@/components/ui/glass";
 import {
   ContentSection,
   PAGE_WIDTH_WITH_NAV,
@@ -145,6 +146,7 @@ export default async function ScorerDetailPage({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {canPin ? (
               <ScorerDraftLink className="ui-button" href={pinHref(selected.id)}>
+                <GlassFill />
                 {pinRevisionLabel(selected.revision_number, "page")}
               </ScorerDraftLink>
             ) : null}
@@ -192,6 +194,7 @@ export default async function ScorerDetailPage({
         </ScorerRevisionText>
         {canPin && !selectedInRelease && !releaseUnavailable ? (
           <ScorerDraftLink className="ui-button" href={pinHref(selected.id)}>
+            <GlassFill />
             {pinRevisionLabel(selected.revision_number, "page")}
           </ScorerDraftLink>
         ) : null}
@@ -208,9 +211,9 @@ export default async function ScorerDetailPage({
         />
         <PageHeader
           actions={
-            <a className="ui-button" href="#revision-history">
+            <ButtonAnchor className="ui-button" href="#revision-history">
               Revision history
-            </a>
+            </ButtonAnchor>
           }
           actionsRightOnDesktop
           description={
@@ -398,7 +401,7 @@ export default async function ScorerDetailPage({
                   {before.data || nextBeforeRevisionNumber ? (
                     <div className="flex flex-wrap gap-2 px-4 py-3">
                       {before.data ? (
-                        <Link
+                        <ButtonLink
                           className="ui-button"
                           href={workspaceScorerDetailPath(workspaceSlug, scorer.id, {
                             ...revisionFilters,
@@ -406,10 +409,10 @@ export default async function ScorerDetailPage({
                           })}
                         >
                           Latest revisions
-                        </Link>
+                        </ButtonLink>
                       ) : null}
                       {nextBeforeRevisionNumber ? (
-                        <Link
+                        <ButtonLink
                           className="ui-button"
                           href={workspaceScorerDetailPath(workspaceSlug, scorer.id, {
                             ...revisionFilters,
@@ -418,7 +421,7 @@ export default async function ScorerDetailPage({
                           })}
                         >
                           Older revisions
-                        </Link>
+                        </ButtonLink>
                       ) : null}
                     </div>
                   ) : null}

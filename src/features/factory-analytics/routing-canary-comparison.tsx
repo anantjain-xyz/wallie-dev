@@ -341,7 +341,7 @@ export function RoutingCanaryComparison({
           </div>
         ) : null}
         <details className="group">
-          <summary className="type-secondary cursor-pointer px-4 py-3 font-medium marker:text-muted hover:bg-control-muted focus-visible:outline-2 focus-visible:outline-accent sm:px-5">
+          <summary className="type-secondary cursor-pointer px-4 py-3 font-medium marker:text-muted hover:bg-control-muted focus-visible:outline-2 focus-visible:-outline-offset-2! focus-visible:outline-accent sm:px-5">
             All measures by group
           </summary>
           <div className="relative overflow-x-auto">

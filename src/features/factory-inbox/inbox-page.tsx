@@ -8,10 +8,11 @@ import { TimeDisplay } from "@/components/shared/time-display";
 import { useListKeyboardNavigation } from "@/components/app-shell/list-keyboard-navigation";
 import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
-import { ViewTab } from "@/components/ui/view-tabs";
+import { ViewTab, ViewTabs } from "@/components/ui/view-tabs";
 import {
   sessionInlineStatusClass,
   SessionsWorkbench,
@@ -317,9 +318,10 @@ export function FactoryInboxPage({
             Pending items
           </h2>
           {inbox ? (
-            <nav
+            <ViewTabs
               aria-label="Inbox item type"
-              className="flex min-w-0 gap-1 max-sm:flex-1 max-sm:overflow-x-auto max-sm:px-2 max-sm:py-px sm:flex-wrap"
+              className="max-sm:flex-1 max-sm:px-3.5"
+              value={kind ?? "all"}
             >
               {INBOX_VIEWS.map(({ label, kind: option }) => {
                 const count = option
@@ -339,13 +341,13 @@ export function FactoryInboxPage({
                     ) : (
                       // "All" is enough beside the counts on a phone; the name stays "All items".
                       <span>
-                        All <span className="max-sm:sr-only">items</span>
+                        All <span className="max-sm:sr-only max-sm:text-[0px]">items</span>
                       </span>
                     )}
                   </ViewTab>
                 );
               })}
-            </nav>
+            </ViewTabs>
           ) : null}
         </div>
         {view.kind !== "ready" ? (
@@ -363,12 +365,12 @@ export function FactoryInboxPage({
           ) : cursor ? (
             <EmptyState
               action={
-                <Link
+                <ButtonLink
                   className="ui-button min-h-11 border-border-control sm:min-h-9"
                   href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
                 >
                   View Inbox across factories
-                </Link>
+                </ButtonLink>
               }
               description="Nothing else on this page—head back to the newest items."
               illustration="page-end"
@@ -390,12 +392,12 @@ export function FactoryInboxPage({
           ) : (
             <EmptyState
               action={
-                <Link
+                <ButtonLink
                   className="ui-button min-h-11 border-border-control sm:min-h-9"
                   href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
                 >
                   View sessions
-                </Link>
+                </ButtonLink>
               }
               description={
                 kind === "review"
@@ -430,16 +432,16 @@ export function FactoryInboxPage({
             className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:px-5"
           >
             {cursor ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={workspaceInboxPath(workspaceSlug, scope)}
                 prefetch={false}
               >
                 Back to newest
-              </Link>
+              </ButtonLink>
             ) : null}
             {inbox.nextCursor ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={workspaceInboxPath(workspaceSlug, {
                   ...scope,
@@ -448,7 +450,7 @@ export function FactoryInboxPage({
                 prefetch={false}
               >
                 Next page
-              </Link>
+              </ButtonLink>
             ) : null}
           </nav>
         ) : null}
@@ -520,17 +522,17 @@ function InboxScopeRecovery({
       action={
         <>
           {hasActiveFactories ? (
-            <Link
+            <ButtonLink
               className="ui-button min-h-11 border-border-control sm:min-h-9"
               href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
             >
               View Inbox across factories
-            </Link>
+            </ButtonLink>
           ) : null}
           {manageFactoriesHref ? (
-            <Link className="ui-button min-h-11 sm:min-h-9" href={manageFactoriesHref}>
+            <ButtonLink className="ui-button min-h-11 sm:min-h-9" href={manageFactoriesHref}>
               Manage factories
-            </Link>
+            </ButtonLink>
           ) : null}
         </>
       }
@@ -587,7 +589,7 @@ export function groupInboxItems(items: readonly FactoryInboxItem[], now: string)
 
 function InboxGroupHeader({ group }: { group: InboxItemGroup }) {
   return (
-    <li className="flex min-h-8 items-center gap-1.5 bg-canvas px-4 py-1.5 text-xs leading-4 font-semibold text-foreground sm:hidden">
+    <li className="flex min-h-8 items-center gap-1.5 bg-canvas/50 px-4 py-1.5 text-xs leading-4 font-semibold text-foreground sm:hidden">
       {group.kind ? (
         <span>
           {group.kind === "clarification" ? CLARIFICATION_STATUS_LABEL : REVIEW_STATUS_LABEL}
@@ -740,7 +742,7 @@ function InboxRow({
       </p>
       <span
         aria-hidden="true"
-        className="inline-flex h-8 shrink-0 items-center rounded-content border border-border-control bg-sheet px-3 text-[13px] font-semibold text-foreground sm:hidden"
+        className="inline-flex h-8 shrink-0 items-center rounded-full border border-border-control bg-sheet px-3 text-[13px] font-semibold text-foreground sm:hidden"
       >
         {clarification ? "Answer" : "Review"}
       </span>

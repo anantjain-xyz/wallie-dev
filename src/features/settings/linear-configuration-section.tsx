@@ -48,8 +48,8 @@ export function LinearConfigurationSection({
       }
       title="Linear"
     >
-      <div className="space-y-8">
-        <div className="space-y-4">
+      <div className="space-y-4">
+        <div className="ui-sheet space-y-4 p-4">
           <div className="min-w-0">
             <h3 className={settingsSubheadingClass}>Linear API key</h3>
             <p className="mt-1 text-xs leading-5 text-muted">
@@ -71,7 +71,7 @@ export function LinearConfigurationSection({
           />
         </div>
 
-        <div className="space-y-4 border-t border-border pt-6">
+        <div className="ui-sheet space-y-4 p-4">
           <div className="min-w-0">
             <h3 className={settingsSubheadingClass}>Linear routing</h3>
             <p className="mt-1 text-xs leading-5 text-muted">
@@ -87,7 +87,7 @@ export function LinearConfigurationSection({
         </div>
 
         {stageRoutingHref ? (
-          <p className="border-t border-border pt-6 text-xs leading-5 text-muted">
+          <p className="text-xs leading-5 text-muted">
             Each factory has its own rework and landing stages, set in{" "}
             <Link
               className="text-accent underline underline-offset-4"

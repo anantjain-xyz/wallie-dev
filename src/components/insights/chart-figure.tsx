@@ -6,6 +6,7 @@ import {
   useId,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
 } from "react";
@@ -16,13 +17,11 @@ import { cn } from "@/lib/utils";
 
 type TipRow = { color?: string; name: string; value: string };
 type Tip = {
-  right: number | null;
   rows: TipRow[];
+  style: CSSProperties;
   title: string;
   /** Opened by a tap or drag, not a hovering mouse. */
   touch: boolean;
-  x: number;
-  y: number;
 };
 type Reading = { index: number; rows: TipRow[]; title: string };
 
@@ -54,6 +53,16 @@ function readMark(mark: Element, index: number): Reading {
 
 function isTouch(event: PointerEvent<HTMLElement>) {
   return event.pointerType === "touch" || event.pointerType === "pen";
+}
+
+/** Opens the tip towards the figure's middle: the panel around a chart clips what leaves it. */
+function tipStyle(box: DOMRect, x: number, y: number): CSSProperties {
+  const opensLeft = x > box.width / 2;
+  return {
+    ...(opensLeft ? { right: box.width - x + 14 } : { left: x + 14 }),
+    ...(y > box.height / 2 ? { bottom: box.height - y + 14 } : { top: y + 14 }),
+    maxWidth: Math.min(280, (opensLeft ? x : box.width - x) - 14),
+  };
 }
 
 /**
@@ -145,12 +154,10 @@ export function ChartFigure({
     const markBox = mark.getBoundingClientRect();
     const x = markBox.left + markBox.width / 2 - box.left;
     setTip({
-      right: x > box.width - 220 ? box.width - x + 14 : null,
+      style: tipStyle(box, x, Math.max(0, markBox.top - box.top + markBox.height / 2)),
       rows: next.rows,
       title: next.title,
       touch: true,
-      x,
-      y: Math.max(0, markBox.top - box.top + markBox.height / 2),
     });
   }
 
@@ -184,15 +191,11 @@ export function ChartFigure({
       return;
     }
     const box = figure.getBoundingClientRect();
-    const x = event.clientX - box.left;
     setTip({
-      // Near the right edge the tip opens to the left of the pointer.
-      right: x > box.width - 220 ? box.width - x + 14 : null,
+      style: tipStyle(box, event.clientX - box.left, event.clientY - box.top),
       rows: readRows(target.getAttribute("data-tip-rows") ?? undefined),
       title: target.getAttribute("data-tip") ?? "",
       touch: false,
-      x,
-      y: event.clientY - box.top,
     });
   }
 
@@ -264,7 +267,7 @@ export function ChartFigure({
                         {row.color ? (
                           <i
                             aria-hidden="true"
-                            className="inline-block h-2 w-2 shrink-0 rounded-content"
+                            className="inline-block h-2 w-2 shrink-0 rounded-[3px]"
                             style={{ background: row.color }}
                           />
                         ) : null}
@@ -302,15 +305,11 @@ export function ChartFigure({
         <div
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute z-10 max-w-[280px] rounded-overlay border border-border bg-overlay px-2.5 py-2 text-xs leading-[18px] shadow-[var(--shadow-elevated)]",
+            "pointer-events-none absolute z-10 rounded-content border border-(--glass-edge) bg-(--glass-fill) px-2.5 py-2 text-xs leading-[18px] shadow-(--shadow-elevated) [backdrop-filter:var(--glass-filter)]",
             // Phones show a selection in the read-out row instead.
             tip.touch && "max-sm:hidden",
           )}
-          style={{
-            left: tip.right === null ? tip.x + 14 : undefined,
-            right: tip.right ?? undefined,
-            top: tip.y + 14,
-          }}
+          style={tip.style}
         >
           {tip.title ? <div className="mb-0.5 text-muted">{tip.title}</div> : null}
           {tip.rows.map((row) => (

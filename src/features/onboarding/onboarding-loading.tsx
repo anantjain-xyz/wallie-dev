@@ -7,7 +7,7 @@ import { SkeletonBlock } from "@/components/ui/skeleton";
  */
 export function OnboardingLoading() {
   return (
-    <div className="min-h-[100svh] bg-sheet text-foreground dark:bg-canvas">
+    <div className="min-h-[100svh] bg-page text-foreground">
       <main
         className="mx-auto w-full max-w-[944px] lg:max-w-[1160px] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.875rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pt-[max(1.5rem,env(safe-area-inset-top))]"
         id="main-content"
@@ -18,7 +18,7 @@ export function OnboardingLoading() {
               <SkeletonBlock className="mt-1.5 h-8 w-72 max-w-full" />
             </div>
             <div className="grid gap-y-4 lg:grid-cols-[184px_minmax(0,1fr)] lg:gap-x-8">
-              <div className="flex min-h-[3.75rem] flex-col justify-center gap-2.5 border-y border-border px-2 lg:hidden">
+              <div className="flex min-h-[4.5rem] flex-col justify-center gap-2.5 rounded-panel border border-(--panel-edge) bg-panel px-3 shadow-(--shadow-panel) lg:hidden">
                 <SkeletonBlock className="h-4 w-36" />
                 <SkeletonBlock className="h-1 w-full" />
               </div>

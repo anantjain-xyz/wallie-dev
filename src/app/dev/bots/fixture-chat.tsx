@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { BotChatView } from "@/features/bots/bot-chat-view";
 import type { BotImageDraft, BotImageUploads } from "@/features/bots/bot-image-drafts";
 import type { BotThreadPage, BotTurnView } from "@/features/bots/bot-thread-contracts";
@@ -258,17 +259,17 @@ export function FixtureChat({
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-dashed border-border-strong py-1.5 type-annotation font-mono tracking-[0.04em] text-muted uppercase">
         Fixture
         {arrival ? (
-          <button
+          <Button
             className="ui-button min-h-7 px-2 py-0.5 text-xs normal-case"
             data-fixture-arrive=""
             onClick={() => dispatch({ type: "newer-loaded", page: arrival })}
             type="button"
           >
             Deliver the reply
-          </button>
+          </Button>
         ) : null}
         {script?.length ? (
-          <button
+          <Button
             className="ui-button min-h-7 px-2 py-0.5 text-xs normal-case"
             data-fixture-replay=""
             onClick={() => {
@@ -278,7 +279,7 @@ export function FixtureChat({
             type="button"
           >
             Play again
-          </button>
+          </Button>
         ) : null}
       </div>
       {view}

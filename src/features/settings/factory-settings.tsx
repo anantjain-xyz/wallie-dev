@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import {
   createContext,
   Fragment,
@@ -13,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
@@ -246,9 +245,9 @@ export function FactorySettingsHandoff({ children, href }: { children: ReactNode
     );
   }
   return (
-    <Link className="ui-button" href={href} prefetch={false}>
+    <ButtonLink className="ui-button" href={href} prefetch={false}>
       {children}
-    </Link>
+    </ButtonLink>
   );
 }
 
@@ -284,7 +283,7 @@ export function FactorySettingsPanel({ defaultFactoryId, workspaceSlug }: Defaul
           Loading factory configuration…
         </p>
       ) : (
-        <div className="space-y-3 rounded-content border border-border bg-sheet p-4">
+        <div className="ui-sheet space-y-3 p-4">
           {snapshot ? (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]" role="status">
               <p>
@@ -304,14 +303,14 @@ export function FactorySettingsPanel({ defaultFactoryId, workspaceSlug }: Defaul
           <InlineActionMessage message={message ? { kind: "error", text: message } : null} />
           <div className="flex flex-wrap gap-3">
             {phase !== "legacy" ? (
-              <button
+              <Button
                 className="ui-button"
                 disabled={busy}
                 onClick={() => void reload()}
                 type="button"
               >
                 Reload configuration
-              </button>
+              </Button>
             ) : null}
             {canManage &&
               (draft ? (
@@ -431,9 +430,9 @@ export function FactorySettingsFormConflict({
       role="status"
     >
       <p>The {label} has unsaved edits from an earlier version.</p>
-      <button className="ui-button" onClick={discard} type="button">
+      <Button className="ui-button" onClick={discard} type="button">
         Discard {label} edits
-      </button>
+      </Button>
     </div>
   );
 }

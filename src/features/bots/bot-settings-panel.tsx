@@ -4,6 +4,7 @@ import { useId, type FormEvent } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import type { BotMemberSpend } from "@/lib/bots/spend-contracts";
 import { cn } from "@/lib/utils";
 
@@ -62,9 +63,9 @@ export function BotSettingsPanel(props: BotSettingsPanelProps) {
         <p className="text-sm text-foreground" role="alert">
           {botSettingsLoadErrorCopy(state.loadError ?? "server", botName)}
         </p>
-        <button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
+        <Button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
           Try again
-        </button>
+        </Button>
       </div>
     );
   }
@@ -158,26 +159,26 @@ function BotInstructionsForm({
       {archived ? null : (
         <div className="flex flex-wrap items-center justify-end gap-2">
           {state.saveError === "stale" ? (
-            <button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
+            <Button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
               Load saved version
-            </button>
+            </Button>
           ) : null}
-          <button
+          <Button
             className="ui-button min-h-9 text-sm"
             disabled={!dirty || state.saving}
             onClick={onCancel}
             type="button"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             aria-disabled={problem ? true : undefined}
             className="ui-button-primary min-h-9 text-sm"
             disabled={!dirty || state.saving}
             type="submit"
           >
             <ActionButtonLabel idle="Save" pending={state.saving} pendingLabel="Saving…" />
-          </button>
+          </Button>
         </div>
       )}
       <p className="sr-only">
@@ -251,7 +252,7 @@ function BotUsageWindowView({ window }: { window: BotUsageWindow }) {
   return (
     <section
       aria-labelledby={headingId}
-      className="rounded-md border border-border p-3"
+      className="rounded-content border border-border p-3"
       data-bot-usage-window={window.window}
     >
       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted" id={headingId}>

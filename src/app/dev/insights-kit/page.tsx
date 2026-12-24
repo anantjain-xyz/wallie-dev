@@ -15,7 +15,7 @@ export default async function InsightsKitPage({ searchParams }: InsightsKitPageP
   const { theme } = await searchParams;
 
   return (
-    <div className="min-h-screen bg-sheet">
+    <div className="min-h-screen bg-page">
       <ThemeSync theme={theme === "dark" ? "dark" : theme === "light" ? "light" : null} />
       <InsightsKitShowcase />
     </div>

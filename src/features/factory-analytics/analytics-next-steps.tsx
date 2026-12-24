@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import { NextSteps } from "@/components/insights/lists";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 
 import type { NextStepModel } from "./analytics-model";
@@ -22,13 +21,13 @@ export function AnalyticsNextSteps({ steps }: { steps: readonly NextStepModel[] 
             title: step.title,
             detail: step.detail,
             action: (
-              <Link
+              <ButtonLink
                 className="ui-button inline-flex h-8 items-center px-3 text-[13px] whitespace-nowrap"
                 href={step.action.href}
                 prefetch={false}
               >
                 {step.action.label}
-              </Link>
+              </ButtonLink>
             ),
           }))}
         />

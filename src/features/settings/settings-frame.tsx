@@ -31,7 +31,7 @@ export function SettingsFrame({
   workspaceSlug: string;
 }) {
   return (
-    <div className="min-h-full bg-sheet dark:bg-canvas">
+    <div className="min-h-full bg-page">
       <div className="mx-auto max-w-[1080px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
         <div className="grid grid-cols-[minmax(0,1fr)] items-start lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-x-8">
           <header className="col-start-1 row-start-1 mb-3 self-stretch border-b border-border pb-2 sm:mb-6 sm:pb-3 lg:col-span-2">

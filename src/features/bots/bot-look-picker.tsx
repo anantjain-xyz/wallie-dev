@@ -107,7 +107,7 @@ export function BotLookPicker({
               className={cn(
                 "grid min-w-0 place-items-center rounded-content border bg-sheet px-0 pt-2 pb-1.5 transition-[border-color,background-color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-60",
                 checked
-                  ? "border-foreground bg-control-muted shadow-[inset_0_0_0_1px_var(--foreground)]"
+                  ? "border-accent bg-accent-soft shadow-[inset_0_0_0_1px_var(--accent)]"
                   : "border-border hover:border-border-control",
                 FOCUS,
               )}
@@ -165,7 +165,7 @@ export function BotColorPicker({
               className={cn(
                 // 24px swatches with a 44px hit area through the pseudo-element. The size is
                 // inline because the phone target rule would otherwise stretch them to 44px.
-                "relative size-6 shrink-0 rounded-[3px] transition-transform duration-100 before:absolute before:-inset-2.5 before:content-[''] hover:scale-110 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none motion-reduce:hover:scale-100",
+                "relative size-6 shrink-0 rounded-full transition-transform duration-100 before:absolute before:-inset-2.5 before:content-[''] hover:scale-110 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none motion-reduce:hover:scale-100",
                 checked
                   ? "outline-2 outline-offset-2 outline-foreground focus-visible:outline-accent"
                   : "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",

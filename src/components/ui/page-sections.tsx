@@ -100,7 +100,7 @@ export function ContentSection({
           ) : null}
         </div>
         {actions ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
         ) : null}
       </header>
       {children}
@@ -400,7 +400,7 @@ export function PinnedStatus({
   items: readonly PinnedStatusItem[];
 }) {
   return (
-    <div className={cn("ui-sheet min-w-0 space-y-3 px-4 py-3", className)} id={id}>
+    <div className={cn("ui-sheet flex min-w-0 flex-col gap-3 px-4 py-3", className)} id={id}>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <dl className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-1 text-[13px]">
           {items.map((item) => (
@@ -428,7 +428,7 @@ export function PinnedStatus({
         ) : null}
       </div>
       {children ? (
-        <div className="min-w-0 space-y-2 border-t border-border pt-3">{children}</div>
+        <div className="min-w-0 space-y-2 border-t border-border pt-3 empty:hidden">{children}</div>
       ) : null}
     </div>
   );

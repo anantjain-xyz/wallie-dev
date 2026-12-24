@@ -3,6 +3,7 @@
 import { type FormEvent, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { useOptionalToast } from "@/components/ui/toast";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
@@ -196,7 +197,7 @@ export function ClaudeCodeConnectionPanel({
         </label>
 
         <div className="flex">
-          <button
+          <Button
             className="ui-button-primary"
             disabled={isBusy || removal.checking || !credential.trim()}
             type="submit"
@@ -206,7 +207,7 @@ export function ClaudeCodeConnectionPanel({
               pending={saving}
               pendingLabel="Saving and checking…"
             />
-          </button>
+          </Button>
         </div>
       </form>
       {removal.feedback}

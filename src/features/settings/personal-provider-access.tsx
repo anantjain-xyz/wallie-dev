@@ -1,6 +1,4 @@
-import Link from "next/link";
-
-import { connectionViewLink } from "@/features/settings/connection-evidence";
+import { ViewTab } from "@/components/ui/view-tabs";
 import type { PersonalProviderContext } from "@/features/settings/data";
 import { ProviderAccessPanel } from "@/features/settings/provider-access-panel";
 import { Section } from "@/features/settings/settings-ui";
@@ -57,19 +55,11 @@ export async function PersonalProviderAccess({
           access to it here before you start a member-run session.
         </p>
       ) : null}
-      <nav
-        aria-label="Agent providers"
-        className="mb-4 flex flex-wrap gap-x-3 border-b border-border"
-      >
+      <nav aria-label="Agent providers" className="mb-4 flex flex-wrap gap-1">
         {AGENT_PROVIDER_DISPLAY_ORDER.map((name) => (
-          <Link
-            aria-current={provider === name ? "page" : undefined}
-            className={connectionViewLink}
-            href={providerHref(name)}
-            key={name}
-          >
+          <ViewTab current={provider === name} href={providerHref(name)} key={name}>
             {labels[name]}
-          </Link>
+          </ViewTab>
         ))}
       </nav>
       <ProviderAccessPanel

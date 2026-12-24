@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import type {
@@ -464,7 +465,7 @@ export function VercelTargetPicker({
 
       <FieldError id={`${ids.reason}-form`} message={errors.form} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button
+        <Button
           aria-describedby={blockedReason && !isSaving ? ids.reason : undefined}
           className="ui-button-primary"
           disabled={disabled || !canSave}
@@ -475,11 +476,11 @@ export function VercelTargetPicker({
             pending={isSaving}
             pendingLabel="Connecting…"
           />
-        </button>
+        </Button>
         {onCancel ? (
-          <button className="ui-button" disabled={disabled} onClick={onCancel} type="button">
+          <Button className="ui-button" disabled={disabled} onClick={onCancel} type="button">
             Cancel
-          </button>
+          </Button>
         ) : null}
         {blockedReason && !isSaving ? (
           <p className="text-xs text-muted" id={ids.reason}>

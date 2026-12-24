@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useEffect, useId, useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
@@ -499,7 +500,7 @@ export function SandboxProviderSection({
           )}
 
           {selectedProvider && selectedStatus ? (
-            <div className="w-full min-w-0 space-y-3 rounded-content border border-border bg-sheet p-3 sm:p-4">
+            <div className="ui-sheet w-full min-w-0 space-y-3 p-3 sm:p-4">
               {selectedStatus.connection?.status === "error" ? (
                 <p className="text-xs text-danger">
                   {selectedStatus.connection.lastValidationError ===
@@ -792,14 +793,14 @@ function ProviderActions({
           <p className="w-full text-xs text-muted">
             Saved connections and factory drafts won’t change.
           </p>
-          <button
+          <Button
             className="ui-button-primary"
             disabled={disabled}
             onClick={onActivate}
             type="button"
           >
             Set as workspace default
-          </button>
+          </Button>
         </>
       ) : null}
       {canManage && status.connection && !status.active ? (
@@ -827,9 +828,9 @@ function ProviderActions({
         />
       ) : null}
       {onReplace ? (
-        <button className="ui-button" disabled={disabled} onClick={onReplace} type="button">
+        <Button className="ui-button" disabled={disabled} onClick={onReplace} type="button">
           Replace connection
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -920,13 +921,13 @@ function FormActions({
 }) {
   return (
     <div className="flex flex-wrap gap-2">
-      <button className="ui-button-primary" disabled={disabled} onClick={onSave} type="button">
+      <Button className="ui-button-primary" disabled={disabled} onClick={onSave} type="button">
         Save connection
-      </button>
+      </Button>
       {onCancel ? (
-        <button className="ui-button" disabled={disabled} onClick={onCancel} type="button">
+        <Button className="ui-button" disabled={disabled} onClick={onCancel} type="button">
           Cancel
-        </button>
+        </Button>
       ) : null}
     </div>
   );

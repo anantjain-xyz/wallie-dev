@@ -18,7 +18,8 @@ test.describe("sessions ledger 50-row fixture", () => {
     await expect(firstTitle).toHaveCSS("-webkit-line-clamp", "2");
     await expect(firstTitle.locator("xpath=../..")).toHaveCSS("align-items", "baseline");
 
-    const titleBox = await firstTitle.boundingBox();
+    // Hydration replaces the server-rendered row, and a detached link has no box.
+    await expect.poll(() => firstTitle.boundingBox()).toBeTruthy();
     const titleMetrics = await firstTitle.evaluate((element) => {
       const style = getComputedStyle(element);
       return {
@@ -27,13 +28,9 @@ test.describe("sessions ledger 50-row fixture", () => {
         scrollHeight: element.scrollHeight,
       };
     });
-    expect(titleBox).toBeTruthy();
     expect(titleMetrics.clientHeight).toBeLessThanOrEqual(titleMetrics.lineHeight * 2);
     expect(titleMetrics.clientHeight).toBeGreaterThan(titleMetrics.lineHeight * 2 - 2);
     expect(titleMetrics.scrollHeight).toBeGreaterThan(titleMetrics.clientHeight);
-
-    // Modifier-click semantics: the title is a real link (not an overlay).
-    expect(titleBox).toBeTruthy();
 
     // Single DOM tree — no duplicate mobile-only row list.
     await expect(page.locator(".sessions-ledger")).toHaveCount(1);

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
-import Link from "next/link";
 
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { isProductionDeploy } from "@/env/deploy";
 import { GitHubLinkExistingForm } from "@/features/github/github-link-existing-form";
@@ -397,7 +397,7 @@ export default async function SettingsPreviewPage({
           <p className="type-body text-muted">
             This fixture can restore its setup data without connecting to a service.
           </p>
-          <Link
+          <ButtonLink
             className="ui-button"
             href={`/dev/settings?${
               selectedPage === "personal" || selectedPage === "workspace"
@@ -407,7 +407,7 @@ export default async function SettingsPreviewPage({
             prefetch={false}
           >
             Restore fixture setup data
-          </Link>
+          </ButtonLink>
         </aside>
       ) : null}
     </main>

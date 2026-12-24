@@ -82,7 +82,7 @@ export function PendingSessionCreation({
             [snapshot.factoryName, snapshot.repositoryName].filter(Boolean).join(" · ") || null
           }
         />
-        <div className="mb-3 space-y-1 border-s-2 border-accent bg-sheet px-3 py-2.5">
+        <div className="ui-sheet mb-3 space-y-1 px-4 py-3">
           <p className="type-body font-semibold text-foreground" role="status">
             <ShimmerText>{replay ? "Retrying original request…" : "Creating session…"}</ShimmerText>
           </p>
@@ -90,7 +90,7 @@ export function PendingSessionCreation({
         </div>
         <ol
           aria-label="Selected stages"
-          className="mb-6 flex flex-wrap gap-x-6 gap-y-2 border-y border-border py-3"
+          className="ui-sheet mb-6 flex flex-wrap gap-x-6 gap-y-2 px-4 py-3"
         >
           {snapshot.stages.map((stage, index) => (
             <li key={stage.id} className="flex items-center gap-2 text-sm text-muted">
@@ -100,7 +100,7 @@ export function PendingSessionCreation({
           ))}
         </ol>
         {snapshot.routingOverride ? (
-          <section className="mb-6 max-w-[65ch]">
+          <section className="ui-sheet mb-6 max-w-[65ch] p-4">
             <h2 className="mb-2 text-sm font-semibold">Routing override</h2>
             <p className="break-words text-sm">{snapshot.routingOverride.label}</p>
             <p className="whitespace-pre-wrap break-words text-sm leading-6 text-muted">
@@ -109,7 +109,7 @@ export function PendingSessionCreation({
           </section>
         ) : null}
         {snapshot.prompt ? (
-          <section className="mb-6 max-w-[65ch]">
+          <section className="ui-sheet mb-6 max-w-[65ch] p-4">
             <h2 className="mb-2 text-sm font-semibold">Prompt</h2>
             <p className="whitespace-pre-wrap break-words text-sm leading-6">{snapshot.prompt}</p>
           </section>

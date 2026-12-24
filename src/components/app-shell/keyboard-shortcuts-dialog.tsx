@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { sessionSubmitShortcutHint } from "@/features/sessions/session-submit-shortcut";
@@ -141,9 +142,9 @@ export function KeyboardShortcutsDialog({
           </label>
         </div>
         <DialogFooter>
-          <button className="ui-button" onClick={() => onOpenChange(false)} type="button">
+          <Button className="ui-button" onClick={() => onOpenChange(false)} type="button">
             Close
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

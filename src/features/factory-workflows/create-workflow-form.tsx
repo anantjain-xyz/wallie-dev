@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { GlassFill } from "@/components/ui/glass";
 import {
   factoryEditorPost,
   fetchFactoryEditor,
@@ -151,9 +153,9 @@ export function CreateWorkflowDialog({
       }}
     >
       <DialogTrigger asChild>
-        <button className={primary ? "ui-button ui-button-primary" : "ui-button"} type="button">
+        <Button className={primary ? "ui-button ui-button-primary" : "ui-button"} type="button">
           New workflow
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent
         description={
@@ -170,10 +172,13 @@ export function CreateWorkflowDialog({
               This workflow isn’t published.
             </p>
             <div className="flex flex-wrap justify-end gap-2">
-              <DialogClose className="ui-button">Close</DialogClose>
-              <Link className="ui-button ui-button-primary" href={createdHref}>
+              <DialogClose className="ui-button">
+                <GlassFill />
+                Close
+              </DialogClose>
+              <ButtonLink className="ui-button ui-button-primary" href={createdHref}>
                 Open editor
-              </Link>
+              </ButtonLink>
             </div>
           </div>
         ) : (
@@ -206,7 +211,7 @@ export function CreateWorkflowDialog({
             </div>
             <fieldset aria-describedby={helpId} className="min-w-0 space-y-1.5">
               <legend className="type-label mb-1.5">Start from</legend>
-              <div className="ui-input divide-y divide-border p-0">
+              <div className="ui-input divide-y divide-border overflow-clip p-0">
                 {workflowStartingPoints(prerequisites).map(({ id, label, summary }) => (
                   <label
                     key={id || "blank"}
@@ -263,23 +268,23 @@ export function CreateWorkflowDialog({
             ) : null}
             <div className="flex flex-wrap justify-end gap-2">
               <DialogClose asChild>
-                <button className="ui-button" disabled={pending} type="button">
+                <Button className="ui-button" disabled={pending} type="button">
                   Close
-                </button>
+                </Button>
               </DialogClose>
               {unconfirmed ? (
-                <button
+                <Button
                   type="button"
                   className="ui-button ui-button-primary"
                   disabled={pending}
                   onClick={() => void checkStatus()}
                 >
                   {pending ? "Checking status…" : "Check workflow status"}
-                </button>
+                </Button>
               ) : (
-                <button type="submit" className="ui-button ui-button-primary" disabled={pending}>
+                <Button type="submit" className="ui-button ui-button-primary" disabled={pending}>
                   {pending ? "Creating…" : "Create workflow"}
-                </button>
+                </Button>
               )}
             </div>
             <p className="sr-only" role="status">

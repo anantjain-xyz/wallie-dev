@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import { ButtonLink } from "@/components/ui/button";
 import { ListRow } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import { inReleaseLabel } from "@/lib/factory-definitions/release-labels";
@@ -70,12 +69,12 @@ export function AgentDirectoryRow({
       }
       trailing={
         emptyPrompt && canEditPrompt ? (
-          <Link
+          <ButtonLink
             className={agent.is_default ? "ui-button ui-button-primary" : "ui-button"}
             href={writeHref}
           >
             Write its prompt
-          </Link>
+          </ButtonLink>
         ) : latest ? (
           <p className="type-secondary text-muted">
             Revision {latest.number} ·{" "}

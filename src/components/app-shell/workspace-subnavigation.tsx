@@ -29,7 +29,7 @@ export function WorkspaceSubNavigation({
   return (
     <div
       className={cn(
-        "min-w-0 border-b border-border bg-sheet px-3 py-1.5",
+        "min-w-0 border-b border-(--panel-edge) px-3 py-1.5",
         wideContent ? "xl:hidden" : "lg:hidden",
       )}
       data-workspace-subnav=""

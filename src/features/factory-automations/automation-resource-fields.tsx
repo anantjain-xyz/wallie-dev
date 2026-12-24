@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 
 import {
@@ -67,14 +68,14 @@ export function AutomationLinearFilter({
         <div className="flex items-start justify-between gap-2 text-sm" key={id}>
           <span className="min-w-0 break-words">{retainedLabel(choices, kind, id)}</span>
           {canChange ? (
-            <button
+            <Button
               aria-label={`Remove ${linearLabel[kind]} ${index + 1}: ${linearValueLabel(choices, kind, id)}`}
               className="ui-button shrink-0"
               onClick={() => update(values.filter((value) => value !== id))}
               type="button"
             >
               Remove
-            </button>
+            </Button>
           ) : null}
         </div>
       ))}

@@ -86,7 +86,7 @@ export function AuthEntryPanel({
 
   return (
     <div className="w-full max-w-[28.5rem]">
-      <div className="overflow-hidden rounded-content border border-border bg-sheet">
+      <div className="ui-sheet">
         <div className="p-5 sm:p-7">
           <header className="mb-5 space-y-2 border-b border-border pb-4">
             <Wallie mood="hello" className="mb-3 h-14 w-[60px] text-accent" />

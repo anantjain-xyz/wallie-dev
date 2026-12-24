@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonAnchor } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { GitHubConnectionPanel } from "@/features/github/github-connection-panel";
 import type { WorkspaceGitHubData } from "@/features/github/data";
@@ -56,14 +57,14 @@ export default function GitHubStep({
       ) : null}
       {installDisabled && data.canManage ? (
         <>
-          <a
+          <ButtonAnchor
             className="ui-button-primary min-h-11"
             href="https://github.com/anantjain-xyz/wallie-dev/blob/main/docs/deployment/self-hosting.md#5-create-the-production-github-app"
             rel="noreferrer"
             target="_blank"
           >
             Open GitHub App setup guide
-          </a>
+          </ButtonAnchor>
           <Disclosure
             bodyClassName="pb-3"
             className="border-t border-border"

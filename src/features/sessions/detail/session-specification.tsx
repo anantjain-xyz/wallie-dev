@@ -3,6 +3,7 @@
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import {
   answerSpecificationSchema,
   sessionSpecificationStateSchema,
@@ -125,7 +126,7 @@ export function SessionSpecificationControl({
   return (
     <section
       aria-label="Specification clarification"
-      className="mx-3 mt-3 max-w-[72ch] space-y-3 rounded-content border border-border-strong bg-control-hover px-3 py-3 sm:mx-5 sm:px-4"
+      className="mx-3 mt-3 max-w-[72ch] space-y-3 rounded-content border border-(--panel-edge) bg-control-hover px-3 py-3 sm:mx-5 sm:px-4"
     >
       {view.status === "checking" ? (
         <p role="status" className="text-sm text-muted">
@@ -137,9 +138,9 @@ export function SessionSpecificationControl({
           <p role="alert" className="text-sm text-danger">
             Couldn’t check this clarification.
           </p>
-          <button type="button" className="ui-button" onClick={() => void refresh()}>
+          <Button type="button" className="ui-button" onClick={() => void refresh()}>
             Refresh clarification
-          </button>
+          </Button>
         </div>
       ) : null}
       {view.clarification ? (
@@ -305,15 +306,15 @@ function SessionClarificationAnswer({
             </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <Button
               type="submit"
               className="ui-button-primary min-h-11"
               disabled={pending || !canAnswer || !answer.trim() || error?.needsRefresh}
             >
               <ActionButtonLabel idle="Send answer" pending={pending} pendingLabel="Sending…" />
-            </button>
+            </Button>
             {error?.needsRefresh ? (
-              <button
+              <Button
                 type="button"
                 className="ui-button"
                 onClick={() => {
@@ -322,7 +323,7 @@ function SessionClarificationAnswer({
                 }}
               >
                 Refresh clarification
-              </button>
+              </Button>
             ) : null}
           </div>
         </form>

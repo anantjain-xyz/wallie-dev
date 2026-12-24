@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, SectionPanel } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
@@ -220,7 +221,7 @@ export default async function AgentDetailPage({
           {before.data || nextBeforeRevisionNumber ? (
             <div className="flex flex-wrap gap-2">
               {before.data && (
-                <Link
+                <ButtonLink
                   className="ui-button"
                   href={workspaceAgentDetailPath(workspaceSlug, agent.id, {
                     ...detailQuery,
@@ -228,10 +229,10 @@ export default async function AgentDetailPage({
                   })}
                 >
                   Latest revisions
-                </Link>
+                </ButtonLink>
               )}
               {nextBeforeRevisionNumber && (
-                <Link
+                <ButtonLink
                   className="ui-button"
                   href={workspaceAgentDetailPath(workspaceSlug, agent.id, {
                     ...detailQuery,
@@ -240,7 +241,7 @@ export default async function AgentDetailPage({
                   })}
                 >
                   Older revisions
-                </Link>
+                </ButtonLink>
               )}
             </div>
           ) : null}
@@ -251,14 +252,14 @@ export default async function AgentDetailPage({
               actions={
                 <>
                   {selectedPinHref ? (
-                    <Link className="ui-button" href={selectedPinHref}>
+                    <ButtonLink className="ui-button" href={selectedPinHref}>
                       Pin this revision in Runtime &amp; Releases
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                   {runsHref ? (
-                    <Link className="ui-button" href={runsHref}>
+                    <ButtonLink className="ui-button" href={runsHref}>
                       View runs for this revision
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                 </>
               }

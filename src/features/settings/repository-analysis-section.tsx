@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { buildOnboardingRepositorySelectionPatch } from "@/features/onboarding/flow";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
@@ -436,7 +437,7 @@ export function RepositoryAnalysisSection({
             illustration="blueprint"
           />
         ) : (
-          <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
+          <ul className="ui-sheet divide-y divide-border">
             {selectableRepositories.map((repository) => {
               const selected = selectedRepositoryId === repository.id;
               const ownsDraft = profileDraft?.githubRepositoryId === repository.id;
@@ -486,14 +487,14 @@ export function RepositoryAnalysisSection({
                         />
                       ) : null}
                       {showProfileAction ? (
-                        <button
+                        <Button
                           className={repository.profile ? "ui-button" : "ui-button-primary"}
                           disabled={!data.canManage || rowBusy || profileBusy}
                           onClick={(event) => requestRepository(repository, event.currentTarget)}
                           type="button"
                         >
                           {repository.profile ? "Edit repository profile" : "Analyze repository"}
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                   ) : null}
@@ -513,14 +514,14 @@ export function RepositoryAnalysisSection({
                   {detachedDraft ? (
                     <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
                       <p>Your unsaved edits are still here. Select this repository to resume.</p>
-                      <button
+                      <Button
                         className="ui-button"
                         disabled={!data.canManage || profileBusy}
                         onClick={(event) => requestRepository(repository, event.currentTarget)}
                         type="button"
                       >
                         Resume profile editing
-                      </button>
+                      </Button>
                     </div>
                   ) : null}
                   {showProfileEditor && profileDraft ? (

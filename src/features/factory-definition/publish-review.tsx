@@ -3,6 +3,7 @@ import { useId, useState, type ReactNode } from "react";
 
 import { formatUtcTimestamp } from "@/components/shared/time-format";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import type { CandidateSmokeTest } from "@/lib/factory-definitions/candidate-smoke-contracts";
@@ -72,10 +73,7 @@ export function StagedPolicyRequirements({
   ];
   if (!policies.length) return null;
   return (
-    <section
-      aria-label="Staged policy requirements"
-      className="space-y-4 rounded-content border border-border p-3"
-    >
+    <section aria-label="Staged policy requirements" className="ui-sheet space-y-4 p-3">
       <p className="type-secondary text-muted">
         Publication creates policy revisions from these requirements.
       </p>
@@ -211,7 +209,7 @@ export function PublishReview({
       {testAction ? (
         <div className="flex flex-wrap items-center gap-2">
           {state === "needs-test" || state === "failed" ? (
-            <button
+            <Button
               aria-describedby={`${reasonId} ${effectId}`}
               className="ui-button"
               disabled={!test.canStart || test.pending !== null}
@@ -223,9 +221,9 @@ export function PublishReview({
                 pending={test.pending === "start"}
                 pendingLabel="Requesting test…"
               />
-            </button>
+            </Button>
           ) : state === "testing" ? (
-            <button
+            <Button
               aria-describedby={reasonId}
               className="ui-button"
               disabled={test.pending !== null || latest?.status !== "running"}
@@ -237,16 +235,16 @@ export function PublishReview({
                 pending={test.pending === "cancel"}
                 pendingLabel="Canceling…"
               />
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
               aria-describedby={reasonId}
               className="ui-button"
               onClick={test.onRefresh}
               type="button"
             >
               Retry loading tests
-            </button>
+            </Button>
           )}
           {state === "failed" && latest ? (
             <button
@@ -295,14 +293,14 @@ export function PublishReview({
         title="Publish this draft?"
         trigger={
           testAction ? null : (
-            <button
+            <Button
               aria-describedby={reason ? reasonId : undefined}
               className="ui-button"
               disabled={!ready || pending}
               type="button"
             >
               Review publication
-            </button>
+            </Button>
           )
         }
       >

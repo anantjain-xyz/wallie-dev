@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from "react";
 
 import { Spinner } from "@/components/shared/spinner";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { botThreadSummaryErrorCopy } from "./bot-summary-contracts";
@@ -78,14 +79,14 @@ export function BotSummaryPanel(props: BotSummaryPanelProps) {
               : `Couldn’t load ${botName}’s summary. ${botThreadSummaryErrorCopy(state.loadError ?? "server")}`}
           </p>
           {state.loadError === "not_found" ? null : (
-            <button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
+            <Button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
               Try again
-            </button>
+            </Button>
           )}
         </div>
       ) : summary === null ? (
         <p
-          className="rounded-content border border-dashed border-border px-3 py-3 text-sm text-muted"
+          className="rounded-content border border-border bg-control-muted px-3 py-3 text-sm text-muted"
           data-bot-summary-empty={phase === "cleared" ? "cleared" : ""}
           role={phase === "cleared" ? "status" : undefined}
         >
@@ -96,7 +97,7 @@ export function BotSummaryPanel(props: BotSummaryPanelProps) {
       ) : (
         <div className="space-y-2" data-bot-summary={phase}>
           <p
-            className="max-h-64 overflow-y-auto rounded-content border border-border px-3 py-2.5 text-sm leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]"
+            className="max-h-64 overflow-y-auto rounded-content border border-border bg-control-muted px-3 py-2.5 text-sm leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]"
             data-bot-summary-text=""
             tabIndex={0}
           >
@@ -125,21 +126,21 @@ export function BotSummaryPanel(props: BotSummaryPanelProps) {
                 <span className="text-foreground">
                   Clear the summary? Older messages stay in the conversation.
                 </span>
-                <button
+                <Button
                   className="ui-button-danger min-h-9 text-xs"
                   onClick={props.onConfirmClear}
                   ref={confirmRef}
                   type="button"
                 >
                   Clear
-                </button>
-                <button
+                </Button>
+                <Button
                   className="ui-button min-h-9 text-xs"
                   onClick={props.onCancelClear}
                   type="button"
                 >
                   Keep
-                </button>
+                </Button>
               </span>
             ) : phase === "clearing" ? (
               <span className="inline-flex min-h-9 items-center gap-2" role="status">
@@ -147,7 +148,7 @@ export function BotSummaryPanel(props: BotSummaryPanelProps) {
                 Clearing…
               </span>
             ) : (
-              <button
+              <Button
                 aria-label={
                   phase === "failed" ? "Try clearing the summary again" : "Clear the summary"
                 }
@@ -157,7 +158,7 @@ export function BotSummaryPanel(props: BotSummaryPanelProps) {
                 type="button"
               >
                 {phase === "failed" ? "Try again" : "Clear"}
-              </button>
+              </Button>
             )}
           </div>
           {state.clear.phase === "failed" ? (

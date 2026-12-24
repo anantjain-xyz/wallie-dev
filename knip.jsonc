@@ -56,6 +56,8 @@
     "src/lib/factory-mcp/manifest.ts": ["duplicates"],
     // `formatTokens` is a test-only alias of `formatCompact` (audit A8).
     "src/components/insights/format.ts": ["duplicates"],
+    // Third-party source kept byte-identical to upstream; see its README.
+    "src/components/liquid-glass/**": ["exports", "types", "duplicates"],
   },
   // System tools the DB, bench and release scripts call.
   "ignoreBinaries": ["supabase", "psql", "perl"],

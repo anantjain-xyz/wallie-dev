@@ -2,6 +2,7 @@ import { useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DialogContent, DialogFooter } from "@/components/ui/dialog";
 import {
   createFactorySchema,
@@ -176,15 +177,15 @@ export function CreateFactoryDialogContent({
           </p>
         ) : null}
         <DialogFooter className="flex-wrap">
-          <button
+          <Button
             className="ui-button min-h-11 sm:min-h-9"
             disabled={submitting}
             onClick={onCancel}
             type="button"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             className="ui-button-primary min-h-11 sm:min-h-9"
             disabled={submitting}
             onClick={needsCheck ? onCheck : undefined}
@@ -195,7 +196,7 @@ export function CreateFactoryDialogContent({
               pending={submitting}
               pendingLabel="Creating…"
             />
-          </button>
+          </Button>
         </DialogFooter>
       </form>
       <span className="sr-only" role="status">

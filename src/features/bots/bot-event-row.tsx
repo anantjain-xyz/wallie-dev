@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { Button } from "@/components/ui/button";
 import type { BotSessionEventNotice } from "@/lib/bots/message-payload";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +12,7 @@ import { botSessionEventLabel } from "./bot-thread-layout";
 
 /** A session reference inside a line of text: "#142", quiet until hovered. */
 export const BOT_SESSION_REF =
-  "rounded-[3px] bg-control-muted px-1 text-[0.94em] font-semibold whitespace-nowrap text-foreground tabular-nums no-underline transition-colors duration-150 hover:bg-accent-soft hover:text-accent motion-reduce:transition-none";
+  "rounded-full bg-control-muted px-1.5 text-[0.94em] font-semibold whitespace-nowrap text-foreground tabular-nums no-underline transition-colors duration-150 hover:bg-accent-soft hover:text-accent motion-reduce:transition-none";
 
 const DOT: Record<BotSessionEventNotice["event"], string> = {
   review_ready: "bg-accent",
@@ -146,9 +147,9 @@ export function BotSessionEventRow({
           {event.session.title}
         </span>
         {actions.length ? (
-          <span className="inline-flex flex-wrap gap-1">
+          <span className="inline-flex flex-wrap gap-2">
             {actions.map((action) => (
-              <button
+              <Button
                 aria-label={`Ask ${botName}: ${action.text}`}
                 className="ui-button min-h-[26px] px-2 py-0.5 text-xs whitespace-nowrap"
                 key={action.label}
@@ -156,7 +157,7 @@ export function BotSessionEventRow({
                 type="button"
               >
                 {action.label}
-              </button>
+              </Button>
             ))}
           </span>
         ) : null}

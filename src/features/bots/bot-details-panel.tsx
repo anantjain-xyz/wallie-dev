@@ -14,8 +14,8 @@ import {
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
+import { GlassLens } from "@/components/ui/glass-lens";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
-import { cn } from "@/lib/utils";
 
 import { BotBriefsSection } from "./bot-briefs-section";
 import { setBotArchivedFromClient } from "./bot-management-client";
@@ -300,22 +300,18 @@ export function BotDetailsPanel({
         >
           <div
             aria-label={`${bot.name} details`}
-            className="sticky top-0 z-[1] -mx-5 flex gap-1 border-b border-border bg-overlay px-3 max-sm:-mx-[var(--overlay-gutter-inline)] max-sm:px-[calc(var(--overlay-gutter-inline)-0.5rem)]"
+            className="ui-segmented sticky top-3 z-[1] mt-3 flex backdrop-blur-xl"
             onKeyDown={tabKeys}
             role="tablist"
           >
+            <GlassLens value={tab} />
             {BOT_DETAILS_TABS.map((name) => {
               const selected = name === tab;
               return (
                 <button
                   aria-controls={`${id}-${name}-panel`}
                   aria-selected={selected}
-                  className={cn(
-                    "-mb-px min-h-11 border-b-2 px-2 pt-2.5 pb-2 text-sm outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
-                    selected
-                      ? "border-foreground font-semibold text-foreground"
-                      : "border-transparent font-medium text-muted hover:text-foreground",
-                  )}
+                  className="ui-segment min-h-9 flex-1 px-1.5"
                   data-bot-details-tab={name}
                   id={`${id}-${name}-tab`}
                   key={name}
@@ -328,6 +324,7 @@ export function BotDetailsPanel({
                   tabIndex={selected ? 0 : -1}
                   type="button"
                 >
+                  {selected ? <span data-glass-highlight="" /> : null}
                   {TAB_LABELS[name]}
                 </button>
               );

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 
+import { ButtonLink } from "@/components/ui/button";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { workspaceSessionsPath } from "@/lib/routes";
@@ -37,17 +37,17 @@ export async function FactoryUnavailable({
         {hasRecovery ? (
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {hasActiveFactories ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
               >
                 View all sessions
-              </Link>
+              </ButtonLink>
             ) : null}
             {manageFactoriesHref ? (
-              <Link className="ui-button" href={manageFactoriesHref}>
+              <ButtonLink className="ui-button" href={manageFactoriesHref}>
                 Manage factories
-              </Link>
+              </ButtonLink>
             ) : null}
           </div>
         ) : null}

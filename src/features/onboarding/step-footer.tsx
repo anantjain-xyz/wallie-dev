@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import type { StepFooterContinue, StepFooterState } from "@/features/onboarding/footer-state";
 import { cn } from "@/lib/utils";
 
@@ -48,7 +49,7 @@ function ContinueButton({
   onContinue: () => void;
 }) {
   return (
-    <button
+    <Button
       aria-describedby={next.blockedReason ? CONTINUE_REASON_ID : undefined}
       className={cn("ui-button-primary min-h-11", styles.continue)}
       disabled={next.disabled}
@@ -61,7 +62,7 @@ function ContinueButton({
         pending={next.pending}
         pendingLabel={next.pendingLabel}
       />
-    </button>
+    </Button>
   );
 }
 
@@ -83,7 +84,7 @@ export function StepFooter({
   if (state.kind === "steps" && !state.back && !state.skip && !state.continue) return null;
 
   const footerClassName =
-    "sticky bottom-0 z-10 -mx-4 -mb-4 mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-b-content border-t border-border bg-sheet px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:-mx-8 sm:-mb-6 sm:mt-6 sm:px-8";
+    "sticky bottom-0 z-10 -mx-4 -mb-4 mt-5 flex flex-wrap items-center gap-2 border-t border-border bg-sheet px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:-mx-8 sm:-mb-6 sm:mt-6 sm:px-8";
 
   if (state.kind === "completed") {
     return (
@@ -135,14 +136,14 @@ export function StepFooter({
       {skip || next ? (
         <div className="ml-auto flex items-center gap-2">
           {skip ? (
-            <button
+            <Button
               className="ui-button min-h-11"
               disabled={skip.disabled}
               onClick={onSkip}
               type="button"
             >
               <ActionButtonLabel idle={skip.label} pending={skip.pending} pendingLabel="Saving…" />
-            </button>
+            </Button>
           ) : null}
           {next ? <ContinueButton next={next} onContinue={onContinue} /> : null}
         </div>

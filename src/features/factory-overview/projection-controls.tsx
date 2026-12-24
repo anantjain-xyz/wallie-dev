@@ -11,6 +11,8 @@ import {
   AlertDialogFooter,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { GlassFill } from "@/components/ui/glass";
 import {
   projectionHealthSchema,
   type ProjectionAction,
@@ -145,9 +147,9 @@ export function ProjectionControls({
           return (
             <AlertDialog key={isRebuild ? "rebuild" : "toggle"}>
               <AlertDialogTrigger asChild>
-                <button
+                <Button
                   aria-disabled={disabled}
-                  className="ui-button min-h-9 px-3 py-1.5 text-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                  className="ui-button min-h-9 px-3 py-1.5 text-sm aria-disabled:cursor-not-allowed aria-disabled:text-muted"
                   onClick={(event) => {
                     if (disabled) event.preventDefault();
                   }}
@@ -158,15 +160,19 @@ export function ProjectionControls({
                     pending={pending !== null}
                     pendingLabel={pendingLabels[pending ?? action]}
                   />
-                </button>
+                </Button>
               </AlertDialogTrigger>
               <AlertDialogContent
                 title={`${actionLabels[action]}?`}
                 description={actionDescriptions[action]}
               >
                 <AlertDialogFooter className="flex-wrap">
-                  <AlertDialogCancel className="ui-button">Cancel</AlertDialogCancel>
+                  <AlertDialogCancel className="ui-button">
+                    <GlassFill />
+                    Cancel
+                  </AlertDialogCancel>
                   <AlertDialogAction className="ui-button" onClick={() => run(action)}>
+                    <GlassFill />
                     {actionLabels[action]}
                   </AlertDialogAction>
                 </AlertDialogFooter>

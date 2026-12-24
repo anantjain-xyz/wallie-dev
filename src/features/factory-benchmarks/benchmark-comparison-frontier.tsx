@@ -14,6 +14,7 @@ import { NextSteps, Stepper, type NextStep } from "@/components/insights/lists";
 import { RangeMark, SegmentBar } from "@/components/insights/marks";
 import { compareMeasures, StatTile, StatTiles } from "@/components/insights/stat-tiles";
 import { Verdict, type VerdictTone } from "@/components/insights/verdict";
+import { ButtonAnchor, ButtonLink } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import type { BenchmarkComparison } from "@/lib/factory-benchmarks/comparison-contracts";
@@ -147,9 +148,9 @@ export function ComparisonVerdict({
   let detail: ReactNode = null;
   let action: ReactNode = null;
   const routeAction = routingAvailable ? (
-    <a className="ui-button ui-button-primary" href="#route-work">
+    <ButtonAnchor className="ui-button ui-button-primary" href="#route-work">
       Draft routing change
-    </a>
+    </ButtonAnchor>
   ) : null;
 
   if (mode === "choose") {
@@ -185,9 +186,9 @@ export function ComparisonVerdict({
       detail =
         "A canceled schedule can’t be resumed. Freeze a new comparison from the suite to finish the work.";
       action = (
-        <Link className="ui-button" href={suiteHref}>
+        <ButtonLink className="ui-button" href={suiteHref}>
           Open the suite
-        </Link>
+        </ButtonLink>
       );
     } else {
       headline = left
@@ -196,9 +197,9 @@ export function ComparisonVerdict({
       detail = `Configurations are ranked only when each has finished the same ${plural(cohort.eligibleSlotCount, "trial")} with measured or priced cost. Numbers below are counts so far, not results.`;
       action =
         comparison.counts.terminal > 0 ? (
-          <a className="ui-button" href="#comparison-trials">
+          <ButtonAnchor className="ui-button" href="#comparison-trials">
             Inspect finished trials
-          </a>
+          </ButtonAnchor>
         ) : null;
     }
   } else if (recommendation.status === "recommended") {
@@ -230,9 +231,9 @@ export function ComparisonVerdict({
         headline = "No recommendation: this comparison was frozen without a scorer.";
         detail = "Freeze a new comparison with the scorer you want to judge quality by.";
         action = (
-          <Link className="ui-button" href={suiteHref}>
+          <ButtonLink className="ui-button" href={suiteHref}>
             Open the suite
-          </Link>
+          </ButtonLink>
         );
         break;
       case "no_eligible_trials":
@@ -240,18 +241,18 @@ export function ComparisonVerdict({
         detail =
           "Every trial was left out for at least one configuration, so nothing can be compared like for like. Review the suite revision’s excluded tasks.";
         action = (
-          <Link className="ui-button" href={suiteHref}>
+          <ButtonLink className="ui-button" href={suiteHref}>
             Open the suite revision
-          </Link>
+          </ButtonLink>
         );
         break;
       case "mixed_judge_profile":
         headline = "No recommendation: trials were scored with different judge profiles.";
         detail = "Comparable scoring needs the same verified judge profile on every trial.";
         action = (
-          <a className="ui-button" href="#comparison-trials">
+          <ButtonAnchor className="ui-button" href="#comparison-trials">
             Inspect trials
-          </a>
+          </ButtonAnchor>
         );
         break;
       default:
@@ -270,9 +271,9 @@ export function ComparisonVerdict({
           </>
         );
         action = (
-          <a className="ui-button" href="#cost-quality-frontier">
+          <ButtonAnchor className="ui-button" href="#cost-quality-frontier">
             See why each was left out
-          </a>
+          </ButtonAnchor>
         );
     }
   }
@@ -643,7 +644,7 @@ export function QualityCostSection({
                   return (
                     <tr
                       className={cn(
-                        "scroll-mt-10 border-t border-border align-top focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+                        "scroll-mt-10 border-t border-border align-top focus-visible:outline-2 focus-visible:-outline-offset-2! focus-visible:outline-accent",
                         item.isRecommended && "bg-accent-soft/40",
                       )}
                       id={rowId(item.candidateKey)}
@@ -758,14 +759,14 @@ function ConfigurationPager({ firstHref, nextHref }: { firstHref?: string; nextH
       className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:px-5"
     >
       {firstHref ? (
-        <Link className="ui-button" href={firstHref} prefetch={false}>
+        <ButtonLink className="ui-button" href={firstHref} prefetch={false}>
           First configurations
-        </Link>
+        </ButtonLink>
       ) : null}
       {nextHref ? (
-        <Link className="ui-button" href={nextHref} prefetch={false}>
+        <ButtonLink className="ui-button" href={nextHref} prefetch={false}>
           Next configurations
-        </Link>
+        </ButtonLink>
       ) : null}
     </nav>
   );

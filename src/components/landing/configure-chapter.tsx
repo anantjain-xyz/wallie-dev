@@ -1,5 +1,6 @@
 import { AgentProviderLogo } from "@/components/shared/agent-provider-options";
 import { SandboxProviderLogo } from "@/components/shared/sandbox-provider-logos";
+import { GlassFill } from "@/components/ui/glass";
 import type { AgentProvider, SandboxProvider } from "@/lib/sandbox/types";
 
 import styles from "./landing.module.css";
@@ -72,6 +73,7 @@ export function ConfigureChapter() {
         <figure className={styles.exampleFigure} aria-labelledby="example-factory-name">
           <div className={styles.exampleMat}>
             <div className={styles.exampleCard}>
+              <GlassFill material="clear" surface="frosted" swell={false} />
               <div className={styles.cardHead}>
                 <p className={styles.technical}>Factory</p>
                 <h3 id="example-factory-name">{scenario.factory.name}</h3>

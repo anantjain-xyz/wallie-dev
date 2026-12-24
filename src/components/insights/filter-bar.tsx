@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
+import { LinkHighlight, LinkLens } from "@/components/ui/glass-lens";
 import { cn } from "@/lib/utils";
 
 import { isAvailable, type Measure } from "./format";
@@ -15,9 +17,9 @@ import { isAvailable, type Measure } from "./format";
  */
 
 /**
- * The bordered filter row. `children` are controls only; the "data current as
+ * The filter row, on its own panel. `children` are controls only; the "data current as
  * of" line goes in `freshness`, as a caption under the controls. `plain` drops
- * the rules above and below for a page whose row sits right under its header.
+ * the panel for a page whose row sits right under its header.
  */
 export function FilterBar({
   children,
@@ -38,7 +40,8 @@ export function FilterBar({
       aria-label={label}
       className={cn(
         "mb-6 space-y-2",
-        variant === "bordered" && "border-y border-border py-3",
+        variant === "bordered" &&
+          "rounded-panel border border-(--panel-edge) bg-panel p-3 shadow-(--shadow-panel)",
         className,
       )}
       role="group"
@@ -79,8 +82,14 @@ export function Freshness({
         className,
       )}
     >
-      <i aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", freshnessDots[tone])} />
-      <span>{children}</span>
+      {/* One item, so a long caption wraps beside the dot instead of dropping under it. */}
+      <span className="flex min-w-0 items-start gap-1.5">
+        <i
+          aria-hidden="true"
+          className={cn("mt-1 h-2 w-2 shrink-0 rounded-full", freshnessDots[tone])}
+        />
+        <span className="min-w-0">{children}</span>
+      </span>
       {action ? (
         <>
           <span aria-hidden="true">·</span>
@@ -126,48 +135,48 @@ export function SegmentedControl({
   onValueChange?: (value: string) => void;
   value: string;
 }) {
-  const item =
-    "inline-flex items-center whitespace-nowrap rounded-content px-2.5 font-medium text-muted transition-colors hover:text-foreground data-[selected=true]:bg-control-muted data-[selected=true]:font-semibold data-[selected=true]:text-foreground disabled:cursor-not-allowed disabled:opacity-60";
   return (
     <div
       aria-label={label}
-      className={cn(
-        "inline-flex max-w-full items-stretch gap-0.5 overflow-x-auto rounded-content border border-border-control bg-sheet p-0.5",
-        FILTER_CONTROL_CLASS,
-        className,
-      )}
+      className={cn("inline-flex max-w-full items-center", FILTER_CONTROL_CLASS, className)}
       role="group"
     >
-      {items.map((option) => {
-        const selected = option.value === value;
-        // A disabled option must not navigate, so it falls back to a disabled button.
-        return option.href && !disabled ? (
-          <Link
-            aria-current={selected ? "true" : undefined}
-            className={item}
-            data-selected={selected}
-            href={option.href}
-            key={option.value}
-            scroll={false}
-          >
-            {option.label}
-          </Link>
-        ) : (
-          <button
-            aria-controls={option.expanded ? option.controls : undefined}
-            aria-expanded={option.expanded}
-            aria-pressed={selected}
-            className={item}
-            data-selected={selected}
-            disabled={disabled}
-            key={option.value}
-            onClick={onValueChange ? () => onValueChange(option.value) : undefined}
-            type="button"
-          >
-            {option.label}
-          </button>
-        );
-      })}
+      <div className="ui-lens-scroller">
+        <div className="ui-segmented">
+          <LinkLens value={value}>
+            {items.map((option) => {
+              const selected = option.value === value;
+              // A disabled option must not navigate, so it falls back to a disabled button.
+              return option.href && !disabled ? (
+                <Link
+                  aria-current={selected ? "true" : undefined}
+                  className="ui-segment"
+                  href={option.href}
+                  key={option.value}
+                  scroll={false}
+                >
+                  <LinkHighlight current={selected} />
+                  {option.label}
+                </Link>
+              ) : (
+                <button
+                  aria-controls={option.expanded ? option.controls : undefined}
+                  aria-expanded={option.expanded}
+                  aria-pressed={selected}
+                  className="ui-segment"
+                  disabled={disabled}
+                  key={option.value}
+                  onClick={onValueChange ? () => onValueChange(option.value) : undefined}
+                  type="button"
+                >
+                  <LinkHighlight current={selected} />
+                  {option.label}
+                </button>
+              );
+            })}
+          </LinkLens>
+        </div>
+      </div>
     </div>
   );
 }
@@ -188,7 +197,8 @@ export type FilterChipProps = {
 /**
  * A toggle filter with a count ("Open 8"). Same height as the selects beside
  * it. A link (`href`) marks the active chip with `aria-current`; a button uses
- * `aria-pressed`.
+ * `aria-pressed`. Its fill is what says it is on, so it is not a glass button:
+ * the glass would replace that fill.
  */
 export function FilterChip({
   children,
@@ -267,14 +277,14 @@ export function FilterButton({
       Object.entries(props).filter(([key]) => !BUTTON_ONLY_PROPS.has(key)),
     ) as Omit<ComponentProps<"a">, "href">;
     return (
-      <Link {...linkProps} className={classes} href={href}>
+      <ButtonLink {...linkProps} className={classes} href={href}>
         {children}
-      </Link>
+      </ButtonLink>
     );
   }
   return (
-    <button {...props} className={classes} type="button">
+    <Button {...props} className={classes} type="button">
       {children}
-    </button>
+    </Button>
   );
 }

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import {
   BlockedNote,
   ContentSection,
@@ -467,52 +468,52 @@ export function AutomationEditor({
         <p className="text-sm text-danger">{feedback.message}</p>
         {feedback.kind === "conflict" && comparedRule ? (
           <div className="flex flex-wrap gap-2">
-            <Link
+            <ButtonLink
               className="ui-button"
               href={rulePath(comparedRule.automationId)}
               target="_blank"
               rel="noopener noreferrer"
             >
               Open saved draft (new tab)
-            </Link>
+            </ButtonLink>
             {rebaseOptions ? (
               <>
-                <button
+                <Button
                   className="ui-button"
                   type="button"
                   onClick={() => applyRebase(rebaseOptions.latest, rebaseOptions.keepEdits)}
                 >
                   Keep my values for conflicts
-                </button>
-                <button
+                </Button>
+                <Button
                   className="ui-button"
                   type="button"
                   onClick={() => applyRebase(rebaseOptions.latest, rebaseOptions.keepSaved)}
                 >
                   Use saved values for conflicts
-                </button>
+                </Button>
               </>
             ) : (
-              <button
+              <Button
                 className="ui-button"
                 type="button"
                 onClick={useLatestRevision}
                 disabled={action !== null}
               >
                 Merge with saved draft
-              </button>
+              </Button>
             )}
           </div>
         ) : null}
         {feedback.kind === "unconfirmed" && feedback.automationId ? (
-          <Link
+          <ButtonLink
             className="ui-button"
             href={rulePath(feedback.automationId)}
             target="_blank"
             rel="noopener noreferrer"
           >
             Open saved draft (new tab)
-          </Link>
+          </ButtonLink>
         ) : null}
       </div>
     ) : null;
@@ -521,7 +522,7 @@ export function AutomationEditor({
     <PinnedBar>
       <PinnedStatus
         actions={
-          <button
+          <Button
             className={dirty || !snapshot ? "ui-button ui-button-primary" : "ui-button"}
             disabled={saveDisabled}
             form={FORM_ID}
@@ -532,7 +533,7 @@ export function AutomationEditor({
               pending={action === "saving"}
               pendingLabel="Saving…"
             />
-          </button>
+          </Button>
         }
         actionsLabel="Draft actions"
         items={[
@@ -670,7 +671,7 @@ export function AutomationEditor({
         )}
         {!snapshot || hasUnpublishedDraft ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-            <button
+            <Button
               type="button"
               className={
                 canPublish && !publishDisabled ? "ui-button ui-button-primary" : "ui-button"
@@ -684,7 +685,7 @@ export function AutomationEditor({
                 pending={action === "publishing"}
                 pendingLabel="Publishing…"
               />
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
@@ -750,9 +751,9 @@ export function AutomationEditor({
           ) : (
             <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
               <p className="type-secondary text-muted">Save the draft to test it.</p>
-              <button className="ui-button" disabled type="button">
+              <Button className="ui-button" disabled type="button">
                 Test sample event
-              </button>
+              </Button>
             </div>
           )}
         </ContentSection>

@@ -6,6 +6,7 @@ import { BranchIcon } from "@/components/shared/icons/branch-icon";
 import { CodeIcon } from "@/components/shared/icons/code-icon";
 import { GlobeIcon } from "@/components/shared/icons/globe-icon";
 import { LockIcon } from "@/components/shared/icons/lock-icon";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
@@ -348,14 +349,14 @@ export function RepositorySetupControls({
   return (
     <>
       {repository.onboarding.setupPrUrl ? (
-        <a
+        <ButtonAnchor
           className="ui-button"
           href={repository.onboarding.setupPrUrl}
           rel="noreferrer"
           target="_blank"
         >
           Review setup pull request
-        </a>
+        </ButtonAnchor>
       ) : null}
       {showInstallSkillsAction ? (
         <div className="flex w-full flex-wrap items-center gap-2.5">
@@ -364,7 +365,7 @@ export function RepositorySetupControls({
               Wallie checks the skill files and may open a setup pull request. It won’t merge it.
             </p>
           ) : null}
-          <button
+          <Button
             className="ui-button-primary"
             disabled={!canManage || repository.isArchived || setupActionBusy}
             onClick={() => void actions.prepare(repository.id)}
@@ -375,7 +376,7 @@ export function RepositorySetupControls({
               : repository.onboarding.status === "ready"
                 ? "Update skills"
                 : "Prepare Wallie skills"}
-          </button>
+          </Button>
         </div>
       ) : null}
       {showManualSetupAction ? (
@@ -388,13 +389,13 @@ export function RepositorySetupControls({
           pending={actions.markingReady}
           repositoryName={repository.fullName}
           trigger={
-            <button
+            <Button
               className="ui-button"
               disabled={!canManage || repository.isArchived || setupActionBusy}
               type="button"
             >
               Confirm manual installation
-            </button>
+            </Button>
           }
         />
       ) : null}

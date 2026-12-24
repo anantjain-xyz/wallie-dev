@@ -1,13 +1,13 @@
 import { WorkspaceResourceScope } from "@/components/app-shell/workspace-factory-page.server";
 import "server-only";
 
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { FilterBar, Freshness } from "@/components/insights/filter-bar";
 import { formatCount, formatUtcDateTime } from "@/components/insights/format";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink } from "@/components/ui/button";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BenchmarkComparisonExports } from "@/features/factory-benchmarks/benchmark-comparison-exports";
 import { BenchmarkComparisonFilters } from "@/features/factory-benchmarks/benchmark-comparison-filters";
@@ -366,9 +366,9 @@ export default async function BenchmarkComparisonPage({
           (left > 0 || scoringPending(frontier, counts)) ? (
             <BenchmarkTrialRefresh />
           ) : (
-            <Link className="ui-button" href="#result-exports">
+            <ButtonLink className="ui-button" href="#result-exports">
               Export results
-            </Link>
+            </ButtonLink>
           )
         }
       />
@@ -518,16 +518,16 @@ export default async function BenchmarkComparisonPage({
             history.data.beforeExportId || exports.nextCursor ? (
               <nav aria-label="Snapshot pages" className="flex flex-wrap gap-2 px-4 py-3 sm:px-5">
                 {history.data.beforeExportId ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={`${href({ beforeCapturedAt: undefined, beforeExportId: undefined })}#result-exports`}
                     prefetch={false}
                   >
                     Latest snapshots
-                  </Link>
+                  </ButtonLink>
                 ) : null}
                 {exports.nextCursor ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={`${href({
                       beforeCapturedAt: exports.nextCursor.capturedAt,
@@ -536,7 +536,7 @@ export default async function BenchmarkComparisonPage({
                     prefetch={false}
                   >
                     Older snapshots
-                  </Link>
+                  </ButtonLink>
                 ) : null}
               </nav>
             ) : null

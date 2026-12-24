@@ -33,10 +33,10 @@ export function Tooltip({ children, content, delayDuration, disabled = false }: 
         <TooltipPrimitive.Content
           className="ui-tooltip-content"
           collisionPadding={8}
+          data-glass-skip=""
           sideOffset={6}
         >
           {content}
-          <TooltipPrimitive.Arrow className="fill-foreground" width={8} height={4} />
         </TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>
     </TooltipPrimitive.Root>

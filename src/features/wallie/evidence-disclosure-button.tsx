@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function EvidenceDisclosureButton({
@@ -18,29 +19,29 @@ export function EvidenceDisclosureButton({
   ref?: Ref<HTMLButtonElement>;
   standalone?: boolean;
 }) {
+  const shared = {
+    "aria-controls": controls,
+    "aria-expanded": expanded,
+    onClick,
+    ref,
+    type: "button",
+  } as const;
+  if (standalone)
+    return (
+      <Button className="ui-button min-h-11 max-w-full" {...shared}>
+        {children}
+      </Button>
+    );
+  // A row in a list of evidence kinds: `Button` would draw glass on it.
   return (
     <button
-      aria-controls={controls}
-      aria-expanded={expanded}
-      className={
-        standalone
-          ? "ui-button min-h-11 max-w-full"
-          : "type-body flex min-h-11 w-full items-center justify-between gap-3 rounded-content px-1.5 py-2 text-start font-semibold hover:bg-control-muted"
-      }
-      onClick={onClick}
-      ref={ref}
-      type="button"
+      className="type-body flex min-h-11 w-full items-center justify-between gap-3 rounded-content px-1.5 py-2 text-start font-semibold hover:bg-control-muted"
+      {...shared}
     >
-      {standalone ? (
-        children
-      ) : (
-        <>
-          <span>{children}</span>
-          <ChevronDownIcon
-            className={cn("size-4 shrink-0 text-muted", !expanded && "-rotate-90 rtl:rotate-90")}
-          />
-        </>
-      )}
+      <span>{children}</span>
+      <ChevronDownIcon
+        className={cn("size-4 shrink-0 text-muted", !expanded && "-rotate-90 rtl:rotate-90")}
+      />
     </button>
   );
 }

@@ -1,8 +1,8 @@
 import { WorkspaceResourceScope } from "@/components/app-shell/workspace-factory-page.server";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink } from "@/components/ui/button";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import {
@@ -95,7 +95,7 @@ export default async function FailureGroupPage({
           eyebrowAsPlain
         />
         {!evidenceQuery.success || !query.success ? (
-          <Link
+          <ButtonLink
             className="ui-button"
             href={workspaceFailureGroupPath(workspaceSlug, id.data, {
               ...factoryQuery,
@@ -103,9 +103,9 @@ export default async function FailureGroupPage({
             })}
           >
             Reset group filters
-          </Link>
+          </ButtonLink>
         ) : query.data.revision ? (
-          <Link
+          <ButtonLink
             className="ui-button"
             href={workspaceFailureGroupPath(workspaceSlug, id.data, {
               ...factoryQuery,
@@ -114,7 +114,7 @@ export default async function FailureGroupPage({
             })}
           >
             Clear revision filter
-          </Link>
+          </ButtonLink>
         ) : null}
       </PageContainer>
     );

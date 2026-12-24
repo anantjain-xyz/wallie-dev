@@ -15,6 +15,7 @@ import { LockIcon } from "@/components/shared/icons/lock-icon";
 import { Spinner } from "@/components/shared/spinner";
 import { WALLIE_POKE_HOST } from "@/components/shared/wallie-attention";
 import { WallieAvatar } from "@/components/shared/wallie-avatar";
+import { Button } from "@/components/ui/button";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import { allowsMotion } from "@/components/ui/motion";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -872,7 +873,7 @@ export function BotChatView({
                 </span>
                 {archived ? (
                   <span
-                    className="shrink-0 border border-border-strong type-annotation px-1.5 leading-[18px] font-medium tracking-normal text-muted"
+                    className="shrink-0 rounded-full border border-border-strong type-annotation px-2 leading-[18px] font-medium tracking-normal text-muted"
                     data-bot-archived-tag=""
                   >
                     Archived
@@ -901,7 +902,7 @@ export function BotChatView({
             </span>
           </Tooltip>
           {onToggleDetails ? (
-            <button
+            <Button
               aria-expanded={detailsOpen}
               aria-label={`${botName} details`}
               className="ui-button min-h-8 shrink-0 gap-1.5 px-2.5 py-1 text-xs aria-expanded:border-border-strong aria-expanded:bg-control-muted max-sm:min-h-9"
@@ -911,7 +912,7 @@ export function BotChatView({
             >
               <PanelIcon />
               Details
-            </button>
+            </Button>
           ) : null}
         </header>
       </div>
@@ -943,7 +944,7 @@ export function BotChatView({
           <div className={cn(COLUMN, "mt-auto", empty && "mb-auto")} ref={contentRef}>
             {state.hasOlder ? (
               <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
-                <button
+                <Button
                   className="ui-button min-h-9 text-xs"
                   disabled={olderStatus === "loading"}
                   onClick={loadOlder}
@@ -952,7 +953,7 @@ export function BotChatView({
                   {olderStatus === "loading"
                     ? "Loading earlier messages…"
                     : "Load earlier messages"}
-                </button>
+                </Button>
                 {olderStatus === "error" ? (
                   <p className="text-xs text-danger" role="alert">
                     Couldn’t load earlier messages.
@@ -1037,7 +1038,7 @@ export function BotChatView({
               "pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-end",
             )}
           >
-            <button
+            <Button
               aria-label={newBelow ? `${newBelow} new, jump to latest` : "Jump to latest"}
               className="ui-button pointer-events-auto relative size-8 p-0 shadow-[var(--shadow-elevated)] motion-safe:animate-[wallie-popover-enter_160ms_cubic-bezier(.16,1,.3,1)_both] max-sm:me-1"
               data-bot-jump=""
@@ -1053,7 +1054,7 @@ export function BotChatView({
                   {newBelow}
                 </span>
               ) : null}
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -1081,7 +1082,7 @@ export function BotChatView({
                 : `${botName} is archived. You can read this conversation, but not send new messages. Unarchive it from Details or from Archived bots in Settings to talk again.`}
             </p>
             {onUnarchive ? (
-              <button
+              <Button
                 className="ui-button inline-flex min-h-9 items-center gap-2"
                 disabled={unarchive.pending}
                 onClick={() => void unarchiveBot()}
@@ -1089,7 +1090,7 @@ export function BotChatView({
               >
                 {unarchive.pending ? <Spinner /> : null}
                 {unarchive.pending ? "Unarchiving…" : "Unarchive"}
-              </button>
+              </Button>
             ) : null}
             {unarchive.error ? (
               <p className="w-full text-xs text-danger" role="alert">
@@ -1222,7 +1223,7 @@ function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMe
       return null;
     case "notice":
       return message.notice.kind === "generic" ? (
-        <div className="rounded-content border border-border bg-canvas px-3 py-2 text-sm text-muted">
+        <div className="rounded-content border border-(--panel-edge) bg-panel px-3 py-2 text-sm text-muted">
           <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
             {message.text || `${botName} posted a notice this page can’t show yet.`}
           </p>
@@ -1342,7 +1343,7 @@ export function BotProblemNotice({
     const verb = errorCode === "openrouter_key_missing" || !errorCode ? "Add" : "Save";
     return (
       <div
-        className="rounded-content border border-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground"
+        className="rounded-content border border-warning/25 bg-warning-soft px-3 py-2.5 text-sm text-foreground"
         data-bot-notice={kind}
       >
         <p className="font-medium">{keyProblemTitle(botName, errorCode)}</p>
@@ -1367,7 +1368,7 @@ export function BotProblemNotice({
   if (kind === "openrouter_payment_required") {
     return (
       <div
-        className="rounded-content border border-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground"
+        className="rounded-content border border-warning/25 bg-warning-soft px-3 py-2.5 text-sm text-foreground"
         data-bot-notice={kind}
       >
         <p className="font-medium">
@@ -1387,7 +1388,7 @@ export function BotProblemNotice({
     <div
       className={cn(
         "rounded-content border px-3 py-2.5 text-sm",
-        stopped ? "border-border bg-canvas" : "border-danger bg-danger-soft",
+        stopped ? "border-(--panel-edge) bg-panel" : "border-danger/25 bg-danger-soft",
       )}
       data-bot-notice={kind}
     >
@@ -1498,7 +1499,7 @@ function BotTurnRetry({
       data-bot-turn-retry={phase ?? "offered"}
     >
       {showButton ? (
-        <button
+        <Button
           className="ui-button inline-flex min-h-9 items-center gap-2 text-xs"
           disabled={pending}
           onBlur={() => {
@@ -1512,7 +1513,7 @@ function BotTurnRetry({
         >
           {pending ? <Spinner /> : null}
           {pending ? "Trying again…" : "Try again"}
-        </button>
+        </Button>
       ) : null}
       {error ? (
         <p className="text-xs text-foreground" role="alert">

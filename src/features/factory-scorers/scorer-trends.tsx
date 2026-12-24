@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import { AnalyticsScorerSelectionForm } from "@/features/factory-analytics/analytics-scorer-selection-form";
@@ -330,9 +331,9 @@ function CohortRows({
               ...filterOptions.map(([value, label]) => ({ label, value })),
             ]}
           />
-          <button className="ui-button" type="submit">
+          <Button className="ui-button" type="submit">
             Filter results
-          </button>
+          </Button>
           {query.evaluationDay ? (
             <Link
               className={linkClass}
@@ -398,9 +399,9 @@ function CohortRows({
                     </p>
                   ) : null}
                 </div>
-                <Link className="ui-button" href={url} prefetch={false}>
+                <ButtonLink className="ui-button" href={url} prefetch={false}>
                   Open run
-                </Link>
+                </ButtonLink>
               </li>
             );
           })}
@@ -409,16 +410,16 @@ function CohortRows({
       {query.beforeScoreRun || trend.next_run_id ? (
         <nav aria-label="Cohort result pages" className="flex flex-wrap gap-3 px-4 py-3 sm:px-5">
           {query.beforeScoreRun ? (
-            <Link
+            <ButtonLink
               className="ui-button"
               href={withFields(path, page, "scorer-cohort-results")}
               prefetch={false}
             >
               First results
-            </Link>
+            </ButtonLink>
           ) : null}
           {trend.next_run_id && trend.next_run_finished_at ? (
-            <Link
+            <ButtonLink
               className="ui-button"
               href={withFields(
                 path,
@@ -432,7 +433,7 @@ function CohortRows({
               prefetch={false}
             >
               Older results
-            </Link>
+            </ButtonLink>
           ) : null}
         </nav>
       ) : null}
@@ -622,9 +623,9 @@ export function ScorerTrends({
                       required
                       wrap
                     />
-                    <button className="ui-button" type="submit">
+                    <Button className="ui-button" type="submit">
                       Show revision
-                    </button>
+                    </Button>
                   </SelectionForm>
                 ) : null}
                 <OptionPages
@@ -701,9 +702,9 @@ export function ScorerTrends({
                         </label>
                       </>
                     )}
-                    <button className="ui-button" type="submit">
+                    <Button className="ui-button" type="submit">
                       Apply scorer filters
-                    </button>
+                    </Button>
                   </SelectionForm>
                 ) : null}
                 <OptionPages

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
@@ -210,20 +211,20 @@ function DeliveryPage({
     <div className="space-y-3">
       {discovery ? <LinearDiscoveryHealth discovery={discovery} /> : null}
       {loadError ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-r-content border-l-2 border-danger bg-control-hover p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-content border border-danger/40 bg-control-hover p-3">
           <p role="alert" className="text-sm text-danger">
             Delivery history is unavailable.
           </p>
-          <button className="ui-button-primary" onClick={refresh} type="button">
+          <Button className="ui-button-primary" onClick={refresh} type="button">
             Reload history
-          </button>
+          </Button>
         </div>
       ) : !data ? (
         <p className="text-sm text-muted" role="status">
           Loading delivery history…
         </p>
       ) : data.deliveries.length ? (
-        <ul className="divide-y divide-border rounded-content border border-border">
+        <ul className="ui-sheet divide-y divide-border">
           {data.deliveries.map((row) => (
             <DeliveryRow
               key={`${row.kind}:${row.id}`}
@@ -251,16 +252,16 @@ function DeliveryPage({
       )}
       {data ? (
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             className="ui-button"
             disabled={retry.isBusy || loadMore.isBusy}
             onClick={refresh}
             type="button"
           >
             Refresh history
-          </button>
+          </Button>
           {data.nextCursor ? (
-            <button
+            <Button
               className="ui-button"
               disabled={retry.isBusy || loadMore.isBusy}
               onClick={() => {
@@ -271,7 +272,7 @@ function DeliveryPage({
               type="button"
             >
               {loadMore.isBusy ? "Loading…" : "Load older deliveries"}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -303,7 +304,7 @@ function LinearDiscoveryHealth({
     );
   }
   return (
-    <div className="space-y-1 rounded-content border border-border px-3 py-2 text-sm text-muted">
+    <div className="ui-sheet space-y-1 px-4 py-3 text-sm text-muted">
       <p>
         <strong className="font-medium text-foreground">Linear discovery</strong>
         {" · "}
@@ -414,14 +415,14 @@ function DeliveryRow({
         ) : null}
       </div>
       {row.canRetry ? (
-        <button
+        <Button
           className={prioritizeCheck ? "ui-button-primary" : "ui-button"}
           disabled={retryDisabled}
           onClick={onRetry}
           type="button"
         >
           {retrying ? "Scheduling…" : needsRecheck ? "Schedule status check" : "Schedule retry"}
-        </button>
+        </Button>
       ) : null}
     </li>
   );

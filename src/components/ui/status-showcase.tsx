@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Status, STATUS_VALUES } from "@/components/ui/status";
 import { STATUS_SIMULATIONS, type StatusSimulation } from "@/components/ui/status-showcase-config";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,7 @@ export function StatusShowcase({
   return (
     <main
       className={cn(
-        "min-h-screen bg-canvas px-5 py-10 text-foreground sm:px-8",
+        "min-h-screen bg-page px-5 py-10 text-foreground sm:px-8",
         displayMode === "mobile" && "w-[390px] sm:px-5",
       )}
       data-status-display={displayMode}
@@ -57,7 +58,7 @@ export function StatusShowcase({
           </h2>
           <div className="mt-4 flex flex-wrap gap-2">
             {themes.map((value) => (
-              <button
+              <Button
                 aria-pressed={theme === value}
                 className={theme === value ? "ui-button-primary" : "ui-button"}
                 key={value}
@@ -65,20 +66,20 @@ export function StatusShowcase({
                 type="button"
               >
                 {value === "light" ? "Light theme" : "Dark theme"}
-              </button>
+              </Button>
             ))}
-            <button
+            <Button
               aria-pressed={zoomed}
               className={zoomed ? "ui-button-primary" : "ui-button"}
               onClick={() => setZoomed((current) => !current)}
               type="button"
             >
               200% zoom preview
-            </button>
+            </Button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {STATUS_SIMULATIONS.map((option) => (
-              <button
+              <Button
                 aria-pressed={simulation === option.value}
                 className={simulation === option.value ? "ui-button-primary" : "ui-button"}
                 key={option.value}
@@ -86,7 +87,7 @@ export function StatusShowcase({
                 type="button"
               >
                 {option.label}
-              </button>
+              </Button>
             ))}
           </div>
         </section>

@@ -12,6 +12,8 @@ import {
   AlertDialogContent,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { GlassFill } from "@/components/ui/glass";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -48,9 +50,9 @@ export function GovernanceFeedback({
     <>
       <InlineActionMessage message={action.message} />
       {action.conflict ? (
-        <button className="ui-button" disabled={action.busy} onClick={action.reload} type="button">
+        <Button className="ui-button" disabled={action.busy} onClick={action.reload} type="button">
           Reload controls
-        </button>
+        </Button>
       ) : null}
     </>
   );
@@ -78,7 +80,7 @@ export function ScorerPauseControl({
   return (
     <div className="space-y-3">
       {pause.paused ? (
-        <button
+        <Button
           className="ui-button"
           disabled={action.busy || action.conflict}
           onClick={toggle}
@@ -89,7 +91,7 @@ export function ScorerPauseControl({
             pending={action.busy}
             pendingLabel="Saving…"
           />
-        </button>
+        </Button>
       ) : (
         <AlertDialog>
           <AlertDialogTrigger
@@ -97,6 +99,7 @@ export function ScorerPauseControl({
             disabled={action.busy || action.conflict}
             type="button"
           >
+            <GlassFill />
             <ActionButtonLabel
               idle="Pause sampled evaluations"
               pending={action.busy}
@@ -108,8 +111,12 @@ export function ScorerPauseControl({
             description="In this factory, new sampled evaluations for this scorer will be skipped, and queued work and retries will wait. Active attempts can finish. Production runs continue."
           >
             <div className="flex flex-wrap justify-end gap-2">
-              <AlertDialogCancel className="ui-button">Keep evaluating</AlertDialogCancel>
+              <AlertDialogCancel className="ui-button">
+                <GlassFill />
+                Keep evaluating
+              </AlertDialogCancel>
               <AlertDialogAction className="ui-button ui-button-danger" onClick={toggle}>
+                <GlassFill />
                 Pause evaluations
               </AlertDialogAction>
             </div>
@@ -351,7 +358,7 @@ export function CalibrationForm({
           </p>
         )}
         {next.next_before_candidate_at && next.next_before_candidate_id ? (
-          <button
+          <Button
             className="ui-button"
             disabled={pages.isBusy}
             type="button"
@@ -366,11 +373,11 @@ export function CalibrationForm({
               pending={pages.isBusy}
               pendingLabel="Loading cases"
             />
-          </button>
+          </Button>
         ) : null}
         <InlineActionMessage message={pageMessage} />
       </fieldset>
-      <button
+      <Button
         className="ui-button"
         disabled={action.busy || action.conflict || nameTooLong || !orderedIds.length}
         type="submit"
@@ -380,7 +387,7 @@ export function CalibrationForm({
           pending={action.busy}
           pendingLabel="Publishing"
         />
-      </button>
+      </Button>
       <GovernanceFeedback action={action} />
     </form>
   );

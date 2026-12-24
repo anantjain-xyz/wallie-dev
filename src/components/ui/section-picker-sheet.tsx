@@ -25,7 +25,7 @@ function isPlainClick(event: MouseEvent) {
 }
 
 const rowClassName =
-  "flex min-h-12 items-center gap-3 border-b border-border px-1 text-[15px]/6 text-foreground outline-none hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-accent";
+  "flex min-h-12 items-center gap-3 rounded-content px-3 text-[15px]/6 text-foreground outline-none hover:bg-current/8 focus-visible:ring-2 focus-visible:ring-accent";
 
 /** The sheet body of `SectionPicker`, loaded on first open. */
 export function SectionPickerSheet({
@@ -52,12 +52,12 @@ export function SectionPickerSheet({
         title={title}
         variant="sheet"
       >
-        <nav aria-label={title} className="border-t border-border">
+        <nav aria-label={title} className="-mx-2">
           {groups.map((group) => (
             <div key={group.id}>
               {group.label ? (
                 <p
-                  className="type-label border-b border-border px-1 pt-3 pb-1.5 text-muted"
+                  className="type-label px-3 pt-3 pb-1.5 text-muted"
                   id={`section-picker-group-${group.id}`}
                 >
                   {group.label}

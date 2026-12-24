@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonAnchor } from "@/components/ui/button";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
 import {
   prMergeErrorText,
@@ -82,7 +83,7 @@ export function SessionCompletionSummary({
           {linkedPullRequests.length > 0 ? (
             <div className="mt-3 flex flex-wrap gap-2" aria-label="Related pull requests">
               {linkedPullRequests.map((pr, index) => (
-                <a
+                <ButtonAnchor
                   key={pr.id}
                   className="ui-button gap-2"
                   href={pr.pullRequestUrl!}
@@ -97,7 +98,7 @@ export function SessionCompletionSummary({
                       : `pull request ${index + 1}`}
                   <span aria-hidden="true">↗</span>
                   <span className="sr-only"> (opens in a new tab)</span>
-                </a>
+                </ButtonAnchor>
               ))}
             </div>
           ) : (

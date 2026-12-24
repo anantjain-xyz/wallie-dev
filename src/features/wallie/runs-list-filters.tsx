@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 
@@ -10,8 +9,10 @@ import { FilterSelect } from "@/components/insights/filter-select";
 import { formatUtcDateTime } from "@/components/insights/format";
 import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
+import { GlassFill } from "@/components/ui/glass";
 import type { RunCatalogQuery } from "@/features/wallie/run-catalog-contracts";
 import { RunSessionFilter } from "@/features/wallie/run-session-filter";
 import type { RunSessionOption, RunStageOption } from "@/features/wallie/runs-list-options";
@@ -157,6 +158,7 @@ export function RunsListFilters({
               aria-label={`Filters, ${applied.length} applied`}
               className={cn("ui-button shrink-0 gap-1.5 px-3 py-0", FILTER_CONTROL_CLASS)}
             >
+              <GlassFill />
               <SlidersIcon className="h-4 w-4" />
               <span>Filters</span>
               {applied.length ? (
@@ -213,7 +215,7 @@ export function RunsListFilters({
               </FilterChip>
             ))}
             {clearable ? (
-              <Link
+              <ButtonLink
                 className={cn(
                   "ui-button shrink-0 whitespace-nowrap px-3 py-0",
                   FILTER_CONTROL_CLASS,
@@ -223,7 +225,7 @@ export function RunsListFilters({
                 scroll={false}
               >
                 Clear all
-              </Link>
+              </ButtonLink>
             ) : null}
           </div>
         ) : null}
@@ -295,14 +297,14 @@ export function RunsListFilters({
           </FilterChip>
         ) : null}
         {clearable ? (
-          <Link
+          <ButtonLink
             className={cn("ui-button shrink-0 px-3 py-0", FILTER_CONTROL_CLASS)}
             href={clearHref}
             prefetch={false}
             scroll={false}
           >
             Clear filters
-          </Link>
+          </ButtonLink>
         ) : null}
       </FilterBar>
     </>
@@ -319,13 +321,14 @@ export function RunsListRefresh({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <button
-      className={variant === "link" ? "ui-link-action text-xs" : "ui-button"}
+    <Button
+      // `bg-transparent` tells `Button` to draw no glass on the text link.
+      className={variant === "link" ? "ui-link-action bg-transparent text-xs" : "ui-button"}
       disabled={pending}
       onClick={() => startTransition(() => router.refresh())}
       type="button"
     >
       <ActionButtonLabel idle={label} pending={pending} pendingLabel="Refreshing…" />
-    </button>
+    </Button>
   );
 }

@@ -101,9 +101,9 @@ test("keeps the docs within 320px in dark forced colors and leaves a short refer
       .getByRole("navigation", { name: "API documentation", exact: true })
       .locator('[aria-current="page"]');
     await expect(current).toHaveAttribute("href", path);
-    expect(
-      await current.evaluate((link) => getComputedStyle(link, "::after").borderBottomWidth),
-    ).toBe("2px");
+    // Forced colors drop the current page's pill fill, so an outline marks it.
+    await expect(current).toHaveCSS("outline-style", "solid");
+    await expect(current).toHaveCSS("outline-width", "2px");
     expect(
       await page.evaluate(() =>
         Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),

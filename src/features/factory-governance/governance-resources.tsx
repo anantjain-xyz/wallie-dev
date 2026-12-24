@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ButtonAnchor, ButtonLink } from "@/components/ui/button";
 import { ListRow, SectionPanel } from "@/components/ui/page-sections";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { Status, type StatusValue } from "@/components/ui/status";
@@ -203,9 +204,9 @@ function GrantRow({
       }
       trailing={
         data.canApprove && state.blocked ? (
-          <a className="ui-button" href={replacementHref(scope, data, grant)}>
+          <ButtonAnchor className="ui-button" href={replacementHref(scope, data, grant)}>
             Set up a replacement grant
-          </a>
+          </ButtonAnchor>
         ) : undefined
       }
     />
@@ -318,9 +319,9 @@ export function GrantAction({
   if (!data.canApprove) return null;
   const state = grantState(data, grant);
   const replacement = (
-    <a className="ui-button" href={replacementHref(scope, data, grant)}>
+    <ButtonAnchor className="ui-button" href={replacementHref(scope, data, grant)}>
       Set up a replacement grant
-    </a>
+    </ButtonAnchor>
   );
   if (state.revoked || state.expired) return replacement;
   const dependencyPreview = data.evidence.dependencies[grant.id];
@@ -409,9 +410,9 @@ export function GrantUsedBy({
                 : `${releaseLabel(authority.activationNumber)} uses grant v${authority.grantVersion}.`}
             </p>
             {scope.isOperator && (
-              <Link className="ui-button" href={definitionHref("execution-profile")}>
+              <ButtonLink className="ui-button" href={definitionHref("execution-profile")}>
                 Review admission readiness
-              </Link>
+              </ButtonLink>
             )}
           </div>
         ) : null}
@@ -451,14 +452,14 @@ export function GrantUsedBy({
         {unused && state.current && data.canApprove ? (
           <div className="flex flex-wrap gap-2">
             {scope.isOperator ? (
-              <Link className="ui-button" href={definitionHref("execution-profile")}>
+              <ButtonLink className="ui-button" href={definitionHref("execution-profile")}>
                 Select this grant in Runtime &amp; Releases
-              </Link>
+              </ButtonLink>
             ) : null}
             {grant.command_scopes.length ? (
-              <a className="ui-button" href="#machine-tokens">
+              <ButtonAnchor className="ui-button" href="#machine-tokens">
                 Create a machine token
-              </a>
+              </ButtonAnchor>
             ) : null}
           </div>
         ) : null}
@@ -592,9 +593,9 @@ export function CredentialRows({ scope, data }: ScopeProps) {
             status={<Status compact label={status.label} value={status.value} />}
             trailing={
               published && scope.isOperator ? (
-                <Link className="ui-button" href={credentialsHref(scope, data)}>
+                <ButtonLink className="ui-button" href={credentialsHref(scope, data)}>
                   Open in Runtime &amp; Releases
-                </Link>
+                </ButtonLink>
               ) : undefined
             }
           />
@@ -681,9 +682,9 @@ export function CredentialDetails({
         />
       </MetadataList>
       {published && scope.isOperator && (
-        <Link className="ui-button" href={credentialsHref(scope, data)}>
+        <ButtonLink className="ui-button" href={credentialsHref(scope, data)}>
           Open service credentials in Runtime &amp; Releases
-        </Link>
+        </ButtonLink>
       )}
     </div>
   );

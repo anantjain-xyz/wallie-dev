@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState, type ReactNode } from "react";
 
 import { formatUtcTimestamp } from "@/components/shared/time-format";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Status } from "@/components/ui/status";
 import { RoutingQualificationNotice } from "@/features/factory-definition/routing-qualification-notice";
@@ -133,7 +134,7 @@ export function FactoryRevisionHistory({
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
           {activations.length ? (
-            <ol className="divide-y divide-border rounded-content border border-border bg-sheet">
+            <ol className="ui-sheet divide-y divide-border">
               {activations.map((activation) => {
                 const isCurrent = activation.activationNumber === activeActivationNumber;
                 const isSelected =
@@ -146,7 +147,7 @@ export function FactoryRevisionHistory({
                       aria-label={`Release #${activation.activationNumber}, ${timestamp}${isCurrent ? ", current" : ""}`}
                       aria-pressed={isSelected}
                       className={cn(
-                        "flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-control-hover disabled:opacity-60",
+                        "flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-control-hover focus-visible:-outline-offset-2! disabled:opacity-60",
                         isSelected && "bg-control-muted",
                       )}
                       disabled={controlsDisabled}
@@ -173,14 +174,14 @@ export function FactoryRevisionHistory({
             </p>
           )}
           {nextBeforeActivationNumber !== null && (
-            <button
+            <Button
               className="ui-button min-h-11"
               disabled={controlsDisabled}
               onClick={onLoadMore}
               type="button"
             >
               Load older releases
-            </button>
+            </Button>
           )}
         </div>
         <div className="min-w-0 space-y-4">
@@ -190,7 +191,7 @@ export function FactoryRevisionHistory({
             </p>
           ) : null}
           {selectedDocument && (
-            <div className="space-y-3 rounded-content border border-border bg-sheet p-4">
+            <div className="ui-sheet space-y-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[13px] font-medium text-foreground">
                   {selectedIsRevision ? "Selected revision" : "Selected source draft"}
@@ -331,13 +332,13 @@ export function FactoryRevisionHistory({
             title="Roll back to this revision?"
             trigger={
               allowRollback ? (
-                <button
+                <Button
                   className="ui-button min-h-11"
                   disabled={controlsDisabled || !activationEligible}
                   type="button"
                 >
                   Roll back to this revision
-                </button>
+                </Button>
               ) : undefined
             }
           >

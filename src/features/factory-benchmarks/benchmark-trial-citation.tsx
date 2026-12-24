@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 export function BenchmarkTrialCitation({ label, href }: { label: string; href: string }) {
   const [state, setState] = useState<
@@ -35,7 +36,7 @@ export function BenchmarkTrialCitation({ label, href }: { label: string; href: s
 
   return (
     <details
-      className="rounded-content border border-border px-3 py-2"
+      className="ui-sheet px-3 py-2"
       onToggle={(event) => {
         if (event.currentTarget.open && state === null) void load();
       }}
@@ -60,9 +61,9 @@ export function BenchmarkTrialCitation({ label, href }: { label: string; href: s
         </p>
       )}
       {state?.status === "retry" ? (
-        <button className="ui-button mt-2" type="button" onClick={() => void load()}>
+        <Button className="ui-button mt-2" type="button" onClick={() => void load()}>
           Retry citation
-        </button>
+        </Button>
       ) : null}
     </details>
   );

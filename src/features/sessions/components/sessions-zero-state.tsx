@@ -1,10 +1,8 @@
-import Link from "next/link";
-
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { onboardingSetupAction, type OnboardingResumeState } from "@/features/onboarding/resume";
 import { workspaceOnboardingPath } from "@/lib/routes";
-import { cn } from "@/lib/utils";
 
 type SessionsZeroStateProps = {
   /** Owners and admins resume setup; members can only view it. */
@@ -39,20 +37,23 @@ export function SessionsZeroState({
     <EmptyState
       action={
         setupAction ? (
-          <Link className="ui-button-primary min-h-9" href={workspaceOnboardingPath(workspaceSlug)}>
+          <ButtonLink
+            className="ui-button-primary min-h-9"
+            href={workspaceOnboardingPath(workspaceSlug)}
+          >
             {setupAction.label}
-          </Link>
+          </ButtonLink>
         ) : (
-          <Link
+          <ButtonLink
             className="ui-button-primary inline-flex min-h-9 items-center gap-2"
             href={newSessionHref}
           >
             <PlusIcon className="h-3.5 w-3.5" />
             New session
-          </Link>
+          </ButtonLink>
         )
       }
-      className={cn("border-dashed", className)}
+      className={className}
       description={
         hasArchivedSessions
           ? shouldResumeSetup

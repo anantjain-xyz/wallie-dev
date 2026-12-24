@@ -45,7 +45,7 @@ export function BotWaitingTray({
       {items.map((item) => (
         <button
           aria-label={`Go to ${item.name}`}
-          className="inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-content border border-border-strong bg-sheet px-2.5 whitespace-nowrap text-foreground transition-colors duration-150 hover:bg-control-hover active:bg-control-muted motion-reduce:transition-none"
+          className="inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-border bg-sheet px-2.5 whitespace-nowrap text-foreground transition-colors duration-150 hover:bg-control-hover active:bg-control-muted motion-reduce:transition-none"
           data-bot-waiting-chip={item.kind}
           key={item.key}
           onClick={() => onGo(item.key)}

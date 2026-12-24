@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { Button } from "@/components/ui/button";
+import { GlassPane } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 
 export type MultiSelectOption = {
@@ -119,11 +121,13 @@ export function MultiSelectField({
       <div
         aria-hidden="true"
         className="ui-popup-sheet-backdrop ui-multi-select-backdrop"
+        data-glass-skip={isSheet ? "" : undefined}
         hidden={!isExpanded}
         onClick={() => collapse({ restoreFocus: true })}
       />
       <div
-        className="ui-multi-select-options max-h-48 overflow-y-auto rounded-content border border-border bg-sheet p-2"
+        className="ui-multi-select-options"
+        data-glass-skip={isSheet ? "" : undefined}
         hidden={!isExpanded}
         id={optionsId}
         onBlur={(event) => {
@@ -134,6 +138,7 @@ export function MultiSelectField({
         }}
         ref={optionsRef}
       >
+        {isSheet && isExpanded ? <GlassPane /> : null}
         <div aria-hidden="true" className="ui-popup-sheet-header">
           <span className="ui-popup-sheet-title">
             {label}
@@ -142,40 +147,42 @@ export function MultiSelectField({
             </span>
           </span>
         </div>
-        {options.length === 0 ? (
-          <p className="text-xs text-muted">{emptyMessage}</p>
-        ) : (
-          <ul className="space-y-1">
-            {options.map((option, optionIndex) => {
-              const optionId = `${id}-option-${optionIndex}`;
-              return (
-                <li className="flex items-center gap-2 text-xs" key={option.value}>
-                  <input
-                    aria-label={`${option.label}${option.description ? ` (${option.description})` : ""}`}
-                    checked={values.includes(option.value)}
-                    id={optionId}
-                    onChange={() => toggleValue(option.value)}
-                    type="checkbox"
-                  />
-                  <label className="flex-1 cursor-pointer" htmlFor={optionId}>
-                    <span className="font-medium text-foreground">{option.label}</span>
-                    {option.description ? (
-                      <span className="text-muted"> ({option.description})</span>
-                    ) : null}
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <div className="ui-popup-list">
+          {options.length === 0 ? (
+            <p className="text-xs text-muted">{emptyMessage}</p>
+          ) : (
+            <ul className="space-y-1">
+              {options.map((option, optionIndex) => {
+                const optionId = `${id}-option-${optionIndex}`;
+                return (
+                  <li className="flex items-center gap-2 text-xs" key={option.value}>
+                    <input
+                      aria-label={`${option.label}${option.description ? ` (${option.description})` : ""}`}
+                      checked={values.includes(option.value)}
+                      id={optionId}
+                      onChange={() => toggleValue(option.value)}
+                      type="checkbox"
+                    />
+                    <label className="flex-1 cursor-pointer" htmlFor={optionId}>
+                      <span className="font-medium text-foreground">{option.label}</span>
+                      {option.description ? (
+                        <span className="text-muted"> ({option.description})</span>
+                      ) : null}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
         <div className="ui-multi-select-sheet-footer" hidden={!isSheet}>
-          <button
+          <Button
             className="ui-button-primary w-full"
             onClick={() => collapse({ restoreFocus: true })}
             type="button"
           >
             Done
-          </button>
+          </Button>
         </div>
       </div>
       <p className="type-annotation text-muted" id={descriptionId}>

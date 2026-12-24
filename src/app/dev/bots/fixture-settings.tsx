@@ -45,7 +45,7 @@ export function FixtureSettings({
     <div className="grid gap-4 lg:grid-cols-2">
       {(["instructions", "usage"] as const).map((part) => (
         <div
-          className="w-full min-w-0 rounded-content border border-border bg-overlay p-5 shadow-sm"
+          className="w-full min-w-0 rounded-overlay border border-(--panel-edge) bg-overlay shadow-[var(--shadow-elevated)] p-5"
           key={part}
         >
           <p className="mb-4 text-xs font-semibold tracking-wide text-muted uppercase">

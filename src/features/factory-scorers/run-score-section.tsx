@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { z } from "zod";
 
+import { ButtonLink } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import {
@@ -238,13 +239,13 @@ function RunScoresPanel({
                       visibleJobIds={visibleJobIds}
                     />
                   ) : (
-                    <Link
+                    <ButtonLink
                       className="ui-button"
                       href={runAttemptHref(workspaceSlug, runId, result.attempt_id, result.job_id)}
                       prefetch={false}
                     >
                       Review evaluation
-                    </Link>
+                    </ButtonLink>
                   )}
                 </>
               ) : reason ? (

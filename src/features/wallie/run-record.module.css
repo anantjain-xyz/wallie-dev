@@ -1,30 +1,3 @@
-.recordLink {
-  display: inline-flex;
-  min-block-size: 2.75rem;
-  align-items: center;
-  border-radius: var(--content-radius);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 0.25rem;
-}
-
-.recordLink:hover {
-  color: var(--accent);
-}
-
-.recoveryLink {
-  border: 1px solid var(--border-control);
-  padding-inline: 0.75rem;
-  background: var(--surface-sheet);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.recoveryLink:hover {
-  background: var(--control-hover);
-}
-
 .recordBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -42,7 +15,6 @@
 
 .evidence {
   border-block-start: 1px solid var(--border);
-  border-radius: 0 0 var(--content-radius) var(--content-radius);
   background: var(--control-hover);
 }
 
@@ -68,12 +40,6 @@
   content: "";
 }
 
-@media (width >= 40rem) {
-  .recordLink {
-    min-block-size: 2.25rem;
-  }
-}
-
 @media (width >= 64rem) {
   .recordBody {
     grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
@@ -82,7 +48,6 @@
   .evidence {
     border-block-start: 0;
     border-inline-start: 1px solid var(--border);
-    border-radius: 0 var(--content-radius) var(--content-radius) 0;
   }
 }
 
@@ -97,9 +62,10 @@
   align-items: center;
   gap: 0.75rem;
   padding-inline: 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--content-radius);
-  background: var(--surface-sheet);
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--panel-radius);
+  background: var(--panel-fill);
+  box-shadow: var(--shadow-panel);
   cursor: pointer;
   list-style: none;
 }
@@ -155,13 +121,17 @@
   .recordBody {
     gap: 1rem;
     border: 0;
+    border-radius: 0;
     background: transparent;
+    box-shadow: none;
+    overflow: visible;
   }
 
   .recordCard {
-    border: 1px solid var(--border);
-    border-radius: var(--content-radius);
-    background: var(--surface-sheet);
+    border: 1px solid var(--panel-edge);
+    border-radius: var(--panel-radius);
+    background: var(--panel-fill);
+    box-shadow: var(--shadow-panel);
   }
 
   .evidence {

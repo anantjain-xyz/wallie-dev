@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { z } from "zod/v4";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { ResourceIdDetails } from "@/features/factory-connectors/catalog";
 import { connectorCommand, readConnectorResponse } from "@/features/factory-connectors/request";
@@ -169,9 +170,9 @@ export function PersonalSlackAccountPanel({
                   ? "Some Slack workspaces couldn’t be loaded."
                   : "Slack accounts are unavailable."}
               </p>
-              <button className="ui-button" onClick={refresh} type="button">
+              <Button className="ui-button" onClick={refresh} type="button">
                 Reload Slack accounts
-              </button>
+              </Button>
             </div>
           ) : null}
           {!accounts.entries.length && !accounts.failed ? (
@@ -186,10 +187,7 @@ export function PersonalSlackAccountPanel({
               {accounts.entries.map(({ endpoint, installation }) => {
                 const link = installation.linkedActor;
                 return (
-                  <li
-                    className="space-y-2 rounded-content border border-border p-3"
-                    key={installation.id}
-                  >
+                  <li className="ui-sheet space-y-2 p-3 sm:p-4" key={installation.id}>
                     <p className="text-sm text-muted">
                       <strong className="text-base font-semibold text-foreground">
                         {slackWorkspaceName(installation)}
@@ -231,7 +229,7 @@ export function PersonalSlackAccountPanel({
                     ) : installation.status === "credential_unavailable" ? (
                       <p className="text-sm text-muted">Slack workspace access unavailable.</p>
                     ) : accounts.configured ? (
-                      <button
+                      <Button
                         className="ui-button"
                         disabled={action.isBusy}
                         onClick={() => {
@@ -245,7 +243,7 @@ export function PersonalSlackAccountPanel({
                         type="button"
                       >
                         Link my Slack account
-                      </button>
+                      </Button>
                     ) : null}
                   </li>
                 );

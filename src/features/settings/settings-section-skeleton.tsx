@@ -50,7 +50,7 @@ function SettingsSectionPlaceholder({ anchor }: { anchor?: string }) {
         </div>
       </div>
       <div
-        className={`${(anchor && SECTION_BODY_HEIGHTS[anchor]) || DEFAULT_BODY_HEIGHT} rounded-content border border-border bg-sheet p-5 sm:p-6`}
+        className={`${(anchor && SECTION_BODY_HEIGHTS[anchor]) || DEFAULT_BODY_HEIGHT} ui-sheet p-5 sm:p-6`}
       >
         <SkeletonBlock className="h-4 w-48 max-w-full" />
         <SkeletonBlock className="mt-3 h-3.5 w-full max-w-xl" />

@@ -4,6 +4,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { useId, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { EmptyState } from "@/components/ui/page-sections";
 import { upsertSecretPreview } from "@/features/settings/secret-previews";
@@ -126,7 +127,7 @@ export function WorkspaceSecretsPanel({
   }
 
   return canManage ? (
-    <div className="space-y-4">
+    <div className="ui-sheet space-y-4 p-4">
       <p className="type-secondary max-w-2xl text-muted">{WORKSPACE_SECRETS_RUN_NOTE}</p>
       <form
         className="space-y-1.5"
@@ -167,7 +168,7 @@ export function WorkspaceSecretsPanel({
               value={secretValue}
             />
           </label>
-          <button
+          <Button
             className="ui-button-primary h-10 shrink-0"
             disabled={isBusy || isLinearKey}
             type="submit"
@@ -177,7 +178,7 @@ export function WorkspaceSecretsPanel({
               pending={saveSecret.isBusy}
               pendingLabel="Saving…"
             />
-          </button>
+          </Button>
         </div>
         {isLinearKey ? (
           <p className="text-[13px] text-danger" id={secretNameErrorId} role="alert">
@@ -205,7 +206,7 @@ export function WorkspaceSecretsPanel({
           title={secrets.length ? "No other workspace secrets yet" : "No workspace secrets yet"}
         />
       ) : (
-        <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
+        <ul className="ui-sheet divide-y divide-border">
           {otherSecrets.map((secret) => (
             <li
               className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
@@ -235,14 +236,14 @@ export function WorkspaceSecretsPanel({
                 pendingLabel="Deleting…"
                 title={<span className="[overflow-wrap:anywhere]">Delete {secret.key}?</span>}
                 trigger={
-                  <button
+                  <Button
                     aria-label={`Delete ${secret.key}`}
                     className="ui-button-danger"
                     disabled={deleteSecret.isBusy}
                     type="button"
                   >
                     Delete
-                  </button>
+                  </Button>
                 }
               />
             </li>

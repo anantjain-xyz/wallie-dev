@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Status } from "@/components/ui/status";
 import {
   inReleaseLabel,
@@ -112,13 +113,13 @@ export function AgentUseStatus({
         </div>
         {showPin && pin && canPin ? (
           pin.ready && pinHref ? (
-            <Link className="ui-button ui-button-primary shrink-0" href={pinHref}>
+            <ButtonLink className="ui-button ui-button-primary shrink-0" href={pinHref}>
               {pinRevisionLabel(pin.revision, "page")}
-            </Link>
+            </ButtonLink>
           ) : (
-            <button className="ui-button shrink-0" disabled type="button">
+            <Button className="ui-button shrink-0" disabled type="button">
               {pinRevisionLabel(pin.revision, "page")}
-            </button>
+            </Button>
           )
         ) : null}
       </div>

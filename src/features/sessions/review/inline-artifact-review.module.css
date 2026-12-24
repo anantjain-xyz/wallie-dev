@@ -14,8 +14,8 @@
 .panel {
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--border);
-  background: var(--surface-sheet);
+  border: 1px solid var(--panel-edge);
+  background: var(--surface-overlay);
 }
 
 .selectionAction {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { ButtonLink } from "@/components/ui/button";
 import type { FactoryAuditSource } from "@/lib/factories/audit-contracts";
 import { workspaceGovernancePath } from "@/lib/routes";
 
@@ -80,14 +81,14 @@ export function GovernanceResourcePages({
   return (
     <div className="mt-3 flex flex-wrap gap-2">
       {previous && (
-        <Link className="ui-button" href={href}>
+        <ButtonLink className="ui-button" href={href}>
           First page
-        </Link>
+        </ButtonLink>
       )}
       {next && (
-        <Link className="ui-button" href={next}>
+        <ButtonLink className="ui-button" href={next}>
           Next page
-        </Link>
+        </ButtonLink>
       )}
     </div>
   );

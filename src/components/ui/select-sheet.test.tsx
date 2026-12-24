@@ -157,19 +157,22 @@ describe("select sheets", () => {
     expect(document.querySelector("[data-select-sheet-backdrop]")).toBeNull();
   });
 
-  it("scrolls a highlighted option clear of the pinned sheet title", () => {
-    const listbox = document.createElement("div");
-    listbox.style.scrollPaddingTop = "56px";
-    const option = document.createElement("div");
-    listbox.append(option);
-    document.body.append(listbox);
-    listbox.scrollTop = 200;
-    listbox.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
-    option.getBoundingClientRect = () => ({ top: 10 }) as DOMRect;
+  it("scrolls the rows, never the sheet or its title, to a highlighted option", async () => {
+    const user = userEvent.setup();
+    renderWithOverlays(<RepositoryField />);
+    await user.click(screen.getByRole("combobox", { name: "Repository" }));
+    const listbox = screen.getByRole("listbox", { name: "Repository" });
+    const list = listbox.querySelector<HTMLElement>(".ui-popup-list")!;
+    const option = screen.getByRole("option", { name: "api-service" });
+    expect(list).toContainElement(option);
+    expect(list.querySelector(".ui-popup-sheet-header")).toBeNull();
 
+    list.scrollTop = 200;
+    list.getBoundingClientRect = () => ({ top: 56 }) as DOMRect;
+    option.getBoundingClientRect = () => ({ top: 10 }) as DOMRect;
     scrollSelectOptionIntoView(listbox, option);
-    expect(listbox.scrollTop).toBe(154);
-    listbox.remove();
+    expect(list.scrollTop).toBe(154);
+    expect(listbox.scrollTop).toBe(0);
   });
 });
 

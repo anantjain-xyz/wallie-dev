@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 import {
@@ -177,16 +178,13 @@ export function BotBriefsPanel({
         </div>
       ) : (
         <div className="space-y-2">
-          <label className="flex min-h-9 w-fit items-center gap-2 text-sm" htmlFor={switchId}>
-            <input
+          <label className="flex min-h-9 w-fit items-center gap-3 text-sm" htmlFor={switchId}>
+            <Switch
               aria-describedby={descriptionId}
               checked={loaded.briefs.enabled}
-              className="size-4 shrink-0 accent-accent"
               disabled={saving}
               id={switchId}
               onChange={(event) => onChange(event.currentTarget.checked)}
-              role="switch"
-              type="checkbox"
             />
             <span className="font-medium text-foreground">Brief me when a session needs me</span>
           </label>

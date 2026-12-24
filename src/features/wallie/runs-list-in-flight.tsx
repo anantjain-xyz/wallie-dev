@@ -5,6 +5,7 @@ import { Legend } from "@/components/insights/legend";
 import { StatTile, StatTiles } from "@/components/insights/stat-tiles";
 import { timeAxisTicks, Timeline, type TimelineLane } from "@/components/insights/timeline";
 import { Verdict } from "@/components/insights/verdict";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
 import type { RunCatalogQuery } from "@/features/wallie/run-catalog-contracts";
@@ -61,9 +62,9 @@ export function RunsListVerdict({
     return (
       <Verdict
         action={
-          <Link className="ui-button-primary" href={quietest.sessionRunHref} prefetch={false}>
+          <ButtonLink className="ui-button-primary" href={quietest.sessionRunHref} prefetch={false}>
             Open session #{quietest.sessionNumber}
-          </Link>
+          </ButtonLink>
         }
         detail={
           <span className="max-md:hidden">

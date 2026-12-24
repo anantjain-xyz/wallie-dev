@@ -4,6 +4,7 @@ import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page
 import { FilterBar, FilterButton, FilterChip, Freshness } from "@/components/insights/filter-bar";
 import { formatUtcDateTime, formatUtcDay } from "@/components/insights/format";
 import { Verdict } from "@/components/insights/verdict";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { failureGroupTitle } from "@/features/factory-failures/failure-group-summary";
@@ -87,9 +88,12 @@ async function ImprovementsPage({
           <p className="type-secondary text-muted">
             The link has a filter value this page doesn’t recognise.
           </p>
-          <Link className="ui-button" href={workspaceImprovementsPath(workspaceSlug, factoryQuery)}>
+          <ButtonLink
+            className="ui-button"
+            href={workspaceImprovementsPath(workspaceSlug, factoryQuery)}
+          >
             Clear filters
-          </Link>
+          </ButtonLink>
         </section>
       </PageContainer>
     );
@@ -182,20 +186,20 @@ async function ImprovementsPage({
           <Verdict
             action={
               verdict.proposal ? (
-                <Link
+                <ButtonLink
                   className="ui-button ui-button-primary"
                   href={proposalHref(verdict.proposal)}
                   prefetch={false}
                 >
                   {verdict.actionLabel}
-                </Link>
+                </ButtonLink>
               ) : (
-                <Link
+                <ButtonLink
                   className="ui-button ui-button-primary"
                   href={workspaceFailureGroupsPath(workspaceSlug, factoryQuery)}
                 >
                   View failure groups
-                </Link>
+                </ButtonLink>
               )
             }
             count={verdict.count}
@@ -263,17 +267,17 @@ async function ImprovementsPage({
                 action={
                   empty ? (
                     !groupHref ? (
-                      <Link
+                      <ButtonLink
                         className="ui-button"
                         href={workspaceFailureGroupsPath(workspaceSlug, factoryQuery)}
                       >
                         View failure groups
-                      </Link>
+                      </ButtonLink>
                     ) : undefined
                   ) : reviewState.data && !after.data ? (
-                    <Link className="ui-button" href={filterHref()}>
+                    <ButtonLink className="ui-button" href={filterHref()}>
                       Show all discussion states
-                    </Link>
+                    </ButtonLink>
                   ) : undefined
                 }
                 description={
@@ -303,15 +307,15 @@ async function ImprovementsPage({
                 className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5"
               >
                 {after.data ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={workspaceImprovementsPath(workspaceSlug, query)}
                   >
                     First page
-                  </Link>
+                  </ButtonLink>
                 ) : null}
                 {nextCursor ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={workspaceImprovementsPath(workspaceSlug, {
                       ...query,
@@ -319,7 +323,7 @@ async function ImprovementsPage({
                     })}
                   >
                     More proposals
-                  </Link>
+                  </ButtonLink>
                 ) : null}
               </nav>
             ) : null}

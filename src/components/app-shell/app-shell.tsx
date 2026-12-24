@@ -35,7 +35,7 @@ export function AppShell({
   workspaceOptions,
 }: AppShellProps) {
   return (
-    <div className="min-h-[100svh] min-w-0 bg-canvas" data-app-shell="">
+    <div className="min-h-[100svh] min-w-0 bg-page" data-app-shell="">
       <ShellHeader
         canManageFactoryDefinition={canManageFactoryDefinition}
         factories={factories}

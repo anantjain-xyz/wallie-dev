@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { Button } from "@/components/ui/button";
 import { openSettingsDisclosure } from "@/features/settings/settings-disclosure";
 import { useSettingsOutline } from "@/features/settings/settings-outline";
 import {
@@ -232,17 +233,17 @@ export function SettingsNav({
         button.focus();
       }}
     >
-      <button
+      <Button
         aria-controls={jumpId}
         aria-expanded={jumpOpen}
-        className="settings-anchor min-h-11 w-full border border-border bg-sheet text-foreground touch-manipulation lg:hidden"
+        className="ui-button min-h-11 w-full justify-between touch-manipulation lg:hidden"
         onClick={() => setJumpOpen((open) => !open)}
         ref={jumpButton}
         type="button"
       >
         Jump to a section
         <ChevronDownIcon aria-hidden="true" className={jumpOpen ? "rotate-180" : undefined} />
-      </button>
+      </Button>
       <ul className={cn("space-y-0.5", jumpOpen ? "mt-1 lg:mt-0" : "hidden lg:block")} id={jumpId}>
         {outline.map((item) => (
           <li key={item.id}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { Spinner } from "@/components/shared/spinner";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   connectionStateCopy,
@@ -27,9 +28,9 @@ export function LiveConnectionNotice({
         {connectionStateCopy(state)}
       </p>
       {onRetry && isConnectionInterrupted(state) && state !== "offline" ? (
-        <button className="ui-button" type="button" onClick={onRetry}>
+        <Button className="ui-button" type="button" onClick={onRetry}>
           {retryLabel}
-        </button>
+        </Button>
       ) : null}
     </div>
   );
