@@ -13,6 +13,8 @@ type AdminClient = SupabaseClient<Database>;
 const POLL_INTERVAL_MS = 1_000;
 const MAX_CONCURRENT_AUTH_FLOWS = 4;
 export const CURSOR_AUTH_FLOW_LEASE_MS = 15_000;
+/** Give up this long before the lease lapses: another worker's clock decides when it may reclaim. */
+const LEASE_SAFETY_MARGIN_MS = 2_000;
 
 export function createCursorAuthClaimToken(workerId: string): string {
   return `${workerId}:${randomUUID()}`;
@@ -106,23 +108,43 @@ export async function processClaimedCursorAuthFlow(
 ): Promise<boolean> {
   const controller = new AbortController();
   const timeoutMs = Math.max(1, Date.parse(claimed.expires_at) - Date.now());
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  let overdue = false;
+  let leaseLost = false;
+  let leaseRenewedAtMs = Date.now();
+  const loseLease = () => {
+    leaseLost = true;
+    controller.abort();
+  };
+  const timeout = setTimeout(() => {
+    overdue = !controller.signal.aborted;
+    controller.abort();
+  }, timeoutMs);
   const renewals = new Set<Promise<void>>();
+  // A failed or slow request does not mean the claim is lost: the lease outlasts
+  // several renewals. Only a renewal that matches no row, or a lease about to
+  // lapse, hands the flow back.
   const claimHeartbeat = setInterval(() => {
+    const renewedAtMs = Date.now();
+    if (renewedAtMs - leaseRenewedAtMs >= CURSOR_AUTH_FLOW_LEASE_MS - LEASE_SAFETY_MARGIN_MS) {
+      loseLease();
+      return;
+    }
     const renewal = Promise.resolve(
       admin
         .from("cursor_auth_flows")
-        .update({ claimed_at: new Date().toISOString() })
+        .update({ claimed_at: new Date(renewedAtMs).toISOString() })
         .eq("id", claimed.id)
         .eq("claimed_by", claimToken)
         .in("status", ["processing", "prompted"])
         .select("id")
         .maybeSingle()
         .then(({ data, error }) => {
-          if (error || !data) controller.abort();
+          if (error) return;
+          if (data) leaseRenewedAtMs = Math.max(leaseRenewedAtMs, renewedAtMs);
+          else loseLease();
         }),
     )
-      .catch(() => controller.abort())
+      .catch(() => undefined)
       .finally(() => renewals.delete(renewal));
     renewals.add(renewal);
   }, POLL_INTERVAL_MS);
@@ -170,15 +192,16 @@ export async function processClaimedCursorAuthFlow(
       flowId: claimed.id,
     });
   } catch (error) {
-    const aborted = controller.signal.aborted;
     const effectiveError = loginUrlPublicationError ?? error;
-    const shouldExpire = aborted && loginUrlPublicationError === null;
+    const shouldRelease =
+      shutdownSignal?.aborted || (leaseLost && !overdue && loginUrlPublicationError === null);
+    const shouldExpire = overdue && loginUrlPublicationError === null;
     console.warn("[cursor-auth] sign-in did not complete", {
       flowId: claimed.id,
-      outcome: shutdownSignal?.aborted ? "released" : shouldExpire ? "expired" : "error",
+      outcome: shouldRelease ? "released" : shouldExpire ? "expired" : "error",
     });
     let recordError: unknown = null;
-    if (shutdownSignal?.aborted) {
+    if (shouldRelease) {
       ({ error: recordError } = await admin
         .from("cursor_auth_flows")
         .update({
