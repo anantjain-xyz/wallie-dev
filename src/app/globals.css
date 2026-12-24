@@ -441,6 +441,10 @@
   .ui-drawer-footer {
     background: var(--surface-overlay);
   }
+
+  .ui-shell-header {
+    background: var(--page);
+  }
 }
 
 @supports (animation-timing-function: linear(0, 1)) {
