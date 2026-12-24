@@ -1157,13 +1157,15 @@ function SessionWalliePanelContent({
             />
           </SessionRunSurface>
         ) : (
-          <SessionActivityPlaceholder>
-            <p className="py-3 text-sm text-muted" role="status">
-              {presentation?.currentStage.phaseStatus === "in_progress"
-                ? "Waiting for this stage’s run to start."
-                : "No runs recorded for this stage yet."}
-            </p>
-          </SessionActivityPlaceholder>
+          <div className={cn(!focused && "pt-4 pb-1")}>
+            <SessionActivityPlaceholder>
+              <p className="py-3 text-sm text-muted" role="status">
+                {presentation?.currentStage.phaseStatus === "in_progress"
+                  ? "Waiting for this stage’s run to start."
+                  : "No runs recorded for this stage yet."}
+              </p>
+            </SessionActivityPlaceholder>
+          </div>
         )}
 
         {historicalRuns.length > 0 || nextRunCursor ? (
