@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 
 import { BotChatView } from "@/features/bots/bot-chat-view";
+import type { BotImageDraft, BotImageUploads } from "@/features/bots/bot-image-drafts";
 import type { BotThreadPage, BotTurnView } from "@/features/bots/bot-thread-contracts";
 import {
   botStoppableTurnId,
@@ -21,6 +22,27 @@ import { BOT_TURN_STOPPED_ERROR_CODE } from "@/lib/bots/contracts";
 /** How long the fixture's Stop, Unarchive and (with `resolveCards`) cards take to "answer". */
 const FIXTURE_LATENCY_MS = 600;
 
+/** Uploads that succeed after a moment, with no server behind them. */
+const FIXTURE_IMAGE_UPLOADS: BotImageUploads = {
+  upload: (file) =>
+    new Promise((resolve) =>
+      window.setTimeout(
+        () =>
+          resolve({
+            ok: true,
+            image: {
+              id: crypto.randomUUID(),
+              fileName: file.name,
+              contentType: "image/png",
+              sizeBytes: file.size,
+            },
+          }),
+        FIXTURE_LATENCY_MS,
+      ),
+    ),
+  remove: () => undefined,
+};
+
 /**
  * The real chat view over fixture data. Sending appends an optimistic message
  * that stays "Sending…", and pressing a card's buttons leaves it confirming or
@@ -38,6 +60,8 @@ export function FixtureChat({
   cardEdits,
   cards = {},
   createdSessions = {},
+  imageDrafts,
+  imageError,
   initialActions = [],
   initialDraft,
   initialNow = "2026-12-19T16:00:00.000Z",
@@ -59,6 +83,9 @@ export function FixtureChat({
   cards?: Record<string, BotCardLocalState>;
   /** Sessions this tab started from new-session cards, by card message id. */
   createdSessions?: Record<string, string>;
+  /** Composer images to start with; uploads "finish" after a moment. */
+  imageDrafts?: BotImageDraft[];
+  imageError?: string;
   /** Applied through the reducer before the first render (a reply mid-stream). */
   initialActions?: BotThreadAction[];
   initialDraft?: string;
@@ -170,7 +197,10 @@ export function FixtureChat({
       className="h-full min-h-0 flex-1"
       detailsOpen={detailsOpen}
       initialCardEdits={cardEdits}
+      imageUploads={FIXTURE_IMAGE_UPLOADS}
       initialDraft={initialDraft}
+      initialImageDrafts={imageDrafts}
+      initialImageError={imageError}
       initialNow={initialNow}
       olderStatus="idle"
       onConfirmCard={(message, _card, editedText) => {
@@ -199,8 +229,13 @@ export function FixtureChat({
       onRetryTurn={(turnId) =>
         dispatch({ type: "retry-started", turnId, requestId: crypto.randomUUID() })
       }
-      onSend={(text, requestId) =>
-        dispatch({ type: "send-started", requestId: requestId ?? crypto.randomUUID(), text })
+      onSend={(text, requestId, images) =>
+        dispatch({
+          type: "send-started",
+          requestId: requestId ?? crypto.randomUUID(),
+          text,
+          images,
+        })
       }
       onStop={stop}
       onToggleDetails={() => setDetailsOpen((open) => !open)}

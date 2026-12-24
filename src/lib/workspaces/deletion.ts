@@ -191,6 +191,7 @@ export async function resumeWorkspaceDeletion(admin: AdminClient, workspaceId: s
   if (!(await cleanupResourceReservations(admin, workspaceId))) return false;
   await removeWorkspaceStoragePrefix(admin, "workspace-avatars", workspaceId);
   await removeWorkspaceStoragePrefix(admin, "session-attachments", workspaceId);
+  await removeWorkspaceStoragePrefix(admin, "bot-message-images", workspaceId);
   await removeWorkspaceStoragePrefix(admin, "session-source-checkpoints", workspaceId);
   await removeWorkspaceStoragePrefix(admin, "session-validation-evidence", workspaceId);
   await removeWorkspaceStoragePrefix(admin, "workspace-run-exports", workspaceId);

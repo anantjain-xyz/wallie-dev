@@ -5,6 +5,7 @@ import type { Tables } from "@/lib/supabase/database.types";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_LOOK, isBotColor, isBotLook } from "@/lib/bots/appearance";
+import { parseBotMessageImages } from "@/lib/bots/image-contracts";
 import {
   parseBotBrief,
   parseBotCard,
@@ -71,7 +72,12 @@ export function serializeBotMessage(row: BotMessageRow): BotThreadMessage {
     turnId: row.turn_id,
     createdAt: row.created_at,
   };
-  if (row.author === "user") return { ...base, view: "user", text: row.body_md };
+  if (row.author === "user") {
+    const images = parseBotMessageImages(row.payload);
+    return images.length
+      ? { ...base, view: "user", text: row.body_md, images }
+      : { ...base, view: "user", text: row.body_md };
+  }
   switch (row.kind) {
     case "message":
       return row.author === "bot"

@@ -588,6 +588,48 @@
     @apply bg-control-muted text-foreground;
   }
 
+  /* The desktop rail's width (src/components/app-shell/workspace-sidebar.tsx), set by
+     its resize handle. In CSS rather than a class string: every workspace page ships it. */
+  [data-shell-rail] {
+    width: var(--shell-rail-width, 16.5rem);
+  }
+
+  /* The rail's draggable right edge (src/components/app-shell/sidebar-resize-handle.tsx):
+     an 8px hit area over the border that shows an accent line when in use. */
+  .ui-sidebar-resize-handle {
+    position: absolute;
+    inset-block: 0;
+    right: -4px;
+    z-index: 10;
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+  }
+
+  .ui-sidebar-resize-handle::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 3px;
+    width: 2px;
+    background: var(--color-accent);
+    opacity: 0;
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  .ui-sidebar-resize-handle:hover::after,
+  .ui-sidebar-resize-handle:focus-visible::after,
+  .ui-sidebar-resize-handle[data-dragging]::after {
+    opacity: 1;
+  }
+
+  html[data-sidebar-resizing],
+  html[data-sidebar-resizing] * {
+    cursor: col-resize !important;
+    user-select: none !important;
+  }
+
   /* The sidebar's bot list (src/features/bots/bot-nav-row.tsx). In CSS rather
      than class strings: every workspace page ships the list's first row. */
   .ui-bot-nav {
@@ -636,6 +678,101 @@
 
   .ui-bot-skeleton {
     @apply my-1 block h-2.5 w-20 rounded-full bg-border-strong;
+  }
+
+  /* The sidebar's session list (src/features/sessions/sidebar). Pin and
+     Archive sit over the row's right edge and show on hover or keyboard
+     focus; the title makes room only while they show, so rows never change
+     height. Touch screens cannot hover, so there they show on focus only. */
+  .ui-session-nav {
+    @apply mt-2 flex flex-1 flex-col gap-1 border-t border-border pt-2;
+  }
+
+  /* With the list below them, the destinations stop filling the rail. */
+  [data-shell-rail] nav:has(+ .ui-session-nav, + .ui-session-skeleton) {
+    @apply flex-none;
+  }
+
+  .ui-session-nav ul {
+    @apply flex flex-col gap-px;
+  }
+
+  .ui-session-nav-head {
+    @apply flex min-h-8 w-full items-center gap-1 ps-3 pe-1 text-xs font-medium text-muted;
+  }
+
+  .ui-session-nav-toggle {
+    @apply cursor-pointer rounded-content text-start transition-colors duration-150 hover:text-foreground;
+  }
+
+  .ui-session-row {
+    @apply relative;
+  }
+
+  .ui-session-link {
+    @apply flex min-h-8 w-full min-w-0 items-center pe-2.5 font-normal;
+  }
+
+  .ui-session-link[aria-current="page"] {
+    @apply bg-control-muted font-medium text-foreground;
+  }
+
+  .ui-session-row:hover .ui-session-link {
+    @apply bg-control-hover text-foreground;
+  }
+
+  .ui-session-row:hover .ui-session-link,
+  .ui-session-row:focus-within .ui-session-link,
+  .ui-session-row[data-actions-visible] .ui-session-link {
+    @apply pe-16;
+  }
+
+  .ui-session-actions {
+    @apply pointer-events-none absolute inset-y-0 end-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-150;
+  }
+
+  .ui-session-row:hover .ui-session-actions,
+  .ui-session-row:focus-within .ui-session-actions,
+  .ui-session-row[data-actions-visible] .ui-session-actions {
+    @apply pointer-events-auto opacity-100;
+  }
+
+  @media (hover: none) {
+    .ui-session-row:hover:not(:focus-within):not([data-actions-visible]) .ui-session-actions {
+      @apply pointer-events-none opacity-0;
+    }
+
+    .ui-session-row:hover:not(:focus-within):not([data-actions-visible]) .ui-session-link {
+      @apply pe-2.5;
+    }
+  }
+
+  .ui-session-action {
+    @apply inline-flex size-7 cursor-pointer items-center justify-center rounded-content text-muted transition-colors duration-150 hover:bg-control-muted hover:text-foreground;
+  }
+
+  /* The shell's placeholder (session-sidebar-nav.tsx) is this one element:
+     the Recents heading and three skeleton bars at the rows' 2rem pitch, so
+     nothing moves when the list arrives. */
+  .ui-session-skeleton {
+    @apply mt-2 h-34 flex-1 border-t border-border pt-2 ps-3;
+    background:
+      linear-gradient(var(--border-strong) 0 0) 0.75rem 3.25rem / 8rem 0.625rem no-repeat,
+      linear-gradient(var(--border-strong) 0 0) 0.75rem 5.25rem / 8rem 0.625rem no-repeat,
+      linear-gradient(var(--border-strong) 0 0) 0.75rem 7.25rem / 8rem 0.625rem no-repeat;
+  }
+
+  .ui-session-skeleton::before {
+    @apply flex min-h-8 items-center text-xs font-medium text-muted;
+    content: "Recents";
+  }
+
+  .ui-session-empty {
+    @apply px-3 py-1.5 text-xs text-muted;
+  }
+
+  .ui-session-more {
+    @apply min-h-8 w-full text-xs;
   }
 
   .ui-shell-nav {

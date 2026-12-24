@@ -191,7 +191,7 @@ select is(public.read_factory_candidate_activation_eligibility(
   'draft', draft.id, draft.canonical_digest, array['e2b'], '{}'::text[]
 ), jsonb_build_object(
   'eligible', false, 'reason', 'A selected skill revision is missing, revoked, or unavailable in this factory.',
-  'activationNumber', 0, 'testId', null, 'canTest', false
+  'activationNumber', 0, 'testId', null, 'canTest', false, 'blocker', 'candidate'
 ), 'revocation removes testing and publication eligibility from a previously saved candidate')
 from public.factory_definition_drafts draft
 where draft.factory_id = (select id from skill_fixture where key = 'factory');

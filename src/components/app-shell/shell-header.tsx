@@ -760,6 +760,7 @@ export function ShellHeader({
             items={sidebar}
             pathname={pathname}
             rail={rail}
+            sessions={workspace}
             sidebarRef={sidebarRef}
             wideContent={wideContent}
           />

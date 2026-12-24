@@ -10,9 +10,16 @@ import { Status, type StatusValue } from "@/components/ui/status";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { CandidateSmokeTest } from "@/lib/factory-definitions/candidate-smoke-contracts";
 
+import { testEvidenceReasons as evidenceReasons } from "./publish-readiness";
+
 type CandidateTestPanelProps = {
   target: CandidateSmokeTest["target"] & { digest: string };
   purpose: "publish" | "rollback" | "history";
+  /**
+   * False when another surface owns the test status and Run/Cancel actions, as
+   * Publish does for the saved draft. The panel then lists receipts only.
+   */
+  controls?: boolean;
   activationNumber: number;
   tests: readonly CandidateSmokeTest[];
   eligibility: { eligible: boolean; reason: string | null; activationNumber: number } | null;
@@ -45,17 +52,6 @@ const testStatus = {
 const digestClass = "font-mono text-xs text-foreground [overflow-wrap:anywhere]";
 const receiptLinkClass =
   "inline-flex min-h-11 items-center text-xs font-medium text-accent underline underline-offset-2";
-
-const evidenceReasons: Record<string, string> = {
-  canceled: "The test was canceled.",
-  cleanup_failed: "Sandbox cleanup could not be confirmed.",
-  fixture_failed: "The test fixture failed during handoff.",
-  invalid_prompt: "A stage prompt could not be rendered.",
-  node_unavailable: "The sandbox needs Node.js 22 or later to run this test.",
-  profile_mismatch: "The sandbox profile differs from the saved definition.",
-  sandbox_unavailable: "The sandbox could not start.",
-  timeout: "The test exceeded its time limit.",
-};
 
 function ReceiptEvidence({ test }: { test: CandidateSmokeTest }) {
   const { evidence } = test;
@@ -116,6 +112,7 @@ function ReceiptEvidence({ test }: { test: CandidateSmokeTest }) {
 export function CandidateTestPanel({
   target,
   purpose,
+  controls = true,
   activationNumber,
   tests,
   eligibility,
@@ -139,7 +136,7 @@ export function CandidateTestPanel({
   const evidenceId = useId();
   const eligibilityId = useId();
   const testEffectId = useId();
-  const mutable = purpose !== "history";
+  const mutable = controls && purpose !== "history";
   const latest = mutable
     ? tests.find(({ baseActivationNumber }) => baseActivationNumber === activationNumber)
     : tests[0];
@@ -199,15 +196,21 @@ export function CandidateTestPanel({
   );
 
   return (
-    <section aria-labelledby={headingId} className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[13px] font-medium text-foreground" id={headingId}>
-          {target.kind === "draft" ? "Draft configuration tests" : "Revision configuration tests"}
-        </h3>
-        <span aria-live="polite" aria-atomic="true">
-          <Status compact {...status} />
-        </span>
-      </div>
+    <section
+      aria-label={controls ? undefined : "Configuration test history"}
+      aria-labelledby={controls ? headingId : undefined}
+      className={controls ? "ui-sheet min-w-0 space-y-4 p-4 sm:p-5" : "min-w-0 space-y-4"}
+    >
+      {controls && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-[13px] font-medium text-foreground" id={headingId}>
+            {target.kind === "draft" ? "Draft configuration tests" : "Revision configuration tests"}
+          </h3>
+          <span aria-live="polite" aria-atomic="true">
+            <Status compact {...status} />
+          </span>
+        </div>
+      )}
       <MetadataList variant="compact">
         <MetadataItem label="Candidate digest" copyValue={target.digest} />
       </MetadataList>
@@ -265,6 +268,9 @@ export function CandidateTestPanel({
         </div>
       )}
       {actionError && <InlineActionMessage message={{ kind: "error", text: actionError }} />}
+      {!controls && !loading && !error && !tests.length && (
+        <p className="type-secondary text-muted">No configuration tests yet.</p>
+      )}
       {tests.length > 0 && (
         <ol
           aria-label="Configuration test receipts"

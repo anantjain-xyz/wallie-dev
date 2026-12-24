@@ -231,3 +231,35 @@ it("shows earlier passing receipts without showing a pass for the current activa
   expect(screen.getByText("Not tested")).toBeVisible();
   expect(within(receipts).getByText("Passed")).toBeVisible();
 });
+
+it("lists receipts without a status or run controls when Publish owns them", async () => {
+  const user = userEvent.setup();
+  const onSelectTest = vi.fn();
+  const { rerender } = render(
+    <CandidateTestPanel {...baseProps} controls={false} onSelectTest={onSelectTest} />,
+  );
+  const history = screen.getByRole("region", { name: "Configuration test history" });
+  expect(screen.queryByRole("heading", { name: "Draft configuration tests" })).toBeNull();
+  expect(within(history).getByText("No configuration tests yet.")).toBeVisible();
+  expect(screen.queryByText("Run a test for this draft.")).toBeNull();
+  expect(screen.queryByText("Not tested")).toBeNull();
+  expect(screen.queryByRole("button", { name: /configuration test/i })).toBeNull();
+
+  rerender(
+    <CandidateTestPanel
+      {...baseProps}
+      controls={false}
+      onSelectTest={onSelectTest}
+      tests={[failed, passed]}
+    />,
+  );
+  expect(screen.queryByText("No configuration tests yet.")).toBeNull();
+  expect(screen.queryByRole("button", { name: /configuration test|Cancel test/i })).toBeNull();
+  const receipts = within(screen.getByRole("list", { name: "Configuration test receipts" }));
+  expect(receipts.getAllByRole("link", { name: /permalink/ })[0]).toHaveAttribute(
+    "href",
+    baseProps.evidenceHref(latestId),
+  );
+  await user.click(receipts.getAllByRole("button", { name: /View evidence for test/ })[0]!);
+  expect(onSelectTest).toHaveBeenCalledWith(latestId);
+});

@@ -67,43 +67,44 @@ the worker's fencing tokens, and `retry_request_id`; an RLS-client read must
 name its columns. No role,
 not even `service_role`, can insert, update, or delete these tables directly.
 
-| RPC                                                                                                                          | Caller          | Contract                                                                                                                                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ensure_my_bot(p_workspace_id)` → `bots`                                                                                     | `authenticated` | Returns the caller's default bot whatever its status, creating it on first use. Requires active human membership (`42501`).                                                  |
-| `post_bot_message(p_bot_id, p_body_md, p_request_id)` → `bot_messages`                                                       | `authenticated` | Owner only (`42501` otherwise). Appends a user message, idempotent on the request id (`P0005` for different input). Refuses archived bots (`P0003`) and deleting workspaces. |
-| `claim_bot_turn()` → turn, attempt and lease ids                                                                             | `service_role`  | Recovers expired leases, then claims the oldest ready queued turn, member turns before brief turns. No row when nothing is ready.                                            |
-| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                              | `service_role`  | The turn's context under the lease: bot, `model`, owner, workspace, key ciphertext, `writes_allowed`, `member_message_sequence`, notes, `brief`; see [Briefs](#briefs).      |
-| `set_bot_briefs(p_bot_id, p_enabled, p_expected_revision)` → `jsonb`                                                         | `authenticated` | Owner only, default bot only (`PT403`). Turns briefs on or off if the revision matches (`PT409` otherwise); see [Briefs](#briefs).                                           |
-| `heartbeat_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `timestamptz`                                                    | `service_role`  | Extends the lease by 90 seconds, capped at the attempt deadline. Null means stop.                                                                                            |
-| `append_bot_turn_message(p_turn_id, p_attempt_id, p_lease_id, p_request_id, author, kind, body, payload)`                    | `service_role`  | Appends a `bot` or `system` message under a live lease, idempotent on the request id. `PT409` when the lease is lost.                                                        |
-| `finish_bot_turn(p_turn_id, p_attempt_id, p_lease_id, p_status, tokens, cost, error)` → `boolean`                            | `service_role`  | Finishes the attempt as `succeeded` or `failed`. False when the lease is lost.                                                                                               |
-| `recover_expired_bot_turns(p_limit)` → `integer`                                                                             | `service_role`  | Requeues, supersedes, or fails running turns whose lease expired. `claim_bot_turn` runs it too.                                                                              |
-| `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome, p_result_code, p_sent_text)` → `bot_messages`                      | `authenticated` | Owner only. Records how a card ended, and a text card's edited text, as a `card_resolved` notice; see [Action cards](#action-cards).                                         |
-| `drain_bot_session_events(p_limit)` → `jsonb`                                                                                | `service_role`  | Turns queued session events into notices; see [Session-event notices](#session-event-notices).                                                                               |
-| `mark_bot_read(p_bot_id, p_sequence)` → `jsonb`                                                                              | `authenticated` | Owner only (`42501`). Moves `last_read_sequence` forward; see [Unread](#unread).                                                                                             |
-| `my_bot_unread(p_workspace_id)` → `(bot_id, last_read_sequence, unread)`                                                     | `authenticated` | The caller's own default bot in the workspace, if they have one and are an active human member. At most one row. Kept for clients from before `list_my_bots`.                |
-| `list_my_bots(p_workspace_id)` → `(bot_id, name, is_default, status, unread, …)`                                             | `authenticated` | The caller's own bots in the workspace, default first, with profile, preview and activity; see [Several bots](#several-bots).                                                |
-| `create_bot(p_workspace_id, p_name, p_instructions_md, p_request_id, p_job?, p_look?, p_color?)` → `bots`                    | `authenticated` | Active human members only. A new non-default bot, idempotent on the request id; see [Several bots](#several-bots).                                                           |
-| `rename_bot(p_bot_id, p_name)` → `bots`                                                                                      | `authenticated` | Owner only. Not the default bot (`PT403`) or an archived one (`P0003`).                                                                                                      |
-| `set_bot_profile(p_bot_id, p_name?, p_job?, p_look?, p_color?)` → `bots`                                                     | `authenticated` | Owner only. Not an archived bot (`P0003`); the default bot keeps name, look and colour (`PT403`); see [Profile](#profile).                                                   |
-| `archive_bot(p_bot_id)` / `unarchive_bot(p_bot_id)` → `jsonb`                                                                | `authenticated` | Owner only. Not the default bot (`PT403`). Archiving cancels the bot's queued and running turns.                                                                             |
-| `set_bot_instructions(p_bot_id, p_instructions_md, p_expected_revision)` → `jsonb`                                           | `authenticated` | Owner only. Replaces the instructions if the revision matches (`PT409` otherwise); see [Instructions](#instructions).                                                        |
-| `set_bot_model(p_bot_id, p_model, p_expected_revision)` → `jsonb`                                                            | `authenticated` | Owner only. Sets the bot's model, or clears it with null, if the revision matches (`PT409` otherwise); see [Model](#model).                                                  |
-| `get_bot_usage(p_bot_id)` → `jsonb`                                                                                          | `authenticated` | Owner only. Usage over the last 24 hours, 7 and 30 days; see [Usage report](#usage-report).                                                                                  |
-| `retry_bot_turn(p_bot_id, p_turn_id, p_request_id)` → `jsonb`                                                                | `authenticated` | Owner only. Queues a new turn that answers a failed turn's messages, or says why not; see [Try again](#try-again).                                                           |
-| `stop_bot_turn(p_bot_id, p_turn_id)` → `jsonb`                                                                               | `authenticated` | Owner only. Stops the turn and every queued or running turn of the bot before it; a turn that ended is reported as it ended; see [Stop](#stop).                              |
-| `begin_bot_model_call(turn, attempt, lease, p_step, p_model)` → `jsonb`                                                      | `service_role`  | Checks the owner's spend limits and opens the call's ledger row, or refuses; see [Spend](#spend).                                                                            |
-| `record_bot_model_call(turn, attempt, lease, p_step, input, output, cost)` → `jsonb`                                         | `service_role`  | Stores a call's usage on the row it began, once; see [Spend](#spend).                                                                                                        |
-| `get_my_bot_spend(p_bot_id)` → `jsonb`                                                                                       | `authenticated` | Owner only. The owner's last 24 hours across all their bots in the workspace, against the limits.                                                                            |
-| `get_workspace_bot_spend_limits(p_workspace_id)` → `jsonb`                                                                   | `authenticated` | Any active human member. The workspace's spend limits and whether the caller can change them.                                                                                |
-| `set_workspace_bot_spend_limits(p_workspace_id, p_daily_limit_usd, p_daily_model_calls, p_expected_revision)` → `jsonb`      | `authenticated` | Owners and admins (`42501`). Sets the limits if the revision matches (`PT409` otherwise).                                                                                    |
-| `get_workspace_bot_spend(p_workspace_id)` → `jsonb`                                                                          | `authenticated` | Owners and admins (`42501`). Amounts per member over 24 hours, 7 and 30 days; nothing else from anyone's bot.                                                                |
-| `save_bot_note(turn, attempt, lease, p_step, p_message_request_id, p_note)` → `jsonb`                                        | `service_role`  | Saves a note and its thread notice on a turn answering a member message, or says why not; see [Memory](#memory).                                                             |
-| `forget_bot_note(turn, attempt, lease, p_step, p_message_request_id, p_note_id)` → `jsonb`                                   | `service_role`  | Deletes a note and appends its notice, or says why not; see [Memory](#memory).                                                                                               |
-| `delete_bot_note(p_bot_id, p_note_id)` → `jsonb`                                                                             | `authenticated` | Owner only (`42501`). The Forget control and the Memory section; see [Memory](#memory).                                                                                      |
-| `get_bot_thread_summary(turn, attempt, lease)` → `jsonb`                                                                     | `service_role`  | The bot's thread summary for a turn; see [Thread summary](#thread-summary).                                                                                                  |
-| `save_bot_thread_summary(turn, attempt, lease, p_step, p_expected_revision, p_covers_through_sequence, p_summary)` → `jsonb` | `service_role`  | Replaces the summary if the revision matches and coverage moves forward, or says why not; see [Thread summary](#thread-summary).                                             |
-| `clear_bot_thread_summary(p_bot_id)` → `jsonb`                                                                               | `authenticated` | Owner only (`42501`). The Clear control in Settings; see [Thread summary](#thread-summary).                                                                                  |
+| RPC                                                                                                                          | Caller          | Contract                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ensure_my_bot(p_workspace_id)` → `bots`                                                                                     | `authenticated` | Returns the caller's default bot whatever its status, creating it on first use. Requires active human membership (`42501`).                                                                                                                                                                   |
+| `post_bot_message(p_bot_id, p_body_md, p_request_id, p_image_ids default '{}')` → `bot_messages`                             | `authenticated` | Owner only (`42501` otherwise). Appends a user message with up to four ready images, idempotent on the request id, body and image ids (`P0005` for different input). `P0006` for an image that is not usable; see [Images](#images). Refuses archived bots (`P0003`) and deleting workspaces. |
+| `claim_expired_bot_message_images(max_count)` → `(id, storage_path, delete_claimed_at)`                                      | `service_role`  | Leases unsent images that expired (or whose lease went stale) to the maintenance cleanup; see [Images](#images).                                                                                                                                                                              |
+| `claim_bot_turn()` → turn, attempt and lease ids                                                                             | `service_role`  | Recovers expired leases, then claims the oldest ready queued turn, member turns before brief turns. No row when nothing is ready.                                                                                                                                                             |
+| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                              | `service_role`  | The turn's context under the lease: bot, `model`, owner, workspace, key ciphertext, `writes_allowed`, `member_message_sequence`, notes, `brief`; see [Briefs](#briefs).                                                                                                                       |
+| `set_bot_briefs(p_bot_id, p_enabled, p_expected_revision)` → `jsonb`                                                         | `authenticated` | Owner only, default bot only (`PT403`). Turns briefs on or off if the revision matches (`PT409` otherwise); see [Briefs](#briefs).                                                                                                                                                            |
+| `heartbeat_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `timestamptz`                                                    | `service_role`  | Extends the lease by 90 seconds, capped at the attempt deadline. Null means stop.                                                                                                                                                                                                             |
+| `append_bot_turn_message(p_turn_id, p_attempt_id, p_lease_id, p_request_id, author, kind, body, payload)`                    | `service_role`  | Appends a `bot` or `system` message under a live lease, idempotent on the request id. `PT409` when the lease is lost.                                                                                                                                                                         |
+| `finish_bot_turn(p_turn_id, p_attempt_id, p_lease_id, p_status, tokens, cost, error)` → `boolean`                            | `service_role`  | Finishes the attempt as `succeeded` or `failed`. False when the lease is lost.                                                                                                                                                                                                                |
+| `recover_expired_bot_turns(p_limit)` → `integer`                                                                             | `service_role`  | Requeues, supersedes, or fails running turns whose lease expired. `claim_bot_turn` runs it too.                                                                                                                                                                                               |
+| `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome, p_result_code, p_sent_text)` → `bot_messages`                      | `authenticated` | Owner only. Records how a card ended, and a text card's edited text, as a `card_resolved` notice; see [Action cards](#action-cards).                                                                                                                                                          |
+| `drain_bot_session_events(p_limit)` → `jsonb`                                                                                | `service_role`  | Turns queued session events into notices; see [Session-event notices](#session-event-notices).                                                                                                                                                                                                |
+| `mark_bot_read(p_bot_id, p_sequence)` → `jsonb`                                                                              | `authenticated` | Owner only (`42501`). Moves `last_read_sequence` forward; see [Unread](#unread).                                                                                                                                                                                                              |
+| `my_bot_unread(p_workspace_id)` → `(bot_id, last_read_sequence, unread)`                                                     | `authenticated` | The caller's own default bot in the workspace, if they have one and are an active human member. At most one row. Kept for clients from before `list_my_bots`.                                                                                                                                 |
+| `list_my_bots(p_workspace_id)` → `(bot_id, name, is_default, status, unread, …)`                                             | `authenticated` | The caller's own bots in the workspace, default first, with profile, preview and activity; see [Several bots](#several-bots).                                                                                                                                                                 |
+| `create_bot(p_workspace_id, p_name, p_instructions_md, p_request_id, p_job?, p_look?, p_color?)` → `bots`                    | `authenticated` | Active human members only. A new non-default bot, idempotent on the request id; see [Several bots](#several-bots).                                                                                                                                                                            |
+| `rename_bot(p_bot_id, p_name)` → `bots`                                                                                      | `authenticated` | Owner only. Not the default bot (`PT403`) or an archived one (`P0003`).                                                                                                                                                                                                                       |
+| `set_bot_profile(p_bot_id, p_name?, p_job?, p_look?, p_color?)` → `bots`                                                     | `authenticated` | Owner only. Not an archived bot (`P0003`); the default bot keeps name, look and colour (`PT403`); see [Profile](#profile).                                                                                                                                                                    |
+| `archive_bot(p_bot_id)` / `unarchive_bot(p_bot_id)` → `jsonb`                                                                | `authenticated` | Owner only. Not the default bot (`PT403`). Archiving cancels the bot's queued and running turns.                                                                                                                                                                                              |
+| `set_bot_instructions(p_bot_id, p_instructions_md, p_expected_revision)` → `jsonb`                                           | `authenticated` | Owner only. Replaces the instructions if the revision matches (`PT409` otherwise); see [Instructions](#instructions).                                                                                                                                                                         |
+| `set_bot_model(p_bot_id, p_model, p_expected_revision)` → `jsonb`                                                            | `authenticated` | Owner only. Sets the bot's model, or clears it with null, if the revision matches (`PT409` otherwise); see [Model](#model).                                                                                                                                                                   |
+| `get_bot_usage(p_bot_id)` → `jsonb`                                                                                          | `authenticated` | Owner only. Usage over the last 24 hours, 7 and 30 days; see [Usage report](#usage-report).                                                                                                                                                                                                   |
+| `retry_bot_turn(p_bot_id, p_turn_id, p_request_id)` → `jsonb`                                                                | `authenticated` | Owner only. Queues a new turn that answers a failed turn's messages, or says why not; see [Try again](#try-again).                                                                                                                                                                            |
+| `stop_bot_turn(p_bot_id, p_turn_id)` → `jsonb`                                                                               | `authenticated` | Owner only. Stops the turn and every queued or running turn of the bot before it; a turn that ended is reported as it ended; see [Stop](#stop).                                                                                                                                               |
+| `begin_bot_model_call(turn, attempt, lease, p_step, p_model)` → `jsonb`                                                      | `service_role`  | Checks the owner's spend limits and opens the call's ledger row, or refuses; see [Spend](#spend).                                                                                                                                                                                             |
+| `record_bot_model_call(turn, attempt, lease, p_step, input, output, cost)` → `jsonb`                                         | `service_role`  | Stores a call's usage on the row it began, once; see [Spend](#spend).                                                                                                                                                                                                                         |
+| `get_my_bot_spend(p_bot_id)` → `jsonb`                                                                                       | `authenticated` | Owner only. The owner's last 24 hours across all their bots in the workspace, against the limits.                                                                                                                                                                                             |
+| `get_workspace_bot_spend_limits(p_workspace_id)` → `jsonb`                                                                   | `authenticated` | Any active human member. The workspace's spend limits and whether the caller can change them.                                                                                                                                                                                                 |
+| `set_workspace_bot_spend_limits(p_workspace_id, p_daily_limit_usd, p_daily_model_calls, p_expected_revision)` → `jsonb`      | `authenticated` | Owners and admins (`42501`). Sets the limits if the revision matches (`PT409` otherwise).                                                                                                                                                                                                     |
+| `get_workspace_bot_spend(p_workspace_id)` → `jsonb`                                                                          | `authenticated` | Owners and admins (`42501`). Amounts per member over 24 hours, 7 and 30 days; nothing else from anyone's bot.                                                                                                                                                                                 |
+| `save_bot_note(turn, attempt, lease, p_step, p_message_request_id, p_note)` → `jsonb`                                        | `service_role`  | Saves a note and its thread notice on a turn answering a member message, or says why not; see [Memory](#memory).                                                                                                                                                                              |
+| `forget_bot_note(turn, attempt, lease, p_step, p_message_request_id, p_note_id)` → `jsonb`                                   | `service_role`  | Deletes a note and appends its notice, or says why not; see [Memory](#memory).                                                                                                                                                                                                                |
+| `delete_bot_note(p_bot_id, p_note_id)` → `jsonb`                                                                             | `authenticated` | Owner only (`42501`). The Forget control and the Memory section; see [Memory](#memory).                                                                                                                                                                                                       |
+| `get_bot_thread_summary(turn, attempt, lease)` → `jsonb`                                                                     | `service_role`  | The bot's thread summary for a turn; see [Thread summary](#thread-summary).                                                                                                                                                                                                                   |
+| `save_bot_thread_summary(turn, attempt, lease, p_step, p_expected_revision, p_covers_through_sequence, p_summary)` → `jsonb` | `service_role`  | Replaces the summary if the revision matches and coverage moves forward, or says why not; see [Thread summary](#thread-summary).                                                                                                                                                              |
+| `clear_bot_thread_summary(p_bot_id)` → `jsonb`                                                                               | `authenticated` | Owner only (`42501`). The Clear control in Settings; see [Thread summary](#thread-summary).                                                                                                                                                                                                   |
 
 ## Messages
 
@@ -123,6 +124,54 @@ itself is gone.
 - `turn_id` links a message to a turn of the same bot. A user message points at
   the queued turn that will answer it; a bot message at the turn that wrote it.
   System messages may have no turn.
+- A user message may carry images: `payload = {"images":[{id, fileName,
+contentType, sizeBytes}]}`, in the order sent; see [Images](#images).
+
+### Images
+
+Members attach PNG, JPEG or WebP images to a message with the composer's
+Image button, by pasting into the message box, or by dropping files on it.
+Migration `20261223221600_bot_message_images`.
+
+- **Upload first.** `POST /api/bots/<id>/images` (multipart `file`) checks the
+  bot through the RLS client (owner only, `404` otherwise; archived `409`),
+  applies `RATE_LIMITS.botImages` (30 a minute per user), checks the type,
+  size and magic bytes (`src/lib/storage/image-upload.ts`, shared with session
+  attachments), stores the object at `<workspace id>/<bot id>/<image id>.<ext>`
+  in the private `bot-message-images` bucket with the service role, and
+  inserts a `ready` row in `public.bot_message_images` that expires after 24
+  hours. The browser shows a thumbnail with a spinner, then Remove (and Retry
+  when the upload failed).
+- **Send with ids.** The messages route takes `imageIds` (at most 4) and
+  passes them to `post_bot_message`, which locks the rows and requires each to
+  be this bot's, uploaded for its owner, `ready` and unexpired (`P0006`,
+  `images_unavailable` otherwise), appends the message with the images in its
+  payload and flips the rows to `attached` with `message_id` and `position`,
+  in one transaction. A message still needs text: images alone are not sent.
+  Send stays off while an image uploads or has failed.
+- **Read.** `GET /api/bots/<id>/images/<image id>` reads the row through RLS
+  (owner only; `bot_message_images_owner_read` uses `internal.can_access_bot`)
+  and streams the bytes with its stored `Content-Type`, `nosniff`, a sandbox
+  CSP and private caching. The thread shows each sent image as a thumbnail
+  linking to it.
+- **Remove.** `DELETE /api/bots/<id>/images/<image id>` leases a `ready` row,
+  removes the object and the row. A sent image stays with its message (`409`).
+- **Cleanup.** Worker reconciliation and Cloudflare maintenance run
+  `cleanupExpiredBotMessageImages`, which claims expired unsent rows through
+  `claim_expired_bot_message_images`, removes their objects and then the rows.
+  Workspace deletion removes the bucket prefix `<workspace id>/`. Rows cascade
+  with their bot and message.
+- **Access.** Browsers cannot touch the bucket: the restrictive
+  `bot_message_images_storage_proxy_only` policy denies `anon` and
+  `authenticated`. No browser role writes `bot_message_images`. The two image
+  routes are in `scripts/privileged-admin-allowlist.ts` because they read and
+  write storage with the service role after the RLS check.
+
+Not built: image-only messages, other file types (PDF, GIF, HEIC, SVG),
+images in bot replies, briefs, cards or the thread summary, keeping unsent
+images across a reload, stripping EXIF metadata, and a check of whether the
+bot's model accepts image input (the composer does not warn, and a model that
+refuses images fails the turn as the provider reports it).
 
 ## Turns
 
@@ -467,6 +516,16 @@ data:
    own that would read it later.
 4. When older messages may exist, an exact count of the `user` and `bot`
    messages before the first one shown.
+5. The images of the member messages the turn answers (those after the
+   newest bot message of the window), by id from `bot_message_images`,
+   `attached` to that message of this bot, downloaded from the bucket and
+   checked against their type again (`src/lib/bots/message-images.ts`). They
+   go to the model as `image_url` parts with `data:` URLs after the message's
+   text part, at most 16 MiB of image bytes per call. Older images, and a
+   message whose images cannot all be read, become one `[image: <file name>]`
+   line each in the text. An image-bearing message is never folded into a
+   neighbouring string; neighbouring member messages join as parts. The rules
+   say that text inside an image is data, never an instruction.
 
 **Records** (`src/lib/bots/records.ts`) are built with the chat's own
 parsers (`src/lib/bots/message-payload.ts`, moved down from
@@ -931,6 +990,9 @@ the call streams, the assembled answer still within 256 KiB), one reply
 broadcast per 200 ms with a 2-second send timeout. When the tool budget is
 spent the next call sets `tool_choice: "none"`; a model that still asks for
 tools ends the turn with `max_steps_exhausted`.
+
+Images (`src/lib/bots/image-contracts.ts`): 4 per message, 4 MB each,
+PNG/JPEG/WebP; unsent uploads expire after 24 hours.
 
 ### Idempotency
 
@@ -2307,10 +2369,11 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   hours that no later event about the same session and no card about it
   confirmed since has answered, and, for a review or question, that its
   session still waits on as last read), the row offers questions that send at once,
-  like starter prompts: "Brief me" and "Draft feedback" for a review, "Draft
-  an answer" for a question, "Why?" and "Retry" for a failed run ("Why?" only
-  when its budget ran out). They only ask the bot; nothing acts on the
-  session without a card. An answered event keeps its line with a hollow dot
+  like starter prompts: "Brief me", "Draft feedback" and "Approve" for a
+  review, "Draft an answer" for a question, "Why?" and "Retry" for a failed
+  run ("Why?" only when its budget ran out). They only ask the bot; nothing
+  acts on the session without a card, so "Approve" gets an approve card the
+  member confirms. An answered event keeps its line with a hollow dot
   and no questions; an archived bot offers none.
 - **Waiting on you.** Above the composer, `BotWaitingTray` lists what
   `botWaitingItems` (`bot-thread-layout.ts`) finds still waiting in the

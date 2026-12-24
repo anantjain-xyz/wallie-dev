@@ -28,6 +28,9 @@ const LABELS: Record<ThreadState, string> = {
   events: "Session events",
   waiting: "Several things waiting",
   "waiting-resolved": "Waiting, some answered elsewhere",
+  images: "Images sent and attached",
+  "images-uploading": "Image uploading",
+  "images-error": "Image upload failed",
 };
 
 function isThreadState(value: string | undefined): value is ThreadState {
@@ -71,7 +74,10 @@ export default async function BotThreadFixturePage({
           cardEdits={fixture.cardEdits}
           cards={fixture.cards}
           createdSessions={fixture.createdSessions}
+          imageDrafts={fixture.imageDrafts}
+          imageError={fixture.imageError}
           initialActions={fixture.initialActions}
+          initialDraft={fixture.draft}
           initialNow={new Date(now).toISOString()}
           key={state}
           page={fixture.page}

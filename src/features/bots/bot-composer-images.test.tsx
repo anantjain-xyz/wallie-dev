@@ -1,0 +1,253 @@
+// @vitest-environment jsdom
+
+import "@testing-library/jest-dom/vitest";
+
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { BotChatView } from "./bot-chat-view";
+import type { BotImageUploads } from "./bot-image-drafts";
+import type { BotThreadMessage, BotThreadPage } from "./bot-thread-contracts";
+import { initialBotThreadState } from "./bot-thread-state";
+
+afterEach(cleanup);
+beforeAll(() => {
+  URL.createObjectURL = vi.fn(() => "blob:preview");
+  URL.revokeObjectURL = vi.fn();
+});
+
+const bot = {
+  id: "bot",
+  name: "Wallie",
+  status: "active",
+  isDefault: true,
+  job: "",
+  look: "classic",
+  color: "indigo",
+} as const;
+const page = (messages: BotThreadMessage[] = []): BotThreadPage => ({
+  bot,
+  messages,
+  turns: [],
+  hasOlder: false,
+  hasMoreNewer: false,
+});
+const png = (name = "shot.png", size = 10) =>
+  new File([new Uint8Array(size)], name, { type: "image/png" });
+const uploaded = (id: string, fileName = "shot.png") => ({
+  id,
+  fileName,
+  contentType: "image/png" as const,
+  sizeBytes: 10,
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+function renderComposer(uploads: Partial<BotImageUploads> = {}, messages: BotThreadMessage[] = []) {
+  const onSend = vi.fn();
+  const imageUploads: BotImageUploads = {
+    upload:
+      uploads.upload ??
+      vi.fn(async (file: File) => ({ ok: true as const, image: uploaded("i1", file.name) })),
+    remove: uploads.remove ?? vi.fn(),
+  };
+  render(
+    <BotChatView
+      canManageWorkspace
+      imageUploads={imageUploads}
+      initialNow="2026-12-19T10:00:00.000Z"
+      olderStatus="idle"
+      onConfirmCard={vi.fn()}
+      onDismissCard={vi.fn()}
+      onDismissPending={vi.fn()}
+      onLoadOlder={vi.fn()}
+      onRetryCardRecord={vi.fn()}
+      onSend={onSend}
+      state={initialBotThreadState(page(messages))}
+      workspaceSlug="acme"
+    />,
+  );
+  const fileInput = document.querySelector<HTMLInputElement>("input[type=file]")!;
+  return {
+    imageUploads,
+    onSend,
+    fileInput,
+    composer: screen.getByRole("textbox", { name: "Message Wallie" }),
+    send: () => screen.getByRole("button", { name: "Send message" }),
+  };
+}
+
+describe("bot composer images", () => {
+  it("offers a labelled attach button for PNG, JPEG and WebP only", () => {
+    const { fileInput } = renderComposer();
+    expect(screen.getByRole("button", { name: "Attach images" })).toBeEnabled();
+    expect(fileInput).toHaveAttribute("accept", "image/png,image/jpeg,image/webp");
+    expect(fileInput).toHaveAttribute("multiple");
+  });
+
+  it("uploads a picked image, shows it, and sends its id with the text", async () => {
+    const pending = deferred<{ ok: true; image: ReturnType<typeof uploaded> }>();
+    const upload = vi.fn(() => pending.promise);
+    const { composer, fileInput, onSend, send } = renderComposer({ upload });
+    fireEvent.change(fileInput, { target: { files: [png()] } });
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(screen.getByAltText("Preview of shot.png")).toBeInTheDocument();
+    expect(document.querySelector("[data-bot-image-status]")).toHaveTextContent(
+      "Uploading 1 image.",
+    );
+    fireEvent.change(composer, { target: { value: "What is this?" } });
+    // Still uploading: Send waits and says why.
+    expect(send()).toBeDisabled();
+    expect(
+      screen.getByText("Send is available once the images finish uploading."),
+    ).toBeInTheDocument();
+    await act(async () => pending.resolve({ ok: true, image: uploaded("i1") }));
+    expect(document.querySelector("[data-bot-image='ready']")).not.toBeNull();
+    expect(send()).toBeEnabled();
+    fireEvent.click(send());
+    expect(onSend).toHaveBeenCalledWith("What is this?", undefined, [
+      { ...uploaded("i1"), previewUrl: "blob:preview" },
+    ]);
+    expect(document.querySelector("[data-bot-image]")).toBeNull();
+  });
+
+  it("needs text to send with images and says so", async () => {
+    const { fileInput, send } = renderComposer();
+    await act(async () => fireEvent.change(fileInput, { target: { files: [png()] } }));
+    expect(send()).toBeDisabled();
+    expect(screen.getByText("Add a message to send with the images.")).toBeInTheDocument();
+  });
+
+  it("adds images pasted into the textarea and leaves a text paste alone", async () => {
+    const { composer, imageUploads } = renderComposer();
+    const text = fireEvent.paste(composer, {
+      clipboardData: { files: [], items: [], getData: () => "hello" },
+    });
+    expect(text).toBe(true);
+    expect(imageUploads.upload).not.toHaveBeenCalled();
+    let notPrevented = true;
+    await act(async () => {
+      notPrevented = fireEvent.paste(composer, {
+        clipboardData: { files: [png("pasted.png")], items: [] },
+      });
+    });
+    expect(notPrevented).toBe(false);
+    expect(imageUploads.upload).toHaveBeenCalledTimes(1);
+    expect(screen.getByAltText("Preview of pasted.png")).toBeInTheDocument();
+  });
+
+  it("highlights the composer while files are dragged and adds dropped images", async () => {
+    const { composer, imageUploads } = renderComposer();
+    const box = composer.parentElement!;
+    const dataTransfer = {
+      files: [png("dropped.png")],
+      items: [],
+      types: ["Files"],
+      dropEffect: "",
+    };
+    fireEvent.dragOver(box, { dataTransfer });
+    expect(box).toHaveAttribute("data-bot-drop", "active");
+    await act(async () => fireEvent.drop(box, { dataTransfer }));
+    expect(box).not.toHaveAttribute("data-bot-drop");
+    expect(imageUploads.upload).toHaveBeenCalledTimes(1);
+    expect(screen.getByAltText("Preview of dropped.png")).toBeInTheDocument();
+  });
+
+  it("refuses other types, images over 4 MB and a fifth image inline, uploading nothing", async () => {
+    const { fileInput, imageUploads } = renderComposer();
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["x"], "notes.pdf", { type: "application/pdf" })] },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "notes.pdf isn’t a PNG, JPEG or WebP image.",
+    );
+    fireEvent.change(fileInput, { target: { files: [png("big.png", 4 * 1024 * 1024 + 1)] } });
+    expect(screen.getByRole("alert")).toHaveTextContent("big.png is over 4 MB.");
+    fireEvent.change(fileInput, {
+      target: { files: ["a", "b", "c", "d", "e"].map((name) => png(`${name}.png`)) },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("A message can have up to 4 images.");
+    expect(imageUploads.upload).not.toHaveBeenCalled();
+  });
+
+  it("offers Retry and Remove on a failed upload, and Send waits until it is settled", async () => {
+    const upload = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: "Couldn’t upload the image. Retry." })
+      .mockResolvedValueOnce({ ok: true, image: uploaded("i2") });
+    const { composer, fileInput, send } = renderComposer({ upload });
+    fireEvent.change(composer, { target: { value: "Look" } });
+    await act(async () => fireEvent.change(fileInput, { target: { files: [png()] } }));
+    expect(document.querySelector("[data-bot-image='error']")).not.toBeNull();
+    expect(send()).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove shot.png" })).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Retry shot.png" })));
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(send()).toBeEnabled();
+  });
+
+  it("removes an uploaded image from the composer and the server", async () => {
+    const { fileInput, imageUploads } = renderComposer();
+    await act(async () => fireEvent.change(fileInput, { target: { files: [png()] } }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot.png" }));
+    expect(imageUploads.remove).toHaveBeenCalledWith("i1");
+    expect(document.querySelector("[data-bot-image]")).toBeNull();
+  });
+
+  it("retries a failed send with its request id and images", () => {
+    const onSend = vi.fn();
+    const images = [{ ...uploaded("i9"), previewUrl: "blob:preview" }];
+    render(
+      <BotChatView
+        canManageWorkspace
+        imageUploads={{ upload: vi.fn(), remove: vi.fn() }}
+        initialNow="2026-12-19T10:00:00.000Z"
+        olderStatus="idle"
+        onConfirmCard={vi.fn()}
+        onDismissCard={vi.fn()}
+        onDismissPending={vi.fn()}
+        onLoadOlder={vi.fn()}
+        onRetryCardRecord={vi.fn()}
+        onSend={onSend}
+        state={{
+          ...initialBotThreadState(page()),
+          pending: [
+            { requestId: "req", text: "again", images, status: "failed", error: "network" },
+          ],
+        }}
+        workspaceSlug="acme"
+      />,
+    );
+    expect(screen.getByAltText("shot.png")).toHaveAttribute("src", "blob:preview");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onSend).toHaveBeenCalledWith("again", "req", images);
+  });
+
+  it("shows a sent message's images as links to the owner-only image route", () => {
+    renderComposer({}, [
+      {
+        id: "m1",
+        sequence: 1,
+        requestId: "r1",
+        turnId: "t1",
+        createdAt: "2026-12-19T10:00:00.000Z",
+        view: "user",
+        text: "What is this?",
+        images: [uploaded("57600000-0000-4000-8000-000000000001", "error.png")],
+      },
+    ]);
+    const image = screen.getByAltText("error.png");
+    expect(image).toHaveAttribute(
+      "src",
+      "/api/bots/bot/images/57600000-0000-4000-8000-000000000001",
+    );
+    expect(image.closest("a")).toHaveAttribute(
+      "href",
+      "/api/bots/bot/images/57600000-0000-4000-8000-000000000001",
+    );
+  });
+});

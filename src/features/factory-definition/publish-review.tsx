@@ -1,13 +1,15 @@
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { formatUtcTimestamp } from "@/components/shared/time-format";
+import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import type { CandidateSmokeTest } from "@/lib/factory-definitions/candidate-smoke-contracts";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
 
 import { FactoryEditorRequestError } from "./editor-requests";
+import type { PublishReadiness } from "./publish-readiness";
 import { validationField } from "./validation-fields";
 
 export type PublishTarget = {
@@ -91,14 +93,27 @@ export function StagedPolicyRequirements({
   );
 }
 
+/** The configuration test actions Publish offers for the saved draft. */
+export type PublishTestControls = {
+  canStart: boolean;
+  pending: "start" | "cancel" | null;
+  actionError: string | null;
+  onStart: () => void;
+  onCancel: (testId: string) => void;
+  onRefresh: () => void;
+  onViewEvidence: (testId: string) => void;
+};
+
 export function PublishReview({
   activationNumber,
   draft,
   passingTest,
   testHref,
   pending,
-  reason,
-  recoveryHref,
+  readiness,
+  test,
+  history,
+  historyOpen: initialHistoryOpen = false,
   changeCount,
   onPublish,
 }: {
@@ -107,18 +122,27 @@ export function PublishReview({
   passingTest: CandidateSmokeTest | undefined;
   testHref?: string;
   pending: boolean;
-  reason: string | null;
-  recoveryHref?: string;
+  readiness: PublishReadiness;
+  test: PublishTestControls;
+  /** Receipts for this draft, shown in a collapsible history. */
+  history?: ReactNode;
+  historyOpen?: boolean;
   changeCount: number;
   onPublish: (target: PublishTarget) => Promise<void>;
 }) {
   const [confirmation, setConfirmation] = useState<PublishTarget | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(initialHistoryOpen);
+  const reasonId = useId();
+  const effectId = useId();
+  const { state, reason, recovery, latest } = readiness;
   const shadow = Boolean(draft.source.modelRouting);
   const effect = shadow
     ? "New sessions will use this definition. Routing will record what it would choose without changing how those sessions run. Existing sessions keep their pinned configuration."
     : "New sessions in this factory will use this definition. Existing sessions keep their pinned configuration.";
-  const ready = !reason && Boolean(passingTest);
+  const ready = state === "ready" && Boolean(passingTest);
+  const testAction =
+    state === "needs-test" || state === "failed" || state === "testing" || state === "unavailable";
   const matches =
     confirmation?.draftId === draft.id &&
     confirmation.digest === draft.digest &&
@@ -149,25 +173,34 @@ export function PublishReview({
             <span className="sr-only"> (opens in a new tab)</span>
           </Link>
         ) : null}
-        {reason ? (
+      </div>
+      <div aria-live="polite" className="space-y-1" id={reasonId}>
+        {state === "blocked" ? (
+          <p className="text-sm font-medium text-foreground">Can’t publish yet</p>
+        ) : state === "testing" ? (
+          <p className="text-sm font-medium text-foreground">Testing configuration…</p>
+        ) : state === "failed" ? (
+          <p className="text-sm font-medium text-danger">Configuration test didn’t pass</p>
+        ) : null}
+        {reason && reason !== "Testing configuration…" ? (
           <p className="type-secondary text-muted">
             {reason}
-            {recoveryHref ? (
+            {recovery ? (
               <>
                 {" "}
-                <a className="text-accent underline underline-offset-2" href={recoveryHref}>
-                  {recoveryHref === "#saved-draft-tests"
-                    ? "Go to configuration tests"
-                    : recoveryHref === "#definition-edit-controls"
-                      ? "Go to draft actions"
-                      : recoveryHref === "#draft-conflict"
-                        ? "Review the conflict"
-                        : "Go to change status"}
+                <a className="text-accent underline underline-offset-2" href={recovery.href}>
+                  {recovery.label}
                 </a>
               </>
             ) : null}
           </p>
         ) : null}
+        {state === "needs-test" || state === "failed" ? (
+          <p className="type-secondary text-muted" id={effectId}>
+            Runs in a utility sandbox. It doesn’t start a session.
+          </p>
+        ) : null}
+        {test.actionError ? <p className="text-sm text-danger">{test.actionError}</p> : null}
       </div>
       <p className="type-secondary text-muted">
         <a className="text-accent underline underline-offset-2" href="#saved-draft-diff">
@@ -175,6 +208,60 @@ export function PublishReview({
         </a>{" "}
         compared with the current release.
       </p>
+      {testAction ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {state === "needs-test" || state === "failed" ? (
+            <button
+              aria-describedby={`${reasonId} ${effectId}`}
+              className="ui-button"
+              disabled={!test.canStart || test.pending !== null}
+              onClick={test.onStart}
+              type="button"
+            >
+              <ActionButtonLabel
+                idle={state === "failed" ? "Retest configuration" : "Run configuration test"}
+                pending={test.pending === "start"}
+                pendingLabel="Requesting test…"
+              />
+            </button>
+          ) : state === "testing" ? (
+            <button
+              aria-describedby={reasonId}
+              className="ui-button"
+              disabled={test.pending !== null || latest?.status !== "running"}
+              onClick={() => latest && test.onCancel(latest.id)}
+              type="button"
+            >
+              <ActionButtonLabel
+                idle="Cancel test"
+                pending={test.pending === "cancel"}
+                pendingLabel="Canceling…"
+              />
+            </button>
+          ) : (
+            <button
+              aria-describedby={reasonId}
+              className="ui-button"
+              onClick={test.onRefresh}
+              type="button"
+            >
+              Retry loading tests
+            </button>
+          )}
+          {state === "failed" && latest ? (
+            <button
+              className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-2"
+              onClick={() => {
+                setHistoryOpen(true);
+                test.onViewEvidence(latest.id);
+              }}
+              type="button"
+            >
+              View evidence
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <DestructiveConfirmationDialog
         actionDisabled={!ready || !matches}
         actionLabel={shadow ? "Publish in shadow mode" : "Publish draft"}
@@ -207,9 +294,16 @@ export function PublishReview({
         pendingLabel="Publishing…"
         title="Publish this draft?"
         trigger={
-          <button className="ui-button" disabled={!ready || pending} type="button">
-            Review publication
-          </button>
+          testAction ? null : (
+            <button
+              aria-describedby={reason ? reasonId : undefined}
+              className="ui-button"
+              disabled={!ready || pending}
+              type="button"
+            >
+              Review publication
+            </button>
+          )
         }
       >
         {error instanceof FactoryEditorRequestError && error.diagnostics.length ? (
@@ -239,6 +333,18 @@ export function PublishReview({
           </MetadataList>
         ) : null}
       </DestructiveConfirmationDialog>
+      {history ? (
+        <details
+          className="group border-t border-border pt-3"
+          onToggle={(event) => setHistoryOpen(event.currentTarget.open)}
+          open={historyOpen}
+        >
+          <summary className="cursor-pointer text-sm font-medium text-foreground">
+            Configuration test history
+          </summary>
+          <div className="mt-3">{history}</div>
+        </details>
+      ) : null}
     </section>
   );
 }

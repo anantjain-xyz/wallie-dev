@@ -20,6 +20,7 @@ import type {
   BotTurnView,
 } from "./bot-thread-contracts";
 import type { BotNotesErrorCode } from "./bot-memory-contracts";
+import type { BotSentImage } from "./bot-image-drafts";
 import type { BotSendErrorCode } from "./bot-send-errors";
 import type { BotRetryErrorCode, BotStopErrorCode } from "./bot-settings-contracts";
 
@@ -27,6 +28,8 @@ import type { BotRetryErrorCode, BotStopErrorCode } from "./bot-settings-contrac
 export type PendingBotMessage = {
   requestId: string;
   text: string;
+  /** Uploaded images sent with it, with this tab's previews. */
+  images?: BotSentImage[];
   status: "sending" | "failed";
   error: BotSendErrorCode | null;
 };
@@ -133,7 +136,7 @@ export type BotThreadState = {
 export type BotThreadAction =
   | { type: "older-loaded"; page: BotThreadPage }
   | { type: "newer-loaded"; page: BotThreadPage }
-  | { type: "send-started"; requestId: string; text: string }
+  | { type: "send-started"; requestId: string; text: string; images?: BotSentImage[] }
   | { type: "send-succeeded"; message: BotThreadMessage }
   | { type: "send-failed"; requestId: string; error: BotSendErrorCode }
   | { type: "pending-dismissed"; requestId: string }
@@ -252,6 +255,7 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
       const entry: PendingBotMessage = {
         requestId: action.requestId,
         text: action.text,
+        ...(action.images?.length ? { images: action.images } : {}),
         status: "sending",
         error: null,
       };
