@@ -33,11 +33,9 @@ type AuthFormProps = {
     kind: "error" | "status";
     message: string;
   } | null;
-  method?: "post";
   pendingLabel: string;
   /** Set false when the parent renders the required notice elsewhere on the page. */
   showCaptchaNotice?: boolean;
-  submitClassName?: string;
   submitLabel: string;
 };
 
@@ -48,10 +46,8 @@ export function AuthForm({
   children,
   className,
   feedback,
-  method = "post",
   pendingLabel,
   showCaptchaNotice = true,
-  submitClassName = "ui-button-primary min-h-11 w-full",
   submitLabel,
 }: AuthFormProps) {
   const [pending, setPending] = useState(false);
@@ -159,7 +155,7 @@ export function AuthForm({
   const submitButton = (
     <Button
       type="submit"
-      className={submitClassName}
+      className="ui-button-primary min-h-11 w-full"
       aria-describedby={pendingStatusId}
       disabled={busyLabel !== null}
     >
@@ -171,7 +167,7 @@ export function AuthForm({
     <form
       ref={formRef}
       action={action}
-      method={method}
+      method="post"
       className={className}
       aria-busy={pending || waitingForCaptcha}
       aria-labelledby={ariaLabelledBy}

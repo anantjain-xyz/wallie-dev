@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,6 @@ import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/c
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { dateFormatter, InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
-import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
 import type {
   DeleteWorkspaceSecretResponse,
   UpsertWorkspaceSecretResponse,
@@ -22,11 +21,8 @@ type LinearKeyControlsProps = {
   canManage: boolean;
   isLoadingSecrets?: boolean;
   linearSecret: WorkspaceSecretPreview | null;
-  onDraftStateChange?: (state: OnboardingStepDraftState) => void;
   onSecretDeleted?: (deletedKey: string) => Promise<void> | void;
   onSecretSaved?: (secret: WorkspaceSecretPreview) => Promise<void> | void;
-  onTestSucceeded?: () => Promise<void> | void;
-  showRoleHint?: boolean;
   workspaceId: string;
 };
 
@@ -38,11 +34,8 @@ export function LinearKeyControls({
   canManage,
   isLoadingSecrets = false,
   linearSecret,
-  onDraftStateChange,
   onSecretDeleted,
   onSecretSaved,
-  onTestSucceeded,
-  showRoleHint = true,
   workspaceId,
 }: LinearKeyControlsProps) {
   const [linearApiKeyDraft, setLinearApiKeyDraft] = useState("");
@@ -72,9 +65,8 @@ export function LinearKeyControls({
         setFeedbackMessage({ kind: "error", text: `Key saved. ${message}` });
       }
     },
-    onSuccess: async (payload) => {
+    onSuccess: (payload) => {
       if (payload.ok !== true) throw new Error("Missing Linear verification result");
-      await onTestSucceeded?.();
     },
     setFlashMessage: setFeedbackMessage,
     successText: keyAccepted,
@@ -137,9 +129,6 @@ export function LinearKeyControls({
   const isSavingLinearKey = saveLinearKey.isBusy || testLinearConnection.isBusy;
   const busy = isSavingLinearKey || deleteLinearKey.isBusy;
   const dirty = Boolean(linearApiKeyDraft);
-  useEffect(() => {
-    onDraftStateChange?.({ dirty, pending: busy });
-  }, [busy, dirty, onDraftStateChange]);
   const saveLinearKeyLabel = testLinearConnection.isBusy
     ? "Testing…"
     : saveLinearKey.isBusy
@@ -169,11 +158,11 @@ export function LinearKeyControls({
   }
 
   if (!canManage) {
-    return showRoleHint ? (
+    return (
       <p className="text-[13px] leading-6 text-muted">
         Ask a workspace owner or admin to manage this key.
       </p>
-    ) : null;
+    );
   }
 
   if (isLoadingSecrets) {

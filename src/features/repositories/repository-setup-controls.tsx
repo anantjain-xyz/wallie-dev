@@ -25,10 +25,8 @@ import type {
 type RepositorySetupControlsProps = {
   canManage: boolean;
   onChange: (repositoryId: string, onboarding: RepositoryOnboardingState) => void;
-  onPendingChange?: (pending: boolean) => void;
   repository: WorkspaceGitHubRepository;
   setMessage?: (message: FlashMessage | null) => void;
-  showManualSetupComplete?: boolean;
   workspaceId: string;
 };
 
@@ -325,17 +323,14 @@ export function MarkRepositoryReadyDialog({
 export function RepositorySetupControls({
   canManage,
   onChange,
-  onPendingChange,
   repository,
   setMessage = noopMessage,
-  showManualSetupComplete = true,
   workspaceId,
 }: RepositorySetupControlsProps) {
   const [confirmManual, setConfirmManual] = useState(false);
   const actions = useRepositorySetupActions({
     onChange,
     onConfirmedReady: () => setConfirmManual(false),
-    onPendingChange,
     setMessage,
     workspaceId,
   });
@@ -343,7 +338,7 @@ export function RepositorySetupControls({
   const setupSkillsAreCurrent = hasCurrentWallieSkills(repository.onboarding);
   const showInstallSkillsAction =
     repository.onboarding.status !== "ready" || !setupSkillsAreCurrent;
-  const showManualSetupAction = showManualSetupComplete && repository.onboarding.status !== "ready";
+  const showManualSetupAction = repository.onboarding.status !== "ready";
   const setupActionBusy = actions.busy;
 
   return (

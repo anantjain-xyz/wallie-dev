@@ -2532,11 +2532,6 @@
 /* Browser rendering skips independent, off-screen work while retaining a
    measured placeholder. `auto` remembers the rendered block size after the
    first visit, which prevents repeat visits from shifting the scroll range. */
-.settings-contained-section {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 0 auto 680px;
-}
-
 .session-list-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 0 auto 55px;
@@ -2858,7 +2853,7 @@
 
 /* Focused and actively changing content must be fully rendered. This also
    lets keyboard navigation and browser find-in-page reveal skipped targets. */
-:where(.settings-contained-section, .session-list-row, .run-history-group):focus-within,
+:where(.session-list-row, .run-history-group):focus-within,
 .content-visibility-interacting {
   content-visibility: visible;
 }
@@ -3486,12 +3481,6 @@
   animation: wallie-success-pop var(--motion-duration-spring) var(--motion-ease-spring) both;
 }
 
-.ui-completion-check {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  animation: wallie-completion-check var(--motion-duration-slow) var(--motion-ease-out);
-}
-
 .ui-session-creation-enter {
   animation: wallie-session-creation-enter var(--motion-duration-base) var(--motion-ease-out);
 }
@@ -3528,15 +3517,6 @@
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@keyframes wallie-completion-check {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
   }
 }
 
@@ -3611,13 +3591,6 @@
   to {
     opacity: 0;
     transform: translateX(-0.75rem);
-  }
-}
-
-@keyframes wallie-nav-sheet-exit-end {
-  to {
-    opacity: 0;
-    transform: translateX(0.75rem);
   }
 }
 

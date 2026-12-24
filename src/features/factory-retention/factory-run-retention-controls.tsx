@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
@@ -69,21 +69,16 @@ async function loadRetention(url: string, signal?: AbortSignal) {
 export function FactoryRunRetentionControls({
   factoryId,
   factoryName,
-  headerAction,
   onDirtyChange,
-  onSaved,
   workspaceId,
 }: {
   factoryId: string;
   factoryName: string;
-  /** Rendered beside the heading, e.g. a factory picker. */
-  headerAction?: ReactNode;
   /**
    * Called whenever the draft starts or stops differing from the saved limits,
    * so a page-level leave guard can protect unsaved edits.
    */
   onDirtyChange?: (dirty: boolean) => void;
-  onSaved?: () => void;
   workspaceId: string;
 }) {
   const url = factoryRunRetentionUrl(workspaceId, factoryId);
@@ -199,7 +194,6 @@ export function FactoryRunRetentionControls({
       setDraft(toDraft(retention));
       setPolicyToConfirm(null);
       setReview(null);
-      onSaved?.();
       setMessage({
         kind: "success",
         text: `Retention saved for ${factoryName}. The worker will apply it to eligible content.`,
@@ -254,7 +248,6 @@ export function FactoryRunRetentionControls({
             active.
           </p>
         </div>
-        {headerAction ? <div className="shrink-0">{headerAction}</div> : null}
       </div>
       {draft && savedPolicy ? (
         <form

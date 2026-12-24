@@ -49,9 +49,6 @@ type CommonProps = {
   title: string;
   /** Short muted text beside the title: "Count of merged PRs, by merge date". */
   description?: ReactNode;
-  /** Overrides the generated accessible name of the SVG. */
-  ariaLabel?: string;
-  className?: string;
   /** Start in the table view. */
   defaultView?: "chart" | "table";
   /** Total height in px including axis labels. Default 200. */
@@ -72,10 +69,6 @@ type CategoryProps = CommonProps & {
   markers?: readonly ChartMarker[];
   reference?: ChartReference;
   series: readonly ChartSeries[];
-  /** Number of tick intervals on the value axis. */
-  ticks?: number;
-  yMax?: number;
-  yMin?: number;
 };
 
 const PLOT_INSET_Y = 32;
@@ -393,9 +386,6 @@ export function ColumnChart(props: ColumnChartProps) {
   );
   const axis = valueAxis([...totals, props.reference?.value ?? 0], {
     format,
-    max: props.yMax,
-    min: props.yMin,
-    ticks: props.ticks,
   });
   const band = 100 / count;
   const center = (index: number) => (index + 0.5) / count;
@@ -427,14 +417,11 @@ export function ColumnChart(props: ColumnChartProps) {
   const chart = (
     <div className="ui-viz @container relative touch-pan-y touch-pinch-zoom pb-[22px] pl-11 pr-3 pt-2.5">
       <svg
-        aria-label={
-          props.ariaLabel ??
-          defaultAriaLabel(
-            stacked ? "Stacked column chart" : "Column chart",
-            props.title,
-            categories,
-          )
-        }
+        aria-label={defaultAriaLabel(
+          stacked ? "Stacked column chart" : "Column chart",
+          props.title,
+          categories,
+        )}
         className="block w-full overflow-visible"
         height={height}
         role="img"
@@ -513,7 +500,6 @@ export function ColumnChart(props: ColumnChartProps) {
   return (
     <ChartFigure
       chart={chart}
-      className={props.className}
       defaultView={props.defaultView}
       description={props.description}
       legend={autoLegend(series, props.legend, () => "square")}
@@ -538,9 +524,6 @@ export function LineChart(props: CategoryProps) {
   const position = (index: number) => (categories.length === 1 ? 0.5 : index / last);
   const axis = valueAxis([...series.flatMap((item) => item.values), props.reference?.value ?? 0], {
     format,
-    max: props.yMax,
-    min: props.yMin,
-    ticks: props.ticks,
   });
   const y = (value: number) => height * (1 - clamp01(axisFraction(axis, value)));
   const X = (index: number) => position(index) * 1000;
@@ -584,7 +567,7 @@ export function LineChart(props: CategoryProps) {
   const chart = (
     <div className="ui-viz @container relative touch-pan-y touch-pinch-zoom pb-[22px] pl-11 pr-3 pt-2.5">
       <svg
-        aria-label={props.ariaLabel ?? defaultAriaLabel("Line chart", props.title, categories)}
+        aria-label={defaultAriaLabel("Line chart", props.title, categories)}
         className="block w-full overflow-visible"
         height={height}
         role="img"
@@ -676,7 +659,6 @@ export function LineChart(props: CategoryProps) {
   return (
     <ChartFigure
       chart={chart}
-      className={props.className}
       defaultView={props.defaultView}
       description={props.description}
       legend={autoLegend(series, props.legend, (item) => (item.dashed ? "dashed" : "line"))}
@@ -718,8 +700,6 @@ export type ScatterChartProps = CommonProps & {
   /** First column header of the table twin. Default "Item". */
   pointTitle?: string;
   reference?: ChartReference;
-  xMax?: number;
-  xMin?: number;
   yMax?: number;
   yMin?: number;
 };
@@ -737,7 +717,7 @@ export function ScatterChart(props: ScatterChartProps) {
   );
   const xAxis = valueAxis(
     points.map((point) => point.x),
-    { format: xFormat, max: props.xMax, min: props.xMin, ticks: 4 },
+    { format: xFormat, ticks: 4 },
   );
   const xLabels = tickLabels(xAxis, xFormat);
   const fx = (value: number) => clamp01(axisFraction(xAxis, value));
@@ -760,10 +740,7 @@ export function ScatterChart(props: ScatterChartProps) {
   const chart = (
     <div className="ui-viz @container relative touch-pan-y touch-pinch-zoom pb-[22px] pl-11 pr-3 pt-2.5">
       <svg
-        aria-label={
-          props.ariaLabel ??
-          `Scatter chart: ${props.title}. ${points.length} points, ${props.yLabel} against ${props.xLabel}. The same numbers are in the table.`
-        }
+        aria-label={`Scatter chart: ${props.title}. ${points.length} points, ${props.yLabel} against ${props.xLabel}. The same numbers are in the table.`}
         className="block w-full overflow-visible"
         height={height}
         role="img"
@@ -878,7 +855,6 @@ export function ScatterChart(props: ScatterChartProps) {
   return (
     <ChartFigure
       chart={chart}
-      className={props.className}
       defaultView={props.defaultView}
       description={props.description}
       legend={props.legend ? <Legend items={props.legend} label="Series" /> : null}

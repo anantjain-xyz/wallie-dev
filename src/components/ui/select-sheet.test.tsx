@@ -316,7 +316,7 @@ describe("multi-select sheet", () => {
 describe("select sheet styles", () => {
   const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
   const start = css.indexOf("/* Select, multi-select and menu sheets on phones.");
-  const block = css.slice(start, css.indexOf(".ui-completion-check {", start));
+  const block = css.slice(start, css.indexOf(".ui-session-creation-enter {", start));
 
   it("hides the sheet chrome by default and only docks below sm outside centred dialogs", () => {
     expect(start).toBeGreaterThan(-1);

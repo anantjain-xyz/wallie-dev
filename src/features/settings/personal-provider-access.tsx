@@ -73,7 +73,6 @@ export async function PersonalProviderAccess({
         sandboxConnectionReady={providerContext?.sandboxReady}
         sandboxConnectionUnavailable={providerContext === null}
         selectedModel={providerContext?.provider === provider ? providerContext.model : undefined}
-        showHeading={false}
         workspaceId={workspaceId}
       />
     </Section>
