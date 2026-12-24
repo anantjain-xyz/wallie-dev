@@ -13,6 +13,7 @@ import {
 } from "./bot-reply-stream";
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
 import type {
+  BotSessionReviewState,
   BotSummary,
   BotThreadMessage,
   BotThreadPage,
@@ -124,6 +125,12 @@ export type BotThreadState = {
    * running, is answered or is being stopped.
    */
   replyStream: BotReplyStreamState | null;
+  /**
+   * The live review state of sessions the thread's notices are about, by
+   * session id, from the newest read that reported each. A session missing
+   * here is judged by the thread's rows alone.
+   */
+  sessionStates: Record<string, BotSessionReviewState>;
 };
 
 export type BotThreadAction =
@@ -177,7 +184,19 @@ export function initialBotThreadState(page: BotThreadPage): BotThreadState {
     notes: {},
     stops: {},
     replyStream: null,
+    sessionStates: mergeSessionStates({}, page.sessionStates),
   };
+}
+
+/** The newest read wins for every session it reported. */
+function mergeSessionStates(
+  current: Record<string, BotSessionReviewState>,
+  incoming: readonly BotSessionReviewState[] | undefined,
+) {
+  if (!incoming?.length) return current;
+  const next = { ...current };
+  for (const state of incoming) next[state.sessionId] = state;
+  return next;
 }
 
 function mergeMessages(
@@ -221,6 +240,7 @@ function applyPage(state: BotThreadState, page: BotThreadPage, older: boolean): 
     turns: mergeTurns(state.turns, page.turns),
     pending: settlePending(state.pending, page.messages),
     hasOlder: older ? page.hasOlder : state.hasOlder,
+    sessionStates: mergeSessionStates(state.sessionStates, page.sessionStates),
   };
 }
 

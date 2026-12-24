@@ -412,7 +412,16 @@ describe("bot action cards", () => {
           },
           sentence,
         ),
-      ).toEqual({ event: "review_ready", sentence, session, stageName: "Plan", reason: null });
+      ).toEqual({
+        event: "review_ready",
+        sentence,
+        session,
+        stageName: "Plan",
+        reason: null,
+        // A notice that names no readable artifact (written before ids were kept).
+        artifactId: null,
+        clarificationId: null,
+      });
       expect(
         parseBotSessionEventNotice(
           { code: "session_event", event: "run_failed", session, reason: "budget_exhausted" },
@@ -425,6 +434,42 @@ describe("bot action cards", () => {
           "Done.",
         ),
       ).toMatchObject({ session: { title: "Session #142" }, reason: null });
+    });
+
+    it("keeps the artifact and question a notice is about", () => {
+      const artifact = "a0000000-0000-4000-8000-000000000002";
+      const question = "c0000000-0000-4000-8000-000000000001";
+      expect(
+        parseBotSessionEventNotice(
+          {
+            code: "session_event",
+            event: "review_ready",
+            session,
+            artifact: { id: artifact, version: 2 },
+            clarification_id: question,
+          },
+          "Ready.",
+        ),
+      ).toMatchObject({ artifactId: artifact, clarificationId: null });
+      expect(
+        parseBotSessionEventNotice(
+          {
+            code: "session_event",
+            event: "clarification_asked",
+            session,
+            artifact: { id: artifact, version: 2 },
+            clarification_id: question,
+          },
+          "Question.",
+        ),
+      ).toMatchObject({ artifactId: artifact, clarificationId: question });
+      // Older notices without them still read.
+      expect(
+        parseBotSessionEventNotice(
+          { code: "session_event", event: "clarification_asked", session, artifact: "x" },
+          "Question.",
+        ),
+      ).toMatchObject({ event: "clarification_asked", artifactId: null, clarificationId: null });
     });
 
     it.each([

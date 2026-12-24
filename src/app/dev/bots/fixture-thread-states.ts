@@ -51,6 +51,7 @@ export const THREAD_STATES = [
   "expired",
   "events",
   "waiting",
+  "waiting-resolved",
   "images",
   "images-uploading",
   "images-error",
@@ -326,7 +327,14 @@ type FixtureSession = { number: number; title: string };
 const WORKSPACE_ID = "00000000-0000-4000-8000-0000000000aa";
 const sessionId = (number: number) => `00000000-0000-4000-b300-${pad(number)}`;
 
+const artifactId = (number: number, version: number) =>
+  `00000000-0000-4000-8000-${pad(7000 + number * 10 + version)}`;
+const clarificationId = (number: number) => `00000000-0000-4000-8000-${pad(6000 + number)}`;
+
 const CHECKOUT = { number: 142, title: "Fix flaky checkout test" };
+const FORMS = { number: 111, title: "Validate signup forms" };
+const EXPORTS = { number: 112, title: "Speed up report exports" };
+const ALERTS = { number: 113, title: "Quiet duplicate alerts" };
 const CSV = { number: 139, title: "Add CSV export" };
 const BILLING = { number: 131, title: "Migrate billing webhooks" };
 const ONBOARDING = { number: 150, title: "Ship the new onboarding" };
@@ -1028,6 +1036,75 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       t.reply(5.2, c, "Both are ready below.");
       return {
         page: page(wallie, t.messages, [...turns, ...briefTurns, turn(c, "succeeded", t.at(6))]),
+        arrival: null,
+      };
+    }
+    case "waiting-resolved": {
+      // Reviews and a question answered on their session pages: the thread
+      // reads each session's live state and lists only what still waits.
+      const turns = history(t, 60);
+      const ready = (minutesAgo: number, session: FixtureSession, version: number) =>
+        t.event(
+          minutesAgo,
+          "review_ready",
+          `The Plan stage (version ${version}) of #${session.number} "${session.title}" is ready for review.`,
+          session,
+          {
+            stage: { slug: "plan", name: "Plan" },
+            artifact: { id: artifactId(session.number, version), version },
+          },
+        );
+      ready(40, FORMS, 1);
+      ready(36, EXPORTS, 1);
+      ready(32, ALERTS, 2);
+      t.event(
+        28,
+        "run_failed",
+        'The Build run of #131 "Migrate billing webhooks" failed and will not be retried automatically.',
+        BILLING,
+        { reason: "run_error", stage: { slug: "build", name: "Build" } },
+      );
+      t.event(
+        24,
+        "clarification_asked",
+        'The Specification stage (version 1) of #139 "Add CSV export" has a question waiting for an answer.',
+        CSV,
+        {
+          stage: { slug: "spec", name: "Specification" },
+          artifact: { id: artifactId(CSV.number, 1), version: 1 },
+          clarification_id: clarificationId(CSV.number),
+        },
+      );
+      return {
+        page: {
+          ...page(wallie, t.messages, turns),
+          sessionStates: [
+            // Approved.
+            {
+              sessionId: sessionId(FORMS.number),
+              reviewArtifactId: null,
+              pendingClarificationIds: [],
+            },
+            // Rejected, and version 2 is under review now (its notice is still on its way).
+            {
+              sessionId: sessionId(EXPORTS.number),
+              reviewArtifactId: artifactId(EXPORTS.number, 2),
+              pendingClarificationIds: [],
+            },
+            // Still waiting.
+            {
+              sessionId: sessionId(ALERTS.number),
+              reviewArtifactId: artifactId(ALERTS.number, 2),
+              pendingClarificationIds: [],
+            },
+            // The question was answered.
+            {
+              sessionId: sessionId(CSV.number),
+              reviewArtifactId: artifactId(CSV.number, 1),
+              pendingClarificationIds: [],
+            },
+          ],
+        },
         arrival: null,
       };
     }

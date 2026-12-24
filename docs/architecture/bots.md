@@ -2367,7 +2367,8 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   "Review #n", "Answer #n" or "Open #n"), and the time. While the event is
   open (`botOpenEventKeys`: a review, question or failed run from the last 24
   hours that no later event about the same session and no card about it
-  confirmed since has answered), the row offers questions that send at once,
+  confirmed since has answered, and, for a review or question, that its
+  session still waits on as last read), the row offers questions that send at once,
   like starter prompts: "Brief me", "Draft feedback" and "Approve" for a
   review, "Draft an answer" for a question, "Why?" and "Retry" for a failed
   run ("Why?" only when its budget ran out). They only ask the bot; nothing
@@ -2381,9 +2382,24 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   chip scrolls its row to the middle and moves focus to it. It shows only
   while something waits and the bot can act, and scrolls sideways on a narrow
   screen. The tray is outside the scroller, which stays pinned to the bottom
-  when it appears or goes. The thread cannot see what the member did on a
-  session page, so an event stops waiting after a day. A new thread's hello
-  has nothing loaded to list and shows no tray.
+  when it appears or goes. A review or question also stops waiting once it
+  was answered anywhere else (the session page, the Inbox, Linear): every
+  thread read reports, through RLS, the live state of the sessions its
+  `review_ready` and `clarification_asked` notices from the last day are about
+  (`BotThreadPage.sessionStates`: the artifact awaiting review, set only while
+  the session is unarchived and `awaiting_review`, and its pending
+  clarification ids). A review stops waiting when its artifact is no longer
+  the one awaiting review (approved, rejected, superseded or archived; a
+  notice that names no artifact, any artifact), and a question when it is no
+  longer pending. A session the member can no longer read waits on nothing,
+  as in the Inbox. The catch-up read asks for the sessions of the open
+  notices (`?after=<n>&sessions=<id,…>`, at most
+  `BOT_THREAD_MAX_REFRESHED_SESSIONS`), and the thread's channel re-reads on
+  any session update in the workspace, so a review approved in another tab
+  clears without a reload. When that state could not be read, the thread
+  judges notices by its rows alone. A failed run's retry is not visible to
+  members (`agent_jobs` is unreadable), so it still stops waiting after a day.
+  A new thread's hello has nothing loaded to list and shows no tray.
 - **Posting.** `POST /api/bots/<botId>/messages` takes `{ body, requestId }`
   and calls `post_bot_message`. The client generates the request id, shows the
   message at once, and resends the same id on Retry, so a retry after a lost

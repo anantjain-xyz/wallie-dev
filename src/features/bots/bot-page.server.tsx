@@ -60,6 +60,7 @@ export async function BotPageContent({
         canManageWorkspace={isWorkspaceOperator(currentMember)}
         initialNow={new Date().toISOString()}
         initialPage={page}
+        workspaceId={workspace.id}
         workspaceSlug={workspace.slug}
       />
     </div>

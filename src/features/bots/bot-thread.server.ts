@@ -16,8 +16,10 @@ import {
   parseBotToolStep,
 } from "@/lib/bots/message-payload";
 import {
+  BOT_THREAD_MAX_REFRESHED_SESSIONS,
   BOT_THREAD_NEWER_PAGE_SIZE,
   BOT_THREAD_PAGE_SIZE,
+  type BotSessionReviewState,
   type BotThreadMessage,
   type BotThreadPage,
   type BotThreadWindow,
@@ -118,6 +120,73 @@ function serializeTurn(row: TurnRow): BotTurnView {
   };
 }
 
+/** Notices about a session newer than this ask for its live review state. */
+const SESSION_STATE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The sessions whose live review state a read reports: those of the page's
+ * `review_ready` and `clarification_asked` notices from the last day, then
+ * those the reader asked for, at most `BOT_THREAD_MAX_REFRESHED_SESSIONS`.
+ */
+function botThreadStateSessionIds(
+  messages: readonly BotThreadMessage[],
+  requested: readonly string[],
+  now: number,
+) {
+  const ids = new Set<string>();
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!;
+    if (message.view !== "session_event") continue;
+    if (message.event.event !== "review_ready" && message.event.event !== "clarification_asked") {
+      continue;
+    }
+    if (!(now - Date.parse(message.createdAt) < SESSION_STATE_WINDOW_MS)) continue;
+    ids.add(message.event.session.id);
+  }
+  for (const id of requested) ids.add(id);
+  return [...ids].slice(0, BOT_THREAD_MAX_REFRESHED_SESSIONS);
+}
+
+/**
+ * The live review state of these sessions, through RLS. Every id gets an
+ * entry: a session the member cannot read waits on nothing. Undefined when a
+ * read failed, so the thread falls back to judging notices by their rows.
+ */
+async function readBotSessionReviewStates(
+  supabase: RlsClient,
+  sessionIds: readonly string[],
+): Promise<BotSessionReviewState[] | undefined> {
+  if (!sessionIds.length) return [];
+  const ids = [...sessionIds];
+  const [sessions, clarifications] = await Promise.all([
+    supabase
+      .from("sessions")
+      .select("id, phase_status, archived_at, current_artifact_id")
+      .in("id", ids),
+    supabase
+      .from("session_specification_clarifications")
+      .select("id, session_id")
+      .in("session_id", ids)
+      .eq("status", "pending"),
+  ]);
+  if (sessions.error || clarifications.error || !sessions.data || !clarifications.data) {
+    return undefined;
+  }
+  const byId = new Map(sessions.data.map((row) => [row.id, row]));
+  return ids.map((sessionId) => {
+    const row = byId.get(sessionId);
+    const awaiting =
+      row !== undefined && row.archived_at === null && row.phase_status === "awaiting_review";
+    return {
+      sessionId,
+      reviewArtifactId: awaiting ? (row.current_artifact_id ?? null) : null,
+      pendingClarificationIds: clarifications.data
+        .filter((clarification) => clarification.session_id === sessionId)
+        .map(({ id }) => id),
+    };
+  });
+}
+
 /**
  * Reads one window of a bot's thread through RLS: the latest page, the page
  * before a sequence, or the messages after one. Null when the viewer cannot
@@ -178,12 +247,19 @@ export async function readBotThread({
   ];
   const missing = [...new Set(wanted.filter((id) => !known.has(id)))];
   let turns = recentTurns.data;
-  if (missing.length) {
-    const older = await supabase
-      .from("bot_turns")
-      .select(TURN_COLUMNS)
-      .eq("bot_id", botId)
-      .in("id", missing);
+  const serialized = rows.map(serializeBotMessage);
+  const stateSessionIds = botThreadStateSessionIds(
+    serialized,
+    window.direction === "after" ? (window.sessionIds ?? []) : [],
+    Date.now(),
+  );
+  const [older, sessionStates] = await Promise.all([
+    missing.length
+      ? supabase.from("bot_turns").select(TURN_COLUMNS).eq("bot_id", botId).in("id", missing)
+      : null,
+    readBotSessionReviewStates(supabase, stateSessionIds).catch(() => undefined),
+  ]);
+  if (older) {
     if (older.error) throw new BotThreadReadError("Could not read the bot thread.");
     turns = [...turns, ...older.data];
   }
@@ -199,9 +275,10 @@ export async function readBotThread({
       look: isBotLook(bot.data.look) ? bot.data.look : DEFAULT_BOT_LOOK,
       color: isBotColor(bot.data.color) ? bot.data.color : DEFAULT_BOT_COLOR,
     },
-    messages: rows.map(serializeBotMessage),
+    messages: serialized,
     turns: turns.map(serializeTurn),
     hasOlder: !newer && messages.data.length > limit,
     hasMoreNewer: newer && messages.data.length > limit,
+    ...(sessionStates ? { sessionStates } : {}),
   };
 }

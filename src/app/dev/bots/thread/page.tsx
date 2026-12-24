@@ -27,6 +27,7 @@ const LABELS: Record<ThreadState, string> = {
   expired: "Expired card",
   events: "Session events",
   waiting: "Several things waiting",
+  "waiting-resolved": "Waiting, some answered elsewhere",
   images: "Images sent and attached",
   "images-uploading": "Image uploading",
   "images-error": "Image upload failed",

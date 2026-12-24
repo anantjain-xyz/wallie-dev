@@ -462,7 +462,13 @@ export function BotChatView({
 
   // What still waits for the member: the tray above the composer, and which
   // event rows still offer their questions.
-  const waitingInput = { rows, cards: state.cards, closed: composerDisabled, now };
+  const waitingInput = {
+    rows,
+    cards: state.cards,
+    closed: composerDisabled,
+    now,
+    sessions: state.sessionStates,
+  };
   const waiting = botWaitingItems(waitingInput);
   const openEventKeys = botOpenEventKeys(waitingInput);
 
