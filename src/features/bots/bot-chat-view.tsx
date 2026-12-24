@@ -260,6 +260,14 @@ function ArrowDownIcon() {
 /** The conversation's reading column, centred in the page. */
 const COLUMN = "mx-auto w-full max-w-3xl px-4 sm:px-8";
 
+/** How many images a failed message's Edit would put over the limit beside the composer's. */
+function imagesOverLimit(drafts: readonly BotImageDraft[], pending: PendingBotMessage) {
+  const missing = (pending.images ?? []).filter(
+    (image) => !drafts.some((draft) => draft.image?.id === image.id),
+  ).length;
+  return drafts.length + missing - BOT_MESSAGE_MAX_IMAGES;
+}
+
 export function BotChatView({
   canManageWorkspace,
   className,
@@ -306,6 +314,9 @@ export function BotChatView({
   const [draftError, setDraftError] = useState<string | null>(null);
   const [imageDrafts, setImageDrafts] = useState<BotImageDraft[]>(() => initialImageDrafts ?? []);
   const [imageError, setImageError] = useState<string | null>(initialImageError ?? null);
+  // The failed message whose Edit was refused for want of room. Its warning
+  // lasts only while that message is still waiting and still doesn't fit.
+  const [editBlockedRequestId, setEditBlockedRequestId] = useState<string | null>(null);
   const imageDraftsRef = useRef(imageDrafts);
   useLayoutEffect(() => {
     imageDraftsRef.current = imageDrafts;
@@ -392,6 +403,14 @@ export function BotChatView({
       : imageDrafts.length && !sendableBotMessage(draft)
         ? "Add a message to send with the images."
         : null;
+  const editBlocked = editBlockedRequestId
+    ? state.pending.find((pending) => pending.requestId === editBlockedRequestId)
+    : undefined;
+  const editOver = editBlocked ? imagesOverLimit(imageDrafts, editBlocked) : 0;
+  const editError =
+    editOver > 0
+      ? `A message can have up to ${BOT_MESSAGE_MAX_IMAGES} images. Remove ${editOver} ${editOver === 1 ? "image" : "images"} here to edit the message that wasn’t sent.`
+      : null;
   const integrationsHref = workspaceIntegrationsPath(workspaceSlug, "workspace-secrets");
   const spendSettingsHref = workspaceUsageAndRetentionPath(workspaceSlug, "bot-spending");
   const notice = connectionNotice(connection);
@@ -646,6 +665,7 @@ export function BotChatView({
     imageDraftsRef.current = [];
     setImageDrafts([]);
     setImageError(null);
+    setEditBlockedRequestId(null);
     focusComposer(0);
   }
 
@@ -668,29 +688,27 @@ export function BotChatView({
       // Its images come back to the composer, still uploaded. When they don't
       // all fit beside the images already there, nothing moves: the failed
       // message stays, so no image is dropped without the member seeing it.
-      const missing = (pending.images ?? []).filter(
-        (image) => !imageDraftsRef.current.some((draft) => draft.image?.id === image.id),
-      );
-      const over = imageDraftsRef.current.length + missing.length - BOT_MESSAGE_MAX_IMAGES;
-      if (over > 0) {
-        setImageError(
-          `A message can have up to ${BOT_MESSAGE_MAX_IMAGES} images. Remove ${over} ${over === 1 ? "image" : "images"} here to edit the message that wasn’t sent.`,
-        );
+      if (imagesOverLimit(imageDraftsRef.current, pending) > 0) {
+        setImageError(null);
+        setEditBlockedRequestId(pending.requestId);
         focusComposer();
         return;
       }
+      setEditBlockedRequestId(null);
       // Keep both texts when a draft is already being written.
       updateDraft(draft.trim() ? `${draft.replace(/\s+$/u, "")}\n\n${pending.text}` : pending.text);
-      const restored = missing.map(
-        (image): BotImageDraft => ({
-          clientId: crypto.randomUUID(),
-          fileName: image.fileName,
-          image,
-          previewUrl: image.previewUrl ?? botImageApiPath(state.bot.id, image.id),
-          sizeBytes: image.sizeBytes,
-          status: "ready",
-        }),
-      );
+      const restored = (pending.images ?? [])
+        .filter((image) => !imageDraftsRef.current.some((draft) => draft.image?.id === image.id))
+        .map(
+          (image): BotImageDraft => ({
+            clientId: crypto.randomUUID(),
+            fileName: image.fileName,
+            image,
+            previewUrl: image.previewUrl ?? botImageApiPath(state.bot.id, image.id),
+            sizeBytes: image.sizeBytes,
+            status: "ready",
+          }),
+        );
       if (restored.length) {
         imageDraftsRef.current = [...imageDraftsRef.current, ...restored];
         setImageDrafts(imageDraftsRef.current);
@@ -1090,7 +1108,7 @@ export function BotChatView({
                 imageUploads
                   ? {
                       drafts: imageDrafts,
-                      error: imageError,
+                      error: imageError ?? editError,
                       hint: imageHint,
                       onFiles: addImages,
                       onRemove: removeImage,
