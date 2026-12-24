@@ -171,7 +171,7 @@ export function ChatGptSubscriptionControls({
       </Button>
 
       {deviceFlow ? (
-        <div className="space-y-2 rounded-content border border-border bg-sheet p-3">
+        <div className="ui-sheet space-y-2 p-3">
           <Status compact value={codexDeviceFlowStatusValues[deviceFlow.status]} />
           <p className="text-xs font-medium text-foreground" role="status">
             {deviceFlowMessage(deviceFlow)}
@@ -655,15 +655,15 @@ export function CodexConnectionPanel({
         <>
           <div
             aria-label="Codex credential method"
-            className="flex w-fit max-w-full flex-wrap rounded-content border border-border bg-sheet p-1"
+            className="flex w-fit max-w-full flex-wrap rounded-control border border-border-control bg-sheet p-0.5"
             role="group"
           >
             {CREDENTIAL_TYPES.map((type) => (
               <button
                 aria-pressed={credentialType === type}
-                className={`min-h-9 rounded-content px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`min-h-9 rounded-control px-3 py-1.5 text-xs font-medium transition-colors ${
                   credentialType === type
-                    ? "bg-control-hover text-foreground"
+                    ? "bg-control-muted text-foreground"
                     : "text-muted hover:text-foreground"
                 }`}
                 disabled={isBusy || removal.checking}

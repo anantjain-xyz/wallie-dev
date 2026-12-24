@@ -195,7 +195,7 @@ describe("Settings server shell", () => {
     const html = await renderStream(settings());
 
     expect(html).not.toContain("<main");
-    expect(html).toContain('class="min-h-full bg-sheet dark:bg-canvas"');
+    expect(html).toContain('class="min-h-full bg-page"');
   });
 
   it("uses geometry-stable section loading and error states", () => {

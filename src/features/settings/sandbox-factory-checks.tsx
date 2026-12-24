@@ -279,7 +279,7 @@ function DefinitionChecks({
           </span>
         </Link>
       </div>
-      <ul className="divide-y divide-border border-y border-border">
+      <ul className="divide-y divide-border rounded-content border border-border">
         {definition.runtimes.map((runtime) => {
           const key = `${definition.kind}:${definition.id}:${runtime.provider}:${runtime.model}`;
           return (
@@ -419,7 +419,7 @@ function RuntimeCheck({
     : [];
 
   return (
-    <li className="space-y-2 py-2.5">
+    <li className="space-y-2 px-3 py-2.5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-0.5">
           <p className="text-xs font-medium text-foreground [overflow-wrap:anywhere]" id={labelId}>

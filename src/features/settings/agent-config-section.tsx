@@ -475,13 +475,7 @@ export function AgentConfigSection({
       title={title}
     >
       <div className="space-y-4">
-        <div
-          className={
-            canManage && !blocked
-              ? "space-y-5 rounded-content border border-border bg-sheet p-3 sm:p-4"
-              : "space-y-4"
-          }
-        >
+        <div className={canManage && !blocked ? "ui-sheet space-y-5 p-3 sm:p-4" : "space-y-4"}>
           {canManage && !blocked ? (
             <>
               {stale && revision ? (

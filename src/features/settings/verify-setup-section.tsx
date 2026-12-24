@@ -183,7 +183,7 @@ export function VerifySetupSection({
       title="Verify setup"
     >
       <div className="space-y-8">
-        <div className="rounded-content border border-border bg-sheet p-3 sm:p-4">
+        <div className="ui-sheet p-3 sm:p-4">
           <div className="mb-4 min-w-0">
             <h3 className={settingsSubheadingClass}>
               {definition
@@ -262,18 +262,20 @@ export function VerifySetupSection({
               .
             </div>
           </div>
-          <SetupCheckTableBase
-            label="Workspace readiness checks"
-            renderNextStep={(row, describedBy) => (
-              <ReadinessNextStep
-                canManage={data.canManage}
-                describedBy={describedBy}
-                pipelineRecoveryHref={pipelineRecoveryHref}
-                row={row}
-              />
-            )}
-            rows={rows}
-          />
+          <div className="ui-sheet px-4 py-1">
+            <SetupCheckTableBase
+              label="Workspace readiness checks"
+              renderNextStep={(row, describedBy) => (
+                <ReadinessNextStep
+                  canManage={data.canManage}
+                  describedBy={describedBy}
+                  pipelineRecoveryHref={pipelineRecoveryHref}
+                  row={row}
+                />
+              )}
+              rows={rows}
+            />
+          </div>
         </div>
       </div>
     </Section>

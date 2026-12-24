@@ -283,7 +283,7 @@ export function FactorySettingsPanel({ defaultFactoryId, workspaceSlug }: Defaul
           Loading factory configuration…
         </p>
       ) : (
-        <div className="space-y-3 rounded-content border border-border bg-sheet p-4">
+        <div className="ui-sheet space-y-3 p-4">
           {snapshot ? (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]" role="status">
               <p>

@@ -651,10 +651,10 @@ function FactoryMembers({
         Workspace owners and admins can manage this factory without an assigned role.
       </p>
       {assigned.length ? (
-        <ul className="divide-y divide-border border-y border-border">
+        <ul className="divide-y divide-border rounded-content border border-border">
           {assigned.map((member) => (
             <li
-              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
               key={member.id}
             >
               <span className="col-span-2 min-w-0 type-body [overflow-wrap:anywhere] sm:col-span-1">

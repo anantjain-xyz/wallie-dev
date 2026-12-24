@@ -22,7 +22,7 @@ export const dateFormatter = new Intl.DateTimeFormat(undefined, {
 export const settingsSubheadingClass = "type-body font-semibold text-foreground";
 export const settingsMinorHeadingClass = "type-secondary font-semibold text-foreground";
 
-/** A bordered group inside a settings `Section`, matching the Default factory and Verify setup boxes. */
+/** A panel inside a settings `Section`, matching the Default factory and Verify setup boxes. */
 export const settingsSubsectionClass = "ui-sheet min-w-0 space-y-4 p-4 sm:p-5";
 
 export const interactiveLinkClass =
@@ -251,7 +251,7 @@ export function UsageSummary({ usage }: { usage: WorkspaceUsageData }) {
       ? "Unavailable"
       : `${usdCost.format(usage.totalCostUsd)}${usage.costUnavailable ? "+" : ""}`;
   return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-content border border-border bg-border [&>div]:bg-sheet [&>div:first-child]:bg-control-hover sm:grid-cols-[1fr_1fr_1fr_1.15fr]">
+    <dl className="ui-sheet grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_1.15fr] [&>div]:-mt-px [&>div]:-ml-px [&>div]:border-t [&>div]:border-l [&>div]:border-border">
       <UsageCell label="Runs started" lead value={runCount.format(usage.totalRuns)} />
       <UsageCell
         label="Input tokens"

@@ -494,7 +494,7 @@ export function SandboxProviderSection({
           )}
 
           {selectedProvider && selectedStatus ? (
-            <div className="w-full min-w-0 space-y-3 rounded-content border border-border bg-sheet p-3 sm:p-4">
+            <div className="ui-sheet w-full min-w-0 space-y-3 p-3 sm:p-4">
               {selectedStatus.connection?.status === "error" ? (
                 <p className="text-xs text-danger">
                   {selectedStatus.connection.lastValidationError ===

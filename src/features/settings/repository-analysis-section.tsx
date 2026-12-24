@@ -437,7 +437,7 @@ export function RepositoryAnalysisSection({
             illustration="blueprint"
           />
         ) : (
-          <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
+          <ul className="ui-sheet divide-y divide-border">
             {selectableRepositories.map((repository) => {
               const selected = selectedRepositoryId === repository.id;
               const ownsDraft = profileDraft?.githubRepositoryId === repository.id;

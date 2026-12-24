@@ -55,16 +55,16 @@ export function WorkspaceBotSpendTable({ spend }: { spend: WorkspaceBotSpend }) 
     <div className="space-y-3" data-workspace-bot-spend={window.window}>
       <div
         aria-label="Window"
-        className="inline-flex rounded-md border border-border p-0.5"
+        className="inline-flex gap-0.5 rounded-full border border-border-control bg-sheet p-0.5"
         role="group"
       >
         {spend.windows.map((entry) => (
           <button
             aria-pressed={entry.window === window.window}
             className={cn(
-              "min-h-8 rounded px-3 text-[13px]",
+              "min-h-8 rounded-full px-3 text-[13px]",
               entry.window === window.window
-                ? "bg-accent-soft font-medium text-foreground"
+                ? "bg-control-muted font-medium text-foreground"
                 : "text-muted hover:text-foreground",
             )}
             key={entry.window}
@@ -80,7 +80,7 @@ export function WorkspaceBotSpendTable({ spend }: { spend: WorkspaceBotSpend }) 
           No bot used the model in the last {WINDOW_LABEL[window.window]}.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border">
+        <div className="ui-sheet overflow-x-auto">
           <table aria-describedby={captionId} className="w-full min-w-[36rem] text-sm">
             <caption className="sr-only" id={captionId}>
               Bot spend per member over the last {WINDOW_LABEL[window.window]}
@@ -133,7 +133,7 @@ export function WorkspaceBotSpendTable({ spend }: { spend: WorkspaceBotSpend }) 
               ))}
             </tbody>
             <tfoot className="tabular-nums">
-              <tr className="border-t border-border bg-canvas font-medium">
+              <tr className="border-t border-border bg-canvas/50 font-medium">
                 <th className="px-3 py-2 text-left" scope="row">
                   Total, {count(totals.members)} {totals.members === 1 ? "member" : "members"}
                 </th>

@@ -81,7 +81,7 @@ export async function GitHubLinkExistingForm({
           every repository the installation can access.
         </p>
         {listed.length > 0 ? (
-          <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
+          <ul className="ui-sheet divide-y divide-border">
             {listed.map((installation) => (
               <li key={installation.installationId}>
                 <form

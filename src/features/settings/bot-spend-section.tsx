@@ -104,7 +104,7 @@ export function BotSpendSectionView({
         ) : null}
         {load === "ready" && limits ? (
           <form
-            className="space-y-4"
+            className="ui-sheet space-y-4 p-4"
             data-bot-spend-form={canManage ? "manage" : "read"}
             onSubmit={submit}
           >

@@ -139,7 +139,11 @@ export function WorkspaceConcurrencySection({
           </p>
         ) : null}
         {loadState === "ready" ? (
-          <form aria-describedby={descriptionId} className="space-y-4" onSubmit={submit}>
+          <form
+            aria-describedby={descriptionId}
+            className="ui-sheet space-y-4 p-4"
+            onSubmit={submit}
+          >
             {!canManage ? (
               <p className="text-[13px] text-muted">
                 Only workspace owners and admins can change this setting.

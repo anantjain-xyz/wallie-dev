@@ -1,10 +1,9 @@
 import "server-only";
 
-import Link from "next/link";
-
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
-import { ConnectionEvidence, connectionViewLink } from "@/features/settings/connection-evidence";
+import { ViewTab } from "@/components/ui/view-tabs";
+import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import { DisconnectPersonalClient } from "@/features/settings/personal-oauth-actions";
 import {
   loadPersonalOAuthConnections,
@@ -104,24 +103,13 @@ export async function PersonalOAuthConnections({
       tagline={`Apps you’ve authorized to act for you in ${workspace.name}.`}
       title="My connected apps"
     >
-      <nav
-        aria-label="Connected app views"
-        className="mb-4 flex flex-wrap gap-x-3 border-b border-border"
-      >
-        <Link
-          aria-current={!history ? "page" : undefined}
-          className={connectionViewLink}
-          href={pageHref(false)}
-        >
+      <nav aria-label="Connected app views" className="mb-4 flex flex-wrap gap-1">
+        <ViewTab current={!history} href={pageHref(false)}>
           Active connections
-        </Link>
-        <Link
-          aria-current={history ? "page" : undefined}
-          className={connectionViewLink}
-          href={pageHref(true)}
-        >
+        </ViewTab>
+        <ViewTab current={history} href={pageHref(true)}>
           Connection history
-        </Link>
+        </ViewTab>
       </nav>
       {data.grants.length ? (
         <ul className="ui-sheet divide-y divide-border">

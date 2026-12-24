@@ -174,7 +174,7 @@ export function ProviderAccessStatusFeedback({
       ? `Sign in to Wallie to manage ${provider} access.`
       : `Couldn’t check ${provider} access.`;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-r-content border-l-2 border-danger bg-control-hover p-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-content border border-danger/40 bg-control-hover p-3">
       <div className="min-w-0 space-y-1">
         <ConnectionEvidence
           label={check === "signed-out" ? "Signed out" : "Status unavailable"}

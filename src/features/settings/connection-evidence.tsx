@@ -78,8 +78,5 @@ export function ConnectionReceipt({ children }: { children: ReactNode }) {
   );
 }
 
-export const connectionViewLink =
-  "inline-flex min-h-11 items-center border-b-2 border-transparent px-1 text-sm font-medium text-muted hover:text-foreground focus-visible:rounded-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-foreground";
-
 export const quietConnectionAction =
   "ui-button min-h-10 border-transparent bg-transparent px-2 text-muted underline underline-offset-4 hover:text-foreground";
