@@ -11,6 +11,7 @@ import type {
 import { normalizeInferenceSources } from "@/lib/repo-inference/contracts";
 import {
   inferRepositoryProfileFromFiles,
+  REPOSITORY_COMMAND_FILES,
   REPOSITORY_INFERENCE_FILE_CANDIDATES,
   type RepositoryInferenceFile,
 } from "@/lib/repo-inference/infer";
@@ -42,7 +43,7 @@ type GitHubFileContent = {
 export class RepositoryProfileError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 404 | 409 | 502,
   ) {
     super(message);
     this.name = "RepositoryProfileError";
@@ -147,7 +148,13 @@ async function readRepositoryFile(input: {
         : null;
 
     return { content, path: input.path };
-  } catch {
+  } catch (error) {
+    // GitHub answers 404 for a file the repository does not have. After any other failure the
+    // file may exist, so the profile stays partial only when it does not decide the commands.
+    const missing = (error as { status?: unknown } | null)?.status === 404;
+    if (!missing && REPOSITORY_COMMAND_FILES.has(input.path)) {
+      throw new RepositoryProfileError(`GitHub could not return ${input.path}.`, 502);
+    }
     return null;
   }
 }
