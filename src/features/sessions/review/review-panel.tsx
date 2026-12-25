@@ -25,6 +25,7 @@ import { PencilIcon } from "@/components/shared/icons/pencil-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { subscribeAuthenticatedChannel } from "@/lib/supabase/realtime-subscription";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { cn } from "@/lib/utils";
 
@@ -385,24 +386,19 @@ export function ArtifactReviewPanel({
       void loadThreads();
       if (selectedRef.current) void loadComments(selectedRef.current);
     }
-    const channel = supabase
-      .channel(`artifact-review:${sessionId}:${artifactId}:${panelId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "artifact_review_threads",
-          filter: `session_id=eq.${sessionId}`,
-        },
-        refresh,
-      )
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") refresh();
-      });
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    const channel = supabase.channel(`artifact-review:${sessionId}:${artifactId}:${panelId}`).on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "artifact_review_threads",
+        filter: `session_id=eq.${sessionId}`,
+      },
+      refresh,
+    );
+    return subscribeAuthenticatedChannel(supabase, channel, (status) => {
+      if (status === "SUBSCRIBED") refresh();
+    });
   }, [artifactId, config, loadComments, loadThreads, panelId, sessionId]);
 
   const chooseThreadId = useCallback(
