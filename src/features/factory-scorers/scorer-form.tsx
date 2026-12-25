@@ -15,6 +15,7 @@ import { z } from "zod";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button, ButtonAnchor } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
+import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { SelectField } from "@/components/ui/select";
 import {
   factoryEditorPost,
@@ -143,6 +144,7 @@ export function ScorerForm({
 }) {
   const router = useRouter();
   const guard = useScorerDraftGuard();
+  const { startNavigation, stopNavigation } = useOptionalRouteProgress();
   const markDirty = guard?.markDirty;
   const setBusy = guard?.setBusy;
   const id = useId();
@@ -520,8 +522,10 @@ export function ScorerForm({
                 )
                   return;
                 event.preventDefault();
+                stopNavigation();
                 guard.guard(() => {
                   guard.markDirty(false);
+                  startNavigation(reloadHref);
                   window.location.assign(reloadHref);
                 }, event.currentTarget);
               }}

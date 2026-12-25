@@ -31,6 +31,7 @@ import { GlassFill } from "@/components/ui/glass";
 import { useLiveRegion } from "@/components/ui/live-region";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import {
   Select,
   SelectContent,
@@ -76,6 +77,7 @@ const viewTabs = [
 export function UiPrimitivesShowcase() {
   const { announce } = useLiveRegion();
   const { pushToast } = useToast();
+  const { stopNavigation } = useOptionalRouteProgress();
   const [theme, setTheme] = useState<(typeof themes)[number]>("light");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [selection, setSelection] = useState("build");
@@ -215,6 +217,7 @@ export function UiPrimitivesShowcase() {
                 href="?tab=all"
                 onClick={(event) => {
                   event.preventDefault();
+                  stopNavigation();
                   setView("all");
                 }}
                 scroll={false}
@@ -231,6 +234,7 @@ export function UiPrimitivesShowcase() {
                   key={tab.value}
                   onClick={(event) => {
                     event.preventDefault();
+                    stopNavigation();
                     setView(tab.value);
                   }}
                   scroll={false}

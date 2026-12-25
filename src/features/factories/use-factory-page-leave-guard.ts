@@ -9,6 +9,7 @@ import {
 } from "@/components/app-shell/history-traversal-guard";
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
+import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 
 /**
  * Page-level leave guard for a `?factory=` Factory page whose sections save on
@@ -25,6 +26,7 @@ export function useFactoryPageLeaveGuard(
   { description }: { description: string },
 ) {
   const router = useRouter();
+  const { startNavigation } = useOptionalRouteProgress();
   const { confirmDiscard, dialog } = useDiscardChangesDialog();
   const [returnFailed, setReturnFailed] = useState(false);
   const confirmLeave = useCallback(
@@ -72,7 +74,10 @@ export function useFactoryPageLeaveGuard(
       event.preventDefault();
       event.stopPropagation();
       const href = destination.pathname + destination.search + destination.hash;
-      confirmLeave(() => router.push(href));
+      confirmLeave(() => {
+        startNavigation(href);
+        router.push(href);
+      });
     }
     window.addEventListener("beforeunload", warnOnUnload);
     document.addEventListener("click", guardLink, true);
@@ -82,7 +87,7 @@ export function useFactoryPageLeaveGuard(
       window.removeEventListener("beforeunload", warnOnUnload);
       document.removeEventListener("click", guardLink, true);
     };
-  }, [confirmLeave, dirty, factoryId, router]);
+  }, [confirmLeave, dirty, factoryId, router, startNavigation]);
 
   useHistoryTraversalGuard(dirty, {
     isDirty: () => dirty,
