@@ -71,3 +71,18 @@ describe("glass in repeated rows", () => {
     expect(screen.getByRole("button", { name: "Move up" }).querySelector("canvas")).toBeNull();
   });
 });
+
+describe("glass in floating surfaces", () => {
+  it("leaves the neutral buttons of a dialog to CSS, so the page does not show in them", async () => {
+    stubGpu();
+    render(
+      <div data-glass-skip="">
+        <Button className="ui-button">Cancel</Button>
+        <Button className="ui-button-primary">Save</Button>
+      </div>,
+    );
+    await waitFor(() => expect(screen.getAllByTestId("glass")).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Save" }).querySelector("canvas")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel" }).querySelector("canvas")).toBeNull();
+  });
+});

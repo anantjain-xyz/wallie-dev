@@ -41,7 +41,7 @@ export function WorkspaceRosterActions({
       <div
         className={
           open
-            ? "mt-1 flex flex-wrap justify-end gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-9"
+            ? "mt-2 flex flex-wrap justify-end gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-9"
             : undefined
         }
         hidden={!open}
