@@ -228,7 +228,7 @@ How to read this: [README](README.md).
 - Fix: [`4fc30fdf`](https://github.com/anantjain-xyz/wallie-dev/commit/4fc30fdf0d56791aba3fd80142bd0cef2ec5ac57) ([#1226](https://github.com/anantjain-xyz/wallie-dev/pull/1226))
 - Invariant: Every href expectation (toHaveAttribute) in a browser spec whose written value names Settings or Workspace matches a URL the current section homes table produces, except two named stale expectations.
 - Root cause: stale-test-after-ui-change
-- Test: `src/lib/verification/e2e-spec-sources.invariants.test.ts`, “destinations the browser specs expect > every Settings or Workspace href a spec expects is one the current route helpers can produce, outside the named exceptions”
+- Test: `src/lib/verification/e2e-spec-sources.invariants.test.ts`, “destinations the browser specs expect > every Settings or Workspace href a spec expects is one the current route helpers can produce”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
 - Note: Scan over every spec, checked against the real route helpers; a matching value the scan cannot turn into a pattern fails. Values held in variables that name neither area are not recognised as Settings links.
 
