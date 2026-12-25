@@ -25,7 +25,15 @@ export async function ensureWorkflow<Params>(
   try {
     await binding.create({ id, params });
   } catch (createError) {
-    const status = await (await binding.get(id)).status();
+    let status: { status: string };
+    try {
+      status = await (await binding.get(id)).status();
+    } catch (lookupError) {
+      throw new Error(
+        `Workflow delivery is unconfirmed: ${redactedLogError(createError)}; its lookup failed.`,
+        { cause: lookupError },
+      );
+    }
     if (status.status === "unknown")
       throw new Error("Workflow delivery is unconfirmed.", { cause: createError });
   }
