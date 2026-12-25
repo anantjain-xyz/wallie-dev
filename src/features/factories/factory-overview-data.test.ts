@@ -48,6 +48,7 @@ function makeSupabaseMock(counts: Record<string, number> = {}, overrides: TableO
       select: () => builder,
       eq: filter("eq"),
       neq: filter("neq"),
+      gt: filter("gt"),
       is: filter("is"),
       not: filter("not"),
       match: filter("match"),
@@ -202,7 +203,7 @@ describe("loadFactoryOverviewData", () => {
   });
 
   it("loads workflow, automation, context, memory, and grant summaries for factory managers", async () => {
-    const { queriedTables, supabase } = makeSupabaseMock({
+    const { filters, queriedTables, supabase } = makeSupabaseMock({
       factory_agents: 3,
       factory_scorers: 2,
       factory_context_sources: 4,
@@ -265,6 +266,7 @@ describe("loadFactoryOverviewData", () => {
       nextCursor: null,
     });
 
+    const startedAt = Date.now();
     const data = await loadFactoryOverviewData(supabase, {
       workspaceId: "ws-1",
       factory: { ...factory, canManage: true },
@@ -297,6 +299,12 @@ describe("loadFactoryOverviewData", () => {
     expect(data.contextCount).toBe(4);
     expect(data.memory).toEqual({ approvedCount: 1, pendingReviewCount: 1 });
     expect(data.activeGrantsCount).toBe(2);
+    // Only grants that are neither revoked nor expired are active.
+    const grantFilters = filters.filter(([table]) => table === "factory_execution_grants");
+    expect(grantFilters).toContainEqual(["factory_execution_grants", "is", "revoked_at", null]);
+    const unexpired = grantFilters.find(([, method]) => method === "gt");
+    expect(unexpired?.[2]).toBe("expires_at");
+    expect(Date.parse(String(unexpired?.[3]))).toBeGreaterThanOrEqual(startedAt);
     expect(queriedTables).toContain("factory_definition_drafts");
   });
 

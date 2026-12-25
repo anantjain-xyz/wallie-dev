@@ -187,6 +187,7 @@ export async function loadFactoryOverviewData(
           .select("id", { count: "exact", head: true })
           .match(owner)
           .is("revoked_at", null)
+          .gt("expires_at", new Date().toISOString())
       : Promise.resolve({ count: null, error: null }),
   ]);
 
