@@ -131,6 +131,23 @@ afterEach(() => {
 });
 
 describe("SessionSidebarNav", () => {
+  // The rule of 9b1ae914 (#815): a label that names the action already says the state.
+  it("names each pin button after what it does, without a pressed state that contradicts it", async () => {
+    await mount(LIST);
+    for (const { number, pinnedAt } of [...LIST.pinned, ...LIST.recent]) {
+      const name = `${pinnedAt ? "Unpin" : "Pin"} session #${number}`;
+      expect(screen.getByRole("button", { name })).not.toHaveAttribute("aria-pressed");
+    }
+  });
+
+  it("shows the whole name of a focused session, which its row can cut off", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await mount(LIST);
+    const link = screen.getByRole("link", { name: s2.title });
+    while (document.activeElement !== link) await user.tab();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(s2.title);
+  });
+
   it("holds the place with skeleton rows until the list loads", () => {
     const { container } = render(<SessionSidebarNav workspace={{ id: "w", slug: "acme" }} />);
     expect(container.firstElementChild).toHaveClass("ui-session-skeleton");

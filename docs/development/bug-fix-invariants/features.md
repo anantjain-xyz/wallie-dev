@@ -2355,9 +2355,9 @@ How to read this: [README](README.md).
 ### 8a2d574e-2: Native title tooltips hid information from keyboard and touch users
 
 - Fix: [`8a2d574e`](https://github.com/anantjain-xyz/wallie-dev/commit/8a2d574eeb0a192fee0576983e895c29d5ea4a77) ([#1183](https://github.com/anantjain-xyz/wallie-dev/pull/1183))
-- Invariant: No element written in the shipped TSX with a lowercase tag, or as Button, has a title attribute, except input and iframe.
+- Invariant: No element written in the shipped TSX with a lowercase tag, or as Button or Link, has a title attribute, except input and iframe.
 - Root cause: native-title-inaccessible
-- Test: `src/app/native-titles.invariants.test.ts`, “no HTML element or Button in the shipped interface carries a native title, except input and iframe”
+- Test: `src/app/native-titles.invariants.test.ts`, “no HTML element, Button or Link in the shipped interface carries a native title, except input and iframe”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
 
 ### 8a4493ab-1: An outdated run reconcile can show an error
