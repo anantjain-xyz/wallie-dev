@@ -161,7 +161,7 @@ describe("revision review workspace", () => {
     expect(feedback).not.toHaveTextContent(submittedAt);
     expect(feedback).not.toHaveTextContent(batchId.slice(0, 8));
     expect(screen.getByText("Producing run · completed")).toBeVisible();
-    expect(screen.getByText("codex · test · Attempt 1")).toBeVisible();
+    expect(screen.getByText("codex · test · Job attempt 1")).toBeVisible();
     expect(screen.getByRole("link", { name: "Producing run activity" })).toHaveAttribute(
       "href",
       `#wallie-run-${runId}`,
@@ -229,7 +229,7 @@ describe("revision review workspace", () => {
     });
     expect(within(missingMetadata).getByText("Unknown time")).toBeVisible();
     expect(missingMetadata.querySelector("time")).toBeNull();
-    expect(screen.getByText("Model unavailable · Attempt unknown")).toBeVisible();
+    expect(screen.getByText("Model unavailable · Job attempt unknown")).toBeVisible();
 
     await user.click(missingMetadata);
     const snapshot = within(

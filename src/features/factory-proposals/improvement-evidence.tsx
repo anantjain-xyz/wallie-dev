@@ -110,7 +110,7 @@ export async function ImprovementEvidence({
       title: session ? `Session #${session.number}: ${session.title}` : "Run name unavailable",
       detail: [
         run?.stage_name || member.stage_slug || run?.stage_slug,
-        `attempt ${member.run_attempt_count}`,
+        `job attempt ${member.run_attempt_count}`,
       ]
         .filter(Boolean)
         .join(" · "),

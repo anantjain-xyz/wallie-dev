@@ -102,12 +102,13 @@ describe("revision review metadata", () => {
         fireEvent.click(row);
         await screen.findByRole("region", { name: "Exact submitted feedback" });
 
-        const identities = screen.getAllByText(/Attempt (?:\d|unknown)/);
+        const identities = screen.getAllByText(/attempt (?:\d|unknown)/i);
         const model = [model_provider, model_name].filter(Boolean);
         expect(identities.map(({ textContent }) => parts(textContent))).toEqual(
           Array.from({ length: 2 }, () => [
             ...(model.length ? model : ["Model unavailable"]),
-            `Attempt ${attempt_count ?? "unknown"}`,
+            // Not the stage's attempt: a rejected stage continues in a new job, which counts from 1.
+            `Job attempt ${attempt_count ?? "unknown"}`,
           ]),
         );
 

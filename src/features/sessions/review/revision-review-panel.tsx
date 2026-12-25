@@ -34,7 +34,7 @@ function RunIdentity({ run, label }: { run: ReviewRun; label: string }) {
       </p>
       <p>
         {[run.model_provider, run.model_name].filter(Boolean).join(" · ") || "Model unavailable"}
-        {" · "}Attempt {run.attempt_count ?? "unknown"}
+        {" · "}Job attempt {run.attempt_count ?? "unknown"}
       </p>
       <RunActivityLink
         className="mt-2 inline-flex min-h-11 items-center text-accent underline"
