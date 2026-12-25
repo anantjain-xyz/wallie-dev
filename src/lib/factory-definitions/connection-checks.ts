@@ -118,17 +118,17 @@ export async function loadSandboxConnectionFactoryChecks(input: {
       affected.flatMap(({ definitions }) => definitions.map(({ bundle }) => bundle.repositoryId)),
     ),
   ];
-  const repositories = repositoryIds.length
-    ? await client
-        .from("github_repositories")
-        .select("id, full_name")
-        .eq("workspace_id", workspaceId)
-        .in("id", repositoryIds)
-    : { data: [], error: null };
-  if (repositories.error) throw repositories.error;
-  const repositoryNames = new Map(
-    (repositories.data ?? []).map((row) => [row.id.toLowerCase(), row.full_name]),
-  );
+  const repositoryNames = new Map<string, string>();
+  // The IDs go into the request URL, which the gateway refuses once it is too long.
+  for (let offset = 0; offset < repositoryIds.length; offset += 100) {
+    const { data, error } = await client
+      .from("github_repositories")
+      .select("id, full_name")
+      .eq("workspace_id", workspaceId)
+      .in("id", repositoryIds.slice(offset, offset + 100));
+    if (error) throw error;
+    for (const row of data) repositoryNames.set(row.id.toLowerCase(), row.full_name);
+  }
 
   const result: FactoryConnectionCheckFactory[] = await Promise.all(
     affected.map(async ({ factory, definitions }) => ({

@@ -40,7 +40,11 @@ const catalog: FactoryDefinitionCatalog = {
 const agent = { provider: "claude-code", model: "claude-sonnet-4-6" } as const;
 const reviewAgent = { provider: "codex", model: "gpt-5.6-sol" } as const;
 
-function compiled(sandboxProvider: "e2b" | "vercel", reviewRuntime = false) {
+function compiled(
+  sandboxProvider: "e2b" | "vercel",
+  reviewRuntime = false,
+  repository = repositoryId,
+) {
   const result = compileFactoryDefinition(
     {
       kind: "structured",
@@ -48,7 +52,7 @@ function compiled(sandboxProvider: "e2b" | "vercel", reviewRuntime = false) {
         schemaVersion: 1,
         kind: "serial",
         pipeline: pipelineId,
-        repository: repositoryId,
+        repository,
         sandboxProvider,
         agent: {
           ...agent,
@@ -73,7 +77,7 @@ function compiled(sandboxProvider: "e2b" | "vercel", reviewRuntime = false) {
         ],
       },
     },
-    catalog,
+    { ...catalog, repositories: [{ id: repository, workspaceId }] },
   );
   if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
   return { canonical_digest: result.canonicalDigest, definition_json: result.definitionJson };
@@ -121,8 +125,14 @@ function testClient(fixture: Fixture) {
             const row = fixture.drafts[factoryId];
             return Response.json(row ? [{ ...row, settings_metadata: {}, created_at: "" }] : []);
           }
-          case "github_repositories":
-            return Response.json([{ id: repositoryId, full_name: "acme/app" }]);
+          case "github_repositories": {
+            // The gateway refuses a longer request line.
+            if (url.href.length > 8_000) return Response.json({ message: "" }, { status: 414 });
+            const ids = url.searchParams.get("id")!.slice("in.(".length, -1).split(",");
+            return Response.json(
+              ids.map((id) => ({ id, full_name: id === repositoryId ? "acme/app" : `acme/${id}` })),
+            );
+          }
           default:
             throw new Error(`Unexpected table ${table}`);
         }
@@ -287,6 +297,34 @@ describe("loadSandboxConnectionFactoryChecks", () => {
     });
 
     expect(result.factories.map(({ name }) => name)).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("names the repository of every factory, however many repositories there are", async () => {
+    mocks.latest.mockResolvedValue(null);
+    const id = (kind: number, index: number) =>
+      `54300000-0003-4000-8000-${kind}${String(index).padStart(11, "0")}`;
+    const factories = Array.from({ length: 250 }, (_, index) => ({
+      id: id(1, index),
+      name: `Factory ${index}`,
+      is_default: false,
+    }));
+    const drafts = Object.fromEntries(
+      factories.map((factory, index) => [
+        factory.id,
+        { id: id(2, index), ...compiled("e2b", false, id(3, index)) },
+      ]),
+    );
+    const { client } = testClient(fixture({ activations: {}, drafts, factories, revisions: {} }));
+
+    const result = await loadSandboxConnectionFactoryChecks({
+      client,
+      workspaceId,
+      provider: "e2b",
+    });
+
+    expect(result.factories.map(({ definitions }) => definitions[0]!.repository.fullName)).toEqual(
+      factories.map((_, index) => `acme/${id(3, index)}`),
+    );
   });
 
   it("reports a legacy workspace with no factory definition", async () => {
