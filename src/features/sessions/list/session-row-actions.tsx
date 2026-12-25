@@ -78,6 +78,17 @@ function archiveOverrideFromSession(
   };
 }
 
+type UndoResult = Awaited<ReturnType<typeof unarchiveSessionFromClient>>;
+
+/**
+ * Rows on the page by session. An Undo notice outlives the row that raised it:
+ * another scope mounts a new row for the session, and that one must change.
+ */
+const undoListeners = new Map<
+  string,
+  Set<(result: UndoResult, undoneArchivedAt: string) => void>
+>();
+
 export function SessionRowIsland({
   connections,
   detailHref,
@@ -161,6 +172,27 @@ export function SessionRowIsland({
     };
   }, [hiddenFromCurrentScope, hideSession, session.id, showSession]);
 
+  useEffect(() => {
+    const apply = (result: UndoResult, undoneArchivedAt: string) => {
+      const latest = latestSessionRef.current;
+      setArchiveOverride(
+        shouldApplyArchiveResult(result, latest, undoneArchivedAt)
+          ? archiveOverrideFromSession(latest, {
+              archivedAt: null,
+              phaseStatus: result.phaseStatus,
+            })
+          : null,
+      );
+    };
+    const listeners = undoListeners.get(session.id) ?? new Set();
+    undoListeners.set(session.id, listeners.add(apply));
+    return () => {
+      listeners.delete(apply);
+      if (!listeners.size && undoListeners.get(session.id) === listeners)
+        undoListeners.delete(session.id);
+    };
+  }, [session.id]);
+
   function requestArchive() {
     if (archiveInFlightRef.current || hiddenFromCurrentScope) return;
 
@@ -222,7 +254,6 @@ export function SessionRowIsland({
               archiveInFlightRef.current = true;
               void (async () => {
                 try {
-                  const archivedAtBeforeUndo = latestSessionRef.current.archivedAt;
                   const undoResult = await unarchiveSessionFromClient({
                     expectedArchivedAt: archivedAtResult,
                     sessionId: session.id,
@@ -236,19 +267,8 @@ export function SessionRowIsland({
                     router.refresh();
                     return;
                   }
-                  const latestAfterUndo = latestSessionRef.current;
-                  if (
-                    !shouldApplyArchiveResult(undoResult, latestAfterUndo, archivedAtBeforeUndo)
-                  ) {
-                    setArchiveOverride(null);
-                    return;
-                  }
-                  setArchiveOverride(
-                    archiveOverrideFromSession(latestAfterUndo, {
-                      archivedAt: null,
-                      phaseStatus: undoResult.phaseStatus,
-                    }),
-                  );
+                  for (const apply of undoListeners.get(session.id) ?? [])
+                    apply(undoResult, archivedAtResult);
                   pushToast({
                     priority: "polite",
                     title: `Archive undone for session #${session.number}.`,
