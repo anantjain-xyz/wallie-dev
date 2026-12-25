@@ -273,7 +273,7 @@ const CONSTRUCTIVE =
   /^(activate|adopt|create|enable|open|publish|queue|restore|start|verify|retry pull request)\b/i;
 /** Actions that end, withdraw or overwrite something: content, access, progress or unsaved edits. */
 const REMOVING =
-  /^(archive|delete|disable|discard|disconnect|dismiss|erase|forget|leave|release|remove|revoke|stop|unlink|analyze again|apply retention limits|change repository|mark for archive|retry cleanup)\b/i;
+  /^(archive|delete|disable|discard|disconnect|dismiss|erase|forget|leave|pause|release|remove|revoke|stop|unlink|analyze again|apply retention limits|change repository|mark for archive|retry cleanup)\b/i;
 /** Labels the rule is not applied to. */
 const UNDECIDED = new Map([
   ["Mark ready", "danger on main although it removes nothing: a live violation of the rule"],

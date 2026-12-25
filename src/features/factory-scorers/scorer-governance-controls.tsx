@@ -5,15 +5,8 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import type { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { GlassFill } from "@/components/ui/glass";
+import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -75,6 +68,10 @@ export function ScorerPauseControl({
     savedCurrent: (result) => (result.action === "pause" ? result.pause : undefined),
   });
   const pause = action.current;
+  // A saved pause has a new revision, which ends the confirmation for this one.
+  const [confirmingRevision, setConfirmingRevision] = useState<number | null>(null);
+  const confirming = !pause.paused && confirmingRevision === pause.revision;
+  const control = useRef<HTMLButtonElement>(null);
   const toggle = () =>
     void action.run({ action: "pause", expectedRevision: pause.revision, paused: !pause.paused });
   return (
@@ -84,6 +81,7 @@ export function ScorerPauseControl({
           className="ui-button"
           disabled={action.busy || action.conflict}
           onClick={toggle}
+          ref={control}
           type="button"
         >
           <ActionButtonLabel
@@ -93,37 +91,35 @@ export function ScorerPauseControl({
           />
         </Button>
       ) : (
-        <AlertDialog>
-          <AlertDialogTrigger
-            className="ui-button"
-            disabled={action.busy || action.conflict}
-            type="button"
-          >
-            <GlassFill />
-            <ActionButtonLabel
-              idle="Pause sampled evaluations"
-              pending={action.busy}
-              pendingLabel="Saving…"
-            />
-          </AlertDialogTrigger>
-          <AlertDialogContent
-            title="Pause this scorer across all rubric revisions?"
-            description="In this factory, new sampled evaluations for this scorer will be skipped, and queued work and retries will wait. Active attempts can finish. Production runs continue."
-          >
-            <div className="flex flex-wrap justify-end gap-2">
-              <AlertDialogCancel className="ui-button">
-                <GlassFill />
-                Keep evaluating
-              </AlertDialogCancel>
-              <AlertDialogAction className="ui-button ui-button-danger" onClick={toggle}>
-                <GlassFill />
-                Pause evaluations
-              </AlertDialogAction>
-            </div>
-          </AlertDialogContent>
-        </AlertDialog>
+        <DestructiveConfirmationDialog
+          actionDisabled={action.conflict}
+          actionLabel="Pause evaluations"
+          cancelLabel="Keep evaluating"
+          description="In this factory, new sampled evaluations for this scorer will be skipped, and queued work and retries will wait. Active attempts can finish. Production runs continue."
+          errorMessage={action.message?.kind === "error" ? action.message.text : null}
+          onConfirm={toggle}
+          onOpenChange={(open) => {
+            if (open) action.setMessage(null);
+            setConfirmingRevision(open ? pause.revision : null);
+          }}
+          open={confirming}
+          pending={action.busy}
+          pendingLabel="Saving…"
+          restoreFocusRef={control}
+          title="Pause this scorer across all rubric revisions?"
+          trigger={
+            <Button
+              className="ui-button"
+              disabled={action.busy || action.conflict}
+              ref={control}
+              type="button"
+            >
+              Pause sampled evaluations
+            </Button>
+          }
+        />
       )}
-      <GovernanceFeedback action={action} />
+      {confirming ? null : <GovernanceFeedback action={action} />}
     </div>
   );
 }
