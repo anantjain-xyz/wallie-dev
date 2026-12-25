@@ -226,7 +226,7 @@ How to read this: [README](README.md).
 ### 4fc30fdf-3: factory-navigation e2e expected a legacy ?category=personal URL the page no longer emits
 
 - Fix: [`4fc30fdf`](https://github.com/anantjain-xyz/wallie-dev/commit/4fc30fdf0d56791aba3fd80142bd0cef2ec5ac57) ([#1226](https://github.com/anantjain-xyz/wallie-dev/pull/1226))
-- Invariant: Every href expectation (toHaveAttribute) in a browser spec whose written value names Settings or Workspace matches a URL the current section homes table produces, except two named stale expectations.
+- Invariant: Every href expectation (toHaveAttribute) in a browser spec whose written value names Settings or Workspace matches a URL the current section homes table produces.
 - Root cause: stale-test-after-ui-change
 - Test: `src/lib/verification/e2e-spec-sources.invariants.test.ts`, “destinations the browser specs expect > every Settings or Workspace href a spec expects is one the current route helpers can produce”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
@@ -322,7 +322,7 @@ How to read this: [README](README.md).
 ### 651fc967-1: Deployment backfill read a single page
 
 - Fix: [`651fc967`](https://github.com/anantjain-xyz/wallie-dev/commit/651fc9679e3bedbdcafb9c0482997bcdec4932a1) ([#1199](https://github.com/anantjain-xyz/wallie-dev/pull/1199))
-- Invariant: For every deployment history, --days window and cap, a dry run of the backfill visits exactly the newest deployments inside the window up to the cap, oldest first; its summary says truncated when more than the cap were in the window and not truncated when fewer were; and every GitHub read carries a token less than an hour old.
+- Invariant: For every deployment history, --days window and cap, a dry run of the backfill visits exactly the newest deployments inside the window up to the cap, oldest first; its summary says truncated exactly when more than the cap were in the window; and every GitHub read carries a token less than an hour old.
 - Root cause: missing-pagination
 - Test: `src/lib/factory-deployments/backfill-script.invariants.test.ts`, “GitHub deployment backfill script > visits every deployment inside the --days window up to the cap, oldest first, and says when the cap cut it short”
   - With the bug back: `Counterexample: [{"maxDeployments":3000,"requestMs":0,"ages":[427722.7722772277,1283168.316831683,2138613.861386139,2994059.405940594,3849504.9504950494,4704950.495049505,5560396.039603961,6415841.584158416,7271287.1287…`
@@ -585,9 +585,9 @@ How to read this: [README](README.md).
 ### aaf96916-1: supabase start failures in CI printed no output
 
 - Fix: [`aaf96916`](https://github.com/anantjain-xyz/wallie-dev/commit/aaf96916a2ba53b14b88cd4f733f0d45e24bccd4) ([#1138](https://github.com/anantjain-xyz/wallie-dev/pull/1138))
-- Invariant: For every output and exit status of `supabase start`, each step that runs it in a workflow other than authenticated-performance.yml fails exactly when the start fails, and then prints every captured line.
+- Invariant: For every output and exit status of `supabase start`, each workflow step that runs it fails exactly when the start fails, and then prints every captured line.
 - Root cause: ci-failure-output-discarded
-- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “CI steps that explain a failure > every supabase start outside authenticated-performance.yml fails its step exactly when the start fails, and then prints all captured output”
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “CI steps that explain a failure > every supabase start fails its step exactly when the start fails, and then prints all captured output”
   - With the bug back: `Counterexample: [{"name":"database-test-shard","step":{"name":"Start isolated local Supabase","run":"supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > \"$RUNNER_TEMP/supabase-start.log\" 2>&1"}},[…`
 
 ### aaf96916-2: Database diagnostics step failed on a container that did not exist
