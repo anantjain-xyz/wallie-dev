@@ -11,6 +11,7 @@ import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts"
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import { mapRepositoryProfileRow } from "@/lib/repo-inference/server";
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { readAllRows } from "@/lib/supabase/read-all-rows";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -139,9 +140,9 @@ export async function loadWorkspaceGitHubData(
 ): Promise<WorkspaceGitHubData> {
   const [
     { data: installationRows, error: installationError },
-    { data: repositoryRows, error: repositoryError },
-    { data: onboardingRows, error: onboardingError },
-    { data: profileRows, error: profileError },
+    repositoryRows,
+    onboardingRows,
+    profileRows,
   ] = await Promise.all([
     admin
       .from("github_installations")
@@ -149,32 +150,44 @@ export async function loadWorkspaceGitHubData(
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(1),
-    admin
-      .from("github_repositories")
-      .select(repositorySelect)
-      .eq("workspace_id", workspaceId)
-      .order("full_name", { ascending: true }),
-    admin
-      .from("repository_onboarding_status")
-      .select(onboardingSelect)
-      .eq("workspace_id", workspaceId),
-    admin
-      .from("workspace_repository_profiles")
-      .select(profileSelect)
-      .eq("workspace_id", workspaceId),
+    // A workspace can have more repositories than one response holds.
+    readAllRows((from, to) =>
+      admin
+        .from("github_repositories")
+        .select(repositorySelect)
+        .eq("workspace_id", workspaceId)
+        .order("full_name", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    readAllRows((from, to) =>
+      admin
+        .from("repository_onboarding_status")
+        .select(onboardingSelect)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    readAllRows((from, to) =>
+      admin
+        .from("workspace_repository_profiles")
+        .select(profileSelect)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
   ]);
 
-  const firstError = installationError ?? repositoryError ?? onboardingError ?? profileError;
-  if (firstError) throw firstError;
+  if (installationError) throw installationError;
 
   const onboardingByRepositoryId = new Map(
-    ((onboardingRows ?? []) as OnboardingRow[]).map((row) => [row.github_repository_id, row]),
+    (onboardingRows as OnboardingRow[]).map((row) => [row.github_repository_id, row]),
   );
   const profilesByRepositoryId = new Map(
-    (profileRows ?? []).map((row) => [row.github_repository_id, mapRepositoryProfileRow(row)]),
+    profileRows.map((row) => [row.github_repository_id, mapRepositoryProfileRow(row)]),
   );
-  const primaryProfileRow = (profileRows ?? []).find((row) => row.is_primary);
-  const repositories = (repositoryRows ?? []).map((row) => {
+  const primaryProfileRow = profileRows.find((row) => row.is_primary);
+  const repositories = repositoryRows.map((row) => {
     const repository = mapRepository(row);
     return {
       ...repository,

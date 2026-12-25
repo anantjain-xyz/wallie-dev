@@ -441,6 +441,64 @@ describe("GitHub repository sync", () => {
     expect([...table.keys()]).toEqual([2]);
   });
 
+  it("returns and cleans up every repository when there are more than one response holds", async () => {
+    const repos = Array.from({ length: 1201 }, (_, index) => ({
+      id: index + 1,
+      name: `r${index + 1}`,
+      full_name: `fixture/r${String(index + 1).padStart(4, "0")}`,
+      html_url: `https://github.com/fixture/r${index + 1}`,
+      private: true,
+      archived: false,
+    }));
+    const table = new Map<number, Record<string, unknown>>();
+    let longestUrl = 0;
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      longestUrl = Math.max(longestUrl, request.url.length);
+      if (url.pathname.endsWith("/github_installations")) return Response.json(installation);
+      if (request.method === "POST") {
+        for (const row of (await request.json()) as { repo_id: number }[])
+          table.set(row.repo_id, { id: `row-${row.repo_id}`, ...row });
+        return new Response(null, { status: 201 });
+      }
+      if (request.method === "DELETE") {
+        const ids = url.searchParams.get("repo_id")!.match(/\d+/g)!.map(Number);
+        ids.forEach((id) => table.delete(id));
+        return new Response(null, { status: 204 });
+      }
+      expect(url.searchParams.get("order")).toMatch(/\b(repo_)?id\.asc$/);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const limit = Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000);
+      return Response.json([...table.values()].slice(offset, offset + limit));
+    };
+    mocked.createSupabaseAdminClient.mockReturnValue(
+      createClient<Database>("http://localhost:54321", "fixture-key", {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch },
+      }),
+    );
+    let granted = repos;
+    mocked.request.mockImplementation(
+      async (_route: string, { page, per_page }: { page: number; per_page: number }) => ({
+        data: { repositories: granted.slice((page - 1) * per_page, page * per_page) },
+      }),
+    );
+    const sync = () =>
+      syncGitHubRepositoriesForWorkspace(
+        { installationId: installation.installation_id, workspaceId: workspaceA },
+        {},
+      );
+
+    const result = await sync();
+    expect(result.repositories.map(({ repoId }) => repoId)).toEqual(repos.map(({ id }) => id));
+
+    granted = repos.slice(0, 1);
+    expect((await sync()).repositories).toHaveLength(1);
+    expect([...table.keys()]).toEqual([1]);
+    expect(longestUrl).toBeLessThan(4_000);
+  });
+
   it("propagates unrelated database errors before mutating existing inventory", async () => {
     const requests = mockRepositorySync("42501");
 
