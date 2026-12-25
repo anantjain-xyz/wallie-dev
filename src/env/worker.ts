@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+/** A variable left blank, as in a copied .env.example, means unset. */
+export const blankAsUnset = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? undefined : value;
+
 /**
  * Ceiling for one attempt: the longest sandbox lifetime that E2B, Vercel and
  * Daytona all grant on a paid plan. The database enforces the same bound.
@@ -8,12 +12,15 @@ export const MAX_WORKER_JOB_TIMEOUT_MS = 24 * 60 * 60_000;
 /** Fits every supported sandbox plan, including the free ones. */
 export const DEFAULT_WORKER_JOB_TIMEOUT_MS = 30 * 60_000;
 
-export const workerJobTimeoutMsSchema = z.coerce
-  .number()
-  .int()
-  .positive()
-  .max(MAX_WORKER_JOB_TIMEOUT_MS)
-  .default(DEFAULT_WORKER_JOB_TIMEOUT_MS);
+export const workerJobTimeoutMsSchema = z.preprocess(
+  blankAsUnset,
+  z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(MAX_WORKER_JOB_TIMEOUT_MS)
+    .default(DEFAULT_WORKER_JOB_TIMEOUT_MS),
+);
 
 /** Jobs one worker process runs at once; per-workspace limits still apply. */
 const DEFAULT_WORKER_MAX_CONCURRENT_JOBS = 10;
@@ -26,7 +33,7 @@ const MAX_WORKER_MAX_CONCURRENT_JOBS = 100;
  * running at the default or a clamped value.
  */
 export const workerMaxConcurrentJobsSchema = z.preprocess(
-  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  blankAsUnset,
   z.coerce
     .number()
     .int()
@@ -36,20 +43,20 @@ export const workerMaxConcurrentJobsSchema = z.preprocess(
 );
 
 export const workerRunCaptureEnvSchema = z.object({
-  WALLIE_ORDERED_RUN_CAPTURE_ENABLED: z
-    .enum(["true", "false"])
-    .default("true")
-    .transform((value) => value === "true"),
+  WALLIE_ORDERED_RUN_CAPTURE_ENABLED: z.preprocess(
+    blankAsUnset,
+    z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((value) => value === "true"),
+  ),
 });
 
 export const workerControlEnvSchema = workerRunCaptureEnvSchema.extend({
-  WORKER_JOB_TIMEOUT_MS: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    workerJobTimeoutMsSchema,
-  ),
+  WORKER_JOB_TIMEOUT_MS: workerJobTimeoutMsSchema,
   WORKER_MAX_CONCURRENT_JOBS: workerMaxConcurrentJobsSchema,
   WORKER_CONTROL_SOCKET: z.preprocess(
-    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    blankAsUnset,
     z
       .string()
       .startsWith("/", "WORKER_CONTROL_SOCKET must be an absolute Unix socket path")
