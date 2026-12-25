@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => {
   class DaytonaNotFoundError extends Error {}
@@ -12,6 +12,16 @@ const mocked = vi.hoisted(() => {
 vi.mock("@daytona/sdk", () => ({
   Daytona: mocked.Daytona,
   DaytonaNotFoundError: mocked.DaytonaNotFoundError,
+}));
+
+// Vitest cannot fake this module's timers, so wait with the global timer, which it can.
+vi.mock("node:timers/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:timers/promises")>()),
+  setTimeout: (ms: number, value: unknown, { signal }: { signal: AbortSignal }) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, ms, value);
+      signal.addEventListener("abort", () => (clearTimeout(timer), reject(signal.reason)));
+    }),
 }));
 
 vi.mock("./setup", () => ({ prepareSessionSandbox: mocked.prepare }));
@@ -315,6 +325,60 @@ describe("Daytona sandbox driver", () => {
         expect(deletions).toEqual(["after exit"]);
       },
     );
+
+    describe("while every status request fails", () => {
+      beforeEach(() => void vi.useFakeTimers());
+      afterEach(() => void vi.useRealTimers());
+
+      const second = 1_000;
+      const failAfter = (ms: number) => () =>
+        new Promise<never>((_resolve, reject) => {
+          setTimeout(() => reject(new Error("socket hang up")), ms);
+        });
+
+      async function follow(sandbox: ReturnType<typeof fixture>["sandbox"], failMs: number) {
+        sandbox.process.getSessionCommand.mockImplementation(failAfter(failMs));
+        const handle = await createDaytonaSessionSandbox(request(), connection);
+        const command = await handle.exec("codex", ["exec"]);
+        const settled = vi.fn();
+        void command.exitCode.then(settled, settled);
+        return { command, settled };
+      }
+
+      it.each([
+        ["at once", 0, 63],
+        ["only after hanging for almost 30 seconds", 29 * second, 120],
+      ])(
+        "gives up after a minute of failures, when requests fail %s",
+        async (_name, failMs, latestSeconds) => {
+          const { deletions, sandbox } = droppedStream("première\n");
+          const { command, settled } = await follow(sandbox, failMs);
+          await vi.advanceTimersByTimeAsync(59 * second);
+          expect(settled).not.toHaveBeenCalled();
+          expect(deletions).toEqual([]);
+          await vi.advanceTimersByTimeAsync((latestSeconds - 59) * second);
+          expect(settled).toHaveBeenCalledOnce();
+          await expect(command.exitCode).rejects.toThrow("Daytona command status failed");
+          expect(deletions).toEqual(["while running"]);
+        },
+      );
+
+      it("counts each outage on its own once a request gets through", async () => {
+        const { deletions, finishAfter, sandbox } = droppedStream("première\n");
+        const { command, settled } = await follow(sandbox, 0);
+        for (let outage = 0; outage < 3; outage += 1) {
+          await vi.advanceTimersByTimeAsync(50 * second);
+          expect(settled).not.toHaveBeenCalled();
+          finishAfter(Infinity);
+          await vi.advanceTimersByTimeAsync(3 * second);
+          sandbox.process.getSessionCommand.mockImplementation(failAfter(0));
+        }
+        finishAfter(1);
+        await vi.advanceTimersByTimeAsync(3 * second);
+        expect(await command.exitCode).toBe(0);
+        expect(deletions).toEqual(["after exit"]);
+      });
+    });
 
     it("gives up at once when Daytona no longer knows the command", async () => {
       const { sandbox } = droppedStream("première\n");

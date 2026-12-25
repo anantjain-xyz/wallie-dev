@@ -36,8 +36,8 @@ const MAX_CREATE_TIMEOUT_SECONDS = 30 * 60;
 const DAYTONA_CLOUD_API_URL = "https://app.daytona.io/api";
 const BUFFERED_REQUEST_TIMEOUT_MS = 30_000;
 const BUFFERED_CLEANUP_TIMEOUT_MS = 5_000;
-/** Status requests in a row that may fail before a followed command is given up: about a minute. */
-const MAX_FAILED_STATUS_REQUESTS = 30;
+/** How long every status request of a followed command may fail before it is given up. */
+const STATUS_OUTAGE_LIMIT_MS = 60_000;
 
 const COMMAND_ROUTE = "GET /process/session/{sessionId}/command/{commandId}";
 const COMMAND_LOG_ROUTE = `${COMMAND_ROUTE}/logs`;
@@ -278,7 +278,8 @@ class DaytonaSandboxHandle implements SandboxHandle {
         const waiting = AbortSignal.any([killed.signal, deadline]);
         let exitCode: number | undefined;
         // The outage that dropped the socket can also fail the next status requests.
-        let failures = 0;
+        // Bound the outage by time: a request that hangs takes 30 s to fail, a refused one no time.
+        let failingSince: number | undefined;
         for (let pollMs = 250; ; pollMs = Math.min(pollMs * 2, 2_000)) {
           let refused = false;
           try {
@@ -291,12 +292,13 @@ class DaytonaSandboxHandle implements SandboxHandle {
                 }),
               waiting,
             );
-            failures = 0;
+            failingSince = undefined;
             // The API omits the exit code, or sends null, while the command runs.
             exitCode = status?.exitCode ?? undefined;
           } catch (error) {
             waiting.throwIfAborted();
-            if (refused || ++failures >= MAX_FAILED_STATUS_REQUESTS) throw error;
+            failingSince ??= performance.now();
+            if (refused || performance.now() - failingSince >= STATUS_OUTAGE_LIMIT_MS) throw error;
           }
           if (exitCode !== undefined) break;
           await delay(pollMs, undefined, { signal: waiting }).catch(() => waiting.throwIfAborted());
