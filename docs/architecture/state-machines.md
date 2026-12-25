@@ -1782,7 +1782,7 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 
 ### GitHub request rule
 
-**State lives in** `internal.github_connector_request_rules.(revision, enabled, mapping_revision, configured_at)`. Absent → `enabled` ⇄ `disabled`, revision + 1 on each save (CAS, `PT409`). **Invariants**: 1. a rule applies only under the mapping revision and grant version it was saved with; 2. events in or before the second of `configured_at` do not start work. Enabling a rule sets `configured_at`; disabling keeps it.
+**State lives in** `internal.github_connector_request_rules.(revision, enabled, mapping_revision, definition_digest, configured_at)`. Absent → `enabled` ⇄ `disabled`, revision + 1 on each save (CAS, `PT409`). **Invariants**: 1. a rule applies only under the mapping revision, grant version and definition digest it was saved with, and `list_factory_connector_resources` reports it as enabled only while all of them are current; 2. events in or before the second of `configured_at` do not start work. Enabling a rule sets `configured_at`; disabling keeps it.
 
 ### GitHub work intake
 

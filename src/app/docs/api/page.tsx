@@ -41,7 +41,7 @@ const errors = [
   [410, "The read target is retained but lacks readable content or provenance."],
   [413, "The write body exceeds 256 KiB (262,144 bytes)."],
   [415, "The write requires application/json."],
-  [422, "The current factory or agent configuration cannot admit the session."],
+  [422, "The current factory, agent, or repository configuration cannot admit the session."],
   [
     429,
     "A workspace or service principal rate or concurrency limit applies. Wait for Retry-After.",

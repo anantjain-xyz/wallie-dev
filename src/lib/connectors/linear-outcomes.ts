@@ -171,6 +171,10 @@ const updateStatusQuery = /* GraphQL */ `
   }
 `;
 
+// Linear's limits are hourly. Without a stated wait, six sends one minute apart
+// would give the notice up while the limit still applies.
+const unspecifiedRetryAfterSeconds = 300;
+
 function providerRequests(key: string, fetcher: typeof fetch, signal: AbortSignal) {
   return async <Schema extends z.ZodType>(
     query: string,
@@ -187,12 +191,15 @@ function providerRequests(key: string, fetcher: typeof fetch, signal: AbortSigna
       });
       const limited = (): Failure => ({
         kind: "rate_limited",
-        retryAfterSeconds: linearRetryAfterSeconds(response),
+        retryAfterSeconds: response.headers.has("retry-after")
+          ? linearRetryAfterSeconds(response)
+          : unspecifiedRetryAfterSeconds,
       });
       if (response.status === 429) return limited();
       if (response.status === 401) return { kind: "credential_unavailable" };
       if (response.status === 403) return { kind: "denied" };
-      if (!response.ok) return { kind: "unknown" };
+      // Linear reports a GraphQL refusal, including RATELIMITED, with HTTP 400 and an error body.
+      if (!response.ok && response.status !== 400) return { kind: "unknown" };
 
       const payload = graphResponse.parse(await response.json());
       if (payload.errors?.length) {
@@ -206,6 +213,7 @@ function providerRequests(key: string, fetcher: typeof fetch, signal: AbortSigna
         }
         return { kind: "unknown" };
       }
+      if (!response.ok) return { kind: "unknown" };
       return { kind: "ok", data: schema.parse(payload.data) };
     } catch {
       return { kind: "unknown" };
