@@ -288,7 +288,7 @@ export function FailureGroupConfiguration({
       {dimensions.length ? (
         <div className="grid gap-x-8 gap-y-5 px-4 py-4 sm:px-5 md:grid-cols-2">
           {dimensions.map((dimension) => (
-            <div className="min-w-0 space-y-2" key={dimension}>
+            <div className="@container min-w-0 space-y-2" key={dimension}>
               <h4 className="type-label text-muted">{dimensionTitles[dimension]}</h4>
               <RankedBars
                 label={`Failed runs by ${dimensionTitles[dimension].toLowerCase()}`}

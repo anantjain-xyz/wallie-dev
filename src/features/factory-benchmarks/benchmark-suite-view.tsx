@@ -281,7 +281,7 @@ function CoveragePanel({
   title: string;
 }) {
   return (
-    <div className="min-w-0 space-y-3 px-4 py-4 sm:px-5">
+    <div className="@container min-w-0 space-y-3 px-4 py-4 sm:px-5">
       <div>
         <h3 className="text-sm font-semibold text-foreground">{title}</h3>
         <p className="text-xs text-muted">{description}</p>
