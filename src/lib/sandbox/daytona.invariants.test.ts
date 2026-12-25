@@ -282,6 +282,43 @@ describe("a command whose caller needs only its result", () => {
   });
 });
 
+describe("the time limit of one Daytona request", () => {
+  it("never cuts off the download of a finished command's output, however it is run", async () => {
+    // Every timeout of up to a minute expires while the output downloads.
+    const short: AbortController[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      if (ms <= 60_000) short.push(controller);
+      return controller.signal;
+    });
+    const checkpoint = `UNCHANGED\n${sha}\n`;
+    newBackend();
+    const sandbox = await createSandbox();
+    newBackend({
+      before: async (step) => {
+        if (step !== "output") return;
+        for (const each of short) each.abort(new DOMException("Timed out", "TimeoutError"));
+        await settle();
+      },
+      finished: (command) => ({
+        exitCode: 0,
+        polls: 1,
+        stderr: "",
+        stdout: command.includes("UNCHANGED") ? checkpoint : "",
+      }),
+    });
+
+    await expect(captureSourceCheckpoint({ baseSha: sha, sandbox })).resolves.toEqual({
+      baseSha: sha,
+      headSha: sha,
+      kind: "unchanged",
+    });
+    const streamed = await sandbox.exec("echo", ["UNCHANGED"]);
+    await expect(streamed.output()).resolves.toEqual({ stderr: "", stdout: checkpoint });
+    expect(short.length).toBeGreaterThan(0);
+  });
+});
+
 describe("a failed Daytona command request", () => {
   // Fix: f7c75696 (#935)
   it("is reported, or only logged when an open log stream broke, with only the operation, its route and numeric codes, never the SDK's own text", async () => {

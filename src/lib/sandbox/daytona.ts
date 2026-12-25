@@ -106,10 +106,11 @@ async function daytonaCall<T>(
 ): Promise<T> {
   try {
     if (!signal) return await run();
-    const requestSignal = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(BUFFERED_REQUEST_TIMEOUT_MS),
-    ]);
+    // Long output can take a while to download, so only the caller or the deadline ends it.
+    const requestSignal =
+      operation === "command output"
+        ? signal
+        : AbortSignal.any([signal, AbortSignal.timeout(BUFFERED_REQUEST_TIMEOUT_MS)]);
     return await bufferedRequest.run(
       { signal: requestSignal, noRedirect: operation === "command submit" },
       () => observeUntilAbort(requestSignal, run),
