@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 import ts from "typescript";
@@ -15,7 +15,7 @@ function resolve(from: string, specifier: string) {
     : path.resolve(path.dirname(from), specifier);
   const file = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"]
     .map((suffix) => base + suffix)
-    .find((name) => /\.tsx?$/.test(name) && statSync(name, { throwIfNoEntry: false })?.isFile());
+    .find((name) => /\.tsx?$/.test(name) && existsSync(name) && statSync(name).isFile());
   if (!file && !/\.(css|json|svg|png)$/.test(specifier))
     throw new Error(`Cannot resolve ${specifier} from ${from}`);
   return file ? [file] : [];
