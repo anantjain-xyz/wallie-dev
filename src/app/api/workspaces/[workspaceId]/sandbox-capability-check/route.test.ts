@@ -97,6 +97,7 @@ describe("POST /api/workspaces/[workspaceId]/sandbox-capability-check", () => {
     expect(mocked.startSandboxCapabilityCheck).toHaveBeenCalledWith({
       admin,
       repositoryId: REPOSITORY_ID,
+      reuseRunning: true,
       workspaceId: WORKSPACE_ID,
     });
     expect(mocked.completeSandboxCapabilityCheck).not.toHaveBeenCalled();
@@ -114,17 +115,34 @@ describe("POST /api/workspaces/[workspaceId]/sandbox-capability-check", () => {
     });
   });
 
-  it("returns a conflict while Vercel connection changes are in progress", async () => {
+  it("returns the running check without scheduling a second probe", async () => {
+    grantAccess();
+    const check = { id: "check-1", status: "running" };
+    mocked.createSupabaseAdminClient.mockReturnValue({});
+    mocked.startSandboxCapabilityCheck.mockResolvedValue({ check, repository: {}, reused: true });
+
+    const response = await POST(requestWith({ repositoryId: REPOSITORY_ID }), routeContext());
+
+    expect(response.status).toBe(202);
+    await expect(response.json()).resolves.toEqual({ check });
+    expect(mocked.after).not.toHaveBeenCalled();
+  });
+
+  it("returns a conflict while the sandbox connection is being changed", async () => {
     grantAccess();
     mocked.createSupabaseAdminClient.mockReturnValue({});
-    mocked.startSandboxCapabilityCheck.mockRejectedValueOnce(
-      new Error("Vercel Sandbox connection update is in progress. Try again shortly."),
-    );
+    // supabase-js returns database errors as plain objects, not as Error instances.
+    mocked.startSandboxCapabilityCheck.mockRejectedValueOnce({
+      code: "P0001",
+      details: null,
+      hint: null,
+      message: "Sandbox connection update is in progress. Try again shortly.",
+    });
 
     const response = await POST(requestWith({ repositoryId: REPOSITORY_ID }), routeContext());
 
     await expect(response.json()).resolves.toEqual({
-      error: "Vercel Sandbox connection update is in progress. Try again shortly.",
+      error: "Sandbox connection update is already in progress. Try again shortly.",
     });
     expect(response.status).toBe(409);
     expect(mocked.after).not.toHaveBeenCalled();

@@ -2669,7 +2669,7 @@ Each is `absent` or `connected`; Cursor also has `reconnect required`. Trigger `
 | From      | Event / function                                | To                                            | Guard                                                                                                                               |
 | --------- | ----------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | none      | start RPC                                       | `running`, `checked_at` set to the start time | no mutation lock; a workspace check records the current connection revision, a candidate check requires a live connection (`PT422`) |
-| `running` | `updateCheck` in the route's `after()` callback | `success` or `error`; `checked_at` unchanged  | candidate checks require status `running`; workspace checks do not                                                                  |
+| `running` | `updateCheck` in the route's `after()` callback | `success` or `error`; `checked_at` unchanged  | status `running`; a check that already finished is read back unchanged                                                              |
 
 Readiness is derived from the row with the newest `checked_at`, the check started last: `current`, `stale` (other connection revision, agent or model), `running`, `failed` or missing. Session execution (`assertCurrentSandboxCapabilityCheck`) and factory authority (`internal.assert_factory_authority`) require `current`.
 
@@ -2679,7 +2679,7 @@ Readiness is derived from the row with the newest `checked_at`, the check starte
 2. A `running` check older than 1 hour does not block connection changes or the reaper. (`STALE_SANDBOX_CAPABILITY_CHECK_MS` and RPCs)
 3. A check that never finishes is read as failed: `readSandboxCapabilityCheckOutcome` reports a `running` row older than 1 hour as `error`. The row is unchanged and a late result still applies. (code only)
 
-**Retry, race and double-submit behaviour**: starts are not deduplicated, so several checks can run at once. The settings UI disables its button and polls every 2 seconds while the latest check is read as `running`.
+**Retry, race and double-submit behaviour**: starting a workspace check while the repository's latest one is read as `running` returns that check. Two starts in the same instant can still both run, and candidate checks are not deduplicated. The settings UI disables its button and polls every 2 seconds while the latest check is read as `running`.
 
 ### Sandbox acquisition and stop (process)
 

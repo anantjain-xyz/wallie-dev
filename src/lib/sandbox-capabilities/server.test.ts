@@ -195,6 +195,20 @@ describe("getLatestSandboxCapabilityCheck", () => {
 function adminMock() {
   const updates: unknown[] = [];
   const filters: { eq: [string, unknown][]; is: [string, unknown][] }[] = [];
+  const save = async (patch: Record<string, unknown>) => {
+    updates.push(patch);
+    return {
+      data: {
+        capabilities: {},
+        checked_at: "2026-06-06T18:00:00.000Z",
+        error_text: patch.error_text ?? null,
+        github_repository_id: "repo-1",
+        id: "check-1",
+        status: patch.status ?? "success",
+      },
+      error: null,
+    };
+  };
   return {
     admin: {
       from: vi.fn((table: string) => {
@@ -225,20 +239,8 @@ function adminMock() {
                   return builder;
                 },
                 select: () => ({
-                  single: async () => {
-                    updates.push(patch);
-                    return {
-                      data: {
-                        capabilities: {},
-                        checked_at: "2026-06-06T18:00:00.000Z",
-                        error_text: patch.error_text ?? null,
-                        github_repository_id: "repo-1",
-                        id: "check-1",
-                        status: patch.status ?? "success",
-                      },
-                      error: null,
-                    };
-                  },
+                  single: () => save(patch),
+                  maybeSingle: () => save(patch),
                 }),
                 then: (resolve: (value: { error: null }) => void) => {
                   updates.push(patch);
