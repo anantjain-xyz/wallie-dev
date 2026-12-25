@@ -40,9 +40,10 @@ import {
  *   oldest counted spend ages out; null if unknown) and `settings` for
  *   `bot_spend_limit`.
  * - `card` (author bot, written by `propose_bot_session_action`): see `parseBotCard`.
- * - `notice` (author system, turn null, written by `resolve_bot_card`): payload
- *   `{ code: "card_resolved", card_message_id, outcome, result_code, sent_text? }`;
- *   see `parseBotCardResolution`.
+ * - `notice` (author system, turn null, written by `resolve_bot_card` or
+ *   `start_bot_new_session`): payload
+ *   `{ code: "card_resolved", card_message_id, outcome, result_code, sent_text?,
+ *   session_number?, session_path? }`; see `parseBotCardResolution`.
  * - `notice` (author system, turn null, written by the session-event drain): payload
  *   `{ code: "session_event", event, session: { id, number, title, path }, ... }`;
  *   see `parseBotSessionEventNotice`.

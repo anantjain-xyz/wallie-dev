@@ -213,6 +213,55 @@ select is((
   where bot_id = (select bot_id from claim2) and payload->>'code' = 'card_resolved'
   order by sequence desc limit 1
 ), 'session_options_changed', 'the refused start settles the card as failed');
+select ok(public.finish_bot_turn(
+  (select turn_id from claim2), (select attempt_id from claim2), (select lease_id from claim2),
+  'succeeded', 1, 1, 0.001), 'fixture: the digest-mismatch turn finishes');
+reset role;
+
+-- Propose, then archive the factory before start.
+select pg_temp.login('a1b2c3d4-0001-4000-8000-000000000001');
+set local role authenticated;
+select public.post_bot_message(
+  (public.ensure_my_bot('b1b2c3d4-0001-4000-8000-000000000001')).id,
+  'Start another platform session.',
+  gen_random_uuid());
+reset role;
+select pg_temp.as_service();
+set local role service_role;
+create temp table claim3 as select * from public.claim_bot_turn();
+grant select on claim3 to service_role;
+reset role;
+create temp table step3 as
+select internal.bot_step_uuid('wallie.bot-turn-message.v1', turn_id, 0) as request_id from claim3;
+grant select on step3 to service_role;
+select pg_temp.as_service();
+set local role service_role;
+create temp table proposed3 as
+select public.propose_bot_session_action(
+  (select turn_id from claim3), (select attempt_id from claim3), (select lease_id from claim3),
+  0, (select request_id from step3),
+  'create_session', null, '{"factory":"platform","prompt":"Do more work."}'
+) as body;
+grant select on proposed3 to service_role;
+select is((select body->>'status' from proposed3), 'confirmation_requested',
+  'a live factory can still be proposed before archive');
+reset role;
+update public.factories set status = 'archived', archived_at = now()
+where id = (select id from platform);
+select pg_temp.as_service();
+set local role service_role;
+select is(
+  public.start_bot_new_session(
+    (select turn_id from claim3), (select attempt_id from claim3), (select lease_id from claim3),
+    ((select body from proposed3)->'card'->>'message_id')::uuid
+  )->>'code',
+  'factory_archived',
+  'an archived factory refuses the start');
+select is((
+  select payload->>'result_code' from public.bot_messages
+  where bot_id = (select bot_id from claim3) and payload->>'code' = 'card_resolved'
+  order by sequence desc limit 1
+), 'factory_archived', 'the archived-factory start settles the card as failed');
 
 select * from finish();
 rollback;
