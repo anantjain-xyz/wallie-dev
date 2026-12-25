@@ -120,7 +120,8 @@ function resolveVariable(path: string, variables: TemplateVariables): unknown {
 
   for (const part of parts) {
     if (current === null || current === undefined) return undefined;
-    if (typeof current !== "object") return undefined;
+    // An inherited property, such as `constructor`, is not a variable.
+    if (typeof current !== "object" || !Object.hasOwn(current, part)) return undefined;
     current = (current as Record<string, unknown>)[part];
   }
 

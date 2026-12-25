@@ -84,7 +84,14 @@ describe("renderTemplate invariants", () => {
 
   // The grammar of the pipeline_stages_slug_format constraint.
   const word = fc.string({ unit: fc.constantFrom(..."abyz0189"), minLength: 1, maxLength: 6 });
-  const slug = fc.array(word, { minLength: 1, maxLength: 4 }).map((words) => words.join("-"));
+  const slug = fc.oneof(
+    {
+      arbitrary: fc.array(word, { minLength: 1, maxLength: 4 }).map((words) => words.join("-")),
+      weight: 4,
+    },
+    // Every plain object inherits a property with this name.
+    { arbitrary: fc.constant("constructor"), weight: 1 },
+  );
 
   // Fix: ed4b3a80 (#374)
   it("replaces the artifact placeholder of every valid stage slug, hyphenated or not", () => {
@@ -103,10 +110,12 @@ describe("renderTemplate invariants", () => {
     fc.assert(
       fc.property(slug, fc.boolean(), (name, present) => {
         const variables = { artifact: { previousStages: present ? { [name]: "done" } : {} } };
-        expect(
-          renderTemplate(`[{{#if artifact.previousStages.${name}}}ready{{/if}}]`, variables),
-        ).toBe(present ? "[ready]" : "[]");
+        const path = `artifact.previousStages.${name}`;
+        expect(renderTemplate(`[{{#if ${path}}}ready {{/if}}{{${path}}}]`, variables)).toBe(
+          present ? "[ready done]" : "[]",
+        );
       }),
+      { examples: [["constructor", false]] },
     );
   });
 });

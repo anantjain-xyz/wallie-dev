@@ -958,7 +958,7 @@ How to read this: [README](README.md).
 ### ed4b3a80-1: Template placeholders for hyphenated stage slugs never rendered
 
 - Fix: [`ed4b3a80`](https://github.com/anantjain-xyz/wallie-dev/commit/ed4b3a80ccba9165a247e00afcb94cf75497282a) ([#374](https://github.com/anantjain-xyz/wallie-dev/pull/374))
-- Invariant: For every stage slug allowed by pipeline_stages_slug_format, {{artifact.previousStages.&lt;slug>}} renders its value and {{#if artifact.previousStages.&lt;slug>}} is evaluated (slugs that name an Object.prototype member and have no artifact excepted, see elsewhere).
+- Invariant: For every stage slug allowed by pipeline_stages_slug_format, {{artifact.previousStages.&lt;slug>}} renders its value and {{#if artifact.previousStages.&lt;slug>}} is evaluated.
 - Root cause: input-format-not-normalized
 - Test: `src/lib/prompt-templates/render.invariants.test.ts`, “renderTemplate invariants > replaces the artifact placeholder of every valid stage slug, hyphenated or not”
   - With the bug back: `Counterexample: ["a-a",""]`
