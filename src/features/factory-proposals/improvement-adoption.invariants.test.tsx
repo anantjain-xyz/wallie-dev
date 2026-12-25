@@ -103,6 +103,7 @@ describe("improvement adoption invariants", () => {
             revisionBlocker={null}
             suites={receipts.suites}
             workspaceOperator
+            workspaceId="workspace"
             workspaceSlug="acme"
           />,
         );
