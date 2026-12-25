@@ -38,6 +38,9 @@ export async function removeWorkspaceStoragePrefix(
   }
 }
 
+/** A provider that is down must not hold a delete request, or the workspaces after this one. */
+const FAILING_CLEANUP_TIME_LIMIT_MS = 60_000;
+
 type ReservationCleanupOptions = { recoverOnly?: boolean; replacement?: SandboxConnection };
 
 /** Returns false while the reservation's creator may still publish a resource. */
@@ -169,6 +172,7 @@ async function cleanupResourceReservations(
   options: ReservationCleanupOptions = {},
 ) {
   const { replacement } = options;
+  const deadline = Date.now() + FAILING_CLEANUP_TIME_LIMIT_MS;
   let pending = false;
   let firstFailure: { error: unknown } | null = null;
   let afterId: string | null = null;
@@ -185,12 +189,13 @@ async function cleanupResourceReservations(
     if (error) throw error;
     if (!data?.length) break;
     for (const operation of data) {
+      if (firstFailure && Date.now() >= deadline) throw firstFailure.error;
       try {
         if (!(await cleanupResourceReservation(admin, workspaceId, operation, options)))
           pending = true;
       } catch (error) {
         // Replacement credentials that fail once are refused as a whole.
-        if (options.replacement) throw error;
+        if (replacement) throw error;
         // One resource its provider cannot release must not keep the others.
         console.error("[workspace-delete] resource reservation will retry", {
           error: redactedLogError(error),

@@ -513,6 +513,29 @@ describe("durable workspace deletion", () => {
     log.mockRestore();
   });
 
+  it("ends a pass after a minute once a slow provider has failed", async () => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const f = fixture(
+        Array.from({ length: 9 }, (_, index) =>
+          operation({ id: `operation-${index}`, resource_id: `sandbox-${index}` }),
+        ),
+      );
+      mocked.stopSandboxById.mockImplementation(async () => {
+        vi.advanceTimersByTime(20_000);
+        throw new Error("The provider timed out.");
+      });
+      await expect(resumeWorkspaceDeletion(f.admin, workspaceId)).rejects.toThrow("timed out");
+      expect(mocked.stopSandboxById).toHaveBeenCalledTimes(3);
+      expect(f.state).toMatchObject({ exists: true, operations: { length: 9 } });
+    } finally {
+      mocked.stopSandboxById.mockReset().mockResolvedValue(undefined);
+      log.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("never cleans up an unfenced workspace", async () => {
     const f = fixture();
     f.state.deleting = false;
