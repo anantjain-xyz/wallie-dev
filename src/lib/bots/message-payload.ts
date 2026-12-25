@@ -270,6 +270,9 @@ export type BotCardResolution = {
    * was sent, or the notice predates edits.
    */
   sentText: string | null;
+  /** Path of the session a new-session card started, when the notice stored it. */
+  sessionPath: string | null;
+  sessionNumber: number | null;
 };
 
 const uuidSchema = z.string().uuid().optional().catch(undefined);
@@ -500,6 +503,14 @@ export function parseBotCardResolution(payload: unknown): BotCardResolution | nu
     resultCode: codeSchema.parse(raw.result_code) ?? null,
     // `resolve_bot_card` checked it against the card's own limit; the longest is the prompt's.
     sentText: exactText(raw.sent_text, BOT_CARD_INPUT_LIMITS.prompt) ?? null,
+    sessionPath:
+      typeof raw.session_path === "string" && SESSION_PATH.test(raw.session_path)
+        ? raw.session_path
+        : null,
+    sessionNumber:
+      typeof raw.session_number === "number" && Number.isSafeInteger(raw.session_number)
+        ? raw.session_number
+        : null,
   };
 }
 

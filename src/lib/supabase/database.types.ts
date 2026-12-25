@@ -20847,6 +20847,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      start_bot_new_session: {
+        Args: {
+          p_attempt_id: string
+          p_card_message_id: string
+          p_lease_id: string
+          p_title?: string
+          p_turn_id: string
+        }
+        Returns: Json
+      }
       start_factory_benchmark_live_trial: {
         Args: {
           p_attempt_count: number

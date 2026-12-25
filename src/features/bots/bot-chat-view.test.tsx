@@ -663,10 +663,19 @@ describe("BotChatView action cards", () => {
       ).toBeInTheDocument();
     });
 
-    it("links the session this tab started, and the sessions list after a reload", () => {
+    it("links the session this tab started, and the stored path after a reload", () => {
       renderCards([newSession, testResolution(newSession.id, "confirmed", 8)], {
         createdSessions: { [newSession.id]: "/w/acme/sessions/41" },
       });
+      expect(screen.getByRole("link", { name: "Open the new session" })).toHaveAttribute(
+        "href",
+        "/w/acme/sessions/41",
+      );
+      cleanup();
+      const started = testResolution(newSession.id, "confirmed", 8);
+      started.resolution.sessionPath = "/w/acme/sessions/41";
+      started.resolution.sessionNumber = 41;
+      renderCards([newSession, started]);
       expect(screen.getByRole("link", { name: "Open the new session" })).toHaveAttribute(
         "href",
         "/w/acme/sessions/41",

@@ -1,5 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/sessions/generate-title", () => ({
+  generateSessionTitle: async () => null,
+}));
+vi.mock("@/lib/worker/wake", () => ({
+  wakeWorker: async () => {},
+}));
 
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -373,7 +380,16 @@ describe("text card tools", () => {
     reply: () => Response = () => Response.json({}),
     writesAllowed = true,
   ) => {
-    const db = fakeAdmin(reply);
+    const db = fakeAdmin((rpcName) => {
+      if (rpcName === "start_bot_new_session") {
+        return Response.json({
+          status: "started",
+          session: { number: 41, title: "CSV export", path: "/w/acme/sessions/41" },
+          factory: { slug: "platform", name: "Platform" },
+        });
+      }
+      return reply();
+    });
     const outcome = await runBotTool(
       db.admin,
       fence,
@@ -499,7 +515,7 @@ describe("text card tools", () => {
     const outcomeResult = result(outcome);
     expect(outcomeResult).toMatchObject({
       status: "succeeded",
-      summary: "Proposed a new session in platform",
+      summary: "Started session #41 in platform",
       arguments: {
         action: "create_session",
         factory: "platform",
@@ -507,7 +523,18 @@ describe("text card tools", () => {
         prompt_chars: 22,
       },
     });
+    expect(calls.map(({ name }) => name)).toEqual([
+      "propose_bot_session_action",
+      "start_bot_new_session",
+    ]);
+    expect(calls[1]!.body).toMatchObject({
+      ...identity,
+      p_card_message_id: id(10),
+      p_title: "CSV export",
+    });
     expect(JSON.parse(outcomeResult.content)).toMatchObject({
+      status: "started",
+      session: { number: 41, path: "/w/acme/sessions/41" },
       factory: { slug: "platform", name: "Platform" },
     });
     expect(JSON.stringify(outcomeResult)).not.toContain("Export reports");

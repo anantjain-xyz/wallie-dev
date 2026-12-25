@@ -27,10 +27,14 @@ and colour and what the bot list shows per bot
 (`20261220204900_bot_turn_stop.sql`, see [Stop](#stop)), and the Wallie tab
 that shows the conversation.
 
-**The worker never changes a session.** The bot can only append a card that
-describes one action. The action runs when the member presses Confirm: their
-browser calls the same authenticated route the session page uses, as them.
-Nothing the model writes reaches a session route.
+**The worker never changes an existing session.** Approve, request changes,
+clarification answers, retry, stop, archive and unarchive still run only when
+the member presses Confirm: their browser calls the same authenticated route
+the session page uses, as them. A writing-turn member message that clearly
+asks to start a session is the exception: after `propose_new_session` stores
+the card, `start_bot_new_session` creates that session as the bot owner in
+the same turn (migration `20261225190400_bot_auto_start_session`). Brief and
+other read-only turns still cannot propose or start a session.
 
 In code and schema the noun is `bot`. "Wallie" is only the default bot's display
 name; `src/lib/wallie/` is the stage-running agent, not a bot.
@@ -883,11 +887,15 @@ again. `P0005` ends the turn with `message_conflict`.
 ### Text cards
 
 Three cards carry text the bot drafted for the member (migration
-`20261220204000_bot_text_cards`). The rule does not change: the worker only
-stores the card; the member reads the whole text on it, may edit it, clicks
-Confirm, and their own browser sends the text they confirmed to their own
-existing route. Dismiss only records the dismissal. No new RPC writes a
-session.
+`20261220204000_bot_text_cards`). Request changes and clarification answers
+still wait for Confirm: the member reads the whole text on the card, may
+edit it, clicks Confirm, and their own browser sends the text they confirmed
+to their own existing route. Dismiss only records the dismissal. A new
+session is different (migration `20261225190400_bot_auto_start_session`):
+`propose_new_session` still stores the card under the same gates, then
+`start_bot_new_session` starts the session as the bot owner and settles the
+card. Leftover waiting **Start session** cards from before that change keep
+Confirm until they expire or the member dismisses them.
 
 `propose_bot_session_action` takes an eighth argument, `p_input jsonb default
 null` (the seven-argument signature is dropped; `p_session_number` now
@@ -968,9 +976,10 @@ lost answer reports `unconfirmed` and is never resent by the browser. An
 edited text is kept with that mark, so the `unconfirmed` outcome still
 records the text that may have gone out. After a
 confirmed new-session card the chat links to the new session from the route's
-answer (`canonicalUrl`, checked against the workspace slug and number). That
-link lives only in the tab (and in `localStorage` until the outcome is
-recorded); after a reload the card links to the sessions list.
+answer (`canonicalUrl`, checked against the workspace slug and number). An
+auto-started card stores `session_path` and `session_number` on the
+`card_resolved` notice, so a reload still opens `#<number>`. A leftover
+confirmed card with no stored path still links to the sessions list.
 
 **Edited drafts** (migration `20261220214400_bot_card_sent_text`). The
 member may edit the drafted text before Confirm: the feedback, the answer,

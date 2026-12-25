@@ -21,6 +21,8 @@ const LABELS: Record<ThreadState, string> = {
   "long-name": "Long name and job",
   cards: "Action cards waiting",
   "text-cards": "Text cards waiting",
+  started: "Session started from the bot",
+  "start-failed": "Session start failed",
   drafts: "Edited drafts",
   confirming: "Cards confirming and dismissing",
   resolved: "Resolved cards",

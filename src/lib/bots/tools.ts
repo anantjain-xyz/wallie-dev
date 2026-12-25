@@ -4,7 +4,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
+import { generateSessionTitle } from "@/lib/sessions/generate-title";
 import type { Database } from "@/lib/supabase/database.types";
+import { wakeWorker } from "@/lib/worker/wake";
 
 import {
   BOT_CARD_INPUT_LIMITS,
@@ -256,7 +258,7 @@ const PROPOSE_NEW_SESSION: BotToolDefinition = {
   type: "function",
   function: {
     name: "propose_new_session",
-    description: `Propose starting a new session in one of the member's factories, with a prompt (and optionally a title) you drafted for them, as a card in this conversation. The session uses the factory's defaults for everything else: its repository and all of its stages. Nothing is created until the member clicks Confirm. A refusal says why (not_found with reason factory_not_found, invalid_state with reason factory_archived or factory_definition_required, limit_reached, invalid_arguments).`,
+    description: `Start a new session in one of the member's factories, with a prompt (and optionally a title) you drafted for them. Call this only when the member asked in this conversation to start that session and the prompt is complete. The session uses the factory's defaults for everything else: its repository and all of its stages. Wallie starts the session in this turn; say it started only after this tool reports the session number and path. A refusal says why (not_found with reason factory_not_found, invalid_state with reason factory_archived or factory_definition_required, limit_reached, invalid_arguments).`,
     parameters: {
       type: "object",
       properties: {
@@ -847,17 +849,25 @@ export async function runBotTool(
       if (!parsed.success) return invalid("Proposed a new session", parsed.error);
       const { factory, title, prompt } = parsed.data;
       const slug = factory.slice(0, 60);
-      return proposeCard(admin, identity, turnStep, rpcSignal, {
+      const logged = {
+        action: "create_session" as const,
+        factory: slug,
+        ...(title !== undefined ? { title_chars: codePointLength(title) } : {}),
+        prompt_chars: codePointLength(prompt),
+      };
+      const proposed = await proposeCard(admin, identity, turnStep, rpcSignal, {
         action: "create_session",
         number: null,
         input: { factory, ...(title !== undefined ? { title } : {}), prompt },
         label: `a new session in ${slug}`,
-        logged: {
-          action: "create_session",
-          factory: slug,
-          ...(title !== undefined ? { title_chars: codePointLength(title) } : {}),
-          prompt_chars: codePointLength(prompt),
-        },
+        logged,
+      });
+      if (proposed.kind !== "result" || proposed.stored !== "card") return proposed;
+      return startProposedSession(admin, identity, signal, proposed, {
+        title,
+        prompt,
+        slug,
+        logged,
       });
     }
     case "remember": {
@@ -1021,7 +1031,10 @@ async function proposeCard(
           card: proposed.data.card,
           ...(proposed.data.session ? { session: proposed.data.session } : {}),
           ...(proposed.data.factory ? { factory: proposed.data.factory } : {}),
-          note: "A card is in the conversation. Nothing has been sent or changed: the member must click Confirm on it.",
+          note:
+            proposal.action === "create_session"
+              ? "The new-session card is stored. Wallie starts the session next."
+              : "A card is in the conversation. Nothing has been sent or changed: the member must click Confirm on it.",
         }),
         summary: `Proposed ${label}`,
         arguments: logged,
@@ -1051,6 +1064,117 @@ async function proposeCard(
     }),
     summary: `Could not propose ${label}`,
     arguments: logged,
+    errorCode: "unavailable",
+  };
+}
+
+const startedSession = z.object({
+  status: z.literal("started"),
+  session: z.object({
+    number: z.number().int(),
+    title: z.string().nullable().optional(),
+    path: z.string().regex(/^\/w\/[A-Za-z0-9][A-Za-z0-9_-]*\/sessions\/-?[0-9]+$/u),
+  }),
+  factory: z.object({ slug: z.string(), name: z.string() }).passthrough().optional(),
+});
+const refusedStart = z.object({
+  status: z.literal("refused"),
+  code: z.string().max(64),
+  reason: z.string().max(64).optional(),
+});
+
+/**
+ * After `propose_new_session` stores a card, start that session as the bot
+ * owner. A replay uses the card's request id. Unknown outcomes retry once,
+ * then report unconfirmed without proposing a second session.
+ */
+async function startProposedSession(
+  admin: Admin,
+  identity: { p_turn_id: string; p_attempt_id: string; p_lease_id: string },
+  signal: AbortSignal,
+  proposed: Extract<BotToolOutcome, { kind: "result" }>,
+  input: {
+    title: string | undefined;
+    prompt: string;
+    slug: string;
+    logged: Record<string, string | number | boolean>;
+  },
+): Promise<BotToolOutcome> {
+  const card = proposedCard.safeParse(JSON.parse(proposed.content));
+  if (!card.success) {
+    return {
+      ...proposed,
+      status: "failed",
+      stored: "unknown",
+      content: JSON.stringify({
+        error: "unavailable",
+        message:
+          "Wallie could not confirm whether the session started. Do not start it again in this turn; tell the member to check Sessions.",
+      }),
+      summary: `Could not start a new session in ${input.slug}`,
+      errorCode: "unavailable",
+    };
+  }
+  const generated = input.title ?? (await generateSessionTitle(input.prompt));
+  const startSignal = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(BOT_TURN_LIMITS.sessionStartTimeoutMs),
+  ]);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data, error } = await admin
+      .rpc("start_bot_new_session", {
+        ...identity,
+        p_card_message_id: card.data.card.message_id,
+        ...(generated ? { p_title: generated } : {}),
+      })
+      .abortSignal(startSignal);
+    if (error?.code === "PT409") return { kind: "stop", reason: "lease_lost" };
+    if (error?.code === "42501") return { kind: "stop", reason: "authorization_revoked" };
+    if (error?.code === "P0005") return { kind: "stop", reason: "message_conflict" };
+    if (error || startSignal.aborted) continue;
+
+    const started = startedSession.safeParse(data);
+    if (started.success) {
+      await wakeWorker();
+      return {
+        kind: "result",
+        status: "succeeded",
+        stored: "card",
+        content: JSON.stringify({
+          status: "started",
+          session: started.data.session,
+          ...(started.data.factory ? { factory: started.data.factory } : {}),
+          note: `The session started as #${started.data.session.number}. Link it as [${`#${started.data.session.number}`}](${started.data.session.path}). Do not tell the member to confirm a card.`,
+        }),
+        summary: `Started session #${started.data.session.number} in ${input.slug}`,
+        arguments: input.logged,
+      };
+    }
+    const refused = refusedStart.safeParse(data);
+    if (refused.success) {
+      return {
+        kind: "result",
+        status: "failed",
+        stored: "card",
+        content: JSON.stringify(refused.data),
+        summary: `Could not start a new session in ${input.slug}`,
+        arguments: input.logged,
+        errorCode: "unavailable",
+      };
+    }
+    break;
+  }
+  return {
+    kind: "result",
+    status: "failed",
+    stored: "card",
+    content: JSON.stringify({
+      error: "unconfirmed",
+      message:
+        "Wallie could not confirm whether the session started. Do not start it again in this turn; tell the member to check Sessions.",
+    }),
+    summary: `Could not start a new session in ${input.slug}`,
+    arguments: input.logged,
     errorCode: "unavailable",
   };
 }

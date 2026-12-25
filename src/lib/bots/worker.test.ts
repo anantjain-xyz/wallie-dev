@@ -9,6 +9,13 @@ import { BOT_TURN_ERROR_DETAILS, type BotTurnClaim } from "./contracts";
 import { botTurnRequestId } from "./request-id";
 import { drainBotTurns, findBotTurnWork, resolveBotModel, runClaimedBotTurn } from "./worker";
 
+vi.mock("@/lib/sessions/generate-title", () => ({
+  generateSessionTitle: async () => null,
+}));
+vi.mock("@/lib/worker/wake", () => ({
+  wakeWorker: async () => {},
+}));
+
 const apiKey = "sk-or-v1-synthetic0123456789abcdef0123456789";
 const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(12, "0");
 const turnId = id(1);
@@ -212,6 +219,12 @@ function fakeDatabase(options: Options = {}) {
                   ? {}
                   : { workspace_model: options.workspaceModel }),
               });
+            case "start_bot_new_session":
+              return Response.json({
+                status: "started",
+                session: { number: 41, title: "Fixture", path: "/w/acme/sessions/41" },
+                factory: { slug: "default", name: "Default" },
+              });
             case "propose_bot_session_action": {
               const outcome = options.propose?.(body, proposeCount++) ?? "card";
               if (typeof outcome === "object")
@@ -244,12 +257,16 @@ function fakeDatabase(options: Options = {}) {
               return Response.json({
                 status: "confirmation_requested",
                 card: { message_id: id(700 + card.sequence) },
-                session: {
-                  id: id(800),
-                  number: body.p_session_number,
-                  title: "Fixture",
-                  path: `/w/acme/sessions/${String(body.p_session_number)}`,
-                },
+                ...(body.p_action === "create_session"
+                  ? { factory: { slug: "default", name: "Default" } }
+                  : {
+                      session: {
+                        id: id(800),
+                        number: body.p_session_number,
+                        title: "Fixture",
+                        path: `/w/acme/sessions/${String(body.p_session_number)}`,
+                      },
+                    }),
               });
             }
             case "begin_bot_model_call": {
@@ -1389,7 +1406,7 @@ describe("runClaimedBotTurn with action cards", () => {
       const system = body.messages[0]!.content!;
       if (writes) {
         expect(names).toContain("propose_session_action");
-        expect(system).toContain("You cannot change anything yourself.");
+        expect(system).toContain("nothing happens unless the member clicks Confirm on it");
         expect(system).not.toContain("can only read");
       } else {
         expect(names).not.toContain("propose_session_action");
@@ -1440,6 +1457,29 @@ describe("runClaimedBotTurn with action cards", () => {
     const toolResult = (bodies[1] as Body).messages.at(-1)!.content!;
     expect(toolResult).toContain('"status":"confirmation_requested"');
     expect(toolResult).toContain("Nothing has been sent or changed");
+  });
+
+  it("starts a new session after proposing it, and tells the model the number and path", async () => {
+    const db = fakeDatabase({ writes: true });
+    const { fetcher, bodies } = provider(
+      completion(
+        toolCall("propose_new_session", {
+          factory: "default",
+          prompt: "Add a CSV export of the sessions list.",
+        }),
+      ),
+      completion({
+        content: "Started [#41](/w/acme/sessions/41).",
+      }),
+    );
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect(db.calls.map(({ name }) => name)).toContain("start_bot_new_session");
+    const toolResult = (bodies[1] as Body).messages.at(-1)!.content!;
+    expect(toolResult).toContain('"status":"started"');
+    expect(toolResult).toContain("/w/acme/sessions/41");
+    expect(toolResult).not.toContain("must click Confirm");
   });
 
   it("records a refusal as a failed tool step the model explains, and keeps the turn going", async () => {

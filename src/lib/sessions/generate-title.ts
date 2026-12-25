@@ -2,13 +2,29 @@ import "server-only";
 
 import { z } from "zod";
 
-import { titleGenerationEnvSchema } from "@/env/server";
 import {
   trustedPromptValue,
   untrustedPromptValue,
   verifyPromptBoundary,
   type UntrustedPromptValue,
 } from "@/lib/pipeline/prompt-safety";
+
+const optionalEnvStringSchema = z.preprocess(
+  (value) => (typeof value === "string" && value.trim().length === 0 ? undefined : value),
+  z.string().min(1).optional(),
+);
+
+/** Same optional keys as `titleGenerationEnvSchema`, without loading `@/env/server`. */
+const titleGenerationEnvSchema = z.object({
+  OPENROUTER_API_KEY: optionalEnvStringSchema,
+  WALLIE_TITLE_MODEL: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim() || undefined : value),
+    z
+      .string()
+      .regex(/^[^\s/]+\/[^\s]+$/, "Use an explicit OpenRouter model ID.")
+      .optional(),
+  ),
+});
 
 const TITLE_TIMEOUT_MS = 5_000;
 const MAX_PROMPT_CHARACTERS = 12_000;
