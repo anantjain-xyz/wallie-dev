@@ -309,7 +309,8 @@ requires an active hold for exactly that artifact (`not_held` → 409), applies
 the stage's approval rule in SQL exactly as `approve_session_stage` does
 (`forbidden` → 403: anyone-can-approve, else the approver list, else
 owners/admins), closes the hold as `released_by_member`, and appends an
-immutable `session_review_hold_releases` row naming the member. It promotes
+immutable `session_review_hold_releases` row naming the member. The row outlives
+the member's account, with a null `member_id`. It promotes
 through the same body as every other release, so the `review_ready` message is
 sent once; a later reconciler settle returns `not_held`. It does not approve,
 merge, or skip any check: the reviewer still decides.

@@ -441,7 +441,7 @@ Lock order: workspace (share, where taken) → `public.sessions` → `public.age
 
 ### Review-ready hold
 
-**State lives in** `session_pr_sync.review_hold_*`; `public.session_review_hold_releases` (immutable audit of member releases); `public.pipeline_review_ready_settings`.
+**State lives in** `session_pr_sync.review_hold_*`; `public.session_review_hold_releases` (immutable audit of member releases; only deleting the member clears `member_id`); `public.pipeline_review_ready_settings`.
 **Owners**: `internal.hold_session_pending_review`, `settle_session_review_hold`, `release_session_review_hold` (`POST /api/sessions/[sessionId]/review-hold`), `release_expired_pending_pr_reviews`, `start_session_review_repair`, trigger `track_session_review_hold`; `review-ready.ts`.
 **States**: _none_; _held_ (`started_at` set, `released_at` null); _released_ with outcome `review_ready`, `not_waiting`, `timed_out`, `fail_open`, `canceled`, `repair_started`, `repair_skipped` or `released_by_member`.
 

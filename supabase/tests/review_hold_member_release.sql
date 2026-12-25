@@ -269,5 +269,16 @@ update public.sessions set archived_at=now() where id=(select session_id from rr
 select is(pg_temp.rr_release((select session_id from rr_canceled),'c1b2c3d4-0001-4000-8000-000000000001'),'not_held',
   'an archived session has no hold to release');
 
+-- A release outlives the account of the member who made it.
+create temp table rr_audit as select to_jsonb(release) - 'member_id' as body from public.session_review_hold_releases release
+  where release.member_id='c1b2c3d4-0002-4000-8000-000000000002';
+select isnt_empty('select * from rr_audit','the approver has released a hold');
+select lives_ok($$delete from auth.users where id=(select user_id from public.workspace_members
+  where id='c1b2c3d4-0002-4000-8000-000000000002')$$,'an account that released a hold can be deleted');
+select set_eq($$select to_jsonb(release) - 'member_id' from public.session_review_hold_releases release where release.member_id is null$$,
+  'select body from rr_audit','its releases stay, without the member');
+select is(pg_temp.rr_failure_state($$update public.session_review_hold_releases set member_id=null where member_id is not null$$),'23514',
+  'a release of a present member keeps that member');
+
 select * from finish();
 rollback;
