@@ -8,6 +8,8 @@ import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { WorkspaceAvatarSection } from "@/features/settings/workspace-avatar-section";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 setUpOverlayDom();
 afterEach(() => vi.unstubAllGlobals());
 
