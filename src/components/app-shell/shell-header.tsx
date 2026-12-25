@@ -40,6 +40,7 @@ import {
   workspaceFactoryScopeLabel,
 } from "@/components/app-shell/workspace-factory-picker";
 import {
+  addressedWorkspaceScope,
   matchWorkspaceLocation,
   readFactoryRequest,
   workspaceScopeHref,
@@ -249,6 +250,26 @@ export function ShellHeader({
     viewerId,
     workspaceId: workspace.id,
   });
+  // The URL changes before its page has loaded. Until the page confirms the scope, links follow the
+  // factory in the URL, so a quick second click stays in it.
+  const linkScope = useMemo(() => {
+    if (globalScope) return remembered;
+    if (snapshot) return scoped;
+    return addressedWorkspaceScope(
+      matchWorkspaceLocation(pathname, workspace.slug),
+      currentFactories,
+      searchParams,
+    );
+  }, [
+    currentFactories,
+    globalScope,
+    pathname,
+    remembered,
+    scoped,
+    searchParams,
+    snapshot,
+    workspace.slug,
+  ]);
   const preferredSessionsView = useRememberedSessionsView(activeSessionsView);
   const { activeItem, drawer, groups, rail, sidebar, tabs } = getGroupedWorkspaceNavigation({
     canManageDefinition: canManageFactoryDefinition,
@@ -257,7 +278,7 @@ export function ShellHeader({
     preferRememberedScope: globalScope,
     preferredSessionsView,
     returnTo: returnParam,
-    scope: globalScope ? remembered : scoped,
+    scope: linkScope,
     workspaceSlug: workspace.slug,
   });
   const [guardedPickerTarget, setGuardedPickerTarget] = useState<HTMLDivElement | null>(null);
@@ -567,12 +588,7 @@ export function ShellHeader({
       ...(fullPrefetch ? navPrefetchHandlers(href, id === "factory") : {}),
     };
   }
-  const scopedPipelineHref = workspaceScopeHref(
-    "board",
-    workspace.slug,
-    globalScope ? remembered : scoped,
-    globalScope,
-  );
+  const scopedPipelineHref = workspaceScopeHref("board", workspace.slug, linkScope, globalScope);
 
   const openNewSession = useCallback(() => {
     if (createDisabledReason) return;
@@ -600,32 +616,31 @@ export function ShellHeader({
     return () => setPageShortcutsSuspended(false);
   }, [setPageShortcutsSuspended, visibleCreationPreview]);
 
-  const shellShortcutSource = useMemo<ShellShortcutSource>(() => {
-    const activeScope = globalScope ? remembered : scoped;
-    return {
+  const shellShortcutSource = useMemo<ShellShortcutSource>(
+    () => ({
       createDisabledReason,
       destinations: sidebar.map(({ href, id, label }) => ({ href, id, label })),
       hrefs: {
         board: scopedPipelineHref,
-        list: workspaceScopeHref("sessions", workspace.slug, activeScope, globalScope),
-        runs: workspaceScopeHref("runs", workspace.slug, activeScope, globalScope),
+        list: workspaceScopeHref("sessions", workspace.slug, linkScope, globalScope),
+        runs: workspaceScopeHref("runs", workspace.slug, linkScope, globalScope),
       },
       onNavigate: navigateToHref,
       onNewSession: openNewSession,
       tabs: tabs.map(({ active, href, label }) => ({ active, href, label })),
-    };
-  }, [
-    createDisabledReason,
-    globalScope,
-    navigateToHref,
-    openNewSession,
-    remembered,
-    scoped,
-    scopedPipelineHref,
-    sidebar,
-    tabs,
-    workspace.slug,
-  ]);
+    }),
+    [
+      createDisabledReason,
+      globalScope,
+      linkScope,
+      navigateToHref,
+      openNewSession,
+      scopedPipelineHref,
+      sidebar,
+      tabs,
+      workspace.slug,
+    ],
+  );
   useWorkspaceShellShortcuts(shellShortcutSource);
 
   const mainBody = (
