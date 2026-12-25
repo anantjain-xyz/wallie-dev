@@ -1413,9 +1413,9 @@ How to read this: [README](README.md).
 ### 524ecf6e-1: Scorer trends picker showed another revision when the current one was not on the page
 
 - Fix: [`524ecf6e`](https://github.com/anantjain-xyz/wallie-dev/commit/524ecf6eec46279562e26cf924c2942c8e2512e3) ([#767](https://github.com/anantjain-xyz/wallie-dev/pull/767))
-- Invariant: For every selected cohort and every page of cohorts, the cohort picker names and submits that cohort when the page lists it, and otherwise names and submits one the page does list.
+- Invariant: For every selected cohort and every page of cohorts, the cohort picker names and submits that cohort when the page lists it or when it is too large to chart for the selected dates, and otherwise names and submits one the page does list.
 - Root cause: stale-derived-state
-- Test: `src/features/factory-scorers/scorer-trends.invariants.test.tsx`, “scorer trends invariants > names and submits the charted cohort when the page of cohorts lists it, and otherwise one the page does list”
+- Test: `src/features/factory-scorers/scorer-trends.invariants.test.tsx`, “scorer trends invariants > names and submits the charted cohort when the page of cohorts lists it, or when it is only too large for the dates, and otherwise one the page does list”
   - With the bug back: `Counterexample: [[0],null]`
 - Note: The revision picker this fix was about was removed in #1349. The test holds the cohort picker, which the same fix changed in the same way.
 
