@@ -179,11 +179,11 @@ How to read this: [README](README.md).
 ### 0c6842dd-1: Direct GitHub requests lacked User-Agent on Cloudflare
 
 - Fix: [`0c6842dd`](https://github.com/anantjain-xyz/wallie-dev/commit/0c6842dd9d5bf4076c8448e21dde4e0dc284bbe7) ([#607](https://github.com/anantjain-xyz/wallie-dev/pull/607))
-- Invariant: In every src or cloudflare file that names api.github.com, every object literal with an Accept or Authorization header sends a literal nonempty User-Agent unless its Accept is a literal type of another service, except in five listed files: two that violate it on workerd, two that run only on Node, and one that sends no credentials or GitHub headers.
+- Invariant: In every src or cloudflare file that names api.github.com, every object literal with an Accept or Authorization header sends a literal nonempty User-Agent unless its Accept is a literal type of another service, except in three listed files: two that run only on Node, and one that sends no credentials or GitHub headers.
 - Root cause: runtime-default-assumed
 - Test: `src/features/github/user-agent.invariants.test.ts`, “sends a nonempty User-Agent in every header object built for api.github.com, except in the files listed as uncovered”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
-- Note: The scan enumerates all header objects and fails on any caller file it cannot classify. The two violating files are live bugs, listed under elsewhere, so the test names them instead of claiming them. source-pull-request.ts, the sixth file the fix changed, was removed in e56fbc8b0 (#1139).
+- Note: The scan enumerates all header objects and fails on any caller file it cannot classify. A second test proves that the Cloudflare worker cannot load the two Node-only files. source-pull-request.ts, the sixth file the fix changed, was removed in e56fbc8b0 (#1139).
 
 ### 0eaf88fc-1: Every visible session link auto-prefetched its full detail page
 

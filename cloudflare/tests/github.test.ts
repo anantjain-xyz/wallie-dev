@@ -7,14 +7,19 @@ import { materializeFactoryRepositoryContext } from "@/lib/pipeline/repository-c
 
 const requests: Request[] = [];
 
-/** Build a real Request, as the runtime's fetch does, so workerd validates its options. */
+/**
+ * Build a real Request, as the runtime's fetch does, so workerd validates its
+ * options. workerd adds no User-Agent, and GitHub refuses a request without one.
+ */
 function stubGitHub(respond: (request: Request) => Response | Promise<Response>) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = input instanceof Request ? input : new Request(input, init);
       requests.push(request);
-      return respond(request);
+      return request.headers.get("User-Agent")
+        ? respond(request)
+        : new Response("Request forbidden by administrative rules.", { status: 403 });
     }),
   );
 }

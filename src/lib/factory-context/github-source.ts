@@ -168,6 +168,7 @@ export async function createGitHubResourceReader(
         headers: {
           Accept: accept,
           Authorization: `Bearer ${token}`,
+          "User-Agent": "Wallie",
           "X-GitHub-Api-Version": "2022-11-28",
         },
         signal,
