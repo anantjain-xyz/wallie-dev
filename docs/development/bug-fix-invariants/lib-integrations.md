@@ -948,11 +948,11 @@ How to read this: [README](README.md).
 ### ed49dc99-1: The bot could not see its own cards, their outcomes or the notices in its thread
 
 - Fix: [`ed49dc99`](https://github.com/anantjain-xyz/wallie-dev/commit/ed49dc9926a654656c44eb2f5b05cc1a444de453) ([#1295](https://github.com/anantjain-xyz/wallie-dev/pull/1295))
-- Invariant: For any thread of at most 46 rows that opens with a member message, the prompt shows each card an earlier turn stored, before or after the answered message, with its current outcome (waiting, expired, confirmed, dismissed or failed), each notice an earlier turn stored, and each resolution and session event before the answered message once, or counts it as left out; and for any thread it states the exact number of messages stored before the answered message that are not shown (a reply stored after it that does not fit is not counted).
+- Invariant: For any thread of at most 46 rows that opens with a member message, the prompt shows each card an earlier turn stored, before or after the answered message, with its current outcome (waiting, expired, confirmed, dismissed or failed), each notice an earlier turn stored, and each resolution and session event before the answered message once, or counts it as left out; and for any thread it states the exact number of messages that are not shown, wherever an earlier reply was stored.
 - Root cause: incomplete-context-projection
 - Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn context invariants > shows each earlier turn's card with its current outcome, each notice an earlier turn stored, and each resolution and session event before the answered message once, or counts it as left out, in logs of up to 46 rows”
   - With the bug back: `Counterexample: [[{"do":"notice","ofTurn":false}],[],0]`
-- Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn context invariants > tells the model exactly how many messages stored before the one it answers it is not shown, for every thread length and size, but does not count a later reply that does not fit”
+- Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn context invariants > tells the model exactly how many messages it is not shown, for every thread length and size, wherever an earlier reply was stored”
   - With the bug back: `Counterexample: [[{"author":"bot","size":0}],[]]`
 
 ### ed4b3a80-1: Template placeholders for hyphenated stage slugs never rendered

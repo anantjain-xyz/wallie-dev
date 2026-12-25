@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import { BOT_TURN_LIMITS, type BotTurnClaim } from "./contracts";
+import type { BotTurnClaim } from "./contracts";
 import { runClaimedBotTurn, type BotTurnDependencies } from "./worker";
 
 const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(12, "0");
@@ -589,7 +589,7 @@ describe("bot turn context invariants", () => {
   });
 
   // Fix: ed49dc99 (#1295)
-  it("tells the model exactly how many messages stored before the one it answers it is not shown, for every thread length and size, but does not count a later reply that does not fit", async () => {
+  it("tells the model exactly how many messages it is not shown, for every thread length and size, wherever an earlier reply was stored", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.array(
@@ -606,7 +606,9 @@ describe("bot turn context invariants", () => {
         fc.array(fc.oneof(fc.constant(0), fc.integer({ min: 10_000, max: 16_000 })), {
           maxLength: 2,
         }),
-        async (older, replies) => {
+        // The member can write again after those replies, for the same turn.
+        fc.boolean(),
+        async (older, replies, writesAgain) => {
           const log = older.map(({ author, size }, index) =>
             row(index + 1, {
               author,
@@ -614,15 +616,15 @@ describe("bot turn context invariants", () => {
               body_md: `<m${String(index + 1)}>${"x".repeat(size)}`,
             }),
           );
-          const newest = log.length + 1;
-          log.push(
-            row(newest, {
-              author: "user",
-              kind: "message",
-              body_md: `<m${String(newest)}>`,
-              turn_id: turnId,
-            }),
-          );
+          const ask = () => {
+            const sequence = log.length + 1;
+            const body = `<m${String(sequence)}>`;
+            log.push(
+              row(sequence, { author: "user", kind: "message", body_md: body, turn_id: turnId }),
+            );
+            return sequence;
+          };
+          let newest = ask();
           // A turn only replies to a member message.
           if (older.some(({ author }) => author === "user"))
             for (const size of replies)
@@ -633,22 +635,27 @@ describe("bot turn context invariants", () => {
                   body_md: `<m${String(log.length + 1)}>${"x".repeat(size)}`,
                 }),
               );
+          if (writesAgain) newest = ask();
 
           const { conversation, leftOut } = await modelInput(log, newest);
 
           const shown = new Set(conversation.match(/<m\d+>/g));
           expect(shown.has(`<m${String(newest)}>`)).toBe(true);
           const missing = log.filter(({ sequence }) => !shown.has(`<m${String(sequence)}>`));
-          const fits =
-            log.length <= BOT_TURN_LIMITS.maxContextMessages &&
-            log.reduce((sum, { body_md }) => sum + body_md.length, 0) <=
-              BOT_TURN_LIMITS.maxContextChars;
-          // Known gap since #1345: a later reply left out for space is not counted.
-          const uncounted = fits ? 0 : missing.filter(({ sequence }) => sequence > newest).length;
-          expect(leftOut.earlier_messages_not_shown).toBe(missing.length - uncounted);
+          expect(leftOut.earlier_messages_not_shown).toBe(missing.length);
         },
       ),
-      { numRuns: 50 },
+      {
+        // A reply that is too long for what the messages around it leave of the window.
+        examples: [false, true].map(
+          (writesAgain): [{ author: "user"; size: number }[], number[], boolean] => [
+            [{ author: "user", size: 70_000 }],
+            [16_000],
+            writesAgain,
+          ],
+        ),
+        numRuns: 50,
+      },
     );
   });
 });
