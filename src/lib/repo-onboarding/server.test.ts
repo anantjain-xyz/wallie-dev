@@ -657,6 +657,33 @@ describe("startRepositoryOnboarding", () => {
     expect(f.upserts).toHaveLength(1);
   });
 
+  it("keeps a tracked setup PR when GitHub cannot answer the file reads, and finds it again", async () => {
+    const tracked = {
+      setup_branch_name: "wallie/setup-app",
+      setup_pr_number: 12,
+      setup_pr_url: "https://github.com/acme/app/pull/12",
+      status: "pr_open",
+    };
+    const f = buildAdmin({ onboardingRow: tracked });
+    const octokit = setupGitHub();
+    const answer = octokit.request.getMockImplementation()!;
+    let down = true;
+    octokit.request.mockImplementation(async (route, params) => {
+      if (down && route.includes("/contents/"))
+        throw Object.assign(new Error("Bad Gateway"), { status: 502 });
+      return answer(route, params);
+    });
+    await expect(start(f, octokit)).rejects.toThrow("Bad Gateway");
+    expect(f.state.onboardingRow).toMatchObject(tracked);
+
+    down = false;
+    expect((await start(f, octokit)).pullRequestResult).toBe("existing");
+    expect(octokit.request).not.toHaveBeenCalledWith(
+      "POST /repos/{owner}/{repo}/pulls",
+      expect.anything(),
+    );
+  });
+
   it("surfaces a failed setup request without persisting a generic error", async () => {
     const f = buildAdmin({ onboardingRow: null });
     await expect(

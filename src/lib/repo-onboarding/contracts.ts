@@ -15,6 +15,7 @@ export type RepositoryOnboardingStatus = (typeof REPOSITORY_ONBOARDING_STATUSES)
 
 export type RepositoryOnboardingConflict = {
   path: string;
+  /** `github_read_failed` appears only in saved reports: a failed read now fails the request. */
   reason: "existing_skill_differs" | "github_read_failed";
   message: string;
 };

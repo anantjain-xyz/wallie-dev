@@ -544,15 +544,9 @@ async function readExistingFile(input: {
 
     return { content, exists: true, path: input.path };
   } catch (error) {
-    if (readGitHubStatus(error) === 404) {
-      return { content: null, exists: false, path: input.path };
-    }
-    return {
-      content: null,
-      error: error instanceof Error ? error.message : String(error),
-      exists: false,
-      path: input.path,
-    };
+    // An unanswered read says nothing about the file, so nothing may be decided from it.
+    if (readGitHubStatus(error) !== 404) throw error;
+    return { content: null, exists: false, path: input.path };
   }
 }
 

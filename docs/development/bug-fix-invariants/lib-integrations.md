@@ -464,7 +464,7 @@ How to read this: [README](README.md).
 - Fix: [`6ad52846`](https://github.com/anantjain-xyz/wallie-dev/commit/6ad528462f1ea95e19acae6eae256d8eb0495645) ([#561](https://github.com/anantjain-xyz/wallie-dev/pull/561))
 - Invariant: For every stored onboarding status, with no setup branch, a reserved branch or a setup pull request, with or without a concurrent save, and a single failure of any request, read or write after the repository files are read, the stored setup branch, pull request number and URL are those last saved, never erased. Since #1345 reserving a branch for the next pull request is such a save: it deliberately replaces an earlier pull request that is no longer in flight.
 - Root cause: error-path-overwrites-state
-- Test: `src/lib/repo-onboarding/server.invariants.test.ts`, “startRepositoryOnboarding invariants > keeps the last saved setup branch and pull request, or the branch reserved for the next one, when any step after reading the repository's files fails”
+- Test: `src/lib/repo-onboarding/server.invariants.test.ts`, “startRepositoryOnboarding invariants > keeps the last saved setup branch and pull request, or the branch reserved for the next one, when reading the repository's files or any step after it fails”
   - With the bug back: `AssertionError: GET /repos/{owner}/{repo}/git/ref/{ref} (step 1), stored null, concurrent false: expected { conflict_report: [], …(9) } to deeply equal null`
 
 ### 71398acd-1: Slack, GitHub, event relay and foreman calls also threw on Cloudflare

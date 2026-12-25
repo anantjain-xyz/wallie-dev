@@ -295,33 +295,6 @@ describe("repository onboarding planner", () => {
     ]);
   });
 
-  it("surfaces retired skill read failures instead of guessing", () => {
-    const plan = buildRepositoryOnboardingPlan({
-      existingFiles: [
-        ...version6Files().filter((file) => file.path !== ".agents/skills/push/SKILL.md"),
-        {
-          content: null,
-          error: "GitHub read failed",
-          exists: false,
-          path: ".agents/skills/push/SKILL.md",
-        },
-      ],
-      skillVersion: WALLIE_SKILL_VERSION,
-    });
-
-    expect(plan.filesToDelete).toEqual([
-      ".agents/skills/pr-feedback/SKILL.md",
-      ".agents/skills/land/SKILL.md",
-    ]);
-    expect(plan.conflicts).toEqual([
-      {
-        message: "GitHub read failed",
-        path: ".agents/skills/push/SKILL.md",
-        reason: "github_read_failed",
-      },
-    ]);
-  });
-
   it.each(UPGRADABLE_WALLIE_LEGACY_FILES.map((file, index) => [index, file] as const))(
     "upgrades legacy file #%i on its own to the current content",
     (_index, legacy) => {
@@ -351,32 +324,6 @@ describe("repository onboarding planner", () => {
       expect(plan.filesToCreate).toEqual([{ content: current, path: legacy.path }]);
     },
   );
-
-  it("surfaces AGENTS.md read failures as onboarding conflicts", () => {
-    const skill = DEFAULT_WALLIE_SKILLS[0]!;
-    const plan = buildRepositoryOnboardingPlan({
-      existingFiles: [
-        { content: skill.content, exists: true, path: skill.path },
-        {
-          content: null,
-          error: "GitHub read failed",
-          exists: false,
-          path: WALLIE_AGENTS_INSTRUCTIONS_PATH,
-        },
-      ],
-      skillVersion: WALLIE_SKILL_VERSION,
-      skills: [skill],
-    });
-
-    expect(plan.filesToCreate).toEqual([]);
-    expect(plan.conflicts).toEqual([
-      {
-        message: "GitHub read failed",
-        path: WALLIE_AGENTS_INSTRUCTIONS_PATH,
-        reason: "github_read_failed",
-      },
-    ]);
-  });
 
   it("routes visual proofs through the validation plan instead of screenshot commits", () => {
     const screenshotSkill = DEFAULT_WALLIE_SKILLS.find((skill) => skill.name === "screenshot");
