@@ -3,7 +3,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { TextDecoder } from "node:util";
 
-import { redactDelimitedBlocks } from "@/lib/agent-runner/redact-sensitive-text";
+import {
+  redactDelimitedBlocks,
+  redactRunSensitiveText,
+} from "@/lib/agent-runner/redact-sensitive-text";
 import {
   AttemptHandoffError,
   handoffOutcome,
@@ -300,6 +303,18 @@ export function redactValidationText(value: string, secrets: readonly string[] =
   return redactCredentialValues(value, secrets).replace(CREDENTIAL_VALUE, "$1[REDACTED]");
 }
 
+/**
+ * What a command printed or wrote to a report. Unlike a plan, which is refused
+ * when redaction changes it, output also loses the credential shapes that the
+ * run transcript hides. Known values go first, while they are still whole.
+ */
+export function redactValidationOutput(value: string, secrets: readonly string[]): string {
+  return redactValidationText(
+    redactRunSensitiveText(redactCredentialValues(value, secrets)),
+    secrets,
+  );
+}
+
 /** `${TOKEN:-}`, `${TOKEN:?}` and the like: the default or message is empty. */
 const EMPTY_EXPANSION = /\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=?+]\}/g;
 const REFERENCE = String.raw`\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`;
@@ -363,7 +378,7 @@ function safeText(bytes: Buffer, secrets: readonly string[]): Buffer | null {
   try {
     if (bytes.includes(0)) return null;
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return Buffer.from(redactValidationText(text, secrets));
+    return Buffer.from(redactValidationOutput(text, secrets));
   } catch {
     return null;
   }
