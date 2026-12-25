@@ -1361,7 +1361,7 @@ A delegated child outside a branch that fails or is canceled writes no node resu
 | unconfirmed | check finds no receipt                 | unconfirmed                      | none                                                               |
 | any         | reload latest                          | clean                            | not busy; confirmation when dirty; a failed reload keeps the edits |
 
-**Invariants**: (1) one request at a time — `submitting` ref (code only); (2) fields are disabled while busy — code only; (3) an unconfirmed command blocks save and publish until checked or reloaded — code only; (4) unsaved edits have a recovery copy in the tab — effect.
+**Invariants**: (1) one request at a time — `submitting` ref (code only); (2) fields are disabled while busy — code only; (3) an unconfirmed command blocks save and publish until checked or reloaded — code only; (4) unsaved edits have a recovery copy in the tab — effect; (5) a copy from an earlier visit is moved to its own slot before new edits take the working one, and stays until the user restores or removes it — effect.
 
 **Retry, race and double-submit behaviour**: an uncertain command is checked by its original request UUID, never sent again. The dirty state guards unload, links and history navigation.
 
@@ -2198,7 +2198,7 @@ Manager commands in this section start with `internal.assert_factory_manager`, w
 
 **State lives in** `public.factory_benchmark_trials.status`, `attempt_count`, `deadline_at`, `failure_code`, with its `public.agent_jobs` and `public.agent_runs` rows. **Owners**: `internal.start_factory_benchmark_trial`, the finish, fail and cancel RPCs, `fail_deadline_session_job_attempt`, trigger `internal.record_factory_benchmark_job_terminal`; `trial-runner.ts` and `qualified-trial.ts`.
 
-**States**: `queued`, `running` (deadline at most 180 s away), `success`, `error`, `canceled`.
+**States**: `queued`, `running` (deadline at most the frozen timeout away), `success`, `error`, `canceled`.
 
 | From                | Event / function                                                        | To                    | Guard                                                                                                                                                       |
 | ------------------- | ----------------------------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2216,7 +2216,7 @@ Manager commands in this section start with `internal.assert_factory_manager`, w
 2. Trial, job and run end together: one transaction, lock order session, job, run, trial.
 3. `public.factory_benchmark_trial_results` and `internal.factory_benchmark_trial_diffs` are immutable: triggers.
 
-The deadline is the earliest of 180 s, the frozen timeout, the dispatch deadline and the remaining execution budget.
+The deadline is the earliest of the frozen timeout (180 s for a trial outside an experiment, up to 30 minutes otherwise), the dispatch deadline and the remaining execution budget. The runners stop at that deadline, and trial evidence reports the time it gave the run. Stall recovery waits that long too, and at least 180 s, because a trial reports no activity while its agent runs and is never retried.
 
 **Retry, race and double-submit behaviour**: finishing again with the same result digest, or failing again with the same code, returns true; any other late finish returns false. A lost finish response leaves the staged upload to the storage cleanup obligation.
 

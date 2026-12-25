@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import { compileWorkflowGraph } from "@/lib/factory-definitions/workflow-compiler";
@@ -964,6 +964,68 @@ it("offers interrupted changes only to their owner and can open the history link
   fireEvent.click(await screen.findByRole("button", { name: "Discard changes and leave" }));
   expect(router.push).toHaveBeenCalledWith(liveLink.getAttribute("href"));
   expect(window.sessionStorage.length).toBe(0);
+});
+
+describe("a recovery copy from an earlier visit", () => {
+  const steps = () =>
+    within(screen.getByRole("list", { name: "Workflow steps" })).getAllByRole("listitem").length;
+  const addSteps = (count: number) => {
+    for (let added = 0; added < count; added += 1)
+      fireEvent.click(screen.getByRole("button", { name: "Add step" }));
+  };
+  const reopen = () => {
+    cleanup();
+    openEditor();
+  };
+  async function restore(name: string) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore as unsaved changes" }));
+  }
+
+  it("survives new edits, and another visit, until it is restored", async () => {
+    openEditor();
+    const saved = steps();
+    addSteps(5);
+    reopen();
+    addSteps(1);
+    expect(screen.getByRole("button", { name: "Review recovery copy" })).toBeVisible();
+
+    reopen();
+    addSteps(2);
+    reopen();
+    // Two earlier visits are kept apart from the last one, oldest first.
+    expect(screen.getAllByRole("button", { name: /^Review / })).toHaveLength(3);
+    await restore("Review recovery copy");
+    expect(steps()).toBe(saved + 5);
+    await restore("Review recovery copy");
+    expect(steps()).toBe(saved + 1);
+  });
+
+  it("stays on offer when new edits are undone, and goes when it is removed", () => {
+    openEditor();
+    addSteps(5);
+    reopen();
+    addSteps(1);
+    fireEvent.click(screen.getByRole("button", { name: /^(Delete|Remove) step/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove recovery copy" }));
+    expect(screen.queryByRole("button", { name: "Review recovery copy" })).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it("is not overwritten when the tab cannot store it apart from new edits", async () => {
+    openEditor();
+    const saved = steps();
+    addSteps(5);
+    reopen();
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Full", "QuotaExceededError");
+    });
+    addSteps(1);
+    full.mockRestore();
+    reopen();
+    await restore("Review recovery copy");
+    expect(steps()).toBe(saved + 5);
+  });
 });
 
 it("distinguishes old and live historical deep links without enabling mutations", () => {

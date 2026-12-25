@@ -408,6 +408,24 @@ it("removes staged inputs and settles the lease when an inspection ignores cance
   }
 });
 
+it("keeps the sandbox for a longer trial, and for at least three minutes otherwise", async () => {
+  for (const [lifetimeMs, expected] of [
+    [900_000, 900_000],
+    [60_000, 180_000],
+    [undefined, 180_000],
+  ]) {
+    const fixture = await acquiredReplay();
+    vi.mocked(createUtilitySandbox).mockClear();
+    try {
+      await withRestoredBenchmarkInputs({ ...fixture.input, lifetimeMs }, async () => undefined);
+      expect(vi.mocked(createUtilitySandbox).mock.calls[0]?.[0].timeoutMs).toBe(expected);
+      expect(vi.mocked(reserveWorkspaceSandbox).mock.calls[0]?.[1].timeoutMs).toBe(expected);
+    } finally {
+      await fixture.teardown();
+    }
+  }
+});
+
 it.each(["firewall", "policy"] as const)(
   "tears down the sandbox without running a candidate when %s verification fails",
   async (barrier) => {

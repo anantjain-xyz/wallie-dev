@@ -14,6 +14,7 @@ import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 
+import { MAX_BENCHMARK_TRIAL_TIMEOUT_MS } from "./comparison-contracts";
 import { RECORDED_FIXTURE_RUNNER, replayDigestSchema } from "./replay-contracts";
 import { withIsolatedBenchmarkReplay } from "./replay-sandbox";
 import {
@@ -35,7 +36,6 @@ type TrialFailure =
 
 const uuid = z.string().uuid();
 const deadlineMessage = "Benchmark attempt deadline expired.";
-const maxDurationMs = 180_000;
 const startedTrialSchema = z.object({
   id: uuid,
   workspace_id: uuid,
@@ -70,11 +70,15 @@ export async function runRecordedBenchmarkTrial({
   workerRuntime?: AttemptWorkerRuntime;
 }) {
   workerSignal?.throwIfAborted();
-  const deadline = deadlineAt ? Date.parse(deadlineAt) - Date.now() : maxDurationMs;
+  const deadline = deadlineAt
+    ? Date.parse(deadlineAt) - Date.now()
+    : MAX_BENCHMARK_TRIAL_TIMEOUT_MS;
   if (!Number.isFinite(deadline)) throw new Error("Benchmark attempt deadline is invalid.");
   if (deadline <= 0) throw new WorkerAttemptDeadlineError(deadlineMessage);
-  const startupDeadlineMs = Date.now() + Math.min(deadline, maxDurationMs);
-  using budget = createWorkerAttemptDeadline(Math.min(deadline, maxDurationMs), deadlineMessage);
+  // The worker's own deadline bounds the start. The deadline the database grants
+  // then holds the trial to its frozen timeout.
+  const startupDeadlineMs = Date.now() + deadline;
+  using budget = createWorkerAttemptDeadline(deadline, deadlineMessage);
   const startupSignal = workerSignal
     ? AbortSignal.any([workerSignal, budget.signal])
     : budget.signal;
@@ -112,10 +116,7 @@ export async function runRecordedBenchmarkTrial({
   if (!Number.isFinite(remaining)) throw new Error("Benchmark attempt deadline is invalid.");
   if (remaining <= 0) throw new WorkerAttemptDeadlineError(deadlineMessage);
   const evidenceDeadlineMs = Math.min(startupDeadlineMs, Date.parse(trial.deadline_at));
-  using attemptDeadline = createWorkerAttemptDeadline(
-    Math.min(remaining, maxDurationMs),
-    deadlineMessage,
-  );
+  using attemptDeadline = createWorkerAttemptDeadline(remaining, deadlineMessage);
   const signal = AbortSignal.any([startupSignal, attemptDeadline.signal]);
   const identity = {
     p_trial_id: trial.id,
@@ -150,6 +151,7 @@ export async function runRecordedBenchmarkTrial({
           expectedPolicyDigest: trial.policy_digest,
           connection,
           signal,
+          lifetimeMs: remaining,
           async onSandboxCreated({ sandboxId }) {
             const attached = await admin
               .from("agent_runs")

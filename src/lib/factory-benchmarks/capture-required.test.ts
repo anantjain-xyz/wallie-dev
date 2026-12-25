@@ -51,6 +51,9 @@ function fixture({
       case "artifact_feedback_batches":
         expect(url.searchParams.get("id")).toBe(`eq.${feedbackId}`);
         return Response.json({ rendered_feedback_text: feedback });
+      case "session_review_repairs":
+        expect(url.searchParams.get("id")).toBe(`eq.${feedbackId}`);
+        return Response.json({ rendered_feedback_text: feedback ?? null });
       case "session_artifact_feedback":
         expect(url.searchParams.get("id")).toBe(`eq.${feedbackId}`);
         expect(url.searchParams.get("target_version")).toBe("eq.4");
@@ -124,6 +127,23 @@ it("checks the PostgreSQL JSONB representation and exact legacy feedback bytes",
       async () => true,
     ),
   ).resolves.toEqual(["A recorded feedback input is unavailable or changed."]);
+});
+
+it("accepts the retained evidence of an automatic repair and refuses anything else", async () => {
+  const evidence = 'Check "Unit tests" failed on commit bbbb.';
+  const key = `feedback/ci-repair/${feedbackId}`;
+  const verify = (feedback: string | undefined, recordedKey = key) =>
+    verifyRequiredRunInputs(
+      fixture({ feedback }),
+      [...originalInputs, input(recordedKey, evidence)],
+      original,
+      async () => true,
+    );
+  await expect(verify(evidence)).resolves.toEqual([]);
+  const refused = ["A recorded feedback input is unavailable or changed."];
+  await expect(verify("Different evidence.")).resolves.toEqual(refused);
+  await expect(verify(undefined)).resolves.toEqual(refused);
+  await expect(verify(evidence, "feedback/ci-repair/not-an-id")).resolves.toEqual(refused);
 });
 
 it("requires canonical bytes for legacy JSON even when the approval hash matches", async () => {

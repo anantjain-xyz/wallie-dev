@@ -28,6 +28,7 @@ function database(tables: Record<string, Row[]>, failing: readonly string[] = []
         : { count: rows.length, data, error: null };
     const query = {
       eq: (column: string, value: unknown) => keep((row) => row[column] === value),
+      gt: (column: string, value: string) => keep((row) => String(row[column]) > value),
       is: (column: string, value: unknown) => keep((row) => (row[column] ?? null) === value),
       limit: () => query,
       match: (owner: Row) =>

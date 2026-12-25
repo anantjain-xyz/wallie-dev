@@ -78,6 +78,9 @@ repository. A manual retry can also require the original private Git bundle.
 | Context, feedback and predecessors | Canonical manifest and the original fingerprints for selected bodies and repository commits |
 | Skills and agent prompt            | Exact scoped revisions and independently checked digests                                    |
 
+Feedback covers reviewer batches, earlier reviewer notes, and the evidence
+recorded for an automatic CI or review-comment repair.
+
 Verified text is staged in a private temporary file outside the checkout.
 Read-context repositories are exported at the recorded commits. The restoration
 receipt identifies the task revision, source attempt, checkout and tree, staged
@@ -185,6 +188,11 @@ It checks the private bundle in Storage and removes the temporary trial data.
 - The freeze command materializes one identity per task, candidate, and
   repetition. Repeated candidates share the planned seed for each repetition.
   Each cell retains its exact task revision, timeout, and recorded eligibility.
+- A trial runs for its frozen timeout, up to 30 minutes. The worker's dispatch
+  deadline and the session execution budget can end it earlier. The trial keeps
+  the resulting deadline, and its evidence reports the time the run was given.
+  Stall recovery also waits for that long, and at least three minutes.
+- The trials table lists trials by task, then configuration, then repeat.
 - The receipt reports expected, materialized, eligible, and ineligible counts.
   Unverified tasks count as ineligible and keep their recorded status in the
   matrix. A matching retry returns the same comparison. Scheduling uses these

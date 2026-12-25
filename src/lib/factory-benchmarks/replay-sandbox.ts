@@ -39,7 +39,7 @@ import {
 import { resolveBenchmarkReplay } from "./replay-inputs";
 import { openBenchmarkReplayPolicy, type BenchmarkReplayBroker } from "./replay-policy";
 
-const lifetimeMs = 180_000;
+const minimumLifetimeMs = 180_000;
 const gitEnvironment = {
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: "/dev/null",
@@ -271,6 +271,8 @@ export async function withRestoredBenchmarkInputs<T>(
 type BenchmarkSandboxInput = Parameters<typeof resolveBenchmarkReplay>[0] & {
   connection: SandboxConnection;
   onSandboxCreated?: CreateUtilitySandboxInput["onSandboxCreated"];
+  /** How long the caller's work can take, so the sandbox outlives a longer trial. */
+  lifetimeMs?: number;
 };
 
 type StagedReplay = Awaited<ReturnType<typeof stageBenchmarkReplay>>;
@@ -440,6 +442,7 @@ async function withBenchmarkSandbox<T>(
   ) => Promise<T>,
   onSetupPhase?: (phase: QualifiedReplaySetupPhase) => void,
 ) {
+  const lifetimeMs = Math.max(minimumLifetimeMs, input.lifetimeMs ?? 0);
   const signal = AbortSignal.any([input.signal, AbortSignal.timeout(lifetimeMs)]);
   const { plan, repository, baseBranch, recheckAccess } = await resolveBenchmarkReplay({
     ...input,

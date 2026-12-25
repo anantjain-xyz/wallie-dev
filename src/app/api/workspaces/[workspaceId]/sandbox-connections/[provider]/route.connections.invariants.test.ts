@@ -74,6 +74,9 @@ describe("saving a Vercel sandbox connection", () => {
     // settle() cannot see that wait, so on a slow disk it ran the clock past the deadline.
     vi.stubEnv("VERCEL_SANDBOX_TELEMETRY_DISABLED", "1");
     vi.useFakeTimers();
+    // Otherwise the SDK's first listing looks for a coding agent on disk, which
+    // `settle` cannot see, and a slow disk reads as an expired deadline.
+    vi.stubEnv("VERCEL_TELEMETRY_DISABLED", "1");
     vi.spyOn(console, "warn").mockImplementation(() => {});
     mocked.saveVercelSandboxConnection.mockResolvedValue({ status: "connected" });
   });

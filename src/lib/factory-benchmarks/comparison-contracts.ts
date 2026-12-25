@@ -27,7 +27,9 @@ const milliseconds = z.number().nonnegative();
 const repetition = z.number().int().min(1).max(100);
 const positiveInteger = z.number().int().positive();
 const seed = z.number().int().min(0).max(2_147_483_647);
-const timeout = z.number().int().min(1_000).max(1_800_000);
+/** The longest timeout a comparison can freeze, and so the longest a trial can run. */
+export const MAX_BENCHMARK_TRIAL_TIMEOUT_MS = 1_800_000;
+const timeout = z.number().int().min(1_000).max(MAX_BENCHMARK_TRIAL_TIMEOUT_MS);
 const scheduleState = z.enum(["unconfigured", "active", "paused", "canceled"]);
 const limit = z
   .string()

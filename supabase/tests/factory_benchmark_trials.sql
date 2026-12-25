@@ -151,6 +151,9 @@ select is(pg_temp.start_trial(60), null::uuid, 'an unclaimed trial cannot start'
 select is((select id from public.claim_next_agent_job(true)),
   (select job_id from public.factory_benchmark_trials where id = pg_temp.replay_id(60)),
   'the opt-in worker claims the existing session job');
+select is((select stall_timeout_ms from public.pinned_job_recovery_settings where job_id =
+  (select job_id from public.factory_benchmark_trials where id = pg_temp.replay_id(60))), 180000,
+  'a claimed trial that has not started has the minimum stall timeout');
 select is(pg_temp.start_trial(60, 2), null::uuid, 'a stale attempt cannot start the trial');
 select is(pg_temp.start_trial(60, 1, clock_timestamp() + interval '60 seconds'),
   (select run_id from public.factory_benchmark_trials where id = pg_temp.replay_id(60)),
@@ -159,9 +162,9 @@ select is(pg_temp.start_trial(60), null::uuid, 'a duplicate start cannot acquire
 select ok((select attempt_count = 1 and deadline_at > clock_timestamp()
   and deadline_at < clock_timestamp() + interval '61 seconds' from public.factory_benchmark_trials where id = pg_temp.replay_id(60)),
   'the trial freezes the shorter worker deadline');
-select is((select max_retries from public.pinned_job_recovery_settings where job_id =
-  (select job_id from public.factory_benchmark_trials where id = pg_temp.replay_id(60))), 0,
-  'shared stall recovery does not retry an isolated trial');
+select results_eq($$select stall_timeout_ms, max_retries from public.pinned_job_recovery_settings where job_id =
+  (select job_id from public.factory_benchmark_trials where id = pg_temp.replay_id(60))$$, $$values (180000, 0)$$,
+  'shared stall recovery keeps the minimum timeout for a short trial and does not retry it');
 
 select opened.id
 from public.factory_benchmark_trials trial cross join lateral public.open_factory_benchmark_replay_execution(
