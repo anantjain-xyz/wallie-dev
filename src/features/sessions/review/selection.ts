@@ -1,28 +1,44 @@
 import { createArtifactSourceAnchor, type ArtifactSourceAnchor } from "./source-anchor";
 
+const isAnnotated = (text: Node) => Boolean(text.parentElement?.closest("[data-ts]"));
+
+/** The first or last annotated text in `range`, unless the way to it passes over words. */
+function nearestText(root: HTMLElement, range: Range, from: "start" | "end") {
+  const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, (text) =>
+    range.intersectsNode(text) && isAnnotated(text)
+      ? NodeFilter.FILTER_ACCEPT
+      : NodeFilter.FILTER_SKIP,
+  );
+  const text = from === "start" ? texts.firstChild() : texts.lastChild();
+  if (!text) return null;
+  const passedOver = range.cloneRange();
+  if (from === "start") passedOver.setEndBefore(text);
+  else passedOver.setStartAfter(text);
+  if (passedOver.toString().trim()) return null;
+  return { node: text, offset: from === "start" ? 0 : text.textContent!.length };
+}
+
 /**
  * The annotated text a selection boundary stands for. Triple-click, select-all and keyboard
  * selection can end on a checkbox, a rule or a line break: those are passed over towards the
- * selected text. Text without source coordinates is not, so no selected words are dropped.
+ * selected text. Text without source coordinates is not, so no selected words are dropped. A
+ * triple-click on a paragraph that ends with such text ends at the start of the next block,
+ * so there the text just outside the selection keeps every selected word.
  */
 function textBoundary(root: HTMLElement, selected: Range, edge: "start" | "end") {
   const node = edge === "start" ? selected.startContainer : selected.endContainer;
   const offset = edge === "start" ? selected.startOffset : selected.endOffset;
   if (!root.contains(node)) return null;
-  const isAnnotated = (text: Node) => Boolean(text.parentElement?.closest("[data-ts]"));
-  if (node.nodeType === Node.TEXT_NODE && isAnnotated(node)) return { node, offset };
-  const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, (text) =>
-    selected.intersectsNode(text) && isAnnotated(text)
-      ? NodeFilter.FILTER_ACCEPT
-      : NodeFilter.FILTER_SKIP,
-  );
-  const text = edge === "start" ? texts.firstChild() : texts.lastChild();
-  if (!text) return null;
-  const passedOver = selected.cloneRange();
-  if (edge === "start") passedOver.setEndBefore(text);
-  else passedOver.setStartAfter(text);
-  if (passedOver.toString().trim()) return null;
-  return { node: text, offset: edge === "start" ? 0 : text.textContent!.length };
+  const isText = node.nodeType === Node.TEXT_NODE;
+  if (isText && isAnnotated(node)) return { node, offset };
+  const inside = nearestText(root, selected, edge);
+  if (inside || isText || !selected.toString().trim()) return inside;
+  if (offset !== (edge === "start" ? node.childNodes.length : 0)) return null;
+  const outside = document.createRange();
+  outside.selectNodeContents(root);
+  if (edge === "start") outside.setEnd(node, offset);
+  else outside.setStart(node, offset);
+  return nearestText(root, outside, edge === "start" ? "end" : "start");
 }
 
 /** Map a DOM boundary to a server-annotated exact source text node. */

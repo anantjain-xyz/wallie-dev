@@ -120,7 +120,7 @@ function bareBoundaries(root: Element) {
   return boundaries;
 }
 
-it("anchors the annotated text inside a selection whose ends are on a checkbox, a rule, a line break or any other place without it, unless words without source coordinates would be lost", () => {
+it("anchors the annotated text inside a selection whose ends are on a checkbox, a rule, a line break or any other place without it, and never loses selected words or adds others", () => {
   fc.assert(
     fc.property(artifact, fc.nat(), fc.nat(), fc.nat(), fc.nat(), (source, one, two, from, to) => {
       document.body.innerHTML = renderMarkdownToHtml(source, true);
@@ -152,16 +152,32 @@ it("anchors the annotated text inside a selection whose ends are on a checkbox, 
       before.setEndBefore(runs[first!]!);
       after.setStartAfter(runs[last!]!);
       after.setEnd(end.node, end.offset);
-      const lost = `${before}${after}`.trim();
+      const [lostBefore, lostAfter] = [before, after].map((passed) => `${passed}`.trim());
       const [ts, te] = [Number(runs[first!]!.dataset.ts), Number(runs[last!]!.dataset.te)];
       const anchor = selectedArtifactSourceAnchor(root, source);
-      if (lost) expect(anchor, `drops "${lost}"`).toBeNull();
-      else
+      if (!lostBefore && !lostAfter) {
         expect(anchor).toMatchObject({
           end: te,
           quote: [...source].slice(ts, te).join(""),
           start: ts,
         });
+        return;
+      }
+      if (!anchor) return;
+      // Words without coordinates at an end are kept by reaching the next text outside, and only
+      // when no unselected words lie before it.
+      const [previous, next] = [runs[first! - 1], runs[last! + 1]];
+      const [outsideBefore, outsideAfter] = [document.createRange(), document.createRange()];
+      if (previous) outsideBefore.setStartAfter(previous);
+      outsideBefore.setEnd(start.node, start.offset);
+      outsideAfter.setStart(end.node, end.offset);
+      if (next) outsideAfter.setEndBefore(next);
+      if (lostBefore) expect(`${outsideBefore}`.trim(), "adds words before").toBe("");
+      if (lostAfter) expect(`${outsideAfter}`.trim(), "adds words after").toBe("");
+      expect(anchor).toMatchObject({
+        end: lostAfter ? Number(next?.dataset.ts) : te,
+        start: lostBefore ? Number(previous?.dataset.te) : ts,
+      });
     }),
     { numRuns: 200 },
   );
