@@ -2785,7 +2785,7 @@
   }
 
   .sessions-ledger-title-flow > .sessions-ledger-title-flow-shrink {
-    flex: 0 1 auto;
+    flex: 0 100 auto;
     min-width: 2rem;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2801,7 +2801,7 @@
   /* The PR marker is the first thing to give up space on the meta line. */
   .sessions-ledger-title-flow > .sessions-ledger-title-flow-pr {
     display: flex;
-    flex: 0 4 auto;
+    flex: 0 400 auto;
     min-width: 2.5rem;
     margin-left: auto;
     overflow: hidden;
@@ -2835,6 +2835,20 @@
   .sessions-ledger-title-flow .ui-status {
     padding-block: 0;
     line-height: 1.125rem;
+  }
+
+  /* The archived marker shrinks to its icon once the stage has no more to give, so the
+     status after it is not cut off. */
+  .sessions-ledger-title-flow > .ui-status {
+    flex: 0 1 auto;
+    min-width: calc(1.875rem + 2px);
+    overflow: hidden;
+  }
+
+  .sessions-ledger-title-flow > .ui-status > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* Real cells remain in the accessibility tree in the compact layout. */

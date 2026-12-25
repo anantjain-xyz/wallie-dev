@@ -2,12 +2,14 @@
 import { act, cleanup, render } from "@testing-library/react";
 import fc from "fast-check";
 import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MarkdownContent } from "@/components/shared/markdown-content";
 import { renderMarkdown } from "@/components/shared/markdown-content.server";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { Status } from "@/components/ui/status";
 import { ToastProvider, useToast, type ToastInput } from "@/components/ui/toast";
 import { SessionDetailsSheet } from "@/features/sessions/detail/session-details-sheet";
 import { SessionLedgerRow } from "@/features/sessions/list/session-ledger-row";
@@ -633,5 +635,31 @@ describe("globals.css layout invariants", () => {
       }),
       { includeErrorInReport: true, numRuns: 20 },
     );
+  });
+
+  it("lets the archived marker of a phone session row give way to its icon, so the status after it is not cut off", () => {
+    const row = mount("sessions-ledger-title-flow");
+    row.innerHTML = renderToStaticMarkup(
+      <>
+        <Status compact value="archived" />
+        <span className="sessions-ledger-title-flow-shrink">Build</span>
+        <span className="sessions-ledger-title-flow-review">Awaiting review</span>
+      </>,
+    );
+    const [archived, stage, review] = row.children;
+    for (const ledgerWidth of [280, 320, 360, 400, 600]) {
+      const screen: Screen = { containers: { "sessions-ledger": ledgerWidth }, width: ledgerWidth };
+      const shrink = (element: Element) => {
+        const parts = styles.value(element, "flex", screen)!.split(" ");
+        return parts[0] === "none" ? 0 : Number(parts[1]);
+      };
+      expect(shrink(review!)).toBe(0);
+      expect(shrink(archived!)).toBeGreaterThan(0);
+      // The stage gives way first, so the marker keeps its word wherever there is room.
+      expect(shrink(stage!)).toBeGreaterThan(10 * shrink(archived!));
+      const icon = pixels(archived!.querySelector("svg")!, "width", screen);
+      expect(pixels(archived!, "min-width", screen)).toBeGreaterThanOrEqual(icon);
+      expect(styles.value(archived!, ["overflow-x", "overflow"], screen)).toBe("hidden");
+    }
   });
 });
