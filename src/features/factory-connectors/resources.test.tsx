@@ -435,3 +435,45 @@ it("explains what a Linear mapping does and keeps one divider above connector se
   expect(screen.getByRole("button", { name: "Check Linear access" })).toBeEnabled();
   expect(screen.queryByRole("combobox", { name: "Resource type" })).not.toBeInTheDocument();
 });
+
+it("lets a manager stop a GitHub request rule reported off while the connection is unavailable", async () => {
+  const installationId = "67600000-0000-4000-8000-000000000004";
+  request.mockImplementation(async (url) =>
+    Response.json(
+      url === endpoint
+        ? {
+            canConfigure: true,
+            installations: [
+              {
+                id: installationId,
+                provider: "github",
+                generation: 1,
+                status: "credential_unavailable",
+                externalTenantId: "81",
+                externalInstallationId: "82",
+              },
+            ],
+            resources: [
+              {
+                id: "67600000-0000-4000-8000-000000000003",
+                installationId,
+                provider: "github",
+                kind: "repository",
+                externalId: "84",
+                label: "fixture-org/demo",
+                mappingRevision: 1,
+                enabled: true,
+                connectionStatus: "credential_unavailable",
+                githubRequests: [{ sourceKind: "issue", revision: 2, enabled: false, labelId: 90 }],
+              },
+            ],
+          }
+        : emptyDeliveries,
+    ),
+  );
+  renderResources();
+
+  expect(await screen.findByRole("heading", { name: "GitHub requests" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Stop issue requests" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Edit request label" })).not.toBeInTheDocument();
+});

@@ -17,10 +17,18 @@ import { ButtonAnchor } from "@/components/ui/button";
 type RouteProgressContextValue = {
   setNoticeHost?: (element: HTMLDivElement | null) => void;
   startNavigation: (href?: string) => void;
+  /**
+   * Ends the progress a link click started. Call it when a link's own `onClick` or
+   * `onNavigate` holds the navigation: both run after the click has started the progress.
+   */
+  stopNavigation: () => void;
 };
 
 const RouteProgressContext = createContext<RouteProgressContextValue | null>(null);
-const optionalRouteProgressContext: RouteProgressContextValue = { startNavigation: () => {} };
+const optionalRouteProgressContext: RouteProgressContextValue = {
+  startNavigation: () => {},
+  stopNavigation: () => {},
+};
 export const ROUTE_NAVIGATION_STARTED_EVENT = "wallie:route-navigation-started";
 
 export function useRouteProgress() {
@@ -66,7 +74,7 @@ export function shouldTrackRouteClick(
     event.shiftKey ||
     event.altKey ||
     anchor.hasAttribute("data-guarded-factory-link") ||
-    anchor.download ||
+    anchor.hasAttribute("download") ||
     (anchor.target && anchor.target !== "_self")
   ) {
     return false;
@@ -195,14 +203,21 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
       startNavigation(anchor.href);
     }
 
-    document.addEventListener("click", handleClick, true);
+    // Page leave guards hold a link click from a capture listener on `document`, added after
+    // this one. Listening on the body runs after all of them, so a held click starts nothing.
+    // It must stay a capture listener: `Link` prevents the default of every click it routes.
+    const { body } = document;
+    body.addEventListener("click", handleClick, true);
     return () => {
-      document.removeEventListener("click", handleClick, true);
+      body.removeEventListener("click", handleClick, true);
       stopNavigation();
     };
   }, [startNavigation, stopNavigation]);
 
-  const context = useMemo(() => ({ setNoticeHost, startNavigation }), [startNavigation]);
+  const context = useMemo(
+    () => ({ setNoticeHost, startNavigation, stopNavigation }),
+    [startNavigation, stopNavigation],
+  );
   const notice = slow ? (
     <div
       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-(--panel-edge) px-2 py-1"

@@ -601,6 +601,12 @@ session's factory, and its exact per-session transition receipt.
   transaction. A failed or stale write keeps the link available for another
   sweep.
 
+Linear rejects a whole batch when the key cannot read one of its issues, for
+example a deleted issue or one in a private team. The reconciler asks again
+without the issue Linear names, so the other sessions still sync, and treats the
+named issue as a link with no returned observation. Each process skips that
+issue for 10 minutes before it tries again with the same key.
+
 A Linear rate limit defers that workspace until the next sweep. The worker only
 reads existing links and only considers the current open span. Historical closed spans, issue discovery, and provider
 subscriptions are outside this polling path.

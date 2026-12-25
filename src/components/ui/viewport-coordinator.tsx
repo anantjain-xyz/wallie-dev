@@ -81,6 +81,16 @@ function keepFocusedContentVisible(viewport: VisualViewport) {
   }
 }
 
+/** Whether a change added or updated text in the focused field's own linked messages. */
+function changesDescription(record: MutationRecord, described: readonly HTMLElement[]) {
+  if (record.type === "childList" && record.addedNodes.length === 0) return false;
+  return described.some(
+    (element) =>
+      element.contains(record.target) ||
+      [...record.addedNodes].some((node) => node.contains(element)),
+  );
+}
+
 export function ViewportCoordinator() {
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -108,21 +118,12 @@ export function ViewportCoordinator() {
 
     syncViewport();
     const validationObserver = new MutationObserver((records) => {
-      if (
-        isTextEntryControl(document.activeElement) &&
-        records.some(
-          (record) =>
-            record.type === "characterData" ||
-            [...record.addedNodes].some(
-              (node) =>
-                node instanceof HTMLElement &&
-                (node.matches("[role='alert'], [role='status']") ||
-                  node.querySelector("[role='alert'], [role='status']")),
-            ),
-        )
-      ) {
-        syncViewport();
-      }
+      const focused = document.activeElement;
+      if (!isTextEntryControl(focused)) return;
+      // Text elsewhere on the page (a relative time, a toast) must not pull a reader who
+      // scrolled away back to the field.
+      const described = describedElements(focused);
+      if (records.some((record) => changesDescription(record, described))) syncViewport();
     });
     validationObserver.observe(document.body, {
       childList: true,

@@ -54,7 +54,7 @@ const errors = {
   unsupported_media_type: { status: 415, error: "Send the request as application/json." },
   unready: {
     status: 422,
-    error: "The selected factory or agent configuration cannot start this session.",
+    error: "The selected factory, agent, or repository configuration cannot start this session.",
   },
   rate_limited: { status: 429, error: "The factory command rate limit was reached." },
   concurrency_limited: { status: 429, error: "The factory command concurrency limit was reached." },

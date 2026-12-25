@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 import ts from "typescript";
@@ -17,7 +17,7 @@ function resolve(from: string, specifier: string) {
     : path.resolve(path.dirname(from), specifier);
   return ["", ".tsx", ".ts", "/index.tsx", "/index.ts"]
     .map((suffix) => base + suffix)
-    .filter((file) => /\.tsx?$/.test(file) && statSync(file, { throwIfNoEntry: false })?.isFile())
+    .filter((file) => /\.tsx?$/.test(file) && existsSync(file) && statSync(file).isFile())
     .slice(0, 1);
 }
 

@@ -37,6 +37,21 @@ export function ConnectorInventoryFixture({
           }),
         );
       }
+      if (state === "github-request-off" && path === `${endpoint}/catalog`) {
+        const kind = new URL(url, window.location.origin).searchParams.get("kind");
+        return Promise.resolve(
+          Response.json({
+            provider: "github",
+            kind,
+            tenant: { id: "8421", label: "northwind" },
+            resources:
+              kind === "label"
+                ? [{ id: "90", label: "wallie" }]
+                : [{ id: "70001", label: "northwind/storefront" }],
+            nextCursor: null,
+          }),
+        );
+      }
       if (state === "linear-admin-required" && path === `${endpoint}/setup`) {
         return Promise.resolve(
           Response.json(

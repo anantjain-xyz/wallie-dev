@@ -170,6 +170,7 @@ import {
 } from "./source-delivery";
 import { checkoutPinnedGitInput } from "./git-input";
 import { materializeFactoryRepositoryContext } from "./repository-context";
+import { loadRepositorySetup } from "./repository-setup";
 import { persistRetryCheckpoint, restoreRetryInput, saveRetryCheckpoint } from "./retry-checkpoint";
 import { loadPreviousStageFailure } from "./retry-failure";
 import {
@@ -689,6 +690,10 @@ async function runStage(input: {
         "The pinned Git input belongs to a different repository. Restore the original repository connection before retrying.",
       );
     }
+    const setupScope = { workspaceId: session.workspace_id, repositoryId: github.repo.id };
+    const repositorySetup = specificationStage
+      ? undefined
+      : await untilAbort(() => loadRepositorySetup(admin, setupScope), signal);
     const sandboxImplementation = resolveSandboxImplementation();
     const sandboxSelection =
       sandboxImplementation === "fake"
@@ -1051,6 +1056,7 @@ async function runStage(input: {
                 .join("\n"),
             )
           : undefined,
+        repositorySetup,
         operatingRulesMd: trustedPromptValue("pipeline.operatingRules", operatingRulesMd),
         retryCheckpointInstructions: checkpointInstructions.length
           ? trustedPromptValue(

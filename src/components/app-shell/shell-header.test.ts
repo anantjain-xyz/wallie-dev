@@ -553,7 +553,7 @@ describe("ShellHeader", () => {
     }
   });
 
-  it("uses the locked detail receipt, not the query, for Factory tabs", async () => {
+  it("uses the locked detail receipt, once it arrives, over the query for Factory tabs", async () => {
     mocked.pathname = "/w/acme-corp/agents/agent-1";
     mocked.searchParams = new URLSearchParams("factory=factory-1&q=unrelated");
     const factory = { ...defaultOptions[1], canManage: true };
@@ -576,7 +576,8 @@ describe("ShellHeader", () => {
     const view = render(header("different-user"));
     const row = await screen.findByRole("navigation", { name: "Factory views" });
     const context = within(row).getByRole("link", { name: "Context" });
-    expect(context).toHaveAttribute("href", "/w/acme-corp/context?factory=all");
+    // Another viewer's receipt is ignored, so the URL's factory stands in until this one arrives.
+    expect(context).toHaveAttribute("href", "/w/acme-corp/context?factory=factory-1");
 
     view.rerender(header(props.viewerId));
     expect(context).toHaveAttribute("href", "/w/acme-corp/context?factory=other-factory");
@@ -1252,7 +1253,7 @@ describe("ShellHeader", () => {
     expect(html).toContain(">Sessions</");
     expect(html).not.toContain(">Pipeline</");
     expect(html).not.toContain(">Overview</");
-    expect(html).toContain('href="/w/acme-corp"');
+    expect(html).toContain('href="/w/acme-corp?factory=factory-1"');
     expect(html).not.toContain('href="/w/acme-corp/runs"');
     expect(html).toContain('href="/w/acme-corp/settings"');
     expect(html).not.toContain("Factory definition");

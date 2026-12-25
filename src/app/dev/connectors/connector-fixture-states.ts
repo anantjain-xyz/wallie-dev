@@ -33,6 +33,34 @@ export const connectorFixtureStates = {
       },
     ],
   },
+  /** A saved GitHub request label whose rule a new factory release turned off. */
+  "github-request-off": {
+    canConfigure: true,
+    installations: [
+      {
+        id: installationId,
+        provider: "github",
+        generation: 3,
+        status: "connected",
+        externalTenantId: "8421",
+        externalInstallationId: "9001",
+      },
+    ],
+    resources: [
+      {
+        id: resourceId,
+        installationId,
+        provider: "github",
+        kind: "repository",
+        externalId: "70001",
+        label: "northwind/storefront",
+        mappingRevision: 4,
+        enabled: true,
+        connectionStatus: "connected",
+        githubRequests: [{ sourceKind: "issue", revision: 2, enabled: false, labelId: 90 }],
+      },
+    ],
+  },
   /**
    * No Linear connector yet. Connecting Linear is refused because another
    * workspace holds the organization and the saved key is not a Linear admin's.

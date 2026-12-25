@@ -6,6 +6,8 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { OverlayProvider } from "@/components/ui/overlay-provider";
+
 import type { ConnectorResource } from "./resources";
 import { GitHubRequestRule } from "./setup";
 
@@ -38,7 +40,10 @@ function labelPage(resources: { id: string; label: string }[], nextCursor: strin
   });
 }
 
-function renderRule(githubRequests = resource.githubRequests) {
+function renderRule(
+  githubRequests = resource.githubRequests,
+  options?: Parameters<typeof render>[1],
+) {
   const user = userEvent.setup();
   const onChanged = vi.fn();
   const props = {
@@ -49,6 +54,7 @@ function renderRule(githubRequests = resource.githubRequests) {
   };
   const { rerender } = render(
     <GitHubRequestRule {...props} resource={{ ...resource, githubRequests }} />,
+    options,
   );
   return {
     onChanged,
@@ -187,5 +193,52 @@ it("retains a draft through failed pagination and retries, and saves only a chos
       method: "POST",
     }),
   );
+  expect(onChanged).toHaveBeenCalledOnce();
+});
+
+it("lets the same label be saved again after a release turned its rule off", async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(labelPage([{ id: "90", label: "Review requested" }]))
+    .mockResolvedValueOnce(Response.json({ revision: 3 }));
+  vi.stubGlobal("fetch", fetchMock);
+  const { user } = renderRule([{ enabled: false, revision: 2, sourceKind: "issue", labelId: 90 }]);
+
+  expect(screen.getByText("New sessions are off for this request type.")).toBeVisible();
+  expect(
+    screen.getByText(/factory release.*changes\. Save a request label to turn them on/u),
+  ).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Edit request label" }));
+  const picker = await screen.findByRole("combobox", intakeLabel);
+  expect(picker).toHaveTextContent("Review requested");
+  await user.click(screen.getByRole("button", { name: "Save request label" }));
+  expect(await screen.findByText("GitHub request label saved.")).toBeVisible();
+  expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toMatchObject({
+    action: "github_request",
+    expectedRevision: 2,
+    labelId: 90,
+  });
+});
+
+it("stops a rule that a release turned off, so a rollback cannot resume it", async () => {
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ revision: 3 }));
+  vi.stubGlobal("fetch", fetchMock);
+  const { onChanged, user } = renderRule(
+    [{ enabled: false, revision: 2, sourceKind: "issue", labelId: 90 }],
+    { wrapper: OverlayProvider },
+  );
+
+  expect(screen.getByText(/earlier release can also turn them on, unless you stop/u)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Stop issue requests" }));
+  await user.click(await screen.findByRole("button", { name: "Stop new sessions" }));
+  expect(
+    await screen.findByText("Requests stopped. They stay off until you save a request label."),
+  ).toBeVisible();
+  expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+    action: "disable_github_request",
+    resourceId: resource.id,
+    sourceKind: "issue",
+    expectedRevision: 2,
+  });
   expect(onChanged).toHaveBeenCalledOnce();
 });

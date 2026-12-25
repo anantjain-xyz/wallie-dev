@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { z } from "zod";
 
 const endpoint = "https://api.linear.app/graphql";
@@ -23,11 +25,12 @@ const issueSchema = z.object({
   stateHistory: pageSchema,
 });
 const responseSchema = z.object({
-  data: z.record(z.string(), z.unknown()).optional(),
+  data: z.record(z.string(), z.unknown()).nullish(),
   errors: z
     .array(
       z.object({
         message: z.string(),
+        path: z.array(z.union([z.string(), z.number()])).nullish(),
         extensions: z.object({ code: z.string().optional() }).optional(),
       }),
     )
@@ -57,6 +60,23 @@ export class LinearRateLimitedError extends Error {
   }
 }
 
+/** The issues, by field alias, that this key cannot read (deleted, or in a private team). */
+class LinearIssuesNotFoundError extends Error {
+  constructor(readonly aliases: string[]) {
+    super("Linear issues were not found.");
+    this.name = "LinearIssuesNotFoundError";
+  }
+}
+
+// Linear names one unreadable issue per response, so finding many costs a request
+// each. Remember them for a while instead of paying that on every 60-second sweep.
+const unreadableIssueTtlMs = 10 * 60_000;
+const unreadableIssues = new Map<string, number>();
+
+function unreadableIssueKey(apiKey: string, issueId: string) {
+  return createHash("sha256").update(`${apiKey}\0${issueId}`).digest("hex");
+}
+
 async function request(
   apiKey: string,
   query: string,
@@ -81,6 +101,13 @@ async function request(
       );
       continue;
     }
+    const errors = payload?.errors ?? [];
+    const unreadable = errors.flatMap(({ message, path }) =>
+      message === "Entity not found: Issue" && path?.length === 1 ? [String(path[0])] : [],
+    );
+    if (errors.length > 0 && unreadable.length === errors.length) {
+      throw new LinearIssuesNotFoundError([...new Set(unreadable)]);
+    }
     if (!response.ok || payload?.errors?.length || !payload?.data) {
       throw new Error(
         `Linear observation request failed: ${payload?.errors?.map((error) => error.message).join("; ") ?? response.status}`,
@@ -93,6 +120,10 @@ async function request(
 /** State-span identity survives unrelated edits and missed leave/return polls.
  * Paginate rather than assuming undocumented stateHistory ordering. A missing
  * or inconsistent open span fails closed and is retried on the next sweep.
+ *
+ * An issue the key cannot read is left out of the result. `Query.issue` is
+ * non-null in Linear's schema, so one such issue fails the whole batch; the rest
+ * is asked for again without it.
  */
 export async function fetchLinearStateObservations(
   apiKey: string,
@@ -100,20 +131,49 @@ export async function fetchLinearStateObservations(
   sleep?: (ms: number) => Promise<void>,
 ): Promise<Map<string, LinearStateObservation>> {
   const result = new Map<string, LinearStateObservation>();
-  if (issueIds.length === 0) return result;
+  const now = Date.now();
+  for (const [key, expiresAt] of unreadableIssues) {
+    if (expiresAt <= now) unreadableIssues.delete(key);
+  }
   // issue(id:) accepts both UUIDs and human identifiers used by linked sessions.
-  const definitions = issueIds.map((_, index) => `$id${index}: String!`).join(", ");
-  const selections = issueIds
-    .map((_, index) => `issue${index}: issue(id: $id${index}) { ${fields} }`)
-    .join("\n");
-  const data = await request(
-    apiKey,
-    `query IssueStateSpans(${definitions}, $after: String) { ${selections} }`,
-    Object.fromEntries(issueIds.map((id, index) => [`id${index}`, id])),
-    sleep,
+  const remaining = new Map(
+    issueIds
+      .map((issueId, index): [string, string] => [`issue${index}`, issueId])
+      .filter(([, issueId]) => !unreadableIssues.has(unreadableIssueKey(apiKey, issueId))),
   );
-  for (const [index, issueId] of issueIds.entries()) {
-    const raw = data[`issue${index}`];
+  let data: Record<string, unknown> | undefined;
+  while (!data) {
+    if (remaining.size === 0) return result;
+    const aliases = [...remaining.keys()];
+    const definitions = aliases.map((alias) => `$${alias.replace("issue", "id")}: String!`);
+    const selections = aliases.map(
+      (alias) => `${alias}: issue(id: $${alias.replace("issue", "id")}) { ${fields} }`,
+    );
+    try {
+      data = await request(
+        apiKey,
+        `query IssueStateSpans(${definitions.join(", ")}, $after: String) { ${selections.join("\n")} }`,
+        Object.fromEntries(
+          [...remaining].map(([alias, issueId]) => [alias.replace("issue", "id"), issueId]),
+        ),
+        sleep,
+      );
+    } catch (error) {
+      if (!(error instanceof LinearIssuesNotFoundError)) throw error;
+      for (const alias of error.aliases) {
+        const issueId = remaining.get(alias);
+        // An unknown alias would repeat the same request forever.
+        if (issueId === undefined) throw error;
+        unreadableIssues.set(
+          unreadableIssueKey(apiKey, issueId),
+          Date.now() + unreadableIssueTtlMs,
+        );
+        remaining.delete(alias);
+      }
+    }
+  }
+  for (const [alias, issueId] of remaining) {
+    const raw = data[alias];
     if (raw === null) continue;
     const initial = issueSchema.parse(raw);
     let page = initial.stateHistory;

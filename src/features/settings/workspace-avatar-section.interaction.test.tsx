@@ -10,6 +10,10 @@ import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { WorkspaceAvatarSection } from "@/features/settings/workspace-avatar-section";
 import type { FlashMessage } from "@/features/settings/settings-types";
 
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
 vi.mock("next/image", () => ({
   default: function NextImageMock({ alt, src }: { alt: string; src: string }) {
     // Test stub: next/image is not available in jsdom.
@@ -99,6 +103,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  refresh.mockReset();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -200,6 +205,8 @@ describe("WorkspaceAvatarSection identity editing", () => {
     );
     expect(screen.getByRole("button", { name: "Change workspace avatar" })).toBeEnabled();
     expect(document.querySelector('img[src="https://cdn.example.com/acme.png"]')).not.toBeNull();
+    // The app shell's avatar comes from the server-rendered workspace layout.
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("keeps upload errors local to the avatar action", async () => {
@@ -218,6 +225,7 @@ describe("WorkspaceAvatarSection identity editing", () => {
         text: "Avatar too large.",
       }),
     );
+    expect(refresh).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Change workspace avatar" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Edit workspace name" })).toBeInTheDocument();
   });
@@ -259,6 +267,8 @@ describe("WorkspaceAvatarSection identity editing", () => {
       }),
     );
     expect(onWorkspaceNameChange).toHaveBeenCalledWith("Acme Labs");
+    // The app shell's name comes from the server-rendered workspace layout.
+    expect(refresh).toHaveBeenCalledOnce();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Edit workspace name" })).toHaveFocus(),
     );

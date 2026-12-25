@@ -76,7 +76,13 @@ describe("a job with a recorded Git input, in a session without a pinned factory
             { ...scope, github_repository_id: pullRequest, session_id: "sess-1" },
           ];
           tables.workspace_repository_profiles = [
-            { ...scope, github_repository_id: profile, is_primary: true },
+            {
+              ...scope,
+              env_key_suggestions: [],
+              github_repository_id: profile,
+              is_primary: true,
+              setup_notes: "",
+            },
           ];
           tables.workspace_onboarding = [{ ...scope, selected_github_repository_id: onboarding }];
           tables.session_job_git_inputs = [
