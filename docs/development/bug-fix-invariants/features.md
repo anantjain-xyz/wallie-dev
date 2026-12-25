@@ -2126,9 +2126,9 @@ How to read this: [README](README.md).
 ### 7bad3bff-4: Export panel opened off the screen
 
 - Fix: [`7bad3bff`](https://github.com/anantjain-xyz/wallie-dev/commit/7bad3bff19deafa465b208b3599c3c7aaf2a4305) ([#1067](https://github.com/anantjain-xyz/wallie-dev/pull/1067))
-- Invariant: For every viewport from 320 to 2560 px and every position of the Export button, the export panel opens horizontally between the 16 px margins, and it is not moved when it already lies there. Its vertical position and a resize while it is open are not covered.
+- Invariant: For every viewport from 320 to 2560 px and every position of the Export button, the export panel lies horizontally between the 16 px margins when it opens and after each resize while it is open, and it is not moved when it already lies there. Its vertical position is not covered.
 - Root cause: popover-not-clamped-to-viewport
-- Test: `src/features/factory-analytics/analytics-export-controls.invariants.test.tsx`, “the export panel > opens between the left and right screen margins wherever its button is, and moves only if it must”
+- Test: `src/features/factory-analytics/analytics-export-controls.invariants.test.tsx`, “the export panel > stays between the left and right screen margins wherever its button is and whenever the window changes size, and moves only if it must”
   - With the bug back: `Counterexample: [{"viewport":320,"buttonRight":40}]`
 
 ### 7bad3bff-5: A shortened session title could not be read on touch screens
