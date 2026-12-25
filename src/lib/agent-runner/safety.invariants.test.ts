@@ -243,11 +243,12 @@ describe("runner excerpts", () => {
 
 describe("runner events", () => {
   const plain = fc.string({ unit: fc.constantFrom(..."abc xyz.\n"), maxLength: 12 });
-  // Distinct first letters keep one secret from being the start of the other.
+  // The second secret starts with the first one, or with a letter of its own.
   const secretPair = fc
-    .tuple(valueText, valueText, fc.constantFrom("", "/", '"', " +"), fc.boolean())
-    .map(([first, second, special, envelope]) => {
-      const values = [`Q${first}${special}${first}`, `Z${second}`] as const;
+    .tuple(valueText, valueText, fc.constantFrom("", "/", '"', " +"), fc.boolean(), fc.boolean())
+    .map(([first, second, special, envelope, extended]) => {
+      const shorter = `Q${first}${special}${first}`;
+      const values = [shorter, `${extended ? shorter : ""}Z${second}`] as const;
       return {
         values,
         registered: envelope
@@ -354,6 +355,33 @@ describe("runner events", () => {
         },
       ),
       { numRuns: 300 },
+    );
+  });
+
+  it("hold a secret back while it can still be the start of a longer one", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        valueText,
+        valueText,
+        plain,
+        fc.constantFrom("text" as const, "progress" as const),
+        fc.boolean(),
+        async (shorter, rest, before, type, longer) => {
+          const sent = [before + shorter, longer ? rest : " done"];
+          const { events } = await collect(
+            withRunnerCredentials(
+              { prompt: "p", sessionId: "s", secrets: [shorter, shorter + rest] },
+              async function* () {
+                for (const text of sent) yield { type, text };
+              },
+            ),
+          );
+          expect(events).toEqual([
+            { type, text: `${before}[REDACTED]` },
+            { type, text: longer ? "" : " done" },
+          ]);
+        },
+      ),
     );
   });
 });
