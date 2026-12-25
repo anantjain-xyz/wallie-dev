@@ -39,7 +39,7 @@ const shownError = () =>
     .map((alert) => alert.textContent)
     .join("");
 
-function openSection(name: string) {
+function openSection(name: string, deletionRequested = false) {
   // A failed run leaves its page behind, which would mislead the next one.
   cleanup();
   window.location.hash = "";
@@ -53,13 +53,18 @@ function openSection(name: string) {
     <OverlayProvider>
       <DangerZoneSection
         canDelete
+        deletionRequested={deletionRequested}
         workspaceId="workspace"
         workspaceName={name}
         workspaceSlug="northwind"
       />
     </OverlayProvider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Delete workspace" }));
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: deletionRequested ? "View deletion progress" : "Delete workspace",
+    }),
+  );
   return {
     bodies,
     /** Clicks the dialog's action several times before React can render between clicks. */
@@ -82,10 +87,12 @@ describe("workspace deletion", () => {
     await fc.assert(
       fc.asyncProperty(
         workspaceName,
+        // Whether the page loaded after the deletion had been accepted.
+        fc.boolean(),
         fc.array(fc.record({ outcome, reopen: fc.boolean() }), { minLength: 1, maxLength: 4 }),
-        async (name, attempts) => {
-          const section = openSection(name);
-          let accepted = false;
+        async (name, deletionRequested, attempts) => {
+          const section = openSection(name, deletionRequested);
+          let accepted = deletionRequested;
           for (const attempt of attempts) {
             await section.submit(
               attempt.outcome,
@@ -119,7 +126,13 @@ describe("workspace deletion", () => {
           cleanup();
         },
       ),
-      { examples: [["Northwind", [{ outcome: "accepted", reopen: true }]]], numRuns: 10 },
+      {
+        examples: [
+          ["Northwind", false, [{ outcome: "accepted", reopen: true }]],
+          ["Northwind", true, [{ outcome: "failed", reopen: true }]],
+        ],
+        numRuns: 10,
+      },
     );
   });
 

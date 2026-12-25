@@ -129,6 +129,7 @@ describe("auth helpers", () => {
     const maybeSingle = vi.fn().mockResolvedValue({
       data: {
         avatar_path: null,
+        deletion_requested_at: "2026-12-21T00:00:00Z",
         current_member: [{ id: "member-1", is_active: true, kind: "human", role: "member" }],
         id: "workspace-1",
         name: "Northwind Labs",
@@ -149,11 +150,13 @@ describe("auth helpers", () => {
       currentMember: { id: "member-1", is_active: true, kind: "human", role: "member" },
       workspace: {
         avatar_path: null,
+        deletion_requested_at: "2026-12-21T00:00:00Z",
         id: "workspace-1",
         name: "Northwind Labs",
         slug: "northwind-labs",
       },
     });
+    expect(query.select).toHaveBeenCalledWith(expect.stringContaining("deletion_requested_at"));
     expect(query.eq).toHaveBeenNthCalledWith(1, "slug", "northwind-labs");
     expect(query.eq).toHaveBeenNthCalledWith(2, "current_member.user_id", "user-1");
   });

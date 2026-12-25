@@ -356,8 +356,8 @@ function cursorConnectionStatus(
 
 type OnboardingSnapshotContext = Pick<
   AuthenticatedWorkspaceContext,
-  "currentMember" | "supabase" | "user" | "workspace"
->;
+  "currentMember" | "supabase" | "user"
+> & { workspace: Omit<AuthenticatedWorkspaceContext["workspace"], "deletion_requested_at"> };
 
 type PipelineRow = Pick<Tables<"pipelines">, "id" | "is_default" | "name" | "operating_rules_md">;
 type PipelineStageRow = Pick<

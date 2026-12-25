@@ -16,11 +16,14 @@ type DeleteWorkspaceResponse = {
 
 export function DangerZoneSection({
   canDelete,
+  deletionRequested = false,
   workspaceId,
   workspaceName,
   workspaceSlug,
 }: {
   canDelete: boolean;
+  /** The page loaded while an accepted deletion was still being cleaned up. */
+  deletionRequested?: boolean;
   workspaceId: string;
   workspaceName: string;
   workspaceSlug: string;
@@ -28,7 +31,9 @@ export function DangerZoneSection({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState("");
-  const [acceptedConfirmation, setAcceptedConfirmation] = useState<string | null>(null);
+  const [acceptedConfirmation, setAcceptedConfirmation] = useState(
+    deletionRequested ? workspaceName : null,
+  );
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const confirmationInputRef = useRef<HTMLInputElement>(null);
