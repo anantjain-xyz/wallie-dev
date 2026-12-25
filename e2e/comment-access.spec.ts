@@ -298,6 +298,33 @@ function snapshot(reason: "approved" | "archived" | null = null): ReviewThreadLi
 }
 const apiPattern = /\/api\/sessions\/preview\/reviews(?:[/?].*)?$/;
 const wsPattern = /\/realtime\/v1\/websocket/;
+const accessToken = [
+  { alg: "HS256", typ: "JWT" },
+  { sub: memberId, role: "authenticated", exp: 4_102_444_800 },
+  "signature",
+]
+  .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+  .join(".");
+/**
+ * The panel joins realtime only with a session, so the signed-out fixture page needs one. A script
+ * adds it before the app starts: a cookie on the page request would make the server verify it.
+ */
+async function provideSession(page: Page) {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
+  const name = `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`;
+  const session = {
+    access_token: accessToken,
+    refresh_token: "fixture-refresh-token",
+    token_type: "bearer",
+    expires_in: 3_600,
+    expires_at: 4_102_444_800,
+    user: { id: memberId, aud: "authenticated", app_metadata: {}, user_metadata: {} },
+  };
+  const value = `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`;
+  await page.addInitScript((cookie) => {
+    document.cookie = cookie;
+  }, `${name}=${value}; path=/`);
+}
 const phoenixMessage = z.tuple([
   z.string().nullable(),
   z.string().nullable(),
@@ -311,16 +338,19 @@ for (const width of [1440, 390]) {
   }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     let acknowledge: (() => void) | undefined;
+    let joinPayload: unknown;
     await page.routeWebSocket(wsPattern, (socket) => {
       socket.onMessage((raw) => {
         if (typeof raw !== "string") return;
-        const [joinRef, ref, topic, event] = phoenixMessage.parse(JSON.parse(raw));
+        const [joinRef, ref, topic, event, payload] = phoenixMessage.parse(JSON.parse(raw));
         const reply = () =>
           socket.send(
             JSON.stringify([joinRef, ref, topic, "phx_reply", { status: "ok", response: {} }]),
           );
-        if (event === "phx_join") acknowledge = reply;
-        else if (event === "heartbeat") reply();
+        if (event === "phx_join") {
+          joinPayload = payload;
+          acknowledge = reply;
+        } else if (event === "heartbeat") reply();
       });
     });
     let refreshing = false;
@@ -346,12 +376,14 @@ for (const width of [1440, 390]) {
         return route.fulfill({ status: 503, json: { error: "Permission refresh interrupted." } });
       return route.fulfill({ json: snapshot() });
     });
+    await provideSession(page);
     await openFixture(page, "editable");
     await page.getByRole("button", { name: /Discussion · open/ }).click();
     const reply = page.getByLabel("Reply to thread");
     await reply.fill("Keep my exact reply draft.");
     await expect(page.getByText(comment.body, { exact: true })).toBeVisible();
     await expect.poll(() => Boolean(acknowledge)).toBe(true);
+    expect(joinPayload).toMatchObject({ access_token: accessToken });
     refreshing = true;
     acknowledge?.();
     await expect(page.getByText("Couldn’t load comments.", { exact: false })).toBeVisible();
