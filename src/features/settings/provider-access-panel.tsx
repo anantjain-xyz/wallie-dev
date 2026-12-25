@@ -6,10 +6,8 @@ import type { ReactNode } from "react";
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
 import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
-import type {
-  OpenCodeConnectionStatus,
-  OpenCodeDraftState,
-} from "@/features/settings/opencode-connection-panel";
+import type { OpenCodeConnectionStatus } from "@/features/settings/opencode-connection-panel";
+import type { CredentialDraftState } from "@/features/settings/provider-access-status";
 import type { AgentProvider } from "@/lib/agent-config/contracts";
 
 type ProviderAccessPanelProps = {
@@ -22,7 +20,8 @@ type ProviderAccessPanelProps = {
   onCodexStatusChange?: (status: CodexConnectionStatus) => void;
   onCursorStatusChange?: (status: CursorConnectionStatus) => void;
   onOpenCodeStatusChange?: (status: OpenCodeConnectionStatus) => void;
-  onOpenCodeDraftStateChange?: (state: OpenCodeDraftState) => void;
+  /** The credential typed into the shown panel. Cursor has no field to type one into. */
+  onCredentialDraftStateChange?: (state: CredentialDraftState) => void;
   onSandboxConnectionSelect?: () => void;
   provider: AgentProvider;
   returnTo?: string;
@@ -127,7 +126,7 @@ export function ProviderAccessPanel({
   onCodexStatusChange,
   onCursorStatusChange,
   onOpenCodeStatusChange,
-  onOpenCodeDraftStateChange,
+  onCredentialDraftStateChange,
   onSandboxConnectionSelect,
   provider,
   returnTo,
@@ -148,6 +147,7 @@ export function ProviderAccessPanel({
           <CodexConnectionPanel
             connectFlash={connectFlash}
             initialStatus={initialCodexStatus}
+            onDraftStateChange={onCredentialDraftStateChange}
             onSandboxConnectionSelect={onSandboxConnectionSelect}
             onStatusChange={onCodexStatusChange}
             returnTo={returnTo}
@@ -166,6 +166,7 @@ export function ProviderAccessPanel({
         >
           <ClaudeCodeConnectionPanel
             initialStatus={initialClaudeCodeStatus}
+            onDraftStateChange={onCredentialDraftStateChange}
             onStatusChange={onClaudeCodeStatusChange}
           />
         </AccessPanel>
@@ -196,7 +197,7 @@ export function ProviderAccessPanel({
         >
           <OpenCodeConnectionPanel
             initialStatus={initialOpenCodeStatus}
-            onDraftStateChange={onOpenCodeDraftStateChange}
+            onDraftStateChange={onCredentialDraftStateChange}
             onStatusChange={onOpenCodeStatusChange}
             selectedModel={selectedModel}
           />

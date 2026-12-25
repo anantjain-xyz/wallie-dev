@@ -3290,7 +3290,7 @@ Selection is an onboarding PATCH with `expectedUpdatedAt`; a conflict response r
 | verify | Finish                    | completed                                                                | checklist passed on the server                                                                  |
 | verify | response lost             | completion unconfirmed; refresh required                                 | none                                                                                            |
 
-The Linear step keeps the key check as untested, passed or failed; a new key counts as done only after Linear accepts it on that visit; after leaving the step, any saved key counts as done. The runtime step saves changed agent settings before Continue; an API key that was typed but not saved blocks Continue.
+The Linear step keeps the key check as untested, passed or failed; a new key counts as done only after Linear accepts it on that visit; after leaving the step, any saved key counts as done. The runtime step saves changed agent settings before Continue; a key or token that was typed but not saved, for any provider, blocks Continue.
 
 ### Onboarding pipeline editor
 

@@ -15,6 +15,27 @@ type ConnectionStatus = {
 };
 type CheckState = "checking" | "ready" | "unavailable" | "signed-out";
 
+/** What a setup page must know about a credential typed into a connection panel. */
+export type CredentialDraftState = {
+  dirty: boolean;
+  pending: boolean;
+  unsavedCredential: boolean;
+};
+
+/** Reports the panel's draft to the page that shows it, and a clean one when the panel goes. */
+export function useReportCredentialDraft(
+  onDraftStateChange: ((state: CredentialDraftState) => void) | undefined,
+  { dirty, pending, unsavedCredential }: CredentialDraftState,
+) {
+  useEffect(() => {
+    onDraftStateChange?.({ dirty, pending, unsavedCredential });
+  }, [dirty, onDraftStateChange, pending, unsavedCredential]);
+  useEffect(
+    () => () => onDraftStateChange?.({ dirty: false, pending: false, unsavedCredential: false }),
+    [onDraftStateChange],
+  );
+}
+
 export class ProviderRequestError extends Error {
   constructor(
     readonly status: number,

@@ -14,12 +14,14 @@ import {
 } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
+  type CredentialDraftState,
   isUnconfirmedRequest,
   ProviderAccessStatusFeedback,
   providerActionError,
   ProviderRequestError,
   readProviderJson,
   useProviderAccessStatus,
+  useReportCredentialDraft,
 } from "@/features/settings/provider-access-status";
 import {
   ProviderKeyTestButton,
@@ -70,6 +72,8 @@ interface CodexConnectionPanelProps {
   connectFlash?: string | null;
   /** Server-loaded status used immediately and revalidated only after its freshness window. */
   initialStatus?: CodexConnectionStatus;
+  /** Called whenever the credential typed here, or whether it is being sent, changes. */
+  onDraftStateChange?: (state: CredentialDraftState) => void;
   /** Called whenever the panel learns a new connection status (refresh, save, disconnect). */
   onStatusChange?: (status: CodexConnectionStatus) => void;
   onSandboxConnectionSelect?: () => void;
@@ -241,6 +245,7 @@ function SandboxStatusUnavailable() {
 export function CodexConnectionPanel({
   connectFlash,
   initialStatus,
+  onDraftStateChange,
   onSandboxConnectionSelect,
   onStatusChange,
   returnTo,
@@ -274,6 +279,14 @@ export function CodexConnectionPanel({
   const removal = useProviderRemoval("Codex", status, refresh, actionInFlightRef);
   const keyTest = useProviderKeyTest();
   const isBusy = pendingAction !== null || removal.pending || keyTest.testing;
+  // A connected account hides the form, so what it holds can’t be sent or lost.
+  const formShown = status?.connected === false;
+  useReportCredentialDraft(onDraftStateChange, {
+    dirty: formShown && Boolean(credential || expiresOn),
+    // Starting a sign-in can take minutes, and leaving loses nothing that was typed.
+    pending: isBusy && pendingAction !== "start",
+    unsavedCredential: formShown && Boolean(credential.trim()),
+  });
 
   const deviceFlowCallbackUrl = useCallback(
     (flowId: string) => {

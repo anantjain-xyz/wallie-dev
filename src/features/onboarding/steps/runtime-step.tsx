@@ -36,11 +36,9 @@ import {
   ModelCatalogWarning,
   usesOpenRouterCatalog,
 } from "@/features/settings/model-catalog-picker";
-import type {
-  OpenCodeConnectionStatus,
-  OpenCodeDraftState,
-} from "@/features/settings/opencode-connection-panel";
+import type { OpenCodeConnectionStatus } from "@/features/settings/opencode-connection-panel";
 import { ProviderAccessPanel } from "@/features/settings/provider-access-panel";
+import type { CredentialDraftState } from "@/features/settings/provider-access-status";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import {
   type AgentConfigKey,
@@ -336,7 +334,7 @@ const ADVANCED_FIELD_KEYS = new Set<AgentConfigKey>([
 ]);
 
 const SAVE_FAILED = "Couldn’t save agent settings. Your edits are still here.";
-const UNSAVED_KEY = "Save or clear the API key you entered before continuing.";
+const UNSAVED_CREDENTIAL = "Save or clear the credential you entered before continuing.";
 
 type FieldStatus = {
   draft: string;
@@ -360,7 +358,7 @@ export default function RuntimeStep({
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [serverFieldErrors, setServerFieldErrors] = useState<AgentConfigFieldErrors>({});
   const [saving, setSaving] = useState(false);
-  const [openCodeDraft, setOpenCodeDraft] = useState<OpenCodeDraftState | null>(null);
+  const [credentialDraft, setCredentialDraft] = useState<CredentialDraftState | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const providerHeadingId = useId();
   const accessHeadingId = useId();
@@ -448,14 +446,13 @@ export default function RuntimeStep({
   const readiness = useMemo(() => runtimeReadinessFromData(data, draftConfig), [data, draftConfig]);
   const selectedProvider = readiness.provider;
   const sandboxConnectionHref = "#sandbox";
-  const usesProviderKeys = selectedProvider === "opencode" || selectedProvider === "pi";
-  // Only a typed key counts: a provider ID edit on its own has nothing to save or lose.
-  const hasUnsavedCredential = usesProviderKeys && openCodeDraft?.unsavedCredential === true;
+  // Only a typed credential counts: a provider ID edit on its own has nothing to save or lose.
+  const hasUnsavedCredential = credentialDraft?.unsavedCredential === true;
   const fieldsDisabled = !data.canManage || saving || isSaving;
   const checkRows = useMemo(() => buildAgentCheckRows(data, readiness), [data, readiness]);
 
   const dirty = hasUnsavedDrafts || hasUnsavedCredential;
-  const pending = saving || (usesProviderKeys && openCodeDraft?.pending === true);
+  const pending = saving || credentialDraft?.pending === true;
   useReportStepDraft(onDraftStateChange, { dirty, pending });
   useReportStepActionState(onStepActionStateChange, {
     ...runtimeStepActionState(data, {
@@ -491,7 +488,7 @@ export default function RuntimeStep({
       return false;
     }
     if (hasUnsavedCredential) {
-      setRuntimeError(UNSAVED_KEY);
+      setRuntimeError(UNSAVED_CREDENTIAL);
       return false;
     }
     const config: BatchUpsertAgentConfigRequest["config"] = {};
@@ -631,7 +628,7 @@ export default function RuntimeStep({
           onCodexStatusChange={handleCodexStatusChange}
           onCursorStatusChange={handleCursorStatusChange}
           onOpenCodeStatusChange={handleOpenCodeStatusChange}
-          onOpenCodeDraftStateChange={setOpenCodeDraft}
+          onCredentialDraftStateChange={setCredentialDraft}
           onSandboxConnectionSelect={() => onSelectStep("sandbox")}
           provider={selectedProvider}
           returnTo={`/w/${data.workspace.slug}/onboarding?step=runtime`}

@@ -8,10 +8,12 @@ import { useOptionalToast } from "@/components/ui/toast";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
+  type CredentialDraftState,
   ProviderAccessStatusFeedback,
   providerActionError,
   readProviderJson,
   useProviderAccessStatus,
+  useReportCredentialDraft,
 } from "@/features/settings/provider-access-status";
 import {
   ProviderKeyTestButton,
@@ -33,12 +35,15 @@ export interface ClaudeCodeConnectionStatus {
 interface ClaudeCodeConnectionPanelProps {
   /** Server-loaded status used immediately and revalidated only after its freshness window. */
   initialStatus?: ClaudeCodeConnectionStatus;
+  /** Called whenever the credential typed here, or whether it is being sent, changes. */
+  onDraftStateChange?: (state: CredentialDraftState) => void;
   /** Called whenever the panel learns a new connection status (refresh, save, disconnect). */
   onStatusChange?: (status: ClaudeCodeConnectionStatus) => void;
 }
 
 export function ClaudeCodeConnectionPanel({
   initialStatus,
+  onDraftStateChange,
   onStatusChange,
 }: ClaudeCodeConnectionPanelProps = {}) {
   const { applyStatus, check, refresh, status, updateStatus } = useProviderAccessStatus(
@@ -55,6 +60,11 @@ export function ClaudeCodeConnectionPanel({
   const removal = useProviderRemoval("Claude Code", status, refresh, actionInFlightRef);
   const keyTest = useProviderKeyTest();
   const isBusy = saving || removal.pending || keyTest.testing;
+  useReportCredentialDraft(onDraftStateChange, {
+    dirty: Boolean(credential),
+    pending: isBusy,
+    unsavedCredential: Boolean(credential.trim()),
+  });
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
