@@ -62,7 +62,15 @@ export async function POST(request: Request) {
   const allow = decision === "allow";
   if (allow && factoryIds.length === 0) return errorResponse(request, 400);
 
-  const actor = await authenticateFactoryOAuthBrowser();
+  let actor;
+  try {
+    actor = await authenticateFactoryOAuthBrowser();
+  } catch (cause) {
+    console.error("[oauth-consent] could not read the signed-in user", {
+      error: cause instanceof Error ? cause.message : String(cause),
+    });
+    return errorResponse(request, 500, "server_error");
+  }
   if (!actor?.sessionId) return errorResponse(request, 401);
   const code = allow ? issueFactoryOAuthCredential("code") : undefined;
   const { data, error } = await createSupabaseAdminClient()

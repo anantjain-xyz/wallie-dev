@@ -50,6 +50,12 @@ function invitePath(token: string) {
 
 const requestNewInvitation = "Ask the person who invited you to send a new link.";
 
+const unavailableCopy = {
+  status: 503,
+  title: "Couldn’t open this invitation",
+  body: "Wallie had a problem on its side. Your invitation has not been refused.",
+};
+
 function invitationErrorCopy(errorCode: string | undefined) {
   switch (errorCode) {
     case "already_accepted":
@@ -93,8 +99,17 @@ function htmlEscape(value: string) {
     .replaceAll('"', "&quot;");
 }
 
-function invitationErrorResponse({ errorCode, token }: { errorCode?: string; token: string }) {
-  const copy = invitationErrorCopy(errorCode);
+function invitationErrorResponse({
+  errorCode,
+  failed = false,
+  token,
+}: {
+  errorCode?: string;
+  /** Accepting failed on our side, so the same link can still work. */
+  failed?: boolean;
+  token: string;
+}) {
+  const copy = failed ? unavailableCopy : invitationErrorCopy(errorCode);
   const next = htmlEscape(invitePath(token));
 
   return new NextResponse(
@@ -152,7 +167,7 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
             <button type="submit">${htmlEscape(switchAccountLabel)}</button>
           </form>`
               : ""
-          }
+          }${failed ? `<a href="${next}">Try again</a>` : ""}
           <a href="/">
             <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
               <path d="${ARROW_LEFT_PATH}" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
@@ -195,7 +210,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
   });
 
   if (error) {
-    throw error;
+    console.error("[invite] acceptance failed", { code: error.code, message: error.message });
+    return invitationErrorResponse({ failed: true, token });
   }
 
   const result = data as AcceptWorkspaceInvitationResult | null;
