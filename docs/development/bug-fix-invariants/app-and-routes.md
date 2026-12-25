@@ -684,9 +684,9 @@ How to read this: [README](README.md).
 ### be10bc34-1: A full code pasted into a later box is truncated
 
 - Fix: [`be10bc34`](https://github.com/anantjain-xyz/wallie-dev/commit/be10bc340604984923ad6de2ab8a36b79d06f028) ([#187](https://github.com/anantjain-xyz/wallie-dev/pull/187))
-- Invariant: Pasting a six-digit code made only of digits, whitespace and hyphens fills all six boxes, whichever box has focus.
+- Invariant: Pasting any text that holds exactly six digits fills all six boxes, whichever box has focus.
 - Root cause: offset-truncation
-- Test: `src/components/auth/email-code-inputs.invariants.test.tsx`, “EmailCodeInputs invariants > fills all six boxes with a pasted code of digits, spaces and hyphens, whichever box has focus”
+- Test: `src/components/auth/email-code-inputs.invariants.test.tsx`, “EmailCodeInputs invariants > fills all six boxes with a pasted text that holds six digits, whichever box has focus”
   - With the bug back: `Counterexample: [1,{"digits":"000000","text":"000000"},[]]`
 
 ### c199b68c-3: Malformed failure-group revision filter dead-ended and lost the other filters

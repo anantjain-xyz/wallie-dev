@@ -1346,9 +1346,9 @@ How to read this: [README](README.md).
 ### 50b65470-5: Repository profile response was applied to another repository
 
 - Fix: [`50b65470`](https://github.com/anantjain-xyz/wallie-dev/commit/50b654709f47f7a408e8dd50fe1a4e4a8e4b694b) ([#929](https://github.com/anantjain-xyz/wallie-dev/pull/929))
-- Invariant: For every order of analysis requests, answers (for the asked or for another repository) and selection changes made outside the step, the setup commands shown belong to the selected repository, and an answer for another repository is reported as a failure; an answer to a save is accepted only when it is for the repository that was saved.
+- Invariant: For every order of analysis requests, answers (for the asked or for another repository) and selection changes made outside the step, the setup commands shown belong to the selected repository, and a failed analysis or an answer for another repository is reported only under the repository that was asked for; an answer to a save is accepted only when it is for the repository that was saved.
 - Root cause: missing-response-identity-check
-- Test: `src/features/onboarding/steps/repository-step.invariants.test.tsx`, “the Repository step while analyses and selections interleave > shows setup commands only under the repository they came from, and reports an answer for another repository”
+- Test: `src/features/onboarding/steps/repository-step.invariants.test.tsx`, “the Repository step while analyses and selections interleave > shows setup commands only under the repository they came from, and a failed analysis or an answer for another repository only under the one that was asked for”
   - With the bug back: `Counterexample: ["other","repo-b",[]]`
 - Test: `src/features/onboarding/steps/repository-step.invariants.test.tsx`, “the Repository step while analyses and selections interleave > accepts a save of the setup commands only when the answer is for the repository that was saved”
   - With the bug back: `Counterexample: ["repo-a","another","not_set_up"]`
@@ -2710,9 +2710,9 @@ How to read this: [README](README.md).
 ### a340c739-1: Artifact Markdown rendered sandbox file paths as live links
 
 - Fix: [`a340c739`](https://github.com/anantjain-xyz/wallie-dev/commit/a340c739432abca4445f110814f1418625525d72) ([#611](https://github.com/anantjain-xyz/wallie-dev/pull/611))
-- Invariant: For every sandbox path or file URL, in every generated spelling with valid percent-encoding, artifact Markdown renders no anchor, and an evidence asset is served and linked for an artifact exactly when it belongs to the run and commit that produced the artifact.
+- Invariant: For every sandbox path or file URL, in every generated spelling, with valid or broken percent-encoding, artifact Markdown renders no anchor, and an evidence asset is served and linked for an artifact exactly when it belongs to the run and commit that produced the artifact.
 - Root cause: untrusted-link-rendered-live
-- Test: `src/components/shared/markdown-content.invariants.test.tsx`, “renderMarkdown > renders no link to a sandbox file, however its path, host or valid percent-encoding is spelled, and keeps ordinary links”
+- Test: `src/components/shared/markdown-content.invariants.test.tsx`, “renderMarkdown > renders no link to a sandbox file, however its path, host or percent-encoding is spelled, and keeps ordinary links”
   - With the bug back: `Counterexample: ["/vercel/sandbox","https://example.com/tmp/a",(destination) => write(destination.replaceAll("\\", "\\\\"))]`
 - Test: `src/app/api/sessions/[sessionId]/validation-evidence/assets/[assetId]/route.artifact-run.invariants.test.ts`, “evidence of an artifact > is served and linked for an artifact exactly when it belongs to the run and commit that produced that artifact”
   - With the bug back: `Counterexample: [[{"artifact":false,"assets":1,"receipt":"same commit"},{"artifact":false,"assets":1,"receipt":"same commit"}]]`
@@ -2779,11 +2779,10 @@ How to read this: [README](README.md).
 ### ad11305b-2: A link to a missing screenshot said no screenshots were recorded or nothing
 
 - Fix: [`ad11305b`](https://github.com/anantjain-xyz/wallie-dev/commit/ad11305b39d957be20b67737208b171d897db217) ([#836](https://github.com/anantjain-xyz/wallie-dev/pull/836))
-- Invariant: For every set of screenshot records of a benchmark trial and every linked screenshot ID, the trial evidence says the linked screenshot is unavailable exactly when no captured record has that ID, and never says instead that no screenshots were recorded.
+- Invariant: For every set of screenshot records and every linked screenshot ID, a session, run or trial page says the linked screenshot is unavailable exactly when no captured record has that ID, and never says instead that no screenshots were recorded.
 - Root cause: dangling-reference-hidden
-- Test: `src/features/wallie/browser-screenshot-evidence.invariants.test.tsx`, “benchmark trial screenshot links > say the linked screenshot is unavailable exactly when the trial captured none with that ID”
+- Test: `src/features/wallie/browser-screenshot-evidence.invariants.test.tsx`, “screenshot links > say the linked screenshot is unavailable exactly when none was captured with that ID, on a session, run or trial page”
   - With the bug back: `Counterexample: [[],0,"original"]`
-- Note: Covers trial evidence, the scope the fix added the message for.
 
 ### ad78cc9e-1: Archived status badge text failed contrast
 
