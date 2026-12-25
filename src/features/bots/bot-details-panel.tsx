@@ -293,7 +293,7 @@ export function BotDetailsPanel({
           }}
           title={
             <>
-              Details<span className="sr-only">: {bot.name}</span>
+              Details<span className="sr-only"> for {bot.name}</span>
             </>
           }
           variant="drawer"
