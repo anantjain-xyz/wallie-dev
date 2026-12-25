@@ -34,11 +34,6 @@ export const workflowTemplateSummaries = {
   "incident-analysis": "Route an existing analysis for human review.",
 } as const satisfies Record<WorkflowTemplateRevision["id"], string>;
 
-export function workflowTemplateLabel(template: WorkflowTemplateRevision | null) {
-  if (!template) return "Blank workflow";
-  return `${workflowTemplates.find(({ id }) => id === template.id)?.label} · v${template.version}`;
-}
-
 export function workflowTemplateSummary(template: WorkflowTemplateRevision | null) {
   if (!template) return "Build a custom sequence of agents, reviews, and approval gates.";
   return workflowTemplateSummaries[template.id];

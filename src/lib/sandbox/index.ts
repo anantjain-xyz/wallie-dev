@@ -21,19 +21,14 @@ import {
 } from "./provider-contract";
 
 export type {
-  AgentProvider,
   CreateSessionSandboxInput,
   CreateUtilitySandboxInput,
   DaytonaSandboxCredentials,
   E2BSandboxCredentials,
   RunningSandboxSummary,
-  SandboxCheckoutMode,
   SandboxConnection,
-  SandboxExecHandle,
-  SandboxExecOptions,
   SandboxHandle,
   SandboxImplementation,
-  SandboxLogEntry,
   SandboxProvider,
   SandboxProviderDriver,
   VercelSandboxCredentials,

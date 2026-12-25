@@ -9,10 +9,7 @@ select no_plan();
 create function pg_temp.id(n integer) returns uuid language sql immutable as $$
   select ('b1700000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
 $$;
-create function pg_temp.login(n integer) returns void language sql as $$
-  select set_config('request.jwt.claim.role', 'authenticated', true),
-    set_config('request.jwt.claim.sub', pg_temp.id(n)::text, true);
-$$;
+\ir fixtures/bot_login.psql
 create temp table bot_ids(member_n integer primary key, bot_id uuid not null);
 grant all on bot_ids to authenticated, service_role;
 create function pg_temp.bot_of(member_n integer) returns uuid language sql stable as $$

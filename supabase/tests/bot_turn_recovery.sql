@@ -10,14 +10,7 @@ select no_plan();
 create function pg_temp.id(n integer) returns uuid language sql immutable as $$
   select ('b0780000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
 $$;
-create function pg_temp.login(n integer) returns void language sql as $$
-  select set_config('request.jwt.claim.role', 'authenticated', true),
-    set_config('request.jwt.claim.sub', pg_temp.id(n)::text, true);
-$$;
-create function pg_temp.as_service() returns void language sql as $$
-  select set_config('request.jwt.claim.role', 'service_role', true),
-    set_config('request.jwt.claim.sub', '', true);
-$$;
+\ir fixtures/bot_login.psql
 
 -- Members 1 to 7 each own the default bot 200 + n.
 insert into auth.users(id, email)

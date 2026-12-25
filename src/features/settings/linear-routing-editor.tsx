@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,6 @@ import {
  */
 type LinearStatusMappingsEditorProps = {
   canManage: boolean;
-  onDraftStateChange?: (state: { dirty: boolean; pending: boolean }) => void;
   onSaved?: (routing: LinearRoutingConfig) => Promise<void> | void;
   routing: LinearRoutingConfig;
   workspaceId: string;
@@ -64,7 +63,6 @@ function draftFromConfig(routing: LinearRoutingConfig): LinearStatusMappingsDraf
 
 export function LinearStatusMappingsEditor({
   canManage,
-  onDraftStateChange,
   onSaved,
   routing,
   workspaceId,
@@ -99,12 +97,7 @@ export function LinearStatusMappingsEditor({
     setFlashMessage: setFeedbackMessage,
     successText: "Status mappings saved.",
   });
-  const dirty =
-    edits !== null && JSON.stringify(draft) !== JSON.stringify(draftFromConfig(routing));
   const pending = saveMappings.isBusy;
-  useEffect(() => {
-    onDraftStateChange?.({ dirty, pending });
-  }, [dirty, onDraftStateChange, pending]);
 
   function updateStatus(key: LinearRouteKey, value: string) {
     setFeedbackMessage(null);

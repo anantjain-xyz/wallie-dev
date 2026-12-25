@@ -424,24 +424,18 @@ export function RemoveStageDialog({
   onOpenChange,
   open,
   restoreFocusRef,
-  requiresPublish = false,
   stageLabel,
 }: {
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   restoreFocusRef?: RefObject<HTMLElement | null>;
-  requiresPublish?: boolean;
   stageLabel: string;
 }) {
   return (
     <DestructiveConfirmationDialog
       actionLabel="Mark for archive"
-      description={
-        requiresPublish
-          ? "After you save and publish, new sessions won’t use this stage. Existing sessions keep it. You can restore it in Settings."
-          : "After you save, new sessions won’t use this stage. Existing sessions keep it. You can restore it in Settings."
-      }
+      description="After you save, new sessions won’t use this stage. Existing sessions keep it. You can restore it in Settings."
       onConfirm={onConfirm}
       onOpenChange={onOpenChange}
       open={open}
@@ -454,29 +448,21 @@ export function RemoveStageDialog({
 }
 
 export function PipelineEditorControls({
-  addLabel = "+ Add stage",
   canManage,
   isPending,
   onAddStage,
   onCancel,
   onSave,
-  saveDisabled = false,
-  saveLabel = "Save pipeline",
   saveVariant = "primary",
-  savingLabel = "Saving…",
 }: {
-  addLabel?: string;
   canManage: boolean;
   isPending: boolean;
   onAddStage: () => void;
   /** Shows a Cancel button before Save. */
   onCancel?: () => void;
   onSave: () => void;
-  saveDisabled?: boolean;
-  saveLabel?: string;
   /** "secondary" where another control on the page is the primary action. */
   saveVariant?: "primary" | "secondary";
-  savingLabel?: string;
 }) {
   if (!canManage) return null;
 
@@ -489,7 +475,7 @@ export function PipelineEditorControls({
         disabled={isPending}
         onClick={onAddStage}
       >
-        {addLabel}
+        + Add stage
       </Button>
       <div className="flex flex-wrap items-center gap-2">
         {onCancel ? (
@@ -500,10 +486,10 @@ export function PipelineEditorControls({
         <Button
           type="button"
           className={saveVariant === "primary" ? "ui-button-primary" : "ui-button"}
-          disabled={isPending || saveDisabled}
+          disabled={isPending}
           onClick={onSave}
         >
-          <ActionButtonLabel idle={saveLabel} pending={isPending} pendingLabel={savingLabel} />
+          <ActionButtonLabel idle="Save pipeline" pending={isPending} pendingLabel="Saving…" />
         </Button>
       </div>
     </div>

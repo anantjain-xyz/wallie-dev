@@ -8,7 +8,6 @@ import {
   workflowStartingPoints,
   workflowStatusLabel,
   workflowTemplateBlocker,
-  workflowTemplateLabel,
   workflowTemplateSummary,
 } from "./workflow-directory-state";
 
@@ -28,11 +27,6 @@ describe("workflow directory availability", () => {
       expect(result.message).toContain(copy);
     },
   );
-
-  it("uses the template’s human label and revision", () => {
-    expect(workflowTemplateLabel({ id: "scoped-fix", version: 1 })).toBe("Scoped fix · v1");
-    expect(workflowTemplateLabel(null)).toBe("Blank workflow");
-  });
 
   it("explains what a template does before someone opens it", () => {
     expect(workflowTemplateSummary({ id: "product-delivery", version: 1 })).toContain(

@@ -3,15 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
-import {
-  createContext,
-  useContext,
-  useState,
-  type ComponentProps,
-  type FocusEventHandler,
-  type PointerEventHandler,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from "react";
 
 import { isUnmodifiedPrimaryClick, startInteraction } from "@/lib/telemetry/interaction-rum";
 import {
@@ -172,9 +164,6 @@ type SessionDetailLinkProps = Omit<
   "href" | "onFocus" | "onPointerDown" | "onPointerEnter" | "prefetch"
 > & {
   href: string;
-  onFocus?: FocusEventHandler<HTMLAnchorElement>;
-  onPointerDown?: PointerEventHandler<HTMLAnchorElement>;
-  onPointerEnter?: PointerEventHandler<HTMLAnchorElement>;
   onDeferredNavigation?: (
     wait: (signal: AbortSignal) => Promise<void>,
     navigate: () => void,
@@ -191,9 +180,6 @@ export function SessionDetailLink({
   href,
   onClick,
   onDeferredNavigation,
-  onFocus,
-  onPointerDown,
-  onPointerEnter,
   trackSessionsToDetail = false,
   version,
   ...props
@@ -253,17 +239,14 @@ export function SessionDetailLink({
         }
       }}
       onFocus={(event) => {
-        onFocus?.(event);
         if (!event.defaultPrevented) prefetch();
       }}
       onPointerDown={(event) => {
-        onPointerDown?.(event);
         if (!event.defaultPrevented && isSessionDetailHoverPointer(event.pointerType)) {
           prefetch();
         }
       }}
       onPointerEnter={(event) => {
-        onPointerEnter?.(event);
         if (!event.defaultPrevented && isSessionDetailHoverPointer(event.pointerType)) {
           prefetch();
         }

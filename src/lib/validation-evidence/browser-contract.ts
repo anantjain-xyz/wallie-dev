@@ -8,7 +8,6 @@ const targetPath = z
   .regex(/^\/(?:[A-Za-z0-9_-][A-Za-z0-9._~-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._~-]*)*\/?)?$/);
 
 export const browserEvidenceKindSchema = z.enum(["screenshot", "video"]);
-type BrowserEvidenceKind = z.infer<typeof browserEvidenceKindSchema>;
 
 const interaction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("click"), testId }),
@@ -248,34 +247,4 @@ export function evaluateBrowserRequirement(
   return evidence.accessibleAssetDigests.get(receipt.manifest.assetId) === receipt.manifest.sha256
     ? "passed"
     : "unavailable";
-}
-
-type BrowserRuntimeReadiness =
-  | {
-      status: "unavailable";
-      reason: "runtime_unavailable" | "tool_not_approved" | "isolated_target_unavailable";
-    }
-  | { status: "ready"; supportedEvidence: ReadonlySet<BrowserEvidenceKind> };
-
-/** An agent-installed browser or ambient Playwright smoke is not an isolated capture runtime. */
-export function unavailableBrowserReceipts(
-  plan: BrowserVerificationPlan,
-  runtime: BrowserRuntimeReadiness,
-): BrowserCaptureReceipt[] {
-  return plan.flatMap((check) =>
-    check.evidence.flatMap(({ kind }) =>
-      runtime.status === "ready" && runtime.supportedEvidence.has(kind)
-        ? []
-        : [
-            {
-              key: check.key,
-              kind,
-              path: check.path,
-              policy: BROWSER_CAPTURE_POLICY,
-              status: "unavailable",
-              reason: runtime.status === "unavailable" ? runtime.reason : "runtime_unavailable",
-            },
-          ],
-    ),
-  );
 }

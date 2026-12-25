@@ -78,7 +78,6 @@ function tipStyle(box: DOMRect, x: number, y: number): CSSProperties {
  */
 export function ChartFigure({
   chart,
-  className,
   dataKey,
   defaultView = "chart",
   description,
@@ -88,7 +87,6 @@ export function ChartFigure({
   title,
 }: {
   chart: ReactNode;
-  className?: string;
   defaultView?: "chart" | "table";
   description?: ReactNode;
   legend?: ReactNode;
@@ -202,7 +200,7 @@ export function ChartFigure({
   return (
     <figure
       aria-labelledby={titleId}
-      className={cn("relative min-w-0", className)}
+      className="relative min-w-0"
       onPointerDown={onPointerDown}
       onPointerLeave={(event) => {
         // A lifted finger leaves too; its selection stays.

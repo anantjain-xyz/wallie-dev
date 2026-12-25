@@ -463,7 +463,7 @@ function RepositorySkillsActions({
   );
 }
 
-function applySavedRepositoryProfileToData(
+export function applySavedRepositoryProfileToData(
   currentData: WorkspaceOnboardingData,
   profile: RepositoryProfileState,
   latestSandboxCapabilityCheck: SandboxCapabilityCheckState | null,

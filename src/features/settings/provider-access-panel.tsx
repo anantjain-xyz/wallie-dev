@@ -30,7 +30,6 @@ type ProviderAccessPanelProps = {
   sandboxConnectionReady?: boolean;
   sandboxConnectionUnavailable?: boolean;
   selectedModel?: string;
-  showHeading?: boolean;
   variant?: "card" | "embedded";
   workspaceId?: string;
 };
@@ -96,12 +95,10 @@ const OpenCodeConnectionPanel = dynamic(
 function AccessPanel({
   children,
   scope,
-  heading,
   variant,
 }: {
   children: ReactNode;
   scope: string;
-  heading: boolean;
   variant: NonNullable<ProviderAccessPanelProps["variant"]>;
 }) {
   return (
@@ -112,7 +109,6 @@ function AccessPanel({
           : "min-w-0 space-y-3 border-t border-border pt-3"
       }
     >
-      {heading ? <h3 className="type-body font-semibold text-foreground">Agent access</h3> : null}
       {children}
       <div className="border-t border-border pt-3">
         <p className="type-secondary max-w-[64ch] text-muted">{scope}</p>
@@ -139,7 +135,6 @@ export function ProviderAccessPanel({
   sandboxConnectionReady,
   sandboxConnectionUnavailable,
   selectedModel,
-  showHeading = true,
   variant = "card",
   workspaceId,
 }: ProviderAccessPanelProps) {
@@ -147,7 +142,6 @@ export function ProviderAccessPanel({
     case "codex":
       return (
         <AccessPanel
-          heading={showHeading}
           scope="Codex sessions you start with personal access use the credential on your account."
           variant={variant}
         >
@@ -167,7 +161,6 @@ export function ProviderAccessPanel({
     case "claude-code":
       return (
         <AccessPanel
-          heading={showHeading}
           scope="Claude Code sessions you start with personal access use the Anthropic API key on your account."
           variant={variant}
         >
@@ -180,7 +173,6 @@ export function ProviderAccessPanel({
     case "cursor":
       return (
         <AccessPanel
-          heading={showHeading}
           scope="With personal access, the Cursor sessions you start use your connected plan. That access can expire."
           variant={variant}
         >
@@ -195,7 +187,6 @@ export function ProviderAccessPanel({
     case "pi":
       return (
         <AccessPanel
-          heading={showHeading}
           scope={
             provider === "pi"
               ? "Pi sessions you start with personal access use the same provider keys as OpenCode: the Zen key for opencode/ models, otherwise the key for the model’s provider id."

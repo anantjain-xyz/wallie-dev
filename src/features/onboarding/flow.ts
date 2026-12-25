@@ -67,13 +67,6 @@ export const ONBOARDING_STEPS: OnboardingStepDefinition[] = [
   },
 ];
 
-export const ONBOARDING_GROUPS: { title: string; steps: WorkspaceOnboardingStep[] }[] = [
-  { title: "Repository", steps: ["github", "repository"] },
-  { title: "Session setup", steps: ["pipeline", "linear"] },
-  { title: "Execution access", steps: ["sandbox", "runtime"] },
-  { title: "Verification", steps: ["verify"] },
-];
-
 export const SKIPPABLE_ONBOARDING_STEPS = ["linear", "runtime"] as const;
 
 type OnboardingResumeRow = { current_step: string; status: string } | null;

@@ -1,0 +1,75 @@
+set local request.jwt.claim.role = 'service_role';
+
+create function pg_temp.spec_id(slot integer) returns uuid language sql immutable as $$
+  select ('56600000-0000-4000-8000-' || lpad(slot::text, 12, '0'))::uuid
+$$;
+set local request.jwt.claim.sub = '56600000-0000-4000-8000-000000000001';
+insert into auth.users(id, email) values (pg_temp.spec_id(1), 'spec-owner@example.test');
+insert into public.workspaces(id, slug, name) values (pg_temp.spec_id(2), 'specification-fixture', 'Specification fixture');
+insert into public.workspace_members(id, workspace_id, user_id, kind, role)
+values (pg_temp.spec_id(3), pg_temp.spec_id(2), pg_temp.spec_id(1), 'human', 'owner');
+insert into public.pipelines(id, workspace_id, name, is_default) values (pg_temp.spec_id(10), pg_temp.spec_id(2), 'Custom delivery', true);
+insert into public.pipeline_stages(id, pipeline_id, workspace_id, position, slug, name, prompt_template_md, anyone_can_approve) values
+  (pg_temp.spec_id(11), pg_temp.spec_id(10), pg_temp.spec_id(2), 1, 'investigate', 'Investigate', 'Investigate', true),
+  (pg_temp.spec_id(12), pg_temp.spec_id(10), pg_temp.spec_id(2), 2, 'ship', 'Ship', 'Ship', true);
+insert into public.github_installations(id, workspace_id, installation_id, installation_url, app_id, target_type, target_name, permissions)
+values (pg_temp.spec_id(20), pg_temp.spec_id(2), 56600001, 'https://github.test/installations/56600001', 56600,
+  'Organization', 'spec-fixture', '{"contents":"write","pull_requests":"write"}');
+insert into public.github_repositories(id, workspace_id, github_installation_id, repo_id, name, full_name, private, html_url, default_branch)
+values (pg_temp.spec_id(21), pg_temp.spec_id(2), pg_temp.spec_id(20), 566001,
+  'specification', 'fixture/specification', true, 'https://github.test/fixture/specification', 'main');
+insert into public.user_codex_credentials(user_id,credential_type,encrypted_credential)
+values (pg_temp.spec_id(1),'platform_api_key','specification-fixture-ciphertext');
+insert into public.workspace_sandbox_settings(workspace_id,active_provider) values (pg_temp.spec_id(2),'e2b')
+on conflict (workspace_id) do update set active_provider=excluded.active_provider;
+insert into public.workspace_e2b_sandbox_connections(workspace_id,encrypted_api_key)
+values (pg_temp.spec_id(2),'specification-fixture-ciphertext');
+insert into public.execution_policy_revisions(id, workspace_id, revision, requirements, created_by) values
+  (pg_temp.spec_id(30), pg_temp.spec_id(2), 10,
+    '{"version":1,"maxRepairAttempts":5,"maxExecutionMs":3600000,"maxTotalTokens":null,"maxCostUsd":null}', pg_temp.spec_id(1)),
+  (pg_temp.spec_id(31), pg_temp.spec_id(2), 11,
+    '{"version":1,"maxRepairAttempts":0,"maxExecutionMs":3600000,"maxTotalTokens":null,"maxCostUsd":null}', pg_temp.spec_id(1));
+create temp table pr_gate as select * from public.save_delivery_policy(
+  pg_temp.spec_id(2), pg_temp.spec_id(10), pg_temp.spec_id(1), 0,
+  '{"version":1,"deliveryMode":"code","requireCodeOwnerReview":false,"requireResolvedThreads":false,
+    "requireArtifactApprovalForDelivery":true,"minimumApprovals":0,"freshnessSeconds":600,"requiredChecks":[],"requiredEvidence":[]}');
+create function pg_temp.spec_factory() returns uuid language sql stable as $$
+  select id from public.factories where workspace_id = pg_temp.spec_id(2) and is_default
+$$;
+create function pg_temp.spec_activate(activation bigint, named boolean, budget uuid, delivery uuid default null, single_stage boolean default false)
+returns void language sql as $$
+  with snapshot as (
+    select jsonb_build_object('agentId',agent.id,'promptRevisionId',prompt.id,'promptMd',prompt.prompt_md,'promptSha256',prompt.prompt_sha256) contents
+    from public.factory_agents agent join public.factory_agent_prompt_revisions prompt on prompt.agent_id=agent.id
+    where agent.factory_id=pg_temp.spec_factory() and agent.is_default and prompt.revision_number=1
+  ), definition as (
+    select (jsonb_build_object('schemaVersion',1,'kind','serial','sandboxProvider','e2b',
+      'pipelineId',pg_temp.spec_id(10),'repositoryId',pg_temp.spec_id(21),'executionPolicyRevisionId',budget,
+      'deliveryPolicyRevisionId',delivery,'skillIds','[]'::jsonb,'toolIds','[]'::jsonb,
+      'operatingRulesMd','','operatingRuleStageIds','[]'::jsonb,
+      'agent',jsonb_build_object('provider','codex','model','gpt-5.5','effort',null,
+        'concurrencyLimit',1,'stallTimeoutMs',900000,'maxRetries',3,'maxTurns',5),
+      'stages',(select jsonb_agg(jsonb_build_object('id',stage.id,'slug',stage.slug,'name',stage.name,'description','',
+        'promptTemplateMd',stage.prompt_template_md,'anyoneCanApprove',true,'previousStageIds','[]'::jsonb,
+        'approverMemberIds','[]'::jsonb) order by stage.position) from public.pipeline_stages stage
+        where stage.pipeline_id=pg_temp.spec_id(10) and (not single_stage or stage.position=1)))
+      || case when named then jsonb_build_object('implementationAgent',snapshot.contents) else '{}'::jsonb end)::text bytes
+    from snapshot
+  ), revision as (
+    insert into public.factory_definition_revisions(workspace_id,factory_id,schema_version,definition_json,canonical_digest,created_by)
+    select pg_temp.spec_id(2),pg_temp.spec_factory(),1,bytes,encode(sha256(convert_to(bytes,'UTF8')),'hex'),pg_temp.spec_id(1)
+      from definition returning *
+  )
+  insert into public.factory_definition_activations(workspace_id,factory_id,revision_id,activation_number,created_by)
+  select workspace_id,factory_id,id,activation,created_by from revision;
+$$;
+create function pg_temp.spec_create(key_slot integer, drafting boolean default true,
+  stages uuid[] default array[pg_temp.spec_id(11),pg_temp.spec_id(12)])
+returns table(session_id uuid, session_number integer, workspace_slug text, job_id uuid, run_id uuid) language sql as $$
+  select created.* from (select definition.canonical_digest from public.factory_definition_activations activation
+    join public.factory_definition_revisions definition on definition.id=activation.revision_id
+    where activation.factory_id=pg_temp.spec_factory() order by activation.activation_number desc limit 1) active
+  cross join lateral public.create_session_command_once(pg_temp.spec_id(2),pg_temp.spec_id(3),pg_temp.spec_id(key_slot),repeat('a',64),
+    active.canonical_digest,'Collaborative fixture','Build the direct request.','codex','gpt-5.5','{}',
+    selected_stage_ids=>stages,target_factory_id=>pg_temp.spec_factory(),draft_specification=>drafting) created;
+$$;

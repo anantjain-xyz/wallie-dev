@@ -7,7 +7,6 @@ import {
   failedComparisonHistory,
   comparisonState,
   countComparisonStates,
-  latestComparisonBySuite,
   plannedTrials,
   suiteTaskStats,
   suiteWorkflowSteps,
@@ -73,7 +72,7 @@ describe("comparisonState", () => {
     expect(comparisonState(comparison(1))).toBe("running");
   });
 
-  it("counts states and keeps the newest comparison per suite", () => {
+  it("counts states", () => {
     const items = [
       comparison(1, { counts: { terminal: 4 } }),
       comparison(2, { scheduleState: "unconfigured" }),
@@ -84,9 +83,6 @@ describe("comparisonState", () => {
       not_started: 1,
       running: 1,
     });
-    const latest = latestComparisonBySuite(items);
-    expect(latest.get(id(100))?.experimentId).toBe(id(1));
-    expect(latest.get(id(101))?.experimentId).toBe(id(3));
   });
 });
 

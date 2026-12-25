@@ -3,13 +3,9 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 
 -- internal.benchmark_inference_upstream_model reads a canonical model key's
--- upstream id as everything after the first slash. The cases between the
--- markers are also read by
--- src/lib/factory-benchmarks/upstream-model-key.sql-parity.test.ts, which
--- requires benchmarkInferenceUpstreamModel to return the same values.
+-- upstream id as everything after the first slash.
 select is_empty(
   $$select input.model_key from (values
-      -- upstream-model-cases:begin
       ('openai/gpt-4.1-2025-04-14', 'gpt-4.1-2025-04-14'),
       ('openrouter/google/gemini-3.5-flash', 'google/gemini-3.5-flash'),
       ('openrouter/deepseek/deepseek-v4-flash', 'deepseek/deepseek-v4-flash'),
@@ -19,7 +15,6 @@ select is_empty(
       ('a/b/c/d', 'b/c/d'),
       ('', ''),
       ('//', '/')
-      -- upstream-model-cases:end
     ) input(model_key, expected)
     where internal.benchmark_inference_upstream_model(input.model_key) is distinct from input.expected$$,
   'the upstream model is everything after the first slash');

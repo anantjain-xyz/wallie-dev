@@ -5,8 +5,7 @@ import {
   fallbackReviewCommentEvidence,
   fitReviewCommentEvidence,
   REVIEW_COMMENT_EVIDENCE_LIMITS,
-  renderReviewCommentEvidence,
-  suppliedReviewerCommentId,
+  renderReviewCommentEvidenceWithCoverage,
   type ReviewThreadRef,
 } from "./review-comment-evidence";
 
@@ -121,25 +120,27 @@ describe("review comment evidence", () => {
     expect(supplied[0]).toMatchObject({ body: "Comment 1", commentId: 100 });
     expect(supplied.at(-1)).toMatchObject({ body: "Comment 30", commentId: 129 });
     expect(evidence.threads[0].omittedComments).toBe(30 - supplied.length);
-    expect(suppliedReviewerCommentId(evidence.threads[0])).toBe(129);
+    expect(renderReviewCommentEvidenceWithCoverage(evidence, head).received.get("t1")).toBe(129);
   });
 
   it("counts only reviewer comments whose text the repair received", () => {
-    const thread = fallbackReviewCommentEvidence([ref], []).threads[0];
+    const evidence = fallbackReviewCommentEvidence([ref], []);
+    const received = () =>
+      renderReviewCommentEvidenceWithCoverage(evidence, head).received.get("t1");
     const base = {
       author: "reviewbot",
       authorType: "Bot" as const,
       createdAt: "2026-12-08T00:00:00Z",
       truncated: false,
     };
-    expect(suppliedReviewerCommentId(thread)).toBeNull();
-    thread.comments = [
+    expect(received()).toBeNull();
+    evidence.threads[0].comments = [
       { ...base, self: false, commentId: 10, body: "Use a constant." },
       { ...base, self: false, commentId: 11, body: "\n[truncated]", truncated: true },
       { ...base, self: true, commentId: 12, body: "Answered." },
       { ...base, self: false, commentId: null, body: "No id." },
     ];
-    expect(suppliedReviewerCommentId(thread)).toBe(10);
+    expect(received()).toBe(10);
   });
 
   it("degrades to thread locations with a fixed code on GitHub errors", async () => {
@@ -200,11 +201,13 @@ describe("review comment evidence", () => {
         commentId: 10,
       },
     ];
-    const rendered = renderReviewCommentEvidence(evidence, head, 2_000);
+    const rendered = renderReviewCommentEvidenceWithCoverage(evidence, head, 2_000).text;
     expect(rendered).toContain(`Automated review threads on commit ${head}`);
     expect(rendered).toContain("## Thread t1: src/a.ts:3 (outdated)");
     expect(rendered).toContain("'''\nbreak out\n'''");
     expect(rendered).toContain("could not be read (github_rate_limited)");
-    expect(renderReviewCommentEvidence(evidence, head, 50).length).toBeLessThanOrEqual(50);
+    expect(
+      renderReviewCommentEvidenceWithCoverage(evidence, head, 50).text.length,
+    ).toBeLessThanOrEqual(50);
   });
 });

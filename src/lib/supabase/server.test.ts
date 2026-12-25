@@ -6,7 +6,7 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: mockCreateServerClient,
 }));
 
-import { createSupabaseServerClient, toSupabaseCookieValues } from "@/lib/supabase/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const publicSupabaseEnv = {
   NEXT_PUBLIC_APP_URL: "http://localhost:3000",
@@ -57,18 +57,6 @@ describe("supabase server helpers", () => {
       },
     );
     expect(client).toEqual({ client: "server" });
-  });
-
-  it("strips cookie options down to name/value pairs when needed", () => {
-    expect(
-      toSupabaseCookieValues([
-        {
-          name: "sb",
-          options: { path: "/" },
-          value: "token",
-        },
-      ]),
-    ).toEqual([{ name: "sb", value: "token" }]);
   });
 
   it("retries cookie writes without options when the store rejects the third arg", async () => {

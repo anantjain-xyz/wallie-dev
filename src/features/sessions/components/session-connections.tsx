@@ -10,11 +10,9 @@ export type SessionConnectionPullRequest = Pick<
 >;
 
 type SessionConnectionsProps = {
-  className?: string;
   compact?: boolean;
   linearIssueId: string | null;
   linearIssueUrl: string | null;
-  onRequestLinkLinear?: () => void;
   pullRequests?: SessionConnectionPullRequest[];
   quiet?: boolean;
 };
@@ -38,59 +36,39 @@ function pullRequestLabel(pullRequest: LinkedPullRequest, index: number, total: 
 }
 
 export function SessionConnections({
-  className,
   compact = false,
   linearIssueId,
   linearIssueUrl,
-  onRequestLinkLinear,
   pullRequests,
   quiet = false,
 }: SessionConnectionsProps) {
   const linkedPullRequests = (pullRequests ?? []).filter(isLinkedPullRequest);
   const showLinearLink = !!linearIssueUrl;
-  const showLinearAction = !showLinearLink && !!onRequestLinkLinear;
 
-  if (!showLinearLink && !showLinearAction && linkedPullRequests.length === 0) {
+  if (!showLinearLink && linkedPullRequests.length === 0) {
     return null;
   }
 
   return (
     <div
-      className={cn(
-        "flex flex-wrap items-center gap-1.5",
-        compact ? "type-annotation" : "text-xs",
-        className,
-      )}
+      className={cn("flex flex-wrap items-center gap-1.5", compact ? "type-annotation" : "text-xs")}
     >
       {showLinearLink ? (
         <ConnectionBadge
-          compact={compact}
           href={linearIssueUrl}
           icon={<LinearGlyph />}
           label={linearIssueId ?? "Linear"}
           quiet={quiet}
-          tone="linked"
-        />
-      ) : showLinearAction ? (
-        <ConnectionBadge
-          compact={compact}
-          icon={<LinearGlyph />}
-          label="Link Linear…"
-          onClick={onRequestLinkLinear}
-          quiet={quiet}
-          tone="empty"
         />
       ) : null}
 
       {linkedPullRequests.map((pullRequest, index) => (
         <ConnectionBadge
           key={pullRequest.id}
-          compact={compact}
           href={pullRequest.pullRequestUrl}
           icon={<GithubGlyph />}
           label={pullRequestLabel(pullRequest, index, linkedPullRequests.length)}
           quiet={quiet}
-          tone="linked"
         />
       ))}
     </div>
@@ -98,70 +76,33 @@ export function SessionConnections({
 }
 
 type ConnectionBadgeProps = {
-  compact: boolean;
-  href?: string;
+  href: string;
   icon: ReactNode;
   label: string;
-  onClick?: () => void;
   quiet: boolean;
-  tone: "empty" | "linked";
 };
 
-function ConnectionBadge({
-  compact,
-  href,
-  icon,
-  label,
-  onClick,
-  quiet,
-  tone,
-}: ConnectionBadgeProps) {
-  const isInteractive = !!(href || onClick);
+function ConnectionBadge({ href, icon, label, quiet }: ConnectionBadgeProps) {
   const classes = cn(
     "inline-flex max-w-full items-center gap-1.5 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
-    isInteractive
-      ? "ui-touch-target min-h-6 text-xs"
-      : compact
-        ? "h-5 type-annotation"
-        : "h-6 text-xs",
+    "ui-touch-target min-h-6 text-xs",
     quiet
       ? "text-muted hover:text-foreground"
       : "rounded-content text-foreground hover:text-accent",
-    !quiet &&
-      (tone === "linked"
-        ? "underline decoration-border underline-offset-4"
-        : "text-muted underline decoration-dashed underline-offset-4 hover:text-foreground"),
-    isInteractive && "cursor-pointer",
+    !quiet && "underline decoration-border underline-offset-4",
+    "cursor-pointer",
   );
 
-  if (href) {
-    return (
-      <Link
-        href={href}
-        target={href.startsWith("http") ? "_blank" : undefined}
-        rel={href.startsWith("http") ? "noreferrer" : undefined}
-        className={classes}
-      >
-        <span className="h-3 w-3 text-current">{icon}</span>
-        <span className="truncate">{label}</span>
-      </Link>
-    );
-  }
-
-  if (onClick) {
-    return (
-      <button type="button" onClick={onClick} className={classes}>
-        <span className="h-3 w-3 text-current">{icon}</span>
-        <span className="truncate">{label}</span>
-      </button>
-    );
-  }
-
   return (
-    <span className={classes}>
+    <Link
+      href={href}
+      target={href.startsWith("http") ? "_blank" : undefined}
+      rel={href.startsWith("http") ? "noreferrer" : undefined}
+      className={classes}
+    >
       <span className="h-3 w-3 text-current">{icon}</span>
       <span className="truncate">{label}</span>
-    </span>
+    </Link>
   );
 }
 

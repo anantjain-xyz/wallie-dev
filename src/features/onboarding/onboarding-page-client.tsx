@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { githubReturnFeedback } from "@/features/github/connection-presentation";
-import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
+import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
   buildOnboardingAdvancePatch,
@@ -30,8 +30,10 @@ import {
   type OnboardingStepActionState,
 } from "@/features/onboarding/footer-state";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
-import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
-import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
+import {
+  applyGitHubSetupHealth,
+  repositoryZeroState,
+} from "@/features/onboarding/github-setup-health";
 import { ActiveOnboardingStep } from "@/features/onboarding/steps/active-step";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
 import { SetupStepList } from "@/features/onboarding/setup-step-list";
@@ -49,7 +51,6 @@ import {
 import { mergeRepositoryOnboardingState } from "@/features/repositories/repository-setup-controls";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import type {
-  OnboardingSetupHealth,
   WorkspaceOnboardingConflictResponse,
   WorkspaceOnboardingMutationAction,
   WorkspaceOnboardingMutationDelta,
@@ -58,8 +59,6 @@ import type {
   WorkspaceOnboardingUpdatePayload,
 } from "@/lib/onboarding/contracts";
 import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts";
-import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
-import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
 import {
   workspaceBasePath,
   loginPath,
@@ -79,7 +78,6 @@ type OnboardingPageClientProps = {
   initialNow?: string;
 };
 
-type EditableProfile = RepositoryProfileState;
 type OnboardingDataUpdate =
   | WorkspaceOnboardingData
   | ((currentData: WorkspaceOnboardingData) => WorkspaceOnboardingData);
@@ -92,65 +90,6 @@ type PersistOnboardingAction = {
 
 const quietAction =
   "inline-flex min-h-11 items-center gap-1.5 rounded-content px-2 text-[13px] font-medium hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60";
-
-function applyGithubHealth(
-  health: OnboardingSetupHealth,
-  github: WorkspaceGitHubData,
-  selectedGithubRepositoryId: string | null,
-): OnboardingSetupHealth {
-  return {
-    ...health,
-    githubInstallation: {
-      connected: Boolean(github.installation && !github.installation.suspended),
-      installationId: github.installation?.installationId ?? null,
-      status: github.installation ? "present" : "missing",
-      suspended: github.installation?.suspended ?? null,
-      targetName: github.installation?.targetName ?? null,
-      updatedAt: github.installation?.updatedAt ?? null,
-    },
-    ...buildRepositorySetupHealth(github, selectedGithubRepositoryId),
-  };
-}
-
-export function isRepositorySelectionCurrent(
-  latestSelectedRepositoryId: string | null,
-  repositoryId: string,
-) {
-  return latestSelectedRepositoryId === repositoryId;
-}
-
-export function applySavedRepositoryProfileToData(
-  currentData: WorkspaceOnboardingData,
-  profile: EditableProfile,
-  latestSandboxCapabilityCheck: SandboxCapabilityCheckState | null,
-): WorkspaceOnboardingData {
-  const nextGithub: WorkspaceGitHubData = {
-    ...currentData.github,
-    primaryProfile: profile,
-    repositories: currentData.github.repositories.map((repository) => ({
-      ...repository,
-      profile:
-        repository.id === profile.githubRepositoryId
-          ? profile
-          : repository.profile
-            ? { ...repository.profile, isPrimary: false }
-            : null,
-    })),
-  };
-
-  return {
-    ...currentData,
-    github: nextGithub,
-    setupHealth: applyGithubHealth(
-      {
-        ...currentData.setupHealth,
-        latestSandboxCapabilityCheck,
-      },
-      nextGithub,
-      currentData.onboarding.selectedGithubRepositoryId,
-    ),
-  };
-}
 
 export function applySavedPipelineToData(
   currentData: WorkspaceOnboardingData,
@@ -169,13 +108,6 @@ export function applySavedPipelineToData(
       },
     },
   };
-}
-
-export function buildRepositoryProfileCompletionPatch(
-  onboarding: WorkspaceOnboardingData["onboarding"],
-): WorkspaceOnboardingUpdatePayload | null {
-  if (onboarding.currentStep !== "repository") return null;
-  return buildOnboardingStepCompletionPatch(onboarding);
 }
 
 function selectedRepositoryFromData(data: WorkspaceOnboardingData) {
@@ -683,7 +615,7 @@ export function OnboardingPageClient({
       return {
         ...currentData,
         github: nextGithub,
-        setupHealth: applyGithubHealth(
+        setupHealth: applyGitHubSetupHealth(
           currentData.setupHealth,
           nextGithub,
           currentData.onboarding.selectedGithubRepositoryId,

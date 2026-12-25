@@ -231,7 +231,6 @@ export const workflowDraftGraphSchema = workflowGraphSchema.extend({
 });
 export type WorkflowRoutePolicy = z.output<typeof workflowRoutePolicySchema>;
 export type WorkflowDelegationPolicy = z.output<typeof workflowDelegationPolicySchema>;
-export type WorkflowNodeId = z.output<typeof workflowNodeIdSchema>;
 
 export type WorkflowDiagnostic = {
   path: readonly (string | number)[];

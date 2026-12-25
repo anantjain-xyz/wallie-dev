@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { ScoreTrend } from "@/lib/factory-evaluations/score-trend-contracts";
@@ -95,7 +95,6 @@ describe("scorer trends", () => {
         path="/w/wallie/analytics"
         preserved={{ factory: factoryId }}
         query={{ from: "2026-11-19", to: "2026-11-20" }}
-        selectRevision
         workspaceSlug="wallie"
       />,
     );
@@ -124,7 +123,7 @@ describe("scorer trends", () => {
     );
   });
 
-  it("pages Analytics revisions and exact-revision cohort options independently", () => {
+  it("pages sampling cohorts without losing the frozen selection or revision page", () => {
     render(
       <ScorerTrends
         data={{
@@ -160,74 +159,20 @@ describe("scorer trends", () => {
         path="/w/wallie/analytics"
         preserved={{ factory: factoryId }}
         workspaceSlug="wallie"
-        selectRevision
       />,
     );
     const pagingQuery = (name: string) =>
       new URL(screen.getByRole("link", { name }).getAttribute("href") ?? "", "https://wallie.test")
         .searchParams;
-    const olderRevisions = pagingQuery("Older scorer revisions");
-    expect(olderRevisions.get("beforeRevisionAt")).toBe(cursorAt);
-    expect(olderRevisions.get("beforeRevisionPolicy")).toBe(factoryId);
-    expect(olderRevisions.get("beforeCohortPolicy")).toBe(attemptId);
-    expect(olderRevisions.get("scoreSnapshot")).toBe(scoreSnapshot);
-    expect(olderRevisions.get("cohort")).toBe(policyId);
-    expect(olderRevisions.get("evaluationStatus")).toBe("fail");
-    expect(olderRevisions.get("from")).toBe(from);
-    expect(olderRevisions.get("to")).toBe(to);
     const olderCohorts = pagingQuery("Older sampling cohorts");
     expect(olderCohorts.get("beforeCohortAt")).toBe(cursorAt);
     expect(olderCohorts.get("beforeCohortPolicy")).toBe(runId);
     expect(olderCohorts.get("beforeRevisionPolicy")).toBe(jobId);
-    expect(olderCohorts.get("scorerRevision")).toBe(revisionId);
-    expect(pagingQuery("Latest scorer revisions").has("beforeRevisionPolicy")).toBe(false);
+    expect(olderCohorts.get("scoreSnapshot")).toBe(scoreSnapshot);
+    expect(olderCohorts.get("cohort")).toBe(policyId);
+    expect(olderCohorts.get("evaluationStatus")).toBe("fail");
+    expect(olderCohorts.get("from")).toBe(from);
+    expect(olderCohorts.get("to")).toBe(to);
     expect(pagingQuery("Latest sampling cohorts").has("beforeCohortPolicy")).toBe(false);
-
-    const showRevision = screen.getByRole("button", { name: "Show revision" });
-    if (!(showRevision instanceof HTMLButtonElement) || !showRevision.form)
-      throw new Error("Revision selector form is missing.");
-    const revisionForm = new FormData(showRevision.form);
-    expect(revisionForm.get("factory")).toBe(factoryId);
-    expect(revisionForm.get("scorerRevision")).toBe(revisionId);
-    expect(revisionForm.has("beforeRevisionPolicy")).toBe(false);
-    expect(revisionForm.has("beforeCohortPolicy")).toBe(false);
-    expect(revisionForm.has("cohort")).toBe(false);
-    expect(revisionForm.has("scoreSnapshot")).toBe(false);
-  });
-
-  it("clears the revision default when the active revision is absent from the listed page", () => {
-    const absentRevisionId = "608a0000-0000-4000-8000-000000000099";
-    render(
-      <ScorerTrends
-        data={{
-          cohorts: [cohort],
-          revisions: [cohort],
-          policyId,
-          revisionId: absentRevisionId,
-          nextCohort: null,
-          nextRevision: null,
-          trend: null,
-        }}
-        path="/w/wallie/analytics"
-        preserved={{ factory: factoryId }}
-        query={{ from, to, scorerRevision: absentRevisionId }}
-        selectRevision
-        workspaceSlug="wallie"
-      />,
-    );
-
-    const picker = screen.getByRole("combobox", { name: "Scorer revision" });
-    expect(picker.getAttribute("data-value")).toBe("");
-    expect(picker.textContent).toContain("Choose a revision");
-    expect(picker.textContent).not.toContain(absentRevisionId);
-    const showRevision = screen.getByRole("button", { name: "Show revision" });
-    if (!(showRevision instanceof HTMLButtonElement) || !showRevision.form)
-      throw new Error("Revision selector form is missing.");
-    expect(new FormData(showRevision.form).get("scorerRevision")).toBe("");
-    let valid = true;
-    act(() => {
-      valid = showRevision.form!.checkValidity();
-    });
-    expect(valid).toBe(false);
   });
 });

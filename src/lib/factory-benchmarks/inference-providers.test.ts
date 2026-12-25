@@ -7,7 +7,6 @@ import {
   benchmarkInferenceProviderForModelKey,
   benchmarkInferenceProviderForRunner,
   benchmarkInferenceRelayTarget,
-  benchmarkInferenceUpstreamModel,
   getBenchmarkInferenceProvider,
   QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
 } from "./inference-providers";
@@ -119,7 +118,6 @@ describe("benchmark inference provider registry", () => {
   it("resolves OpenRouter keys whose upstream id contains a slash", () => {
     const key = "openrouter/google/gemini-3.5-flash";
     expect(benchmarkInferenceProviderForModelKey(key)).toBe(openrouter);
-    expect(benchmarkInferenceUpstreamModel(key)).toBe("google/gemini-3.5-flash");
     expect(benchmarkInferenceModelKey(openrouter, "google/gemini-3.5-flash")).toBe(key);
     expect(benchmarkInferenceNativeModel(openrouter, "opencode", "google/gemini-3.5-flash")).toBe(
       key,

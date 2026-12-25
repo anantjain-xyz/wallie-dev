@@ -17,7 +17,7 @@ import { createCodexChatGptAuthStore, getCodexCredentialForSession } from "@/lib
 import { CodexRunner } from "@/lib/agent-runner/codex";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import { getCursorCredentialForSession } from "@/lib/cursor/tokens";
-import { getOpenCodeAuthForSession, getOpenCodeCredentialForSession } from "@/lib/opencode/tokens";
+import { getOpenCodeAuthForSession } from "@/lib/opencode/tokens";
 
 type AdminClient = SupabaseClient<Database>;
 type Member = Pick<
@@ -105,7 +105,8 @@ const loaders = [
   },
   {
     name: "OpenCode Zen",
-    load: getOpenCodeCredentialForSession,
+    load: (admin: AdminClient, owner: SessionCredentialOwner) =>
+      getOpenCodeAuthForSession(admin, owner, "opencode/gpt-5.6-sol"),
     rpcName: "load_session_opencode_credentials",
     extraArgs: { p_provider_id: "opencode" },
   },

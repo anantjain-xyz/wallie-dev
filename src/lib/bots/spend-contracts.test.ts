@@ -5,7 +5,6 @@ import {
   BOT_SPEND_REFUSAL_CODES,
   botMemberSpendSchema,
   botModelCallBeginSchema,
-  botSpendLimitUsdIsValid,
   workspaceBotSpendLimitsSchema,
   workspaceBotSpendSchema,
 } from "./spend-contracts";
@@ -125,16 +124,5 @@ describe("bot spend contracts", () => {
         windows: [{ ...window, members: [{ ...member, bot_name: "Secret" }] }],
       }).success,
     ).toBe(false);
-  });
-
-  it("accepts whole cents within the bounds only", () => {
-    expect(botSpendLimitUsdIsValid(0.01)).toBe(true);
-    expect(botSpendLimitUsdIsValid(12.34)).toBe(true);
-    expect(botSpendLimitUsdIsValid(10_000)).toBe(true);
-    expect(botSpendLimitUsdIsValid(0)).toBe(false);
-    expect(botSpendLimitUsdIsValid(0.005)).toBe(false);
-    expect(botSpendLimitUsdIsValid(1.234)).toBe(false);
-    expect(botSpendLimitUsdIsValid(10_000.01)).toBe(false);
-    expect(botSpendLimitUsdIsValid(Number.NaN)).toBe(false);
   });
 });

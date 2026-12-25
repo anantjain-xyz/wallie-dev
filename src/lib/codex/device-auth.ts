@@ -19,6 +19,7 @@ import { loadWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server
 import { attachDetachedSandbox, createDetachedSandbox, stopSandboxById } from "@/lib/sandbox";
 import { shellQuote } from "@/lib/sandbox/command";
 import { SandboxProviderDeadlineError } from "@/lib/sandbox/lifecycle";
+import { providerLabel } from "@/lib/sandbox/provider-contract";
 import type {
   DetachedSandboxCommand,
   DetachedSandboxHandle,
@@ -777,12 +778,6 @@ function connectionFromInput(input: {
 
 function normalizeSandboxProvider(value: string | null): SandboxProvider | null {
   return value === "vercel" || value === "e2b" || value === "daytona" ? value : null;
-}
-
-function providerLabel(provider: SandboxProvider): string {
-  if (provider === "e2b") return "E2B";
-  if (provider === "daytona") return "Daytona";
-  return "Vercel Sandbox";
 }
 
 function codexDeviceLoginCommand(

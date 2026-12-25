@@ -191,10 +191,8 @@ describe("shared interaction accessibility tokens", () => {
   });
 
   it("bounds off-screen rendering and reveals interactive contained content", () => {
-    expect(stylesheet).toMatch(/\.settings-contained-section\s*\{[^}]*content-visibility: auto;/u);
     expect(stylesheet).toMatch(/\.session-list-row\s*\{[^}]*content-visibility: auto;/u);
     expect(stylesheet).toMatch(/\.run-history-group\s*\{[^}]*content-visibility: auto;/u);
-    expect(stylesheet).toContain("contain-intrinsic-size: auto 0 auto 680px;");
     expect(stylesheet).toContain("contain-intrinsic-size: auto 0 auto 55px;");
     expect(stylesheet).toMatch(/:focus-within,[\s\S]*content-visibility: visible;/u);
     expect(stylesheet).toMatch(

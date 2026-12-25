@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { StatusShowcase } from "@/components/ui/status-showcase";
 import {
   AGENT_RUN_STATUS_VALUES,
-  CONFIGURATION_STATUS_BY_TONE,
   SESSION_PHASE_STATUS_VALUES,
   Status,
   STATUS_DEFINITIONS,
@@ -61,13 +60,6 @@ describe("product status grammar", () => {
       running: "running",
       started: "running",
       success: "complete",
-    });
-    expect(CONFIGURATION_STATUS_BY_TONE).toEqual({
-      accent: "running",
-      danger: "blocked",
-      neutral: "not_started",
-      success: "healthy",
-      warning: "needs_attention",
     });
   });
 

@@ -8,15 +8,7 @@ select no_plan();
 create function pg_temp.id(n integer) returns uuid language sql immutable as $$
   select ('b0700000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
 $$;
--- Signs in as fixture user n. Run `set local role authenticated` after it.
-create function pg_temp.login(n integer) returns void language sql as $$
-  select set_config('request.jwt.claim.role', 'authenticated', true),
-    set_config('request.jwt.claim.sub', pg_temp.id(n)::text, true);
-$$;
-create function pg_temp.as_service() returns void language sql as $$
-  select set_config('request.jwt.claim.role', 'service_role', true),
-    set_config('request.jwt.claim.sub', '', true);
-$$;
+\ir fixtures/bot_login.psql
 -- Default bot ids by owner, filled once every fixture member has a bot, so
 -- every role can name a bot it cannot read.
 create temp table bot_ids(member_id uuid primary key, bot_id uuid not null);

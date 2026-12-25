@@ -5,7 +5,6 @@ import {
   browserCaptureReceiptSchema,
   browserVerificationPlanSchema,
   evaluateBrowserRequirement,
-  unavailableBrowserReceipts,
   type BrowserRunIdentity,
   type BrowserVerificationEvidence,
 } from "./browser-contract";
@@ -185,17 +184,14 @@ describe("trusted browser outcomes", () => {
   });
 
   it("scopes runtime and explicit capture failures to the corresponding visual requirement", () => {
-    const unavailable = unavailableBrowserReceipts(plan, {
+    const unavailable = browserCaptureReceiptSchema.parse({
+      key: "inbox",
+      kind: "screenshot",
+      path: "/fixtures/inbox",
+      policy: BROWSER_CAPTURE_POLICY,
       status: "unavailable",
       reason: "runtime_unavailable",
     });
-    expect(unavailable).toHaveLength(2);
-    expect(
-      unavailableBrowserReceipts(plan, {
-        status: "ready",
-        supportedEvidence: new Set(["screenshot"]),
-      }),
-    ).toEqual([expect.objectContaining({ kind: "video", status: "unavailable" })]);
     const text: ValidationEvidenceRecord = {
       key: "unit",
       command: "pnpm test",
@@ -227,7 +223,7 @@ describe("trusted browser outcomes", () => {
         records: [text, { ...text, key: visualKey }],
         accessibleAssetKeys: new Set(),
         visualProofs: NO_RETAINED_VISUAL_PROOFS,
-        browserEvidence: { ...exactEvidence, receipts: [unavailable[0], failed] },
+        browserEvidence: { ...exactEvidence, receipts: [unavailable, failed] },
       }),
     ).toEqual([
       { key: "unit", status: "passed" },

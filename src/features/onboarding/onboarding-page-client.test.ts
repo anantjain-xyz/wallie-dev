@@ -23,6 +23,7 @@ import {
 } from "@/features/onboarding/steps/action-states";
 import { getSetupVerificationChecklist } from "@/features/onboarding/verification-presentation";
 import { isAgentConfigDraftDirty } from "@/features/onboarding/steps/runtime-step";
+import { applySavedRepositoryProfileToData } from "@/features/onboarding/steps/repository-step";
 import VerifyStep, {
   updateSandboxCapabilityCheckInData,
 } from "@/features/onboarding/steps/verify-step";
@@ -79,9 +80,6 @@ vi.mock("@/features/onboarding/steps/active-step", async () => {
 
 import {
   applySavedPipelineToData,
-  applySavedRepositoryProfileToData,
-  buildRepositoryProfileCompletionPatch,
-  isRepositorySelectionCurrent,
   OnboardingPageClient,
   scrollOnboardingSetupToTop,
 } from "@/features/onboarding/onboarding-page-client";
@@ -577,28 +575,6 @@ describe("OnboardingPageClient", () => {
       stageCount: 2,
       status: "ready",
     });
-  });
-
-  it("only applies repository async results for the latest selected repository", () => {
-    expect(isRepositorySelectionCurrent("repo-b", "repo-a")).toBe(false);
-    expect(isRepositorySelectionCurrent("repo-a", "repo-a")).toBe(true);
-  });
-
-  it("builds repository completion patches from the current step only", () => {
-    const baseOnboarding = onboardingData().onboarding;
-    const repositoryStep = onboardingData({
-      onboarding: { ...baseOnboarding, currentStep: "repository" },
-    }).onboarding;
-    const linearStep = onboardingData({
-      onboarding: { ...baseOnboarding, currentStep: "linear" },
-    }).onboarding;
-
-    expect(buildRepositoryProfileCompletionPatch(repositoryStep)).toEqual({
-      completedSteps: ["github", "repository"],
-      skippedSteps: [],
-      status: "in_progress",
-    });
-    expect(buildRepositoryProfileCompletionPatch(linearStep)).toBeNull();
   });
 
   it("allows the GitHub step to continue once connected repositories are synced", () => {

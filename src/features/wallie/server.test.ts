@@ -49,9 +49,9 @@ import {
   computeAttemptOrdinalsFromRows,
   loadWallieRunPage,
   loadWallieSessionData,
-  mapWallieSandboxConnectionStatus,
   WALLIE_RUN_PAGE_SIZE,
 } from "@/features/wallie/server";
+import { mapWallieSandboxConnectionStatus } from "@/lib/sandbox-connections/wallie-status";
 
 function uuid(index: number) {
   return `00000000-0000-4000-8000-${index.toString().padStart(12, "0")}`;

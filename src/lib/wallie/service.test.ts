@@ -156,7 +156,6 @@ vi.mock("@/lib/factory-definitions/runtime-definition", () => ({
 
 vi.mock("@/lib/sandbox-connections/server", () => ({
   loadWorkspaceSandboxOverview: mocks.loadWorkspaceSandboxOverview,
-  providerLabel: () => "Vercel Sandbox",
 }));
 
 vi.mock("@/lib/sandbox", () => ({

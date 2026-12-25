@@ -638,7 +638,6 @@ export default function RuntimeStep({
           sandboxConnectionHref={sandboxConnectionHref}
           selectedModel={drafts.agent_model}
           sandboxConnectionReady={selectCodexAuthSandboxProvider(data.sandboxSettings) !== null}
-          showHeading={false}
           variant="embedded"
           workspaceId={data.workspace.id}
         />

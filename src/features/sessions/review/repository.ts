@@ -8,7 +8,6 @@ import type { ArtifactSourceAnchor } from "./source-anchor";
 
 export type ArtifactReviewThread = Tables<"artifact_review_threads">;
 export type ArtifactReviewComment = Tables<"artifact_review_comments">;
-export type ArtifactReviewEvent = Tables<"artifact_review_events">;
 
 export type ArtifactReviewCursor = Readonly<{ createdAt: string; id: string }>;
 export type ArtifactReviewPage<Row> = {
@@ -143,22 +142,6 @@ export async function listArtifactReviewComments(
 ): Promise<ArtifactReviewPage<ArtifactReviewComment>> {
   const size = pageSize(input.pageSize);
   const { data, error } = await supabase.rpc("list_artifact_review_comments", {
-    p_workspace_id: input.workspaceId,
-    p_thread_id: input.threadId,
-    p_limit: size + 1,
-    p_after_created_at: input.cursor?.createdAt,
-    p_after_id: input.cursor?.id,
-  });
-  if (error) throw error;
-  return toPage(data ?? [], size);
-}
-
-export async function listArtifactReviewEvents(
-  supabase: SupabaseClient<Database>,
-  input: ReviewPageInput & { threadId: string },
-): Promise<ArtifactReviewPage<ArtifactReviewEvent>> {
-  const size = pageSize(input.pageSize);
-  const { data, error } = await supabase.rpc("list_artifact_review_events", {
     p_workspace_id: input.workspaceId,
     p_thread_id: input.threadId,
     p_limit: size + 1,

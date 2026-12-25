@@ -1,0 +1,46 @@
+create temp table main_spec as select * from pg_temp.spec_create(101, true, array[pg_temp.spec_id(11)]);
+select results_eq($q$select * from pg_temp.spec_create(101, true, array[pg_temp.spec_id(11)])$q$,
+  'select * from main_spec', 'spec-only without a delivery requirement admits once and replays');
+select throws_ok('select * from pg_temp.spec_create(101, false)', 'P0005',
+  'This creation request was already used for different session input', 'changing the drafting intent conflicts even with the same digest');
+create temp table ordinary_spec as select * from pg_temp.spec_create(102, false, array[pg_temp.spec_id(11)]);
+select is((select specification_stage_id from public.sessions where id=(select session_id from ordinary_spec)), null::uuid,
+  'ordinary creation keeps every stage generic');
+
+create temp table spec_targets(label text primary key, session_id uuid not null);
+insert into spec_targets select 'main', session_id from main_spec;
+insert into spec_targets select 'ordinary', session_id from ordinary_spec;
+create function pg_temp.spec_start(p_target text) returns uuid language plpgsql as $$
+declare owner public.sessions; job public.agent_jobs; started uuid;
+begin
+  select session.* into strict owner from public.sessions session join spec_targets target on target.session_id=session.id
+    where target.label=p_target;
+  select * into strict job from public.agent_jobs where session_id=owner.id and status='queued';
+  update public.agent_jobs set status='running',attempt_count=1,
+    git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()) where id=job.id;
+  started:=public.start_session_job_attempt(job.id,1,owner.current_stage_id,owner.current_artifact_version,
+    'codex','gpt-5.5','code','wallie/specification-' || job.id::text);
+  if started is null or not exists(select 1 from public.pin_session_job_git_input(
+    job.id,1,started,pg_temp.spec_id(21),'main',repeat('a',40))) then
+    raise exception 'Specification fixture start did not pin exact source';
+  end if;
+  return started;
+end;
+$$;
+create function pg_temp.spec_prepare(p_run uuid, p_markdown text, p_head text default repeat('a',40)) returns boolean language sql as $$
+  select public.prepare_run_source_and_checkpoint_publication(run.id,pg_temp.spec_id(21),'main',repeat('a',40),p_head,
+    '',case when p_head<>repeat('a',40) then encode(sha256('fixture'::bytea),'hex') else '' end,
+    case when p_head<>repeat('a',40) then encode('fixture'::bytea,'base64') else '' end,session.current_artifact_version,p_markdown)
+  from public.agent_runs run join public.sessions session on session.id=run.session_id where run.id=p_run;
+$$;
+create function pg_temp.spec_publish(p_run uuid, p_markdown text) returns boolean language plpgsql as $$
+declare claim uuid;
+begin
+  if not pg_temp.spec_prepare(p_run,p_markdown) then return false; end if;
+  claim:=public.claim_session_checkpoint_publication(p_run);
+  return public.adopt_session_checkpoint_publication(p_run,claim);
+end;
+$$;
+create function pg_temp.spec_marker(question text) returns text language sql immutable as $$
+  select '<!-- wallie-clarification: ' || jsonb_build_object('question',question)::text || ' -->' || E'\n\n# Draft specification';
+$$;

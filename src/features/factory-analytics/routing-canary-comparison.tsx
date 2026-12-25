@@ -102,30 +102,12 @@ function MetricCell({ value, coverage }: MetricDisplay) {
   );
 }
 
-function CohortTitle({
-  name,
-  activationNumber,
-  href,
-}: {
-  name: string;
-  activationNumber: number;
-  href?: string;
-}) {
+function CohortTitle({ name, activationNumber }: { name: string; activationNumber: number }) {
   const revision = `Release #${activationNumber}`;
   return (
     <>
       {name}
-      {href ? (
-        <Link
-          className="mt-1 block text-xs font-normal text-accent underline underline-offset-2"
-          href={href}
-          prefetch={false}
-        >
-          {revision}
-        </Link>
-      ) : (
-        <span className="mt-1 block text-xs font-normal text-muted">{revision}</span>
-      )}
+      <span className="mt-1 block text-xs font-normal text-muted">{revision}</span>
     </>
   );
 }

@@ -4,7 +4,6 @@ import {
   isStageScopedRouting,
   modelRoutingConfigurationSchema,
   modelRoutingPolicySchema,
-  modelRoutingRuleForSlug,
   modelRoutingStageDiagnostics,
   modelRoutingTargets,
   routingFailureAfterPromotion,
@@ -313,16 +312,6 @@ describe("per-stage (version 2) routing policy contract", () => {
     expect(modelRoutingPolicySchema.safeParse({ ...policy, version }).error?.issues).toEqual([
       expect.objectContaining({ path: ["version"] }),
     ]);
-  });
-
-  it("matches a stage to the rule of the class with its exact slug", () => {
-    const compiled = modelRoutingPolicySchema.parse(stagePolicy);
-    expect(modelRoutingRuleForSlug(compiled, "build")).toEqual({
-      taskClass: buildClass,
-      rule: compiled.rules[1],
-    });
-    expect(modelRoutingRuleForSlug(compiled, "Build")).toBeNull();
-    expect(modelRoutingRuleForSlug({ ...compiled, rules: [] }, "plan")).toBeNull();
   });
 
   it("names the available stage slugs when a version 2 class matches no stage", () => {
