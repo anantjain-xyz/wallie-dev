@@ -217,7 +217,13 @@ describe("LinearConnectorPolicies", () => {
   it.each([
     ["Save issue rules", 409, "policy_changed", /^These rules changed.*Reload the page/],
     ["Save update rules", 409, "policy_changed", /^These rules changed.*Reload the page/],
-    ["Save issue rules", 422, "definition_required", /^Publish a factory definition/],
+    // The database refuses a definition that lacks any of the three.
+    [
+      "Save issue rules",
+      422,
+      "definition_required",
+      /^Publish a factory definition .*implementation agent.*execution grant.*service credential/,
+    ],
     ["Save issue rules", 422, undefined, /Check your choices and try again\.$/],
   ])("says what stopped %s: %i %s", async (button, status, code, message) => {
     const read = serve({ stateIds: [states[0].id], labelId: null });

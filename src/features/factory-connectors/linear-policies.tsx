@@ -200,7 +200,7 @@ function DiscoveryForm({
     safeError: {
       messages: {
         definition_required:
-          "Publish a factory definition with an implementation agent, then save the issue rules again.",
+          "Publish a factory definition with an implementation agent, an execution grant and a service credential, then save the issue rules again.",
         policy_changed: policyChanged,
       },
       unconfirmed:
