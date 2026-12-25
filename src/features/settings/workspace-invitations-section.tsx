@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Dialog, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/page-sections";
+import { ignorePasswordManagers } from "@/components/ui/password-manager";
 import { SelectField } from "@/components/ui/select";
 import { Status } from "@/components/ui/status";
 import type { WorkspaceInvitationsSnapshot } from "@/features/settings/data";
@@ -220,7 +221,8 @@ export function WorkspaceInvitationsSection({
               <label className="block space-y-1.5">
                 <span className="text-[13px] font-medium text-foreground">Name</span>
                 <input
-                  autoComplete="name"
+                  {...ignorePasswordManagers}
+                  autoComplete="off"
                   autoFocus
                   className="ui-input"
                   disabled={busyAction === "create"}
@@ -235,7 +237,8 @@ export function WorkspaceInvitationsSection({
               <label className="block space-y-1.5">
                 <span className="text-[13px] font-medium text-foreground">Email</span>
                 <input
-                  autoComplete="email"
+                  {...ignorePasswordManagers}
+                  autoComplete="off"
                   className="ui-input"
                   disabled={busyAction === "create"}
                   inputMode="email"
