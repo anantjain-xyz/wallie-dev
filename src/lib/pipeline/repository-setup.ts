@@ -58,7 +58,7 @@ export function formatRepositorySetup(row: RepositorySetupRow): string {
       ? [
           `Setup notes:\n${
             notes.length > MAX_SETUP_NOTES_CHARS
-              ? `${notes.slice(0, MAX_SETUP_NOTES_CHARS).toWellFormed()}\n[Notes shortened]`
+              ? `${notes.slice(0, MAX_SETUP_NOTES_CHARS).replace(/[\uD800-\uDBFF]$/, "")}\n[Notes shortened]`
               : notes
           }`,
         ]
