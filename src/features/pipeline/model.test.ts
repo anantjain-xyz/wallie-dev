@@ -523,6 +523,32 @@ describe("pipelineBoardReducer", () => {
     expect(next.cardsById[session.id]?.pullRequests).toBe(pullRequests);
   });
 
+  it("preserves the pull requests of a card its lane cannot show across a stale session upsert", () => {
+    const moving = card(1);
+    const full = Array.from({ length: 25 }, (_, index) => card(index + 10, BUILD_STAGE_ID));
+    const hidden = { ...moving, currentStageId: BUILD_STAGE_ID };
+    const pullRequests = [
+      { id: "pr-1", pullRequestNumber: 260, pullRequestUrl: "https://github.com/example/pr/260" },
+    ];
+    const upsert = (card: PipelineDashboardCard) =>
+      ({ card, isInsert: false, type: "upsert" }) as const;
+    let state = createPipelineBoardState([
+      lane(PLAN_STAGE_ID, "Plan", [moving]),
+      lane(BUILD_STAGE_ID, "Build", full),
+    ]);
+    state = pipelineBoardReducer(state, upsert(hidden));
+    state = pipelineBoardReducer(state, {
+      pullRequests,
+      sessionId: moving.id,
+      type: "update-pull-requests",
+    });
+    // Both events were built from the card as it was before its pull request was read.
+    state = pipelineBoardReducer(state, upsert({ ...hidden, title: "Updated title" }));
+    expect(state.cardsById[moving.id]).toBeUndefined();
+    state = pipelineBoardReducer(state, upsert({ ...moving, title: "Updated title" }));
+    expect(state.cardsById[moving.id]).toMatchObject({ pullRequests, title: "Updated title" });
+  });
+
   it("merges run fields into reducer-current card state after a stage move", () => {
     const initial = board();
     const session = initial.cardsById[card(1).id]!;

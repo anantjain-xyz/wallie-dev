@@ -313,6 +313,26 @@ describe("pipeline page realtime invariants", () => {
     );
   });
 
+  it("reads the board again when the latest run of a card its lane is too full to show is deleted", async () => {
+    const stages = stagesOf(2);
+    const database = new Database(stages, 25, [2, 25]);
+    const { id } = database.cardsIn(stages[0]!)[0]!;
+    const board = await openBoard(database.snapshot(), database.respond);
+    const { id: currentStageId, pipelineId } = stages[1]!;
+    await board.emit("sessions", database.update(id, { currentStageId, pipelineId }));
+    const run = { id: "run-1", session_id: id, status: "error" };
+    await board.emit("agent_runs", { eventType: "INSERT", new: run });
+    expect(cardElement(id)).toBeNull();
+    expect(board.pending).toHaveLength(0);
+    await board.emit("agent_runs", {
+      eventType: "DELETE",
+      new: {},
+      old: { id: run.id, session_id: id },
+    });
+    await vi.waitFor(() => expect(board.pending).toHaveLength(1));
+    await board.close();
+  });
+
   // Fix: d5ba6e1f (#559). A factory's own board ignores deletes of sessions it has not loaded.
   it.each(CHANGES)(
     "converges to the database's lane counts and cards after realtime traffic that includes an unloaded session's %s, except for deletes on a one-factory board",
