@@ -43,6 +43,11 @@ class ApiResponseError extends Error {
   }
 }
 
+/** The server's reason for refusing a write, or `unconfirmed` when it may have happened anyway. */
+export function writeErrorMessage(error: unknown, unconfirmed: string) {
+  return error instanceof ApiResponseError && error.status < 500 ? error.message : unconfirmed;
+}
+
 export async function readResponseJson<T>(response: Response) {
   const payload = (await response.json().catch(() => null)) as
     | (T & {

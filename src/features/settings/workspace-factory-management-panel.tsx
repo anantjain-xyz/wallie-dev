@@ -571,6 +571,7 @@ function FactoryMembers({
       }).catch(() => null);
       if (
         !response ||
+        response.status >= 500 ||
         (response.ok &&
           !(await response
             .clone()

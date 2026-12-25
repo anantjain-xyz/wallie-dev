@@ -241,10 +241,15 @@ function EditableWorkspaceName({
         method: "PATCH",
       }),
     errorText: "Couldn’t save the workspace name. Try again.",
+    safeError: {
+      unconfirmed:
+        "Couldn’t confirm the new name was saved. Refresh the page to check before trying again.",
+    },
     onError: (message) => {
       setError(message);
     },
     onSuccess: (payload) => {
+      if (!payload.name) throw new Error("Missing saved workspace name");
       onNameSaved(payload.name);
       setDraftName(payload.name);
       restoreEditFocusRef.current = true;
