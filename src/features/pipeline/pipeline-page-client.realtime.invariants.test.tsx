@@ -23,6 +23,7 @@ vi.mock("@/lib/supabase/realtime-subscription", () => ({
 import {
   applyChange,
   boardData,
+  cardElement,
   changeOf,
   CHANGES,
   Database,
@@ -225,6 +226,90 @@ describe("pipeline page realtime invariants", () => {
         },
       ),
       { numRuns: 25 },
+    );
+  });
+
+  it("keeps a card's pull request link and latest run through every move, also while its lane is too full to show it", async () => {
+    const stages = stagesOf(3);
+    const FULL = 1;
+    const step = fc.oneof(
+      fc.record({ kind: fc.constant("move" as const), stage: fc.nat({ max: 2 }) }),
+      fc.record({ kind: fc.constant("pull request" as const), stage: fc.constant(FULL) }),
+      fc.record({ kind: fc.constant("failed run" as const), stage: fc.constant(FULL) }),
+      fc.record({ kind: fc.constant("new run" as const), stage: fc.constant(FULL) }),
+    );
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(step, { maxLength: 4 }),
+        fc.constantFrom(0, 2),
+        async (steps, home) => {
+          const database = new Database(stages, 25, [2, 25, 2]);
+          const { id } = database.cardsIn(stages[0]!)[0]!;
+          const pullRequest = (number: number) => ({
+            id: `pr-${number}`,
+            pullRequestNumber: number,
+            pullRequestUrl: `https://github.com/acme/app/pull/${number}`,
+          });
+          let expected = { failed: false, link: pullRequest(1).pullRequestUrl };
+          database.update(id, { pullRequests: [pullRequest(1)] });
+          const board = await openBoard(database.snapshot(), database.respond);
+          const move = async (stage: number) => {
+            const { id: currentStageId, pipelineId } = stages[stage]!;
+            await board.emit("sessions", database.update(id, { currentStageId, pipelineId }));
+          };
+          try {
+            await move(FULL);
+            expect(cardElement(id)).toBeNull();
+            for (const [index, { kind, stage }] of steps.entries()) {
+              if (kind === "move") await move(stage);
+              else if (kind === "pull request") {
+                const { pullRequestNumber, pullRequestUrl } = pullRequest(index + 2);
+                await board.emit("session_pull_requests", {
+                  eventType: "INSERT",
+                  new: { session_id: id },
+                });
+                await act(async () =>
+                  board.lookups.at(-1)!.resolve([
+                    {
+                      github_repository_id: null,
+                      id: `pr-${pullRequestNumber}`,
+                      pull_request_number: pullRequestNumber,
+                      pull_request_url: pullRequestUrl,
+                    },
+                  ]),
+                );
+                expected = { ...expected, link: pullRequestUrl };
+              } else {
+                const status = kind === "failed run" ? "error" : "running";
+                await board.emit("agent_runs", {
+                  eventType: "INSERT",
+                  new: { id: `run-${index}`, session_id: id, status },
+                });
+                expected = { ...expected, failed: status === "error" };
+              }
+            }
+            await move(FULL);
+            await move(home);
+            // Nothing is being read again, so what the card shows now stays.
+            expect(board.pending).toHaveLength(0);
+            const card = cardElement(id);
+            expect({
+              failed: card.textContent!.includes("Failed"),
+              link: card.querySelector('a[href*="/pull/"]')?.getAttribute("href"),
+            }).toEqual(expected);
+          } finally {
+            await board.close();
+          }
+        },
+      ),
+      {
+        examples: [
+          [[], 2],
+          [[{ kind: "pull request", stage: FULL }], 2],
+          [[{ kind: "failed run", stage: FULL }], 0],
+        ],
+        numRuns: 15,
+      },
     );
   });
 
