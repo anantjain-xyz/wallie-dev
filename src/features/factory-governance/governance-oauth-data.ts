@@ -3,6 +3,7 @@ import "server-only";
 import type { GovernanceScope } from "@/features/factory-governance/governance-data";
 import { readGovernanceIds } from "./governance-evidence-data";
 import { factoryCommandLabels } from "@/lib/factory-machine-tokens/contracts";
+import { readPages } from "@/lib/supabase/read-pages";
 
 const pageSize = 20;
 
@@ -32,28 +33,35 @@ export async function loadOAuthClientData(
     .order("id")
     .limit(pageSize + 1);
   if (consentingMemberId) grantQuery = grantQuery.eq("consenting_member_id", consentingMemberId);
-  const [clients, grants, factories, executionGrants] = await Promise.all([
+  const [clients, grants, factoryRows, eligibleGrants] = await Promise.all([
     !isOperator ? null : afterOAuthClient ? clientQuery.gt("id", afterOAuthClient) : clientQuery,
     afterOAuthGrant ? grantQuery.gt("id", afterOAuthGrant) : grantQuery,
-    supabase
-      .from("factories")
-      .select("id, name, status")
-      .eq("workspace_id", workspaceId)
-      .order("name"),
+    readPages((from, to) =>
+      supabase
+        .from("factories")
+        .select("id, name, status")
+        .eq("workspace_id", workspaceId)
+        .order("name")
+        .order("id")
+        .range(from, to),
+    ),
     isOperator
-      ? supabase
-          .from("factory_execution_grants")
-          .select(
-            "id, factory_id, github_repository_id, version, command_scopes, expires_at, service_principals(name, slug)",
-          )
-          .eq("workspace_id", workspaceId)
-          .is("revoked_at", null)
-          .gt("expires_at", asOf)
-          .not("command_scopes", "eq", "{}")
-          .order("id")
-      : null,
+      ? readPages((from, to) =>
+          supabase
+            .from("factory_execution_grants")
+            .select(
+              "id, factory_id, github_repository_id, version, command_scopes, expires_at, service_principals(name, slug)",
+            )
+            .eq("workspace_id", workspaceId)
+            .is("revoked_at", null)
+            .gt("expires_at", asOf)
+            .not("command_scopes", "eq", "{}")
+            .order("id")
+            .range(from, to),
+        )
+      : [],
   ]);
-  for (const response of [clients, grants, factories, executionGrants]) {
+  for (const response of [clients, grants]) {
     if (response?.error) throw response.error;
   }
 
@@ -95,8 +103,6 @@ export async function loadOAuthClientData(
     if (response?.error) throw response.error;
   }
 
-  const factoryRows = factories.data ?? [];
-  const eligibleGrants = executionGrants?.data ?? [];
   const repositories = await readGovernanceIds(
     eligibleGrants.map(({ github_repository_id }) => github_repository_id),
     (ids) =>

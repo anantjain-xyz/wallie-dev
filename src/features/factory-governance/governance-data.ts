@@ -17,6 +17,7 @@ import {
 } from "@/lib/factory-definitions/storage";
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
 import { mcpOperationScopeId } from "@/lib/factory-mcp/manifest";
+import { readPages } from "@/lib/supabase/read-pages";
 import { governancePolicy, loadGovernanceEvidence } from "./governance-evidence-data";
 import { auditDetailSchema } from "./governance-audit-detail";
 
@@ -256,16 +257,18 @@ export async function loadGovernance(
           .maybeSingle()
       : null,
     showApproval
-      ? supabase
-          .from("factory_mcp_server_revisions")
-          .select("id, revision_number, operation_names, factory_mcp_servers!inner(name)")
-          .eq("workspace_id", workspaceId)
-          .eq("factory_id", factory.id)
-          .is("revoked_at", null)
-          .order("created_at", { ascending: false })
-          .order("id")
-          .limit(100)
-      : null,
+      ? readPages((from, to) =>
+          supabase
+            .from("factory_mcp_server_revisions")
+            .select("id, revision_number, operation_names, factory_mcp_servers!inner(name)")
+            .eq("workspace_id", workspaceId)
+            .eq("factory_id", factory.id)
+            .is("revoked_at", null)
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to),
+        )
+      : [],
     currentAuthority,
     canApprove || source?.kind === "event"
       ? readFactoryAuditPage(supabase, workspaceId, factory.id, {
@@ -291,7 +294,6 @@ export async function loadGovernance(
     members,
     policies,
     currentPolicy,
-    tools,
   ]) {
     if (response?.error) throw response.error;
   }
@@ -383,7 +385,7 @@ export async function loadGovernance(
     policyOptions: (policies?.data ?? []).map((row) =>
       governancePolicy(row, currentPolicy?.data?.current_revision_id),
     ),
-    toolOptions: (tools?.data ?? []).flatMap((row) =>
+    toolOptions: tools.flatMap((row) =>
       row.operation_names.map((operation) => ({
         id: mcpOperationScopeId(row.id, operation),
         label: `${row.factory_mcp_servers.name} · v${row.revision_number} · ${operation}`,

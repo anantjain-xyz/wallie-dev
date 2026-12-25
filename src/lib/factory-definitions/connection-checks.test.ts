@@ -98,9 +98,13 @@ function testClient(fixture: Fixture) {
         expect(url.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
         const factoryId = url.searchParams.get("factory_id")?.replace(/^eq\./, "") ?? "";
         switch (table) {
-          case "factories":
+          case "factories": {
             expect(url.searchParams.get("status")).toBe("eq.active");
-            return Response.json(fixture.factories);
+            // PostgREST answers with at most 1,000 rows, however many match.
+            const offset = Number(url.searchParams.get("offset") ?? 0);
+            const limit = Math.min(1_000, Number(url.searchParams.get("limit") ?? 1_000));
+            return Response.json(fixture.factories.slice(offset, offset + limit));
+          }
           case "workspace_e2b_sandbox_connections":
             // Only preview columns: never credential material.
             expect(url.searchParams.get("select")).toBe("connection_revision,status");
@@ -264,6 +268,25 @@ describe("loadSandboxConnectionFactoryChecks", () => {
       definitions.flatMap(({ runtimes }) => runtimes.map(({ status }) => status)),
     );
     expect(statuses).toEqual(["stale", "passing", "failed"]);
+  });
+
+  it("includes a factory listed after the first 1,000", async () => {
+    mocks.latest.mockResolvedValue(null);
+    const base = fixture();
+    const others = Array.from({ length: 1_000 }, (_, index) => ({
+      id: `54300000-0003-4000-8000-1${String(index).padStart(11, "0")}`,
+      name: `Before ${index}`,
+      is_default: false,
+    }));
+    const { client } = testClient({ ...base, factories: [...others, ...base.factories] });
+
+    const result = await loadSandboxConnectionFactoryChecks({
+      client,
+      workspaceId,
+      provider: "e2b",
+    });
+
+    expect(result.factories.map(({ name }) => name)).toEqual(["Alpha", "Beta"]);
   });
 
   it("reports a legacy workspace with no factory definition", async () => {
