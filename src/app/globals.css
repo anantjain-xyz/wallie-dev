@@ -1825,7 +1825,8 @@
      is a `sheet` and none of this applies. */
   .ui-drawer-content {
     position: fixed;
-    inset-block: 0;
+    /* An on-screen keyboard covers the page's bottom edge, so the panel ends above it. */
+    inset-block: 0 var(--wallie-visual-viewport-bottom-offset);
     inset-inline-end: 0;
     z-index: var(--z-drawer);
     display: flex;

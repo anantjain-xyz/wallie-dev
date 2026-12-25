@@ -298,6 +298,31 @@ describe("globals.css layout invariants", () => {
     );
   });
 
+  // The rule of the dialog and sheet, for the docked drawer.
+  it("ends a docked drawer above the on-screen keyboard, however tall that is", () => {
+    const root = document.documentElement;
+    fc.assert(
+      fc
+        .property(
+          screens.filter(({ width }) => width >= 768),
+          fc.integer({ max: 700, min: 0 }),
+          (screen, keyboard) => {
+            root.style.setProperty("--wallie-visual-viewport-bottom-offset", `${keyboard}px`);
+            const drawer = mount("ui-drawer-content");
+            const found = styles.winner(
+              drawer,
+              ["bottom", "inset-block", "inset-block-end"],
+              screen,
+            )!;
+            const parts = splitTopLevel(styles.substitute(found.value, drawer, screen), /\s/);
+            expect(toPixels(parts.at(-1)!, screen)).toBe(keyboard);
+          },
+        )
+        .afterEach(() => root.removeAttribute("style")),
+      { includeErrorInReport: true, numRuns: 50 },
+    );
+  });
+
   // Fix: 397aa2c3 (#1341)
   it("never scrolls the sidebar rail sideways, however long its session names are", () => {
     const overflow = (element: Element, axis: "x" | "y", screen: Screen) =>
