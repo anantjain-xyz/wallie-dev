@@ -16,6 +16,7 @@ import {
   type WorkspaceNavLinksProps,
   WorkspaceUtilityLinks,
 } from "@/components/app-shell/workspace-sidebar";
+import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { BotNav } from "@/features/bots/bot-nav";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
 import { allowWorkspacePageLeave } from "@/features/settings/settings-leave-guard";
@@ -38,14 +39,20 @@ function DrawerPageLink({
   // Workspace pages register the Settings leave guard, so their links consult it.
   const guarded = item.id === "workspace";
   const router = useRouter();
+  const { startNavigation, stopNavigation } = useOptionalRouteProgress();
   return (
     <Link
       {...getLinkProps({ ...item, active: page.active, href: page.href })}
       onNavigate={
         guarded
           ? (event) => {
-              if (!allowWorkspacePageLeave("workspace", () => router.push(page.href)))
-                event.preventDefault();
+              const leave = () => {
+                startNavigation(page.href);
+                router.push(page.href);
+              };
+              if (allowWorkspacePageLeave("workspace", leave)) return;
+              event.preventDefault();
+              stopNavigation();
             }
           : undefined
       }
@@ -123,6 +130,7 @@ export function WorkspaceDrawerNavigation({
   workspaceName: string;
 }) {
   const router = useRouter();
+  const { startNavigation, stopNavigation } = useOptionalRouteProgress();
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <dl className="flex min-w-0 shrink-0 items-center gap-2.5 border-y border-border p-2">
@@ -171,8 +179,13 @@ export function WorkspaceDrawerNavigation({
                 onNavigate={
                   item.id === "settings"
                     ? (event) => {
-                        if (!allowWorkspacePageLeave("personal", () => router.push(item.href)))
-                          event.preventDefault();
+                        const leave = () => {
+                          startNavigation(item.href);
+                          router.push(item.href);
+                        };
+                        if (allowWorkspacePageLeave("personal", leave)) return;
+                        event.preventDefault();
+                        stopNavigation();
                       }
                     : undefined
                 }

@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
+import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { SelectField } from "@/components/ui/select";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -61,6 +62,7 @@ export function SuiteCurationForm({
   onDraftStatusChange?: (status: "clean" | "dirty" | "saving") => void;
 }) {
   const router = useRouter();
+  const { startNavigation, stopNavigation } = useOptionalRouteProgress();
   const { confirmDiscard, dialog: discardDialog } = useDiscardChangesDialog();
   const fieldId = useId();
   const nameField = useRef<HTMLInputElement>(null);
@@ -282,7 +284,13 @@ export function SuiteCurationForm({
     return false;
   }
   const guardLink = (href: string) => (event: { preventDefault: () => void }) => {
-    if (!guardLeave(() => router.push(href))) event.preventDefault();
+    const leave = () => {
+      startNavigation(href);
+      router.push(href);
+    };
+    if (guardLeave(leave)) return;
+    event.preventDefault();
+    stopNavigation();
   };
 
   return (
@@ -578,6 +586,7 @@ export function SuiteCurationForm({
                   window.location.assign(reloadHref);
                 };
                 if (guardLeave(reload)) reload();
+                else stopNavigation();
               }}
             >
               {draft ? "Reload latest revision" : "Reload benchmark suites"}
