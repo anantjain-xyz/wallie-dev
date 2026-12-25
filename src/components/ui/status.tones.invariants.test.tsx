@@ -3,12 +3,15 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { loadStylesheet } from "@/app/stylesheet.fixtures";
-import { CONFIGURATION_STATUS_BY_TONE, Status, STATUS_VALUES } from "@/components/ui/status";
+import { Status, STATUS_VALUES } from "@/components/ui/status";
 
 afterEach(() => {
   cleanup();
   delete document.documentElement.dataset.theme;
 });
+
+/** One status for each of success, warning, danger, neutral and in progress. */
+const TONE_EXAMPLES = ["healthy", "needs_attention", "blocked", "not_started", "in_progress"];
 
 describe("status badge tones", () => {
   // Fix: c41838bb (#96), 598544d9 (#118)
@@ -26,7 +29,7 @@ describe("status badge tones", () => {
       const badges = [...container.querySelectorAll<HTMLElement>("[data-tone]")];
       const css = await loadStylesheet(badges.flatMap(({ classList }) => [...classList]));
       const paint = (badge: Element, prop: string) => css.value(badge, prop, { width: 1024 });
-      const tones = Object.values(CONFIGURATION_STATUS_BY_TONE).map(
+      const tones = TONE_EXAMPLES.map(
         (value) => badges.find(({ dataset }) => dataset.status === value)!,
       );
       expect(new Set(tones.map(({ dataset }) => dataset.tone)).size).toBe(tones.length);
