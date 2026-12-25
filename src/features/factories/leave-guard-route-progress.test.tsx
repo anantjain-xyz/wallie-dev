@@ -14,11 +14,12 @@ vi.mock("next/navigation", () => ({
 // The App Router's Link, whose `onNavigate` the pages-router build used outside Next.js omits.
 vi.mock("next/link", () => ({
   useLinkStatus: () => ({ pending: false }),
-  default: ({ href, onNavigate, ...props }: ComponentProps<typeof Link>) => (
+  default: ({ href, onClick, onNavigate, ...props }: ComponentProps<typeof Link>) => (
     <a
       {...props}
       href={String(href)}
       onClick={(event) => {
+        onClick?.(event);
         if (event.defaultPrevented) return;
         event.preventDefault();
         onNavigate?.({ preventDefault: () => undefined });
@@ -30,7 +31,9 @@ vi.mock("next/link", () => ({
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceDrawerNavigation } from "@/components/app-shell/workspace-drawer-navigation";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { UiPrimitivesShowcase } from "@/components/ui/ui-primitives-showcase";
 import { AgentPromptForm } from "@/features/factory-agents/agent-prompt-form";
+import { AnalyticsExportControls } from "@/features/factory-analytics/analytics-export-controls";
 import {
   AutomationDraftNavigation,
   useAutomationDraftNavigation,
@@ -41,12 +44,34 @@ import {
   ScorerDraftLink,
   useScorerDraftGuard,
 } from "@/features/factory-scorers/scorer-draft-guard";
+import { ScorerForm } from "@/features/factory-scorers/scorer-form";
 import { useFactoryManagementGuard } from "@/features/settings/islands/factory-management-navigation";
 import { WorkspaceAreaNavigation } from "@/features/settings/workspace-area-navigation";
 import { useFactoryPageLeaveGuard } from "./use-factory-page-leave-guard";
 
 const id = (value: number) => `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
 const scope = { factoryId: id(1), workspaceId: id(2), workspaceSlug: "acme" };
+
+const suiteDraft = {
+  suiteId: id(6),
+  revisionId: id(8),
+  name: "Regression",
+  purpose: "regression",
+  selectionTags: null,
+  members: [
+    {
+      id: id(9),
+      task_id: id(10),
+      name: "Invoice UI",
+      revision_number: 1,
+      tags: [],
+      replay_eligibility: "eligible",
+      acceptance_criteria: "Keep the totals.",
+      eligibility_reason: null,
+      source: null,
+    },
+  ],
+};
 
 function EditButton({ onEdit }: { onEdit: () => void }) {
   return (
@@ -88,6 +113,33 @@ function ScorerEditor() {
   );
 }
 
+/** The scorer page takes up a newer revision while the reader is editing. */
+function StaleScorerPage() {
+  const [revision, setRevision] = useState(1);
+  return (
+    <ScorerDraftGuard>
+      <button onClick={() => setRevision(2)} type="button">
+        Newer revision
+      </button>
+      <ScorerForm
+        {...scope}
+        draft={{
+          kind: "revise",
+          scorerId: id(4),
+          expectedRevisionNumber: revision,
+          definition: {
+            schemaVersion: 1,
+            rubric: "Saved",
+            requiredEvidence: ["code_diff"],
+            scoring: { kind: "boolean", passValue: true },
+          },
+        }}
+        factoryLabel="Invoices"
+      />
+    </ScorerDraftGuard>
+  );
+}
+
 function FactoryRowEditor() {
   const [dirty, setDirty] = useState(false);
   useFactoryManagementGuard(dirty, false);
@@ -121,7 +173,14 @@ const edit = () => fireEvent.click(screen.getByRole("button", { name: "Edit" }))
 const type = (name: string) => () =>
   fireEvent.change(screen.getByRole("textbox", { name }), { target: { value: "Edited" } });
 
-const guards: { edit: () => void; link: string; name: string; page: ReactNode }[] = [
+const guards: {
+  edit: () => unknown;
+  link: string;
+  name: string;
+  page: ReactNode;
+  /** The link reloads the document at `from`'s page instead of using the router. */
+  reloads?: { from: string };
+}[] = [
   { name: "the Factory page guard", edit, link: "Leave", page: <PageGuard /> },
   {
     name: "the automation guard",
@@ -163,6 +222,31 @@ const guards: { edit: () => void; link: string; name: string; page: ReactNode }[
     link: "Cancel",
     page: <SuiteCurationForm {...scope} taskChoices={[]} />,
   },
+  {
+    name: "the stale scorer's reload guard",
+    edit: () => {
+      type("Rubric")();
+      fireEvent.click(screen.getByRole("button", { name: "Newer revision" }));
+    },
+    link: "Reload latest revision",
+    page: <StaleScorerPage />,
+    reloads: { from: `/w/acme/scorers/${id(4)}?factory=${id(1)}&published=${id(5)}` },
+  },
+  {
+    name: "the changed suite's reload guard",
+    edit: async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json({ error: "The suite changed." }, { status: 409 })),
+      );
+      type("Suite name")();
+      fireEvent.click(screen.getByRole("button", { name: "Save suite" }));
+      await advance(0);
+    },
+    link: "Reload latest revision",
+    page: <SuiteCurationForm {...scope} draft={suiteDraft} taskChoices={[]} />,
+    reloads: { from: `/w/acme/benchmarks/suites/${id(6)}?factory=${id(1)}` },
+  },
   { name: "the drawer's Workspace page guard", edit, link: "Members", page: <DrawerPage /> },
   { name: "the drawer's Settings guard", edit, link: "Settings", page: <DrawerPage /> },
 ];
@@ -192,9 +276,10 @@ afterEach(() => {
 
 it.each(guards)(
   "$name shows page loading only after the reader chooses to leave",
-  async ({ edit: makeEdit, link, page }) => {
+  async ({ edit: makeEdit, link, page, reloads }) => {
+    if (reloads) window.history.replaceState(null, "", reloads.from);
     render(<OverlayProvider>{page}</OverlayProvider>);
-    makeEdit();
+    await makeEdit();
 
     fireEvent.click(screen.getByRole("link", { name: link }));
     expect(screen.getByRole("alertdialog")).toBeTruthy();
@@ -207,7 +292,7 @@ it.each(guards)(
 
     fireEvent.click(screen.getByRole("link", { name: link }));
     fireEvent.click(screen.getByRole("button", { name: /^Discard/u }));
-    expect(push).toHaveBeenCalledOnce();
+    expect(push).toHaveBeenCalledTimes(reloads ? 0 : 1);
     await advance(1_000);
     expect(loading()).toBe(true);
   },
@@ -222,4 +307,45 @@ it("shows page loading for a link click that no guard holds", async () => {
   fireEvent.click(screen.getByRole("link", { name: "Leave" }));
   await advance(1_000);
   expect(loading()).toBe(true);
+});
+
+it("shows no page loading for a snapshot download", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Response.json({
+            id: id(7),
+            createdAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+          })
+        : new Response(null, { status: 500 }),
+    ),
+  );
+  render(
+    <OverlayProvider>
+      <AnalyticsExportControls
+        {...scope}
+        filters={{ from: "2026-11-01", to: "2026-11-07", dimension: "model" }}
+      />
+    </OverlayProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create snapshot" }));
+  await advance(0);
+  fireEvent.click(screen.getByRole("link", { name: "Download CSV" }));
+  await advance(1_000);
+  expect(loading()).toBe(false);
+});
+
+it("shows no page loading for a tab that only changes local state", async () => {
+  render(
+    <OverlayProvider>
+      <UiPrimitivesShowcase />
+    </OverlayProvider>,
+  );
+  for (const name of [/^Reviews/u, /^All/u]) {
+    fireEvent.click(screen.getByRole("link", { name }));
+    await advance(1_000);
+    expect(loading()).toBe(false);
+  }
 });

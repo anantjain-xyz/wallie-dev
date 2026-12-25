@@ -18,8 +18,8 @@ type RouteProgressContextValue = {
   setNoticeHost?: (element: HTMLDivElement | null) => void;
   startNavigation: (href?: string) => void;
   /**
-   * Ends the progress a link click started. Call it when a `Link`'s `onNavigate` holds the
-   * navigation, which the click itself does not reveal.
+   * Ends the progress a link click started. Call it when a link's own `onClick` or
+   * `onNavigate` holds the navigation: both run after the click has started the progress.
    */
   stopNavigation: () => void;
 };
@@ -74,7 +74,7 @@ export function shouldTrackRouteClick(
     event.shiftKey ||
     event.altKey ||
     anchor.hasAttribute("data-guarded-factory-link") ||
-    anchor.download ||
+    anchor.hasAttribute("download") ||
     (anchor.target && anchor.target !== "_self")
   ) {
     return false;

@@ -583,6 +583,7 @@ export function SuiteCurationForm({
                 event.preventDefault();
                 const reload = () => {
                   saved.current = true;
+                  startNavigation(reloadHref);
                   window.location.assign(reloadHref);
                 };
                 if (guardLeave(reload)) reload();
