@@ -1602,6 +1602,8 @@ async function runStage(input: {
             sessionPrompt,
             predecessors: predecessorInputs.predecessors,
             predecessorText: predecessorInputs.promptArtifacts,
+            repositoryContexts: readContext,
+            acceptedScope: acceptedScope?.requiredInput ?? null,
           })
         : null;
     if (artifactOverflow) throw await recordOutcomeFailure(artifactOverflow);

@@ -186,6 +186,8 @@ describe("artifactRunContextOverflow", () => {
       sessionPrompt,
       predecessors,
       predecessorText,
+      repositoryContexts: [],
+      acceptedScope: null,
     });
 
   it("accepts an artifact that the next attempt can carry with its predecessors", () => {
