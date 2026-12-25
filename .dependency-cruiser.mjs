@@ -71,11 +71,15 @@ const config = {
       name: "no-dev-dependencies-at-runtime",
       severity: "error",
       comment:
-        "The container images install production dependencies only (pnpm install --prod). A package that src or cloudflare imports at run time must be in dependencies, not devDependencies.",
+        "The container images install production dependencies only (pnpm install --prod). A package that src or cloudflare imports at run time must be declared in dependencies.",
       from: { pathNot: "\\.fixtures\\.(ts|tsx)$" },
       to: {
-        dependencyTypes: ["npm-dev", "npm-no-pkg", "npm-unknown"],
-        dependencyTypesNot: ["type-only"],
+        // An undeclared package does not resolve from here, so its only type is
+        // "unknown", even in a type-only import.
+        dependencyTypes: ["npm-dev", "npm-no-pkg", "npm-unknown", "unknown"],
+        dependencyTypesNot: ["type-only", "type-import"],
+        // workerd provides these modules.
+        pathNot: "^cloudflare:",
       },
     },
   ],

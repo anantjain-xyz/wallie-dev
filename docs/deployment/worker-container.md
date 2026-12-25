@@ -21,7 +21,7 @@ node scripts/check-worker-container.mjs wallie-worker:local
 
 ## Keep the image in step with the code
 
-- The image has production dependencies only. `pnpm check:deps` (rule `no-dev-dependencies-at-runtime`) fails when `src` or `cloudflare` imports a `devDependencies` package at run time.
+- The image has production dependencies only. `pnpm check:deps` (rule `no-dev-dependencies-at-runtime`) fails when `src` or `cloudflare` imports a dev-only or undeclared package at run time.
 - `src/lib/verification/container-images.invariants.test.ts` fails when a `COPY` in either Dockerfile names a missing or ignored path, or when a stage lacks a module its start command loads.
 - No CI job builds the images; run the commands above after changing either Dockerfile.
 

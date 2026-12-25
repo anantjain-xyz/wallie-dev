@@ -90,7 +90,7 @@ Wallie turns Linear issues into **sessions** that move through a user-configurab
   - `features-components-not-to-app`: `src/features` and `src/components` must not import `src/app`.
   - `no-circular`: no runtime import cycles (cycles through a type-only import are allowed).
   - `sdk-adapters-only`: `e2b`, `@daytona/sdk`, `@vercel/sandbox`, and `@cursor/sdk` are imported only from their adapters (`src/lib/sandbox/{e2b,daytona,vercel}.ts`, `src/lib/vercel-sandbox/`, `src/lib/cursor/`).
-  - `no-dev-dependencies-at-runtime`: `src` and `cloudflare` import only packages in `dependencies` at run time, because the container images install production dependencies only. Tests and `*.fixtures.ts(x)` are exempt.
+  - `no-dev-dependencies-at-runtime`: `src` and `cloudflare` import only packages in `dependencies` at run time, because the container images install production dependencies only; a dev-only or undeclared package fails. Tests and `*.fixtures.ts(x)` are exempt.
   - `worker-no-next`: nothing the worker daemon (`src/worker/index.ts`) loads at runtime may import `next/*`.
   - `cloudflare-no-node-only`: nothing `cloudflare/index.ts` loads at runtime may import `fs` or `child_process`.
 
