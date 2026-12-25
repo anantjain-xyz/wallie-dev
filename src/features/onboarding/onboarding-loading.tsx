@@ -32,7 +32,7 @@ export function OnboardingLoading() {
                 <SkeletonBlock className="h-4 w-full max-w-lg" />
                 <SkeletonBlock className="!mt-6 h-4 w-full max-w-md" />
                 <SkeletonBlock className="h-4 w-7/12" />
-                <SkeletonBlock className="!mt-5 h-11 w-40" />
+                <SkeletonBlock className="!mt-5 h-11 w-40 rounded-full" />
               </div>
             </div>
           </div>

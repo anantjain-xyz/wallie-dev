@@ -664,7 +664,8 @@
 }
 .carrier {
   width: max-content;
-  padding: 4px 10px;
+  /* On the narrowest phones the ticket has to fit its station, or the belt cuts it off. */
+  padding: 4px clamp(5px, 2vw, 10px);
   border-radius: 999px;
   background: var(--tour-accent);
   color: var(--on-accent);
@@ -812,7 +813,7 @@
 }
 .sourceList li {
   display: grid;
-  grid-template-columns: minmax(67px, 0.65fr) minmax(70px, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(67px, 0.65fr) minmax(min-content, 1fr) minmax(0, auto);
   align-items: center;
   gap: 4px 9px;
   padding: 9px var(--plate-inset);
@@ -832,6 +833,7 @@
   color: var(--danger);
   font-size: 0.8125rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 .patch > div {
   display: grid;

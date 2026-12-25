@@ -526,6 +526,13 @@
   width: 5.25rem;
 }
 
+/* Without this a long description squeezes the name column until a field name breaks mid-word. */
+@media (width > 38rem) {
+  .requestFields :is(th, td:nth-child(2)) {
+    white-space: nowrap;
+  }
+}
+
 .signature {
   display: flex;
   flex-wrap: wrap;

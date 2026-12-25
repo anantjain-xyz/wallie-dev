@@ -29,7 +29,7 @@ export function StepLoading({ step }: { step: WorkspaceOnboardingStep }) {
       <SkeletonBlock className="h-4 w-full max-w-md" />
       <SkeletonBlock className="h-4 w-7/12" />
       {layout.panel ? <SkeletonBlock className="!mt-5 h-36 w-full" /> : null}
-      <SkeletonBlock className="!mt-5 h-11 w-40" />
+      <SkeletonBlock className="!mt-5 h-11 w-40 rounded-full" />
     </div>
   );
 }

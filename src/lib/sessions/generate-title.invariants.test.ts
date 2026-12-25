@@ -19,8 +19,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const after = <T>(ms: number, value: T) =>
-  new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+// Fake timers run a 0ms timer set during a tick 1ms later, so no delay has to mean no timer.
+const after = async <T>(ms: number, value: T) => {
+  if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
+  return value;
+};
 const words = fc
   .array(fc.stringMatching(/^[a-zé]{1,8}$/), { maxLength: 6, minLength: 1 })
   .map((parts) => parts.join(" "));

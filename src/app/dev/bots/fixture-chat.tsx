@@ -256,7 +256,7 @@ export function FixtureChat({
   if (!arrival && !script?.length) return view;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-dashed border-border-strong py-1.5 type-annotation font-mono tracking-[0.04em] text-muted uppercase">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-dashed border-border-strong px-4 py-1.5 type-annotation font-mono tracking-[0.04em] text-muted uppercase">
         Fixture
         {arrival ? (
           <Button

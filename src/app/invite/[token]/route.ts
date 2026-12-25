@@ -127,7 +127,7 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
       h1 { margin: 0 0 8px; font-size: 1.75rem; line-height: 1.25; letter-spacing: -0.025em; font-weight: 600; text-wrap: balance; }
       p { margin: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.6; }
       .actions { display: grid; justify-items: start; gap: 4px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-      a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--muted); font-size: 0.875rem; text-underline-offset: 3px; }
+      a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; border-radius: 12px; color: var(--muted); font-size: 0.875rem; text-underline-offset: 3px; }
       a svg { width: 16px; height: 16px; flex-shrink: 0; }
       a:hover { color: var(--ink); }
       form { margin: 0; }

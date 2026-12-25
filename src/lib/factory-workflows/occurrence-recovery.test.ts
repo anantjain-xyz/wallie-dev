@@ -5,7 +5,7 @@ import { serializeFactoryDefinition } from "@/lib/factory-definitions/serializat
 import { workflowGraphSchema } from "@/lib/factory-definitions/workflow-schema";
 import type { Database } from "@/lib/supabase/database.types";
 
-import { resumeFactoryWorkflowOccurrence } from "./execute";
+import { executeFactoryWorkflowOccurrence } from "./execute";
 
 it("recovers an approved occurrence without consulting the live approver catalog", async () => {
   const rootSessionId = "c5410000-0000-4000-8000-000000000001";
@@ -42,101 +42,81 @@ it("recovers an approved occurrence without consulting the live approver catalog
     p_workspace_id: workspaceId,
     p_factory_id: factoryId,
   };
-  let generation = 2;
-  let ownershipToken: string | undefined;
+  const ownershipToken = "c5410000-0000-4000-8000-000000000013";
   const from = vi.fn(() => {
     throw new Error("Resume must use ledger RPCs for an admitted transition.");
   });
-  const rpc = vi.fn(
-    (name: string, args: typeof scope & { p_candidate_ownership_token?: string }) => {
-      switch (name) {
-        case "read_factory_workflow_execution":
-          expect(args).toEqual(scope);
-          return {
+  const rpc = vi.fn((name: string, args: typeof scope) => {
+    switch (name) {
+      case "read_factory_workflow_execution":
+        expect(args).toEqual(scope);
+        return {
+          error: null,
+          data: {
+            execution: {
+              root_session_id: rootSessionId,
+              workspace_id: workspaceId,
+              factory_id: factoryId,
+              graph_revision_id: graphRevisionId,
+              graph_input_run_id: inputRunId,
+              workflow_json: workflowJson,
+              workflow_digest: workflowDigest,
+              generation: 3,
+            },
+            occurrences: [
+              { occurrence_id: targetId, node_id: "check", is_entry: false },
+              { occurrence_id: entryId, node_id: "review", is_entry: true },
+            ],
+            results: [
+              {
+                occurrence_id: entryId,
+                result_id: resultId,
+                outcome: "succeeded",
+                evidence_ref: "human-gate:" + approvalId,
+              },
+            ],
+          },
+        };
+      case "admit_factory_workflow_next":
+        expect(args).toEqual({
+          ...scope,
+          p_expected_generation: 3,
+          p_ownership_token: ownershipToken,
+          p_source_occurrence_id: entryId,
+          p_edge_id: "reviewed",
+          p_expected_result_id: resultId,
+        });
+        return {
+          maybeSingle: () => ({
             error: null,
             data: {
-              execution: {
-                root_session_id: rootSessionId,
-                workspace_id: workspaceId,
-                factory_id: factoryId,
-                graph_revision_id: graphRevisionId,
-                graph_input_run_id: inputRunId,
-                workflow_json: workflowJson,
-                workflow_digest: workflowDigest,
-                generation,
-              },
-              occurrences: [
-                { occurrence_id: targetId, node_id: "check", is_entry: false },
-                { occurrence_id: entryId, node_id: "review", is_entry: true },
-              ],
-              results: [
-                {
-                  occurrence_id: entryId,
-                  result_id: resultId,
-                  outcome: "succeeded",
-                  evidence_ref: "human-gate:" + approvalId,
-                },
-              ],
+              created: false,
+              transition_id: transitionId,
+              target_occurrence_id: targetId,
             },
-          };
-        case "acquire_factory_workflow_ownership": {
-          expect(args).toEqual({
-            ...scope,
-            p_expected_generation: 2,
-            p_candidate_ownership_token: expect.stringMatching(/^[0-9a-f-]{36}$/),
-          });
-          generation = 3;
-          ownershipToken = args.p_candidate_ownership_token;
-          return {
-            maybeSingle: () => ({
-              error: null,
-              data: { execution_generation: generation, ownership_token: ownershipToken },
-            }),
-          };
-        }
-        case "admit_factory_workflow_next":
-          expect(args).toEqual({
-            ...scope,
-            p_expected_generation: 3,
-            p_ownership_token: ownershipToken,
-            p_source_occurrence_id: entryId,
-            p_edge_id: "reviewed",
-            p_expected_result_id: resultId,
-          });
-          return {
-            maybeSingle: () => ({
-              error: null,
-              data: {
-                created: false,
-                transition_id: transitionId,
-                target_occurrence_id: targetId,
-              },
-            }),
-          };
-        default:
-          throw new Error(`Unexpected resume RPC "${name}".`);
-      }
-    },
-  );
+          }),
+        };
+      default:
+        throw new Error(`Unexpected resume RPC "${name}".`);
+    }
+  });
   const admin = { from, rpc } as unknown as SupabaseClient<Database>;
 
   expect(
-    await resumeFactoryWorkflowOccurrence(admin, {
+    await executeFactoryWorkflowOccurrence(admin, {
       ...scope,
-      p_expected_generation: 2,
+      p_expected_generation: 3,
+      p_ownership_token: ownershipToken,
       occurrenceId: entryId,
       nodeId: "review",
       workflowDigest,
     }),
   ).toEqual({
-    ownership: { execution_generation: 3, ownership_token: ownershipToken },
-    progress: {
-      status: "admitted",
-      resultId,
-      transitionId,
-      targetOccurrenceId: targetId,
-      nextNodeId: "check",
-    },
+    status: "admitted",
+    resultId,
+    transitionId,
+    targetOccurrenceId: targetId,
+    nextNodeId: "check",
   });
   expect(from).not.toHaveBeenCalled();
 });

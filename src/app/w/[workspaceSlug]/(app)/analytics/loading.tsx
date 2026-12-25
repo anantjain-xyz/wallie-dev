@@ -14,7 +14,7 @@ export default function AnalyticsLoading() {
         ))}
       </div>
       <SectionSkeleton headingWidth="w-32">
-        <SkeletonBlock className="h-56 w-full" />
+        <SkeletonBlock className="h-56 w-full rounded-panel" />
       </SectionSkeleton>
       <SectionSkeleton headingWidth="w-52" />
     </RouteLoadingPage>

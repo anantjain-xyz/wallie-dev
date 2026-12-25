@@ -26,7 +26,7 @@ it("preserves delegate intent and its matching route in the parsed plan", () => 
   });
 });
 
-it("admits Unicode titles through the same limits as direct delegation", () => {
+it("bounds Unicode titles by character count", () => {
   expect(parseForemanPlan(envelope(route, { ...delegate, title: "🧱".repeat(200) }))).toMatchObject(
     {
       status: "parsed",
@@ -40,10 +40,18 @@ it("admits Unicode titles through the same limits as direct delegation", () => {
   );
 });
 
+it("admits a prompt at the character limit", () => {
+  const work = { ...delegate, promptMd: "a".repeat(20_000) };
+  expect(parseForemanPlan(envelope(route, work))).toMatchObject({ status: "parsed" });
+});
+
 it.each([
   [route, { ...delegate, executionGrantId: "broader-grant" }],
   [route, { ...delegate, parentSessionId: "other-root" }],
   [route, { ...delegate, definitionRevisionId: "new-profile" }],
+  [route, { ...delegate, title: " " }],
+  [route, { ...delegate, promptMd: "a".repeat(20_001) }],
+  [route, { ...delegate, promptMd: "contains\u0000nul" }],
   [route, delegate, delegate],
   [delegate],
   [{ kind: "read_child", childRef: "child-1" }],
@@ -52,7 +60,7 @@ it.each([
   [{ kind: "approve", stage: "human-gate" }],
   [{ kind: "shell", command: "request from the work item" }],
 ])(
-  "rejects unknown commands, authority fields and duplicate or unbounded children",
+  "rejects unknown commands, authority fields, malformed work text and duplicate or unbounded children",
   (...commands) => {
     expect(parseForemanPlan(envelope(...commands))).toMatchObject({
       status: "blocked",

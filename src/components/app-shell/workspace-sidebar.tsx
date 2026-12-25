@@ -31,12 +31,12 @@ export type ShellNavItem = {
 };
 
 const DESTINATION_SHORTCUTS: Record<WorkspaceDestination, readonly string[]> = {
-  bots: ["G", "T"],
+  bots: ["G", "W"],
   inbox: ["G", "I"],
   sessions: ["G", "S"],
   insights: ["G", "A"],
   factory: ["G", "F"],
-  workspace: ["G", "W"],
+  workspace: ["G", "O"],
   settings: ["G", ","],
 };
 
