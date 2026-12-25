@@ -50,12 +50,13 @@ describe("server environment", () => {
   });
 
   // Fix: 45a7760f (#45)
-  it("accepts an encryption key exactly when it is 43 or more characters of hex, base64 or base64url with at most two trailing equals signs", () => {
+  it("accepts an encryption key exactly when it is 64 or more characters of hex, or 43 or more of base64 or base64url with at most two trailing equals signs", () => {
     const alphabet = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_");
     const isEncoded = (value: string) => {
       const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
       const body = [...value.slice(0, value.length - padding)];
-      return body.length >= 43 && body.every((character) => alphabet.has(character));
+      const hex = padding === 0 && body.every((character) => /[0-9a-fA-F]/.test(character));
+      return body.length >= (hex ? 64 : 43) && body.every((character) => alphabet.has(character));
     };
     const bytes = (min: number, max: number) =>
       fc.uint8Array({ maxLength: max, minLength: min }).map((value) => Buffer.from(value));
@@ -77,13 +78,26 @@ describe("server environment", () => {
           return text.slice(0, index) + odd + text.slice(index);
         }),
       fc.string({ maxLength: 80, minLength: 32 }),
+      // A hex key that was cut short.
+      fc.stringMatching(/^(?:[0-9a-f]{43,63}|[0-9A-F]{43,63})$/),
     );
     fc.assert(
       fc.property(candidate, bytes(32, 64), encoding, (value, secret, name) => {
         expect(encryptionKey(value), JSON.stringify(value)).toBe(isEncoded(value));
-        expect(encryptionKey(secret.toString(name))).toBe(true);
+        expect(encryptionKey(secret.toString(name))).toBe(isEncoded(secret.toString(name)));
+        // What `openssl rand -hex 32` and `openssl rand -base64 32` print.
+        for (const documented of ["hex", "base64"] as const) {
+          expect(encryptionKey(secret.subarray(0, 32).toString(documented))).toBe(true);
+        }
       }),
-      { numRuns: 500 },
+      {
+        examples: [43, 63, 64].map((length) => [
+          "0123456789abcdef".repeat(4).slice(0, length),
+          Buffer.alloc(32),
+          "hex",
+        ]),
+        numRuns: 500,
+      },
     );
   });
 });
