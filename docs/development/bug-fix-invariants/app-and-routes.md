@@ -535,9 +535,9 @@ How to read this: [README](README.md).
 ### 86fbaf5d-1: Trial page back link loses the comparison's settings
 
 - Fix: [`86fbaf5d`](https://github.com/anantjain-xyz/wallie-dev/commit/86fbaf5d572eff814c46dd4b625aa93f81832099) ([#992](https://github.com/anantjain-xyz/wallie-dev/pull/992))
-- Invariant: A trial's back link restores the comparison it was opened from: factory, scorer, plain-decimal quality floor and minimum, and cursors.
+- Invariant: A trial's back link restores the comparison it was opened from: factory, scorer, quality floor and minimum, and cursors.
 - Root cause: navigation-state-lost
-- Test: `src/app/w/[workspaceSlug]/(app)/benchmarks/[suiteId]/comparisons/[experimentId]/trials/[trialId]/page.invariants.test.tsx`, “Benchmark trial page > returns to the comparison it was opened from: same scorer, plain-decimal floor, minimum, cursors”
+- Test: `src/app/w/[workspaceSlug]/(app)/benchmarks/[suiteId]/comparisons/[experimentId]/trials/[trialId]/page.invariants.test.tsx`, “Benchmark trial page > returns to the comparison it was opened from: same scorer, floor, minimum, cursors”
   - With the bug back: `Counterexample: [{"afterFrontierCandidateKey":undefined,"afterTrialId":"00000000-0000-1000-8000-000000000000","minResolvedTrials":"2","qualityFloorPercent":"0","scorerRevisionId":undefined},"00000000-0000-1000-8000-0000…`
 
 ### 86fbaf5d-2: Configuration table and frontier page out of step

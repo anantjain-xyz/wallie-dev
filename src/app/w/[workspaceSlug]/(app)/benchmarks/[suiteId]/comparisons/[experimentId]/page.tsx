@@ -64,6 +64,7 @@ import {
   benchmarkComparisonExportListQuerySchema,
   benchmarkComparisonIdSchema,
   benchmarkComparisonQuerySchema,
+  benchmarkNumberInputSchema,
 } from "@/lib/factory-benchmarks/comparison-contracts";
 import { benchmarkScorerLabel } from "@/lib/factory-benchmarks/comparison-labels";
 import { benchmarkFrontierQuerySchema } from "@/lib/factory-benchmarks/frontier-contracts";
@@ -82,11 +83,7 @@ const comparisonIds = z.object({
   experimentId: benchmarkComparisonIdSchema,
 });
 
-const numberInput = z
-  .string()
-  .max(24)
-  .regex(/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i)
-  .transform(Number);
+const numberInput = benchmarkNumberInputSchema.transform(Number);
 
 const qualityFloorPercent = numberInput
   .pipe(z.number().min(0).max(100))

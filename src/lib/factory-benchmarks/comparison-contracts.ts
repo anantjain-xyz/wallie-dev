@@ -52,6 +52,12 @@ export const benchmarkComparisonListQuerySchema = z
   })
   .refine((query) => Boolean(query.beforeCreatedAt) === Boolean(query.beforeExperimentId));
 
+/** A number from the comparison's filter form, as typed. Number inputs also accept `5e1`. */
+export const benchmarkNumberInputSchema = z
+  .string()
+  .max(24)
+  .regex(/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i);
+
 export const benchmarkComparisonQuerySchema = z.strictObject({
   trialsAfter: id.optional(),
   limit: limit.optional(),
