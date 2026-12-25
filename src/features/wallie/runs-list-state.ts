@@ -7,6 +7,7 @@ import {
   type RunCatalogQuery,
 } from "@/features/wallie/run-catalog-contracts";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
+import type { AgentProvider } from "@/lib/agent-config/contracts";
 import { workspaceRunDetailPath, workspaceRunsPath } from "@/lib/routes";
 
 const factoryScope = z.union([z.literal("all"), z.string().uuid()]);
@@ -232,4 +233,5 @@ export const RUN_PROVIDER_LABELS: Record<string, string> = {
   "claude-code": "Claude Code",
   cursor: "Cursor",
   opencode: "OpenCode",
-};
+  pi: "Pi",
+} satisfies Record<AgentProvider, string>;

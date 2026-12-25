@@ -107,6 +107,36 @@ describe("pipelineBoardReducer", () => {
     expect(next.cardsById[card(3).id]).toBeUndefined();
   });
 
+  it("takes an omitted title from the snapshot, then the board, and never shows a blank one", () => {
+    const untitled = (number: number) => ({
+      ...card(number),
+      title: undefined,
+      updatedAt: "2026-07-19T00:00:00Z",
+    });
+    const next = pipelineBoardReducer(board(), {
+      type: "recover",
+      lanes: [
+        {
+          ...lane(PLAN_STAGE_ID, "Plan", [{ ...card(1), title: "Renamed while offline" }]),
+          totalCount: 20,
+        },
+      ],
+      changes: {
+        insertedSessionIds: new Set(),
+        sessions: new Map([1, 2, 9].map((number) => [card(number).id, untitled(number)])),
+        runs: new Map(),
+        pullRequests: new Map(),
+      },
+    });
+    expect(next.cardsById[card(1).id]).toMatchObject({
+      title: "Renamed while offline",
+      updatedAt: "2026-07-19T00:00:00Z",
+    });
+    expect(next.cardsById[card(2).id]?.title).toBe("Session 2");
+    expect(next.cardsById[card(9).id]).toBeUndefined();
+    expect(next.lanes[0]?.totalCount).toBe(20);
+  });
+
   it("does not resurrect a card deleted during recovery or overwrite a newer snapshot", () => {
     const newer = { ...card(2), title: "Newer", updatedAt: "2026-07-19T00:00:00Z" };
     const next = pipelineBoardReducer(board(), {

@@ -60,6 +60,7 @@ import {
   pipelineBoardReducer,
   pipelineRecoveryNeedsFollowup,
   pipelineLaneKey,
+  type LivePipelineCard,
   type PipelineRecoveryChanges,
 } from "@/features/pipeline/model";
 import type {
@@ -853,7 +854,7 @@ function PipelinePageContent({
                   removedCards.current.delete(row.id);
                   const currentBoard = boardRef.current;
                   const existing = currentBoard.cardsById[row.id];
-                  const next: PipelineDashboardCard = {
+                  const next: LivePipelineCard = {
                     createdAt: row.created_at,
                     currentStageId: row.current_stage_id,
                     id: row.id,
@@ -866,7 +867,8 @@ function PipelinePageContent({
                     pipelineId: row.pipeline_id,
                     rejectionCount: row.rejection_count,
                     pullRequests: existing?.pullRequests ?? [],
-                    title: row.title,
+                    // An event can omit an unchanged title; the reducer then keeps the loaded one.
+                    title: row.title ?? recoveryChanges.current?.sessions.get(row.id)?.title,
                     updatedAt: row.updated_at,
                     workspaceId: row.workspace_id,
                   };

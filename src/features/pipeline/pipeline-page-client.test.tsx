@@ -693,6 +693,75 @@ describe("PipelinePageClient", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a card's title when a live update leaves it out", async () => {
+    const supabase = installSupabaseMock();
+    render(<PipelinePageClient initialData={initialData()} />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      supabase.getStatusHandler()("SUBSCRIBED");
+    });
+    const { title, ...row } = sessionRow(
+      card(1, PLAN_STAGE_ID, { linearIssueId: "WAL-900", updatedAt: "2099-01-01T00:00:00.000Z" }),
+    );
+    act(() => supabase.getSessionsHandler()?.({ eventType: "UPDATE", new: row }));
+    expect(await screen.findByText(/WAL-900/)).toBeTruthy();
+    expect(screen.getByText(title)).toBeTruthy();
+  });
+
+  it("keeps a title through a full lane that does not show the card", async () => {
+    const supabase = installSupabaseMock();
+    const fullLane = Array.from({ length: 60 }, (_, index) => card(100 + index, BUILD_STAGE_ID));
+    render(<PipelinePageClient initialData={initialData(undefined, fullLane)} />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      supabase.getStatusHandler()("SUBSCRIBED");
+    });
+    const send = (stageId: string, updatedAt: string) => {
+      const row = { ...sessionRow(card(1, stageId, { updatedAt })), title: undefined };
+      act(() => supabase.getSessionsHandler()?.({ eventType: "UPDATE", new: row }));
+    };
+    send(BUILD_STAGE_ID, "2099-01-01T00:00:00.000Z");
+    await waitFor(() => expect(screen.queryByText("Session 1")).toBeNull());
+    send(PLAN_STAGE_ID, "2099-01-01T00:01:00.000Z");
+    expect(await screen.findByText("Session 1")).toBeTruthy();
+  });
+
+  it.each([
+    { name: "the snapshot's title", renamed: undefined, expected: "Session 4" },
+    { name: "a title renamed during the read", renamed: "Renamed", expected: "Renamed" },
+  ])("uses $name when an update during recovery leaves it out", async ({ renamed, expected }) => {
+    vi.useFakeTimers();
+    const supabase = installSupabaseMock();
+    const pending = deferredResponse();
+    const fetchMock = vi.fn().mockReturnValue(pending.promise);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PipelinePageClient initialData={initialData()} />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      supabase.getStatusHandler()("SUBSCRIBED");
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const send = (row: object) =>
+      act(() => supabase.getSessionsHandler()?.({ eventType: "UPDATE", new: row }));
+    if (renamed) {
+      send(
+        sessionRow(
+          card(4, PLAN_STAGE_ID, { title: renamed, updatedAt: "2099-01-01T00:00:00.000Z" }),
+        ),
+      );
+    }
+    send({
+      ...sessionRow(
+        card(4, PLAN_STAGE_ID, { linearIssueId: "WAL-900", updatedAt: "2099-01-01T00:01:00.000Z" }),
+      ),
+      title: undefined,
+    });
+    await act(async () => pending.resolve(snapshotResponse(initialData([card(4, PLAN_STAGE_ID)]))));
+    expect(screen.getByText(/WAL-900/)).toBeTruthy();
+    expect(screen.getByText(expected)).toBeTruthy();
+  });
+
   it("retains a fetched PR when recovery first introduces its card", async () => {
     vi.useFakeTimers();
     const supabase = installSupabaseMock();

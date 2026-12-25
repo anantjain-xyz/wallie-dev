@@ -23,11 +23,14 @@ type SessionRealtimeRow = Pick<
   | "linear_issue_url"
   | "number"
   | "phase_status"
-  | "prompt_md"
   | "rejection_count"
-  | "title"
   | "updated_at"
->;
+> &
+  /**
+   * Postgres stores long text out of line and leaves an unchanged value out of
+   * the UPDATE record, so a live row can arrive without these columns.
+   */
+  Partial<Pick<Tables<"sessions">, "prompt_md" | "title">>;
 
 type ArtifactRealtimeRow = Pick<
   Tables<"session_artifacts">,
@@ -55,7 +58,7 @@ export function mergeSessionRealtimeRow(
     currentStageId: row.current_stage_id,
     phaseStatus: row.phase_status as SessionPhaseStatus,
     rejectionCount: row.rejection_count,
-    title: row.title,
+    title: row.title ?? session.title,
     updatedAt: row.updated_at,
   });
 
@@ -68,7 +71,7 @@ export function mergeSessionRealtimeRow(
     linearIssueId: row.linear_issue_id,
     linearIssueUrl: row.linear_issue_url,
     number: row.number,
-    promptMd: row.prompt_md,
+    promptMd: row.prompt_md ?? session.promptMd,
   };
 }
 

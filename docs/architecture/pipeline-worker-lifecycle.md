@@ -41,7 +41,9 @@ definition, not by the copy in the baseline.
 - `GET /api/workspaces/{workspaceId}/runs/{runId}` finds one exact attempt,
   including older retries. `sessionRunHref` opens that run in existing Session
   activity. The catalog uses the stored job attempt count, which may be absent
-  on historical or unclaimed runs. The session UI still displays stage ordinals.
+  on historical or unclaimed runs. The session UI still displays stage ordinals,
+  and reads the catalog's `stage_ordinal` for a linked run outside the loaded
+  history.
 - List and lookup return transcript availability, usage, and recovery metadata.
   They use bounded reads and keep transcript content in the history loaders.
   Recovery metadata distinguishes queue state, publication timing, and retained
@@ -56,7 +58,9 @@ definition, not by the copy in the baseline.
   artifact version when that attempt has one recorded.
 - `GET /api/workspaces/{workspaceId}/runs/{runId}/transcript` returns the latest
   30 entries by default. Use `olderCursor` to read earlier activity and
-  `newerCursor` to resume after a disconnect. Cursors bind to the workspace,
+  `newerCursor` to resume after a disconnect. Each entry is at most 8 KiB. When
+  an agent reports its final answer as the summary too, the entry carries it once,
+  as `finalOutput`, with an empty `summary`. Cursors bind to the workspace,
   run, attempt, and event sequence. Start from the latest page after a `409`
   reset.
 - Exact run notifications trigger authenticated transcript page reads. An active

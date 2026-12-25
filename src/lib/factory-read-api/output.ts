@@ -54,7 +54,6 @@ export function safeFactoryReadText(value: string): string {
 
 export function renderFactoryReadMarkdown(value: string): string {
   return renderConversationMarkdown(value, {
-    text: safeFactoryReadText,
-    link: safeFactoryReadSourceHref,
+    outputPolicy: { text: safeFactoryReadText, link: safeFactoryReadSourceHref },
   });
 }

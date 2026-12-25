@@ -200,6 +200,16 @@ describe("a session in the Sessions list", () => {
     );
   });
 
+  it("leaves the Archived list when an Undo raised in another scope is confirmed", async () => {
+    const list = openList("all");
+    await list.toggle(1, "done");
+    await act(async () => list.show());
+    await act(async () => list.show("archived"));
+    expect(list.shown()).toEqual([1]);
+    await list.undo("done");
+    expect(list.shown()).toEqual([]);
+  });
+
   // Fix: 5b549d13 (#834)
   it("hands the keyboard to the search field when archiving or unarchiving takes away the row that had it, in every scope that drops the row", async () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "setTimeout"] });

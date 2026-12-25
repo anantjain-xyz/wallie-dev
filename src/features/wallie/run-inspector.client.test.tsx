@@ -478,6 +478,30 @@ describe("RunInspector", () => {
     expect(screen.getByText("No artifact was accepted.")).toBeTruthy();
   });
 
+  it("names the Pi harness in a recorded execution profile", () => {
+    show({ modelProvider: "pi" }, undefined, undefined, {
+      kind: "recorded",
+      profile: {
+        provider: "pi",
+        model: "openrouter/qwen",
+        effort: null,
+        maxTurns: null,
+        sandboxProvider: "e2b",
+        sandboxConnectionRevision: artifact.id,
+        workerRuntime: "node",
+        definitionRevisionId: null,
+        factoryId: workspaceId,
+        agentId: run.id,
+        promptRevisionId: artifact.id,
+        invokingMemberId: run.sessionId,
+        triggeredByMemberId: workspaceId,
+        authority: { kind: "human", memberId: workspaceId },
+      },
+    });
+    expect(screen.getAllByText(/Pi · openrouter\/qwen/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/undefined/)).toBeNull();
+  });
+
   it("displays the recorded execution profile for this attempt", () => {
     show({ modelName: "current-catalog-model" }, undefined, undefined, {
       kind: "recorded",
