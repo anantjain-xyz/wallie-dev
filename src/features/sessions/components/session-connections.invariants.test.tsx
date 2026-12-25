@@ -63,4 +63,29 @@ describe("SessionConnections", () => {
       { numRuns: 20 },
     );
   });
+
+  it("names a Linear issue by its key, and never by the raw UUID a session linked before keys were stored", () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(
+          fc.uuid(),
+          fc.uuid().map((id) => id.toUpperCase()),
+          fc.constantFrom("ENG-12", null),
+        ),
+        (linearIssueId) => {
+          cleanup();
+          const { container } = render(
+            <SessionConnections
+              linearIssueId={linearIssueId}
+              linearIssueUrl="https://linear.app/a"
+            />,
+          );
+          const label = container.querySelector("a")!.textContent;
+          if (linearIssueId === "ENG-12") expect(label).toBe("ENG-12");
+          else expect(label).toMatch(/^(Open Linear issue|Linear)$/);
+        },
+      ),
+      { numRuns: 20 },
+    );
+  });
 });

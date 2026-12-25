@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { linearIssueLabel } from "@/features/sessions/components/session-connections";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
 
 import type { SessionInspectorRepository } from "./session-inspector";
@@ -158,7 +159,7 @@ export function SessionDetailsSheet({
                     rel="noreferrer"
                     target="_blank"
                   >
-                    {session.linearIssueId ?? "Linear"}
+                    {linearIssueLabel(session.linearIssueId)}
                   </a>
                 </Row>
               ) : null}

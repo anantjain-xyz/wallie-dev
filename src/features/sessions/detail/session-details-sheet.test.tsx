@@ -85,6 +85,16 @@ describe("SessionDetailsSheet", () => {
     );
   });
 
+  it("does not show the raw UUID of a Linear issue linked before keys were stored", async () => {
+    renderSheet({ session: { ...session, linearIssueId: session.id } });
+    const dialog = await screen.findByRole("dialog", { name: "Details" });
+    expect(within(dialog).getByRole("link", { name: "Open Linear issue" })).toHaveAttribute(
+      "href",
+      session.linearIssueUrl,
+    );
+    expect(within(dialog).queryByText(session.id)).toBeNull();
+  });
+
   it("returns focus to the control that opened it", async () => {
     function Harness() {
       const [open, setOpen] = useState(false);
