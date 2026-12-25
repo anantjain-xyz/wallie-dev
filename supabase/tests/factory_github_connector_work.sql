@@ -173,7 +173,44 @@ select ok(public.ingest_factory_github_automation_pr(67410033, 67410034, pg_temp
 select is(pg_temp.deliver_request(233, 25, 21, 'pull_request')->>'status', 'denied',
   'a pending legacy intake of the same PR prevents a parallel linked session');
 
-select is(pg_temp.configure_request('issue', 1, false), 2::bigint, 'a manager can disable the existing request rule');
+create function pg_temp.issue_rule_enabled() returns boolean language sql as $$
+  select (rule.value->>'enabled')::boolean from github_request_scope scope
+  cross join lateral jsonb_array_elements(public.list_factory_connector_resources(scope.workspace_id, scope.factory_id,
+    pg_temp.op651_id(1))#>'{resources,0,githubRequests}') rule
+  where rule.value->>'sourceKind' = 'issue'
+$$;
+create function pg_temp.activate_revision(p_revision_id uuid) returns void language sql as $$
+  insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
+  select activation.workspace_id, activation.factory_id, p_revision_id, activation.activation_number + 1, activation.created_by
+  from public.factory_definition_activations activation
+  join github_request_scope scope using (workspace_id, factory_id)
+  order by activation.activation_number desc limit 1
+$$;
+create temp table confirmed_revision as
+select revision.* from public.factory_definition_activations activation
+join public.factory_definition_revisions revision on revision.id = activation.revision_id
+join github_request_scope scope on (scope.workspace_id, scope.factory_id) = (activation.workspace_id, activation.factory_id)
+order by activation.activation_number desc limit 1;
+insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json, canonical_digest, created_by)
+select pg_temp.op651_id(900), workspace_id, factory_id, schema_version, body, encode(sha256(convert_to(body, 'UTF8')), 'hex'), created_by
+from confirmed_revision cross join lateral (
+  select jsonb_set(definition_json::jsonb, '{agent,maxRetries}', '2')::text) changed(body);
+
+select ok(pg_temp.issue_rule_enabled(), 'the inventory reports a rule saved under the active definition as enabled');
+select pg_temp.activate_revision(pg_temp.op651_id(900));
+select is(pg_temp.deliver_request(251, 51, 50)->>'status', 'denied',
+  'a rule cannot act for a definition nobody confirmed');
+select ok(not pg_temp.issue_rule_enabled(), 'the inventory does not report a rule as enabled while its requests are denied');
+select pg_temp.activate_revision(id) from confirmed_revision;
+select ok(pg_temp.issue_rule_enabled(), 'activating the confirmed definition again restores the rule');
+select pg_temp.activate_revision(pg_temp.op651_id(900));
+select is(pg_temp.configure_request('issue', 1), 2::bigint, 'saving the same label confirms the new definition');
+select ok(pg_temp.issue_rule_enabled(), 'the inventory reports the confirmed rule as enabled');
+update public.factory_execution_grants grant_row set expires_at = clock_timestamp()
+from github_request_scope scope where grant_row.id = scope.grant_id;
+select ok(not pg_temp.issue_rule_enabled(), 'an expired execution grant also turns the reported rule off');
+
+select is(pg_temp.configure_request('issue', 2, false), 3::bigint, 'a manager can disable the existing request rule');
 select is(pg_temp.deliver_request(235, 35, 20), null::jsonb, 'a disabled rule cannot accept new activity');
 select is((select count(*) from public.sessions where workspace_id = pg_temp.op651_id(11)), 2::bigint,
   'all issue and PR deliveries created only their two authorized sessions');

@@ -189,3 +189,25 @@ it("retains a draft through failed pagination and retries, and saves only a chos
   );
   expect(onChanged).toHaveBeenCalledOnce();
 });
+
+it("lets the same label be saved again after a release turned its rule off", async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(labelPage([{ id: "90", label: "Review requested" }]))
+    .mockResolvedValueOnce(Response.json({ revision: 3 }));
+  vi.stubGlobal("fetch", fetchMock);
+  const { user } = renderRule([{ enabled: false, revision: 2, sourceKind: "issue", labelId: 90 }]);
+
+  expect(screen.getByText("New sessions are off for this request type.")).toBeVisible();
+  expect(screen.getByText(/new factory release.*save the request label again/u)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Edit request label" }));
+  const picker = await screen.findByRole("combobox", intakeLabel);
+  expect(picker).toHaveTextContent("Review requested");
+  await user.click(screen.getByRole("button", { name: "Save request label" }));
+  expect(await screen.findByText("GitHub request label saved.")).toBeVisible();
+  expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toMatchObject({
+    action: "github_request",
+    expectedRevision: 2,
+    labelId: 90,
+  });
+});
