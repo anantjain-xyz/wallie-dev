@@ -466,6 +466,11 @@ export function CodexConnectionPanel({
       setDeviceFlow(null);
       if (flowId) void cancelDeviceFlowQuietly(flowId);
     }
+    // A typed credential belongs to the method it was typed for.
+    if (type !== credentialType) {
+      setCredential("");
+      setExpiresOn("");
+    }
     setMethodOverride(type);
     setError(null);
   };
