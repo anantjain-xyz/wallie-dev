@@ -781,7 +781,16 @@ export function ScorerForm({
       </Button>
     </div>
   );
-  const feedback = <InlineActionMessage className="min-w-0 max-w-[44ch]" message={message} />;
+  const feedback = (
+    <>
+      {guard?.historyNotice ? (
+        <p className="type-secondary min-w-0 max-w-[44ch] text-muted" role="status">
+          {guard.historyNotice}
+        </p>
+      ) : null}
+      <InlineActionMessage className="min-w-0 max-w-[44ch]" message={message} />
+    </>
+  );
 
   if (create) {
     return (

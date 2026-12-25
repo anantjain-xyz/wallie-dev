@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type HistoryEntry = { key: string; url: string | null };
 type HistoryNavigationEvent = Event & {
@@ -149,4 +149,31 @@ export function useHistoryTraversalGuard(dirty: boolean, handlers: HistoryTraver
       window.removeEventListener("popstate", followHistory, true);
     };
   }, [dirty]);
+}
+
+/**
+ * `useHistoryTraversalGuard` for a page that asks before every other way of leaving:
+ * a held Back or Forward goes through the same `confirmLeave`.
+ *
+ * Show the returned notice when it is not empty.
+ */
+export function useHistoryLeaveGuard(dirty: boolean, confirmLeave: (leave: () => void) => void) {
+  const [returnFailed, setReturnFailed] = useState(false);
+
+  useHistoryTraversalGuard(dirty, {
+    isDirty: () => dirty,
+    onHold(traverse) {
+      setReturnFailed(false);
+      confirmLeave(() => void traverse().catch(() => setReturnFailed(true)));
+    },
+    onReturnFailed: () => setReturnFailed(true),
+  });
+
+  if (dirty && returnFailed) {
+    return "Could not move through browser history. Your edits are still here; save them before leaving.";
+  }
+  if (dirty && !canGuardHistoryTraversal()) {
+    return "Save your edits before using Back or Forward. This browser may not warn you.";
+  }
+  return "";
 }

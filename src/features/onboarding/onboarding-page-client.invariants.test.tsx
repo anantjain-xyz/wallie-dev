@@ -5,6 +5,7 @@ import fc from "fast-check";
 import { useEffect, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BrowserHistory } from "@/components/app-shell/browser-history.fixtures";
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import {
   onboardingData,
@@ -59,6 +60,11 @@ const step = () => shown.props as StepProps;
 
 const fetchMock = vi.fn<typeof fetch>();
 const scrollTo = vi.fn<(options: ScrollToOptions) => void>();
+const [previousPage, setupPage] = ["/w/northwind", "/w/northwind/onboarding"].map((path) => ({
+  key: path,
+  url: `https://wallie.test${path}`,
+}));
+let browserHistory: BrowserHistory;
 
 beforeEach(reset);
 afterEach(() => {
@@ -71,6 +77,8 @@ function reset() {
   vi.clearAllMocks();
   shown.steps = [];
   scrollTo.mockReset();
+  browserHistory = new BrowserHistory([previousPage!, setupPage!], setupPage!);
+  vi.stubGlobal("navigation", browserHistory);
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("scrollTo", scrollTo);
 }
@@ -170,6 +178,10 @@ describe("OnboardingPageClient", () => {
   it("every way out of a setup step asks before discarding unsaved edits, waits for a save in progress and otherwise leaves at once", async () => {
     const shared = {
       "a link inside the step": () => act(async () => step().onSelectStep("github")),
+      "browser Back": () =>
+        act(async () => {
+          browserHistory.traverse(previousPage!);
+        }),
       "the step list": () => pressRail(0),
     };
     const unfinished = ["Back", "Skip", "Continue", "Exit setup", "Integrations → Linear"];
@@ -185,7 +197,9 @@ describe("OnboardingPageClient", () => {
     const left = () =>
       [fetchMock, router.push, router.replace, linkNavigation].some(
         (mock) => mock.mock.calls.length,
-      ) || shown.steps.length > 1;
+      ) ||
+      shown.steps.length > 1 ||
+      browserHistory.currentEntry !== setupPage;
     const dialog = () => document.querySelector("[role=alertdialog]") !== null;
 
     for (const { leave, name, status } of cases) {

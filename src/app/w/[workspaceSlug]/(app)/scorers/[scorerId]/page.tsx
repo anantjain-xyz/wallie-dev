@@ -202,7 +202,7 @@ export default async function ScorerDetailPage({
     );
 
   return (
-    <ScorerDraftGuard>
+    <ScorerDraftGuard factoryId={factory.id}>
       <PageContainer className={cn(PAGE_WIDTH_WITH_NAV, "pt-5 sm:pt-10")}>
         <WorkspaceResourceScope
           factoryId={factory.id}

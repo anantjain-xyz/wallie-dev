@@ -2,17 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
-import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { ContentSection, PinnedStatus } from "@/components/ui/page-sections";
 import { PinnedBar } from "@/components/ui/page-sections-client";
-import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { useToast } from "@/components/ui/toast";
+import {
+  isSameFactoryPageLink,
+  usePageLeaveGuard,
+} from "@/features/factories/use-factory-page-leave-guard";
 import {
   factoryEditorPost,
   fetchFactoryEditor,
@@ -89,7 +91,6 @@ export function AgentPromptForm({
   releaseSettings?: ReactNode;
 }) {
   const router = useRouter();
-  const { startNavigation } = useOptionalRouteProgress();
   const { pushToast } = useToast();
   const identifierId = useId();
   const baseHelpId = useId();
@@ -126,69 +127,22 @@ export function AgentPromptForm({
   const dirty = Boolean(draft || name || editedIdentifier !== null);
 
   const { confirmDiscard, dialog: discardDialog } = useDiscardChangesDialog();
-  const confirmLeave = useCallback(
-    (leave: () => void) =>
-      confirmDiscard({
-        actionLabel: "Discard and leave",
-        description: create
-          ? "Leaving this page will discard the agent you haven’t created yet."
-          : "Leaving this page will discard your unsaved prompt edits.",
-        onDiscard: leave,
-        title: create ? "Leave without creating this agent?" : "Leave without saving this prompt?",
-      }),
-    [confirmDiscard, create],
-  );
+  const confirmLeave = (leave: () => void) =>
+    confirmDiscard({
+      actionLabel: "Discard and leave",
+      description: create
+        ? "Leaving this page will discard the agent you haven’t created yet."
+        : "Leaving this page will discard your unsaved prompt edits.",
+      onDiscard: leave,
+      title: create ? "Leave without creating this agent?" : "Leave without saving this prompt?",
+    });
 
-  useEffect(() => {
-    if (!dirty) return;
-    function warnOnUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "Unsaved agent draft";
-    }
-    function guardLink(event: MouseEvent) {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        !(event.target instanceof Element)
-      )
-        return;
-      const link = event.target.closest("a[href]");
-      if (
-        !(link instanceof HTMLAnchorElement) ||
-        link.hasAttribute("data-guarded-factory-link") ||
-        link.hasAttribute("download") ||
-        (link.target && link.target !== "_self")
-      )
-        return;
-      const destination = new URL(link.href);
-      if (destination.origin !== window.location.origin) return;
-      if (
-        destination.pathname === window.location.pathname &&
-        (destination.searchParams.get("factory") ?? factoryId) === factoryId &&
-        (!create || destination.searchParams.get("new") === "1")
-      )
-        return;
-      event.preventDefault();
-      event.stopPropagation();
-      const href = destination.pathname + destination.search + destination.hash;
-      confirmLeave(() => {
-        startNavigation(href);
-        router.push(href);
-      });
-    }
-    window.addEventListener("beforeunload", warnOnUnload);
-    document.addEventListener("click", guardLink, true);
-    const unregisterGuard = registerWorkspaceNavigationGuard(confirmLeave);
-    return () => {
-      unregisterGuard();
-      window.removeEventListener("beforeunload", warnOnUnload);
-      document.removeEventListener("click", guardLink, true);
-    };
-  }, [confirmLeave, dirty, factoryId, create, router, startNavigation]);
+  const historyNotice = usePageLeaveGuard(dirty, {
+    confirmLeave,
+    keepsEdits: (destination) =>
+      isSameFactoryPageLink(destination, factoryId) &&
+      (!create || destination.searchParams.get("new") === "1"),
+  });
 
   const review = useApiAction<unknown>({
     async call() {
@@ -448,10 +402,17 @@ export function AgentPromptForm({
     </div>
   ) : null;
 
+  const historyWarning = historyNotice ? (
+    <p className="type-secondary text-muted" role="status">
+      {historyNotice}
+    </p>
+  ) : null;
+
   if (form.kind === "create")
     return (
       <form className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit}>
         {discardDialog}
+        {historyWarning}
         <InlineActionMessage message={message} />
         {recovery}
         <fieldset aria-busy={busy} className="min-w-0 space-y-4" disabled={busy || !!unconfirmed}>
@@ -599,8 +560,9 @@ export function AgentPromptForm({
             },
           ]}
         >
-          {message || recovery ? (
+          {message || recovery || historyWarning ? (
             <>
+              {historyWarning}
               <InlineActionMessage message={message} />
               {recovery}
             </>

@@ -22,6 +22,11 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { SelectField } from "@/components/ui/select";
 import { useOptionalToast } from "@/components/ui/toast";
+import {
+  hasFieldEdits,
+  isSamePageLink,
+  useFactoryPageLeaveGuard,
+} from "@/features/factories/use-factory-page-leave-guard";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -55,6 +60,8 @@ function useContentCommand(
   scope: Scope,
   resource: "context-sources" | "memories",
   memoryListQuery?: MemoryListQuery,
+  /** The change is confirmed; runs before the page moves on or refreshes. */
+  onConfirmed?: () => void,
 ) {
   const router = useRouter();
   const { pushToast } = useOptionalToast();
@@ -126,6 +133,7 @@ function useContentCommand(
         const { memory } = parsed.data;
         if (command.action === "correct" && memory.id !== command.memoryId)
           return unconfirmed(command);
+        onConfirmed?.();
         router.push(
           workspaceMemoryPath(scope.workspaceSlug, {
             factory: scope.factoryId,
@@ -164,6 +172,7 @@ function useContentCommand(
             tone: "success",
           });
         } else if (command.action === "forget") {
+          onConfirmed?.();
           pushToast({ title: "Memory forgotten", tone: "success" });
         } else if (command.action === "remove") {
           const parsed = z
@@ -808,7 +817,8 @@ export function MemoryNoteEditor({
   emptyNotice?: string;
   listQuery: MemoryListQuery;
 }) {
-  const action = useContentCommand(scope, "memories", listQuery);
+  const [edited, setEdited] = useState(false);
+  const action = useContentCommand(scope, "memories", listQuery, () => setEdited(false));
   const [localEditing, setLocalEditing] = useState(false);
   const shared = useContext(MemoryEditingContext);
   const editing = shared?.editing ?? localEditing;
@@ -817,6 +827,11 @@ export function MemoryNoteEditor({
   // A view that can't be edited (a decision receipt) shows the stored note. An
   // edit opened before it stays mounted, so its text is there on the way back.
   const formOpen = editing && canEdit;
+  const { dialog, historyNotice } = useFactoryPageLeaveGuard(editing && edited, scope.factoryId, {
+    description: "Your unsaved note edits will be lost.",
+    // Another note or revision on this page closes the editor.
+    keepsEdits: isSamePageLink,
+  });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterToggle = useRef(false);
@@ -872,12 +887,22 @@ export function MemoryNoteEditor({
   }
   return (
     <>
+      {dialog}
       <div className="grid min-w-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
         <div className="min-w-0 space-y-4 p-4 sm:p-5">
           <InlineActionMessage message={action.confirm ? null : action.message} />
+          {historyNotice ? (
+            <p className="type-secondary text-muted" role="status">
+              {historyNotice}
+            </p>
+          ) : null}
           <div hidden={formOpen}>{note}</div>
           {(canEdit || editing) && (
-            <form hidden={!formOpen} onSubmit={submit}>
+            <form
+              hidden={!formOpen}
+              onChange={(event) => setEdited(hasFieldEdits(event.currentTarget))}
+              onSubmit={submit}
+            >
               <fieldset
                 className="min-w-0 space-y-4"
                 aria-busy={action.isBusy}

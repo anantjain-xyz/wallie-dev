@@ -4,6 +4,7 @@ import fc from "fast-check";
 import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { BrowserHistory, type HistoryEntry } from "@/components/app-shell/browser-history.fixtures";
 import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import {
@@ -15,38 +16,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 setUpOverlayDom();
 
-type Entry = { key: string; url: string };
 const editorUrl = "https://wallie.test/w/acme/automations?automation=rule";
-const routeOf = (entry: Entry) => entry.url.split("#", 1)[0];
-
-/** The browser's history: Back and Forward ask the page through `navigate` before they commit. */
-class BrowserHistory extends EventTarget {
-  currentEntry: Entry;
-  constructor(readonly entries: Entry[]) {
-    super();
-    this.currentEntry = entries.find(({ url }) => url === editorUrl)!;
-  }
-  traverse(target: Entry) {
-    const request = Object.assign(new Event("navigate", { cancelable: true }), {
-      destination: { ...target, sameDocument: true },
-      navigationType: "traverse",
-    });
-    if (!this.dispatchEvent(request)) return false;
-    this.currentEntry = target;
-    this.dispatchEvent(
-      Object.assign(new Event("currententrychange"), { navigationType: "traverse" }),
-    );
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    return true;
-  }
-  traverseTo(key: string) {
-    const moved = Promise.resolve().then(() => {
-      if (!this.traverse(this.entries.find((entry) => entry.key === key)!))
-        throw new DOMException("Prevented", "AbortError");
-    });
-    return { committed: moved, finished: moved };
-  }
-}
+const routeOf = (entry: HistoryEntry) => entry.url.split("#", 1)[0];
 
 function Editor() {
   const { setDirty } = useAutomationDraftNavigation();
@@ -96,7 +67,10 @@ describe("history traversal guard", () => {
         presses,
         async (entries, draft, moves) => {
           cleanup();
-          const history = new BrowserHistory(entries);
+          const history = new BrowserHistory(
+            entries,
+            entries.find(({ url }) => url === editorUrl)!,
+          );
           vi.stubGlobal("navigation", history);
           render(
             <OverlayProvider>

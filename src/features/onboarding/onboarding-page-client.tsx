@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useHistoryLeaveGuard } from "@/components/app-shell/history-traversal-guard";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
@@ -270,6 +271,9 @@ export function OnboardingPageClient({
       action();
     }
   }
+
+  // Steps are not history entries, so Back and Forward always leave setup.
+  const historyNotice = useHistoryLeaveGuard(dirtyStep || savingStep, requestLeave);
 
   async function persistOnboarding(
     changes: WorkspaceOnboardingUpdatePayload,
@@ -735,6 +739,11 @@ export function OnboardingPageClient({
               {notice ? (
                 <p className="type-secondary text-muted" role="status">
                   {notice}
+                </p>
+              ) : null}
+              {historyNotice ? (
+                <p className="type-secondary text-muted" role="status">
+                  {historyNotice}
                 </p>
               ) : null}
               {githubFeedback ? (

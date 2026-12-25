@@ -5,6 +5,11 @@ import { useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
+import {
+  hasFieldEdits,
+  isSamePageLink,
+  useFactoryPageLeaveGuard,
+} from "@/features/factories/use-factory-page-leave-guard";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -29,6 +34,7 @@ export function TaskCurationEditor({
   const router = useRouter();
   const tagInputId = useId();
   const [draftBase, setDraftBase] = useState<BenchmarkTaskRevision | null>(null);
+  const [edited, setEdited] = useState(false);
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [conflict, setConflict] = useState(false);
   const action = useApiAction<unknown, [SaveBenchmarkTask]>({
@@ -53,6 +59,16 @@ export function TaskCurationEditor({
       router.refresh();
     },
   });
+
+  const { dialog, historyNotice } = useFactoryPageLeaveGuard(
+    draftBase !== null && edited,
+    factoryId,
+    {
+      description: "Your unsaved task edits will be lost.",
+      // Another task or revision on this page closes the editor.
+      keepsEdits: isSamePageLink,
+    },
+  );
 
   function closeDraft() {
     setDraftBase(null);
@@ -81,11 +97,18 @@ export function TaskCurationEditor({
 
   return (
     <div className="space-y-3">
+      {dialog}
       <InlineActionMessage message={message} />
+      {historyNotice ? (
+        <p className="type-secondary text-muted" role="status">
+          {historyNotice}
+        </p>
+      ) : null}
       {draftBase ? (
         <form
           aria-label="Task criteria"
           className="ui-sheet space-y-4 p-3 sm:p-4"
+          onChange={(event) => setEdited(hasFieldEdits(event.currentTarget))}
           onSubmit={submit}
         >
           <fieldset
@@ -167,6 +190,7 @@ export function TaskCurationEditor({
           type="button"
           onClick={() => {
             setMessage(null);
+            setEdited(false);
             setDraftBase(revision);
           }}
         >

@@ -685,7 +685,7 @@ How to read this: [README](README.md).
 ### 273be85c-1: Onboarding dropped unsaved step edits on navigation
 
 - Fix: [`273be85c`](https://github.com/anantjain-xyz/wallie-dev/commit/273be85c64efba07b84e0330ace4c20b6e2ed354) ([#838](https://github.com/anantjain-xyz/wallie-dev/pull/838))
-- Invariant: For Back, Skip, Continue, Exit setup, the step list, a link inside the step, the Linear pointer, Review verification, Back to sessions and closing the tab: a step that reports unsaved edits is left only after confirmation (a Continue that first saves the edits is not covered) and a step that reports a save in progress is not left. The pipeline, Linear, sandbox (E2B, Daytona) and agent-limit fields report their edits.
+- Invariant: For Back, Skip, Continue, Exit setup, the step list, a link inside the step, the Linear pointer, Review verification, Back to sessions, browser Back and closing the tab: a step that reports unsaved edits is left only after confirmation (a Continue that first saves the edits is not covered) and a step that reports a save in progress is not left. The pipeline, Linear, sandbox (E2B, Daytona) and agent-limit fields report their edits.
 - Root cause: unsaved-changes-unguarded
 - Test: `src/features/onboarding/onboarding-page-client.invariants.test.tsx`, “OnboardingPageClient > every way out of a setup step asks before discarding unsaved edits, waits for a save in progress and otherwise leaves at once”
   - With the bug back: `AssertionError: a link inside the step (in_progress, edited): expected { asked: false, left: true } to deeply equal { asked: true, left: false }`
@@ -1527,7 +1527,7 @@ How to read this: [README](README.md).
 - Root cause: unsaved-changes-unguarded
 - Test: `src/features/factory-scorers/scorer-draft-guard.invariants.test.tsx`, “scorer draft guard invariants > keeps unsaved rubric edits until discarding is confirmed when a guarded scorer link is followed, the factory changes or the page unloads”
   - With the bug back: `Counterexample: ["create",[{"discard":false,"text":"Stricter","way":"back"}]]`
-- Note: The invariant names the three routes the guard covers, because the other in-app routes are not covered at HEAD (see elsewhere).
+- Note: The invariant names three routes. `src/features/factories/use-factory-page-leave-guard.invariants.test.tsx` covers links, workspace navigation and browser Back for this and the other Factory editors.
 
 ### 5b549d13-1: Unscoped Sessions was unavailable when the default factory was inaccessible
 

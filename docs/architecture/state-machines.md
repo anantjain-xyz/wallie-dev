@@ -3270,7 +3270,7 @@ The Vercel target picker (`vercel-target-picker.tsx`) moves token → teams → 
 
 **State lives in** `settings/repository-analysis-section.tsx` and `onboarding/steps/repository-step.tsx`. **States**: no repository, `selecting`, `analyzing`, `saving`, profile draft (clean, dirty, or unsaved because it has no id).
 
-Selection is an onboarding PATCH with `expectedUpdatedAt`; a conflict response replaces the local onboarding data. An analysis result applies only if its repository is still the active one. Switching repository, or dropping an unsaved draft in settings, asks for confirmation. The GitHub panel (`features/github/github-connection-panel.tsx`) applies one refresh at a time and merges it into the latest known repositories.
+Selection is an onboarding PATCH with `expectedUpdatedAt`; a conflict response replaces the local onboarding data. An analysis result applies only if its repository is still the active one. Switching repository, or dropping an unsaved draft in settings, asks for confirmation; in settings the draft also counts for the Workspace page's leave guard (links, shell navigation, reload, Back/Forward). The GitHub panel (`features/github/github-connection-panel.tsx`) applies one refresh at a time and merges it into the latest known repositories.
 
 ### Onboarding flow
 
@@ -3330,6 +3330,8 @@ A 409 moves to conflict and keeps the edits recoverable in memory. After a lost 
 ### Revision forms
 
 `agent-prompt-form.tsx`, `scorer-form.tsx`, `suite-curation-form.tsx`, `task-curation-editor.tsx` and `benchmark-model-prices.tsx` move clean → dirty → saving → saved, conflict or unconfirmed. An edit sends the expected revision. After a lost response the agent and scorer forms block saving until a check compares the saved revision with the submitted one; the price form re-reads the price and closes if it matches. A new benchmark suite keeps one `newSuiteId` across the saves of a form. A price re-read is dropped when a newer one started (`reloadToken`).
+
+The agent, scorer, suite, task and memory note editors share `usePageLeaveGuard` (`features/factories/use-factory-page-leave-guard.ts`). While one holds unsaved edits it asks, in one dialog, before a link, a shell navigation or factory switch, or browser Back/Forward closes it, and the browser asks before a reload. A saved, cancelled or unchanged editor does not ask.
 
 ### Connectors
 

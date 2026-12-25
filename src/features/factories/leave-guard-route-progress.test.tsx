@@ -117,7 +117,7 @@ function ScorerEditor() {
 function StaleScorerPage() {
   const [revision, setRevision] = useState(1);
   return (
-    <ScorerDraftGuard>
+    <ScorerDraftGuard factoryId={scope.factoryId}>
       <button onClick={() => setRevision(2)} type="button">
         Newer revision
       </button>
@@ -211,7 +211,7 @@ const guards: {
     edit,
     link: "Leave",
     page: (
-      <ScorerDraftGuard>
+      <ScorerDraftGuard factoryId={scope.factoryId}>
         <ScorerEditor />
       </ScorerDraftGuard>
     ),
