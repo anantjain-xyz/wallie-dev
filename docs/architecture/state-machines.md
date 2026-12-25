@@ -3146,15 +3146,16 @@ Archive asks for confirmation when the session is `in_progress` or `rejected`, b
 
 **State lives in** `src/features/settings/{codex,cursor,claude-code,opencode}-connection-panel.tsx`, `provider-access-status.tsx`. **States** for device sign-in: `none`, `starting`, `processing` (Cursor), `prompted`, `authenticated`, `canceled`, `expired`, `error`. Saved key: `absent`, `saved`, `expired`, `reconnect required`.
 
-| From                                 | Event / function                          | To                         | Guard                                                                  |
-| ------------------------------------ | ----------------------------------------- | -------------------------- | ---------------------------------------------------------------------- |
-| `none`                               | Sign in                                   | `starting`                 | in-flight ref, no active flow                                          |
-| `starting`, `prompted`               | poll (2 s Codex, 1 s Cursor)              | server status              | one poll at a time; flow id equal                                      |
-| `starting`, `processing`, `prompted` | connected                                 | `none` + saved             | flow still active                                                      |
-| `starting`, `prompted`               | Cancel (Codex)                            | `none`                     | waits for the current poll if the DELETE is unconfirmed, then re-reads |
-| `starting`, `prompted`               | switch to another credential type (Codex) | `none`, best-effort DELETE | none                                                                   |
-| any                                  | poll failure                              | `none` + error             | not aborted, not canceling                                             |
-| `saved`                              | Remove                                    | `absent`                   | credential tag unchanged                                               |
+| From                                 | Event / function                          | To                                  | Guard                                                                  |
+| ------------------------------------ | ----------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------- |
+| `none`                               | Sign in                                   | `starting`                          | in-flight ref, no active flow                                          |
+| `starting`, `prompted`               | poll (2 s Codex, 1 s Cursor)              | server status                       | one poll at a time; flow id equal                                      |
+| `starting`, `processing`, `prompted` | connected                                 | `none` + saved                      | flow still active                                                      |
+| `starting`, `prompted`               | Cancel (Codex)                            | `none`                              | waits for the current poll if the DELETE is unconfirmed, then re-reads |
+| `starting`, `prompted`               | switch to another credential type (Codex) | `none`, best-effort DELETE          | none                                                                   |
+| any                                  | poll answer lost or 5xx                   | unchanged; the next poll asks again | flow not expired                                                       |
+| any                                  | poll refused, or lost after expiry        | `none` + saved, or `none` + error   | saved access is re-read first; not aborted, not canceling              |
+| `saved`                              | Remove                                    | `absent`                            | credential tag unchanged                                               |
 
 **Invariants**: a poll response for a flow that is no longer active is ignored. A key save or Cursor sign-in without an answer ends after 15 s, and the start of a ChatGPT sign-in after 305 s; both are reported as unconfirmed.
 Status reads (`useProviderAccessStatus`) are `checking`, `ready`, `unavailable` or `signed-out`; each read takes a new `checkId`, and applying a mutation receipt also advances it, so an older read cannot replace a newer status. Removal and key saves share one mutation lock. A removal needs the saved credential tag; without one it re-reads the status first. After an unconfirmed removal, closing the dialog re-reads the status before the lock is released.

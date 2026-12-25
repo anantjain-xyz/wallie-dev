@@ -44,7 +44,9 @@ export function CursorConnectionPanel({
     onStatusChange,
   );
   const [flow, setFlow] = useState<FlowResponse | null>(null);
-  const activeFlowId = flow && activeStatuses.includes(flow.status) ? flow.flowId : null;
+  const activeFlow = flow && activeStatuses.includes(flow.status) ? flow : null;
+  const activeFlowId = activeFlow?.flowId ?? null;
+  const activeFlowExpiresAt = activeFlow?.expiresAt;
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -114,10 +116,24 @@ export function CursorConnectionPanel({
         }
       } catch (reason) {
         if (controller.signal.aborted) return;
+        // A lost answer doesn’t end the sign-in, so the next poll asks again.
+        if (
+          activeFlowExpiresAt &&
+          isUnconfirmedRequest(reason) &&
+          Date.now() < Date.parse(activeFlowExpiresAt)
+        )
+          return;
         window.clearInterval(timer);
+        // The sign-in is gone. It may still have saved the credential.
+        const current = await refresh(true);
+        if (controller.signal.aborted) return;
         popupRef.current?.close();
         setFlow(null);
         setConnecting(false);
+        if (current?.connected) {
+          pushToast({ priority: "polite", title: "Cursor sign-in completed.", tone: "success" });
+          return;
+        }
         setError(
           providerActionError(reason, "Cursor", "Couldn’t check Cursor sign-in. Start again."),
         );
@@ -129,7 +145,7 @@ export function CursorConnectionPanel({
       window.clearInterval(timer);
       controller.abort();
     };
-  }, [activeFlowId, pushToast, refresh]);
+  }, [activeFlowExpiresAt, activeFlowId, pushToast, refresh]);
 
   const connect = async () => {
     if (isBusy || connectInFlight.current || !status) return;

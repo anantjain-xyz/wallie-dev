@@ -14,6 +14,7 @@ import {
 } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
+  isUnconfirmedRequest,
   ProviderAccessStatusFeedback,
   providerActionError,
   ProviderRequestError,
@@ -261,10 +262,10 @@ export function CodexConnectionPanel({
   const activeFlowRef = useRef<string | null>(null);
   const cancelingFlow = useRef(false);
   const currentPoll = useRef<Promise<void> | null>(null);
-  const activeFlowId =
-    deviceFlow?.status === "starting" || deviceFlow?.status === "prompted"
-      ? deviceFlow.flowId
-      : null;
+  const activeFlow =
+    deviceFlow?.status === "starting" || deviceFlow?.status === "prompted" ? deviceFlow : null;
+  const activeFlowId = activeFlow?.flowId ?? null;
+  const activeFlowExpiresAt = activeFlow?.expiresAt;
   const [pendingAction, setPendingAction] = useState<"cancel" | "save" | "start" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const actionInFlightRef = useRef(false);
@@ -286,7 +287,15 @@ export function CodexConnectionPanel({
   );
 
   const pollDeviceFlow = useCallback(
-    async (flowId: string, signal?: AbortSignal) => {
+    async (flowId: string, expiresAt?: string, signal?: AbortSignal) => {
+      const finish = () => {
+        activeFlowRef.current = null;
+        setDeviceFlow(null);
+        setError(null);
+        pushToast({ priority: "polite", title: "ChatGPT connected for Codex.", tone: "success" });
+      };
+      const superseded = () =>
+        signal?.aborted || cancelingFlow.current || activeFlowRef.current !== flowId;
       try {
         const data = await withAccessDeadline(async (deadlineSignal) =>
           readProviderJson<
@@ -301,11 +310,8 @@ export function CodexConnectionPanel({
         );
         if (signal?.aborted || activeFlowRef.current !== flowId) return;
         if ("connected" in data && data.connected && data.credentialType === "chatgpt_auth_json") {
-          activeFlowRef.current = null;
-          setDeviceFlow(null);
-          setError(null);
           applyStatus({ ...data, checkedAt: new Date().toISOString() });
-          pushToast({ priority: "polite", title: "ChatGPT connected for Codex.", tone: "success" });
+          finish();
           return;
         }
         if (!("status" in data) || data.flowId !== flowId || data.status === "authenticated") {
@@ -317,13 +323,22 @@ export function CodexConnectionPanel({
         setError(null);
         setDeviceFlow(data);
       } catch (err) {
-        if (signal?.aborted || cancelingFlow.current || activeFlowRef.current !== flowId) return;
+        if (superseded()) return;
+        // A lost answer doesn’t end the sign-in, so the next poll asks again.
+        if (expiresAt && isUnconfirmedRequest(err) && Date.now() < Date.parse(expiresAt)) return;
+        // The sign-in is gone. An earlier poll may have saved it and lost the answer.
+        const current = await refresh(true);
+        if (superseded()) return;
+        if (current?.connected && current.credentialType === "chatgpt_auth_json") {
+          finish();
+          return;
+        }
         activeFlowRef.current = null;
         setDeviceFlow(null);
         setError(providerActionError(err, "Codex", "Couldn’t check ChatGPT sign-in. Start again."));
       }
     },
-    [applyStatus, deviceFlowCallbackUrl, pushToast],
+    [applyStatus, deviceFlowCallbackUrl, pushToast, refresh],
   );
 
   useEffect(() => {
@@ -331,7 +346,7 @@ export function CodexConnectionPanel({
     const controller = new AbortController();
     const timer = window.setInterval(() => {
       if (currentPoll.current || cancelingFlow.current) return;
-      const poll = pollDeviceFlow(activeFlowId, controller.signal);
+      const poll = pollDeviceFlow(activeFlowId, activeFlowExpiresAt, controller.signal);
       currentPoll.current = poll;
       void poll.finally(() => {
         if (currentPoll.current === poll) currentPoll.current = null;
@@ -342,7 +357,7 @@ export function CodexConnectionPanel({
       window.clearInterval(timer);
       controller.abort();
     };
-  }, [activeFlowId, pollDeviceFlow]);
+  }, [activeFlowExpiresAt, activeFlowId, pollDeviceFlow]);
 
   const handleStartChatGptSignIn = async () => {
     if (actionInFlightRef.current || isBusy || activeFlowRef.current) return;
