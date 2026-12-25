@@ -198,7 +198,8 @@ database URL or a test API key.
 
 - **Names.** `src/lib/secrets/run-environment-policy.ts` reserves `LINEAR_API_KEY`,
   shell and process variables (`PATH`, `HOME`, `TMPDIR`, `BASH_ENV`, `IFS`, `CI`,
-  `NODE_OPTIONS`, ...), proxy and TLS-trust variables, and prefixes for Wallie,
+  `NODE_OPTIONS`, ...), names bash sets itself (`UID`, `RANDOM`, `SECONDS`, ...),
+  proxy and TLS-trust variables, and prefixes for Wallie,
   the dynamic loader, Git, GitHub, SSH, agent CLI homes and model-provider
   credentials (`WALLIE_`, `LD_`, `GIT_`, `GH_`, `GITHUB_`, `XDG_`, `CODEX_`,
   `CLAUDE_`, `OPENCODE_`, `CURSOR_`, `PI_`, `ANTHROPIC_`, `OPENAI_`,
