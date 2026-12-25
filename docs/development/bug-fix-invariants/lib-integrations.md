@@ -530,7 +530,7 @@ How to read this: [README](README.md).
 - Fix: [`75c66ee7`](https://github.com/anantjain-xyz/wallie-dev/commit/75c66ee7fa807a033038d0df13132b50c11b0b67) ([#1156](https://github.com/anantjain-xyz/wallie-dev/pull/1156))
 - Invariant: For every repository file that eslint.config.mjs reads through imports, file URLs or tsconfig extends, directly or through those files, changing or deleting it makes planChangedChecks lint the whole repository, whatever else changed.
 - Root cause: incomplete-config-trigger
-- Test: `src/lib/verification/changed-checks.invariants.test.ts`, “changed-file lint plan > lints the whole repository when any file that the ESLint configuration reads changes or is deleted, whatever else changed”
+- Test: `src/lib/verification/changed-checks.invariants.test.ts`, “changed-file lint plan > lints the whole repository when any file that the ESLint configuration reads, a dependency manifest or a tsconfig.json changes or is deleted, whatever else changed”
   - With the bug back: `Counterexample: [[],false]`
 
 ### 7815c691-1: Every automatic repair run failed before the agent started

@@ -49,7 +49,8 @@ It runs, three at a time, and reports every failure in one pass:
 
 - `verify:validation` and `check:migrations` (repository-wide, about 1 s each);
 - Prettier and ESLint (`--cache`) on the changed files, or on everything when
-  the lint configuration changed or more than 300 files changed;
+  the lint configuration, a `tsconfig.json`, the root `package.json` or the
+  lockfile changed, or more than 300 files changed;
 - `tsc --noEmit`, reusing the incremental `tsconfig.tsbuildinfo` that
   `pnpm typecheck` also writes, when TypeScript files or dependencies changed;
 - `typecheck:cloudflare` when `cloudflare/`, `src/worker/`, `src/env/`, or
