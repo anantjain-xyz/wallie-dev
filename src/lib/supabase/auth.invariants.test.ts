@@ -106,6 +106,8 @@ describe("Supabase session lookup errors", () => {
       "refresh_token_not_found",
       "session_expired",
       "session_not_found",
+      // An unexpired token whose user was deleted.
+      "user_not_found",
     ];
     for (const code of [...deadCodes, ...outageCodes]) {
       const check = deadCodes.includes(code) ? expectSignedOut : expectSurfaced;

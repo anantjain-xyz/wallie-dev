@@ -10,6 +10,7 @@ const INVALID_SESSION_ERROR_CODES = new Set([
   "refresh_token_not_found",
   "session_expired",
   "session_not_found",
+  "user_not_found",
 ]);
 
 const INVALID_SESSION_ERROR_MESSAGES = [
