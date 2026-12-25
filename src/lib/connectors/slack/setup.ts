@@ -274,20 +274,34 @@ export async function completeSlackConnectorAuthorization(
     throw new SlackSetupFailure(409, "The Slack installation changed. Reopen Slack settings.");
 
   const actor = await exchangeSlackIdentityCode({ ...exchange, nonce: identityNonce(input.state) });
-  await linkConnectorActor(admin, {
-    workspaceId: scope.p_workspace_id,
-    factoryId: scope.p_factory_id,
-    actorUserId: scope.p_actor_user_id,
-    installationId: flow.installation_id,
-    installationGeneration: flow.expected_generation,
-    actor: {
-      kind: "human",
-      provider: "slack",
-      externalTenantId: actor.teamId,
-      externalActorId: actor.userId,
-    },
-  });
+  try {
+    await linkConnectorActor(admin, {
+      workspaceId: scope.p_workspace_id,
+      factoryId: scope.p_factory_id,
+      actorUserId: scope.p_actor_user_id,
+      installationId: flow.installation_id,
+      installationGeneration: flow.expected_generation,
+      actor: {
+        kind: "human",
+        provider: "slack",
+        externalTenantId: actor.teamId,
+        externalActorId: actor.userId,
+      },
+    });
+  } catch (error) {
+    if (isExistingLinkConflict(error)) return "already_linked";
+    throw error;
+  }
   return "linked";
+}
+
+/**
+ * Another member holds this Slack account, or this member already linked a
+ * different one. Trying again cannot succeed until that link is revoked.
+ */
+function isExistingLinkConflict(error: unknown) {
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return code === "23505" || (code === "PT409" && message === "Connector actor is already linked.");
 }
 
 export async function revokeOwnSlackLink(

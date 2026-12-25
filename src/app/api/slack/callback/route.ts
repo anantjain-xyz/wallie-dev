@@ -31,7 +31,7 @@ type Destination = { workspaceSlug: string; factoryId: string; purpose: "install
 function redirectResult(
   appUrl: string,
   destination: Destination | null,
-  status: "installed" | "linked" | "admin_required" | "error",
+  status: "installed" | "linked" | "admin_required" | "already_linked" | "error",
 ) {
   const path = !destination
     ? `/?slackResult=${status}`
@@ -126,7 +126,13 @@ export async function GET(request: NextRequest) {
       { state: parsed.data.state, code: parsed.data.code },
     );
     return redirectResult(appUrl, destination, status);
-  } catch {
+  } catch (error) {
+    // Error text can repeat the authorization code or a provider response.
+    console.error("[slack-callback] authorization failed", {
+      code: (error as { code?: unknown } | null)?.code,
+      errorName: error instanceof Error ? error.name : typeof error,
+      purpose: destination?.purpose,
+    });
     return redirectResult(appUrl, destination, "error");
   }
 }

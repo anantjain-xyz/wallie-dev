@@ -116,6 +116,8 @@ worker rechecks credential and mapping authority before processing the receipt.
    Slack user and team IDs to the current Wallie member. The list shows each
    Slack workspace mapped to one of the participant's factories once, and the
    participant can unlink it there.
+   Linking a Slack account that another member holds, or a second account, returns
+   `slackResult=already_linked` and asks for the existing link to be removed first.
 
 **Disconnect** removes Wallie's bot credential and advances the installation
 generation. It preserves mappings, actor history, and source references.
