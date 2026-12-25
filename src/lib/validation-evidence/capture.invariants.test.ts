@@ -23,6 +23,7 @@ import {
   captureValidationEvidence,
   MAX_EVIDENCE_LOG_BYTES,
   redactValidationCommand,
+  redactValidationText,
 } from "./capture";
 import { validationPlanSchema, type ValidationPlan } from "./contracts";
 
@@ -217,6 +218,78 @@ const separators = fc.array(separator, { maxLength: 7, minLength: 7 });
 const referenceCommand = fc
   .tuple(referenceParts, separators)
   .map(([parts, between]) => joined(parts, between));
+
+describe("redaction of validation output", () => {
+  /** The patterns as they were before they took linear time. Feed them short text only. */
+  const originalRedaction = (text: string) =>
+    text
+      .replace(
+        /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+        "[REDACTED]",
+      )
+      .replace(
+        /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{16,})\b/g,
+        "[REDACTED]",
+      )
+      .replace(
+        /(\b(?:authorization\s*:\s*(?:bearer\s+)?|[\w-]*(?:token|secret|password|api[_-]?key|credential)[\w-]*["']?\s*[:=]\s*))["']?[^\r\n,;]+/gi,
+        "$1[REDACTED]",
+      );
+
+  // Everything the patterns react to: key words, their neighbours, separators and value ends.
+  const fragments = [
+    ..."abAZ09_-:=\"',; \t\n\r.\u00e9$",
+    ...["token", "SECRET", "password", "api_key", "api-key", "ApiKey", "credential"],
+    ...["token-", "-token", "_token_", "token:", 'token":', "token =", "a-", "--", "\n\n"],
+    ...["authorization", "Authorization:", "authorization : bearer ", "bearer"],
+    ...["ghp_", "github_pat_", "sk-", "sk-0123456789abcdef"],
+    ...["-----", "BEGIN ", "END ", "PRIVATE KEY"],
+    ...["-----BEGIN PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY-----"],
+    ...["-----BEGIN PUBLIC KEY-----", "-----END RSA PRIVATE KEY-----", "-----END PUBLIC KEY-----"],
+  ];
+  const fragment = fc.constantFrom(...fragments);
+
+  it("removes exactly what the original patterns removed", () => {
+    fc.assert(
+      fc.property(fc.array(fragment, { maxLength: 24 }), (parts) => {
+        const text = parts.join("");
+        expect(redactValidationText(text)).toBe(originalRedaction(text));
+      }),
+      { numRuns: 20_000 },
+    );
+  }, 60_000);
+
+  // CPU time, not wall time, so that other processes on the machine do not count. A linear
+  // pass needs milliseconds at the longest length. Each length doubles the one before, so a
+  // superlinear pattern goes over the budget at a length it can still finish.
+  const CPU_BUDGET_MS = 1_000;
+  const LONGEST = 256 * 1024;
+
+  function expectLinear(prefix: string, unit: string, suffix: string) {
+    for (let length = 1024; length <= LONGEST; length *= 2) {
+      const text = prefix + unit.repeat(Math.ceil(length / unit.length)) + suffix;
+      const before = process.cpuUsage();
+      redactValidationText(text);
+      const { system, user } = process.cpuUsage(before);
+      const overBudget = (system + user) / 1_000 > CPU_BUDGET_MS;
+      expect({ length, overBudget, unit }).toEqual({ length, overBudget: false, unit });
+    }
+  }
+
+  it("takes linear time however any fragment is repeated", () => {
+    // The finite alphabet first, one by one, then generated combinations of it.
+    for (const unit of fragments) expectLinear("", unit, "");
+    fc.assert(
+      fc.property(
+        fc.option(fragment, { nil: "" }),
+        fc.array(fragment, { maxLength: 4, minLength: 2 }).map((parts) => parts.join("")),
+        fc.option(fragment, { nil: "" }),
+        expectLinear,
+      ),
+      { endOnFailure: true, numRuns: 60 },
+    );
+  }, 60_000);
+});
 
 describe("credentials in a validation command", () => {
   // Fix: 3ea0c14b (#627)

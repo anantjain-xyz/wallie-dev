@@ -357,7 +357,9 @@ agent credentials, are removed before persistence, including their JSON and
 URL-encoded forms. Do not put credentials into report names or source files.
 The collector reports sanitized failures rather than retaining raw provider
 exceptions. Redaction protects known runtime material; it is not a claim that
-arbitrary content is free of every possible secret.
+arbitrary content is free of every possible secret. It runs synchronously in the
+worker, so its patterns take linear time on any text;
+`capture.invariants.test.ts` holds them to that.
 
 Only the trusted browser path can produce screenshot evidence. Command uploads
 are bounded text reports. A command-authored screenshot remains unavailable.

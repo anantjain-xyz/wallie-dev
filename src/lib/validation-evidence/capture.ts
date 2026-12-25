@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { TextDecoder } from "node:util";
 
+import { redactDelimitedBlocks } from "@/lib/agent-runner/redact-sensitive-text";
 import {
   AttemptHandoffError,
   handoffOutcome,
@@ -266,28 +267,42 @@ export async function readValidationIdentity(
   return value;
 }
 
+/*
+ * Redaction runs synchronously in the worker on logs up to 64 KiB and reports up
+ * to 1 MiB that a repository command wrote, so every pattern below must take
+ * linear time on any text.
+ */
 function redactCredentialValues(value: string, secrets: readonly string[]): string {
-  return redactSecrets(value, [...secrets])
-    .replace(
-      /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
-      "[REDACTED]",
-    )
-    .replace(
-      /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{16,})\b/g,
-      "[REDACTED]",
-    );
+  return redactDelimitedBlocks(
+    redactSecrets(value, [...secrets]),
+    /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
+    /-----END [A-Z ]*PRIVATE KEY-----/g,
+    "[REDACTED]",
+  ).replace(
+    /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{16,})\b/g,
+    "[REDACTED]",
+  );
 }
 
+/**
+ * A whole run of `[\w-]` that contains a credential word. Every start inside a
+ * run reaches the same end, so only its first word character is tried, and the
+ * name never ends inside the run. Without these two limits a run of many such
+ * words is matched from every start, at every word and to every end.
+ */
+const CREDENTIAL_NAME = String.raw`\b(?<!\w-*)(?=[\w-]*?(?:token|secret|password|api[_-]?key|credential))[\w-]*(?![\w-])`;
+const CREDENTIAL_VALUE = new RegExp(
+  String.raw`(\bauthorization\s*:\s*(?:bearer\s+)?|${CREDENTIAL_NAME}["']?\s*[:=]\s*)["']?[^\r\n,;]+`,
+  "gi",
+);
+
 export function redactValidationText(value: string, secrets: readonly string[] = []): string {
-  return redactCredentialValues(value, secrets).replace(
-    /(\b(?:authorization\s*:\s*(?:bearer\s+)?|[\w-]*(?:token|secret|password|api[_-]?key|credential)[\w-]*["']?\s*[:=]\s*))["']?[^\r\n,;]+/gi,
-    "$1[REDACTED]",
-  );
+  return redactCredentialValues(value, secrets).replace(CREDENTIAL_VALUE, "$1[REDACTED]");
 }
 
 const ENV_REFERENCE = String.raw`\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`;
 const CREDENTIAL_REFERENCE_ASSIGNMENT = new RegExp(
-  String.raw`\b[\w-]*(?:token|secret|password|api[_-]?key|credential)[\w-]*\s*=\s*(?:"${ENV_REFERENCE}"|'${ENV_REFERENCE}'|${ENV_REFERENCE})(?=$|[\s;&|()<>])`,
+  String.raw`${CREDENTIAL_NAME}\s*=\s*(?:"${ENV_REFERENCE}"|'${ENV_REFERENCE}'|${ENV_REFERENCE})(?=$|[\s;&|()<>])`,
   "gi",
 );
 const AUTHORIZATION_REFERENCE = new RegExp(
