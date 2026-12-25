@@ -107,7 +107,12 @@ const setupSteps = [
 ];
 
 // Every database job starts its own isolated local Supabase and stops it.
+// The ports come first, before any other step opens connections.
 const databaseSetupSteps = [
+  {
+    name: "Reserve the local Supabase ports",
+    run: "sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329",
+  },
   ...setupSteps,
   {
     name: "Set up Supabase CLI",
