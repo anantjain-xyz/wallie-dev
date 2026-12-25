@@ -75,6 +75,32 @@ const openOutput = fc
       "\n\n",
     ),
   );
+/**
+ * Agent output whose lines need the Markdown grammar to tell what is open: fences and details that
+ * start, end or nest inside list items, quotes and raw HTML, with or without blank lines.
+ */
+const nestedOutput = fc
+  .array(
+    fc.tuple(
+      fc.constantFrom("", "", "- ", "  ", "1. ", "> "),
+      fc.constantFrom(
+        "Step done.",
+        "",
+        "```",
+        "```sh",
+        "~~~",
+        "<details>",
+        "<details open><summary>More</summary>",
+        "</details>",
+        "`<details>`",
+        "</pre>",
+        "| `a` | <b>b</b> |",
+      ),
+    ),
+    { minLength: 1, maxLength: 10 },
+  )
+  .map((lines) => lines.map(([container, line]) => container + line).join("\n"));
+
 /** Closed blocks inside a details element, placed so the cut near `limit` falls among them. */
 const cutOutput = (limit: number) =>
   fc
@@ -125,6 +151,21 @@ describe("canonical pull request body", () => {
     fc.assert(
       fc.property(openOutput, (output) => expectVisibleSections(output, "Reviewer notes")),
       { numRuns: 100 },
+    );
+  });
+
+  it("keeps the managed sections visible after fences and details left open in or next to lists, quotes and raw HTML", () => {
+    fc.assert(
+      fc.property(nestedOutput, (output) => expectVisibleSections(output, "Reviewer notes")),
+      {
+        numRuns: 400,
+        examples: [
+          ["- step\n\n  ```sh\n  pnpm test\nDone."],
+          ["1. step\n   ```\nDone."],
+          ["> ```\nDone."],
+          ["<details>\n```\n<details open>"],
+        ],
+      },
     );
   });
 
