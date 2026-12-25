@@ -297,6 +297,36 @@ describe("Daytona sandbox driver", () => {
       },
     );
 
+    it.each([
+      ["a gateway error", Object.assign(new Error("Bad gateway"), { statusCode: 502 })],
+      ["a rate limit", Object.assign(new Error("Too many requests"), { statusCode: 429 })],
+      ["a lost connection", new Error("socket hang up")],
+    ])(
+      "keeps following a live command when its status request meets %s",
+      async (_name, failure) => {
+        const { deletions, sandbox } = droppedStream("première\n");
+        sandbox.process.getSessionCommand
+          .mockRejectedValueOnce(failure)
+          .mockRejectedValueOnce(failure);
+        const handle = await createDaytonaSessionSandbox(request(), connection);
+        const command = await handle.exec("codex", ["exec"]);
+        expect(await command.exitCode).toBe(0);
+        expect((await command.output()).stdout).toBe("première\nresult\n");
+        expect(deletions).toEqual(["after exit"]);
+      },
+    );
+
+    it("gives up at once when Daytona no longer knows the command", async () => {
+      const { sandbox } = droppedStream("première\n");
+      sandbox.process.getSessionCommand.mockRejectedValue(
+        Object.assign(new Error("gone"), { statusCode: 404 }),
+      );
+      const handle = await createDaytonaSessionSandbox(request(), connection);
+      const command = await handle.exec("codex", ["exec"]);
+      await expect(command.exitCode).rejects.toThrow("HTTP 404");
+      expect(sandbox.process.getSessionCommand).toHaveBeenCalledTimes(1);
+    });
+
     it("gives up when the command outlives the sandbox deadline", async () => {
       droppedStream("première\n").finishAfter(Infinity);
       const handle = await createDaytonaSessionSandbox(request({ timeoutMs: 300 }), connection);

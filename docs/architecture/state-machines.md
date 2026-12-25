@@ -2695,7 +2695,7 @@ Readiness is derived from the row with the newest `checked_at`, the check starte
 | `running` | E2B stream fails without a kill | `wait failed`                               | none                       |
 | `running` | Vercel wait gets a 5xx          | `running`; the wait is repeated             | until exit or caller abort |
 
-A Daytona log stream can end before its command. Both `exec` and `execBuffered` poll the status, from 250 ms doubling to 2 s, until an exit code exists. `exec` also stops when the command is killed (exit code 137) or the handle's lifetime passes, and then deletes the provider session.
+A Daytona log stream can end before its command. Both `exec` and `execBuffered` poll the status, from 250 ms doubling to 2 s, until an exit code exists. `exec` also stops when the command is killed (exit code 137) or the handle's lifetime passes, and then deletes the provider session. In `exec`, a status request that fails without an answer about the command (timeout, lost connection, 408, 429 or 5xx) leaves it `running` and is repeated; 30 in a row, or any other 4xx, give `wait failed`.
 **Invariants**: one exec call submits its command once (code only).
 **Retry, race and double-submit behaviour**: only the wait is retried, never the command.
 
