@@ -247,6 +247,37 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("a long bot answer", () => {
+  it("is stored within its limit without half of an emoji at the cut, wherever the emoji falls", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 0, max: 5 }),
+        fc.integer({ min: 1, max: 5 }),
+        fc.boolean(),
+        async (before, emoji, streamed) => {
+          const limit = BOT_TURN_LIMITS.maxAnswerChars;
+          const text = `${"x".repeat(limit - before)}${"\ud83d\ude00".repeat(emoji)}tail`;
+          const bodies: string[] = [];
+          const db = botDatabase(thread(3), 3, (name, body) => {
+            if (name === "append_bot_turn_message") bodies.push(String(body.p_body_md));
+            return null;
+          });
+          const fetcher: typeof fetch = async () =>
+            answer({ text }, { input: 1, output: 1, cost: null }, streamed);
+          await runClaimedBotTurn(db.admin, db.claim, "node", dependencies(fetcher, streamed));
+          expect(bodies).toHaveLength(1);
+          expect(bodies[0]!.isWellFormed()).toBe(true);
+          const kept = bodies[0]!.replace(/\n\n…$/, "");
+          expect(text.startsWith(kept)).toBe(true);
+          expect(kept.length).toBeGreaterThanOrEqual(Math.min(limit, text.length) - 1);
+          expect(kept.length).toBeLessThanOrEqual(text.length > limit ? limit : text.length);
+        },
+      ),
+      { numRuns: 40, examples: [[1, 1, false]] },
+    );
+  });
+});
+
 describe("bot turn accounting invariants", () => {
   // Fix: 36d42545 (#1299)
   it("opens a ledger row before every model call and completes it with that call's usage, wherever the attempt then loses its lease or fails", async () => {

@@ -710,8 +710,11 @@ export async function runClaimedBotTurn(
 
       if (outcome.toolCalls.length === 0) {
         let answer = outcome.content!.replaceAll(apiKey, "[REDACTED]");
-        if (answer.length > maxAnswerChars || outcome.truncated)
-          answer = `${answer.slice(0, maxAnswerChars).trimEnd()}\n\n…`;
+        if (answer.length > maxAnswerChars || outcome.truncated) {
+          // Never cut between the halves of a surrogate pair: PostgREST refuses such text.
+          const cut = answer.slice(0, maxAnswerChars).replace(/[\uD800-\uDBFF]$/, "");
+          answer = `${cut.trimEnd()}\n\n…`;
+        }
         await append("bot", "message", answer, {
           final: true,
           model,

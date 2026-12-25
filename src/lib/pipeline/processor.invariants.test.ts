@@ -286,6 +286,43 @@ describe("the reported failure", () => {
     );
   });
 
+  it("can always be stored and keeps its automatic retry, whatever characters the agent's error has or loses at a cut", async () => {
+    const piece = fc.constantFrom("exit 1", "\ud83d\ude00", "\ud83d", "\ude00", "\0", " ");
+    await fc.assert(
+      fc.asyncProperty(
+        // The diagnostic in run history is cut at 1,000 characters.
+        fc.oneof(fc.constant(0), fc.integer({ min: 960, max: 1_000 })),
+        fc.array(piece, { minLength: 1, maxLength: 20 }),
+        async (padding, pieces) => {
+          const message = `claude CLI exited: ${"x".repeat(padding)}${pieces.join("")}`;
+          const target = new PipelineWorld();
+          target.agent = emit([{ message, type: "error" }]);
+          await run(target, { captureOrderedEvents: false });
+          expect(target.failures).toHaveLength(1);
+          expect(target.failures[0].retry).toBe(true);
+          const stored = [
+            target.failures[0].message,
+            ...target.messages.map((row) => row.message_md),
+          ];
+          expect(stored).toHaveLength(2);
+          for (const text of stored) {
+            expect(text).toContain("claude CLI exited:");
+            // PostgREST refuses a lone surrogate, and Postgres text a NUL.
+            expect(text.isWellFormed()).toBe(true);
+            expect(text).not.toContain("\0");
+          }
+        },
+      ),
+      {
+        numRuns: 60,
+        examples: [
+          [0, ["\ud83d"]],
+          [0, ["\0"]],
+        ],
+      },
+    );
+  });
+
   // Fix: 06722b25 (#122)
   it.each(["approval", "follow-up"] as const)(
     "contains the message of whatever preparing the next run threw (%s)",
