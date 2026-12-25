@@ -2109,11 +2109,11 @@ How to read this: [README](README.md).
 ### 7bad3bff-1: Hidden table headers made phone pages pan sideways
 
 - Fix: [`7bad3bff`](https://github.com/anantjain-xyz/wallie-dev/commit/7bad3bff19deafa465b208b3599c3c7aaf2a4305) ([#1067](https://github.com/anantjain-xyz/wallie-dev/pull/1067))
-- Invariant: At 390, 700 and 1280px, every shipped element that scrolls sideways is positioned if visually hidden text is written inside it in the same component's markup with no positioned element between them, except two named ones.
+- Invariant: At 390, 700 and 1280px, every shipped element that scrolls sideways is positioned if visually hidden text is written inside it in the same component's markup with no positioned element between them, except a named one.
 - Root cause: hidden-text-escapes-scroller
-- Test: `src/app/globals.scrollers.invariants.test.ts`, “sideways scrollers > are positioned wherever visually hidden text is written inside them, except two known ones, so the text cannot widen the page from outside the scroller”
+- Test: `src/app/globals.scrollers.invariants.test.ts`, “sideways scrollers > are positioned wherever visually hidden text is written inside them, except one known one, so the text cannot widen the page from outside the scroller”
   - With the bug back: `AssertionError: features/factory-benchmarks/benchmark-catalog-view.tsx <div>`
-- Note: Reads every JSX element and evaluates the compiled stylesheet. One of the two exceptions measured no widening in Chromium; the other is the live bug in elsewhere. Hidden text rendered by a child component is not seen.
+- Note: Reads every JSX element and evaluates the compiled stylesheet. The exception measured no widening in Chromium. Hidden text rendered by a child component is not seen.
 
 ### 7bad3bff-3: Back links were too small to tap
 

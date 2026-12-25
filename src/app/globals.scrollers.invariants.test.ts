@@ -26,7 +26,6 @@ const UNNAMED: [site: string, reason: string][] = [
 /** Wrappers that still let hidden text out, and what that does. Remove a row once it is positioned. */
 const KNOWN: [site: string, effect: string][] = [
   ["features/settings/bot-spend-table.tsx <div>", "none: the text is the table's caption"],
-  ["features/wallie/runs-list-filters.tsx <div>", "four applied filters can widen a 390px page"],
 ];
 
 describe("sideways scrollers", () => {
@@ -53,7 +52,7 @@ describe("sideways scrollers", () => {
   }
 
   // Fix: 7bad3bff (#1067)
-  it("are positioned wherever visually hidden text is written inside them, except two known ones, so the text cannot widen the page from outside the scroller", () => {
+  it("are positioned wherever visually hidden text is written inside them, except one known one, so the text cannot widen the page from outside the scroller", () => {
     let contained = 0;
     const escapes = new Set<NestedJsxSite>();
     for (const hidden of elements) {

@@ -197,7 +197,7 @@ export function RunsListFilters({
         {applied.length || clearable ? (
           <div
             aria-label="Applied run filters"
-            className="flex gap-2 overflow-x-auto [scrollbar-width:none]"
+            className="relative flex gap-2 overflow-x-auto [scrollbar-width:none]"
             role="group"
           >
             {applied.map((chip) => (
