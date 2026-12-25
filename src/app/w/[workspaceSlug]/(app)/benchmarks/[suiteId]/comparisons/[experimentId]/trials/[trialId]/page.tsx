@@ -53,7 +53,7 @@ export default async function BenchmarkTrialPage({
   const [rawPath, query] = await Promise.all([params, searchParams]);
   const path = pathSchema.safeParse(rawPath);
   const from = benchmarkComparisonQuerySchema.safeParse({
-    afterTrialId: query.afterTrialId,
+    trialsAfter: query.trialsAfter,
     afterCandidateKey: query.afterCandidateKey,
   });
   // The comparison's basis travels with the trial link so the verdict speaks
@@ -105,7 +105,7 @@ export default async function BenchmarkTrialPage({
         workspaceSlug={workspaceSlug}
         comparisonHref={`${workspaceBenchmarkComparisonPath(workspaceSlug, suiteId, experimentId, {
           factory: factory.id,
-          afterTrialId: from.data.afterTrialId,
+          trialsAfter: from.data.trialsAfter,
           afterCandidateKey: from.data.afterCandidateKey,
           ...(basis.success ? basis.data : {}),
         })}#trial-${trialId}`}

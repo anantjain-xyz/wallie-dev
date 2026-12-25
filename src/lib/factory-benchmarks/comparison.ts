@@ -129,7 +129,7 @@ export async function readBenchmarkComparison(
   const data = await readRpc(
     scope.admin.rpc("read_factory_benchmark_comparison", {
       ...experimentArgs(scope),
-      ...(query.afterTrialId ? { p_after_trial_id: query.afterTrialId } : {}),
+      ...(query.trialsAfter ? { p_after_trial_id: query.trialsAfter } : {}),
       p_limit: limit,
       ...(query.afterCandidateKey ? { p_after_candidate_key: query.afterCandidateKey } : {}),
       p_candidate_limit: candidateLimit,
@@ -140,7 +140,7 @@ export async function readBenchmarkComparison(
   if (
     page.experimentId !== scope.experimentId ||
     page.trialRows.length > limit ||
-    page.trialRows.some(({ trialId }) => trialId === query.afterTrialId) ||
+    page.trialRows.some(({ trialId }) => trialId === query.trialsAfter) ||
     page.candidates.length > candidateLimit ||
     page.candidates.some(({ candidateKey }) => candidateKey === query.afterCandidateKey) ||
     (!query.afterCandidateKey &&

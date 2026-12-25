@@ -200,7 +200,7 @@ it.each([true, false])(
   "focuses only a visible trial on the authorized cursor page (visible: %s)",
   (visible) => {
     const hash = `#trial-${visible ? trialId : otherTrialId}`;
-    window.history.replaceState(null, "", `/comparison?afterTrialId=${trialId}${hash}`);
+    window.history.replaceState(null, "", `/comparison?trialsAfter=${trialId}${hash}`);
     render(
       <>
         <a id={`trial-${otherTrialId}`} href="/outside">
@@ -219,7 +219,7 @@ it.each([true, false])(
         ? screen.getByRole("link", { name: /Invoice task/ })
         : screen.getByRole("region", { name: "Trials" }),
     ).toHaveFocus();
-    expect(window.location.search).toBe(`?afterTrialId=${trialId}`);
+    expect(window.location.search).toBe(`?trialsAfter=${trialId}`);
   },
 );
 

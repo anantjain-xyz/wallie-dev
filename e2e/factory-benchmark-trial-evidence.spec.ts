@@ -247,7 +247,7 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
     const index = report.trialRows.findIndex(({ trialId }) => trialId === saved.successfulTrialId);
     expect(index).toBeGreaterThanOrEqual(0);
     const prior = index > 0 ? report.trialRows[index - 1]?.trialId : undefined;
-    if (prior) await page.goto(`${scopedComparison}&afterTrialId=${prior}`);
+    if (prior) await page.goto(`${scopedComparison}&trialsAfter=${prior}`);
     const row = page.getByRole("table", { name: "Frozen trials" }).locator("tbody tr").first();
     const openTrial = row.getByRole("link", { name: /Verify invoice reconciliation/ });
     await openTrial.focus();
@@ -264,7 +264,7 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
     const back = page.getByRole("link", { name: "Comparison", exact: true });
     await expect(back).toHaveCount(1);
     await expect(back).toHaveAttribute("href", new RegExp(`#trial-${saved.successfulTrialId}$`));
-    if (prior) await expect(back).toHaveAttribute("href", new RegExp(`afterTrialId=${prior}`));
+    if (prior) await expect(back).toHaveAttribute("href", new RegExp(`trialsAfter=${prior}`));
     await expect(page.getByText(input.commit, { exact: true }).first()).toBeVisible();
     await expect(
       page

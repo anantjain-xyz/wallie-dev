@@ -93,7 +93,7 @@ const optional = <T,>(value: fc.Arbitrary<T>) =>
   fc.oneof({ arbitrary: value, weight: 3 }, { arbitrary: fc.constant(undefined), weight: 1 });
 const comparisonQuery = fc.record({
   afterFrontierCandidateKey: optional(fc.integer({ min: 1, max: 9 }).map(fixtureKey)),
-  afterTrialId: optional(fc.uuid()),
+  trialsAfter: optional(fc.uuid()),
   minResolvedTrials: optional(fc.integer({ min: 2, max: 40 }).map(String)),
   qualityFloorPercent: optional(percent),
   scorerRevisionId: optional(fc.uuid()),

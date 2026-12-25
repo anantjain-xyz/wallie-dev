@@ -495,7 +495,7 @@ describe("benchmark comparison endpoints", () => {
     const url = new URL(`${experimentUrl}/comparison`);
     const earlierCandidate = "9".repeat(64);
     url.search = new URLSearchParams({
-      afterTrialId: id(20),
+      trialsAfter: id(20),
       afterCandidateKey: earlierCandidate,
       candidateLimit: "1",
       limit: "1",
@@ -529,6 +529,12 @@ describe("benchmark comparison endpoints", () => {
       experimentContext,
     );
     expect(first.status).toBe(400);
+    // The parameter's former name, whose cursors follow the former row order.
+    const former = await getComparison(
+      new Request(`${experimentUrl}/comparison?afterTrialId=${id(20)}`),
+      experimentContext,
+    );
+    expect(former.status).toBe(400);
     const second = await getExports(
       new Request(`${exportsUrl}?beforeExportId=${exportId}`),
       experimentContext,
@@ -537,7 +543,7 @@ describe("benchmark comparison endpoints", () => {
     expect(rpc).not.toHaveBeenCalled();
 
     const denied = await getComparison(
-      new Request(`${experimentUrl}/comparison?afterTrialId=${id(20)}`),
+      new Request(`${experimentUrl}/comparison?trialsAfter=${id(20)}`),
       experimentContext,
     );
     expect(denied.status).toBe(403);

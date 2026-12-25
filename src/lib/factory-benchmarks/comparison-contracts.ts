@@ -53,7 +53,7 @@ export const benchmarkComparisonListQuerySchema = z
   .refine((query) => Boolean(query.beforeCreatedAt) === Boolean(query.beforeExperimentId));
 
 export const benchmarkComparisonQuerySchema = z.strictObject({
-  afterTrialId: id.optional(),
+  trialsAfter: id.optional(),
   limit: limit.optional(),
   afterCandidateKey: hash.optional(),
   candidateLimit: limit.optional(),
