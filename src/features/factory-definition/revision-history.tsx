@@ -259,6 +259,8 @@ export function FactoryRevisionHistory({
                   View saved source
                 </summary>
                 <pre
+                  aria-label="Saved source"
+                  role="group"
                   className="max-h-72 overflow-auto whitespace-pre-wrap rounded-content border border-border bg-sheet p-3 font-mono text-xs text-foreground [overflow-wrap:anywhere]"
                   tabIndex={0}
                 >

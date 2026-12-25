@@ -774,6 +774,8 @@ export function ArtifactReviewPanel({
         >
           <p className="text-xs font-semibold text-foreground">New comment</p>
           <blockquote
+            aria-label="Selected text"
+            role="group"
             tabIndex={0}
             className="max-h-36 overflow-auto whitespace-pre-wrap break-words border-l-2 border-accent pl-2 text-xs text-muted"
           >
@@ -988,6 +990,8 @@ export function ArtifactReviewPanel({
             </p>
           ) : null}
           <blockquote
+            aria-label="Commented text"
+            role="group"
             tabIndex={0}
             className={cn(
               "max-h-36 overflow-auto whitespace-pre-wrap break-words border-l-2 border-border pl-2 text-xs text-muted",
