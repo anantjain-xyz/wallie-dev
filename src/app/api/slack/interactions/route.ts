@@ -9,7 +9,10 @@ import {
   slackInteractionMaxBytes,
   type SlackInteraction,
 } from "@/lib/connectors/slack/interactions";
-import { openSlackClarificationModal } from "@/lib/connectors/slack/review-provider";
+import {
+  openSlackClarificationModal,
+  replyToSlackInteraction,
+} from "@/lib/connectors/slack/review-provider";
 import { readBoundedRequestBytes } from "@/lib/http/bounded-json-body";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -117,12 +120,18 @@ async function queueAction(
     .abortSignal(deadline);
   const decision = actionDecision.safeParse(data);
   if (error || !decision.success) return unavailable();
-  if (
-    action.kind === "submit_answer" &&
-    (decision.data === "denied" || decision.data === "stale")
-  ) {
+  if (decision.data === "queued" || decision.data === "replayed") return acknowledge();
+  if (action.kind === "submit_answer") {
     return answerError("This clarification is unavailable. Open Wallie to see its current state.");
   }
+  // An empty 200 reads as taken. Slack marks the button as failed for any other status.
+  if (!action.responseUrl) return unavailable();
+  await replyToSlackInteraction({
+    responseUrl: action.responseUrl,
+    threadTs: action.threadTs,
+    text: "Your approval was not recorded. Open Wallie to see the current state of this review.",
+    signal: deadline,
+  });
   return acknowledge();
 }
 
