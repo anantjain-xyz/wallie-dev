@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useState, type ChangeEvent, type RefObject } from "react";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
@@ -79,26 +79,82 @@ function joinList(value: readonly string[]) {
   return value.join("\n");
 }
 
-function ProfileField({
+function commandValue(text: string): string | null {
+  return text.trim() || null;
+}
+
+/**
+ * Keeps the text as typed while the draft holds its normalized value. Showing the
+ * normalized value back would remove each trailing space, comma or newline on the
+ * keystroke that enters it. The typed text gives way when the field loses focus or
+ * the draft value changes elsewhere, such as after an analysis or Cancel.
+ */
+function useTypedText<T>(input: {
+  format: (value: T) => string;
+  onChange: (value: T) => void;
+  parse: (text: string) => T;
+  value: T;
+}) {
+  const { format, onChange, parse, value } = input;
+  const [typed, setTyped] = useState<string | null>(null);
+  const formatted = format(value);
+
+  return {
+    onBlur: () => setTyped(null),
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setTyped(event.target.value);
+      onChange(parse(event.target.value));
+    },
+    value: typed !== null && format(parse(typed)) === formatted ? typed : formatted,
+  };
+}
+
+function CommandField({
   label,
   onChange,
   placeholder,
   value,
 }: {
   label: string;
-  onChange: (value: string) => void;
+  onChange: (value: string | null) => void;
   placeholder?: string;
-  value: string;
+  value: string | null;
 }) {
+  const field = useTypedText({
+    format: (command) => command ?? "",
+    onChange,
+    parse: commandValue,
+    value,
+  });
+
   return (
     <label className="block space-y-1.5">
       <span className="text-xs font-medium text-muted">{label}</span>
-      <input
-        className="ui-input w-full"
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        value={value}
-      />
+      <input className="ui-input w-full" placeholder={placeholder} {...field} />
+    </label>
+  );
+}
+
+function ListField({
+  className,
+  hint,
+  label,
+  onChange,
+  value,
+}: {
+  className: string;
+  hint?: string;
+  label: string;
+  onChange: (value: string[]) => void;
+  value: string[];
+}) {
+  const field = useTypedText({ format: joinList, onChange, parse: splitList, value });
+
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-xs font-medium text-muted">{label}</span>
+      <textarea className={`ui-textarea w-full ${className}`} {...field} />
+      {hint ? <span className="block text-xs text-muted">{hint}</span> : null}
     </label>
   );
 }
@@ -227,60 +283,52 @@ export function RepositoryProfileEditor({
 
       <fieldset className="min-w-0" disabled={!canManage || actionsDisabled}>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <ProfileField
+          <CommandField
             label="Package manager"
-            onChange={(value) => update("packageManager", value.trim() || null)}
+            onChange={(value) => update("packageManager", value)}
             placeholder="pnpm"
-            value={profile.packageManager ?? ""}
+            value={profile.packageManager}
           />
-          <ProfileField
+          <CommandField
             label="Install command"
-            onChange={(value) => update("installCommand", value.trim() || null)}
+            onChange={(value) => update("installCommand", value)}
             placeholder="pnpm install"
-            value={profile.installCommand ?? ""}
+            value={profile.installCommand}
           />
-          <ProfileField
+          <CommandField
             label="Build command"
-            onChange={(value) => update("buildCommand", value.trim() || null)}
+            onChange={(value) => update("buildCommand", value)}
             placeholder="pnpm build"
-            value={profile.buildCommand ?? ""}
+            value={profile.buildCommand}
           />
-          <ProfileField
+          <CommandField
             label="Test command"
-            onChange={(value) => update("testCommand", value.trim() || null)}
+            onChange={(value) => update("testCommand", value)}
             placeholder="pnpm test"
-            value={profile.testCommand ?? ""}
+            value={profile.testCommand}
           />
         </div>
 
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-muted">Language hints</span>
-            <textarea
-              className="ui-textarea min-h-24 w-full"
-              onChange={(event) => update("languageHints", splitList(event.target.value))}
-              value={joinList(profile.languageHints)}
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-muted">Framework hints</span>
-            <textarea
-              className="ui-textarea min-h-24 w-full"
-              onChange={(event) => update("frameworkHints", splitList(event.target.value))}
-              value={joinList(profile.frameworkHints)}
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-muted">Env key suggestions</span>
-            <textarea
-              className="ui-textarea min-h-28 w-full font-mono text-xs"
-              onChange={(event) => update("envKeySuggestions", splitList(event.target.value))}
-              value={joinList(profile.envKeySuggestions)}
-            />
-            <span className="block text-xs text-muted">
-              Names only, for reference. Save values in Workspace secrets to pass them to runs.
-            </span>
-          </label>
+          <ListField
+            className="min-h-24"
+            label="Language hints"
+            onChange={(value) => update("languageHints", value)}
+            value={profile.languageHints}
+          />
+          <ListField
+            className="min-h-24"
+            label="Framework hints"
+            onChange={(value) => update("frameworkHints", value)}
+            value={profile.frameworkHints}
+          />
+          <ListField
+            className="min-h-28 font-mono text-xs"
+            hint="Names only, for reference. Save values in Workspace secrets to pass them to runs."
+            label="Env key suggestions"
+            onChange={(value) => update("envKeySuggestions", value)}
+            value={profile.envKeySuggestions}
+          />
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-muted">Setup notes</span>
             <textarea
