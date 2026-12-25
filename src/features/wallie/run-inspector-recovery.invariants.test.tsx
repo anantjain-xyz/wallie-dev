@@ -175,8 +175,7 @@ const run: fc.Arbitrary<Run> = fc
     recovery,
   }));
 
-/** The recovery notice on the run page: its own heading and the sentence under it. */
-function recoveryNotice(run: Run, archivedFactory: boolean) {
+function runPage(run: Run, archivedFactory: boolean) {
   const page = document.createElement("div");
   page.innerHTML = renderToStaticMarkup(
     <RunInspector
@@ -191,6 +190,12 @@ function recoveryNotice(run: Run, archivedFactory: boolean) {
       workspaceSlug="acme"
     />,
   );
+  return page;
+}
+
+/** The recovery notice on the run page: its own heading and the sentence under it. */
+function recoveryNotice(run: Run, archivedFactory: boolean) {
+  const page = runPage(run, archivedFactory);
   const heading = [...page.querySelectorAll("#next-steps h3")].find(
     (node) => !["Why it stopped", "What to do next"].includes(node.textContent ?? ""),
   );
@@ -221,9 +226,12 @@ describe("run page recovery notice", () => {
   it("never tells the reader to act or retry when the factory is archived", () => {
     fc.assert(
       fc.property(run, (item) => {
+        // The verdict at the top of the page, and the recovery notice when there is one.
+        const verdict = runPage(item, true).querySelector("[data-tone] p")?.textContent ?? "";
         const notice = recoveryNotice(item, true);
-        if (!notice) return;
-        const sentences = `${notice.title}. ${notice.text}`.split(/(?<=\.)\s+/);
+        const sentences = `${verdict} ${notice?.title ?? ""}. ${notice?.text ?? ""}`.split(
+          /(?<=\.)\s+/,
+        );
         expect(
           sentences.filter((sentence) =>
             /^(Check|Review|Open|Use|Retry(?! scheduled)|Inspect|Reconnect)\b|recovery options/.test(

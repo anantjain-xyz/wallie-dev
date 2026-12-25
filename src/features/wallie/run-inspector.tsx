@@ -638,7 +638,9 @@ function RunVerdict({
   } else if (quietMs !== null) {
     tone = "warn";
     headline = `${run.status === "started" ? "Starting" : "Running"}${duration ? ` for ${duration}` : ""}; no activity saved for ${formatDurationMs(quietMs)}.`;
-    detail = "The worker may still be running. Check the session before acting.";
+    detail = `The worker may still be running.${
+      archivedFactory ? "" : " Check the session before acting."
+    }`;
   } else {
     headline =
       run.status === "started" ? "Starting." : `Running${duration ? ` for ${duration}` : ""}.`;
