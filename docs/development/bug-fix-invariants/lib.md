@@ -877,12 +877,8 @@ How to read this: [README](README.md).
 ### 8cd66791-1: Unclosed Markdown in stage output swallowed the pull request footer
 
 - Fix: [`8cd66791`](https://github.com/anantjain-xyz/wallie-dev/commit/8cd6679126cb4794b27ad05c066d72ce45672f95) ([#1106](https://github.com/anantjain-xyz/wallie-dev/pull/1106))
-- Invariant: When stage output has no lists or block quotes and each of its blocks follows a blank line, the pull request body stays within GitHub's 65,536 characters and shows its session footer (or managed proof and validation sections) outside every code fence, HTML comment, raw HTML block (pre, style, script, &lt;?, CDATA) and details element, also when the output leaves one open or the size limit cuts anywhere in or around one.
+- Invariant: When stage output has no lists or block quotes and each of its blocks follows a blank line, the pull request body stays within GitHub's 65,536 characters and shows its managed proof and validation sections outside every code fence, HTML comment, raw HTML block (pre, style, script, &lt;?, CDATA) and details element, also when the output leaves one open or the size limit cuts anywhere in or around one.
 - Root cause: unbalanced-markup-truncation
-- Test: `src/lib/pipeline/canonical-pr-body.invariants.test.ts`, “canonical pull request body > keeps the session footer visible after stage output without lists or quotes that leaves fences, comments, raw HTML blocks or details open”
-  - With the bug back: `Counterexample: ["'''"]`
-- Test: `src/lib/pipeline/canonical-pr-body.invariants.test.ts`, “canonical pull request body > keeps the session footer visible when the size limit cuts the stage output anywhere in or around any of them”
-  - With the bug back: `Counterexample: ["~~~\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nxxxxxxxxxxxxx…`
 - Test: `src/lib/pipeline/canonical-pr-body.invariants.test.ts`, “canonical pull request body > keeps the managed sections visible after stage output without lists or quotes that leaves fences, comments, raw HTML blocks or details open”
   - With the bug back: `Counterexample: ["'''"]`
 - Test: `src/lib/pipeline/canonical-pr-body.invariants.test.ts`, “canonical pull request body > keeps the managed sections visible when the size limit cuts the stage output anywhere in or around any of them”
