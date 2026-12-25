@@ -83,13 +83,13 @@ function ShortcutChordIndicator({
 }
 
 const DESTINATION_SHORTCUTS: Record<string, readonly string[]> = {
-  bots: ["G", "T"],
+  bots: ["G", "W"],
   factory: ["G", "F"],
   inbox: ["G", "I"],
   insights: ["G", "A"],
   sessions: ["G", "S"],
   settings: ["G", ","],
-  workspace: ["G", "W"],
+  workspace: ["G", "O"],
 };
 
 function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] {

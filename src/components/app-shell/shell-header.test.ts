@@ -2022,7 +2022,7 @@ describe("ShellHeader keyboard shortcuts", () => {
     fireEvent.keyDown(document.body, { key: "i" });
     expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/inbox?factory=factory-1");
 
-    // G T opens the first bot in the sidebar, the default Wallie; G B stays the Sessions Board.
+    // G W opens the first bot in the sidebar, the default Wallie; G B stays the Sessions Board.
     mocked.push.mockClear();
     fireEvent.keyDown(document.body, { key: "g" });
     const chord = await waitFor(() => {
@@ -2031,10 +2031,28 @@ describe("ShellHeader keyboard shortcuts", () => {
       return indicator!;
     });
     expect(within(chord).getByText("Wallie")).toBeVisible();
-    expect(within(chord).getByText("Shortcut: G then T")).toBeInTheDocument();
+    const wallieHint = within(chord).getByText("Wallie").parentElement!;
+    expect(within(wallieHint).getByText("Shortcut: G then W")).toBeInTheDocument();
+    const workspaceHint = within(chord).getByText("Workspace").parentElement!;
+    expect(within(workspaceHint).getByText("Shortcut: G then O")).toBeInTheDocument();
     expect(within(chord).getByText("Shortcut: G then B")).toBeInTheDocument();
-    fireEvent.keyDown(document.body, { key: "t" });
+    // The matcher runs the first match, so a repeated chord would make the later one unreachable.
+    const chords = within(chord)
+      .getAllByText(/^Shortcut: /)
+      .map((hint) => hint.textContent);
+    expect(new Set(chords).size).toBe(chords.length);
+    fireEvent.keyDown(document.body, { key: "w" });
     expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/wallie");
+
+    mocked.push.mockClear();
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "o" });
+    expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/workspace");
+
+    mocked.push.mockClear();
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "t" });
+    expect(mocked.push).not.toHaveBeenCalled();
 
     mocked.push.mockClear();
     fireEvent.keyDown(document.body, { key: "g" });
@@ -2067,7 +2085,9 @@ describe("ShellHeader keyboard shortcuts", () => {
     expect(within(dialog).getByText("Inbox")).toBeVisible();
     // The first bot's chord is listed with the other destinations.
     const wallie = within(dialog).getByText("Wallie").closest("div")!;
-    expect(within(wallie).getByText("G then T")).toBeInTheDocument();
+    expect(within(wallie).getByText("G then W")).toBeInTheDocument();
+    const workspace = within(dialog).getByText("Workspace").closest("div")!;
+    expect(within(workspace).getByText("G then O")).toBeInTheDocument();
     const toggle = within(dialog).getByRole("checkbox");
     await waitFor(() => expect(toggle).toHaveFocus());
 

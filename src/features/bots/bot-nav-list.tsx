@@ -109,7 +109,6 @@ export function BotNavView({
           </Tooltip>
         ) : null
       }
-      chord={chord}
       icon={icon}
     >
       {rows.length ? (
