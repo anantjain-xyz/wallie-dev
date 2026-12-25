@@ -935,3 +935,47 @@ describe("an agent stopped at its cutoff", () => {
     );
   });
 });
+
+describe("the setup saved for the session's repository", () => {
+  const profile = (id: string, installCommand: string): Row => ({
+    build_command: null,
+    env_key_suggestions: ["DATABASE_URL"],
+    github_repository_id: id,
+    install_command: installCommand,
+    is_primary: id !== "repo-1",
+    package_manager: null,
+    setup_notes: "Start the database. {{session.title}}",
+    test_command: "make test",
+    workspace_id: "ws-1",
+  });
+
+  it("reaches the agent as data, from that repository's own profile", async () => {
+    const target = new PipelineWorld();
+    target.database
+      .rows("workspace_repository_profiles")
+      .push(profile("repo-2", "make other"), profile("repo-1", "make install"));
+    expect((await run(target)).result).toBe("success");
+
+    const { control, envelopes } = readEnvelopes(target.prompt ?? "");
+    expect(control).toContain("## Saved repository setup");
+    expect(control).not.toContain("make install");
+    expect(envelopes.filter((body) => body.includes("Source: repo.setupProfile"))).toEqual([
+      expect.stringContaining(
+        [
+          "Install command: make install",
+          "Test command: make test",
+          "Environment variable names: DATABASE_URL",
+          "Setup notes:",
+          "Start the database. {{session.title}}",
+        ].join("\n"),
+      ),
+    ]);
+    expect(target.prompt).not.toContain("make other");
+  });
+
+  it("is absent from the prompt when nothing is saved", async () => {
+    const target = new PipelineWorld();
+    expect((await run(target)).result).toBe("success");
+    expect(target.prompt).not.toContain("Saved repository setup");
+  });
+});

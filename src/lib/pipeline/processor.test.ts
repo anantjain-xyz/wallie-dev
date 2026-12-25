@@ -761,8 +761,9 @@ function buildAdminMock(opts: MockOptions) {
       eq: () => ({
         eq: () => ({
           maybeSingle: async () => ({
-            data:
-              opts.primaryRepositoryProfile === undefined ? null : opts.primaryRepositoryProfile,
+            data: opts.primaryRepositoryProfile
+              ? { env_key_suggestions: [], setup_notes: "", ...opts.primaryRepositoryProfile }
+              : null,
             error: null,
           }),
         }),

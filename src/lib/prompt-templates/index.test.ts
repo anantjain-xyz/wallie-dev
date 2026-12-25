@@ -45,6 +45,23 @@ describe("renderStagePrompt", () => {
     expect(renderStagePrompt(stage, baseInput)).not.toContain("Optional factory memory proposal");
   });
 
+  it("frames the saved repository setup, and leaves it out of a specification stage", () => {
+    const repositorySetup = untrustedPromptValue("repo.setupProfile", "Test command: make test");
+    const rendered = renderStagePrompt(stage, { ...baseInput, repositorySetup });
+    expect(rendered).toContain("## Saved repository setup");
+    expect(rendered).toContain(
+      "\nTest command: make test\n<<<WALLIE_UNTRUSTED_REPO_SETUPPROFILE_0_END>>>",
+    );
+    expect(renderStagePrompt(stage, baseInput)).not.toContain("Saved repository setup");
+    expect(
+      renderStagePrompt(stage, {
+        ...baseInput,
+        repositorySetup,
+        specification: { canAskClarification: true },
+      }),
+    ).not.toContain("make test");
+  });
+
   it("keeps named-agent instructions literal before the rendered workflow", () => {
     const instructions = [
       "## Implementation agent",
