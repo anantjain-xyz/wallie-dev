@@ -1098,9 +1098,9 @@ How to read this: [README](README.md).
 ### 45a7760f-1: Encryption key accepted any 32-character phrase
 
 - Fix: [`45a7760f`](https://github.com/anantjain-xyz/wallie-dev/commit/45a7760f4499793c83a87d62da78666b699c105d) ([#45](https://github.com/anantjain-xyz/wallie-dev/pull/45))
-- Invariant: For every string, the server environment accepts it as WALLIE_ENCRYPTION_KEY exactly when it is at least 43 characters of the hex, base64 or base64url alphabets followed by at most two equals signs.
+- Invariant: For every string, the server environment accepts it as WALLIE_ENCRYPTION_KEY exactly when it is at least 64 characters of hex, or at least 43 characters of base64 or base64url followed by at most two equals signs.
 - Root cause: weak-input-validation
-- Test: `src/env/server.invariants.test.ts`, “server environment > accepts an encryption key exactly when it is 43 or more characters of hex, base64 or base64url with at most two trailing equals signs”
+- Test: `src/env/server.invariants.test.ts`, “server environment > accepts an encryption key exactly when it is 64 or more characters of hex, or 43 or more of base64 or base64url with at most two trailing equals signs”
   - With the bug back: `Counterexample: ["correct correct correct correct correct",Buffer.from([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]),"hex"]`
 
 ### 46518f72-1: Shared review links carried a stale review decision target

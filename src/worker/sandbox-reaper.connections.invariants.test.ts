@@ -48,7 +48,7 @@ function secretFor(state: "readable" | "other key" | "damaged", index: number) {
   if (state === "damaged") return "not-a-payload";
   return encryptSecretValue(
     `secret-${index}`,
-    state === "readable" ? process.env : { WALLIE_ENCRYPTION_KEY: "lost-key" },
+    state === "readable" ? process.env : { WALLIE_ENCRYPTION_KEY: "cd".repeat(32) },
   );
 }
 
@@ -69,7 +69,7 @@ function connectionRow(provider: Provider, index: number, secret: string): Row {
 }
 
 beforeEach(() => {
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "deployment-key");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "ab".repeat(32));
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
 });
 afterEach(() => {

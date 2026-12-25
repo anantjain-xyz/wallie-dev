@@ -14,8 +14,14 @@ const region = "us-west-2";
 const arn =
   "arn:aws:secretsmanager:us-west-2:111614490109:secret:/wallie/staging/web/runtime-vDeDr4";
 const versionPattern = /^[A-Za-z0-9_-]{32,64}$/;
-const hexKey = /^[0-9a-fA-F]{64,}$/;
+// The same rule as isEncryptionKey in src/env/encryption-key.ts: a shorter
+// all-hex value is a hex key that was cut short, not base64.
+const hexKey = /^[0-9a-fA-F]+$/;
 const base64Key = /^[A-Za-z0-9+/_-]{43,}={0,2}$/;
+
+function isEncryptionKey(value) {
+  return hexKey.test(value) ? value.length >= 64 : base64Key.test(value);
+}
 
 function check(condition) {
   if (!condition)
@@ -54,8 +60,7 @@ export function hostedPutRequest(config, values) {
       !/\s/.test(values.supabaseSecretKey),
   );
   check(
-    typeof values.wallieEncryptionKey === "string" &&
-      (hexKey.test(values.wallieEncryptionKey) || base64Key.test(values.wallieEncryptionKey)),
+    typeof values.wallieEncryptionKey === "string" && isEncryptionKey(values.wallieEncryptionKey),
   );
   return {
     SecretId: arn,

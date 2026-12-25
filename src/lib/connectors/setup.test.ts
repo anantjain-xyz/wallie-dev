@@ -211,7 +211,7 @@ function linearProjectTeams(teams = [team], tenant = organization) {
 describe("factory connector setup", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "synthetic-catalog-encryption-key");
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
   });
   afterEach(() => {
     vi.unstubAllEnvs();

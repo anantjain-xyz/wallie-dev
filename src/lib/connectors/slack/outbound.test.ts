@@ -46,7 +46,7 @@ function adapterFixture(
   onRead: (read: number) => "superseded" | "lost" | "busy" | "paused" | undefined,
 ) {
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://wallie.example");
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "slack-outbound-local-test-key");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
   let reads = 0;
   const context = {
     session_id: uuid("05"),

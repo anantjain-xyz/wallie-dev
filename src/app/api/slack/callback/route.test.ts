@@ -95,7 +95,7 @@ describe("Slack OAuth callback", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.appId = "ATEST01";
-    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "connector-callback-test-encryption");
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
     mocks.admin.mockReturnValue({ rpc: mocks.rpc });
     mocks.identity.mockResolvedValue({ id: userId, sessionId });
     mocks.authorizeWorkspace.mockResolvedValue({
