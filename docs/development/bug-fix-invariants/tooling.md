@@ -601,7 +601,7 @@ How to read this: [README](README.md).
 ### ac2dabca-1: Database test suite was killed at its normal duration without a message
 
 - Fix: [`ac2dabca`](https://github.com/anantjain-xyz/wallie-dev/commit/ac2dabcafe1b740cba4d5008e3769a5339d1b1a6) ([#1020](https://github.com/anantjain-xyz/wallie-dev/pull/1020))
-- Invariant: For every pgTAP suite duration and exit code, the runner exits 1 and prints after how many minutes it stopped the suite exactly when its time limit stopped it, and otherwise exits with the suite's own code; and a passing suite that takes up to 1.5 times the recorded timings is not stopped.
+- Invariant: For every pgTAP suite duration and exit code, the runner exits 1 and prints after how many minutes it stopped the suite exactly when its time limit stopped it, and otherwise exits with the suite's own code; and a passing suite or CI shard that takes up to 1.5 times the recorded timings is not stopped.
 - Root cause: timeout-below-normal-duration
 - Test: `src/lib/verification/check-db-tests.invariants.test.ts`, “pgTAP suite runner > fails and says after how many minutes it stopped the suite, for exactly the runs the limit stopped”
   - With the bug back: `Counterexample: [{"exitCode":0,"minutes":20}]`
