@@ -243,8 +243,11 @@ describe("SessionSidebarList", () => {
     expect(navigation.refresh).not.toHaveBeenCalled();
   });
 
-  it("asks before archiving a session whose work is still running", async () => {
-    await mount(LIST);
+  it.each([
+    ["is still running", "in_progress"],
+    ["may be queued to run again", "rejected"],
+  ] as const)("asks before archiving a session whose work %s", async (_, phaseStatus) => {
+    await mount({ ...LIST, recent: [s2, s1, { ...s4, phaseStatus }] });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("button", { name: "Archive session #4" }));
     expect(client.archiveSessionFromClient).not.toHaveBeenCalled();

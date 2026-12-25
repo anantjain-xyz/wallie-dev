@@ -3082,6 +3082,8 @@ In the list the override is keyed to the authoritative title and drops as soon a
 | override pending | `confirm()`        | kept until a read started after the confirmation | logical clock       |
 | override pending | `revert()`         | removed                                          | token still current |
 
+Archive asks for confirmation when the session is `in_progress` or `rejected`, because a rejected session can hold a queued rerun or retry; the list does not carry job state, so an idle rejected session asks too. Other phases archive on one click. An `awaiting_review` session whose workflow has queued a join that no worker has claimed is therefore not asked about.
+
 ### Sessions board
 
 **State lives in** the reducer in `src/features/pipeline/model.ts` and `pipeline-page-client.tsx`. **States** per card: `loaded` in one lane, `off page` (counted in `offPageCardLaneKeys`, last version in `offPageCards`), `unknown`. Board: `live`, `recovering`, `filtering`, `filter failed`, `access lost`. Lane: `idle`, `loading`, `blocked`.
