@@ -90,9 +90,8 @@ describe("scorer form draft invariants", () => {
       fc.property(
         fc.boolean(),
         fc.array(draftStep, { maxLength: 6, minLength: 1 }),
-        fc.tuple(fc.nat(1), fc.nat(1)),
         numberStep,
-        (create, steps, last, lastNumber) => {
+        (create, steps, lastNumber) => {
           const draft = () => (create ? ({ kind: "create" } as const) : { ...revise });
           const page = render(<ScorerForm {...props} draft={draft()} />, {
             wrapper: PortalRootProvider,
@@ -130,11 +129,11 @@ describe("scorer form draft invariants", () => {
               } else if (scale === "Numeric") enter(step);
               expectEntered();
             }
-            // Leave and return to each scale after a last edit on it.
-            for (const option of last) {
+            // Leave and return to each scale after choosing what the form did not open with.
+            for (let visited = 0; visited < Object.keys(SCALES).length; visited += 1) {
               const { choice, options } = SCALES[scale];
-              entered[choice] = options[option]!;
-              choose(choice, options[option]!);
+              entered[choice] = options[1]!;
+              choose(choice, options[1]!);
               if (scale === "Numeric") enter(lastNumber);
               flip();
             }

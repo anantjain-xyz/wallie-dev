@@ -162,6 +162,11 @@ describe("warming the new session form", () => {
     all: fc.boolean(),
     path: fc.constantFrom("/w/acme", "/w/acme/sessions", "/w/acme/inbox", "/w/acme/runs"),
   });
+  /** All factories is selected, but a new session can only go to one: the case that was missed. */
+  const onlyFactory: [FactorySelectionOption[], { all: boolean; path: string }] = [
+    [active("factory-0")],
+    { all: true, path: "/w/acme/sessions" },
+  ];
   /** The factory a new session goes to without asking: the page's own, or the only one there is. */
   const target = (all: boolean, factories: FactorySelectionOption[]) =>
     all && factories.filter(({ status }) => status === "active").length > 1 ? [] : ["factory-0"];
@@ -180,7 +185,7 @@ describe("warming the new session form", () => {
           ]),
         );
       }),
-      { includeErrorInReport: true, numRuns: 20 },
+      { examples: [onlyFactory], includeErrorInReport: true, numRuns: 20 },
     );
   });
 
@@ -208,7 +213,7 @@ describe("warming the new session form", () => {
           );
         },
       ),
-      { includeErrorInReport: true, numRuns: 20 },
+      { examples: [[...onlyFactory, ["focus"]]], includeErrorInReport: true, numRuns: 20 },
     );
   });
 });
