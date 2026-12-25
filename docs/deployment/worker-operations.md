@@ -628,8 +628,9 @@ resource relies on provider TTL or operator cleanup.
 
 The reaper counts a sandbox as reaped only when the provider confirms the stop.
 Each connection reports `listed` (with `stopped` and `stopFailed`) or
-`list_failed`. A failed listing, such as a revoked key, is never treated as an
-empty provider.
+`list_failed`. A failed listing, such as a revoked key or a saved key that
+cannot be decrypted, is never treated as an empty provider and never stops the
+other connections' sweep.
 
 Timer tasks are fire-and-forget. There is currently no mutex preventing a slow
 sweep from overlapping its next interval or a manager-triggered maintenance
@@ -670,7 +671,7 @@ Fields can be added. Renaming or removing one requires a new `version`.
 | `sweep_incomplete`               | warn  | `sweep` (`stall` or `reaper`), `reason`                | A read, write or stop failed, so the sweep skipped that work. The next sweep retries it.                                                   |
 | `orphan_reaped`                  | warn  | `ageMs`                                                | The reaper stopped a known sandbox whose run had finished. A cleanup path missed it.                                                       |
 | `orphan_stop_failed`             | error | `ageMs`, `error` (redacted)                            | The provider failed to stop an orphan. It keeps running until the next pass.                                                               |
-| `sandbox_list_failed`            | error | `error` (redacted)                                     | The provider could not list a connection's sandboxes, for example after a key was revoked.                                                 |
+| `sandbox_list_failed`            | error | `error` (redacted)                                     | A connection's sandboxes could not be listed: the provider refused, or the saved key cannot be decrypted.                                  |
 
 `sweep_incomplete` reasons for the stall sweep are `claimed_jobs_unreadable`,
 `worker_heartbeats_unreadable`, `attempt_runs_unreadable`,

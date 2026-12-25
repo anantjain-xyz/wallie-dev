@@ -41,8 +41,7 @@ afterEach(() => {
 });
 
 describe("loadAllConnectedSandboxConnections", () => {
-  it("skips a Daytona row rejected by the current allowlist without aborting other providers", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  it("reports a Daytona row rejected by the current allowlist without aborting other providers", async () => {
     const admin = {
       from: vi.fn((table: string) => ({
         select: () => ({
@@ -88,6 +87,11 @@ describe("loadAllConnectedSandboxConnections", () => {
         workspaceId: "workspace-vercel",
       },
       {
+        error: "Daytona API URL is not allowed by this Wallie deployment.",
+        provider: "daytona",
+        workspaceId: "workspace-invalid",
+      },
+      {
         connection: {
           credentials: {
             apiKey: "decrypted:valid-key",
@@ -100,9 +104,5 @@ describe("loadAllConnectedSandboxConnections", () => {
         workspaceId: "workspace-daytona",
       },
     ]);
-    expect(warn).toHaveBeenCalledWith("[sandbox-reaper] skipping invalid Daytona connection", {
-      error: "Daytona API URL is not allowed by this Wallie deployment.",
-      workspaceId: "workspace-invalid",
-    });
   });
 });
