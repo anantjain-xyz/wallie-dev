@@ -866,7 +866,8 @@ function PipelinePageContent({
                     pipelineId: row.pipeline_id,
                     rejectionCount: row.rejection_count,
                     pullRequests: existing?.pullRequests ?? [],
-                    title: row.title,
+                    // Live updates omit an unchanged title that Postgres stores out of line.
+                    title: row.title ?? existing?.title ?? "",
                     updatedAt: row.updated_at,
                     workspaceId: row.workspace_id,
                   };

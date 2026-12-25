@@ -2926,7 +2926,7 @@ A secret is `absent`, `unbound` or `bound`. A value change increments `material_
 | slot `none` | Archive, Undo                        | `archive`/`unarchive`; optimistic `archivedAt` (and `rejected` if running)                          | `archiveUndoVersionRef`; Undo sends the expected `archivedAt`                  |
 | any pending | success receipt                      | slot `none`; patch applied                                                                          | newer `updatedAt`, or equal with `advancesSameTimestampState`                  |
 | any pending | failure                              | slot `none`; each optimistic key returns to the last confirmed server state (`confirmedSessionRef`) | the key still holds the optimistic value                                       |
-| any         | Realtime row                         | newer row merged                                                                                    | `updatedAt` newer, or equal and advancing                                      |
+| any         | Realtime row                         | newer row merged; long text the event omits keeps its loaded value                                  | `updatedAt` newer, or equal and advancing                                      |
 | any         | Realtime row naming an unknown stage | GET `/state`                                                                                        | recovery coordinator                                                           |
 | any         | RSC refresh                          | snapshot reconciled with rows changed since its baseline                                            | deferred while an action is pending                                            |
 

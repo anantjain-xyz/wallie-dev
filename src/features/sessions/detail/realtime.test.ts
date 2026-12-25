@@ -50,6 +50,38 @@ const baseSession: SessionReviewSession = {
 };
 
 describe("session detail realtime helpers", () => {
+  const liveRow = {
+    archived_at: null,
+    created_at: baseSession.createdAt,
+    current_artifact_id: null,
+    current_artifact_version: 0,
+    current_stage_id: baseSession.currentStageId,
+    id: baseSession.id,
+    linear_issue_id: null,
+    linear_issue_url: null,
+    number: baseSession.number,
+    phase_status: "in_progress" as const,
+    rejection_count: 1,
+    updated_at: "2026-05-21T13:05:00.000Z",
+  };
+
+  it("keeps long text that a live update leaves out", () => {
+    expect(mergeSessionRealtimeRow(baseSession, liveRow)).toMatchObject({
+      promptMd: "Build realtime updates",
+      rejectionCount: 1,
+      title: "Realtime updates",
+    });
+  });
+
+  it("accepts an original request that a live update clears", () => {
+    const next = mergeSessionRealtimeRow(baseSession, {
+      ...liveRow,
+      prompt_md: "",
+      title: "Renamed",
+    });
+    expect(next).toMatchObject({ promptMd: "", title: "Renamed" });
+  });
+
   it("merges session row updates and resolves the new current stage", () => {
     const next = mergeSessionRealtimeRow(baseSession, {
       archived_at: null,

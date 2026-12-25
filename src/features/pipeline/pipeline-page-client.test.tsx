@@ -693,6 +693,21 @@ describe("PipelinePageClient", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a card's title when a live update leaves it out", async () => {
+    const supabase = installSupabaseMock();
+    render(<PipelinePageClient initialData={initialData()} />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      supabase.getStatusHandler()("SUBSCRIBED");
+    });
+    const { title, ...row } = sessionRow(
+      card(1, PLAN_STAGE_ID, { linearIssueId: "WAL-900", updatedAt: "2099-01-01T00:00:00.000Z" }),
+    );
+    act(() => supabase.getSessionsHandler()?.({ eventType: "UPDATE", new: row }));
+    expect(await screen.findByText(/WAL-900/)).toBeTruthy();
+    expect(screen.getByText(title)).toBeTruthy();
+  });
+
   it("retains a fetched PR when recovery first introduces its card", async () => {
     vi.useFakeTimers();
     const supabase = installSupabaseMock();

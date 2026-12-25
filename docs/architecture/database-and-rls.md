@@ -351,6 +351,9 @@ mock.
 
 - Realtime tables are explicitly added to the publication.
 - Consumers of delete events may require `REPLICA IDENTITY FULL`.
+- Without `REPLICA IDENTITY FULL`, an update event omits an unchanged value that
+  Postgres stores out of line, such as a long `sessions.prompt_md`. Treat a
+  missing column as unchanged and keep the loaded value.
 - Publication changes must be applied on a live local stack (`supabase db reset`
   and `pnpm check:db-tests` when the stack is running). SQL-text assertions are
   not a substitute.
