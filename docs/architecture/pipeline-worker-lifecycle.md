@@ -41,7 +41,9 @@ definition, not by the copy in the baseline.
 - `GET /api/workspaces/{workspaceId}/runs/{runId}` finds one exact attempt,
   including older retries. `sessionRunHref` opens that run in existing Session
   activity. The catalog uses the stored job attempt count, which may be absent
-  on historical or unclaimed runs. The session UI still displays stage ordinals.
+  on historical or unclaimed runs. The session UI still displays stage ordinals,
+  and reads the catalog's `stage_ordinal` for a linked run outside the loaded
+  history.
 - List and lookup return transcript availability, usage, and recovery metadata.
   They use bounded reads and keep transcript content in the history loaders.
   Recovery metadata distinguishes queue state, publication timing, and retained

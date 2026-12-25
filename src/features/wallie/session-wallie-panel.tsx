@@ -937,10 +937,18 @@ function SessionWalliePanelContent({
           .maybeSingle();
         if (sequence !== linkedRunSequence.current) return;
         if (error || !row) throw new Error("The linked run is unavailable in this session.");
+        // Runs are labelled by their ordinal within the stage. `attempt_count` is
+        // the job's claim count, which restarts with every new job.
+        const catalog = await supabase.rpc("list_workspace_run_catalog", {
+          p_workspace_id: session.workspaceId,
+          p_run_id: id,
+          p_limit: 1,
+        });
+        if (sequence !== linkedRunSequence.current) return;
+        const attemptCount = catalog.data?.[0]?.stage_ordinal;
+        if (catalog.error || !attemptCount) throw new Error("The run's attempt is unavailable.");
         setRuns((current) =>
-          mergeWallieRuns(current, [
-            mapAgentRunRow(row, memberIndex, [], { attemptCount: row.attempt_count ?? 1 }),
-          ]),
+          mergeWallieRuns(current, [mapAgentRunRow(row, memberIndex, [], { attemptCount })]),
         );
       }
       if (sequence !== linkedRunSequence.current) return;

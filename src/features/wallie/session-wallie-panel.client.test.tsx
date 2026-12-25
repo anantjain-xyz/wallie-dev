@@ -802,6 +802,11 @@ describe("SessionWalliePanel run history lifecycle", () => {
       maybeSingle: async () => ({ data: linkedRow, error: null }),
     };
     const fake = fakeSupabase();
+    const catalog = vi.fn(async () => ({
+      data: linkedRow ? [{ run_id: id, stage_ordinal: 3 }] : [],
+      error: null,
+    }));
+    Object.assign(fake.supabase, { rpc: catalog });
     const original = fake.supabase.from.bind(fake.supabase);
     vi.spyOn(fake.supabase, "from").mockImplementation(((table: string) =>
       table === "agent_runs" ? builder : original(table as never)) as never);
@@ -823,6 +828,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       status: "success",
       model_provider: "codex",
       model_name: "test",
+      // The job's claim count, which restarts after each rejection.
       attempt_count: 1,
       created_at: "2026-07-18T14:00:00Z",
       updated_at: "2026-07-18T14:00:00Z",
@@ -848,6 +854,14 @@ describe("SessionWalliePanel run history lifecycle", () => {
       ).toBe("true"),
     );
     expect(screen.queryByText(/The linked run is unavailable in this session/)).toBeNull();
+    expect(catalog).toHaveBeenCalledWith("list_workspace_run_catalog", {
+      p_workspace_id: "workspace-1",
+      p_run_id: id,
+      p_limit: 1,
+    });
+    expect(view.container.querySelector(`[data-run-id="${id}"]`)?.textContent).toMatch(
+      /Attempt\s*3/,
+    );
   });
   it("cancels a queued rejected-stage rerun through the run fallback", async () => {
     const queued = run(1, {
