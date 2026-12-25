@@ -118,7 +118,8 @@ export function AnalyticsFilterBar({
             <p className="text-xs leading-4 text-muted">
               Couldn’t load deploy environments.{" "}
               <button
-                className="cursor-pointer text-accent underline underline-offset-2"
+                // The 44px touch target overhangs the line instead of growing it.
+                className="cursor-pointer max-md:-my-3.5 pointer-coarse:-my-3.5 text-accent underline underline-offset-2"
                 disabled={pending}
                 onClick={() => startTransition(() => router.refresh())}
                 type="button"
