@@ -169,4 +169,33 @@ describe("factory overview invariants", () => {
       ),
     );
   });
+
+  it("reports unknown default stages, never none, whenever a pipeline or stage read fails before the first release", async () => {
+    const owner = { factory_id: "factory", workspace_id: "workspace" };
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.constantFrom("Plan", "Build", "Verify"), { maxLength: 3 }),
+        fc.subarray(["pipelines", "pipeline_stages"]),
+        async (names, failing) => {
+          const tables = {
+            pipelines: [{ ...owner, id: "pipeline", is_default: true }],
+            pipeline_stages: names.map((name, position) => ({
+              ...owner,
+              name,
+              pipeline_id: "pipeline",
+              position,
+            })),
+          };
+          const { defaultStageNames } = await load(database(tables, failing));
+          expect(defaultStageNames).toEqual(failing.length ? null : names);
+        },
+      ),
+      {
+        examples: [
+          [["Plan"], ["pipelines"]],
+          [["Plan"], ["pipeline_stages"]],
+        ],
+      },
+    );
+  });
 });

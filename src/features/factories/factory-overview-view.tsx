@@ -109,8 +109,10 @@ export function FactoryOverviewView({
     : undefined;
   const published = data.release.kind === "published" ? data.release.release : null;
   const unpublished = data.release.kind === "unpublished";
-  const stages = stageList(data.defaultStageNames);
-  const defaultStages = `the default stages${stages ? `, ${stages}` : ""}`;
+  const stages = stageList(data.defaultStageNames ?? []);
+  const defaultStages = data.defaultStageNames
+    ? `the default stages${stages ? `, ${stages}` : ""}`
+    : "the default stages, which couldn’t be loaded";
 
   // The sections below are the Factory sub-navigation written out: the same
   // groups, labels, order and visibility, from the same function and inputs.

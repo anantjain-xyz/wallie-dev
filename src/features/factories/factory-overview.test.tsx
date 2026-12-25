@@ -149,6 +149,22 @@ describe("FactoryOverviewView", () => {
     expect(markup).toContain("None yet, so sessions start manually.");
   });
 
+  it("says when the default stages could not be loaded before the first release", () => {
+    const failed = { ...unpublishedData, defaultStageNames: null };
+    expect(render(failed)).toContain(
+      "Until the first release, sessions run the default stages, which couldn’t be loaded.",
+    );
+    expect(
+      render({
+        ...failed,
+        workflows: { blocked: [], hasMore: false, publishedCount: 0, total: 0 },
+      }),
+    ).toContain("Sessions will run the default stages, which couldn’t be loaded.");
+    expect(render({ ...unpublishedData, defaultStageNames: [] })).not.toContain(
+      "couldn’t be loaded",
+    );
+  });
+
   it("moves the one primary button to Test and publish once a draft is saved", () => {
     const markup = render({ ...unpublishedData, hasDraft: true });
 

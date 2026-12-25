@@ -54,7 +54,8 @@ export type FactoryOverviewData = {
    * the definition (it is not read for them).
    */
   hasDraft: boolean | null;
-  defaultStageNames: string[];
+  /** `null` when the default pipeline's stages could not be read. */
+  defaultStageNames: string[] | null;
   agentsCount: number | null;
   scorersCount: number | null;
   workflows: {
@@ -77,26 +78,27 @@ export type FactoryOverviewData = {
   activeGrantsCount: number | null;
 };
 
-export async function loadDefaultWorkflowStageNames(
+async function loadDefaultStageNames(
   supabase: Client,
   workspaceId: string,
   factory: { id: string; is_default: boolean },
-  publishedStages?: readonly { name: string }[],
 ): Promise<string[]> {
-  if (publishedStages?.length) {
-    return publishedStages.map(({ name }) => name.trim()).filter(Boolean);
-  }
-  const { data: pipeline } = await selectFactoryBaselinePipeline(supabase, workspaceId, factory);
+  const { data: pipeline, error: pipelineError } = await selectFactoryBaselinePipeline(
+    supabase,
+    workspaceId,
+    factory,
+  );
+  if (pipelineError) throw pipelineError;
   if (!pipeline) return [];
-  // eslint-disable-next-line wallie-supabase/no-ignored-query-error -- frozen: a read error is shown as no rows
-  const { data: stages } = await supabase
+  const { data: stages, error: stagesError } = await supabase
     .from("pipeline_stages")
     .select("name")
     .eq("workspace_id", workspaceId)
     .eq("pipeline_id", pipeline.id)
     .is("archived_at", null)
     .order("position", { ascending: true });
-  return (stages ?? []).map(({ name }) => name.trim()).filter(Boolean);
+  if (stagesError) throw stagesError;
+  return stages.map(({ name }) => name.trim()).filter(Boolean);
 }
 
 export async function loadFactoryOverviewData(
@@ -243,10 +245,10 @@ export async function loadFactoryOverviewData(
     release.kind === "published"
       ? release.release.stageNames
       : release.kind === "unpublished"
-        ? await loadDefaultWorkflowStageNames(supabase, workspaceId, {
+        ? await loadDefaultStageNames(supabase, workspaceId, {
             id: factory.id,
             is_default: factory.isDefault,
-          }).catch(() => [])
+          }).catch(() => null)
         : [];
 
   const workflows = workflowsResult
