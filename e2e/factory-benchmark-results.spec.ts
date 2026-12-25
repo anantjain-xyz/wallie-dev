@@ -95,10 +95,10 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
     await capture(page, info, "benchmark-comparison-results-desktop");
 
     const shownIds: string[] = [];
-    let afterTrialId: string | undefined;
+    let trialsAfter: string | undefined;
     for (let index = 0; index < 4; index += 1) {
       const query = new URLSearchParams({ limit: "24" });
-      if (afterTrialId) query.set("afterTrialId", afterTrialId);
+      if (trialsAfter) query.set("trialsAfter", trialsAfter);
       const response = await page.request.get(`${endpoint}/comparison?${query}`);
       expect(response.ok(), await response.text()).toBeTruthy();
       const report = benchmarkComparisonSchema.parse(await response.json());
@@ -141,9 +141,9 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
         const cursor = report.nextCursor.trialId;
         await next.focus();
         await page.keyboard.press("Enter");
-        await expect(page).toHaveURL((url) => url.searchParams.get("afterTrialId") === cursor);
+        await expect(page).toHaveURL((url) => url.searchParams.get("trialsAfter") === cursor);
         await expect(rows.first().locator("th a")).not.toHaveId(`trial-${ids[0]}`);
-        afterTrialId = cursor;
+        trialsAfter = cursor;
       } else {
         expect(index).toBe(3);
         await expect(next).toHaveCount(0);

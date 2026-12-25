@@ -94,4 +94,28 @@ describe("Benchmark comparison page", () => {
       { numRuns: 60 },
     );
   });
+
+  it("continues after a trial from `trialsAfter` only, so an old `afterTrialId` link opens the first page", async () => {
+    mocks.candidates = [];
+    const trialsAfter = fixtureId(20);
+    for (const [query, expected] of [
+      [{ trialsAfter }, trialsAfter],
+      [{ afterTrialId: trialsAfter }, undefined],
+    ] as const) {
+      vi.clearAllMocks();
+      mocks.comparison.mockResolvedValue(buildComparison());
+      mocks.frontier.mockResolvedValue(buildFrontier());
+      await expect(
+        BenchmarkComparisonPage({
+          params: Promise.resolve({
+            experimentId: fixtureId(1),
+            suiteId: fixtureId(9),
+            workspaceSlug: "paper",
+          }),
+          searchParams: Promise.resolve(query),
+        }),
+      ).rejects.toThrow("404");
+      expect(mocks.comparison.mock.calls[0][1].trialsAfter).toBe(expected);
+    }
+  });
 });

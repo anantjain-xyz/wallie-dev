@@ -133,7 +133,7 @@ export default async function BenchmarkComparisonPage({
   // `afterCandidateKey` paged the old, separate configuration table. It is
   // still accepted so old links resolve, but configurations now page together.
   const trials = benchmarkComparisonQuerySchema.safeParse({
-    afterTrialId: query.afterTrialId,
+    trialsAfter: query.trialsAfter,
     afterCandidateKey: query.afterCandidateKey,
     limit: "24",
     candidateLimit: "16",
@@ -282,7 +282,7 @@ export default async function BenchmarkComparisonPage({
   );
   const resultCursors = {
     factory: factory.id,
-    afterTrialId: trials.data.afterTrialId,
+    trialsAfter: trials.data.trialsAfter,
     beforeCapturedAt: history.data.beforeCapturedAt,
     beforeExportId: history.data.beforeExportId,
   };
@@ -473,22 +473,22 @@ export default async function BenchmarkComparisonPage({
         <BenchmarkComparisonTrials
           comparison={comparison}
           firstHref={
-            trials.data.afterTrialId
-              ? `${href({ afterTrialId: undefined })}#comparison-trials`
+            trials.data.trialsAfter
+              ? `${href({ trialsAfter: undefined })}#comparison-trials`
               : undefined
           }
           names={names}
           nextHref={
             comparison.nextCursor
-              ? `${href({ afterTrialId: comparison.nextCursor.trialId })}#comparison-trials`
+              ? `${href({ trialsAfter: comparison.nextCursor.trialId })}#comparison-trials`
               : undefined
           }
-          pageKey={`${experimentId}:${trials.data.afterTrialId ?? ""}`}
+          pageKey={`${experimentId}:${trials.data.trialsAfter ?? ""}`}
           scorerRevisionId={frontier.scorer?.id ?? null}
           trialHref={(trialId) =>
             workspaceBenchmarkTrialPath(workspaceSlug, suiteId, experimentId, trialId, {
               factory: factory.id,
-              afterTrialId: trials.data.afterTrialId,
+              trialsAfter: trials.data.trialsAfter,
               scorerRevisionId: frontierQuery.data.scorerRevisionId,
               qualityFloorPercent: qualityFloorQuery,
               minResolvedTrials: minimumResolvedQuery,
