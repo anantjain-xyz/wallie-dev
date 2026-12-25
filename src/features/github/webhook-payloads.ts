@@ -21,7 +21,7 @@ export const pullRequestEventSchema = z.object({
     html_url: z
       .string()
       .url()
-      .refine((value) => new URL(value).protocol === "https:"),
+      .refine((value) => URL.parse(value)?.protocol === "https:"),
     merged: z.boolean(),
     number: z.number().int().positive().max(2_147_483_647),
     state: z.enum(["closed", "open"]),
