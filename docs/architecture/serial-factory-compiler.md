@@ -164,7 +164,7 @@ without one keep their bytes, so they run on old and new workers alike.
 ## Stage order and prompt references
 
 - Stage prompts can reference artifacts from earlier stages. Shared operating rules can reference any stage. A conditional such as `{{#if artifact.previousStages.design-review}}…{{/if}}` lets shared rules wait until the artifact exists.
-- A stage with `anyoneCanApprove: false` and an empty approver list uses Wallie's existing owner and admin approval policy. Explicit approver IDs must resolve to eligible workspace members.
+- A stage with `anyoneCanApprove: false` and an empty approver list uses Wallie's existing owner and admin approval policy. Explicit approver IDs must resolve to eligible workspace members when the definition is published. Approvers who leave later stay in the immutable definition but are ignored; once none of them is an active member, the owner and admin policy applies.
 - The compiler resolves these references to stage UUIDs and preserves prompt text. At execution, the existing renderer receives classified configuration and separately classified session, repository, feedback, and artifact values.
 - Named-agent instructions are static text. Template tokens in those
   instructions remain literal and introduce no artifact dependencies.

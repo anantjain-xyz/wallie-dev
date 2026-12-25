@@ -246,6 +246,38 @@ describe("session repositories route", () => {
     expect(pinnedQuery.in).toHaveBeenCalledWith("id", ["repo-pinned", "repo-alternate"]);
   });
 
+  it.each([
+    { active: [], canAutoApprovePlanStage: true },
+    { active: [{ id: "listed" }], canAutoApprovePlanStage: undefined },
+  ])(
+    "offers an admin plan auto-approval only when no listed approver is active ($active)",
+    async ({ active, canAutoApprovePlanStage }) => {
+      const supabase = grantAccess("repo-pinned", "admin");
+      const members = { eq: () => members, in: async () => ({ data: active, error: null }) };
+      const repositories = {
+        eq: () => repositories,
+        in: () => repositories,
+        order: async () => ({ data: [], error: null }),
+      };
+      supabase.from.mockImplementation((table) => ({
+        select: () => (table === "workspace_members" ? members : repositories),
+      }));
+      mocked.loadActiveFactoryExecution.mockResolvedValueOnce({
+        canonicalDigest: "a".repeat(64),
+        factoryId: "factory-1",
+        pipelineId: "compiled-pipeline",
+        repositoryId: "repo-pinned",
+        stages: [
+          { anyoneCanApprove: false, approverMemberIds: ["removed", "listed"], slug: "plan" },
+        ],
+      });
+
+      const response = await GET(new Request("http://localhost"), routeContext());
+
+      expect((await response.json()).canAutoApprovePlanStage).toBe(canAutoApprovePlanStage);
+    },
+  );
+
   it.each(["admin", "member"] as const)(
     "exposes reviewed stage choices only for an authorized %s",
     async (role) => {

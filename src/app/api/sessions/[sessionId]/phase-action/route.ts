@@ -9,6 +9,7 @@ import type {
 } from "@/features/sessions/mutation-contracts";
 import { handleApproval } from "@/lib/pipeline/processor";
 import { followUpSessionCommand } from "@/lib/sessions/follow-up-command";
+import { withActiveApprovers } from "@/lib/pipeline/approvers";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { withServerTiming, type ServerTimingCollector } from "@/lib/server-timing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -396,7 +397,9 @@ async function checkApproverAuthorization(
   // path regardless of who the caller is.
   const admin = createSupabaseAdminClient();
   const pinned = await loadPinnedFactoryExecution(admin, session);
-  const pinnedStage = pinned?.stages.find(({ id }) => id === session.current_stage_id);
+  const admittedStage = pinned?.stages.find(({ id }) => id === session.current_stage_id);
+  const pinnedStage =
+    admittedStage && (await withActiveApprovers(admin, session.workspace_id, admittedStage));
   const { data: stage, error } = pinned
     ? {
         data: pinnedStage && {
@@ -426,9 +429,9 @@ async function checkApproverAuthorization(
     return null;
   }
 
-  // Empty list: fall back to workspace owners/admins.
+  // Nobody listed, or nobody listed is still a member: fall back to workspace owners/admins.
   if (memberRole !== "owner" && memberRole !== "admin") {
-    return `Only workspace owners and admins can approve the ${stage.name} stage (no approver list set).`;
+    return `Only workspace owners and admins can approve the ${stage.name} stage (no active approver is listed).`;
   }
   return null;
 }

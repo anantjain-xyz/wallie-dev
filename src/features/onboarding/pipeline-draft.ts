@@ -1,5 +1,5 @@
 import type { WorkspaceMemberSummary } from "@/features/pipeline/editor-primitives";
-import type { PipelineStage } from "@/features/sessions/types";
+import type { PipelineConfiguration, PipelineStage } from "@/features/sessions/types";
 
 /*
  * The onboarding pipeline editor's draft model: stage rows as the person edits
@@ -107,8 +107,21 @@ export function keepKnownApproverIds(
   });
 }
 
-export function nextUniqueSlug(base: string, stages: DraftPipelineStage[]): string {
-  const existing = new Set(stages.map((stage) => stage.slug));
+/**
+ * Slugs a new stage cannot take although no draft row shows them. An archived
+ * stage keeps its slug, and a saved stage removed from the draft is archived by
+ * the same save.
+ */
+export function reservedStageSlugs(pipeline: PipelineConfiguration | null): string[] {
+  return [...(pipeline?.stages ?? []), ...(pipeline?.archivedStages ?? [])].map(({ slug }) => slug);
+}
+
+export function nextUniqueSlug(
+  base: string,
+  stages: DraftPipelineStage[],
+  reservedSlugs: readonly string[] = [],
+): string {
+  const existing = new Set([...stages.map((stage) => stage.slug), ...reservedSlugs]);
   const primary = truncateSlugBase(base, STAGE_SLUG_MAX_LENGTH);
   if (!existing.has(primary)) return primary;
   let index = 2;
@@ -120,7 +133,10 @@ export function nextUniqueSlug(base: string, stages: DraftPipelineStage[]): stri
   }
 }
 
-export function createDraftStage(stages: DraftPipelineStage[] = []): DraftPipelineStage {
+export function createDraftStage(
+  stages: DraftPipelineStage[] = [],
+  reservedSlugs: readonly string[] = [],
+): DraftPipelineStage {
   const name = "New stage";
   return {
     anyoneCanApprove: false,
@@ -130,7 +146,7 @@ export function createDraftStage(stages: DraftPipelineStage[] = []): DraftPipeli
     key: `${NEW_STAGE_KEY_PREFIX}${crypto.randomUUID()}`,
     name,
     promptTemplateMd: "",
-    slug: nextUniqueSlug(slugifyStageName(name), stages),
+    slug: nextUniqueSlug(slugifyStageName(name), stages, reservedSlugs),
     slugManual: false,
   };
 }
@@ -143,8 +159,11 @@ export function submittedStageId(stage: DraftPipelineStage): string {
   return stage.id ?? stage.key.slice(NEW_STAGE_KEY_PREFIX.length);
 }
 
-export function appendDraftStage(stages: DraftPipelineStage[]): DraftPipelineStage[] {
-  return [...stages, createDraftStage(stages)];
+export function appendDraftStage(
+  stages: DraftPipelineStage[],
+  reservedSlugs: readonly string[] = [],
+): DraftPipelineStage[] {
+  return [...stages, createDraftStage(stages, reservedSlugs)];
 }
 
 export function updateDraftStage(
@@ -163,6 +182,7 @@ export function updateDraftStageName(
   stages: DraftPipelineStage[],
   index: number,
   name: string,
+  reservedSlugs: readonly string[] = [],
 ): DraftPipelineStage[] {
   const stage = stages[index];
   if (!stage) return stages;
@@ -172,7 +192,7 @@ export function updateDraftStageName(
   const others = stages.filter((_, currentIndex) => currentIndex !== index);
   return updateDraftStage(stages, index, {
     name,
-    slug: nextUniqueSlug(slugifyStageName(name), others),
+    slug: nextUniqueSlug(slugifyStageName(name), others, reservedSlugs),
   });
 }
 

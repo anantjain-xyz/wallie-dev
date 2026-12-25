@@ -413,8 +413,11 @@ export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWor
         loadingMore={state.loadingMore}
         loadMoreFailed={state.loadMoreFailed}
         onArchive={(session) =>
-          // Archiving stops running work, so that case asks first, as the ledger does.
-          session.phaseStatus === "in_progress" ? setConfirming(session) : archive(session)
+          // Archiving stops queued and running work, so those cases ask first, as the
+          // ledger does. A rejected session can hold a queued rerun or retry.
+          session.phaseStatus === "in_progress" || session.phaseStatus === "rejected"
+            ? setConfirming(session)
+            : archive(session)
         }
         onShowAll={state.setShowAll}
         onToggleCollapsed={() => {

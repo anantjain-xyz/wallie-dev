@@ -24,8 +24,8 @@ function fixtureSession(
 }
 
 /**
- * Two pins, then recents newest first: long titles, one still running, and
- * enough of them that Show all makes the sidebar scroll.
+ * Two pins, then recents newest first: long titles, one still running, one
+ * rejected, and enough of them that Show all makes the sidebar scroll.
  */
 export const FIXTURE_SIDEBAR_SESSIONS: SidebarSessionList = {
   hasMore: false,
@@ -46,7 +46,9 @@ export const FIXTURE_SIDEBAR_SESSIONS: SidebarSessionList = {
     fixtureSession(230, "Add pinning and archiving to sidebar sessions", "2026-12-23T09:40:00Z", {
       phaseStatus: "in_progress",
     }),
-    fixtureSession(229, "Fix flaky checkout E2E test", "2026-12-23T08:12:00Z"),
+    fixtureSession(229, "Fix flaky checkout E2E test", "2026-12-23T08:12:00Z", {
+      phaseStatus: "rejected",
+    }),
     fixtureSession(227, "Migrate analytics charts to the new palette", "2026-12-22T17:30:00Z"),
     fixtureSession(225, "Document workspace secrets rotation", "2026-12-22T12:00:00Z", {
       phaseStatus: "approved",

@@ -20,6 +20,7 @@ import {
   moveDraftStage,
   pipelineValidationTargetId,
   removeDraftStage,
+  reservedStageSlugs,
   resolveFocusAfterStageRemoval,
   serializePipelineDraft,
   stageDisplayName,
@@ -42,7 +43,7 @@ import {
   PipelineTextField,
   type WorkspaceMemberSummary,
 } from "@/features/pipeline/editor-primitives";
-import type { SessionPipeline } from "@/features/sessions/types";
+import type { PipelineConfiguration } from "@/features/sessions/types";
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 
 type OnboardingPipelineEditorProps = {
@@ -54,10 +55,10 @@ type OnboardingPipelineEditorProps = {
   onCancel?: () => void;
   onDraftStateChange?: (state: OnboardingStepDraftState) => void;
   /** Receives the saved pipeline. Saving doesn't complete the step; the footer's Continue does. */
-  onSaved: (pipeline: SessionPipeline) => void;
+  onSaved: (pipeline: PipelineConfiguration) => void;
   /** Reports the footer's Continue: "Save and continue" saves the draft before setup advances. */
   onStepActionStateChange?: (state: OnboardingStepActionState | null) => void;
-  pipeline: SessionPipeline | null;
+  pipeline: PipelineConfiguration | null;
   /** "secondary" when the footer's Continue is the primary action. */
   saveVariant?: "primary" | "secondary";
   workspaceId: string;
@@ -97,6 +98,7 @@ export function OnboardingPipelineEditor({
   const nameError = validation.ok
     ? undefined
     : validation.issues.find((issue) => issue.field === "pipeline-name")?.message;
+  const reservedSlugs = reservedStageSlugs(pipeline);
   const editable = canManage && !isSaving && !navigationPending;
   const dirty = Boolean(
     pipeline &&
@@ -157,7 +159,7 @@ export function OnboardingPipelineEditor({
   }
 
   function handleAddStage() {
-    const next = appendDraftStage(stages);
+    const next = appendDraftStage(stages, reservedSlugs);
     const added = next[next.length - 1]!;
     setStages(next);
     announce(
@@ -224,7 +226,7 @@ export function OnboardingPipelineEditor({
         return false;
       }
 
-      const { pipeline: saved } = (await response.json()) as { pipeline: SessionPipeline };
+      const { pipeline: saved } = (await response.json()) as { pipeline: PipelineConfiguration };
       if (!saved?.id || !Array.isArray(saved.stages)) throw new Error("Missing saved pipeline");
       notifySessionRepositoriesChanged(workspaceId);
       setName(saved.name);
@@ -293,7 +295,7 @@ export function OnboardingPipelineEditor({
             isLast={index === stages.length - 1}
             onChange={(patch) => setStages((current) => updateDraftStage(current, index, patch))}
             onChangeName={(nextName) =>
-              setStages((current) => updateDraftStageName(current, index, nextName))
+              setStages((current) => updateDraftStageName(current, index, nextName, reservedSlugs))
             }
             onMoveDown={() => applyMove(index, 1)}
             onMoveUp={() => applyMove(index, -1)}

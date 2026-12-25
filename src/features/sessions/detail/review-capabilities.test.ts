@@ -2,8 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() }));
 
+const { loadPinnedFactoryExecution } = vi.hoisted(() => ({
+  loadPinnedFactoryExecution: vi.fn(async (): Promise<unknown> => null),
+}));
+vi.mock("@/lib/factory-definitions/runtime-definition", () => ({ loadPinnedFactoryExecution }));
+
 import {
+  canApproveSessionStage,
   loadSessionReviewCapabilities,
+  loadSessionStageApprovers,
   resolveLatestRunFailure,
 } from "@/features/sessions/detail/review-capabilities";
 
@@ -130,5 +137,41 @@ describe("loadSessionReviewCapabilities viewer reads", () => {
     await expect(
       loadSessionReviewCapabilities({ ...input, supabase: supabase as never }),
     ).resolves.toMatchObject({ canApprove: false, canManageRetainedContent: false });
+  });
+});
+
+describe("approvers of a pinned stage", () => {
+  const session = {
+    execute_pinned_definition: true,
+    factory_definition_revision_id: "revision-1",
+    pipeline_id: "pipeline-1",
+    workspace_id: "workspace-1",
+  };
+  type Result = { data: { id: string }[] | null; error: unknown };
+
+  async function load(result: Result) {
+    loadPinnedFactoryExecution.mockResolvedValueOnce({
+      stages: [{ anyoneCanApprove: false, approverMemberIds: ["removed", "listed"], id: "plan" }],
+    });
+    const members = { eq: () => members, in: async () => result, select: () => members };
+    return loadSessionStageApprovers({ from: () => members } as never, session, "plan");
+  }
+
+  it("falls back to owners and admins once no listed approver is active", async () => {
+    const stage = await load({ data: [], error: null });
+    expect(canApproveSessionStage(stage, { id: "owner", role: "owner" })).toBe(true);
+    expect(canApproveSessionStage(stage, { id: "admin", role: "admin" })).toBe(true);
+    expect(canApproveSessionStage(stage, { id: "other", role: "member" })).toBe(false);
+  });
+
+  it("stays exclusive while one listed approver is active", async () => {
+    const stage = await load({ data: [{ id: "listed" }], error: null });
+    expect(canApproveSessionStage(stage, { id: "listed", role: "member" })).toBe(true);
+    expect(canApproveSessionStage(stage, { id: "owner", role: "owner" })).toBe(false);
+  });
+
+  it("surfaces a member read error instead of opening the stage to owners", async () => {
+    const error = { code: "57014", message: "canceling statement due to statement timeout" };
+    await expect(load({ data: null, error })).rejects.toBe(error);
   });
 });

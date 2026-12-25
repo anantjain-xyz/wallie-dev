@@ -242,6 +242,10 @@ Approval is one transactional database operation:
   then follows this precedence: `anyone_can_approve = true` allows any active
   member; otherwise a nonempty approver list allows only its active members;
   otherwise only active owners and admins may approve.
+  Removing a member prunes them from live stages. A pinned definition is
+  immutable, so `internal.session_execution_stages` and `withActiveApprovers()`
+  leave out its listed approvers who are no longer active human members. When
+  none is left, the list counts as empty.
 - An active predecessor must have an exact successful job attempt and run for
   the reviewed stage. Approval completes only that job; PR delivery uses the
   durable checkpoint and does not require the coding-agent sandbox to remain alive.
