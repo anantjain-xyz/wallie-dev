@@ -343,6 +343,13 @@ function rejectionError(code: string | undefined, message: string | undefined) {
       "This review changed. Refresh the review before requesting changes.",
       409,
     );
+  // A specification needs `feedbackSubmission`; without it the RPC refuses every retry.
+  if (code === "22023")
+    return errorResponse(
+      "invalid_input",
+      "Send this feedback with the review it answers. Refresh the review before requesting changes.",
+      400,
+    );
   if (code === "55000")
     return errorResponse(
       "mutation_conflict",

@@ -357,11 +357,11 @@ How to read this: [README](README.md).
 ### 6ad52846-3: Malformed but signed GitHub webhooks returned 500
 
 - Fix: [`6ad52846`](https://github.com/anantjain-xyz/wallie-dev/commit/6ad528462f1ea95e19acae6eae256d8eb0495645) ([#561](https://github.com/anantjain-xyz/wallie-dev/pull/561))
-- Invariant: Every correctly signed, non-empty webhook body that is not JSON, and every signed installation, installation_repositories or pull_request event whose required field is missing or has the wrong JSON type, is answered 400 without an exception and without any database call.
+- Invariant: Every correctly signed webhook body that is not JSON, an empty one included, and every signed installation, installation_repositories or pull_request event whose required field is missing or has the wrong JSON type, is answered 400 without an exception and without any database call.
 - Root cause: missing-input-validation
 - Test: `src/app/api/github/webhooks/route.invariants.test.ts`, “POST /api/github/webhooks > answers 400 without touching the database for a signed installation or pull_request event with a required field missing or of the wrong type”
   - With the bug back: `Counterexample: [{"event":"installation","rawBody":"{\"installation\":{\"id\":123}}"}]`
-- Test: `src/app/api/github/webhooks/route.invariants.test.ts`, “POST /api/github/webhooks > answers 400 without touching the database for every signed non-empty body that is not JSON”
+- Test: `src/app/api/github/webhooks/route.invariants.test.ts`, “POST /api/github/webhooks > answers 400 without touching the database for every signed body that is not JSON, empty included”
   - With the bug back: `Counterexample: [{"event":"installation","rawBody":" "}]`
 
 ### 6c6b7883-1: Theme colour pairs failed WCAG AA contrast

@@ -435,6 +435,8 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
 
   it("reports a failed plain rejection with an answer of its own, and never repeats its error text", async () => {
     const answers: Record<string, [number, string]> = {
+      // A specification rejected without its review receipt: a retry cannot succeed.
+      "22023": [400, "invalid_input"],
       "40001": [409, "stale_version"],
       "42501": [403, "forbidden"],
       "55000": [409, "mutation_conflict"],
