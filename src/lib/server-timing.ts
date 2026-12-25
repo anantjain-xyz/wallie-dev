@@ -4,6 +4,8 @@ import { appendFileSync } from "node:fs";
 
 import { headers } from "next/headers";
 
+import { redactedLogError } from "@/lib/worker/log-error";
+
 type TimingMetadataValue = boolean | number | string | null | undefined;
 type TimingMetadata = Record<string, TimingMetadataValue>;
 
@@ -112,7 +114,7 @@ export async function withServerTiming<T>(
         segments.push({
           durationMs: roundDuration(performance.now() - segmentStartedAt),
           metadata: {
-            error: error instanceof Error ? error.message : String(error),
+            error: redactedLogError(error),
           },
           name: segmentName,
           ok: false,
@@ -138,7 +140,7 @@ export async function withServerTiming<T>(
   } catch (error) {
     const record = {
       durationMs: roundDuration(performance.now() - startedAt),
-      error: error instanceof Error ? error.message : String(error),
+      error: redactedLogError(error),
       ...requestMetadata,
       ...metadata,
       name,

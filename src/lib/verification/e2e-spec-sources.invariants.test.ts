@@ -200,12 +200,7 @@ function hrefPattern(node: ts.Node): RegExp | null {
 
 describe("destinations the browser specs expect", () => {
   // Fix: 4fc30fdf (#1226)
-  it("every Settings or Workspace href a spec expects is one the current route helpers can produce, outside the named exceptions", () => {
-    /** Stale today: Connect GitHub and Sandbox connections link to Workspace → Integrations. */
-    const stale = [
-      "e2e/factory-qualification.spec.ts › `${settings}?category=integrations&factory=${pipeline.factory_id}#github`",
-      "e2e/factory-qualification.spec.ts › `${settingsPath}#sandbox`",
-    ];
+  it("every Settings or Workspace href a spec expects is one the current route helpers can produce", () => {
     const produced = new Set<string>([workspaceAreaPath("northwind")]);
     const queries = ["", "provider=codex", `factory=${randomUUID()}`, "oauthView=history"];
     for (const anchor of Object.keys(SETTINGS_SECTION_HOMES)) {
@@ -239,9 +234,7 @@ describe("destinations the browser specs expect", () => {
         const pattern = hrefPattern(value);
         const key = `${file} › ${text}`;
         checked++;
-        if (stale.includes(key) || (pattern && [...produced].some((href) => pattern.test(href)))) {
-          continue;
-        }
+        if (pattern && [...produced].some((href) => pattern.test(href))) continue;
         unknown.push(key);
       }
     }

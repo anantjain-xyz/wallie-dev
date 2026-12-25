@@ -65,6 +65,10 @@ function accessWasDenied(status: number, code: string) {
   return status === 401 || status === 403 || code === "42501" || code === "P0002";
 }
 
+function readIsTransient(status: number, code: string) {
+  return [0, 502, 503, 504].includes(status) || /^(08|53|57P0[123]|57014)/.test(code);
+}
+
 export function loadRunTranscript(input: Input): Promise<RunTranscriptPage | null> {
   return loadScopedRunTranscript({ ...input, readOwner: () => readOwner(input) });
 }
@@ -114,7 +118,7 @@ export async function loadScopedRunTranscript(
     const { data, error, status } = await (input.signal ? query.abortSignal(input.signal) : query);
     if (error) {
       if (accessWasDenied(status, error.code)) return null;
-      if ([0, 502, 503, 504].includes(status) || /^(08|53|57P0[123]|57014)/.test(error.code)) {
+      if (readIsTransient(status, error.code)) {
         input.signal?.throwIfAborted();
         const current = await input.readOwner();
         if (!current) return null;
@@ -204,6 +208,7 @@ async function readOwner(input: Input): Promise<RunTranscriptOwner | null> {
     p_limit: 1,
   });
   if (error && accessWasDenied(status, error.code)) return null;
+  if (error && readIsTransient(status, error.code)) throw new RunTranscriptReadError();
   if (error) throw error;
   return data?.[0] ?? null;
 }

@@ -3609,9 +3609,9 @@ How to read this: [README](README.md).
 ### dce4c09f-1: Blank optional env placeholders failed validation
 
 - Fix: [`dce4c09f`](https://github.com/anantjain-xyz/wallie-dev/commit/dce4c09fce374a498398f194e34a0741f3e10647) ([#1](https://github.com/anantjain-xyz/wallie-dev/pull/1))
-- Invariant: For every optional variable of the server environment schema except WALLIE_ORDERED_RUN_CAPTURE_ENABLED, an empty value parses exactly like an unset one, and so does a whitespace-only value except in WORKER_JOB_TIMEOUT_MS and the four worker wake and event relay settings.
+- Invariant: For every optional variable of the server environment schema, an empty or whitespace-only value parses exactly like an unset one.
 - Root cause: empty-string-treated-as-value
-- Test: `src/env/server.invariants.test.ts`, “server environment > reads every blank optional variable as unset, except the run capture switch and spaces in the job timeout, worker wake and event relay settings”
+- Test: `src/env/server.invariants.test.ts`, “server environment > reads every blank optional variable as unset”
   - With the bug back: `AssertionError: OPENROUTER_API_KEY="": expected [Function] to not throw an error but '[\n {\n "code": "too_small",\n …' was thrown`
 
 ### dce4c09f-2: Admin client needed the full server env

@@ -378,24 +378,23 @@ export async function cancelCodexDeviceAuthFlow(input: {
     }
   }
 
-  const cancellableRow = await getFlowRow(admin, input);
-  if (cancellableRow?.status === "canceled") return true;
-  if (
-    !cancellableRow ||
-    !CANCELABLE_FLOW_STATUSES.includes(cancellableRow.status as CodexDeviceAuthStatus)
-  ) {
-    return false;
+  let current = await getFlowRow(admin, input);
+  if (current?.status === "canceled") return true;
+  // A poll that stores the device code moves the flow from starting to prompted, and
+  // the write below then misses it. Statuses only move forward, so this ends.
+  while (current && CANCELABLE_FLOW_STATUSES.includes(current.status as CodexDeviceAuthStatus)) {
+    current = await markFlowTerminal(admin, current, {
+      canceled_at: new Date().toISOString(),
+      encrypted_auth_json: null,
+      error: null,
+      status: "canceled",
+    });
+    if (current?.status === "canceled") {
+      await stopSandboxQuietly(current.sandbox_id, connection);
+      return true;
+    }
   }
-
-  const result = await markFlowTerminal(admin, cancellableRow, {
-    canceled_at: new Date().toISOString(),
-    encrypted_auth_json: null,
-    error: null,
-    status: "canceled",
-  });
-  if (result?.status !== "canceled") return false;
-  await stopSandboxQuietly(cancellableRow.sandbox_id, connection);
-  return true;
+  return false;
 }
 
 async function refreshFlowFromSandbox(

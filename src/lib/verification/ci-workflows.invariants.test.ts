@@ -423,19 +423,14 @@ describe("CI steps that explain a failure", () => {
     { minLength: 1, maxLength: 5 },
   );
 
-  // authenticated-performance.yml (not a required check) discards this output.
-  const SILENT_START = new Set(["authenticated-performance.yml"]);
-
   // Fix: aaf96916 (#1138)
-  it("every supabase start outside authenticated-performance.yml fails its step exactly when the start fails, and then prints all captured output", () => {
-    const starts = jobs.flatMap(({ file, name, job }) =>
-      SILENT_START.has(file)
-        ? []
-        : job.steps
-            .filter((step) => /\bsupabase start\b/.test(step.run ?? ""))
-            .map((step) => ({ name, step })),
+  it("every supabase start fails its step exactly when the start fails, and then prints all captured output", () => {
+    const starts = jobs.flatMap(({ name, job }) =>
+      job.steps
+        .filter((step) => /\bsupabase start\b/.test(step.run ?? ""))
+        .map((step) => ({ name, step })),
     );
-    expect(starts.length).toBeGreaterThanOrEqual(2);
+    expect(starts.length).toBeGreaterThanOrEqual(3);
     fc.assert(
       fc.property(
         fc.constantFrom(...starts),
@@ -447,7 +442,10 @@ describe("CI steps that explain a failure", () => {
             writeFileSync(join(directory, "stdout"), `${stdout.join("\n")}\n`);
             writeFileSync(join(directory, "stderr"), `${stderr.join("\n")}\n`);
             const supabase = `cat "$SANDBOX/stdout"; cat "$SANDBOX/stderr" >&2; exit ${status}`;
-            return runStep(step, { directory, stubs: { supabase } });
+            return runStep(step, {
+              directory,
+              stubs: { docker: "exit 0", psql: "exit 0", supabase },
+            });
           });
           const printed = run.output.split("\n");
           expect({ name, failed: run.status !== 0 }).toEqual({ name, failed: status !== 0 });
@@ -456,7 +454,10 @@ describe("CI steps that explain a failure", () => {
           }
         },
       ),
-      { numRuns: 40, examples: [[starts[0]!, ["log out"], ["log err"], 1]] },
+      {
+        numRuns: 40,
+        examples: starts.map((start) => [start, ["log out"], ["log err"], 1]),
+      },
     );
   }, 30_000);
 

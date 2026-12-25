@@ -72,6 +72,40 @@ export async function observeUntilAbort<T>(signal: AbortSignal, operation: () =>
   }
 }
 
+const KILL_ANSWER_LIMIT_MS = 30_000;
+
+/** The provider refused or never answered a kill, so the command can still be running. */
+export class SandboxKillUnconfirmedError extends Error {
+  constructor(cause: unknown) {
+    super("The sandbox provider did not confirm that the command was stopped.", { cause });
+    this.name = "SandboxKillUnconfirmedError";
+  }
+}
+
+export function isSandboxKillUnconfirmedError(error: unknown): boolean {
+  // The output sanitizer reconstructs errors and preserves their names.
+  return error instanceof Error && error.name === "SandboxKillUnconfirmedError";
+}
+
+export async function confirmKill(kill: () => Promise<unknown>): Promise<void> {
+  try {
+    await observeUntilAbort(AbortSignal.timeout(KILL_ANSWER_LIMIT_MS), kill);
+  } catch (error) {
+    throw new SandboxKillUnconfirmedError(error);
+  }
+}
+
+/** Like `Promise.withResolvers`, which the Cloudflare worker's ES2022 types lack. */
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, reject, resolve };
+}
+
 export class SandboxProviderDeadlineError extends Error {
   readonly operation: SandboxProviderOperation;
   readonly provider: SandboxProvider;

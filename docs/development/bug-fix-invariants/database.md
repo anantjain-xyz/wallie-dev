@@ -771,9 +771,9 @@ How to read this: [README](README.md).
 ### a1a100fd-1: Saving the pipeline turns manual merge back into an automated stage
 
 - Fix: [`a1a100fd`](https://github.com/anantjain-xyz/wallie-dev/commit/a1a100fd8b62093969d5d845f4905b69b3ebf861) ([#382](https://github.com/anantjain-xyz/wallie-dev/pull/382))
-- Invariant: For every accepted default pipeline save, a NULL land route stays NULL and any route that still names an active stage is unchanged.
+- Invariant: For every accepted default pipeline save, a NULL land route stays NULL and any route to a stage that stays active still names that stage, under its new slug if the save renamed it.
 - Root cause: null-treated-as-missing
-- Test: `supabase/tests/linear_route_invariants.sql`, “a default pipeline save keeps an unset Linear route unset and a route to a surviving stage unchanged”
+- Test: `supabase/tests/linear_route_invariants.sql`, “a default pipeline save keeps an unset Linear route unset and a route to a surviving stage on that stage”
   - With the bug back: `(6,land,,new-7b5274b4824eebb622d3d6023e584963) (7,land,,stage-3)`
 
 ### a1ae81b8-1: Rejection feedback could be lost silently

@@ -118,13 +118,25 @@ describe("GitHub deployment backfill script", () => {
     expect(visited).toEqual(Array.from({ length: kept }, (_, index) => newest - kept + 1 + index));
     const report = JSON.parse(summary) as { deployments: number; truncated: boolean };
     expect(report.deployments).toBe(kept);
-    if (recent > input.maxDeployments) expect(report.truncated).toBe(true);
-    if (recent < input.maxDeployments) expect(report.truncated).toBe(false);
+    expect(report.truncated).toBe(recent > input.maxDeployments);
   }
 
   // Fix: 651fc967 (#1199)
   it("visits every deployment inside the --days window up to the cap, oldest first, and says when the cap cut it short", async () => {
-    await fc.assert(fc.asyncProperty(history, expectWholeWindow), { numRuns: 40 });
+    // Exactly the cap: within a page, and at the end of a full page with nothing or more after it.
+    const atCap = (ages: number[], maxDeployments: number): [History] => [
+      { ages, days: 30, maxDeployments, requestMs: 0 },
+    ];
+    const recent = (length: number) => Array.from({ length }, (_, index) => (index + 0.5) * minute);
+    await fc.assert(fc.asyncProperty(history, expectWholeWindow), {
+      examples: [
+        atCap(recent(3), 3),
+        atCap(recent(100), 100),
+        atCap([...recent(100), 31 * day], 100),
+        atCap(recent(101), 100),
+      ],
+      numRuns: 40,
+    });
   }, 60_000);
 
   // Fix: 651fc967 (#1199)

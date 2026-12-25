@@ -131,6 +131,47 @@ it("records external ref conflicts with a fixed code while preserving the remote
   warn.mockRestore();
 });
 
+it("logs why a retirement failed and why its failure could not be recorded, without credentials", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const token = `ghs_${"a".repeat(36)}`;
+  const denied = (message: string) => ({
+    code: "42501",
+    message: `${message}; Authorization: Bearer ${token}`,
+  });
+  for (const failing of [
+    "claim_session_checkpoint_cleanup",
+    "assert_session_checkpoint_cleanup_claim",
+    "finish_session_checkpoint_cleanup",
+    "fail_session_checkpoint_cleanup",
+  ]) {
+    for (const how of ["rejects", "error result"]) {
+      warn.mockClear();
+      const f = fixture();
+      const answer = f.rpc.getMockImplementation()!;
+      f.rpc.mockImplementation((name: string) => {
+        if (name !== failing) return answer(name);
+        if (how === "error result") return response(null, denied(`${name} denied`));
+        const rejected = Promise.reject(denied(`${name} denied`));
+        rejected.catch(() => undefined);
+        return Object.assign(rejected, { abortSignal: () => rejected }) as never;
+      });
+      if (failing === "fail_session_checkpoint_cleanup")
+        mocked.git.mockRejectedValueOnce(new Error("Remote unavailable."));
+      expect(await drainCheckpointCleanup(f.admin, { limit: 1 })).toEqual({
+        retired: 0,
+        failed: 1,
+      });
+      const logged = JSON.stringify(warn.mock.calls);
+      expect(logged).toContain(`${failing} denied`);
+      if (failing === "fail_session_checkpoint_cleanup")
+        expect(logged).toContain("Remote unavailable.");
+      if (failing !== "claim_session_checkpoint_cleanup") expect(logged).toContain(runId);
+      expect(logged).not.toContain(token);
+    }
+  }
+  warn.mockRestore();
+});
+
 it("bounds a transport that ignores claim cancellation", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   const stuck = Object.assign(new Promise(() => undefined), {

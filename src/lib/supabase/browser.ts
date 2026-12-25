@@ -14,5 +14,9 @@ export function createSupabaseBrowserClient(config: SupabasePublicConfig | null)
 
   const { publishableKey, url } = config;
 
-  return createBrowserClient<Database>(url, publishableKey);
+  return createBrowserClient<Database>(url, publishableKey, {
+    cookieOptions: {
+      secure: typeof window !== "undefined" && window.location.protocol === "https:",
+    },
+  });
 }

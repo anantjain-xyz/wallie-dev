@@ -748,24 +748,19 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
       );
       await expect(page.getByRole("button", { name: "Save pipeline" })).toHaveCount(0);
     });
-    await test.step("The old bookmark stays in Integrations and hands off to the Default", async () => {
+    await test.step("The old bookmark opens the named factory's stages, and the Default asks for GitHub", async () => {
       await page.goto(`${settings}?category=workspace&factory=${other.id}#pipeline`);
-      const handoff = page.locator("#pipeline");
-      const open = handoff.getByRole("link", { name: "Open Default pipeline" });
       await expect(page).toHaveURL(
         (url) =>
-          url.searchParams.get("category") === "integrations" &&
+          url.pathname === `${root}/definition` &&
           url.searchParams.get("factory") === other.id &&
-          url.hash === "#pipeline",
+          url.hash === "#definition-field-stages",
       );
-      await expect(open).toHaveAttribute("href", `${definition}#definition-field-stages`);
-      await expect(handoff.getByRole("textbox")).toHaveCount(0);
-      await expect(page.locator("#delivery-policy")).toBeVisible();
-      await open.click();
+      await page.goto(`${definition}#factory-setup`);
       const setup = page.locator("#factory-setup");
       await expect(setup.getByRole("link", { name: "Connect GitHub" })).toHaveAttribute(
         "href",
-        `${settings}?category=integrations&factory=${pipeline.factory_id}#github`,
+        `${root}/workspace/integrations?factory=${pipeline.factory_id}#github`,
       );
       await expect(setup.getByRole("link", { name: "prepare a repository" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Restore starter stages" })).toHaveCount(0);
@@ -1348,7 +1343,7 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
       const back = runtimeSection
         .locator("fieldset")
         .getByRole("link", { name: "Sandbox connections", exact: true });
-      await expect(back).toHaveAttribute("href", `${settingsPath}#sandbox`);
+      await expect(back).toHaveAttribute("href", `/w/${slug}/workspace/integrations#sandbox`);
       await back.press("Enter");
       await expect(
         page.getByRole("heading", { name: "Sandbox connections", exact: true }),

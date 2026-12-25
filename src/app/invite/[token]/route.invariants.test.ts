@@ -51,4 +51,41 @@ describe("GET /invite/[token] refused", () => {
       { numRuns: 25 },
     );
   });
+
+  it("answers a failed acceptance with a retry page that repeats nothing from the database, and offers a retry for no refusal", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.stringMatching(/^[A-Za-z0-9_-]{1,40}$/),
+        fc.constantFrom("57014", "40001", "PGRST301", ""),
+        fc.uuid(),
+        async (token, code, detail) => {
+          const open = () =>
+            GET(new NextRequest(`https://wallie.example.test/invite/${token}`), {
+              params: Promise.resolve({ token }),
+            });
+          const retry = `href="/invite/${token}"`;
+
+          mocks.rpc.mockResolvedValue({ data: null, error: { code, message: detail } });
+          const failed = await open();
+          const html = await failed.text();
+          expect(failed.status).toBe(503);
+          expect(failed.headers.get("content-type")).toContain("text/html");
+          expect(html).toContain(retry);
+          expect(html).not.toContain(detail);
+          expect(log).toHaveBeenLastCalledWith(expect.any(String), { code, message: detail });
+
+          for (const data of [
+            ...refusals,
+            ...malformed,
+            { ok: false, error_code: "unavailable" },
+          ]) {
+            mocks.rpc.mockResolvedValue({ data, error: null });
+            expect(await (await open()).text()).not.toContain(retry);
+          }
+        },
+      ),
+      { numRuns: 25 },
+    );
+  });
 });

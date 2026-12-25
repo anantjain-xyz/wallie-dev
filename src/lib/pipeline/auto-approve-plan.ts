@@ -3,9 +3,13 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
+import { redactedLogError } from "@/lib/worker/log-error";
 import { handleApproval } from "./approval";
 
 type AdminClient = SupabaseClient<Database>;
+
+/** Sessions that keep failing slowly must not hold up the maintenance that follows. */
+const SWEEP_TIME_LIMIT_MS = 60_000;
 
 const sessionColumns =
   "id, workspace_id, creator_member_id, current_stage_id, auto_approve_plan_stage_id, auto_approve_plan_attempted_artifact_id, current_artifact_id, current_artifact_version, artifact_review_revision, phase_status, archived_at, execution_purpose";
@@ -103,6 +107,7 @@ export async function drainAutoApprovedPlanStages(
   options: { limit?: number } = {},
 ) {
   const limit = options.limit ?? 10;
+  const deadline = Date.now() + SWEEP_TIME_LIMIT_MS;
   const pageSize = 50;
   const result = { approved: 0, refused: 0, retry: 0, skipped: 0 };
   const pending: string[] = [];
@@ -112,7 +117,7 @@ export async function drainAutoApprovedPlanStages(
   // plan stage with an unattempted artifact. Without this, a full page of
   // already-approved or refused sessions would starve newer eligible reviews.
   let offset = 0;
-  while (pending.length < limit) {
+  while (true) {
     const { data, error } = await admin
       .from("sessions")
       .select(
@@ -134,19 +139,29 @@ export async function drainAutoApprovedPlanStages(
         row.auto_approve_plan_attempted_artifact_id !== row.current_artifact_id
       ) {
         pending.push(row.id);
-        if (pending.length >= limit) break;
       }
     }
     if (rows.length < pageSize) break;
     offset += rows.length;
   }
 
+  // A session left for a later sweep does not use up the limit: the oldest are
+  // tried first, so a few that keep failing would hold back every newer plan.
+  let settled = 0;
   for (const id of pending) {
+    if (settled >= limit || Date.now() >= deadline) break;
     try {
       const outcome = await maybeAutoApprovePlanStage(admin, id);
       result[outcome.status] += 1;
-    } catch {
+      if (outcome.status === "retry")
+        console.warn("[plan-auto-approval] will retry", { sessionId: id, code: outcome.code });
+      else settled += 1;
+    } catch (error) {
       result.retry += 1;
+      console.warn("[plan-auto-approval] will retry", {
+        sessionId: id,
+        error: redactedLogError(error),
+      });
     }
   }
   return result;

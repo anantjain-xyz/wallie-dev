@@ -92,7 +92,7 @@ describe("checkpoint failure diagnostics", () => {
       branch: request.branch,
       checkpoint: request.mode,
     });
-    const script = exec.mock.calls[0]?.[1]?.[1] ?? "";
+    const script = exec.mock.calls[0]?.[1]?.at(-1) ?? "";
     expect(script).toMatch(/fetch[^\n]+exit 71/);
     expect(script).toMatch(/checkout -B[^\n]+exit 74/);
     expect(script).toContain(

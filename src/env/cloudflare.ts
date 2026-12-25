@@ -1,13 +1,16 @@
 import { z } from "zod";
 
 import {
+  blankAsUnset,
   workerJobTimeoutMsSchema,
   workerMaxConcurrentJobsSchema,
   workerRunCaptureEnvSchema,
 } from "@/env/worker";
 
 const optional = <T extends z.ZodTypeAny>(schema: T) =>
-  z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
+  z.preprocess(blankAsUnset, schema.optional());
+
+const enabledSwitchSchema = z.preprocess(blankAsUnset, z.enum(["true", "false"]).default("false"));
 
 export const workerWakeEnvSchema = z.object({
   WALLIE_WORKER_WAKE_URL: optional(
@@ -50,8 +53,8 @@ export const factoryEventDispatchRelayEnvSchema = z.object({
 
 export const cloudflareEnvSchema = workerWakeEnvSchema.extend({
   ...workerRunCaptureEnvSchema.shape,
-  WALLIE_WORKER_DISPATCH_ENABLED: z.enum(["true", "false"]).default("false"),
-  WALLIE_WORKER_AUTH_ENABLED: z.enum(["true", "false"]).default("false"),
+  WALLIE_WORKER_DISPATCH_ENABLED: enabledSwitchSchema,
+  WALLIE_WORKER_AUTH_ENABLED: enabledSwitchSchema,
   WORKER_MAX_CONCURRENT_JOBS: workerMaxConcurrentJobsSchema,
   WORKER_JOB_TIMEOUT_MS: workerJobTimeoutMsSchema,
 });

@@ -198,6 +198,8 @@ States: admissible, exhausted. `exhaust_session_execution` moves admissible to e
 
 **Invariant**: at most one refused attempt per artifact (code only). A new artifact arms it again.
 
+**Sweep bounds**: `drainAutoApprovedPlanStages` tries the oldest sessions first and stops after 10 settled sessions or 60 seconds. A transient failure does not count toward the 10, so it cannot hold back newer plans; each one is logged as `[plan-auto-approval] will retry`.
+
 ### Manual-retry feedback and retry checkpoints
 
 **State lives in** `public.artifact_feedback_batch_jobs`, `public.session_retry_checkpoints`, `public.session_retry_checkpoint_jobs`, `internal.session_context_manual_retry_origins`.
@@ -267,7 +269,7 @@ States: admissible, exhausted. `exhaust_session_execution` moves admissible to e
 | Run transcript           | `public.agent_run_events`, `public.agent_run_transcript_expirations`             | capturing (contiguity by `capture_gap`), `capture_end`, expired, purged in batches                                                                                                    | primary key `(run, attempt, sequence)`; identical re-append succeeds; expiry row stamped `purged_at` when empty                                                                                  |
 | Stage completion         | `public.session_phase_completions`                                               | absent to present on approval; deleted from the target stage on by Linear reroute                                                                                                     | session lock                                                                                                                                                                                     |
 | Session pin              | `public.session_pins`                                                            | absent to pinned to absent; pinning beyond 50 live pins per member is PT409                                                                                                           | primary key `(member, session)`; the count runs under a per-member advisory lock (`session_pins:<member>`); unpinning takes no lock                                                              |
-| Pipeline stage           | `public.pipeline_stages.archived_at`, `position`; `public.pipelines`             | absent to live to archived when `rewrite_default_pipeline` omits it, back to live when it is submitted again; a new stage keeps its submitted id unless that id already names a stage | pipeline row lock; unique slug and position per pipeline (deferred); a repeated save updates the same stage; the last save wins; Linear routes to an archived stage move to the nearest live one |
+| Pipeline stage           | `public.pipeline_stages.archived_at`, `position`; `public.pipelines`             | absent to live to archived when `rewrite_default_pipeline` omits it, back to live when it is submitted again; a new stage keeps its submitted id unless that id already names a stage | pipeline row lock; unique slug and position per pipeline (deferred); a repeated save updates that stage; last save wins; Linear routes follow renames; archiving moves them to the nearest stage |
 | Invariant violation      | `internal.invariant_violations`                                                  | absent to open to resolved to deleted after 30 days; recurrence opens a new row                                                                                                       | table lock, unique open row per check and entity                                                                                                                                                 |
 
 ### Tables and symbols without a state machine
@@ -439,7 +441,7 @@ Lock order: workspace (share, where taken) → `public.sessions` → `public.age
 
 ### Review-ready hold
 
-**State lives in** `session_pr_sync.review_hold_*`; `public.session_review_hold_releases` (immutable audit of member releases); `public.pipeline_review_ready_settings`.
+**State lives in** `session_pr_sync.review_hold_*`; `public.session_review_hold_releases` (immutable audit of member releases; only deleting the member clears `member_id`); `public.pipeline_review_ready_settings`.
 **Owners**: `internal.hold_session_pending_review`, `settle_session_review_hold`, `release_session_review_hold` (`POST /api/sessions/[sessionId]/review-hold`), `release_expired_pending_pr_reviews`, `start_session_review_repair`, trigger `track_session_review_hold`; `review-ready.ts`.
 **States**: _none_; _held_ (`started_at` set, `released_at` null); _released_ with outcome `review_ready`, `not_waiting`, `timed_out`, `fail_open`, `canceled`, `repair_started`, `repair_skipped` or `released_by_member`.
 
@@ -2667,7 +2669,7 @@ Each is `absent` or `connected`; Cursor also has `reconnect required`. Trigger `
 | From      | Event / function                                | To                                            | Guard                                                                                                                               |
 | --------- | ----------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | none      | start RPC                                       | `running`, `checked_at` set to the start time | no mutation lock; a workspace check records the current connection revision, a candidate check requires a live connection (`PT422`) |
-| `running` | `updateCheck` in the route's `after()` callback | `success` or `error`; `checked_at` unchanged  | candidate checks require status `running`; workspace checks do not                                                                  |
+| `running` | `updateCheck` in the route's `after()` callback | `success` or `error`; `checked_at` unchanged  | status `running`; a check that already finished is read back unchanged                                                              |
 
 Readiness is derived from the row with the newest `checked_at`, the check started last: `current`, `stale` (other connection revision, agent or model), `running`, `failed` or missing. Session execution (`assertCurrentSandboxCapabilityCheck`) and factory authority (`internal.assert_factory_authority`) require `current`.
 
@@ -2677,7 +2679,7 @@ Readiness is derived from the row with the newest `checked_at`, the check starte
 2. A `running` check older than 1 hour does not block connection changes or the reaper. (`STALE_SANDBOX_CAPABILITY_CHECK_MS` and RPCs)
 3. A check that never finishes is read as failed: `readSandboxCapabilityCheckOutcome` reports a `running` row older than 1 hour as `error`. The row is unchanged and a late result still applies. (code only)
 
-**Retry, race and double-submit behaviour**: starts are not deduplicated, so several checks can run at once. The settings UI disables its button and polls every 2 seconds while the latest check is read as `running`.
+**Retry, race and double-submit behaviour**: starting a workspace check while the repository's latest one is read as `running` returns that check. Two starts in the same instant can still both run, and candidate checks are not deduplicated. The settings UI disables its button and polls every 2 seconds while the latest check is read as `running`.
 
 ### Sandbox acquisition and stop (process)
 
@@ -2692,11 +2694,12 @@ Readiness is derived from the row with the newest `checked_at`, the check starte
 | --------- | ------------------------------- | ------------------------------------------- | -------------------------- |
 | `started` | provider accepts the command    | `running`                                   | none                       |
 | `running` | command ends                    | `exited`                                    | none                       |
-| `running` | caller kills it                 | `killed`, exit code 137 for E2B and Daytona | none                       |
+| `running` | caller kills it                 | `killed`, exit code 137 for E2B and Daytona | provider confirms the kill |
 | `running` | E2B stream fails without a kill | `wait failed`                               | none                       |
 | `running` | Vercel wait gets a 5xx          | `running`; the wait is repeated             | until exit or caller abort |
 
 A Daytona log stream can end before its command. Both `exec` and `execBuffered` poll the status, from 250 ms doubling to 2 s, until an exit code exists. `exec` also stops when the command is killed (exit code 137) or the handle's lifetime passes, and then deletes the provider session. In `exec`, a status request that fails without an answer about the command (timeout, lost connection, 408, 429 or 5xx) leaves it `running` and is repeated; a failure a minute or more after the first in a row, or any other 4xx, gives `wait failed`.
+E2B and Daytona settle a killed or aborted command with exit code 137 once the provider confirms the kill, even if the command's stream stays open. When the provider refuses the kill or does not answer within 30 s, the command may still be running: `exitCode`, `logs()` and `kill()` reject with `SandboxKillUnconfirmedError`, and an agent stopped at its time limit gets no source snapshot.
 **Invariants**: one exec call submits its command once (code only).
 **Retry, race and double-submit behaviour**: only the wait is retried, never the command.
 

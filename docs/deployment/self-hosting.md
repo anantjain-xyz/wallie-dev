@@ -40,6 +40,7 @@ container deployments.
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Public browser/server client authentication              |
 
 - With `pnpm start`, set these values at startup; the same build can run against different installations. Keep `next.config.ts` and its imports available.
+- `NEXT_PUBLIC_APP_URL` must use the scheme people open in the browser: with an `https://` value the server marks session cookies `Secure`, and a browser drops those on an `http://` page.
 - The server passes only the public Supabase URL/key to React clients. Private keys stay on the server.
 - Pages render at request time so HTML, hydration, metadata, and telemetry use the current deployment configuration. Public pages no longer use build-time prerendering.
 - Image optimization retains the exact configured origin and avatar buckets; redirects and arbitrary remote hosts remain blocked.

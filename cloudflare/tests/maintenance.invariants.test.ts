@@ -70,7 +70,7 @@ const TASK_OF_RPC = [
 const settled = { data: [], count: 0, error: null };
 
 /** Every query builder method the maintenance tasks use on an empty table. */
-function emptyTable() {
+function emptyTable(result: object = settled) {
   const query = {
     select: () => query,
     eq: () => query,
@@ -82,20 +82,19 @@ function emptyTable() {
     order: () => query,
     limit: () => query,
     range: () => query,
-    then: (resolve: (value: typeof settled) => unknown) => Promise.resolve(settled).then(resolve),
+    then: (resolve: (value: object) => unknown) => Promise.resolve(result).then(resolve),
   };
   return query;
 }
 
-/** One maintenance pass; returns the RPCs it made and the tasks that logged a retry. */
+/** One maintenance pass with these RPCs or tables broken; returns its RPCs and retried tasks. */
 async function maintenancePass(tick: number, broken: readonly string[]) {
   const bindings = env as unknown as Env;
   const rpcs: string[] = [];
+  const failed = { data: null, error: { message: "unavailable" } };
   const rpc = (name: string) => {
     rpcs.push(name);
-    const result = broken.includes(name)
-      ? { data: null, error: { message: "unavailable" } }
-      : { data: HEALTHY[name] ?? null, error: null };
+    const result = broken.includes(name) ? failed : { data: HEALTHY[name] ?? null, error: null };
     const request: Promise<unknown> &
       Record<"abortSignal" | "single" | "maybeSingle", () => unknown> = Object.assign(
       Promise.resolve(result),
@@ -107,19 +106,20 @@ async function maintenancePass(tick: number, broken: readonly string[]) {
     );
     return request;
   };
-  vi.mocked(createSupabaseAdminClient).mockReturnValue({ from: emptyTable, rpc } as never);
+  const from = (table: string) => emptyTable(broken.includes(table) ? failed : settled);
+  vi.mocked(createSupabaseAdminClient).mockReturnValue({ from, rpc } as never);
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const id = `maintenance-${crypto.randomUUID()}`;
   const inspection = await introspectWorkflowInstance(bindings.MAINTENANCE, id);
   try {
     await bindings.MAINTENANCE.create({ id, params: { tick } });
     await inspection.waitForStatus("complete");
-    const retried = warn.mock.calls.flatMap(([message, detail]) =>
+    const retries = warn.mock.calls.flatMap(([message, detail]) =>
       message === "[cloudflare-maintenance] task will retry next cycle"
-        ? [(detail as { task: string }).task]
+        ? [detail as { task: string; error: string }]
         : [],
     );
-    return { rpcs, retried };
+    return { rpcs, retried: retries.map(({ task }) => task), retries };
   } finally {
     await inspection.dispose();
     warn.mockRestore();
@@ -153,4 +153,12 @@ it("whichever of eleven maintenance RPCs fail, exactly the tasks that need them 
     }),
     { numRuns: 12, examples: [[0, [...TASK_OF_RPC]]] },
   );
+}, 30_000);
+
+it("a queue that cannot be inspected is logged with the database's reason", async () => {
+  const { retries } = await maintenancePass(1, ["agent_jobs"]);
+  expect(retries).toContainEqual({
+    task: "queue health",
+    error: expect.stringContaining("unavailable"),
+  });
 }, 30_000);

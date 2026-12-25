@@ -54,7 +54,9 @@ describe("runtime configuration", () => {
           vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", publishableKey);
           createBrowserClient.mockClear();
           renderToStaticMarkup(await RootLayout({ children: <BrowserClient /> }));
-          expect(createBrowserClient.mock.calls).toEqual([[url, publishableKey]]);
+          expect(createBrowserClient.mock.calls).toEqual([
+            [url, publishableKey, expect.anything()],
+          ]);
           expect(`${(await generateMetadata()).metadataBase}`).toBe(`${appUrl}/`);
         },
       ),

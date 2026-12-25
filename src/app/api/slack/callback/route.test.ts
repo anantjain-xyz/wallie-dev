@@ -35,6 +35,7 @@ vi.mock("@/lib/connectors/slack/provider", async (importOriginal) => ({
   verifySlackInstallerIsAdmin: mocks.installerIsAdmin,
 }));
 
+import { oauthReturnMessage } from "@/features/factory-connectors/slack-access";
 import { startSlackConnectorAuthorization } from "@/lib/connectors/slack/setup";
 
 import { GET, POST } from "./route";
@@ -58,6 +59,36 @@ const expectedFlow = {
 
 function requestWithCode() {
   return new NextRequest(`${callback}?state=${state}&code=one-use-code`);
+}
+
+/** A link authorization whose identity Slack verified, up to the database's answer. */
+function mockVerifiedLink(answer: { data: string | null; error: object | null }) {
+  mocks.rpc
+    .mockResolvedValueOnce({
+      data: [
+        {
+          ...expectedFlow,
+          purpose: "link",
+          installation_id: installationId,
+          expected_generation: 2,
+        },
+      ],
+      error: null,
+    })
+    .mockResolvedValueOnce({
+      data: [
+        {
+          installation_id: installationId,
+          app_id: "ATEST01",
+          team_id: "TTEST01",
+          status: "connected",
+          generation: 2,
+        },
+      ],
+      error: null,
+    })
+    .mockResolvedValueOnce(answer);
+  mocks.link.mockResolvedValue({ teamId: "TTEST01", userId: "UTESTER1" });
 }
 
 describe("Slack OAuth callback", () => {
@@ -253,32 +284,7 @@ describe("Slack OAuth callback", () => {
   });
 
   it("only applies an identity verified for the exact selected team and installation generation", async () => {
-    mocks.rpc
-      .mockResolvedValueOnce({
-        data: [
-          {
-            ...expectedFlow,
-            purpose: "link",
-            installation_id: installationId,
-            expected_generation: 2,
-          },
-        ],
-        error: null,
-      })
-      .mockResolvedValueOnce({
-        data: [
-          {
-            installation_id: installationId,
-            app_id: "ATEST01",
-            team_id: "TTEST01",
-            status: "connected",
-            generation: 2,
-          },
-        ],
-        error: null,
-      })
-      .mockResolvedValueOnce({ data: "45bb768a-4ed9-4173-b344-3d9e8cad9342", error: null });
-    mocks.link.mockResolvedValue({ teamId: "TTEST01", userId: "UTESTER1" });
+    mockVerifiedLink({ data: "45bb768a-4ed9-4173-b344-3d9e8cad9342", error: null });
 
     const response = await GET(requestWithCode());
     expect(response.headers.get("location")).toBe(
@@ -300,5 +306,64 @@ describe("Slack OAuth callback", () => {
         p_actor_user_id: userId,
       }),
     );
+  });
+
+  it.each([
+    [
+      "another member holds that Slack account",
+      { code: "PT409", message: "Connector actor is already linked." },
+      "already_linked",
+    ],
+    [
+      "the member already linked a different Slack account",
+      { code: "23505", message: "duplicate key value violates unique constraint" },
+      "already_linked",
+    ],
+    [
+      "the installation changed meanwhile",
+      { code: "PT409", message: "Connector installation changed." },
+      "error",
+    ],
+    ["the database is unavailable", { code: "57014", message: "canceling statement" }, "error"],
+  ])("tells the member to try again only when that can work: %s", async (_, error, result) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mockVerifiedLink({ data: null, error });
+
+    const response = await GET(requestWithCode());
+
+    expect(response.headers.get("location")).toBe(
+      `${appUrl}/w/factory-test/settings?slackResult=${result}#slack-account`,
+    );
+    expect(/Try again/.test(oauthReturnMessage(result)?.text ?? "Try again")).toBe(
+      result === "error",
+    );
+  });
+
+  it("logs why an authorization failed without the code, state or provider text", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    class SlackExchangeError extends Error {
+      override name = "SlackExchangeError";
+    }
+    mocks.rpc.mockResolvedValue({ data: [expectedFlow], error: null });
+    mocks.install.mockRejectedValue(
+      new SlackExchangeError(`one-use-code refused for state ${state}`),
+    );
+    await GET(requestWithCode());
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "57014", message: "one-use-code timed out" },
+    });
+    await GET(requestWithCode());
+
+    expect(log.mock.calls).toEqual([
+      [
+        "[slack-callback] authorization failed",
+        { code: undefined, errorName: "SlackExchangeError", purpose: "install" },
+      ],
+      [
+        "[slack-callback] authorization failed",
+        { code: "57014", errorName: "object", purpose: undefined },
+      ],
+    ]);
   });
 });

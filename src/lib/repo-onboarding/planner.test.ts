@@ -165,6 +165,10 @@ describe("repository onboarding planner", () => {
       WALLIE_AGENTS_INSTRUCTIONS_PATH,
       "e7de2e5e116981c17fbd3a250b4cf221988788be6639d5bb4c3971b15803f4a4",
     ],
+    [
+      ".agents/skills/screenshot/SKILL.md",
+      "19a4f89fde4af1aa1333ee264bda3fb290037f2af39eaffb6348dbef4a143313",
+    ],
   ] as const;
 
   // Every content Wallie ever wrote for a skill retired in version 7.
@@ -212,7 +216,7 @@ describe("repository onboarding planner", () => {
       pick(UPGRADABLE_WALLIE_LEGACY_FILES, LEGACY_CONTENT_SHA256[2][1]),
       pick(RETIRED_WALLIE_SKILL_FILES, RETIRED_CONTENT_SHA256[1][1]),
       pick(RETIRED_WALLIE_SKILL_FILES, RETIRED_CONTENT_SHA256[3][1]),
-      DEFAULT_WALLIE_SKILLS.find((skill) => skill.name === "screenshot")!,
+      pick(UPGRADABLE_WALLIE_LEGACY_FILES, LEGACY_CONTENT_SHA256[10][1]),
       pick(RETIRED_WALLIE_SKILL_FILES, RETIRED_CONTENT_SHA256[4][1]),
     ].map(({ content, path }) => ({ content, path }));
     const agents = pick(UPGRADABLE_WALLIE_LEGACY_FILES, LEGACY_CONTENT_SHA256[9][1]);
@@ -236,7 +240,7 @@ describe("repository onboarding planner", () => {
     expect(plan.conflicts).toEqual([]);
     expect(plan.missingSkillCount).toBe(0);
     expect(plan.filesToCreate).toEqual(
-      ["pull", "commit"]
+      ["pull", "commit", "screenshot"]
         .map((name) => DEFAULT_WALLIE_SKILLS.find((skill) => skill.name === name)!)
         .map(({ content, path }) => ({ content, path }))
         .concat({ content: WALLIE_AGENTS_INSTRUCTIONS, path: WALLIE_AGENTS_INSTRUCTIONS_PATH }),
@@ -291,6 +295,7 @@ describe("repository onboarding planner", () => {
     expect(plan.filesToCreate.map((file) => file.path)).toEqual([
       ".agents/skills/pull/SKILL.md",
       ".agents/skills/commit/SKILL.md",
+      ".agents/skills/screenshot/SKILL.md",
       WALLIE_AGENTS_INSTRUCTIONS_PATH,
     ]);
   });

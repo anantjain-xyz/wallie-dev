@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { redirectRefusedGitHubForm } from "@/features/github/connect-redirect";
 import { disconnectGitHubInstallationForWorkspace } from "@/features/github/service";
 import { resolveAppOrigin } from "@/lib/app-url";
 import { workspaceGitHubCallbackReturnPath } from "@/lib/routes";
@@ -26,15 +27,12 @@ export async function POST(request: Request) {
   const form = await request.formData().catch(() => null);
   const workspaceId = workspaceIdSchema.safeParse(form?.get("workspaceId"));
   if (!workspaceId.success) {
-    return NextResponse.json(
-      { error: "Workspace id is invalid." },
-      { status: 400, headers: noStore },
-    );
+    return redirectRefusedGitHubForm(request, appOrigin, 400);
   }
 
   const access = await requireWorkspaceAccessById(workspaceId.data, { requireManager: true });
   if (!access.ok) {
-    return NextResponse.json({ error: access.error }, { status: access.status, headers: noStore });
+    return redirectRefusedGitHubForm(request, appOrigin, access.status);
   }
 
   await disconnectGitHubInstallationForWorkspace(access.context.workspace.id);

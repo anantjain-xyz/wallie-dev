@@ -306,6 +306,18 @@ export class Dispatcher extends DurableObject<Env> {
   }
 }
 
+/** Only an Error's name and message leave a step, so put the redacted reason in the message. */
+function withFailureReason<T>(work: () => Promise<T>): () => Promise<T> {
+  return async () => {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof Error && error.cause === undefined) throw error;
+      throw new Error(redactedLogError(error).replace(/^Error: /, ""), { cause: error });
+    }
+  };
+}
+
 export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParams> {
   override async run(event: WorkflowEvent<AttemptParams>, step: WorkflowStep) {
     const { jobId, attemptCount, workflowId } = event.payload;
@@ -319,7 +331,7 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
         "execute captured attempt",
         // The dispatch deadline bounds the attempt; this is only its ceiling.
         { retries: { limit: 0, delay: "1 second" }, timeout: "24 hours" },
-        async () => {
+        withFailureReason(async () => {
           const dispatch = await admin
             .from("worker_dispatches")
             .select("deadline_at")
@@ -327,7 +339,8 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
             .eq("attempt_count", attemptCount)
             .eq("workflow_id", workflowId)
             .single();
-          if (dispatch.error) throw new Error("Attempt dispatch is unavailable.");
+          if (dispatch.error)
+            throw new Error("Attempt dispatch is unavailable.", { cause: dispatch.error });
           const deadlineMs = Date.parse(dispatch.data.deadline_at);
           if (deadlineMs <= Date.now()) return "deadline_elapsed";
           const claim = await admin.rpc("begin_worker_dispatch", {
@@ -335,7 +348,8 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
             p_attempt_count: attemptCount,
             p_workflow_id: workflowId,
           });
-          if (claim.error) throw new Error("Could not fence attempt execution.");
+          if (claim.error)
+            throw new Error("Could not fence attempt execution.", { cause: claim.error });
           if (!claim.data) {
             if (deadlineMs <= Date.now()) return "deadline_elapsed";
             throw new Error("Attempt execution was already started or expired.");
@@ -347,7 +361,8 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
             .eq("attempt_count", attemptCount)
             .eq("status", "running")
             .single();
-          if (job.error) throw new Error("Captured attempt is no longer current.");
+          if (job.error)
+            throw new Error("Captured attempt is no longer current.", { cause: job.error });
           const remaining = deadlineMs - Date.now();
           if (remaining <= 0) return "deadline_elapsed";
           const workerId = `cloudflare-${workflowId}`;
@@ -355,8 +370,12 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
           await registerWorker(admin, workerId);
           const heartbeat = () => {
             const task = sendHeartbeat(admin, workerId, [jobId])
-              .catch(() =>
-                console.warn("[cloudflare-attempt] heartbeat unavailable", { jobId, attemptCount }),
+              .catch((error: unknown) =>
+                console.warn("[cloudflare-attempt] heartbeat unavailable", {
+                  jobId,
+                  attemptCount,
+                  error: redactedLogError(error),
+                }),
               )
               .finally(() => heartbeats.delete(task));
             heartbeats.add(task);
@@ -376,14 +395,18 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
             await deregisterWorker(admin, workerId);
           }
           return undefined;
-        },
+        }),
       );
       if (execution === "deadline_elapsed")
         failure = new WorkerAttemptDeadlineError(
           "Worker attempt deadline expired before execution.",
         );
-    } catch {
-      console.warn("[cloudflare-attempt] execution interrupted", { jobId, attemptCount });
+    } catch (error) {
+      console.warn("[cloudflare-attempt] execution interrupted", {
+        jobId,
+        attemptCount,
+        error: redactedLogError(error),
+      });
       failure = "Cloudflare execution interrupted or reached its deadline.";
     }
     if (failure) {
@@ -408,7 +431,7 @@ export class CursorAuthWorkflow extends WorkflowEntrypoint<Env, AuthParams> {
     await step.do(
       "process claimed sign-in",
       { timeout: "15 minutes", retries: { limit: 0, delay: "1 second" } },
-      async () => {
+      withFailureReason(async () => {
         const admin = createSupabaseAdminClient();
         const claim = await admin
           .from("worker_auth_dispatches")
@@ -419,7 +442,7 @@ export class CursorAuthWorkflow extends WorkflowEntrypoint<Env, AuthParams> {
           .is("execution_started_at", null)
           .select("flow_id")
           .maybeSingle();
-        if (claim.error) throw new Error("Could not fence Cursor sign-in.");
+        if (claim.error) throw new Error("Could not fence Cursor sign-in.", { cause: claim.error });
         if (!claim.data) return;
         const flow = await admin
           .from("cursor_auth_flows")
@@ -429,9 +452,9 @@ export class CursorAuthWorkflow extends WorkflowEntrypoint<Env, AuthParams> {
           .in("status", ["processing", "prompted"])
           .gt("expires_at", new Date().toISOString())
           .maybeSingle();
-        if (flow.error) throw new Error("Could not load Cursor sign-in.");
+        if (flow.error) throw new Error("Could not load Cursor sign-in.", { cause: flow.error });
         if (flow.data) await processClaimedCursorAuthFlow(admin, flow.data, claimToken);
-      },
+      }),
     );
     await step.do("wake dispatcher", () => dispatcher(this.env).kick());
   }
@@ -450,7 +473,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
             .eq("status", "queued")
             .order("created_at")
             .limit(1);
-          if (queue.error) throw new Error("Could not inspect queue health.");
+          if (queue.error)
+            throw new Error("Could not inspect queue health.", { cause: queue.error });
           console.log("[cloudflare-maintenance] queue health", {
             queuedJobs: queue.count ?? 0,
             oldestQueueAgeMs: queue.data?.[0]
@@ -611,9 +635,9 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
         await step.do(
           name,
           { timeout: "5 minutes", retries: { limit: 0, delay: "1 second" } },
-          async () => {
+          withFailureReason(async () => {
             await task();
-          },
+          }),
         );
       } catch (error) {
         console.warn("[cloudflare-maintenance] task will retry next cycle", {

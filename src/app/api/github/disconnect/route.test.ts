@@ -53,15 +53,15 @@ describe("POST /api/github/disconnect", () => {
   });
 
   it.each([
-    { ok: false, status: 403, error: "Only workspace owners and admins can manage this." },
-    { ok: false, status: 401, error: "Sign in before managing workspace settings." },
-  ])("refuses a caller without manager access ($status)", async (denied) => {
-    mocked.access.mockResolvedValue(denied);
+    { status: 403, location: "/?github=not_allowed" },
+    { status: 401, location: "/login?next=%2F" },
+  ])("refuses a caller without manager access ($status)", async ({ status, location }) => {
+    mocked.access.mockResolvedValue({ ok: false, status, error: "Refused." });
 
     const response = await POST(request());
 
-    expect(response.status).toBe(denied.status);
-    expect(await response.json()).toEqual({ error: denied.error });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`https://wallie.dev${location}`);
     expect(mocked.disconnect).not.toHaveBeenCalled();
   });
 
@@ -79,7 +79,8 @@ describe("POST /api/github/disconnect", () => {
   it("rejects a malformed workspace id before checking access", async () => {
     const response = await POST(request({ workspace: "not-a-uuid" }));
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("https://wallie.dev/?github=invalid_state");
     expect(mocked.access).not.toHaveBeenCalled();
     expect(mocked.disconnect).not.toHaveBeenCalled();
   });

@@ -33,13 +33,13 @@ function evidenceHref(
   citation: EvidenceLocation,
   receipt: Receipt,
   runHref: string,
-  artifacts: Map<string, string>,
+  artifacts: Map<string, string> | null,
   diff: RunScore["diff"],
 ) {
   const { kind, id } = citation.reference;
   switch (kind) {
     case "artifact":
-      return artifacts.get(id);
+      return artifacts?.get(id);
     case "validation_report":
       return `/api/sessions/${receipt.session_id}/validation-evidence/assets/${id}`;
     case "browser_screenshot":
@@ -78,7 +78,8 @@ function EvidenceLinks({
 }: {
   receipt: Receipt;
   runHref: string;
-  artifacts: Map<string, string>;
+  /** `null` when the cited artifacts could not be read. */
+  artifacts: Map<string, string> | null;
   diff: RunScore["diff"];
 }) {
   if (receipt.evidence_availability !== "available") {
@@ -118,7 +119,9 @@ function EvidenceLinks({
               <span className="text-muted">
                 {kind === "code_diff" && diff && diff.input_sha === diff.output_sha
                   ? "No code changes"
-                  : scorerEvidenceLabels[kind]}
+                  : kind === "artifact" && !artifacts
+                    ? "Artifact (link couldn’t be loaded)"
+                    : scorerEvidenceLabels[kind]}
               </span>
             )}
             {location ? <span className="text-muted">{location}</span> : null}
@@ -145,7 +148,7 @@ function RunScoresPanel({
   factoryId: string;
   runId: string;
   evaluationAttempt?: string;
-  artifacts: Map<string, string>;
+  artifacts: Map<string, string> | null;
   governance: RunEvaluationGovernance;
 }) {
   const runHref = workspaceRunDetailPath(workspaceSlug, runId);
@@ -313,7 +316,7 @@ export async function RunScoreSection({
       }).catch(() => null)
     : null;
 
-  const artifacts = new Map<string, string>();
+  let artifacts: Map<string, string> | null = new Map();
   const ids = [
     ...new Set(
       data.scores.flatMap(
@@ -324,23 +327,24 @@ export async function RunScoreSection({
     ),
   ];
   if (ids.length) {
-    // eslint-disable-next-line wallie-supabase/no-ignored-query-error -- frozen: a read error is shown as no rows
-    const { data: references } = await supabase
+    const { data: references, error } = await supabase
       .from("session_artifacts")
       .select("id,stage_slug,version")
       .eq("workspace_id", workspace.id)
       .eq("session_id", sessionId)
       .in("id", ids);
-    for (const artifact of references ?? []) {
-      artifacts.set(
-        artifact.id,
-        workspaceSessionDetailPath(workspaceSlug, sessionNumber, {
-          artifactId: artifact.id,
-          artifactStage: artifact.stage_slug,
-          artifactVersion: artifact.version,
-        }),
-      );
-    }
+    artifacts = error
+      ? null
+      : new Map(
+          references.map((artifact) => [
+            artifact.id,
+            workspaceSessionDetailPath(workspaceSlug, sessionNumber, {
+              artifactId: artifact.id,
+              artifactStage: artifact.stage_slug,
+              artifactVersion: artifact.version,
+            }),
+          ]),
+        );
   }
   return (
     <RunScoresPanel

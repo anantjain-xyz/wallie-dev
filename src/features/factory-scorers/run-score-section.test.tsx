@@ -10,8 +10,12 @@ import { RunScoreSection } from "./run-score-section";
 import { RunEvaluationControls } from "./run-evaluation-governance";
 
 vi.mock("@/lib/factory-evaluations/score-trends", () => ({ loadRunScores: vi.fn() }));
+const mocks = vi.hoisted(() => ({ supabase: {} }));
 vi.mock("@/features/workspaces/authenticated-context", () => ({
-  loadAuthenticatedWorkspaceContext: async () => ({ workspace: { id: workspaceId }, supabase: {} }),
+  loadAuthenticatedWorkspaceContext: async () => ({
+    workspace: { id: workspaceId },
+    supabase: mocks.supabase,
+  }),
 }));
 
 const workspaceId = "608a0000-0000-4000-8000-000000000001";
@@ -242,6 +246,51 @@ describe("run score section", () => {
     expect(screen.getByRole("link", { name: "Open browser recording" }).getAttribute("href")).toBe(
       `${path}#browser-recording-citation-${recordingId}-750`,
     );
+  });
+
+  it("links cited artifacts, and says so when their links could not be loaded", async () => {
+    const artifact = { kind: "artifact" as const, id: reportId };
+    vi.mocked(loadRunScores).mockResolvedValue({
+      factoryId,
+      scores: [
+        {
+          ...evaluated,
+          receipt: {
+            ...evaluated.receipt,
+            result: { ...evaluated.receipt.result, evidence: [artifact] },
+            evidence_locations: [{ reference: artifact, location: { kind: "whole" } }],
+          },
+        },
+      ],
+    });
+    const section = async (result: { data: unknown; error: unknown }) => {
+      const query = { select: () => query, eq: () => query, in: async () => result };
+      mocks.supabase = { from: () => query };
+      return RunScoreSection({
+        workspaceSlug: "wallie",
+        sessionId,
+        sessionNumber: 2,
+        runId,
+        attempt: undefined,
+      });
+    };
+    const failure = "Artifact (link couldn’t be loaded)";
+    try {
+      const view = render(await section({ data: null, error: { code: "57014" } }));
+      expect(screen.getByText(failure)).toBeTruthy();
+
+      view.rerender(await section({ data: [], error: null }));
+      expect(screen.getByText("Artifact", { exact: true })).toBeTruthy();
+      expect(screen.queryByText(failure)).toBeNull();
+
+      const row = { id: reportId, stage_slug: "plan", version: 3 };
+      view.rerender(await section({ data: [row], error: null }));
+      expect(screen.getByRole("link", { name: "Open artifact" }).getAttribute("href")).toContain(
+        reportId,
+      );
+    } finally {
+      mocks.supabase = {};
+    }
   });
 
   it("keeps the verdict while withholding evidence and its explanation", async () => {

@@ -1,12 +1,14 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
 import fc from "fast-check";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
 
 import timings from "../../../scripts/db-test-timings.json";
+import { partitionDbTests } from "./db-test-shards";
 
 const { runSuite } = vi.hoisted(() => ({ runSuite: vi.fn() }));
 vi.mock("node:child_process", () => ({
@@ -24,12 +26,21 @@ vi.mock("@supabase/supabase-js", () => ({
   }),
 }));
 
-type Suite = { minutes: number; exitCode: number };
+type Suite = { minutes: number; exitCode: number; shard?: string };
+type Job = { strategy: { matrix: { shard: number[] } }; "timeout-minutes": number };
+const shardJob = (
+  parse(readFileSync(new URL("../../../.github/workflows/test.yml", import.meta.url), "utf8")) as {
+    jobs: Record<string, Job>;
+  }
+).jobs["database-test-shard"]!;
+const shardCount = shardJob.strategy.matrix.shard.length;
+/** What the job needs before the suite (install, `supabase start`) and after it (diagnostics). */
+const REST_OF_SHARD_JOB_MINUTES = 4;
 let runs = 0;
 let workdir: string;
 
 /** Runs the script on a pgTAP suite that needs `minutes` and would then exit with `exitCode`. */
-async function checkDbTests({ minutes, exitCode }: Suite) {
+async function checkDbTests({ minutes, exitCode, shard }: Suite) {
   const limits: (number | undefined)[] = [];
   runSuite.mockImplementation((_file: string, _args: string[], options: { timeout?: number }) => {
     limits.push(options.timeout);
@@ -56,7 +67,12 @@ async function checkDbTests({ minutes, exitCode }: Suite) {
     vi.stubGlobal(
       "process",
       Object.create(process, {
-        argv: { value: ["node", "check-db-tests", "--workdir", workdir] },
+        argv: {
+          value: [
+            ...["node", "check-db-tests", "--workdir", workdir],
+            ...(shard ? ["--shard", shard] : []),
+          ],
+        },
         exitCode: { set: resolve },
       }),
     );
@@ -89,6 +105,7 @@ describe("pgTAP suite runner", () => {
   it("fails and says after how many minutes it stopped the suite, for exactly the runs the limit stopped", async () => {
     const suite = fc.record({
       exitCode: fc.constantFrom(0, 0, 1, 2),
+      shard: fc.constantFrom(undefined, `1/${shardCount}`),
       minutes: fc.oneof(
         fc.double({ max: 4, min: 0, noNaN: true }),
         fc.double({ max: 120, min: 20, noNaN: true }),
@@ -110,15 +127,35 @@ describe("pgTAP suite runner", () => {
     );
   }, 60_000);
 
+  it("stops a hung CI shard while its job still has time to print the diagnostics", async () => {
+    const shard = `1/${shardCount}`;
+    const { errors, limit, status } = await checkDbTests({ exitCode: 0, minutes: 600, shard });
+    expect(status).toBe(1);
+    expect(errors.join("\n")).toContain("without finishing");
+    expect(limit! / 60_000).toBeLessThanOrEqual(
+      shardJob["timeout-minutes"] - REST_OF_SHARD_JOB_MINUTES,
+    );
+  });
+
   // Fix: ac2dabca (#1020)
   it("lets a passing suite finish when it takes up to half again as long as the recorded timings", async () => {
-    const recordedMinutes = Object.values(timings).reduce((sum, seconds) => sum + seconds, 0) / 60;
+    const recordedMinutes = (files: string[]) =>
+      files.reduce((sum, file) => sum + (timings as Record<string, number>)[file]!, 0) / 60;
+    const slowestShard = Math.max(
+      ...partitionDbTests(Object.keys(timings), timings, shardCount).map(recordedMinutes),
+    );
     await fc.assert(
       fc.asyncProperty(
         fc.oneof(fc.constant(1.5), fc.double({ max: 1.5, min: 0.5, noNaN: true })),
         async (slowdown) => {
-          const run = await checkDbTests({ exitCode: 0, minutes: recordedMinutes * slowdown });
-          expect({ errors: run.errors, status: run.status }).toEqual({ errors: [], status: 0 });
+          for (const suite of [
+            { minutes: recordedMinutes(Object.keys(timings)) },
+            { minutes: slowestShard, shard: `1/${shardCount}` },
+          ]) {
+            const minutes = suite.minutes * slowdown;
+            const run = await checkDbTests({ ...suite, exitCode: 0, minutes });
+            expect({ errors: run.errors, status: run.status }).toEqual({ errors: [], status: 0 });
+          }
         },
       ),
       { examples: [[1.5]], numRuns: 15 },

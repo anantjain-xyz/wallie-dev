@@ -44,8 +44,11 @@ const CODE = /\.(?:[cm]?[jt]sx?)$/;
 
 const TYPECHECK_INPUTS = new Set(["tsconfig.json", "package.json", "pnpm-lock.yaml"]);
 const UNUSED_INPUTS = new Set(["package.json", "knip.jsonc"]);
-// Type-aware rules read tsconfig.typed-lint.json, which extends tsconfig.json.
-const LINT_CONFIG = /^(?:eslint\.config\.mjs|eslint-rules\/|tsconfig(?:\.typed-lint)?\.json$)/;
+// Type-aware rules read tsconfig.typed-lint.json, which extends tsconfig.json,
+// and eslint-rules/ reads the tsconfig.json nearest to each file. The manifest
+// and lockfile pick the versions of ESLint and its plugins.
+const LINT_CONFIG =
+  /^(?:eslint\.config\.mjs|eslint-rules\/|package\.json$|pnpm-lock\.yaml$|tsconfig\.typed-lint\.json$|(?:.+\/)?tsconfig\.json$)/;
 const CLOUDFLARE_INPUTS = /^(?:cloudflare\/|wrangler\.jsonc$|src\/worker\/|src\/env\/)/;
 const VITEST_CONFIG = /^(?:vitest\.config\.ts|package\.json|pnpm-lock\.yaml|test\/)/;
 

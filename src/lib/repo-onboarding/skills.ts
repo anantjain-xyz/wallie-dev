@@ -288,7 +288,7 @@ Resolution rules:
 `,
 );
 
-const WALLIE_SCREENSHOT_SKILL = skill(
+const WALLIE_SCREENSHOT_SKILL_V7 = skill(
   "screenshot",
   "Capture Playwright proof screenshots for user-facing changes.",
   `
@@ -378,6 +378,27 @@ Steps:
 `,
 );
 
+const WALLIE_SCREENSHOT_SKILL = skill(
+  "screenshot",
+  "Capture Playwright proof screenshots for user-facing changes.",
+  `
+# Screenshot
+
+Use repo-local Playwright or install it outside the checkout when the repo does not provide it.
+
+Preferred flow:
+- Start the app locally using the repo's normal dev or preview command.
+- If Playwright is missing, install it outside the checkout during the implementation turn with \`npm install --prefix /tmp/wallie-playwright --no-package-lock --no-save playwright\` and \`/tmp/wallie-playwright/node_modules/.bin/playwright install chromium\`. Run CommonJS capture scripts with \`NODE_PATH=/tmp/wallie-playwright/node_modules\`. Never install it into the checkout: that can fail when the repo uses another package manager.
+- Capture full-page screenshots for every reviewer-relevant state: happy path, loading, error, empty, mobile, and hover when applicable.
+- Do not commit screenshots and do not create temporary screenshot commits. Wallie's trusted publisher retains private visual proofs and links them from the pull request.
+- Declare each capture as a screenshot report in this run's validation plan, for example \`{"key":"desktop-ready","path":"desktop-ready.png","required":false,"kind":"screenshot"}\`.
+- Write each PNG into the fresh \`$WALLIE_EVIDENCE_DIR\` supplied to that validation command. Keep capture commands fast and bounded; the validation window is shared.
+- Do not push branches, edit pull request descriptions, or run \`gh pr edit\`. Wallie publishes the managed PR summary and visual proof links after the run.
+
+Do not rely on a Playwright MCP server being present in Wallie cloud runs.
+`,
+);
+
 /**
  * Exact contents Wallie wrote in earlier skill versions. Setup replaces a file
  * with the current default only when it still holds one of these bytes, so a
@@ -394,6 +415,7 @@ export const UPGRADABLE_WALLIE_LEGACY_FILES = [
   { content: WALLIE_AGENTS_INSTRUCTIONS_V1, path: WALLIE_AGENTS_INSTRUCTIONS_PATH },
   { content: WALLIE_AGENTS_INSTRUCTIONS_V2, path: WALLIE_AGENTS_INSTRUCTIONS_PATH },
   { content: WALLIE_AGENTS_INSTRUCTIONS_V6, path: WALLIE_AGENTS_INSTRUCTIONS_PATH },
+  { content: WALLIE_SCREENSHOT_SKILL_V7.content, path: WALLIE_SCREENSHOT_SKILL_V7.path },
 ] as const;
 
 /**

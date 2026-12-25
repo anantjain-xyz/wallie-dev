@@ -38,6 +38,18 @@ function sessionOptions(options: SessionRepositoryOptionsResult) {
   return NextResponse.json(options, { headers: responseHeaders });
 }
 
+/** Database text stays in the server log; the caller gets a fixed sentence. */
+function readFailure(source: string, error: { code: string; message: string }) {
+  console.error(`[session-repositories] ${source} read failed`, {
+    code: error.code,
+    message: error.message,
+  });
+  return NextResponse.json(
+    { error: "Couldn’t load the session options. Try again." },
+    { status: 500, headers: responseHeaders },
+  );
+}
+
 export async function GET(request: Request, context: RouteContext) {
   const params = await context.params;
   const parsedParams = workspaceIdParamsSchema.safeParse(params);
@@ -120,7 +132,7 @@ export async function GET(request: Request, context: RouteContext) {
       .eq("github_installations.suspended", false)
       .in("id", factoryWritableRepositoryIds(pinned))
       .order("full_name", { ascending: true });
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return readFailure("repository", error);
     if (factory && !repositories.length) {
       return factoryError(
         "Reconnect a writable repository in this factory before starting a session.",
@@ -140,7 +152,7 @@ export async function GET(request: Request, context: RouteContext) {
         selectReviewedFactoryRoutingActivation(supabase, scope),
         loadFactoryRoutingCanary(supabase, scope),
       ]);
-      if (review.error) return NextResponse.json({ error: review.error.message }, { status: 500 });
+      if (review.error) return readFailure("routing activation", review.error);
       if (review.data) {
         routingOverrideOptions = buildRoutingOverrideOptions({
           definition: pinned,
@@ -209,7 +221,7 @@ export async function GET(request: Request, context: RouteContext) {
   ]);
 
   if (onboardingResult.error) {
-    return NextResponse.json({ error: onboardingResult.error.message }, { status: 500 });
+    return readFailure("onboarding", onboardingResult.error);
   }
   if (factory && !pipeline?.stages.length) {
     return factoryError(

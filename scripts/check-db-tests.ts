@@ -24,9 +24,11 @@ import { instrumentPgTapFile } from "../src/lib/verification/invariant-oracle";
 
 const exec = promisify(execFile);
 
-// The whole suite runs in one process. The limit stops a hung run; it leaves
-// room for a slow CI runner and still ends inside the CI job's own timeout.
+// The selected files run in one process. The limit stops a hung run and leaves
+// room for a slow machine. A shard takes about a minute, and its CI job
+// (10 minutes, setup included) needs time left to report what hung.
 const SUITE_TIMEOUT_MS = 600_000;
+const SHARD_TIMEOUT_MS = 300_000;
 // pg_prove runs files with these extensions (`supabase test db` passes
 // `--ext .pg --ext .sql`). Anything else under supabase/tests, such as the
 // `\ir` fixtures, is copied beside the generated files unchanged.
@@ -187,6 +189,7 @@ async function main() {
   }
   let exitCode = 0;
   let oracleRoot: string | undefined;
+  const timeout = shard ? SHARD_TIMEOUT_MS : SUITE_TIMEOUT_MS;
   try {
     oracleRoot = writeOracleSuite(workdir, tests);
     console.log(`Running pgTAP files with the runtime invariant oracle from ${oracleRoot}`);
@@ -196,7 +199,7 @@ async function main() {
     const child = exec("supabase", ["test", "db", "--local", "--workdir", workdir, oracleRoot], {
       env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: "1" },
       maxBuffer: 32 * 1024 * 1024,
-      timeout: SUITE_TIMEOUT_MS,
+      timeout,
     });
     child.child.stdout?.on("data", (chunk: Buffer) => {
       process.stdout.write(chunk);
@@ -216,7 +219,7 @@ async function main() {
     const failure = error as { code?: unknown; killed?: boolean };
     if (failure.killed) {
       console.error(
-        `Database tests were stopped after ${SUITE_TIMEOUT_MS / 60_000} minutes without finishing.`,
+        `Database tests were stopped after ${timeout / 60_000} minutes without finishing.`,
       );
     }
     exitCode = typeof failure.code === "number" ? failure.code : 1;

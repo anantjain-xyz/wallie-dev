@@ -111,6 +111,11 @@ export function githubReturnFeedback(
             kind: "info",
             text: "GitHub confirmed your account. Choose the installation to link under “Already installed on GitHub? Link it”.",
           };
+    case "not_allowed":
+      return {
+        kind: "error",
+        text: "Only workspace owners and admins can change the GitHub connection, so nothing changed.",
+      };
     case "invalid_state":
       // The flow that failed may be an install or a link, so the retry is neutral.
       return {

@@ -715,13 +715,15 @@ it.each([
       if (linearDiscoveryFailure) {
         expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
           task: "Linear issue discovery",
-          error: "Error: Could not claim Linear issue discovery.",
+          error:
+            "Error: Could not claim Linear issue discovery. <- caused by: Linear discovery unavailable",
         });
       }
       if (monitoringFailure) {
         expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
           task: "factory monitoring incidents",
-          error: "Error: Could not admit monitoring incidents.",
+          error:
+            "Error: Could not admit monitoring incidents. <- caused by: Monitoring temporarily unavailable",
         });
       }
       if (judgeFailure) {
@@ -739,7 +741,8 @@ it.each([
       if (expiryFailure) {
         expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
           task: "factory delivery dispatch expiry",
-          error: "Error: Could not expire delivery dispatches.",
+          error:
+            "Error: Could not expire delivery dispatches. <- caused by: Delivery dispatch expiry unavailable",
         });
       }
       expect(vi.mocked(sweepStalledRuns).mock.invocationCallOrder[0]).toBeLessThan(

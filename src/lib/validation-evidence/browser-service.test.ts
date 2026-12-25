@@ -47,16 +47,20 @@ const result = {
 };
 
 function fixtures(overrides?: {
+  authorizationFails?: boolean;
   current?: boolean;
   scope?: string;
   sourceMatches?: boolean;
   settlementFails?: boolean;
 }) {
   const rpc = vi.fn((name: string) => {
+    const isAuthorization = name.startsWith("authorize_session_browser_");
+    const authorizationFails = isAuthorization && overrides?.authorizationFails;
     const pending = Promise.resolve({
-      data: name.startsWith("authorize_session_browser_") ? (overrides?.current ?? true) : null,
-      error:
-        name === "record_session_browser_screenshot_verification" && overrides?.settlementFails
+      data: isAuthorization && !authorizationFails ? (overrides?.current ?? true) : null,
+      error: authorizationFails
+        ? { code: "57014" }
+        : name === "record_session_browser_screenshot_verification" && overrides?.settlementFails
           ? { code: "PT409" }
           : null,
     });
@@ -216,6 +220,24 @@ describe("exact screenshot retention", () => {
       );
     },
   );
+
+  it("does not blame the tool approval when the approval could not be checked", async () => {
+    const { rpc, input } = fixtures({ authorizationFails: true });
+    await recordBrowserVerification(input);
+    expect(captureScreenshot).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenLastCalledWith(
+      "record_session_browser_verification",
+      expect.objectContaining({
+        p_records: expect.arrayContaining([
+          expect.objectContaining({
+            kind: "screenshot",
+            status: "unavailable",
+            reason: "runtime_unavailable",
+          }),
+        ]),
+      }),
+    );
+  });
 
   it("leaves an unsettled upload to recovery when ownership cannot be confirmed", async () => {
     const { rpc, input } = fixtures({ settlementFails: true });

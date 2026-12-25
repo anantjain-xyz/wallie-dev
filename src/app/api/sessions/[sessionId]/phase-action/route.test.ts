@@ -341,7 +341,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({
       code: "stale_version",
-      error: "Version mismatch: a newer version exists.",
+      error: "This review changed. Refresh the review before requesting changes.",
     });
   });
 

@@ -79,6 +79,27 @@ describe("run transcript pages", () => {
     await expect(loadRunTranscript(revoked.input)).resolves.toBeNull();
   });
 
+  it.each([
+    { read: "first", code: "57014", status: 500 },
+    { read: "first", code: "", status: 503 },
+    { read: "second", code: "57014", status: 500 },
+  ])(
+    "isolates a transient failure of the $read owner read ($code, $status)",
+    async ({ read, code, status }) => {
+      const test = client([[event(1)]]);
+      if (read === "second") test.rpc.mockResolvedValueOnce({ data: [owner], error: null });
+      test.rpc.mockResolvedValueOnce({ data: null, error: { code }, status });
+      await expect(loadRunTranscript(test.input)).rejects.toBeInstanceOf(RunTranscriptReadError);
+    },
+  );
+
+  it("still raises an owner read that fails for another reason", async () => {
+    const test = client();
+    const error = { code: "42883" };
+    test.rpc.mockResolvedValueOnce({ data: null, error, status: 404 });
+    await expect(loadRunTranscript(test.input)).rejects.toBe(error);
+  });
+
   it("treats event permission errors as unavailable rather than an isolated read failure", async () => {
     const test = client([{ data: null, error: { code: "42501" }, status: 403 }]);
     await expect(loadRunTranscript(test.input)).resolves.toBeNull();

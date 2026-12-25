@@ -195,18 +195,22 @@ test("mobile keyboard navigation reaches every destination and header action", a
   await expect(dialog).toBeHidden();
   await expect(create).toBeFocused();
   await page.keyboard.press("Tab");
-  const theme = header.getByRole("button", { name: /Switch to (light|dark) mode/ });
-  await expect(theme).toBeFocused();
-  const initialTheme = await page.locator("html").getAttribute("data-theme");
-  await theme.press("Space");
-  await expect(page.locator("html")).not.toHaveAttribute("data-theme", initialTheme ?? "");
-  await theme.press("Space");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", initialTheme ?? "");
-  await page.keyboard.press("Tab");
   const account = header.getByRole("button", { name: /^Account:/ });
   await expect(account).toBeFocused();
-  await account.press("Enter");
+  // Phones have no theme button in the header; the account menu starts with it.
+  // Two steps of System → Dark → Light bring this light-mode page back to light.
   const accountMenu = page.getByRole("menu", { name: "Account", exact: true });
+  const theme = accountMenu.getByRole("menuitem", { name: /^Theme: / });
+  for (const appliedTheme of ["dark", "light"]) {
+    await account.press("Enter");
+    await expect(theme).toBeFocused();
+    await theme.press("Enter");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", appliedTheme);
+    await expect(account).toBeFocused();
+  }
+  await account.press("Enter");
+  await expect(theme).toBeFocused();
+  await theme.press("ArrowDown");
   await expect(accountMenu.getByRole("menuitem", { name: "Sign out everywhere" })).toBeFocused();
   await accountMenu.press("Escape");
   await expect(account).toBeFocused();

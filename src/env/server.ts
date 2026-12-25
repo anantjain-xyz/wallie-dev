@@ -10,14 +10,11 @@ import {
 } from "@/env/client";
 import { authCaptchaEnvSchema } from "@/env/auth-captcha";
 import { deployEnvSchema } from "@/env/deploy";
-import { workerControlEnvSchema } from "@/env/worker";
+import { blankAsUnset, workerControlEnvSchema } from "@/env/worker";
 import { factoryEventDispatchRelayEnvSchema, workerWakeEnvSchema } from "@/env/cloudflare";
 
 const requiredEnvStringSchema = z.string().min(1);
-const optionalEnvStringSchema = z.preprocess(
-  (value) => (typeof value === "string" && value.trim().length === 0 ? undefined : value),
-  requiredEnvStringSchema.optional(),
-);
+const optionalEnvStringSchema = z.preprocess(blankAsUnset, requiredEnvStringSchema.optional());
 
 // Accepts hex with >=32 bytes (>=64 chars), or base64/base64url with >=32
 // bytes encoded (>=43 chars). Rejects human-typed phrases that happen to be

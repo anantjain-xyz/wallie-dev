@@ -32,6 +32,23 @@ export const REPOSITORY_INFERENCE_FILE_CANDIDATES = [
   "README.md",
 ] as const;
 
+/** The candidates that decide the package manager and the commands: without one of them these would be wrong. */
+export const REPOSITORY_COMMAND_FILES: ReadonlySet<string> = new Set([
+  "package.json",
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "yarn.lock",
+  "bun.lock",
+  "bun.lockb",
+  "pyproject.toml",
+  "requirements.txt",
+  "requirements-dev.txt",
+  "uv.lock",
+  "poetry.lock",
+  "go.mod",
+  "Cargo.toml",
+]);
+
 export type RepositoryInferenceFile = {
   content: string | null;
   path: string;

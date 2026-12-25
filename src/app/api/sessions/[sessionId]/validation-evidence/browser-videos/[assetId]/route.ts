@@ -83,7 +83,10 @@ export async function GET(request: Request, { params }: RouteContext) {
       );
     }
     if (result.status !== "available") {
-      return reviewJson({ error: "Evidence video is unavailable." }, 409);
+      return reviewJson(
+        { error: "Evidence video is unavailable." },
+        result.status === "unavailable" ? 503 : 409,
+      );
     }
     return new Response(result.bytes, {
       headers: {

@@ -798,7 +798,9 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     expect(releaseMutationLock).toHaveBeenCalledOnce();
   });
 
-  it("returns an E2B validation timeout as an invalid-connection response", async () => {
+  it("answers an E2B validation timeout with a fixed code and logs the detail", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
     mocked.validateE2BSandboxCredentials.mockResolvedValueOnce({
       error:
         "E2B validate exceeded its 15000ms provider-contract deadline (semantic owner: bounded provider remote operations).",
@@ -809,9 +811,12 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({
-      error:
-        "E2B validate exceeded its 15000ms provider-contract deadline (semantic owner: bounded provider remote operations).",
+      error: "E2B connection check could not finish.",
     });
+    expect(warn).toHaveBeenCalledWith(
+      "[sandbox-connection] E2B credential check could not finish",
+      { error: expect.stringContaining("exceeded its 15000ms"), workspaceId },
+    );
     expect(mocked.stopWorkspaceOwnedSandboxes).not.toHaveBeenCalled();
   });
 

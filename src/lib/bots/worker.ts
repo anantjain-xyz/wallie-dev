@@ -710,8 +710,11 @@ export async function runClaimedBotTurn(
 
       if (outcome.toolCalls.length === 0) {
         let answer = outcome.content!.replaceAll(apiKey, "[REDACTED]");
-        if (answer.length > maxAnswerChars || outcome.truncated)
-          answer = `${answer.slice(0, maxAnswerChars).trimEnd()}\n\n…`;
+        if (answer.length > maxAnswerChars || outcome.truncated) {
+          // Never cut between the halves of a surrogate pair: PostgREST refuses such text.
+          const cut = answer.slice(0, maxAnswerChars).replace(/[\uD800-\uDBFF]$/, "");
+          answer = `${cut.trimEnd()}\n\n…`;
+        }
         await append("bot", "message", answer, {
           final: true,
           model,
@@ -962,21 +965,19 @@ async function loadConversation(
     .abortSignal(signal());
   if (recordRows.error) throw new Error("Could not read the bot conversation.");
   let log = [...read, ...recordRows.data.map((row) => botLogMessageSchema.parse(row))];
+  const storedSequence = new Map<BotLogMessage["id"], number>();
   if (last !== null) {
     const { rows: later, answering } = await loadRowsAfterMemberMessage(admin, claim, last, signal);
     // The turn that owns the message is one this turn retries, or this turn.
     const owner = read.find((row) => row.sequence === last)?.turn_id;
     if (owner) answering.add(owner);
-    log = placeBeforeAnswered(
-      [
-        ...log,
-        ...later.filter(
-          (row) => !(row.turn_id && answering.has(row.turn_id) && row.payload.final === true),
-        ),
-      ],
-      answering,
-      last,
+    log.push(
+      ...later.filter(
+        (row) => !(row.turn_id && answering.has(row.turn_id) && row.payload.final === true),
+      ),
     );
+    for (const row of log) storedSequence.set(row.id, row.sequence);
+    log = placeBeforeAnswered(log, answering, last);
   }
   // Briefs answered no member message and were written from session data:
   // they are thread records, not assistant turns.
@@ -1031,10 +1032,21 @@ async function loadConversation(
       uncoveredOlder = Math.min(uncovered.count, earlierMessages);
     }
   }
+  // An earlier turn's reply is placed before the window but stored after its
+  // start, so the counts by stored sequence miss it.
+  const placedEarlier =
+    shown === null
+      ? 0
+      : rows.filter(
+          (row) =>
+            row.author !== "system" &&
+            row.sequence < shown &&
+            (storedSequence.get(row.id) ?? row.sequence) > shown,
+        ).length;
   return {
     ...conversation,
     earlier: {
-      messages: earlierMessages,
+      messages: earlierMessages + placedEarlier,
       records: conversation.recordsLeftOut,
       summarized: earlierMessages - uncoveredOlder,
     },

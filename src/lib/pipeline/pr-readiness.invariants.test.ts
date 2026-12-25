@@ -58,7 +58,12 @@ type Download = Uint8Array<ArrayBuffer> | { status: number };
 /** The readiness the review page shows for one session whose pull request is otherwise ready. */
 async function readiness(
   overrides: Record<string, Row[]>,
-  options: { objects?: Map<string, Download>; requiredEvidence?: string[] } = {},
+  options: {
+    objects?: Map<string, Download>;
+    requiredEvidence?: string[];
+    /** The table whose read fails, once `readsBefore` reads of it have succeeded. */
+    unreadable?: { table: string; readsBefore: number };
+  } = {},
 ) {
   const tables: Record<string, Row[]> = {
     delivery_policies: [{ ...own, current_revision_id: "policy-1", pipeline_id: "pipe-1" }],
@@ -111,8 +116,18 @@ async function readiness(
     ],
     ...overrides,
   };
+  let reads = 0;
   const admin = {
-    from: (table: string) => query(tables[table] ?? []),
+    from: (table: string) => {
+      const builder = query(tables[table] ?? []);
+      if (table === options.unreadable?.table && reads++ >= options.unreadable.readsBefore)
+        builder.then = (resolve, reject) =>
+          Promise.resolve({ count: null, data: null, error: { message: "timeout" } }).then(
+            resolve,
+            reject,
+          );
+      return builder;
+    },
     storage: {
       from: () => ({
         download: (path: string) => ({
@@ -205,6 +220,52 @@ describe("the blocking request the review page can open", () => {
         },
       ),
       { numRuns: 200 },
+    );
+  });
+});
+
+describe("whether the current stage is the final one", () => {
+  it("is read from the selected stages' order, and an unreadable session, selection or pipeline is an error, never a mid-pipeline stage", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 1, max: 4 }),
+        fc.nat({ max: 3 }),
+        // Its policy and its review are read from the session before its stage is.
+        fc.constantFrom(
+          undefined,
+          { table: "sessions", readsBefore: 2 },
+          { table: "session_selected_stages", readsBefore: 0 },
+          { table: "pipeline_stages", readsBefore: 0 },
+        ),
+        async (count, at, unreadable) => {
+          const stages = Array.from({ length: count }, (_, index) => `stage-${index}`);
+          const current = at % count;
+          const details = readiness(
+            {
+              pipeline_stages: stages.map((stage, position) => ({
+                id: stage,
+                pipeline_id: "pipe-1",
+                position,
+              })),
+              session_selected_stages: stages.map((stage_id) => ({ ...own, stage_id })),
+              sessions: [
+                {
+                  ...own,
+                  artifact_review_revision: 3,
+                  current_artifact_id: "artifact-1",
+                  current_stage_id: stages[current],
+                  execute_pinned_definition: false,
+                  id: "session-1",
+                  pipeline_id: "pipe-1",
+                },
+              ],
+            },
+            { unreadable },
+          );
+          if (unreadable) await expect(details).rejects.toThrow("stage");
+          else expect((await details).finalStage).toBe(current === count - 1);
+        },
+      ),
     );
   });
 });

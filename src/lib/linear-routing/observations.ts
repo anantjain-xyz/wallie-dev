@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
-const endpoint = "https://api.linear.app/graphql";
+import { LINEAR_GRAPHQL_ENDPOINT, LINEAR_REQUEST_TIMEOUT_MS } from "@/lib/linear/client";
+
 const pageSchema = z.object({
   nodes: z.array(
     z.object({
@@ -84,10 +85,11 @@ async function request(
   sleep?: (ms: number) => Promise<void>,
 ) {
   for (let attempt = 0; ; attempt++) {
-    const response = await fetch(endpoint, {
+    const response = await fetch(LINEAR_GRAPHQL_ENDPOINT, {
       body: JSON.stringify({ query, variables }),
       headers: { Authorization: apiKey, "Content-Type": "application/json" },
       method: "POST",
+      signal: AbortSignal.timeout(LINEAR_REQUEST_TIMEOUT_MS),
     });
     const payload = response.status === 429 ? null : responseSchema.parse(await response.json());
     if (

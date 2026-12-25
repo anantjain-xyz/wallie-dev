@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
@@ -69,8 +70,11 @@ const passing = Object.fromEntries(
   ].map((name) => [name, { detail: "ok", ok: true }]),
 );
 
-/** In-memory PostgREST subset. Rows are only written by the production functions under test. */
-function memoryAdmin() {
+/**
+ * In-memory PostgREST subset. Rows are only written by the production functions under test.
+ * `loseAnswer` picks committed updates whose response never arrives.
+ */
+function memoryAdmin(loseAnswer: (patch: Row) => boolean = () => false) {
   const tables: Record<string, Row[]> = {
     github_repositories: [{ ...repository }],
     github_installations: [
@@ -92,11 +96,23 @@ function memoryAdmin() {
           );
         return rows.map((row) => ({ ...row }));
       };
+      const read = (required: boolean) => {
+        const row = run()[0] ?? null;
+        if (patch && loseAnswer(patch))
+          return { data: null, error: { code: "", message: "TypeError: fetch failed" } };
+        return !row && required
+          ? { data: null, error: { code: "PGRST116", message: "no row" } }
+          : { data: row, error: null };
+      };
       const builder = {
         select: () => builder,
         update: (value: Row) => ((patch = value), builder),
         eq: (column: string, value: unknown) => (
           filters.push((row) => row[column] === value),
+          builder
+        ),
+        neq: (column: string, value: unknown) => (
+          filters.push((row) => row[column] !== value),
           builder
         ),
         is: (column: string, value: unknown) => (
@@ -108,11 +124,8 @@ function memoryAdmin() {
           builder
         ),
         limit: () => builder,
-        maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
-        single: async () => {
-          const row = run()[0];
-          return row ? { data: row, error: null } : { data: null, error: { code: "PGRST116" } };
-        },
+        maybeSingle: async () => read(false),
+        single: async () => read(true),
       };
       return builder;
     },
@@ -203,6 +216,67 @@ describe("sandbox capability check ordering", () => {
     expect((await complete(admin, older.check.id)).status).toBe("error");
 
     expect(await readState(admin, "new")).toBe("current");
+  });
+});
+
+describe("sandbox capability check whose committed result got no answer", () => {
+  it.each([
+    ["success", passing],
+    ["error", { ...passing, git: { detail: "git is missing", ok: false } }],
+  ])("keeps the committed %s and reports it", async (status, capabilities) => {
+    const admin = memoryAdmin(
+      (patch) => patch.status !== undefined && patch.capabilities === capabilities,
+    );
+    mocked.loadWorkspaceAgentConfig.mockResolvedValue({ provider: "codex", model: "new" });
+    mocked.probeSandboxCapabilities.mockResolvedValueOnce(capabilities);
+    const { check } = await start(admin);
+
+    expect(await complete(admin, check.id)).toMatchObject({ capabilities, id: check.id, status });
+
+    expect(
+      await getLatestSandboxCapabilityCheck({ admin, repositoryId: repository.id, workspaceId }),
+    ).toMatchObject({ capabilities, status });
+  });
+});
+
+describe("repeated starts of a workspace check", () => {
+  it("share the check that is still running, and start one again once it finished or went stale", async () => {
+    mocked.loadWorkspaceAgentConfig.mockResolvedValue({ provider: "codex", model: "new" });
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.constantFrom("start", "finish", "10 minutes", "stale window"), {
+          maxLength: 12,
+        }),
+        async (steps) => {
+          const admin = memoryAdmin();
+          let running: { id: string | null; since: number } | null = null;
+          for (const step of steps) {
+            if (step === "10 minutes") vi.setSystemTime(Date.now() + 10 * 60_000);
+            if (step === "stale window")
+              vi.setSystemTime(Date.now() + STALE_SANDBOX_CAPABILITY_CHECK_MS + 1);
+            if (step === "finish" && running) {
+              await complete(admin, running.id);
+              running = null;
+            }
+            if (step !== "start") continue;
+            const started = await startSandboxCapabilityCheck({
+              admin,
+              repositoryId: repository.id,
+              reuseRunning: true,
+              workspaceId,
+            });
+            const shared =
+              running !== null && Date.now() - running.since <= STALE_SANDBOX_CAPABILITY_CHECK_MS;
+            expect(started.check.status).toBe("running");
+            expect(started.check.id === running?.id).toBe(shared);
+            expect(started.reused).toBe(shared);
+            if (!shared) running = { id: started.check.id, since: Date.now() };
+            vi.setSystemTime(Date.now() + 1);
+          }
+        },
+      ),
+      { examples: [[["start", "10 minutes", "start"]], [["start", "stale window", "start"]]] },
+    );
   });
 });
 

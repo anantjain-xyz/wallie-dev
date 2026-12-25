@@ -361,12 +361,14 @@ fresh output directory or uploading arbitrary binary data.
 
 Known runtime secrets, including the GitHub installation token and refreshed
 agent credentials, are removed before persistence, including their JSON and
-URL-encoded forms. Do not put credentials into report names or source files.
-The collector reports sanitized failures rather than retaining raw provider
-exceptions. Redaction protects known runtime material; it is not a claim that
-arbitrary content is free of every possible secret. It runs synchronously in the
-worker, so its patterns take linear time on any text;
-`capture.invariants.test.ts` holds them to that.
+URL-encoded forms. Logs and reports then lose the same credential shapes that
+the run transcript hides, such as authorization headers, URL passwords,
+`--token` values and well-known token formats. Do not put credentials into
+report names or source files. The collector reports sanitized failures rather
+than retaining raw provider exceptions. Redaction of unknown values is best
+effort; it is not a claim that arbitrary content is free of every possible
+secret. It runs synchronously in the worker, so its patterns take linear time on
+any text; `capture.invariants.test.ts` holds them to that.
 
 Only the trusted browser path can produce screenshot evidence. Command uploads
 are bounded text reports. A command-authored screenshot remains unavailable.

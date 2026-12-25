@@ -160,7 +160,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     await expect(dominatedRow.getByText(/^Beaten by /)).toBeVisible();
     await expect(unknownRow.getByText("Cost unavailable")).toBeVisible();
     await expect(
-      unknownRow.getByText("Measured cost is unavailable for one or more trials"),
+      unknownRow.getByText("No measured or priced cost for one or more trials"),
     ).toBeVisible();
     await page.goto(`${comparisonPath}#${winnerRowId}`);
     await expect(winnerRow).toBeVisible();

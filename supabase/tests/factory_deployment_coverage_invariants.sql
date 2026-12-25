@@ -106,5 +106,15 @@ select is_empty($$
     where merged >= window_from and merged < window_to and merged >= covered.approved)
 $$, 'the merges a deployment should have shipped are exactly those in the window since the first active source');
 
+-- Analytics falls back to this date when the tracking status cannot be read.
+select is_empty($$
+  select factory.slot, covered.approved, summary.deployments_from
+  from factory cross join unnest(array[null, 'production', 'staging']) wanted
+  cross join lateral (select min(approved) as approved from source where source.slot = factory.slot and not revoked) covered
+  cross join lateral (select (internal.get_factory_flow_summary(pg_temp.dc_id(4), factory.id, pg_temp.minute(0),
+    pg_temp.minute(61), wanted) #>> '{coverage,deploymentsFrom}')::timestamptz as deployments_from) summary
+  where summary.deployments_from is distinct from pg_temp.minute(covered.approved)
+$$, 'the flow summary dates deployment tracking from the factory''s own first active source, and has no date without one');
+
 select * from finish();
 rollback;

@@ -124,8 +124,9 @@ export function requiredRunContextInputs(input: {
 }
 
 /**
- * Every later attempt carries the title, the prompt and each approved
- * predecessor as required inputs. Report an artifact those inputs leave no
+ * Every later attempt carries the title, the prompt, each approved
+ * predecessor, the read-context repositories and the accepted scope as
+ * required inputs. Report an artifact those inputs leave no
  * room for while its own stage can still be rerun.
  */
 export function artifactRunContextOverflow(input: {
@@ -134,15 +135,19 @@ export function artifactRunContextOverflow(input: {
   sessionPrompt: { title: string; promptMd: string };
   predecessors: AttemptPredecessor[];
   predecessorText: Record<string, string>;
+  repositoryContexts: RepositoryContexts;
+  acceptedScope: { key: string; body: string } | null;
 }) {
-  const { stage, artifactMarkdown, sessionPrompt, predecessorText } = input;
+  const { stage, artifactMarkdown, sessionPrompt, predecessorText, repositoryContexts } = input;
   const carried = requiredRunContextInputs({
     sessionPrompt,
     feedback: null,
     // A rerun replaces this stage's own earlier artifact.
     predecessors: input.predecessors.filter(({ stageId }) => stageId !== stage.id),
     predecessorText,
+    repositoryContexts,
   });
+  if (input.acceptedScope) carried.push(input.acceptedScope);
   const { maxUtf8Bytes, maxEstimatedTokens } = DEFAULT_RUN_CONTEXT_LIMITS;
   const available = carried.reduce(
     (remaining, { body }) => remaining - fingerprintRunContextInput(body).utf8Bytes,

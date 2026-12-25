@@ -323,7 +323,7 @@ describe("cancelSessionWork", () => {
   });
 
   it("reports committed cancellation after bounded metadata failures and leaves runs for the reaper", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const run = vercelRun({ sandbox_provider: "fake" });
     const { admin, calls, rpc } = buildAdmin({
       receipt,
@@ -337,6 +337,11 @@ describe("cancelSessionWork", () => {
     });
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(calls.filter((call) => call.table === "agent_runs")).toHaveLength(3);
+    expect(log).toHaveBeenCalledExactlyOnceWith("[cancel] sandbox cleanup deferred to reaper", {
+      error: "db down",
+      runIds: ["run-1"],
+      workspaceId: "w1",
+    });
     expect(run).toMatchObject({ status: "canceled", sandbox_id: "sb-1" });
     expect(sandboxMocks.stopSandboxById).not.toHaveBeenCalled();
   });

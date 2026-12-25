@@ -69,11 +69,12 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y postgresql-client
           fi
-          if ! supabase start --exclude studio,edge-runtime,logflare,vector,supavisor >/dev/null 2>&1; then
+          supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {
             docker ps -a --filter name=supabase_ --format '{{.Names}} {{.Status}}'
-            echo '::error::Unable to start local Supabase'
+            echo "::error::supabase start failed; its output follows."
+            cat "$RUNNER_TEMP/supabase-start.log"
             exit 1
-          fi
+          }
 
       - name: Verify signed-in runtime responses
         run: pnpm bench:authenticated

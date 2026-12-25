@@ -28,6 +28,8 @@ type Cause = {
   body?: string;
   contentType?: string;
   actor?: { id: string; sessionId?: string } | null;
+  /** Reading the signed-in user fails. */
+  authError?: Error;
   rpc?: { data: unknown; error: { code: string } | null };
 };
 const allow: [string, string][] = [
@@ -50,6 +52,7 @@ const causes: Record<string, Cause> = {
   "repeated factory": { form: [...allow, allow[2]] },
   "expired login": { actor: null },
   "login without a session": { actor: { id: "user" } },
+  "sign-in service unavailable": { authError: new Error("fetch failed") },
   "authority refused": refusedBy("42501"),
   "request gone": refusedBy("P0002"),
   "request invalid": refusedBy("22023"),
@@ -82,6 +85,7 @@ function submit(cause: Cause, headers: Record<string, string | undefined>) {
   mocks.actor
     .mockReset()
     .mockResolvedValue(cause.actor === undefined ? { id: "user", sessionId: "s" } : cause.actor);
+  if (cause.authError) mocks.actor.mockRejectedValue(cause.authError);
   const result = cause.rpc ?? { data: receipt, error: null };
   mocks.rpc.mockReset().mockReturnValue({ single: async () => result });
   const sent = new Headers({
@@ -98,7 +102,10 @@ function submit(cause: Cause, headers: Record<string, string | undefined>) {
 }
 
 describe("OAuth consent decision", () => {
-  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_APP_URL", origin));
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
 
   // Fix: 75b009e3 (#816)
   it("sends every rejected same-origin browser post to a local recovery or login page", async () => {
@@ -137,5 +144,15 @@ describe("OAuth consent decision", () => {
         { numRuns: 15 },
       );
     }
+  });
+
+  it("answers an API caller with a generic server error when the signed-in user cannot be read", async () => {
+    const response = await submit(
+      { authError: new Error("auth host 10.0.0.1 refused") },
+      { origin, accept: "application/json" },
+    );
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({ error: "server_error" });
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

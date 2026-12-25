@@ -975,7 +975,7 @@ ${scope.body}`;
     });
     delayLiveChanges = true;
     await stop.click();
-    await expect(page.getByText("Stop failed.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Run stop not confirmed.", { exact: true })).toBeVisible();
     expect(lostResponseStatus).toBe(200);
     await expect(stop).toBeEnabled();
     await page.screenshot({

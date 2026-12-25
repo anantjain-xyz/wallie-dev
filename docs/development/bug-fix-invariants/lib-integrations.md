@@ -528,9 +528,9 @@ How to read this: [README](README.md).
 ### 75c66ee7-3: check:changed skipped the full lint after a tsconfig change
 
 - Fix: [`75c66ee7`](https://github.com/anantjain-xyz/wallie-dev/commit/75c66ee7fa807a033038d0df13132b50c11b0b67) ([#1156](https://github.com/anantjain-xyz/wallie-dev/pull/1156))
-- Invariant: For every repository file that eslint.config.mjs reads through imports, file URLs or tsconfig extends, directly or through those files, changing or deleting it makes planChangedChecks lint the whole repository, whatever else changed.
+- Invariant: For every repository file that eslint.config.mjs reads through imports, file URLs or tsconfig extends, directly or through those files, and for the root package.json, the lockfile and every tsconfig.json, changing or deleting it makes planChangedChecks lint the whole repository, whatever else changed.
 - Root cause: incomplete-config-trigger
-- Test: `src/lib/verification/changed-checks.invariants.test.ts`, “changed-file lint plan > lints the whole repository when any file that the ESLint configuration reads changes or is deleted, whatever else changed”
+- Test: `src/lib/verification/changed-checks.invariants.test.ts`, “changed-file lint plan > lints the whole repository when any file that the ESLint configuration reads, a dependency manifest or a tsconfig.json changes or is deleted, whatever else changed”
   - With the bug back: `Counterexample: [[],false]`
 
 ### 7815c691-1: Every automatic repair run failed before the agent started
@@ -948,17 +948,17 @@ How to read this: [README](README.md).
 ### ed49dc99-1: The bot could not see its own cards, their outcomes or the notices in its thread
 
 - Fix: [`ed49dc99`](https://github.com/anantjain-xyz/wallie-dev/commit/ed49dc9926a654656c44eb2f5b05cc1a444de453) ([#1295](https://github.com/anantjain-xyz/wallie-dev/pull/1295))
-- Invariant: For any thread of at most 46 rows that opens with a member message, the prompt shows each card an earlier turn stored, before or after the answered message, with its current outcome (waiting, expired, confirmed, dismissed or failed), each notice an earlier turn stored, and each resolution and session event before the answered message once, or counts it as left out; and for any thread it states the exact number of messages stored before the answered message that are not shown (a reply stored after it that does not fit is not counted).
+- Invariant: For any thread of at most 46 rows that opens with a member message, the prompt shows each card an earlier turn stored, before or after the answered message, with its current outcome (waiting, expired, confirmed, dismissed or failed), each notice an earlier turn stored, and each resolution and session event before the answered message once, or counts it as left out; and for any thread it states the exact number of messages that are not shown, wherever an earlier reply was stored.
 - Root cause: incomplete-context-projection
 - Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn context invariants > shows each earlier turn's card with its current outcome, each notice an earlier turn stored, and each resolution and session event before the answered message once, or counts it as left out, in logs of up to 46 rows”
   - With the bug back: `Counterexample: [[{"do":"notice","ofTurn":false}],[],0]`
-- Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn context invariants > tells the model exactly how many messages stored before the one it answers it is not shown, for every thread length and size, but does not count a later reply that does not fit”
+- Test: `src/lib/bots/worker.invariants.test.ts`, “bot turn context invariants > tells the model exactly how many messages it is not shown, for every thread length and size, wherever an earlier reply was stored”
   - With the bug back: `Counterexample: [[{"author":"bot","size":0}],[]]`
 
 ### ed4b3a80-1: Template placeholders for hyphenated stage slugs never rendered
 
 - Fix: [`ed4b3a80`](https://github.com/anantjain-xyz/wallie-dev/commit/ed4b3a80ccba9165a247e00afcb94cf75497282a) ([#374](https://github.com/anantjain-xyz/wallie-dev/pull/374))
-- Invariant: For every stage slug allowed by pipeline_stages_slug_format, {{artifact.previousStages.&lt;slug>}} renders its value and {{#if artifact.previousStages.&lt;slug>}} is evaluated (slugs that name an Object.prototype member and have no artifact excepted, see elsewhere).
+- Invariant: For every stage slug allowed by pipeline_stages_slug_format, {{artifact.previousStages.&lt;slug>}} renders its value and {{#if artifact.previousStages.&lt;slug>}} is evaluated.
 - Root cause: input-format-not-normalized
 - Test: `src/lib/prompt-templates/render.invariants.test.ts`, “renderTemplate invariants > replaces the artifact placeholder of every valid stage slug, hyphenated or not”
   - With the bug back: `Counterexample: ["a-a",""]`

@@ -6,6 +6,7 @@ import { githubConnectFailureReason } from "@/features/github/connect-errors";
 import {
   logGitHubConnectFailure,
   redirectGitHubConnectResult,
+  redirectRefusedGitHubForm,
   type GitHubConnectDestination,
 } from "@/features/github/connect-redirect";
 import { loadLinkableGitHubInstallations } from "@/features/github/linkable-installations";
@@ -82,16 +83,13 @@ export async function POST(request: Request) {
     workspaceId: formValue(form, "workspaceId"),
   });
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Choose an installation to link." },
-      { status: 400, headers: noStore },
-    );
+    return redirectRefusedGitHubForm(request, appOrigin, 400);
   }
   const { installationId = null, source, workspaceId } = parsed.data;
 
   const access = await requireWorkspaceAccessById(workspaceId, { requireManager: true });
   if (!access.ok) {
-    return NextResponse.json({ error: access.error }, { status: access.status, headers: noStore });
+    return redirectRefusedGitHubForm(request, appOrigin, access.status);
   }
   const userId = access.context.user.id;
   const destination: GitHubConnectDestination = {

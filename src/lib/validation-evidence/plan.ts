@@ -190,6 +190,23 @@ export function carriedScreenshotProofList(plan: ValidationPlan): string {
     .join("\n");
 }
 
+/**
+ * The size of a plan as `pin_session_validation_plan` measures it: `jsonb` text
+ * has a space after every colon and comma, unlike the file an agent may write.
+ */
+function storedPlanBytes(value: unknown): number {
+  const isArray = Array.isArray(value);
+  if (!isArray && (typeof value !== "object" || value === null))
+    return Buffer.byteLength(JSON.stringify(value));
+  const members = isArray
+    ? value.map(storedPlanBytes)
+    : Object.entries(value).map(
+        ([key, member]) => storedPlanBytes(key) + ": ".length + storedPlanBytes(member),
+      );
+  const separators = Math.max(0, members.length - 1) * ", ".length;
+  return members.reduce((total, bytes) => total + bytes, "{}".length + separators);
+}
+
 export async function readValidationPlan(input: {
   sandbox: SandboxHandle;
   runId: string;
@@ -202,12 +219,12 @@ export async function readValidationPlan(input: {
     maxBytes: MAX_PLAN_BYTES,
     signal: input.signal,
   });
-  if (text === null) {
-    throw new ValidationDiagnosticError("Validation plan is unavailable or exceeds its limit.", {
+  const unreadable = () =>
+    new ValidationDiagnosticError("Validation plan is unavailable or exceeds its limit.", {
       stage: "plan",
       failure: "plan_unreadable",
     });
-  }
+  if (text === null) throw unreadable();
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -224,6 +241,7 @@ export async function readValidationPlan(input: {
       validationPlanSchemaDiagnostic(parsed.error.issues),
     );
   }
+  if (storedPlanBytes(parsed.data) > MAX_PLAN_BYTES) throw unreadable();
   const metadata = JSON.stringify({
     commands: parsed.data.commands.map(({ key, reports }) => ({ key, reports })),
     browser: parsed.data.version === 2 ? parsed.data.browser : undefined,

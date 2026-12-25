@@ -56,6 +56,7 @@ function textOf(chunks: Chunk[], stream: Chunk["stream"]) {
 const SANDBOX_ID = "sandbox-1";
 /** What the provider runs for each command, and what it saw. */
 const machine = vi.hoisted(() => ({
+  kill: async (): Promise<void> => undefined,
   run: undefined as unknown,
   stops: 0,
 }));
@@ -119,6 +120,7 @@ vi.mock("e2b", async (importOriginal) => {
               (stream === "stdout" ? options.onStdout : options.onStderr)?.(data),
             );
             return {
+              kill: () => machine.kill(),
               wait: async () => {
                 const exitCode = await remote.exited;
                 const result = {
@@ -149,7 +151,7 @@ vi.mock("@daytona/sdk", () => ({
         id: SANDBOX_ID,
         process: {
           createSession: async () => undefined,
-          deleteSession: async () => undefined,
+          deleteSession: () => machine.kill(),
           executeSessionCommand: async (session: string) => {
             commands.set(session, startProcess());
             return { cmdId: "command-1" };
@@ -204,6 +206,7 @@ function openSandbox(provider: SandboxProvider): Promise<SandboxHandle> {
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
 afterEach(() => {
+  machine.kill = async () => undefined;
   machine.run = undefined;
 });
 
@@ -260,6 +263,77 @@ describe("sandbox provider adapters", () => {
         ),
         { numRuns: 100 },
       );
+    },
+  );
+
+  it.each(["e2b", "daytona"] as const)(
+    "ends an aborted %s command when the provider answers the kill, and calls it stopped only if the provider does",
+    async (provider) => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.constantFrom("confirms", "refuses"),
+          chunks,
+          fc.boolean(),
+          async (answer, written, abortedEarly) => {
+            // The provider never reports an exit of its own.
+            const remote = new RemoteProcess();
+            const reply = Promise.withResolvers<void>();
+            machine.run = () => remote;
+            machine.kill = () => reply.promise;
+            const sandbox = await openSandbox(provider);
+            const controller = new AbortController();
+            if (abortedEarly) controller.abort();
+            const command = await sandbox.exec("agent", [], { signal: controller.signal });
+            for (const chunk of written) remote.write(chunk);
+            controller.abort();
+            const outcome = { exit: "pending" as number | string, logs: "pending" };
+            const name = (error: Error) => error.name;
+            void command.exitCode.catch(name).then((exit) => (outcome.exit = exit));
+            void (async () => {
+              for await (const entry of command.logs()) void entry;
+              return "ended";
+            })()
+              .catch(name)
+              .then((logs) => (outcome.logs = logs));
+            const settle = async () => {
+              for (let turns = 0; turns < 5; turns += 1) await turn();
+            };
+            // The process can still be running until the provider has answered.
+            await settle();
+            expect(outcome).toEqual({ exit: "pending", logs: "pending" });
+
+            if (answer === "refuses") reply.reject(new Error("connection lost"));
+            else reply.resolve();
+            await settle();
+            expect(outcome).toEqual(
+              answer === "refuses"
+                ? { exit: "SandboxKillUnconfirmedError", logs: "SandboxKillUnconfirmedError" }
+                : { exit: 137, logs: "ended" },
+            );
+          },
+        ),
+        { numRuns: 60 },
+      );
+    },
+  );
+
+  it.each(["e2b", "daytona"] as const)(
+    "does not wait forever for an answer to a %s kill",
+    async (provider) => {
+      machine.run = () => new RemoteProcess();
+      const sandbox = await openSandbox(provider);
+      const command = await sandbox.exec("agent", []);
+      machine.kill = () => new Promise<void>(() => undefined);
+      const limit = new AbortController();
+      const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+      try {
+        const killing = command.kill();
+        limit.abort(new DOMException("Timed out", "TimeoutError"));
+        await expect(killing).rejects.toThrow("did not confirm");
+        await expect(command.exitCode).rejects.toThrow("did not confirm");
+      } finally {
+        timeout.mockRestore();
+      }
     },
   );
 

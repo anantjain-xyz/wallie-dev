@@ -295,6 +295,11 @@ const eslintConfig = defineConfig([
     // The iOS shell: a generated Xcode project and files `cap sync` copies in.
     "mobile/ios/**",
     "coverage/**",
+    // Gitignored output of the Vercel CLI, Playwright, its MCP server and pnpm.
+    ".vercel/**",
+    "test-results/**",
+    ".playwright-mcp/**",
+    ".pnpm-store/**",
     ".codex/**",
     // Claude Code agent worktrees (gitignored) hold other branches' checkouts.
     ".claude/worktrees/**",

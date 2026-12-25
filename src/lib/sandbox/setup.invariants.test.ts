@@ -63,7 +63,7 @@ vi.mock("@vercel/sandbox", async (importOriginal) => ({
           cwd: string;
           env?: Record<string, string>;
         }) => {
-          const result = machine.run(input.args[1], input);
+          const result = machine.run(input.args.at(-1)!, input);
           return {
             output: async (stream: "stderr" | "stdout") => result[stream],
             wait: async () => result,

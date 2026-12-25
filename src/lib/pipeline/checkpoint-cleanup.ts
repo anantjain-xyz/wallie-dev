@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { redactedLogError } from "@/lib/worker/log-error";
 import {
   deleteRetainedCheckpointRefWithWorkspace,
   RetainedCheckpointRefConflictError,
@@ -23,7 +24,8 @@ export async function cleanRetainedCheckpoint(admin: Admin, cleanup: Cleanup, si
       })
       .abortSignal(signal);
     signal.throwIfAborted();
-    if (error || data !== true) throw new Error("Checkpoint retirement claim expired.");
+    if (error || data !== true)
+      throw new Error("Checkpoint retirement claim expired.", { cause: error ?? undefined });
   };
   await assertClaim();
   const repository = await resolveSourceDeliveryRepository(admin, cleanup, signal);
@@ -60,7 +62,10 @@ export async function cleanRetainedCheckpoint(admin: Admin, cleanup: Cleanup, si
     })
     .abortSignal(signal);
   signal.throwIfAborted();
-  if (error || data !== true) throw new Error("Checkpoint retirement receipt was not accepted.");
+  if (error || data !== true)
+    throw new Error("Checkpoint retirement receipt was not accepted.", {
+      cause: error ?? undefined,
+    });
 }
 
 /** Candidate cleanup remains available while execution and PR admission are paused. */
@@ -86,7 +91,7 @@ export async function drainCheckpointCleanup(
           })
           .abortSignal(controller.signal);
         controller.signal.throwIfAborted();
-        if (error) throw new Error("Checkpoint cleanup claim failed.");
+        if (error) throw new Error("Checkpoint cleanup claim failed.", { cause: error });
         if (!claim) return false;
         const { data, error: readError } = await admin
           .from("session_checkpoint_cleanup")
@@ -95,7 +100,10 @@ export async function drainCheckpointCleanup(
           .abortSignal(controller.signal)
           .single();
         controller.signal.throwIfAborted();
-        if (readError || !data) throw new Error("Checkpoint cleanup intent is unavailable.");
+        if (readError || !data)
+          throw new Error("Checkpoint cleanup intent is unavailable.", {
+            cause: readError ?? undefined,
+          });
         cleanup = data;
         await cleanRetainedCheckpoint(admin, data, controller.signal);
         return true;
@@ -106,7 +114,7 @@ export async function drainCheckpointCleanup(
       result.failed++;
       const current = cleanup as Cleanup | null;
       if (current?.claim_id && !controller.signal.aborted) {
-        await Promise.race([
+        const recorded = await Promise.race([
           admin
             .rpc("fail_session_checkpoint_cleanup", {
               p_run_id: current.run_id,
@@ -118,9 +126,18 @@ export async function drainCheckpointCleanup(
             })
             .abortSignal(controller.signal),
           aborted,
-        ]).catch(() => undefined);
+        ]).catch((recordError: unknown) => ({ error: recordError }));
+        // The claim then stays held until its lease expires.
+        if (recorded.error)
+          console.warn("[checkpoint-cleanup] failure not recorded", {
+            runId: current.run_id,
+            error: redactedLogError(recorded.error),
+          });
       }
-      console.warn("[checkpoint-cleanup] retirement deferred", { runId: current?.run_id });
+      console.warn("[checkpoint-cleanup] retirement deferred", {
+        runId: current?.run_id,
+        error: redactedLogError(error),
+      });
     } finally {
       clearTimeout(timer);
       controller.abort();

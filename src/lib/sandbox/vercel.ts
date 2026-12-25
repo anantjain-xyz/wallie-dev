@@ -436,7 +436,7 @@ async function findVercelAcquisition(
     ...vercelClientOptions(connection.credentials),
     limit: 10,
     namePrefix: name,
-  });
+  }).catch((error: unknown) => rethrowVercelSandboxError(error, [connection.credentials.token]));
   if (page.pagination.next)
     throw new Error("Sandbox acquisition lookup exceeded its result limit.");
   const exact = page.sandboxes.find((sandbox) => sandbox.name === name);
@@ -536,7 +536,7 @@ export async function hasRecoverableVercelSandboxSource(
     recoverable =
       sandbox.currentSnapshotId !== undefined || !TERMINAL_SOURCE_STATUSES.has(sandbox.status);
     return false;
-  });
+  }).catch((error: unknown) => rethrowVercelSandboxError(error, [connection.credentials.token]));
   return recoverable;
 }
 

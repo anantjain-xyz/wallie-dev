@@ -226,9 +226,9 @@ How to read this: [README](README.md).
 ### 4fc30fdf-3: factory-navigation e2e expected a legacy ?category=personal URL the page no longer emits
 
 - Fix: [`4fc30fdf`](https://github.com/anantjain-xyz/wallie-dev/commit/4fc30fdf0d56791aba3fd80142bd0cef2ec5ac57) ([#1226](https://github.com/anantjain-xyz/wallie-dev/pull/1226))
-- Invariant: Every href expectation (toHaveAttribute) in a browser spec whose written value names Settings or Workspace matches a URL the current section homes table produces, except two named stale expectations.
+- Invariant: Every href expectation (toHaveAttribute) in a browser spec whose written value names Settings or Workspace matches a URL the current section homes table produces.
 - Root cause: stale-test-after-ui-change
-- Test: `src/lib/verification/e2e-spec-sources.invariants.test.ts`, “destinations the browser specs expect > every Settings or Workspace href a spec expects is one the current route helpers can produce, outside the named exceptions”
+- Test: `src/lib/verification/e2e-spec-sources.invariants.test.ts`, “destinations the browser specs expect > every Settings or Workspace href a spec expects is one the current route helpers can produce”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
 - Note: Scan over every spec, checked against the real route helpers; a matching value the scan cannot turn into a pattern fails. Values held in variables that name neither area are not recognised as Settings links.
 
@@ -286,9 +286,9 @@ How to read this: [README](README.md).
 ### 54a0e99c-5: Supabase lint rule missed destructuring in a for-of loop
 
 - Fix: [`54a0e99c`](https://github.com/anantjain-xyz/wallie-dev/commit/54a0e99cf1137bde47cc965d76a1ee39ea8bc080) ([#1062](https://github.com/anantjain-xyz/wallie-dev/pull/1062))
-- Invariant: In 15 parameter, declaration, loop declaration and assignment expression positions and 4 key spellings, destructuring rpc is reported when the value is a Supabase client and never when it is another object.
+- Invariant: In 17 parameter, declaration, assignment expression and loop positions and 5 key spellings, destructuring rpc is reported when the value is a Supabase client and never when it is another object.
 - Root cause: ast-shape-not-handled
-- Test: `src/verifiers/wallie-supabase.invariants.test.ts`, “no-unbound-client-methods > taking rpc off a Supabase client by an identifier or computed key is reported in every parameter, declaration, loop declaration and assignment expression, and never for another object”
+- Test: `src/verifiers/wallie-supabase.invariants.test.ts`, “no-unbound-client-methods > taking rpc off a Supabase client by an identifier, quoted or computed key is reported in every parameter, declaration, assignment expression and loop, and never for another object”
   - With the bug back: `AssertionError: expected [ 'for-await loop: { rpc }', …(7) ] to deeply equal []`
 - Note: Enumerates every position and key spelling through the real ESLint configuration.
 
@@ -322,7 +322,7 @@ How to read this: [README](README.md).
 ### 651fc967-1: Deployment backfill read a single page
 
 - Fix: [`651fc967`](https://github.com/anantjain-xyz/wallie-dev/commit/651fc9679e3bedbdcafb9c0482997bcdec4932a1) ([#1199](https://github.com/anantjain-xyz/wallie-dev/pull/1199))
-- Invariant: For every deployment history, --days window and cap, a dry run of the backfill visits exactly the newest deployments inside the window up to the cap, oldest first; its summary says truncated when more than the cap were in the window and not truncated when fewer were; and every GitHub read carries a token less than an hour old.
+- Invariant: For every deployment history, --days window and cap, a dry run of the backfill visits exactly the newest deployments inside the window up to the cap, oldest first; its summary says truncated exactly when more than the cap were in the window; and every GitHub read carries a token less than an hour old.
 - Root cause: missing-pagination
 - Test: `src/lib/factory-deployments/backfill-script.invariants.test.ts`, “GitHub deployment backfill script > visits every deployment inside the --days window up to the cap, oldest first, and says when the cap cut it short”
   - With the bug back: `Counterexample: [{"maxDeployments":3000,"requestMs":0,"ages":[427722.7722772277,1283168.316831683,2138613.861386139,2994059.405940594,3849504.9504950494,4704950.495049505,5560396.039603961,6415841.584158416,7271287.1287…`
@@ -585,9 +585,9 @@ How to read this: [README](README.md).
 ### aaf96916-1: supabase start failures in CI printed no output
 
 - Fix: [`aaf96916`](https://github.com/anantjain-xyz/wallie-dev/commit/aaf96916a2ba53b14b88cd4f733f0d45e24bccd4) ([#1138](https://github.com/anantjain-xyz/wallie-dev/pull/1138))
-- Invariant: For every output and exit status of `supabase start`, each step that runs it in a workflow other than authenticated-performance.yml fails exactly when the start fails, and then prints every captured line.
+- Invariant: For every output and exit status of `supabase start`, each workflow step that runs it fails exactly when the start fails, and then prints every captured line.
 - Root cause: ci-failure-output-discarded
-- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “CI steps that explain a failure > every supabase start outside authenticated-performance.yml fails its step exactly when the start fails, and then prints all captured output”
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “CI steps that explain a failure > every supabase start fails its step exactly when the start fails, and then prints all captured output”
   - With the bug back: `Counterexample: [{"name":"database-test-shard","step":{"name":"Start isolated local Supabase","run":"supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > \"$RUNNER_TEMP/supabase-start.log\" 2>&1"}},[…`
 
 ### aaf96916-2: Database diagnostics step failed on a container that did not exist
@@ -601,7 +601,7 @@ How to read this: [README](README.md).
 ### ac2dabca-1: Database test suite was killed at its normal duration without a message
 
 - Fix: [`ac2dabca`](https://github.com/anantjain-xyz/wallie-dev/commit/ac2dabcafe1b740cba4d5008e3769a5339d1b1a6) ([#1020](https://github.com/anantjain-xyz/wallie-dev/pull/1020))
-- Invariant: For every pgTAP suite duration and exit code, the runner exits 1 and prints after how many minutes it stopped the suite exactly when its time limit stopped it, and otherwise exits with the suite's own code; and a passing suite that takes up to 1.5 times the recorded timings is not stopped.
+- Invariant: For every pgTAP suite duration and exit code, the runner exits 1 and prints after how many minutes it stopped the suite exactly when its time limit stopped it, and otherwise exits with the suite's own code; and a passing suite or CI shard that takes up to 1.5 times the recorded timings is not stopped.
 - Root cause: timeout-below-normal-duration
 - Test: `src/lib/verification/check-db-tests.invariants.test.ts`, “pgTAP suite runner > fails and says after how many minutes it stopped the suite, for exactly the runs the limit stopped”
   - With the bug back: `Counterexample: [{"exitCode":0,"minutes":20}]`

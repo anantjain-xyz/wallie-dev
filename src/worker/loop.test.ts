@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ExecutionBudgetExhaustedError } from "@/lib/pipeline/execution-budget";
@@ -305,6 +306,24 @@ describe("runClaimedJob", () => {
     });
   });
 
+  it("logs and records the reason of a database error the processor threw", async () => {
+    // supabase-js returns plain objects, which callers throw as they are.
+    const error = { code: "08006", details: null, hint: null, message: "connection failure" };
+    mocked.processPipelineJob.mockRejectedValueOnce(error);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const admin = recoveryAdmin();
+    await runClaimedJob(admin as never, baseJob as never);
+    expect(log).toHaveBeenCalledWith("[worker] job processing error", {
+      error: "connection failure",
+      jobId: "job-1",
+    });
+    expect(admin.rpc).toHaveBeenCalledExactlyOnceWith(
+      "fail_stalled_session_job_attempt",
+      expect.objectContaining({ p_error: "connection failure" }),
+    );
+    log.mockRestore();
+  });
+
   it.each([
     new DOMException("The provider timed out.", "TimeoutError"),
     new DOMException("The attempt was canceled.", "AbortError"),
@@ -422,6 +441,28 @@ describe("runClaimedJob", () => {
       });
     },
   );
+
+  it("records any failure text the database can store", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.constantFrom("exit 1", "\ud83d\ude00", "\ud83d", "\ude00", "\0", " "), {
+          minLength: 1,
+        }),
+        async (parts) => {
+          mocked.processPipelineJob.mockRejectedValueOnce(new Error(parts.join("")));
+          const admin = recoveryAdmin();
+          await runClaimedJob(admin as never, baseJob as never);
+          const [, args] = admin.rpc.mock.calls[0] as unknown as [string, { p_error: string }];
+          // PostgREST refuses a lone surrogate, and Postgres text a NUL.
+          expect(args.p_error.isWellFormed()).toBe(true);
+          expect(args.p_error).not.toContain("\0");
+          expect(args.p_error).toBe(parts.join("").toWellFormed().replaceAll("\0", "\ufffd"));
+        },
+      ),
+      { examples: [[["exit 1", "\ud83d"]], [["\0"]]] },
+    );
+  });
 
   it("uses runless recovery only when this attempt has no bound run", async () => {
     mocked.processPipelineJob.mockRejectedValue(new Error("setup failed"));

@@ -51,6 +51,9 @@ export async function POST(request: Request) {
     );
   }
 
+  // The signature check throws for an empty body.
+  if (!rawBody) return invalidPayload();
+
   const isValid = await verifyGitHubWebhookRequest(rawBody, signature);
 
   if (!isValid) {

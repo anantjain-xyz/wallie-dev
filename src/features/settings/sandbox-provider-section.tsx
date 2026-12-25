@@ -55,7 +55,11 @@ const sandboxActionMessages: Readonly<Record<string, string>> = {
     "Vercel rejected the token or team access. Check both, then try again.",
   "Vercel project not found for that team.":
     "Vercel couldn’t find the project for that team. Check the IDs.",
-  // The save route's code for a check that couldn't finish (network, Vercel 5xx, deadline).
+  // The save route's codes for a check that couldn't finish (network, provider 5xx, deadline).
+  "Daytona connection check could not finish.":
+    "Wallie couldn’t reach Daytona to check the connection. Try again.",
+  "E2B connection check could not finish.":
+    "Wallie couldn’t reach E2B to check the connection. Try again.",
   "Vercel connection check could not finish.":
     "Wallie couldn’t reach Vercel to check the connection. Try again.",
 };

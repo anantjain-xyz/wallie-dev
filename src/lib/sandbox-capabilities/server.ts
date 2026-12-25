@@ -39,6 +39,8 @@ type RepositoryRow = {
 type StartedSandboxCapabilityCheck = {
   check: SandboxCapabilityCheckState;
   repository: RepositoryRow;
+  /** The check was already running, so another request completes it. */
+  reused: boolean;
 };
 
 export type FactoryCapabilityCandidate = {
@@ -172,14 +174,13 @@ function updateReservedCheck(input: {
   checkId: string;
   patch: TablesUpdate<"sandbox_capability_checks">;
   candidate?: FactoryCapabilityScope;
-  requireRunning?: boolean;
 }) {
   const query = input.admin
     .from("sandbox_capability_checks")
     .update(input.patch)
-    .eq("id", input.checkId);
+    .eq("id", input.checkId)
+    .eq("status", "running");
   const { candidate } = input;
-  if (input.requireRunning || candidate) query.eq("status", "running");
   if (!candidate) return query.is("factory_definition_digest", null);
 
   query
@@ -232,10 +233,20 @@ async function updateCheck(input: {
     },
   })
     .select(checkColumns)
-    .single();
+    .maybeSingle();
 
   if (error) throw error;
-  return mapCheckRow(data);
+  if (data) return mapCheckRow(data);
+
+  // An earlier write already finished the check and only its answer was lost.
+  const finished = await input.admin
+    .from("sandbox_capability_checks")
+    .select(checkColumns)
+    .eq("id", input.checkId)
+    .neq("status", "running")
+    .single();
+  if (finished.error) throw finished.error;
+  return mapCheckRow(finished.data);
 }
 
 async function updateCheckSandbox(input: {
@@ -254,7 +265,6 @@ async function updateCheckSandbox(input: {
     admin: input.admin,
     checkId: input.checkId,
     candidate: input.candidate,
-    requireRunning: true,
     patch: {
       agent_model: input.agentModel,
       agent_provider: input.agentProvider,
@@ -277,8 +287,18 @@ export async function startSandboxCapabilityCheck(input: {
   repositoryId?: string;
   workspaceId: string;
   candidate?: FactoryCapabilityCandidate & { actorUserId: string };
+  /** Return the repository's latest workspace check while it is still running. */
+  reuseRunning?: boolean;
 }): Promise<StartedSandboxCapabilityCheck> {
   const repository = await loadRepositoryForCapabilityCheck(input);
+  if (input.reuseRunning) {
+    const latest = await getLatestSandboxCapabilityCheck({
+      admin: input.admin,
+      repositoryId: repository.id,
+      workspaceId: input.workspaceId,
+    });
+    if (latest?.status === "running") return { check: latest, repository, reused: true };
+  }
   const check = await insertRunningCheck({
     admin: input.admin,
     repositoryId: repository.id,
@@ -286,7 +306,7 @@ export async function startSandboxCapabilityCheck(input: {
     candidate: input.candidate,
   });
 
-  return { check, repository };
+  return { check, repository, reused: false };
 }
 
 export async function getLatestSandboxCapabilityCheck(input: {

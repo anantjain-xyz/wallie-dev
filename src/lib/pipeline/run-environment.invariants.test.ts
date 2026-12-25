@@ -76,6 +76,13 @@ const value = fc.oneof(
     .filter((text) => !text.includes("\0") && text.isWellFormed()),
   fc.constantFrom('it\'s "quoted" $HOME `id`', "line one\nline two", "3000", " spaced "),
 );
+/** Names bash sets itself in every shell, so a value saved under one can never arrive. */
+const shellNames = spawnSync("bash", ["--noprofile", "--norc", "-c", "compgen -v"], {
+  encoding: "utf8",
+  env: { NODE_ENV: "test", PATH: process.env.PATH },
+})
+  .stdout.split("\n")
+  .filter((name) => name && name !== "NODE_ENV");
 const secrets = (name: fc.Arbitrary<string>, limits: { minLength?: number; maxLength: number }) =>
   fc.uniqueArray(fc.record({ key: name, value }), { ...limits, selector: ({ key }) => key });
 
@@ -109,5 +116,15 @@ describe("workspace secrets in a run", () => {
       ),
       { numRuns: 60 },
     );
+  });
+
+  it("are reported as withheld under every name the shell sets itself", async () => {
+    expect(shellNames).toEqual(expect.arrayContaining(["RANDOM", "SECONDS", "UID"]));
+    const environment = await loadWorkspaceRunEnvironment({
+      admin: adminWith(shellNames.map((key) => ({ key, value: "saved", workspace_id: "ours" }))),
+      workspaceId: "ours",
+    });
+    expect(environment.names).toEqual([]);
+    expect(environment.reserved).toEqual([...shellNames].sort());
   });
 });

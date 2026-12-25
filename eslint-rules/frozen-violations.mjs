@@ -22,7 +22,6 @@ export const frozenLintViolations = {
     "cloudflare/index.ts",
     "cloudflare/websocket.ts",
     "src/lib/pipeline/approval.ts",
-    "src/lib/pipeline/auto-approve-plan.ts",
     "src/lib/pipeline/canonical-pr-api.ts",
     "src/lib/pipeline/canonical-pr-git.ts",
     "src/lib/pipeline/canonical-pr-publisher.ts",

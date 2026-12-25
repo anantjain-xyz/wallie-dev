@@ -162,16 +162,16 @@ describe("POST /api/github/link", () => {
   });
 
   it.each([
-    { ok: false, status: 403, error: "Only workspace owners and admins can manage this." },
-    { ok: false, status: 401, error: "Sign in before managing workspace settings." },
-    { ok: false, status: 404, error: "Workspace not found." },
-  ])("refuses a caller without manager access ($status)", async (denied) => {
-    mocked.access.mockResolvedValue(denied);
+    { status: 403, location: "/?github=not_allowed" },
+    { status: 401, location: "/login?next=%2F" },
+    { status: 404, location: "/?github=invalid_state" },
+  ])("refuses a caller without manager access ($status)", async ({ status, location }) => {
+    mocked.access.mockResolvedValue({ ok: false, status, error: "Refused." });
 
     const response = await POST(request());
 
-    expect(response.status).toBe(denied.status);
-    expect(await response.json()).toEqual({ error: denied.error });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`https://wallie.dev${location}`);
     expect(mocked.linkable).not.toHaveBeenCalled();
     expectNoFlow();
   });
@@ -204,7 +204,8 @@ describe("POST /api/github/link", () => {
   ])("rejects malformed input %o before checking access", async (fields) => {
     const response = await POST(request({ fields }));
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("https://wallie.dev/?github=invalid_state");
     expect(mocked.access).not.toHaveBeenCalled();
     expectNoFlow();
   });
@@ -296,7 +297,9 @@ describe("POST /api/github/link with intent=pick (Find on GitHub)", () => {
 
   it("refuses a non-manager and a cross-site post", async () => {
     mocked.access.mockResolvedValue({ ok: false, status: 403, error: "Forbidden" });
-    expect((await POST(request({ fields: pick }))).status).toBe(403);
+    expect((await POST(request({ fields: pick }))).headers.get("location")).toBe(
+      "https://wallie.dev/?github=not_allowed",
+    );
     expect((await POST(request({ fields: pick, origin: "https://attacker.invalid" }))).status).toBe(
       403,
     );

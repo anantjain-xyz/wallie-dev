@@ -41,6 +41,13 @@ describe("ESLint scope", () => {
   it("ignores every file of every checkout below .claude/worktrees, and no file below .claude/hooks", async () => {
     await expectOnlyDirectoryIgnored(".claude/worktrees", ".claude/hooks");
   });
+
+  it.each([".vercel", "test-results", ".playwright-mcp", ".pnpm-store"])(
+    "ignores every file below %s, which a tool fills and .gitignore excludes, and no file below scripts",
+    async (directory) => {
+      await expectOnlyDirectoryIgnored(directory, "scripts");
+    },
+  );
 });
 
 type RuleWithDocs = { meta?: { docs?: { requiresTypeChecking?: boolean } } };

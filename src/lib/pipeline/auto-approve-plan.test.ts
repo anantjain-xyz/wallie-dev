@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { handleApproval } = vi.hoisted(() => ({ handleApproval: vi.fn() }));
@@ -139,7 +140,10 @@ describe("isRetryableApprovalFailure", () => {
 });
 
 describe("drainAutoApprovedPlanStages", () => {
-  beforeEach(() => handleApproval.mockReset());
+  // Vitest calls a function that a hook returns, so do not return the mock.
+  beforeEach(() => {
+    handleApproval.mockReset();
+  });
 
   it("sweeps eligible pending sessions", async () => {
     handleApproval.mockResolvedValue({ success: true });
@@ -161,6 +165,68 @@ describe("drainAutoApprovedPlanStages", () => {
       retry: 0,
       skipped: 0,
     });
+  });
+
+  it("approves every newer plan in the same sweep, however many older ones cannot be prepared, and logs those", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.constantFrom("returns" as const, "throws" as const), { maxLength: 60 }),
+        fc.integer({ min: 1, max: 9 }),
+        async (stuck, waiting) => {
+          warn.mockClear();
+          const sessions = [
+            ...stuck.map((_, index) => `stuck-${index}`),
+            ...Array.from({ length: waiting }, (_, index) => `waiting-${index}`),
+          ].map((id) => ({ ...session, id }));
+          handleApproval.mockReset().mockImplementation(async ({ sessionId }) => {
+            if (sessionId.startsWith("waiting")) return { success: true };
+            if (stuck[Number(sessionId.split("-")[1])] === "throws")
+              throw { code: "57014", message: "statement timeout" };
+            return { error: "prep", errorCode: "approval_preparation_failed", success: false };
+          });
+          const admin = {
+            from: () => {
+              let one = "";
+              const query = {
+                eq: (column: string, value: string) => (
+                  (one = column === "id" ? value : one),
+                  query
+                ),
+                is: () => query,
+                maybeSingle: async () => ({
+                  data: sessions.find(({ id }) => id === one),
+                  error: null,
+                }),
+                not: () => query,
+                order: () => query,
+                range: async (from: number, to: number) => ({
+                  data: sessions.slice(from, to + 1),
+                  error: null,
+                }),
+                select: () => query,
+              };
+              return query;
+            },
+          };
+          expect(await drainAutoApprovedPlanStages(admin as never)).toEqual({
+            approved: waiting,
+            refused: 0,
+            retry: stuck.length,
+            skipped: 0,
+          });
+          expect(warn.mock.calls.map(([, detail]) => detail)).toEqual(
+            stuck.map((how, index) => ({
+              sessionId: `stuck-${index}`,
+              ...(how === "throws"
+                ? { error: "statement timeout" }
+                : { code: "approval_preparation_failed" }),
+            })),
+          );
+        },
+      ),
+      { numRuns: 30, examples: [[Array(10).fill("returns"), 1]] },
+    );
   });
 
   it("pages past sessions that already advanced or were refused", async () => {

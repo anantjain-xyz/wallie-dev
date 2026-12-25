@@ -23,6 +23,7 @@ describe("createSupabaseBrowserClient", () => {
     expect(mockCreateBrowserClient).toHaveBeenCalledWith(
       "https://example.supabase.co",
       "publishable-key",
+      { cookieOptions: { secure: false } },
     );
     expect(client).toEqual({ client: "browser" });
   });

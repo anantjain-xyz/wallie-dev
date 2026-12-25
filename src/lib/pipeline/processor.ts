@@ -3,6 +3,7 @@ import {
   RUN_FAILURE_DIAGNOSTIC_MAX_LENGTH,
   VERCEL_SANDBOX_FAILURE_DIAGNOSTIC_MAX_LENGTH,
   sanitizeRunFailureDiagnostic,
+  storableText,
 } from "./failure-diagnostic";
 import { redactRunSensitiveText } from "@/lib/agent-runner/redact-sensitive-text";
 import {
@@ -103,6 +104,7 @@ import { getCursorCredentialForSession, markCursorReconnectRequired } from "@/li
 import { getOpenCodeAuthForSession, getPiCredentialForSession } from "@/lib/opencode/tokens";
 import { resolveSandboxImplementation, stopSandboxById } from "@/lib/sandbox";
 import { redactSecrets } from "@/lib/sandbox/command";
+import { isSandboxKillUnconfirmedError } from "@/lib/sandbox/lifecycle";
 import { formatVercelSandboxError, isVercelSandboxApiError } from "@/lib/vercel-sandbox/errors";
 import {
   createWorkspaceSessionSandbox,
@@ -1327,6 +1329,9 @@ async function runStage(input: {
           )
             throw new ScopedCredentialCleanupError();
           if (stop.closed.status === "rejected") return false;
+          // The runner closed, but its command may still be writing.
+          if (stop.read.status === "rejected" && isSandboxKillUnconfirmedError(stop.read.reason))
+            return false;
         }
         // The committed backup cannot run alongside the snapshot, but it is
         // all Retry has if the snapshot is refused. Let one already in flight
@@ -1601,6 +1606,8 @@ async function runStage(input: {
             sessionPrompt,
             predecessors: predecessorInputs.predecessors,
             predecessorText: predecessorInputs.promptArtifacts,
+            repositoryContexts: readContext,
+            acceptedScope: acceptedScope?.requiredInput ?? null,
           })
         : null;
     if (artifactOverflow) throw await recordOutcomeFailure(artifactOverflow);
@@ -2427,7 +2434,7 @@ async function failPipelineJob(
       p_job_id: job.id,
       p_attempt_count: job.attempt_count,
       p_run_id: options.runId ?? undefined,
-      p_error: errorMessage,
+      p_error: storableText(errorMessage),
       p_retry: retry,
       p_max_retries: maxRetries,
     },

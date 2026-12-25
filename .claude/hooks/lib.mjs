@@ -1,6 +1,6 @@
 // Shared plumbing for the Claude Code project hooks. Every helper fails open:
 // a missing tool, a non-git directory or unparsable input means "allow".
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 
@@ -30,6 +30,59 @@ export function run(command, args, options = {}) {
     output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
     stdout: (result.stdout ?? "").trim(),
   };
+}
+
+const STOP_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"];
+/** How long to wait for the output of a killed group before giving up on it. */
+const KILLED_GROUP_MS = 5_000;
+
+/**
+ * Like `run`, for a command that starts processes of its own: they share a
+ * process group, which is killed whole at the time limit or when this hook is
+ * told to stop. `signal` is the signal that stopped the hook, if one did.
+ */
+export function runGroup(command, args, { timeout, ...options }) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      ...options,
+      detached: true, // The child leads a new group, whose id is its pid.
+    });
+    let output = "";
+    let signal = null;
+    let giveUp;
+    child.stdout.setEncoding("utf8").on("data", (chunk) => (output += chunk));
+    child.stderr.setEncoding("utf8").on("data", (chunk) => (output += chunk));
+
+    const finish = (status) => {
+      clearTimeout(limit);
+      clearTimeout(giveUp);
+      for (const name of STOP_SIGNALS) process.off(name, onSignal);
+      child.stdout.destroy();
+      child.stderr.destroy();
+      resolve({ ok: status === 0, status, output, signal });
+    };
+    const killGroup = () => {
+      // Node has not collected the child yet, so no other process can have its
+      // pid. Once it has, the number may be reused and must not be signalled.
+      if (!child.pid || child.exitCode !== null || child.signalCode !== null) return finish(null);
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL"); // No process groups on this platform.
+      }
+      giveUp ??= setTimeout(() => finish(null), KILLED_GROUP_MS);
+    };
+    const onSignal = (name) => {
+      signal = name;
+      killGroup();
+    };
+    const limit = setTimeout(killGroup, timeout);
+    for (const name of STOP_SIGNALS) process.on(name, onSignal);
+    child.on("error", () => finish(null));
+    // "close" follows the exit of every process that still holds the output.
+    child.on("close", (status) => finish(status));
+  });
 }
 
 export function repoRoot(cwd) {
