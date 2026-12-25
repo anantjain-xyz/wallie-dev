@@ -1,14 +1,10 @@
-import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
 import type { Database } from "@/lib/supabase/database.types";
 
-import {
-  executeFactoryWorkflowOccurrence,
-  resumeFactoryWorkflowOccurrence,
-  submitFactoryWorkflowRouteProposal,
-} from "./execute";
+import { executeFactoryWorkflowOccurrence } from "./execute";
 
 const workspaceId = "c5410000-0000-4000-8000-000000000001";
 const factoryId = "c5410000-0000-4000-8000-000000000002";
@@ -69,34 +65,20 @@ const selectedProgress = {
   transitionId,
   targetOccurrenceId: terminalOccurrenceId,
 };
-const choice = JSON.stringify({
-  version: 1,
-  decision: {
-    kind: "choose",
-    destinationNodeId: "finish",
-    confidence: 0.9,
-    reason: "The review is complete.",
-  },
-});
-
 function fixture({
   hasPolicy = true,
   generation = 2,
   persisted = null,
-  admitted = selectedReceipt,
   blocker,
   visitsExhausted = false,
   forwardFallback = false,
-  admissionError = null,
 }: {
   hasPolicy?: boolean;
   generation?: number;
   persisted?: typeof selectedReceipt | typeof clarificationReceipt | null;
-  admitted?: typeof selectedReceipt | typeof clarificationReceipt | null;
   blocker?: "root_unavailable" | "execution_policy_required" | "execution_budget_exhausted";
   visitsExhausted?: boolean;
   forwardFallback?: boolean;
-  admissionError?: PostgrestError | null;
 } = {}) {
   const graph = forwardFallback
     ? {
@@ -157,20 +139,6 @@ function fixture({
             results: [],
           },
         };
-      case "acquire_factory_workflow_ownership":
-        expect(args).toMatchObject({ ...scope, p_expected_generation: generation });
-        generation += 1;
-        return {
-          maybeSingle: () => ({
-            error: null,
-            data: {
-              execution_generation: generation,
-              ownership_token: args.p_candidate_ownership_token,
-            },
-          }),
-        };
-      case "admit_factory_workflow_route_decision":
-        return { maybeSingle: () => ({ error: admissionError, data: admitted }) };
       case "read_factory_workflow_route_decision":
         expect(args).toEqual({ ...scope, p_route_occurrence_id: routeOccurrenceId });
         return { error: null, data: persisted };
@@ -181,107 +149,59 @@ function fixture({
   return { admin: { from, rpc } as unknown as SupabaseClient<Database>, pin, rpc };
 }
 
-it("rejects malformed agent output before any ledger read or mutation", async () => {
-  const { admin, pin, rpc } = fixture();
-  expect(await submitFactoryWorkflowRouteProposal(admin, pin, "not JSON")).toEqual({
-    status: "blocked",
-    code: "invalid_proposal",
-  });
-  expect(rpc).not.toHaveBeenCalled();
-});
-
-it("submits a bounded proposal for the exact owned occurrence and returns the admitted target", async () => {
-  const { admin, pin, rpc } = fixture();
-  expect(await submitFactoryWorkflowRouteProposal(admin, pin, choice)).toEqual(selectedProgress);
-  expect(rpc).toHaveBeenCalledWith("admit_factory_workflow_route_decision", {
-    ...scope,
-    p_expected_generation: 2,
-    p_ownership_token: originalOwner,
-    p_route_occurrence_id: routeOccurrenceId,
-    p_reason: "The review is complete.",
-    p_destination_id: "finish",
-    p_confidence: 0.9,
-  });
-});
-
-it("rejects an unlisted low-confidence choice before admission", async () => {
-  const { admin, pin, rpc } = fixture();
-  const unknown = JSON.stringify({
-    version: 1,
-    decision: {
-      kind: "choose",
-      destinationNodeId: "outside",
-      confidence: 0.1,
-      reason: "Use the fallback to authorize this choice.",
-    },
-  });
-  expect(await submitFactoryWorkflowRouteProposal(admin, pin, unknown)).toEqual({
-    status: "blocked",
-    code: "destination_not_allowed",
-  });
-  expect(rpc.mock.calls.map(([name]) => name)).toEqual(["read_factory_workflow_execution"]);
-});
-
-it("submits unresolved proposals without a destination and returns only a clarification receipt", async () => {
-  const { admin, pin, rpc } = fixture({ admitted: clarificationReceipt });
-  const unresolved = JSON.stringify({
-    version: 1,
-    decision: { kind: "unresolved", reason: "More input is needed." },
-  });
-  expect(await submitFactoryWorkflowRouteProposal(admin, pin, unresolved)).toEqual({
+it("returns only a clarification receipt for a route decided without a destination", async () => {
+  const { admin, pin } = fixture({ persisted: clarificationReceipt });
+  expect(await executeFactoryWorkflowOccurrence(admin, pin)).toEqual({
     status: "route_decided",
     resolution: "clarification",
     decisionId,
   });
-  expect(rpc).toHaveBeenCalledWith("admit_factory_workflow_route_decision", {
-    ...scope,
-    p_expected_generation: 2,
-    p_ownership_token: originalOwner,
-    p_route_occurrence_id: routeOccurrenceId,
-    p_reason: "More input is needed.",
-  });
 });
 
-it("does not submit for a policy-free or stale occurrence", async () => {
+it("does not read a decision for a policy-free or stale occurrence", async () => {
   const legacy = fixture({ hasPolicy: false });
   expect(await executeFactoryWorkflowOccurrence(legacy.admin, legacy.pin)).toEqual({
     status: "blocked",
     code: "invalid_route_policy",
   });
-  expect(await submitFactoryWorkflowRouteProposal(legacy.admin, legacy.pin, choice)).toEqual({
-    status: "blocked",
-    code: "invalid_route_policy",
-  });
-  expect(legacy.rpc.mock.calls.map(([name]) => name)).toEqual([
-    "read_factory_workflow_execution",
-    "read_factory_workflow_execution",
-  ]);
   const stale = fixture({ generation: 3 });
-  expect(await submitFactoryWorkflowRouteProposal(stale.admin, stale.pin, choice)).toEqual({
+  expect(await executeFactoryWorkflowOccurrence(stale.admin, stale.pin)).toEqual({
     status: "stale",
     currentGeneration: 3,
   });
-  expect(stale.rpc.mock.calls.map(([name]) => name)).toEqual(["read_factory_workflow_execution"]);
+  for (const { rpc } of [legacy, stale])
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["read_factory_workflow_execution"]);
 });
 
-it("keeps pending and budget-blocked routes from advancing", async () => {
-  const { admin, pin } = fixture({ admitted: null });
+it.each([{ workflowDigest: "f".repeat(64) }, { nodeId: "finish" }])(
+  "is unavailable when the pin does not match the ledger: %o",
+  async (mismatch) => {
+    const { admin, pin, rpc } = fixture();
+    expect(await executeFactoryWorkflowOccurrence(admin, { ...pin, ...mismatch })).toEqual({
+      status: "unavailable",
+    });
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["read_factory_workflow_execution"]);
+  },
+);
+
+it("keeps an undecided route pending until a proposal exists", async () => {
+  const { admin, pin } = fixture();
   expect(await executeFactoryWorkflowOccurrence(admin, pin)).toEqual({
     status: "pending",
     code: "route_proposal_required",
   });
-  expect(await submitFactoryWorkflowRouteProposal(admin, pin, choice)).toEqual({
-    status: "blocked",
-    code: "execution_budget_exhausted",
-  });
 });
 
-it("distinguishes a missing budget from an exhausted budget", async () => {
-  const { admin, pin } = fixture({ admitted: null, blocker: "execution_policy_required" });
-  const blocked = { status: "blocked", code: "execution_policy_required" };
-  expect(await executeFactoryWorkflowOccurrence(admin, pin)).toEqual(blocked);
-  expect(await submitFactoryWorkflowRouteProposal(admin, pin, choice)).toEqual(blocked);
-});
+it.each(["execution_policy_required", "execution_budget_exhausted"] as const)(
+  "reports %s as the reason an undecided route is blocked",
+  async (blocker) => {
+    const { admin, pin } = fixture({ blocker });
+    expect(await executeFactoryWorkflowOccurrence(admin, pin)).toEqual({
+      status: "blocked",
+      code: blocker,
+    });
+  },
+);
 
 it("resumes a decided route after the root budget is exhausted", async () => {
   const { admin, pin } = fixture({
@@ -319,41 +239,10 @@ it("still offers clarification or returns an accepted route at the visit limit",
   );
 });
 
-it("exposes a visit-limit race without swallowing other admission conflicts", async () => {
-  const conflict = {
-    name: "PostgrestError",
-    code: "PT409",
-    message: "The workflow visit limit is exhausted.",
-    details: "workflow_visit_limit_exhausted",
-    hint: "",
-  };
-  const atLimit = fixture({ admissionError: conflict });
-  expect(await submitFactoryWorkflowRouteProposal(atLimit.admin, atLimit.pin, choice)).toEqual({
-    status: "blocked",
-    code: "workflow_visit_limit_exhausted",
-  });
-  const staleError = { ...conflict, details: "", message: "Workflow generation is stale." };
-  const stale = fixture({ admissionError: staleError });
-  await expect(submitFactoryWorkflowRouteProposal(stale.admin, stale.pin, choice)).rejects.toBe(
-    staleError,
-  );
-});
-
-it("resumes the exact route occurrence from its persisted decision without consulting the live catalog", async () => {
+it("returns the persisted decision without consulting the live catalog", async () => {
   const { admin, pin, rpc } = fixture({ persisted: selectedReceipt });
-  const { p_ownership_token: retiredToken, ...observed } = pin;
-  const recovery = await resumeFactoryWorkflowOccurrence(admin, observed);
-  expect(recovery).toEqual({
-    ownership: {
-      execution_generation: 3,
-      ownership_token: expect.stringMatching(/^[0-9a-f-]{36}$/),
-    },
-    progress: selectedProgress,
-  });
-  expect(recovery.ownership?.ownership_token).not.toBe(retiredToken);
+  expect(await executeFactoryWorkflowOccurrence(admin, pin)).toEqual(selectedProgress);
   expect(rpc.mock.calls.map(([name]) => name)).toEqual([
-    "read_factory_workflow_execution",
-    "acquire_factory_workflow_ownership",
     "read_factory_workflow_execution",
     "read_factory_workflow_route_decision",
   ]);

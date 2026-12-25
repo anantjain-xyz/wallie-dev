@@ -4,13 +4,13 @@ import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serializat
 import { workflowNodeIdSchema } from "@/lib/factory-definitions/workflow-schema";
 
 import { workflowDelegationRequestSchema } from "./delegation-request";
-import { workflowRouteProposalSchema } from "./route-decision";
+import { workflowRouteDecisionSchema } from "./route-decision";
 
 export const MAX_FOREMAN_PLAN_BYTES = 24 * 1024;
 
 const routeCommandSchema = z.strictObject({
   kind: z.literal("route"),
-  decision: workflowRouteProposalSchema.shape.decision,
+  decision: workflowRouteDecisionSchema,
 });
 const delegateCommandSchema = z.strictObject({
   kind: z.literal("delegate"),

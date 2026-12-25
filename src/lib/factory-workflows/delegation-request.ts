@@ -17,5 +17,3 @@ export const workflowDelegationRequestSchema = z
     promptMd: boundedWorkflowDelegationText(20_000),
   })
   .strict();
-
-export type WorkflowDelegationRequest = z.input<typeof workflowDelegationRequestSchema>;

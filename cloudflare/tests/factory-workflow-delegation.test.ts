@@ -2,11 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, it } from "vitest";
 
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
-import {
-  admitFactoryWorkflowDelegatedSession,
-  executeFactoryWorkflowOccurrence,
-  type WorkflowDelegationPin,
-} from "@/lib/factory-workflows/execute";
+import type { WorkflowOccurrencePin } from "@/lib/factory-workflows/deterministic-command";
+import { executeFactoryWorkflowOccurrence } from "@/lib/factory-workflows/execute";
 import type { Database } from "@/lib/supabase/database.types";
 
 const uuid = (index: number) => `647a0000-0000-4000-8000-${String(index).padStart(12, "0")}`;
@@ -22,17 +19,6 @@ const delegatedResultId = uuid(16);
 const successorTransitionId = uuid(17);
 const successorOccurrenceId = uuid(18);
 const generation = 2;
-const work = {
-  title: "Review the delegated changes",
-  promptMd: "Inspect the exact delegated source.",
-};
-const childReceipt = { child_session_id: uuid(10), job_id: uuid(11), run_id: uuid(12) };
-const staleOwner = {
-  code: "PT409",
-  message: "Workflow ownership token is stale.",
-  details: null,
-  hint: null,
-};
 const graph = serializeFactoryDefinition({
   schemaVersion: 1,
   kind: "graph",
@@ -76,13 +62,10 @@ const pin = {
   occurrenceId: targetOccurrenceId,
   nodeId: "worker",
   workflowDigest: graph.canonicalDigest,
-  parentSessionId: scope.p_root_session_id,
-  sourceCheckpointRunId: sourceRunId,
-} satisfies WorkflowDelegationPin;
+} satisfies WorkflowOccurrencePin;
 
-function fixture({ observedGeneration = generation, rejectOwnership = false } = {}) {
+function fixture() {
   const requests: Array<{ name: string; args: unknown }> = [];
-  let created = false;
   let childApproved = false;
   let completionRecorded = false;
   const transport: typeof fetch = async (input, init) => {
@@ -104,7 +87,7 @@ function fixture({ observedGeneration = generation, rejectOwnership = false } = 
             graph_input_run_id: sourceRunId,
             workflow_json: graph.definitionJson,
             workflow_digest: graph.canonicalDigest,
-            generation: observedGeneration,
+            generation,
           },
           occurrences: [
             { occurrence_id: routeOccurrenceId, node_id: "route", is_entry: true },
@@ -136,13 +119,6 @@ function fixture({ observedGeneration = generation, rejectOwnership = false } = 
             },
           ],
         });
-      case "admit_factory_workflow_delegated_session": {
-        expect(request.headers.get("accept")).toBe("application/vnd.pgrst.object+json");
-        if (rejectOwnership) return Response.json(staleOwner, { status: 409 });
-        const receipt = { ...childReceipt, created: !created };
-        created = true;
-        return Response.json(receipt);
-      }
       case "record_factory_workflow_delegated_result":
         if (!childApproved) return Response.json([]);
         completionRecorded = true;
@@ -174,69 +150,6 @@ function fixture({ observedGeneration = generation, rejectOwnership = false } = 
 }
 
 const readRequest = { name: "read_factory_workflow_execution", args: scope };
-const admitRequest = {
-  name: "admit_factory_workflow_delegated_session",
-  args: {
-    ...scope,
-    p_expected_generation: generation,
-    p_ownership_token: pin.p_ownership_token,
-    p_parent_session_id: pin.parentSessionId,
-    p_target_occurrence_id: targetOccurrenceId,
-    p_source_checkpoint_run_id: sourceRunId,
-    p_title: work.title,
-    p_prompt_md: work.promptMd,
-  },
-};
-
-it("submits only scoped pins and work text and returns the same delegated receipt on replay", async () => {
-  const { admin, requests } = fixture();
-  await expect(admitFactoryWorkflowDelegatedSession(admin, pin, work)).resolves.toEqual({
-    status: "delegated",
-    receipt: { ...childReceipt, created: true },
-  });
-  await expect(admitFactoryWorkflowDelegatedSession(admin, pin, work)).resolves.toEqual({
-    status: "delegated",
-    receipt: { ...childReceipt, created: false },
-  });
-  expect(requests).toEqual([readRequest, admitRequest, readRequest, admitRequest]);
-});
-
-it("rejects request-supplied execution authority before making a Workerd fetch", async () => {
-  const { admin, requests } = fixture();
-  const broadened = { ...work, parentSessionId: uuid(42), definitionRevisionId: uuid(43) };
-  await expect(admitFactoryWorkflowDelegatedSession(admin, pin, broadened)).resolves.toEqual({
-    status: "blocked",
-    code: "invalid_delegation_request",
-  });
-  expect(requests).toEqual([]);
-});
-
-it("reads the ledger without admitting a stale generation or unmatched agent occurrence", async () => {
-  const stale = fixture({ observedGeneration: generation + 1 });
-  const wrongOccurrence = fixture();
-  await expect(admitFactoryWorkflowDelegatedSession(stale.admin, pin, work)).resolves.toEqual({
-    status: "stale",
-    currentGeneration: generation + 1,
-  });
-  await expect(
-    admitFactoryWorkflowDelegatedSession(
-      wrongOccurrence.admin,
-      { ...pin, occurrenceId: routeOccurrenceId },
-      work,
-    ),
-  ).resolves.toEqual({ status: "unavailable" });
-  expect(stale.requests).toEqual([readRequest]);
-  expect(wrongOccurrence.requests).toEqual([readRequest]);
-});
-
-it("propagates a native ownership loss between the ledger read and admission", async () => {
-  const { admin, requests } = fixture({ rejectOwnership: true });
-  await expect(admitFactoryWorkflowDelegatedSession(admin, pin, work)).rejects.toMatchObject({
-    code: staleOwner.code,
-    message: staleOwner.message,
-  });
-  expect(requests).toEqual([readRequest, admitRequest]);
-});
 
 it("observes an approved child before admitting its successor and replays the retained result", async () => {
   const { admin, requests, approveChild } = fixture();
