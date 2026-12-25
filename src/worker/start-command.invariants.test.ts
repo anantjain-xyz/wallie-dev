@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 
 import fc from "fast-check";
-import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { reachableModules, runtimeImports } from "../../test/support/runtime-modules";
 
 const root = process.cwd();
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
@@ -16,43 +17,6 @@ const [program, ...workerArgs] = manifest.scripts.worker.split(/\s+/);
 const entry = workerArgs[workerArgs.length - 1];
 const nodeFlags = workerArgs.slice(0, -1);
 const envFileFlags = nodeFlags.filter((flag) => flag.startsWith("--env-file"));
-
-function isFile(path: string) {
-  return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
-}
-
-function resolveSource(importer: string, specifier: string) {
-  const base = specifier.startsWith("@/")
-    ? join(root, "src", specifier.slice(2))
-    : resolve(dirname(importer), specifier);
-  const found = ["", ".ts", ".tsx", ".mjs", "/index.ts", "/index.tsx"]
-    .map((suffix) => base + suffix)
-    .find(isFile);
-  if (!found) throw new Error(`Cannot resolve ${specifier} from ${importer}`);
-  return found;
-}
-
-/** Imports that remain at run time, static and dynamic. */
-function runtimeImports(file: string) {
-  const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext },
-    fileName: file,
-  });
-  return ts.preProcessFile(outputText, true, true).importedFiles.map(({ fileName }) => fileName);
-}
-
-function reachableModules(start: string) {
-  const seen = new Set<string>();
-  const queue = [start];
-  for (let file = queue.pop(); file; file = queue.pop()) {
-    if (seen.has(file)) continue;
-    seen.add(file);
-    for (const specifier of runtimeImports(file)) {
-      if (/^(?:@\/|\.)/.test(specifier)) queue.push(resolveSource(file, specifier));
-    }
-  }
-  return [...seen];
-}
 
 describe("pnpm worker", () => {
   it("runs Node on the worker entry point", () => {

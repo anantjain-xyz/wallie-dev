@@ -27,7 +27,7 @@ const html = await response.text();
 assert.equal(response.status, 200);
 assert.match(response.headers.get("cache-control"), /no-store/);
 assert.ok(html.includes(supabaseUrl) && html.includes(publicKey), "Runtime provider is missing");
-assert.ok(html.includes(`content="${appUrl}/og-image.png"`), "Runtime metadata origin is missing");
+assert.ok(html.includes(`content="${appUrl}/icon-512.png"`), "Runtime metadata origin is missing");
 assertPublic(html);
 const rscResponse = await get("/", { headers: { RSC: "1" } });
 const rsc = await rscResponse.text();

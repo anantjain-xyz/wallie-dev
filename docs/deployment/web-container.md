@@ -3,7 +3,7 @@
 - Packages the Next.js website, dashboard, and API; run the [worker](worker-container.md) separately.
 - Pinned Amazon Linux 2023 minimal image and Node 22.23.2 RPM, non-root user, locked Linux production dependencies.
 - Builds without installation URLs or credentials. Package and Google Fonts downloads require network access during the build.
-- Uses `next start` and retains its configuration files, so the same image supports different runtime installations.
+- Uses `next start` and retains `next.config.ts` with every module it imports, so the same image supports different runtime installations.
 - OS packages come from the fixed `2023.12.20260918` repository snapshot; RPM inventory remains available to scanners. See [image qualification](aws/images/aws-image-publishing.md#verification-boundary).
 
 ## Build and verify
