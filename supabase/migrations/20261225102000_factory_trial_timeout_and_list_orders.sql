@@ -10,6 +10,12 @@
 --   Trials without a frozen timeout keep 180 seconds. The runners bound their
 --   own work by `deadline_at`; an app version from before this change still
 --   stops at 180 seconds, so the two can be deployed in either order.
+-- * `public.pinned_job_recovery_settings` gave every benchmark job a 180 second
+--   stall timeout and no retry. A trial reports no activity while its agent
+--   runs, so a short gap in the worker heartbeat would end a longer healthy
+--   trial for good. The stall timeout now covers the time the run was given.
+--   180 seconds stays the minimum, and the value for a job whose trial has not
+--   started.
 -- * `public.read_factory_benchmark_trial_evidence` reported the frozen timeout
 --   even when the run was given less. It now reports the time the run was given,
 --   which also corrects trials that the 180 second limit already cut.
@@ -21,7 +27,7 @@
 --   configuration, then repeat, as the trials table says. New exports use the
 --   same order; an export that was already captured keeps its own.
 --
--- The bodies are otherwise unchanged.
+-- The definitions are otherwise unchanged.
 
 set lock_timeout = '5s';
 
@@ -96,6 +102,23 @@ begin
   return trial;
 end;
 $function$;
+
+create or replace view public.pinned_job_recovery_settings with (security_invoker = true) as
+select job.id as job_id,
+  case when owner.execution_purpose = 'benchmark'
+    -- greatest() ignores the null of a trial that has not started.
+    then greatest(180000, ceil(extract(epoch from trial.deadline_at - run.started_at) * 1000)::integer)
+    else (recipe.definition #>> '{agent,stallTimeoutMs}')::integer
+  end as stall_timeout_ms,
+  case when owner.execution_purpose = 'benchmark' then 0
+    else (recipe.definition #>> '{agent,maxRetries}')::integer
+  end as max_retries
+from public.agent_jobs job
+join public.sessions owner on owner.workspace_id = job.workspace_id and owner.id = job.session_id
+left join public.factory_benchmark_trials trial on trial.job_id = job.id
+left join public.agent_runs run on run.id = trial.run_id
+cross join lateral (select internal.pinned_session_execution_definition(owner.*) as definition) recipe
+where owner.execute_pinned_definition or owner.execution_purpose = 'benchmark';
 
 CREATE OR REPLACE FUNCTION public.read_factory_benchmark_trial_evidence(p_workspace_id uuid, p_factory_id uuid, p_experiment_id uuid, p_trial_id uuid, p_actor_user_id uuid)
  RETURNS jsonb

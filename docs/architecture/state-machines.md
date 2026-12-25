@@ -2216,7 +2216,7 @@ Manager commands in this section start with `internal.assert_factory_manager`, w
 2. Trial, job and run end together: one transaction, lock order session, job, run, trial.
 3. `public.factory_benchmark_trial_results` and `internal.factory_benchmark_trial_diffs` are immutable: triggers.
 
-The deadline is the earliest of the frozen timeout (180 s for a trial outside an experiment, up to 30 minutes otherwise), the dispatch deadline and the remaining execution budget. The runners stop at that deadline, and trial evidence reports the time it gave the run.
+The deadline is the earliest of the frozen timeout (180 s for a trial outside an experiment, up to 30 minutes otherwise), the dispatch deadline and the remaining execution budget. The runners stop at that deadline, and trial evidence reports the time it gave the run. Stall recovery waits that long too, and at least 180 s, because a trial reports no activity while its agent runs and is never retried.
 
 **Retry, race and double-submit behaviour**: finishing again with the same result digest, or failing again with the same code, returns true; any other late finish returns false. A lost finish response leaves the staged upload to the storage cleanup obligation.
 

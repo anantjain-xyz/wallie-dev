@@ -475,6 +475,13 @@ select is((select trial.deadline_at > clock_timestamp() + interval '870 seconds'
     and trial.deadline_at <= clock_timestamp() + interval '900 seconds'
   from pg_temp.last_scheduled_trial(80) trial),true,
   'a 15 minute frozen timeout is the deadline of the run');
+select ok((select run.started_at + settings.stall_timeout_ms * interval '1 millisecond' >= trial.deadline_at
+    and run.started_at + (settings.stall_timeout_ms - 1) * interval '1 millisecond' < trial.deadline_at
+    and settings.stall_timeout_ms >= 900000 and settings.max_retries = 0
+  from pg_temp.last_scheduled_trial(80) trial
+  join public.agent_runs run on run.id = trial.run_id
+  join public.pinned_job_recovery_settings settings on settings.job_id = trial.job_id),
+  'stall recovery leaves a 15 minute trial alone until its deadline');
 select is(pg_temp.trial_evidence((pg_temp.last_scheduled_trial(80)).id)#>>'{trial,timeoutMs}','900000',
   'trial evidence reports the frozen timeout when the run was given all of it');
 create function pg_temp.shortened_evidence_timeout() returns text language plpgsql as $$

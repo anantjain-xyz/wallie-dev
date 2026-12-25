@@ -546,7 +546,8 @@ The stall sweep (`sweepStalledRuns` in `src/worker/stall-detector.ts`):
 5. Measures inactivity from the attempt's run `last_activity_at` (or
    `created_at`), or from the job's `started_at` (or `created_at`) for a claim
    with no run. The timeout is the pinned value, then the workspace value, then
-   15 minutes.
+   15 minutes. For a benchmark trial the pinned value is the time its run was
+   given, and at least three minutes; a trial is never retried.
 6. Skips an attempt whose checkpoint publication is `pending` or `claimed` and
    still within its deadline.
 7. Calls `fail_stalled_session_job_attempt` with the exact job, attempt and run.
