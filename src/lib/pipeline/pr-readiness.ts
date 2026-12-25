@@ -1102,7 +1102,9 @@ async function currentStageIsFinal(admin: AdminClient, sessionId: string): Promi
     )
     .eq("id", sessionId)
     .maybeSingle();
-  if (sessionError || !session) return false;
+  if (sessionError)
+    throw new Error("The session's current stage is unavailable.", { cause: sessionError });
+  if (!session) return false;
   if (session.execute_pinned_definition) {
     const definition = await loadPinnedFactoryExecution(admin, session);
     return definition?.stages.at(-1)?.id === session.current_stage_id;
@@ -1112,7 +1114,9 @@ async function currentStageIsFinal(admin: AdminClient, sessionId: string): Promi
     .select("stage_id")
     .eq("session_id", sessionId)
     .limit(200);
-  if (selectionError || !selection?.length) return false;
+  if (selectionError)
+    throw new Error("The session's selected stages are unavailable.", { cause: selectionError });
+  if (!selection?.length) return false;
   const { data: stages, error: stagesError } = await admin
     .from("pipeline_stages")
     .select("id, position")
@@ -1121,7 +1125,8 @@ async function currentStageIsFinal(admin: AdminClient, sessionId: string): Promi
       "id",
       selection.map((row) => row.stage_id),
     );
-  if (stagesError || !stages?.length) return false;
+  if (stagesError)
+    throw new Error("The session's pipeline stages are unavailable.", { cause: stagesError });
   const current = stages.find((stage) => stage.id === session.current_stage_id);
   if (!current) return false;
   return stages.every((stage) => stage.position <= current.position);
