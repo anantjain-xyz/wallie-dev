@@ -86,7 +86,7 @@ const allClientChunks = readdirSync(chunksDirectory)
   .map((file) => `static/chunks/${file}`);
 const dialogChunks = allClientChunks.filter((chunk) => {
   const contents = chunkContents(chunk).toString("utf8");
-  return contents.includes("session-title") && contents.includes("session-stages");
+  return contents.includes("session-prompt") && contents.includes("session-stages");
 });
 if (dialogChunks.length === 0) {
   throw new Error("Could not identify the built create-session dialog chunk.");
