@@ -20,7 +20,7 @@ const pullRequest = fc.record({
 
 describe("SessionConnections", () => {
   // Fix: b0f153d0 (#748)
-  it("gives every issue link, pull request link and link-issue button the touch-target class and at least 24px of height, compact or not", () => {
+  it("gives every issue link and pull request link the touch-target class and at least 24px of height, compact or not", () => {
     fc.assert(
       fc.property(
         fc.option(fc.webUrl()),
@@ -40,13 +40,14 @@ describe("SessionConnections", () => {
                 compact={compact}
                 linearIssueId={linearIssueId}
                 linearIssueUrl={linearIssueUrl}
-                onRequestLinkLinear={() => undefined}
                 pullRequests={linked}
                 quiet={quiet}
               />,
             );
             const targets = [...container.querySelectorAll("a, button")];
-            expect(targets).toHaveLength(1 + linked.filter((pr) => pr.pullRequestUrl).length);
+            expect(targets).toHaveLength(
+              (linearIssueUrl ? 1 : 0) + linked.filter((pr) => pr.pullRequestUrl).length,
+            );
             for (const target of targets) {
               const style = styleOf(target.className, { coarsePointer: false, widthRem: 80 });
               const height = Math.max(

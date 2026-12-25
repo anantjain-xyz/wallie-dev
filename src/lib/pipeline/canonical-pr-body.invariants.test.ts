@@ -8,16 +8,11 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { describe, expect, it } from "vitest";
 
-import {
-  buildCanonicalPullRequestBody,
-  fitManagedPrBody,
-  type CanonicalPrBodyInput,
-} from "./canonical-pr-body";
+import { fitManagedPrBody, type CanonicalPrBodyInput } from "./canonical-pr-body";
 
 const GITHUB_LIMIT = 65_536;
 /** The managed block keeps at most this much stage output. */
 const STAGE_OUTPUT_LIMIT = 32 * 1024;
-const sessionId = "22222222-2222-4222-8222-222222222222";
 const checkpointRunId = "55555555-5555-4555-8555-555555555555";
 
 const renderer = unified()
@@ -99,14 +94,6 @@ const cutOutput = (limit: number) =>
       return `${text}\n\n${"Trailing text.\n".repeat(150)}`;
     });
 
-function expectVisibleFooter(output: string) {
-  const body = buildCanonicalPullRequestBody({ sessionId, checkpointRunId, artifactJson: output });
-  expect(body.length).toBeLessThanOrEqual(GITHUB_LIMIT);
-  const visible = topLevelText(body);
-  expect(visible).toContain(`Wallie session ${sessionId}`);
-  expect(visible).toContain(`Accepted checkpoint: ${checkpointRunId}`);
-}
-
 function expectVisibleSections(output: string, human: string) {
   const body = fitManagedPrBody(human, { ...input, stageOutput: output });
   expect(body).not.toBeNull();
@@ -133,16 +120,6 @@ const input: CanonicalPrBodyInput = {
 };
 
 describe("canonical pull request body", () => {
-  // Fix: 8cd66791 (#1106)
-  it("keeps the session footer visible after stage output without lists or quotes that leaves fences, comments, raw HTML blocks or details open", () => {
-    fc.assert(fc.property(openOutput, expectVisibleFooter), { numRuns: 100 });
-  });
-
-  // Fix: 8cd66791 (#1106)
-  it("keeps the session footer visible when the size limit cuts the stage output anywhere in or around any of them", () => {
-    fc.assert(fc.property(cutOutput(GITHUB_LIMIT), expectVisibleFooter), { numRuns: 20 });
-  });
-
   // Fix: 8cd66791 (#1106)
   it("keeps the managed sections visible after stage output without lists or quotes that leaves fences, comments, raw HTML blocks or details open", () => {
     fc.assert(

@@ -8,7 +8,7 @@ How to read this: [README](README.md).
 - Invariant: For every pair of outcomes of the Vercel project check and sandbox check (HTTP errors, network errors, timeouts, unreadable bodies), saving the connection answers 422 exactly when Vercel answered 401 or 403 to either check or 404 to the project check, 200 when both passed, and 400 otherwise. A 200 answer passes the project check whatever its body.
 - Root cause: outage-reported-as-rejection
 - Test: `src/app/api/workspaces/[workspaceId]/sandbox-connections/[provider]/route.connections.invariants.test.ts`, “saving a Vercel sandbox connection > answers 422 exactly when Vercel refused the credentials: 401 or 403 from either check, or 404 for the project”
-  - With the bug back: `Counterexample: [{"project":{"body":"html","status":200},"sandboxes":{"body":"valid","status":400}}]`
+  - With the bug back: `Counterexample: [{"project":{"body":"valid","status":400},"sandboxes":null}]`
 
 ### 0644d55a-3: identityCount was limited by trials instead of requests
 

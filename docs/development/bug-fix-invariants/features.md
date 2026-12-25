@@ -1104,9 +1104,9 @@ How to read this: [README](README.md).
 ### b0f153d0-1: Compact issue and pull-request links were too small to tap
 
 - Fix: [`b0f153d0`](https://github.com/anantjain-xyz/wallie-dev/commit/b0f153d0d2741986354b6d87d95193c91a9417ea) ([#748](https://github.com/anantjain-xyz/wallie-dev/pull/748))
-- Invariant: For every Linear link, pull request set and compact/quiet combination, each link or button SessionConnections renders carries ui-touch-target and compiles, with the real stylesheet, to a height or minimum height of at least 24px.
+- Invariant: For every Linear link, pull request set and compact/quiet combination, each link SessionConnections renders carries ui-touch-target and compiles, with the real stylesheet, to a height or minimum height of at least 24px.
 - Root cause: undersized-touch-target
-- Test: `src/features/sessions/components/session-connections.invariants.test.tsx`, “SessionConnections > gives every issue link, pull request link and link-issue button the touch-target class and at least 24px of height, compact or not”
+- Test: `src/features/sessions/components/session-connections.invariants.test.tsx`, “SessionConnections > gives every issue link and pull request link the touch-target class and at least 24px of height, compact or not”
   - With the bug back: `Counterexample: [null,null,[],"http://a.aa",false]`
 - Note: Heights come from the compiled class list, not from a browser layout; what ui-touch-target adds on coarse pointers is not measured here.
 
