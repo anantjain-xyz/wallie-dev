@@ -64,9 +64,9 @@ describe("SupabasePublicConfigProvider", () => {
     }
 
     expect(mockCreateBrowserClient.mock.calls).toEqual([
-      [firstConfig.url, firstConfig.publishableKey],
-      [secondConfig.url, secondConfig.publishableKey],
-      [firstConfig.url, firstConfig.publishableKey],
+      [firstConfig.url, firstConfig.publishableKey, expect.anything()],
+      [secondConfig.url, secondConfig.publishableKey, expect.anything()],
+      [firstConfig.url, firstConfig.publishableKey, expect.anything()],
     ]);
     expect(renderToString(<ConfigConsumer />)).toContain("unconfigured");
   });
@@ -105,8 +105,8 @@ describe("SupabasePublicConfigProvider", () => {
     expect(container.textContent).toBe(secondConfig.url);
     expect(mockCreateBrowserClient).toHaveBeenCalledTimes(2);
     expect(mockCreateBrowserClient.mock.calls).toEqual([
-      [secondConfig.url, secondConfig.publishableKey],
-      [secondConfig.url, secondConfig.publishableKey],
+      [secondConfig.url, secondConfig.publishableKey, expect.anything()],
+      [secondConfig.url, secondConfig.publishableKey, expect.anything()],
     ]);
     expect(onRecoverableError).not.toHaveBeenCalled();
   });

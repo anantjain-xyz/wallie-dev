@@ -11,7 +11,7 @@ import {
   verifySupabaseAuthIdentity,
 } from "@/lib/supabase/auth";
 import type { Database } from "@/lib/supabase/database.types";
-import { resolveSupabasePublicConfig } from "@/lib/supabase/config";
+import { resolveSupabasePublicConfig, supabaseCookieOptions } from "@/lib/supabase/config";
 import { WORKSPACE_RETURN_HEADER } from "@/lib/workspace-return-path";
 
 function clearSupabaseAuthCookies(request: NextRequest, response: NextResponse) {
@@ -59,6 +59,7 @@ export async function updateSupabaseSession(
   }
 
   const supabase = createServerClient<Database>(url, publishableKey, {
+    cookieOptions: supabaseCookieOptions(process.env),
     cookies: {
       getAll() {
         return request.cookies.getAll();
