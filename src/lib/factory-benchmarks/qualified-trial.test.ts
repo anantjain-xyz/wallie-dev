@@ -525,10 +525,14 @@ describe("qualified live benchmark execution", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const { admin, job, signal } = fixture("codex", undefined, 900_000);
-      const started =
-        Promise.withResolvers<Parameters<typeof withQualifiedBenchmarkReplay<unknown>>[0]>();
+      let start!: (input: Parameters<typeof withQualifiedBenchmarkReplay<unknown>>[0]) => void;
+      const started = new Promise<Parameters<typeof withQualifiedBenchmarkReplay<unknown>>[0]>(
+        (resolve) => {
+          start = resolve;
+        },
+      );
       vi.mocked(withQualifiedBenchmarkReplay).mockImplementationOnce((input) => {
-        started.resolve(input);
+        start(input);
         return new Promise(() => {});
       });
       const run = runQualifiedBenchmarkTrial({
@@ -538,7 +542,7 @@ describe("qualified live benchmark execution", () => {
         signal,
         deadlineAt: new Date(Date.now() + 3_600_000).toISOString(),
       }).catch((error: unknown) => error);
-      const replay = await started.promise;
+      const replay = await started;
       expect(replay.lifetimeMs).toBe(900_000);
       await vi.advanceTimersByTimeAsync(899_000);
       expect(replay.signal.aborted).toBe(false);
