@@ -1,6 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import { WorkspaceAvatarSection } from "@/features/settings/workspace-avatar-section";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const stylesheet = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
 
@@ -127,6 +133,38 @@ function textEntryFocusRule(): { selector: string; body: string } {
 
 describe.each(["light", "dark"] as const)("%s semantic theme", (theme) => {
   const tokens = themeTokens(theme);
+
+  it("keeps the avatar's hover label readable over a photo of any brightness", () => {
+    const markup = renderToStaticMarkup(
+      createElement(WorkspaceAvatarSection, {
+        canManage: true,
+        setFlashMessage: () => undefined,
+        workspace: {
+          avatarPath: "a",
+          avatarUrl: "/a.png",
+          id: "workspace",
+          name: "Acme",
+          slug: "acme",
+        },
+      }),
+    );
+    const [, scrim, opacity, label] = markup.match(
+      /absolute inset-0 [^"]*bg-([a-z]+)\/(\d+)[^"]*text-([a-z]+) /,
+    )!;
+    const token = (name: string) =>
+      resolveToken(name === "canvas" ? "surface-canvas" : name, tokens);
+    // Any photo lies between these two, and so does what the scrim makes of it.
+    for (const photo of ["#000000", "#ffffff"]) {
+      const shown = [1, 3, 5].map((at) => {
+        const channel = (hex: string) => Number.parseInt(hex.slice(at, at + 2), 16);
+        const share = Number(opacity) / 100;
+        return Math.round(channel(token(scrim)) * share + channel(photo) * (1 - share))
+          .toString(16)
+          .padStart(2, "0");
+      });
+      expect(contrastRatio(token(label), `#${shown.join("")}`), photo).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 
   it.each(["surface-canvas", "surface-sheet", "surface-overlay"])(
     "keeps decorative borders quiet on %s, below control contrast",

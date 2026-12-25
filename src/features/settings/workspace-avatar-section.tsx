@@ -120,7 +120,7 @@ export function WorkspaceAvatarSection({
               <span
                 aria-hidden={uploadAvatar.isBusy ? undefined : true}
                 className={cn(
-                  "absolute inset-0 flex items-center justify-center bg-foreground/60 px-1 text-center type-label font-semibold text-canvas",
+                  "absolute inset-0 flex items-center justify-center bg-foreground/75 px-1 text-center type-label font-semibold text-canvas",
                   uploadAvatar.isBusy
                     ? "opacity-100"
                     : "opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100",
