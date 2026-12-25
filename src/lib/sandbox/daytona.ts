@@ -7,7 +7,7 @@ import { Daytona, DaytonaNotFoundError } from "@daytona/sdk";
 import { SandboxLogBuffer, shellEnvPrefix, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels, sandboxAcquisitionName } from "./acquisition-identity";
 import { FileBackedDetachedCommand, fileBackedCommandLauncher } from "./detached-command";
-import { finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
+import { confirmKill, finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
 import {
   outboundWebSocketTrace,
   type OutboundWebSocketFailure,
@@ -244,17 +244,15 @@ class DaytonaSandboxHandle implements SandboxHandle {
 
     const killed = new AbortController();
     const socket: OutboundWebSocketTrace = {};
-    // A kill ends every wait at once: the provider can fail or never answer it.
-    const result = observeUntilAbort(killed.signal, () =>
-      outboundWebSocketTrace.run(socket, () =>
+    const finished = outboundWebSocketTrace
+      .run(socket, () =>
         process.getSessionCommandLogs(
           sessionId,
           commandId,
           (data) => logs.push({ data, stream: "stdout" }),
           (data) => logs.push({ data, stream: "stderr" }),
         ),
-      ),
-    )
+      )
       .catch((error: unknown) => {
         // A socket lost after it opened says nothing about the command, however it ended.
         if (socket.failure?.phase === "midstream") return;
@@ -313,9 +311,13 @@ class DaytonaSandboxHandle implements SandboxHandle {
         const { stderr = "", stdout = "" } = output;
         logs.complete({ stderr, stdout });
         return { exitCode, stderr, stdout };
-      })
+      });
+    // The answer to a kill ends the wait even when the log stream stays open.
+    const stopped = Promise.withResolvers<SandboxCommandResult>();
+    const result = Promise.race([finished, stopped.promise])
       .catch((error: unknown) => {
-        if (killed.signal.aborted) return { exitCode: 137, stderr: "", stdout: "" };
+        // A kill can end the stream before the provider answers it.
+        if (killed.signal.aborted) return stopped.promise;
         throw error;
       })
       .finally(async () => {
@@ -325,11 +327,20 @@ class DaytonaSandboxHandle implements SandboxHandle {
 
     const kill = async () => {
       killed.abort();
-      await process.deleteSession(sessionId).catch((error: unknown) => {
-        if (!(error instanceof DaytonaNotFoundError)) {
-          throw daytonaOperationError("session delete", error);
-        }
-      });
+      try {
+        await confirmKill(() =>
+          process.deleteSession(sessionId).catch((error: unknown) => {
+            if (!(error instanceof DaytonaNotFoundError)) {
+              throw daytonaOperationError("session delete", error);
+            }
+          }),
+        );
+      } catch (error) {
+        logs.close(error as Error);
+        stopped.reject(error);
+        throw error;
+      }
+      stopped.resolve({ exitCode: 137, stderr: "", stdout: "" });
     };
     const abort = () => void kill().catch(() => undefined);
     if (opts.signal?.aborted) abort();

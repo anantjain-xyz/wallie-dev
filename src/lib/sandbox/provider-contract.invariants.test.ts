@@ -267,35 +267,49 @@ describe("sandbox provider adapters", () => {
   );
 
   it.each(["e2b", "daytona"] as const)(
-    "ends an aborted %s command with exit code 137, whatever the provider answers to the kill",
+    "ends an aborted %s command when the provider answers the kill, and calls it stopped only if the provider does",
     async (provider) => {
-      const kills = {
-        answered: async () => undefined,
-        hanging: () => new Promise<void>(() => undefined),
-        refused: async () => {
-          throw new Error("connection lost");
-        },
-      };
       await fc.assert(
         fc.asyncProperty(
-          fc.constantFrom(...Object.values(kills)),
+          fc.constantFrom("confirms", "refuses"),
           chunks,
           fc.boolean(),
-          async (kill, written, abortedEarly) => {
-            // The provider keeps the log stream open and never reports an exit.
+          async (answer, written, abortedEarly) => {
+            // The provider never reports an exit of its own.
             const remote = new RemoteProcess();
+            const reply = Promise.withResolvers<void>();
             machine.run = () => remote;
-            machine.kill = kill;
+            machine.kill = () => reply.promise;
             const sandbox = await openSandbox(provider);
             const controller = new AbortController();
             if (abortedEarly) controller.abort();
             const command = await sandbox.exec("agent", [], { signal: controller.signal });
             for (const chunk of written) remote.write(chunk);
             controller.abort();
-            let exitCode: number | "pending" = "pending";
-            void command.exitCode.then((code) => (exitCode = code));
-            for (let turns = 0; turns < 5; turns += 1) await turn();
-            expect(exitCode).toBe(137);
+            const outcome = { exit: "pending" as number | string, logs: "pending" };
+            const name = (error: Error) => error.name;
+            void command.exitCode.catch(name).then((exit) => (outcome.exit = exit));
+            void (async () => {
+              for await (const entry of command.logs()) void entry;
+              return "ended";
+            })()
+              .catch(name)
+              .then((logs) => (outcome.logs = logs));
+            const settle = async () => {
+              for (let turns = 0; turns < 5; turns += 1) await turn();
+            };
+            // The process can still be running until the provider has answered.
+            await settle();
+            expect(outcome).toEqual({ exit: "pending", logs: "pending" });
+
+            if (answer === "refuses") reply.reject(new Error("connection lost"));
+            else reply.resolve();
+            await settle();
+            expect(outcome).toEqual(
+              answer === "refuses"
+                ? { exit: "SandboxKillUnconfirmedError", logs: "SandboxKillUnconfirmedError" }
+                : { exit: 137, logs: "ended" },
+            );
           },
         ),
         { numRuns: 60 },
@@ -304,15 +318,22 @@ describe("sandbox provider adapters", () => {
   );
 
   it.each(["e2b", "daytona"] as const)(
-    "reports a %s kill that the provider refused to the caller that asked for it",
+    "does not wait forever for an answer to a %s kill",
     async (provider) => {
       machine.run = () => new RemoteProcess();
       const sandbox = await openSandbox(provider);
       const command = await sandbox.exec("agent", []);
-      machine.kill = async () => {
-        throw new Error("connection lost");
-      };
-      await expect(command.kill()).rejects.toThrow();
+      machine.kill = () => new Promise<void>(() => undefined);
+      const limit = new AbortController();
+      const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+      try {
+        const killing = command.kill();
+        limit.abort(new DOMException("Timed out", "TimeoutError"));
+        await expect(killing).rejects.toThrow("did not confirm");
+        await expect(command.exitCode).rejects.toThrow("did not confirm");
+      } finally {
+        timeout.mockRestore();
+      }
     },
   );
 

@@ -2694,12 +2694,12 @@ Readiness is derived from the row with the newest `checked_at`, the check starte
 | --------- | ------------------------------- | ------------------------------------------- | -------------------------- |
 | `started` | provider accepts the command    | `running`                                   | none                       |
 | `running` | command ends                    | `exited`                                    | none                       |
-| `running` | caller kills it                 | `killed`, exit code 137 for E2B and Daytona | none                       |
+| `running` | caller kills it                 | `killed`, exit code 137 for E2B and Daytona | provider confirms the kill |
 | `running` | E2B stream fails without a kill | `wait failed`                               | none                       |
 | `running` | Vercel wait gets a 5xx          | `running`; the wait is repeated             | until exit or caller abort |
 
 A Daytona log stream can end before its command. Both `exec` and `execBuffered` poll the status, from 250 ms doubling to 2 s, until an exit code exists. `exec` also stops when the command is killed (exit code 137) or the handle's lifetime passes, and then deletes the provider session. In `exec`, a status request that fails without an answer about the command (timeout, lost connection, 408, 429 or 5xx) leaves it `running` and is repeated; a failure a minute or more after the first in a row, or any other 4xx, gives `wait failed`.
-E2B and Daytona settle a killed or aborted command at once with exit code 137, whether or not the provider answers the kill; `kill()` itself rejects when the provider refuses it.
+E2B and Daytona settle a killed or aborted command with exit code 137 once the provider confirms the kill, even if the command's stream stays open. When the provider refuses the kill or does not answer within 30 s, the command may still be running: `exitCode`, `logs()` and `kill()` reject with `SandboxKillUnconfirmedError`, and an agent stopped at its time limit gets no source snapshot.
 **Invariants**: one exec call submits its command once (code only).
 **Retry, race and double-submit behaviour**: only the wait is retried, never the command.
 

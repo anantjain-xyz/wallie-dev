@@ -104,6 +104,7 @@ import { getCursorCredentialForSession, markCursorReconnectRequired } from "@/li
 import { getOpenCodeAuthForSession, getPiCredentialForSession } from "@/lib/opencode/tokens";
 import { resolveSandboxImplementation, stopSandboxById } from "@/lib/sandbox";
 import { redactSecrets } from "@/lib/sandbox/command";
+import { isSandboxKillUnconfirmedError } from "@/lib/sandbox/lifecycle";
 import { formatVercelSandboxError, isVercelSandboxApiError } from "@/lib/vercel-sandbox/errors";
 import {
   createWorkspaceSessionSandbox,
@@ -1328,6 +1329,9 @@ async function runStage(input: {
           )
             throw new ScopedCredentialCleanupError();
           if (stop.closed.status === "rejected") return false;
+          // The runner closed, but its command may still be writing.
+          if (stop.read.status === "rejected" && isSandboxKillUnconfirmedError(stop.read.reason))
+            return false;
         }
         // The committed backup cannot run alongside the snapshot, but it is
         // all Retry has if the snapshot is refused. Let one already in flight

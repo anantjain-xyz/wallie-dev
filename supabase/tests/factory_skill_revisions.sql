@@ -34,7 +34,7 @@ select set_eq(
     ('pull', 'wallie-onboarding/v8/.agents/skills/pull/SKILL.md', 1),
     ('commit', 'wallie-onboarding/v8/.agents/skills/commit/SKILL.md', 1),
     ('screenshot', 'wallie-onboarding/v8/.agents/skills/screenshot/SKILL.md', 1)$sql$,
-  'a newly provisioned factory receives the four current onboarding skills at version 7');
+  'a newly provisioned factory receives the four current onboarding skills at version 8');
 select is_empty(
   $sql$select skill.slug from public.factory_skills skill
     where skill.factory_id in (select id from skill_fixture where key in ('factory', 'other_factory'))

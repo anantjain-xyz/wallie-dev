@@ -254,49 +254,4 @@ describe("scoped agent credential delivery", () => {
     expect(kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
     await iterator.return?.();
   });
-
-  it("still kills a command whose wait ended only because the attempt was aborted", async () => {
-    const sandbox = new FakeSandbox();
-    const exec = sandbox.exec.bind(sandbox);
-    const controller = new AbortController();
-    const cleanup = vi.fn();
-    const kill = vi.fn(async () => {
-      throw new Error("connection lost");
-    });
-    vi.spyOn(sandbox, "exec").mockImplementation(async (cmd, args, options) => {
-      if (cmd !== "fixture-agent") return exec(cmd, args, options);
-      return {
-        // As the E2B and Daytona adapters do, whether or not the process stopped.
-        exitCode: new Promise<number>((resolve) => {
-          options?.signal?.addEventListener("abort", () => resolve(137));
-        }),
-        kill,
-        logs: async function* () {},
-        output: async () => ({ stdout: "", stderr: "" }),
-      };
-    });
-    const iterator = withRunnerCredentials(
-      {
-        sandbox,
-        sessionId: "session-fixture",
-        prompt: "Fixture",
-        scopedCredential: true,
-        signal: controller.signal,
-        mcp: { onCleanup: cleanup } as never,
-      },
-      async function* (_safety, material) {
-        if (!material) throw new Error("Missing scoped writer.");
-        await material.writeFile("/tmp/scoped-abort-fixture/auth.json", fixtureCredential);
-        await material.exec("fixture-agent", [], { signal: controller.signal });
-        yield { type: "progress", text: "Agent is running" };
-      },
-    )[Symbol.asyncIterator]();
-
-    await expect(iterator.next()).resolves.toMatchObject({ done: false });
-    controller.abort();
-    await vi.waitFor(() => expect(cleanup).toHaveBeenCalled());
-    expect(kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
-    expect(cleanup.mock.calls).toEqual([["failed"]]);
-    await iterator.return?.().catch(() => undefined);
-  });
 });

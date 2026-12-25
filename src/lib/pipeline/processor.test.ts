@@ -14,6 +14,7 @@ import type { CreateAgentRunnerOptions } from "@/lib/agent-runner";
 import type { RoutedFactoryExecution } from "@/lib/model-routing/execution";
 import { modelRoutingPolicySchema } from "@/lib/model-routing/contracts";
 import { FakeSandbox } from "@/lib/sandbox/fake";
+import { SandboxKillUnconfirmedError } from "@/lib/sandbox/lifecycle";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import {
   AGENT_PROVIDERS,
@@ -1813,6 +1814,16 @@ describe("processPipelineJob (generic stage runner)", () => {
       // The backup may still register until the attempt is failed.
       expect(backup.signal?.aborted).toBe(true);
       expect(backup.cancelledBeforeFailure).toBe(false);
+    });
+
+    it("takes no snapshot while the provider has not confirmed that the agent stopped", async () => {
+      const deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const { result } = await cutOffAgent(deadlineAt, 20 * 60_000, async function* (signal) {
+        await aborted(signal).catch(() => undefined);
+        throw new SandboxKillUnconfirmedError(new Error("connection lost"));
+      });
+      expect(result).toMatchObject({ result: "error" });
+      expect(mocked.captureSourceCheckpoint).not.toHaveBeenCalled();
     });
 
     it.each([

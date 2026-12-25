@@ -52,6 +52,7 @@ export function redactSecrets(message: string, secrets: Array<string | undefined
 export class SandboxLogBuffer {
   private readonly entries: SandboxLogEntry[] = [];
   private closed = false;
+  private failure: Error | undefined;
   private readonly waiters = new Set<() => void>();
 
   push(entry: SandboxLogEntry): void {
@@ -76,14 +77,18 @@ export class SandboxLogBuffer {
     }
   }
 
-  close(): void {
+  /** Ends the stream. With a failure, readers get it after the last entry. */
+  close(failure?: Error): void {
+    if (this.closed) return;
     this.closed = true;
+    this.failure = failure;
     this.wake();
   }
 
   stream(): AsyncIterable<SandboxLogEntry> {
     const entries = this.entries;
     const isClosed = () => this.closed;
+    const failed = () => this.failure;
     const waiters = this.waiters;
     return {
       async *[Symbol.asyncIterator]() {
@@ -92,6 +97,8 @@ export class SandboxLogBuffer {
           while (index < entries.length) {
             yield entries[index++]!;
           }
+          const failure = failed();
+          if (failure) throw failure;
           if (isClosed()) return;
           await new Promise<void>((resolve) => waiters.add(resolve));
         }

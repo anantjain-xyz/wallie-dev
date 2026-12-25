@@ -101,8 +101,7 @@ class ScopedRunnerMaterial {
     const command = await launched;
     void command.exitCode.then(
       () => {
-        // After an abort an adapter reports exit without knowing the process stopped.
-        if (this.command === launched && !options.signal?.aborted) this.exited = true;
+        if (this.command === launched) this.exited = true;
       },
       () => undefined,
     );
