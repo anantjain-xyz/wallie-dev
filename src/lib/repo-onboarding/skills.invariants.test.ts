@@ -85,3 +85,17 @@ describe("guidance for agents about screenshots", () => {
     expect(raw).toEqual([]);
   });
 });
+
+describe("guidance for agents about installing tools", () => {
+  it("never installs an npm package into the checkout, which another package manager may own", () => {
+    const installs = guidance.flatMap(([name, text]) =>
+      [...text.matchAll(/\bnpm (?:install|i|add)\b[^`\n]*/g)].map(([command]) => ({
+        name,
+        command,
+      })),
+    );
+    expect(installs.length).toBeGreaterThan(0);
+    for (const { name, command } of installs)
+      expect(command, name).toMatch(/ --prefix \/tmp\/\S+ /);
+  });
+});

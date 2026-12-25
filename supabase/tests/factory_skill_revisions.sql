@@ -30,10 +30,10 @@ select set_eq(
     where revision.factory_id = (select id from skill_fixture where key = 'factory')
       and revision.source_kind = 'wallie_builtin'$sql$,
   $sql$values
-    ('workpad', 'wallie-onboarding/v7/.agents/skills/workpad/SKILL.md', 1),
-    ('pull', 'wallie-onboarding/v7/.agents/skills/pull/SKILL.md', 1),
-    ('commit', 'wallie-onboarding/v7/.agents/skills/commit/SKILL.md', 1),
-    ('screenshot', 'wallie-onboarding/v7/.agents/skills/screenshot/SKILL.md', 1)$sql$,
+    ('workpad', 'wallie-onboarding/v8/.agents/skills/workpad/SKILL.md', 1),
+    ('pull', 'wallie-onboarding/v8/.agents/skills/pull/SKILL.md', 1),
+    ('commit', 'wallie-onboarding/v8/.agents/skills/commit/SKILL.md', 1),
+    ('screenshot', 'wallie-onboarding/v8/.agents/skills/screenshot/SKILL.md', 1)$sql$,
   'a newly provisioned factory receives the four current onboarding skills at version 7');
 select is_empty(
   $sql$select skill.slug from public.factory_skills skill
