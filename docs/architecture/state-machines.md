@@ -1361,7 +1361,7 @@ A delegated child outside a branch that fails or is canceled writes no node resu
 | unconfirmed | check finds no receipt                 | unconfirmed                      | none                                                               |
 | any         | reload latest                          | clean                            | not busy; confirmation when dirty; a failed reload keeps the edits |
 
-**Invariants**: (1) one request at a time — `submitting` ref (code only); (2) fields are disabled while busy — code only; (3) an unconfirmed command blocks save and publish until checked or reloaded — code only; (4) unsaved edits have a recovery copy in the tab — effect.
+**Invariants**: (1) one request at a time — `submitting` ref (code only); (2) fields are disabled while busy — code only; (3) an unconfirmed command blocks save and publish until checked or reloaded — code only; (4) unsaved edits have a recovery copy in the tab — effect; (5) a copy from an earlier visit is moved to its own slot before new edits take the working one, and stays until the user restores or removes it — effect.
 
 **Retry, race and double-submit behaviour**: an uncertain command is checked by its original request UUID, never sent again. The dirty state guards unload, links and history navigation.
 

@@ -92,6 +92,9 @@ import {
 } from "./editor-outline";
 import {
   emptyTemplateRoles,
+  keepEarlierWorkflowDraftRecovery,
+  removeEarlierWorkflowDraftRecovery,
+  useEarlierWorkflowDraftRecoveries,
   useWorkflowDraftRecovery,
   writeWorkflowDraftRecovery,
   type DraftRecovery,
@@ -277,7 +280,8 @@ type Notice = { kind: "status" | "alert"; message: string };
 const staleDraft =
   "The saved workflow or its factory definition changed. Your edits are still here. Load the latest draft to continue.";
 type DraftAction = "save" | "publish" | "reload" | "check";
-type RecoverySource = "working" | "kept";
+/** A number is the position among the copies kept from earlier visits. */
+type RecoverySource = "working" | "kept" | number;
 type DraftConfirmation =
   | { kind: "reload" }
   | { kind: "restore"; source: RecoverySource }
@@ -372,7 +376,8 @@ export function WorkflowEditor({
   const confirmationOrigin = useRef<HTMLElement | null>(null);
   const editorTitle = useRef<HTMLHeadingElement>(null);
   const restoredKeptCopy = useRef(false);
-  const hadDirtyEdits = useRef(false);
+  // Whether the working recovery copy holds this visit's edits, not an earlier visit's.
+  const ownsWorkingRecovery = useRef(false);
   const [focusRequest, setFocusRequest] = useState<{ fieldId: string } | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<{
     command: WorkflowAuthoringCommand;
@@ -406,8 +411,10 @@ export function WorkflowEditor({
   const dirty = !historical && (graphDirty || hasUnappliedTemplateRoles);
   const recoveryKey = `wallie:workflow-draft:v1:${recoveryOwner}:${endpoint}`;
   const keptRecoveryKey = `${recoveryKey}:kept`;
+  const earlierRecoveryKey = `${recoveryKey}:earlier`;
   const workingRecovery = useWorkflowDraftRecovery(recoveryKey);
   const keptRecovery = useWorkflowDraftRecovery(keptRecoveryKey);
+  const earlierRecoveries = useEarlierWorkflowDraftRecoveries(earlierRecoveryKey);
   const copy: DraftRecovery = {
     graph,
     roles,
@@ -463,10 +470,16 @@ export function WorkflowEditor({
   }
 
   useEffect(() => {
-    if (recoveryPayload) writeWorkflowDraftRecovery(recoveryKey, recoveryPayload);
-    else if (hadDirtyEdits.current) writeWorkflowDraftRecovery(recoveryKey, null);
-    hadDirtyEdits.current = !!recoveryPayload;
-  }, [recoveryKey, recoveryPayload]);
+    if (recoveryPayload) {
+      if (
+        !ownsWorkingRecovery.current &&
+        !keepEarlierWorkflowDraftRecovery(recoveryKey, earlierRecoveryKey)
+      )
+        return;
+      writeWorkflowDraftRecovery(recoveryKey, recoveryPayload);
+    } else if (ownsWorkingRecovery.current) writeWorkflowDraftRecovery(recoveryKey, null);
+    ownsWorkingRecovery.current = !!recoveryPayload;
+  }, [earlierRecoveryKey, recoveryKey, recoveryPayload]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -638,7 +651,7 @@ export function WorkflowEditor({
               }
             : latest,
         );
-        if (dirty) writeWorkflowDraftRecovery(recoveryKey, null);
+        if (ownsWorkingRecovery.current) writeWorkflowDraftRecovery(recoveryKey, null);
         restoredKeptCopy.current = false;
         setGraph(latest.snapshot.graph ?? startingGraph(latest.snapshot, latest.choices));
         setRoles(emptyTemplateRoles);
@@ -712,7 +725,7 @@ export function WorkflowEditor({
         nextAction === "check" &&
         (command.action === "save" ? graphJson !== JSON.stringify(command.graph) : dirty);
       if (command.action === "save" && !keepEdits) {
-        writeWorkflowDraftRecovery(recoveryKey, null);
+        if (ownsWorkingRecovery.current) writeWorkflowDraftRecovery(recoveryKey, null);
         if (restoredKeptCopy.current) writeWorkflowDraftRecovery(keptRecoveryKey, null);
         restoredKeptCopy.current = false;
       }
@@ -792,8 +805,15 @@ export function WorkflowEditor({
     confirmation?.kind === "restore"
       ? confirmation.source === "kept"
         ? keptRecovery
-        : workingRecovery
+        : confirmation.source === "working"
+          ? workingRecovery
+          : (earlierRecoveries[confirmation.source] ?? null)
       : null;
+
+  function removeRecovery(source: RecoverySource) {
+    if (typeof source === "number") removeEarlierWorkflowDraftRecovery(earlierRecoveryKey, source);
+    else writeWorkflowDraftRecovery(source === "kept" ? keptRecoveryKey : recoveryKey, null);
+  }
 
   function confirmDraftAction(keepCopy = false) {
     if (!confirmation) return;
@@ -807,12 +827,14 @@ export function WorkflowEditor({
     }
     setConfirmation(null);
     if (confirmation.kind === "leave") {
-      writeWorkflowDraftRecovery(recoveryKey, null);
+      if (ownsWorkingRecovery.current) writeWorkflowDraftRecovery(recoveryKey, null);
       confirmation.proceed();
     } else if (confirmation.kind === "reload") {
       void run("reload");
     } else if (recovery) {
       restoredKeptCopy.current = confirmation.source === "kept";
+      // The restored copy becomes the unsaved edits, which get their own copy.
+      if (confirmation.source !== "kept") removeRecovery(confirmation.source);
       setGraph(recovery.graph);
       setRoles(recovery.roles);
       setNodeIndex(0);
@@ -1002,50 +1024,55 @@ export function WorkflowEditor({
     },
   ];
 
-  const recoveryBanners =
-    !readOnly && !dirty
-      ? (["kept", "working"] as const).flatMap((source) => {
-          const saved = source === "kept" ? keptRecovery : workingRecovery;
-          if (!saved) return [];
-          const label =
-            source === "working" && keptRecovery ? "interrupted edits" : "recovery copy";
-          return [
-            <div key={source} className="flex flex-wrap items-center justify-between gap-3">
-              <p className="type-secondary min-w-0 flex-1 text-warning">
-                {source === "kept"
-                  ? "You kept a recovery copy after a draft conflict."
-                  : "This tab recovered unsaved changes from your last visit."}{" "}
-                These changes aren’t saved or published.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  className="ui-button"
-                  type="button"
-                  disabled={!!action}
-                  onClick={(event) =>
-                    requestConfirmation({ kind: "restore", source }, event.currentTarget)
-                  }
-                >
-                  Review {label}
-                </Button>
-                <Button
-                  className="ui-button"
-                  type="button"
-                  disabled={!!action}
-                  onClick={() =>
-                    writeWorkflowDraftRecovery(
-                      source === "kept" ? keptRecoveryKey : recoveryKey,
-                      null,
-                    )
-                  }
-                >
-                  Remove {label}
-                </Button>
-              </div>
-            </div>,
-          ];
-        })
-      : [];
+  // While there are unsaved edits, the working slot holds those edits. Copies
+  // from earlier visits stay on offer until they are restored or removed.
+  const recoverySources: RecoverySource[] = readOnly
+    ? []
+    : [
+        ...(!dirty && keptRecovery ? (["kept"] as const) : []),
+        ...earlierRecoveries.keys(),
+        ...(!dirty && workingRecovery ? (["working"] as const) : []),
+      ];
+  const recoveryBanners = recoverySources.map((source, position) => {
+    const label =
+      position === 0
+        ? "recovery copy"
+        : position === 1
+          ? "interrupted edits"
+          : `interrupted edits ${position}`;
+    return (
+      <div key={source} className="flex flex-wrap items-center justify-between gap-3">
+        <p className="type-secondary min-w-0 flex-1 text-warning">
+          {source === "kept"
+            ? "You kept a recovery copy after a draft conflict."
+            : source === "working"
+              ? "This tab recovered unsaved changes from your last visit."
+              : "This tab recovered unsaved changes from an earlier visit."}{" "}
+          These changes aren’t saved or published.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            className="ui-button"
+            type="button"
+            disabled={!!action}
+            onClick={(event) =>
+              requestConfirmation({ kind: "restore", source }, event.currentTarget)
+            }
+          >
+            Review {label}
+          </Button>
+          <Button
+            className="ui-button"
+            type="button"
+            disabled={!!action}
+            onClick={() => removeRecovery(source)}
+          >
+            Remove {label}
+          </Button>
+        </div>
+      </div>
+    );
+  });
   const historyNote = historical ? (
     <p className="type-secondary text-muted">
       {viewingLive
@@ -1695,7 +1722,9 @@ export function WorkflowEditor({
             confirmation?.kind === "restore"
               ? recoveryHasOlderHead
                 ? "This copy predates the latest draft, publication, or factory definition. Restoring it replaces what’s in the editor, not what’s saved. Review the latest draft first so you don’t overwrite someone else’s changes."
-                : "The copy will replace what’s in the editor. You can review and save it as a new draft."
+                : dirty
+                  ? "The copy will replace the unsaved changes in the editor. You can review and save it as a new draft."
+                  : "The copy will replace what’s in the editor. You can review and save it as a new draft."
               : confirmation?.kind === "reload"
                 ? hasConflict || unconfirmed
                   ? keptRecovery
