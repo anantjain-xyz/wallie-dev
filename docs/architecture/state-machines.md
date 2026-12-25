@@ -549,7 +549,7 @@ The client (`use-session-pr-merge.ts`) numbers its status reads and drops a resp
 | `pr_open`                    | setup PR merged          | `ready`                                                                              | fresher event                                                      |
 | `pr_open`, `conflict`        | setup PR closed          | `error`                                                                              | fresher event                                                      |
 | `error`                      | setup PR reopened        | `pr_open`, or `conflict` when conflicts were reported                                | fresher event                                                      |
-| `conflict`                   | setup PR merged          | `conflict`                                                                           |                                                                    |
+| `conflict`                   | setup PR merged          | `conflict`; the PR is no longer open, so the next start may reserve again            | fresher event                                                      |
 | any                          | mark ready               | `ready`                                                                              | manager                                                            |
 
 **Invariants**: 1. one row per workspace and repository (unique); 2. a changed setup PR identity resets the observed PR state (trigger); 3. one open setup PR (the branch is reserved by compare-and-set before it is created, and GitHub allows one open PR per branch); 4. a tracked PR belongs to the reserved branch (compare-and-set).

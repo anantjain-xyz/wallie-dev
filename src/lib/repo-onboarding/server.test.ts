@@ -304,6 +304,16 @@ describe("startRepositoryOnboarding", () => {
       label: "a setup row without a PR",
       onboardingRow: { setup_pr_number: null, status: "conflict" },
     },
+    {
+      label: "a setup that merged with conflicts",
+      onboardingRow: {
+        setup_branch_name: "wallie/setup-app-merged",
+        setup_pr_number: 11,
+        setup_pr_state: "merged",
+        setup_pr_url: "https://github.com/acme/app/pull/11",
+        status: "conflict",
+      },
+    },
   ])("leaves one tracked setup PR when two requests race on $label", async ({ onboardingRow }) => {
     const f = buildAdmin({ onboardingRow });
     const github = setupGitHub();
@@ -484,6 +494,29 @@ describe("startRepositoryOnboarding", () => {
       expect(result.onboarding).toMatchObject({ setupPrNumber: 12, status: outcome.expected });
     },
   );
+
+  it("opens a new setup PR after one that reported conflicts was merged", async () => {
+    const f = buildAdmin({
+      onboardingRow: {
+        conflict_report: [{ path: ".agents/skills/workpad/SKILL.md", reason: "customized" }],
+        github_repository_id: "repo-1",
+        setup_branch_name: "wallie/setup-app-merged",
+        setup_pr_number: 11,
+        setup_pr_state: "merged",
+        setup_pr_updated_at: "2026-10-10T00:00:00Z",
+        setup_pr_url: "https://github.com/acme/app/pull/11",
+        status: "conflict",
+      },
+    });
+
+    const result = await start(f, setupGitHub());
+
+    expect(result.pullRequestResult).toBe("created");
+    expect(f.reservations).toHaveLength(1);
+    expect(f.upserts).toEqual([
+      expect.objectContaining({ conflict_report: [], setup_pr_number: 12, status: "pr_open" }),
+    ]);
+  });
 
   it("returns newer webhook state when the authoritative read was already stale", async () => {
     const f = buildAdmin({ onboardingRow: null });
