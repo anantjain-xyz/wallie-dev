@@ -48,13 +48,14 @@ const section = (initialCheck: Section["initialCheck"], target?: Section["defini
   />
 );
 
+const failedPolls = {
+  "server error": () => Response.json({ error: "Failed." }, { status: 500 }),
+  "no check": () => Response.json({ check: null }),
+  "not JSON": () => new Response("<html>"),
+  "lost connection": () => Promise.reject(new TypeError("Failed to fetch")),
+};
+
 describe("sandbox check progress", () => {
-  const failedPolls = {
-    "server error": () => Response.json({ error: "Failed." }, { status: 500 }),
-    "no check": () => Response.json({ check: null }),
-    "not JSON": () => new Response("<html>"),
-    "lost connection": () => Promise.reject(new TypeError("Failed to fetch")),
-  };
   const poll = fc.constantFrom(
     "running" as const,
     ...(Object.keys(failedPolls) as (keyof typeof failedPolls)[]),
@@ -219,6 +220,60 @@ describe("sandbox check results", () => {
             [
               { id: "one", kind: "draft", outcome: "found" },
               { id: "two", kind: "draft", outcome: "refused" },
+            ],
+          ],
+        ],
+        numRuns: 25,
+      },
+    );
+  });
+
+  it("shows a failed status poll only beside the running check it was for", async () => {
+    vi.useFakeTimers();
+    const target = fc.record({
+      id: fc.constantFrom("one", "two", "three"),
+      poll: fc.constantFrom("server error" as const, "lost connection" as const),
+      status: fc.constantFrom("running" as const, "success" as const, "none" as const),
+    });
+    await fc.assert(
+      fc.asyncProperty(fc.array(target, { minLength: 2, maxLength: 5 }), async (targets) => {
+        cleanup();
+        let current = targets[0]!;
+        let loaded = "";
+        vi.stubGlobal("fetch", async () => {
+          // The first read of a target loads its check; the later ones poll it.
+          if (loaded === current.id) return failedPolls[current.poll]();
+          loaded = current.id;
+          const { id, status } = current;
+          return Response.json({ check: status === "none" ? null : checkState({ id, status }) });
+        });
+        const view = () =>
+          section(null, {
+            endpoint: "/capability-check",
+            id: current.id,
+            kind: "revision",
+            repositoryId: "repository",
+          });
+        const { rerender } = render(view());
+        const failure = () => screen.queryByText(/^Couldn’t refresh sandbox check status/);
+        for (const [index, next] of targets.entries()) {
+          if (next.id === targets[index - 1]?.id) continue;
+          current = next;
+          rerender(view());
+          expect(failure()).toBeNull();
+          await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+          expect(failure()).toBeNull();
+          await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+          expect(failure() !== null).toBe(next.status === "running");
+        }
+        cleanup();
+      }),
+      {
+        examples: [
+          [
+            [
+              { id: "one", poll: "lost connection", status: "running" },
+              { id: "two", poll: "lost connection", status: "success" },
             ],
           ],
         ],
