@@ -2,14 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, it } from "vitest";
 
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
-import type {
-  WorkflowOccurrenceMetadata,
-  WorkflowOccurrencePin,
-} from "@/lib/factory-workflows/deterministic-command";
-import {
-  executeFactoryWorkflowOccurrence,
-  resumeFactoryWorkflowOccurrence,
-} from "@/lib/factory-workflows/execute";
+import type { WorkflowOccurrencePin } from "@/lib/factory-workflows/deterministic-command";
+import { executeFactoryWorkflowOccurrence } from "@/lib/factory-workflows/execute";
 import type { Database } from "@/lib/supabase/database.types";
 
 const scope = {
@@ -34,7 +28,6 @@ const ownership = {
   p_expected_generation: generation,
   p_ownership_token: ownershipToken,
 };
-const handoffGeneration = generation + 1;
 const admitted = {
   status: "admitted",
   resultId,
@@ -54,35 +47,26 @@ const graph = serializeFactoryDefinition({
   edges: [{ id: edgeId, kind: "next", from: nodeId, to: "checkpoint" }],
   grants: [],
 });
-const observedMetadata = {
-  ...scope,
-  p_expected_generation: generation,
+const pin = {
+  ...ownership,
   nodeId,
   occurrenceId,
   workflowDigest: graph.canonicalDigest,
-} satisfies WorkflowOccurrenceMetadata;
-const pin = {
-  ...observedMetadata,
-  p_ownership_token: ownershipToken,
 } satisfies WorkflowOccurrencePin;
 
 function policyFixture({
   observedPolicy = policyRevisionId,
   resultCanBeRecorded = true,
   persisted,
-  loseHandoffResponse = false,
-  visitLimitReached = false,
+  admissionConflict,
 }: {
   observedPolicy?: string | null;
   resultCanBeRecorded?: boolean;
   persisted?: "result" | "transition" | "terminal";
-  loseHandoffResponse?: boolean;
-  visitLimitReached?: boolean;
+  admissionConflict?: { details: string | null; message: string };
 } = {}) {
   const requests: Array<{ name: string; args: unknown }> = [];
   const origin = "https://workflow-fixture.supabase.test";
-  let currentGeneration = generation;
-  let acceptedOwner: string | undefined;
   const transport: typeof fetch = async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const url = new URL(request.url);
@@ -109,7 +93,7 @@ function policyFixture({
             graph_input_run_id: inputRunId,
             workflow_json: graph.definitionJson,
             workflow_digest: graph.canonicalDigest,
-            generation: currentGeneration,
+            generation,
           },
           occurrences: [
             { occurrence_id: occurrenceId, node_id: nodeId },
@@ -148,42 +132,15 @@ function policyFixture({
                 ]
               : [],
         });
-      case "acquire_factory_workflow_ownership": {
-        if (
-          typeof args !== "object" ||
-          args === null ||
-          !("p_candidate_ownership_token" in args) ||
-          typeof args.p_candidate_ownership_token !== "string"
-        )
-          throw new Error("Missing candidate ownership token.");
-        const candidate = args.p_candidate_ownership_token;
-        if (acceptedOwner === undefined) {
-          currentGeneration = handoffGeneration;
-          acceptedOwner = candidate;
-          if (loseHandoffResponse)
-            throw new TypeError("Connection closed after ownership changed.");
-        } else {
-          expect(candidate).toBe(acceptedOwner);
-        }
-        return Response.json({
-          execution_generation: currentGeneration,
-          ownership_token: acceptedOwner,
-        });
-      }
       case "check_factory_workflow_execution_policy":
         return Response.json({ policy_revision_id: observedPolicy, exhaustion_code: null });
       case "record_factory_workflow_command_result":
         if (resultCanBeRecorded) persisted = "result";
         return Response.json(resultCanBeRecorded ? [{ result_id: resultId, created: true }] : []);
       case "admit_factory_workflow_next":
-        if (visitLimitReached && persisted === "result")
+        if (admissionConflict && persisted === "result")
           return Response.json(
-            {
-              code: "PT409",
-              details: "workflow_visit_limit_exhausted",
-              message: "The workflow visit limit is exhausted.",
-              hint: null,
-            },
+            { code: "PT409", hint: null, ...admissionConflict },
             { status: 409 },
           );
         return Response.json([
@@ -257,26 +214,34 @@ it("leaves the successor unadmitted when the guarded result became stale", async
   ]);
 });
 
-it("resumes from the persisted result through guarded successor admission", async () => {
-  const { admin, requests } = policyFixture({ persisted: "result" });
+it.each(["result", "transition"] as const)(
+  "resumes from the persisted %s through guarded successor admission",
+  async (persisted) => {
+    const { admin, requests } = policyFixture({ persisted });
 
-  await expect(executeFactoryWorkflowOccurrence(admin, pin)).resolves.toEqual(admitted);
-  expect(requests).toEqual([
-    { name: "read_factory_workflow_execution", args: scope },
-    {
-      name: "admit_factory_workflow_next",
-      args: {
-        ...ownership,
-        p_source_occurrence_id: occurrenceId,
-        p_edge_id: edgeId,
-        p_expected_result_id: resultId,
+    await expect(executeFactoryWorkflowOccurrence(admin, pin)).resolves.toEqual(admitted);
+    expect(requests).toEqual([
+      { name: "read_factory_workflow_execution", args: scope },
+      {
+        name: "admit_factory_workflow_next",
+        args: {
+          ...ownership,
+          p_source_occurrence_id: occurrenceId,
+          p_edge_id: edgeId,
+          p_expected_result_id: resultId,
+        },
       },
-    },
-  ]);
-});
+    ]);
+  },
+);
 
 it("reports the retained result and blocked successor before and after a restart at the visit limit", async () => {
-  const { admin, requests } = policyFixture({ visitLimitReached: true });
+  const { admin, requests } = policyFixture({
+    admissionConflict: {
+      details: "workflow_visit_limit_exhausted",
+      message: "The workflow visit limit is exhausted.",
+    },
+  });
   const blocked = {
     status: "terminal",
     resultId,
@@ -295,49 +260,14 @@ it("reports the retained result and blocked successor before and after a restart
   ]);
 });
 
-it.each([
-  { scenario: "the first response arrives", loseHandoffResponse: false },
-  { scenario: "the response is lost after acquiring ownership", loseHandoffResponse: true },
-])(
-  "replays an admitted transition with the new owner when $scenario",
-  async ({ loseHandoffResponse }) => {
-    const { admin, requests } = policyFixture({ persisted: "transition", loseHandoffResponse });
-
-    const recovered = await resumeFactoryWorkflowOccurrence(admin, observedMetadata);
-    const token = recovered.ownership?.ownership_token;
-    expect(token).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(token).not.toBe(ownershipToken);
-    expect(recovered).toEqual({
-      ownership: { execution_generation: handoffGeneration, ownership_token: token },
-      progress: admitted,
-    });
-    const acquire = {
-      name: "acquire_factory_workflow_ownership",
-      args: {
-        ...scope,
-        p_expected_generation: generation,
-        p_candidate_ownership_token: token,
-      },
-    };
-    expect(requests).toEqual([
-      { name: "read_factory_workflow_execution", args: scope },
-      acquire,
-      ...(loseHandoffResponse ? [acquire] : []),
-      { name: "read_factory_workflow_execution", args: scope },
-      {
-        name: "admit_factory_workflow_next",
-        args: {
-          ...scope,
-          p_expected_generation: handoffGeneration,
-          p_ownership_token: token,
-          p_source_occurrence_id: occurrenceId,
-          p_edge_id: edgeId,
-          p_expected_result_id: resultId,
-        },
-      },
-    ]);
-  },
-);
+it("rethrows an admission conflict that is not the visit limit", async () => {
+  const admissionConflict = { details: null, message: "Workflow generation is stale." };
+  const { admin } = policyFixture({ persisted: "result", admissionConflict });
+  await expect(executeFactoryWorkflowOccurrence(admin, pin)).rejects.toMatchObject({
+    code: "PT409",
+    ...admissionConflict,
+  });
+});
 
 it("reads a terminal checkpoint receipt after its source rows are gone", async () => {
   const { admin, requests } = policyFixture({ persisted: "terminal" });

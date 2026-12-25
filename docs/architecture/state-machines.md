@@ -946,7 +946,7 @@ Effects by command:
 ### Route decision
 
 **State lives in** `internal.factory_workflow_route_decisions` (primary key root, route occurrence).
-**Owners** `admit_factory_workflow_route_decision`, called by the foreman command dispatcher and `submitFactoryWorkflowRouteProposal`.
+**Owners** `admit_factory_workflow_route_decision`, called by the foreman command dispatcher.
 
 **States**: undecided (no row); `selected`; `fallback`; `clarification`.
 

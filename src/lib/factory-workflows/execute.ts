@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -12,10 +12,6 @@ import { evaluateExactRunValidationEvidence } from "@/lib/validation-evidence/re
 
 import { advanceFactoryWorkflowBranchOccurrence } from "./branch-dispatch";
 import {
-  type WorkflowDelegationRequest,
-  workflowDelegationRequestSchema,
-} from "./delegation-request";
-import {
   runDeterministicWorkflowCommand,
   type DeterministicWorkflowCommands,
   type DeterministicWorkflowOccurrence,
@@ -25,7 +21,6 @@ import {
 } from "./deterministic-command";
 import { executeFactoryWorkflowForeman } from "./foreman-store";
 import { observeWorkflowCheckpoint, observeWorkflowHumanApproval } from "./observe-evidence";
-import { parseWorkflowRouteProposal } from "./route-decision";
 
 type Admin = SupabaseClient<Database>;
 type CommandTarget = DeterministicWorkflowOccurrence["command"];
@@ -290,157 +285,6 @@ async function readOccurrenceContext(admin: Admin, pin: WorkflowOccurrenceMetada
     results,
     graph,
   };
-}
-
-/** The recovery controller explicitly hands off an observed occurrence before continuing it. */
-export async function resumeFactoryWorkflowOccurrence(
-  admin: Admin,
-  pin: WorkflowOccurrenceMetadata,
-) {
-  const observed = await readOccurrenceContext(admin, pin);
-  if (observed.status !== "current") return { ownership: null, progress: observed };
-  // A transport failure can follow a committed handoff. Retry the same
-  // candidate capability so recovery cannot take over a competing owner.
-  const candidate = randomUUID();
-  const acquire = async () => {
-    const { data, error } = await admin
-      .rpc("acquire_factory_workflow_ownership", {
-        ...observed.scope,
-        p_expected_generation: pin.p_expected_generation,
-        p_candidate_ownership_token: candidate,
-      })
-      .maybeSingle();
-    if (error) throw error;
-    return data;
-  };
-  let ownership;
-  try {
-    ownership = await acquire();
-  } catch (error) {
-    if (error && typeof error === "object" && "code" in error && error.code) throw error;
-    ownership = await acquire();
-  }
-  if (!ownership) {
-    const latest = await readOccurrenceContext(admin, pin);
-    return {
-      ownership: null,
-      progress: latest.status === "stale" ? latest : { status: "unavailable" as const },
-    };
-  }
-  if (
-    ownership.execution_generation !== pin.p_expected_generation + 1 ||
-    ownership.ownership_token !== candidate
-  )
-    throw new Error("The workflow handoff returned a different ownership receipt.");
-  const progress = await executeFactoryWorkflowOccurrence(admin, {
-    ...pin,
-    p_expected_generation: ownership.execution_generation,
-    p_ownership_token: ownership.ownership_token,
-  });
-  return { ownership, progress };
-}
-
-/** Submit bounded agent output for the exact owned route occurrence. */
-export async function submitFactoryWorkflowRouteProposal(
-  admin: Admin,
-  pin: WorkflowOccurrencePin,
-  rawProposal: string,
-) {
-  const parsed = parseWorkflowRouteProposal(rawProposal);
-  if (!parsed.ok) return { status: "blocked", code: parsed.code } as const;
-  const observed = await readOccurrenceContext(admin, pin);
-  if (observed.status !== "current") return observed;
-  const { scope, node, graph, execution } = observed;
-  if (
-    node.kind !== "route" ||
-    !graph.routePolicy ||
-    !Object.hasOwn(graph.routePolicy.nodes, node.id)
-  )
-    return { status: "blocked", code: "invalid_route_policy" } as const;
-
-  const proposal = parsed.proposal;
-  const policy = graph.routePolicy.nodes[node.id];
-  if (
-    proposal.kind === "choose" &&
-    !policy.allowedDestinationIds.some(
-      (destinationId) => destinationId === proposal.destinationNodeId,
-    )
-  )
-    return { status: "blocked", code: "destination_not_allowed" } as const;
-  const { data, error } = await admin
-    .rpc("admit_factory_workflow_route_decision", {
-      ...scope,
-      p_expected_generation: pin.p_expected_generation,
-      p_ownership_token: pin.p_ownership_token,
-      p_route_occurrence_id: pin.occurrenceId,
-      p_reason: proposal.reason,
-      ...(proposal.kind === "choose"
-        ? { p_destination_id: proposal.destinationNodeId, p_confidence: proposal.confidence }
-        : {}),
-    })
-    .maybeSingle();
-  if (error) {
-    if (isWorkflowVisitLimitError(error)) return workflowVisitLimitBlocker;
-    throw error;
-  }
-  return data === null
-    ? ({
-        status: "blocked",
-        code: execution.graph_route_blocker ?? "execution_budget_exhausted",
-      } as const)
-    : routeDecisionProgress(data);
-}
-
-const workflowDelegationReceiptSchema = z.object({
-  child_session_id: z.string().uuid(),
-  job_id: z.string().uuid(),
-  run_id: z.string().uuid(),
-  created: z.boolean(),
-});
-
-type DelegationArgs =
-  Database["public"]["Functions"]["admit_factory_workflow_delegated_session"]["Args"];
-
-export type WorkflowDelegationPin = WorkflowOccurrencePin & {
-  readonly parentSessionId: DelegationArgs["p_parent_session_id"];
-  readonly sourceCheckpointRunId: DelegationArgs["p_source_checkpoint_run_id"];
-};
-
-export type { WorkflowDelegationRequest } from "./delegation-request";
-
-/** Admit explicitly requested work. The native ledger verifies the route, ancestry, source and budget. */
-export async function admitFactoryWorkflowDelegatedSession(
-  admin: Admin,
-  pin: WorkflowDelegationPin,
-  request: WorkflowDelegationRequest,
-) {
-  const parsed = workflowDelegationRequestSchema.safeParse(request);
-  if (!parsed.success) return { status: "blocked", code: "invalid_delegation_request" } as const;
-  const observed = await readOccurrenceContext(admin, pin);
-  if (observed.status !== "current") return observed;
-  const { scope, execution, occurrence, node, graph } = observed;
-  if (
-    node.kind !== "agent" ||
-    !graph.delegationPolicy ||
-    !Object.hasOwn(graph.delegationPolicy.targets, node.id)
-  ) {
-    return { status: "blocked", code: "invalid_delegation_target" } as const;
-  }
-
-  const { data, error } = await admin
-    .rpc("admit_factory_workflow_delegated_session", {
-      ...scope,
-      p_expected_generation: execution.generation,
-      p_ownership_token: pin.p_ownership_token,
-      p_parent_session_id: pin.parentSessionId,
-      p_target_occurrence_id: occurrence.occurrence_id,
-      p_source_checkpoint_run_id: pin.sourceCheckpointRunId,
-      p_title: parsed.data.title,
-      p_prompt_md: parsed.data.promptMd,
-    })
-    .single();
-  if (error) throw error;
-  return { status: "delegated", receipt: workflowDelegationReceiptSchema.parse(data) } as const;
 }
 
 /** The worker supplies the captured ownership token. Scope and proof targets come from the ledger. */
