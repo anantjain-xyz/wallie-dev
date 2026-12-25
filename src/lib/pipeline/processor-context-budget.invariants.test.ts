@@ -165,7 +165,9 @@ function pinnedSession(input: {
     read_factory_run_context_origin: { status: "fresh" },
     read_factory_workflow_delegated_scope: { status: "ordinary" },
   };
+  const frozenContexts: unknown[] = [];
   const rpc = (name: string, args: Row) => {
+    if (name === "pin_factory_run_context") frozenContexts.push(args.p_manifest);
     if (!(name in contextFunctions)) {
       return (client.rpc as unknown as (name: string, args: Row) => unknown)(name, args);
     }
@@ -188,7 +190,7 @@ function pinnedSession(input: {
     table === "session_conversation_messages"
       ? noMessages
       : (client.from as unknown as (table: string) => unknown)(table);
-  return { admin: { ...client, from, rpc } as unknown as typeof client, target };
+  return { admin: { ...client, from, rpc } as unknown as typeof client, frozenContexts, target };
 }
 
 beforeEach(() => {
@@ -273,5 +275,44 @@ describe("a pinned stage whose artifact a later stage carries", () => {
       }),
       { numRuns: 40 },
     );
+  });
+});
+
+describe("a pinned stage with a saved repository setup", () => {
+  it("gives the agent the current setup without adding it to the frozen run context", async () => {
+    const attempt = async (setup: Row[]) => {
+      const { admin, frozenContexts, target } = pinnedSession({
+        approvals: [],
+        artifact: "Done",
+        at: 0,
+        promptMd: "Do it",
+        stageCount: 1,
+        title: "Title",
+      });
+      current.world = target;
+      target.database.rows("workspace_repository_profiles").push(...setup);
+      const { result } = await processPipelineJob({ admin, job: target.job });
+      expect(result).toBe("success");
+      return { frozenContexts, prompt: target.prompt };
+    };
+    const saved = await attempt([
+      {
+        build_command: "make build",
+        env_key_suggestions: [],
+        github_repository_id: REPOSITORY,
+        install_command: null,
+        package_manager: null,
+        setup_notes: "",
+        test_command: null,
+        workspace_id: "ws-1",
+      },
+    ]);
+    const unsaved = await attempt([]);
+    expect(saved.prompt).toContain("Source: repo.setupProfile\n");
+    expect(saved.prompt).toContain("\nBuild command: make build\n");
+    expect(unsaved.prompt).not.toContain("repo.setupProfile");
+    // A retry must match its frozen inputs exactly, and this setting can be corrected in between.
+    expect(saved.frozenContexts).toHaveLength(1);
+    expect(saved.frozenContexts).toEqual(unsaved.frozenContexts);
   });
 });

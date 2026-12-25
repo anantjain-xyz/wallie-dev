@@ -89,7 +89,10 @@ bundle and stops the sandbox when that operation ends.
 The original task prompt is available when its admission receipt survives.
 The historical rendered prompt is digest-only. The receipt reports missing
 rendered bytes, renderer version drift, unverified model aliases, and unknown
-runtime versions separately. The receipt identifies the actual utility provider and
+runtime versions separately. The [saved repository setup](agent-harness.md#saved-repository-setup)
+that a run received is part of those missing rendered bytes: its text is not
+retained, so restoration and benchmark trials do not include it, for any
+candidate. The receipt identifies the actual utility provider and
 connection revision, with an explicit limit when either differs. Requested candidate changes are identified
 explicitly and do not replace the restored baseline. Restoration opens no PR,
 updates no ref, and starts no agent.

@@ -36,6 +36,8 @@ Rollout of the 131,072-token budget: apply the database migration first, then re
 
 A retry restores the exact manifest selected by its job lineage. Current access is checked before reading private revisions. Wallie verifies the retained conversation messages and the exact required inputs against their recorded digests. If an input is missing, inaccessible, or changed, the retry reports that dependency and stops before launching the agent. New conversation messages, replacement source revisions, and other artifact versions cannot change a frozen attempt.
 
+The [saved repository setup](agent-harness.md#saved-repository-setup) is a workspace setting outside the frozen context and its budgets, like workspace secrets. Every attempt, including a retry, uses the commands and notes saved at that time. The attempt manifest records the digest of the rendered prompt that contained them, not their text.
+
 ## Factory memory
 
 - A pinned run can write one Markdown proposal, up to 4 KiB, to its private file outside the checkout. The Run Inspector records tool activity on that file with a generic label. Wallie stages the proposal against the producing run, attempt and exact final artifact digest. After publication, a factory manager can import it by artifact ID and version. Import creates a pending revision and consumes the staged body.
