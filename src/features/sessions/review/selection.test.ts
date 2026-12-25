@@ -102,6 +102,18 @@ describe("rendered artifact source selection", () => {
       createArtifactSourceAnchor(source, 0, Array.from(source).length),
     );
   });
+  it("rejects a selection that would lose words without source coordinates", () => {
+    const source = "Fish &amp; chips\n\nPlain\n\nTea &amp; cake";
+    document.body.innerHTML = renderMarkdownToHtml(source, true);
+    const [first, plain, last] = document.querySelectorAll("p");
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(first!, 0, plain!, 1);
+    expect(selectedArtifactSourceAnchor(document.body, source)).toBeNull();
+    selection.setBaseAndExtent(plain!, 0, last!, 1);
+    expect(selectedArtifactSourceAnchor(document.body, source)).toBeNull();
+    selection.setBaseAndExtent(first!, 1, last!, 0);
+    expect(selectedArtifactSourceAnchor(document.body, source)?.quote).toBe("Plain");
+  });
   it("maps Raw element boundaries and preserves CRLF and Unicode", () => {
     const source = "# 🚀\r\n\r\nRepeat é\r\nRepeat é";
     const pre = document.createElement("pre");
