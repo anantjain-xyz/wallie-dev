@@ -93,7 +93,7 @@ async function expectRetry(responses: Response[], delay: number, rateLimitedMeth
 
 describe("Slack intake membership retry", () => {
   beforeEach(() => {
-    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "fixture-slack-intake-key");
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
   });
   afterEach(() => {
     vi.unstubAllEnvs();

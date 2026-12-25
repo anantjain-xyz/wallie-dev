@@ -21,7 +21,7 @@ const pin: WorkflowOccurrencePin = {
   nodeId: "route",
   workflowDigest: "a".repeat(64),
 };
-const environment = { WALLIE_ENCRYPTION_KEY: "fixture-only-local-encryption-key" };
+const environment = { WALLIE_ENCRYPTION_KEY: "0123456789abcdef".repeat(4) };
 const apiKey = "sk-or-v1-foremanOpenRouterFixtureOnlyKey0123456789";
 const modelId = "anthropic/claude-opus-5.5";
 const providerReceiptId = "gen-1765000000-ForemanFixture";

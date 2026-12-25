@@ -90,7 +90,7 @@ function codexSandbox(label: string, refreshes: boolean): FakeSandbox {
 }
 
 beforeEach(() => {
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "codex-token-invariants-key");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
 });
 
 describe("runs that share one ChatGPT sign-in", () => {

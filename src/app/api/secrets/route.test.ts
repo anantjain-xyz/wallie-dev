@@ -25,7 +25,7 @@ describe("/api/secrets method surface", () => {
 describe("POST /api/secrets", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "test-secret-preview-encryption-key");
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
   });
 
   afterEach(() => {

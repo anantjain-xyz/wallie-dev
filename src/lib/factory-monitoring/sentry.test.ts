@@ -64,7 +64,7 @@ function makeAdmin({
   return { rpc, admin: { rpc } as never };
 }
 
-beforeEach(() => vi.stubEnv("WALLIE_ENCRYPTION_KEY", "fixture-only encryption key"));
+beforeEach(() => vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4)));
 afterEach(() => vi.unstubAllEnvs());
 
 describe("Sentry monitoring intake", () => {

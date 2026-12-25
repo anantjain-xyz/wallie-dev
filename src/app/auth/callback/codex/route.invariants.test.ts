@@ -30,7 +30,7 @@ vi.mock("@/lib/sandbox", () => ({
 import { DELETE, GET } from "./route";
 
 beforeEach(() => {
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "codex-callback-invariants-key");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
   vi.stubEnv("CODEX_DEVICE_AUTH_MODE", "vercel");
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });

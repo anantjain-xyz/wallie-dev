@@ -39,7 +39,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 // Fix: 53236135 (#1282)
 it("connects a Linear organization unless another workspace holds it and this workspace's key is not an administrator's", async () => {
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "fixture-only-local-encryption-key");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
   await fc.assert(
     fc.asyncProperty(
       fc.boolean(),

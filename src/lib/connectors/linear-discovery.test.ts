@@ -94,7 +94,7 @@ function claimedTask() {
 
 describe("Linear issue discovery sweep", () => {
   beforeEach(() => {
-    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "synthetic-linear-discovery-encryption");
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 

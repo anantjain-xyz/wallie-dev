@@ -20,7 +20,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("resolveScopedRunCredential", () => {
   it("decrypts the authorized binding after invoking the exact attempt RPC", async () => {
-    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "local-encryption-fixture-key");
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
     const rpc = vi.fn().mockResolvedValue({
       data: [
         {

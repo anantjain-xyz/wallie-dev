@@ -105,7 +105,7 @@ function fixture() {
 
 describe("Linear linked outcomes", () => {
   beforeEach(() => {
-    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "synthetic-linear-outcomes-encryption");
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://wallie.example.test");
   });
   afterEach(() => vi.unstubAllEnvs());

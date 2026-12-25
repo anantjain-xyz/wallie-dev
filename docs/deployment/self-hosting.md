@@ -94,6 +94,8 @@ openssl rand -hex 32
 
 Use the output as `WALLIE_ENCRYPTION_KEY`. **Rotating this later requires re-encrypting all existing encrypted values**, so treat it as durable. See [SECURITY.md](../../SECURITY.md).
 
+The key must be at least 64 hex characters, or at least 43 base64 characters (`openssl rand -base64 32`). Under any other key Wallie still reads the secrets already stored, but refuses to store new ones.
+
 ## 3. Deploy the web app (Vercel)
 
 For the packaged Docker image and runtime configuration smoke check, see [Web container](web-container.md).

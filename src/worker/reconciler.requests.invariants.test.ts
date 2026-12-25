@@ -5,6 +5,8 @@ import { DEFAULT_LINEAR_STATUS_MAPPINGS } from "@/lib/linear-routing/contracts";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { Constants } from "@/lib/supabase/database.types";
 
+const CURRENT_KEY = "ab".repeat(32);
+const ROTATED_KEY = "cd".repeat(32);
 const STAMP = "2026-10-02T00:00:00Z";
 
 vi.mock("@/lib/linear-routing/server", async (original) => ({
@@ -75,7 +77,7 @@ async function sweep(world: World) {
         workspace_id: workspaceId(index),
         key: "LINEAR_API_KEY",
         encrypted_value: encryptSecretValue(workspaceId(index), {
-          WALLIE_ENCRYPTION_KEY: credential(index) === "valid" ? "current-key" : "rotated-key",
+          WALLIE_ENCRYPTION_KEY: credential(index) === "valid" ? CURRENT_KEY : ROTATED_KEY,
         }),
       })),
   };
@@ -213,7 +215,7 @@ const ids = (list: Session[]) => list.map((session) => session.id).sort();
 
 describe("Linear reconciliation sweep invariants", () => {
   beforeEach(() => {
-    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "current-key");
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", CURRENT_KEY);
   });
   afterEach(() => {
     vi.unstubAllEnvs();

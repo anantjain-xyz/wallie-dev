@@ -64,7 +64,7 @@ function fixture(handle: (rpc: string, body: unknown) => Response) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "scoped-local-judge-profile-encryption-test");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
 });
 afterEach(() => vi.unstubAllEnvs());
 
