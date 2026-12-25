@@ -9,7 +9,6 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
-import { loadDefaultWorkflowStageNames } from "@/features/factories/factory-overview-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { PhoneDisclosure } from "@/features/factory-overview/phone-disclosure";
 import { loadWorkflowAuthoringScope } from "@/features/factory-workflows/authoring-page-data";
@@ -126,7 +125,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
   const { id: factoryId, name: factoryName, isDefault } = factory;
   const directoryScope = { workspaceId, factoryId, supabase };
   // Card notes depend only on the directory, so read them alongside the
-  // prerequisites and stage names instead of after them.
+  // prerequisites instead of after them.
   const cardNotesRead = loadWorkflowDirectoryCardNotes(
     directoryScope,
     directory.baseDefinition,
@@ -148,12 +147,6 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
         )
       : Promise.resolve(null),
   ]);
-  const defaultStageNames = await loadDefaultWorkflowStageNames(
-    supabase,
-    workspaceId,
-    { id: factoryId, is_default: isDefault },
-    publishedRevision?.stages,
-  ).catch(() => []);
 
   const setupRequired = shouldShowOnboardingResumeCta(onboarding);
   const directoryHref = workspaceWorkflowsPath(workspaceSlug, {
@@ -173,9 +166,9 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
   const empty = !directory.workflows.length && !directory.cursorUnavailable && !q && !after;
   const showSearch = directory.workflows.length > 1 || Boolean(q) || Boolean(after);
   const released = Boolean(directory.baseDefinition);
-  const stageSummary = defaultStageNames.length
-    ? defaultStageNames.join(" → ")
-    : "Stages not configured";
+  const stageSummary = publishedRevision
+    ? publishedRevision.stages.map(({ name }) => name.trim()).join(" → ")
+    : "Couldn’t load the published stages";
   const newWorkflow = (
     <CreateWorkflowDialog
       key={factoryId}
