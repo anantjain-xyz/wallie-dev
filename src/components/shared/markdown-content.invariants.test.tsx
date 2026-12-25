@@ -112,6 +112,8 @@ const encoded = (destination: fc.Arbitrary<string>) =>
       for (let layer = 1; layer < layers; layer += 1) result = result.replaceAll("%", "%25");
       return result;
     });
+/** A byte sequence that is not UTF-8, or no escape at all, must not hide the rest of the path. */
+const malformedEscape = fc.constantFrom("", "", "/%FF.png", "/%zz", "/%", "/%E2%28");
 /** Backslashes are escaped, so that Markdown keeps them in the destination. */
 const markup = fc
   .constantFrom(
@@ -158,7 +160,7 @@ describe("renderMarkdown", () => {
   });
 
   // Fix: a340c739 (#611)
-  it("renders no link to a sandbox file, however its path, host or valid percent-encoding is spelled, and keeps ordinary links", () => {
+  it("renders no link to a sandbox file, however its path, host or percent-encoding is spelled, and keeps ordinary links", () => {
     const ordinary = fc
       .tuple(
         fc.constantFrom(
@@ -178,17 +180,29 @@ describe("renderMarkdown", () => {
             weight: 1,
           }),
         ),
+        malformedEscape,
         ordinary,
         markup,
-        (hidden, visible, write) => {
+        (path, malformed, visible, write) => {
+          const hidden = path + malformed;
           const page = show(renderMarkdownToHtml(write(hidden)));
           expect(page.querySelector("a, img")?.outerHTML, hidden).toBeUndefined();
-          expect(page.textContent, hidden).toContain("the file (Evidence unavailable)");
-          const link = show(renderMarkdownToHtml(write(visible))).querySelector("a");
-          expect(link?.getAttribute("href")).toBe(visible);
+          // A title alone reaches neither keyboard, touch nor most screen reader users.
+          expect(page.textContent, hidden).toContain(
+            "the file (Evidence unavailable: not retained after the run)",
+          );
+          const kept = visible + malformed;
+          const link = show(renderMarkdownToHtml(write(kept))).querySelector("a");
+          expect(link?.getAttribute("href"), kept).toContain(visible);
         },
       ),
-      { numRuns: 300 },
+      {
+        examples: [
+          ["/%76ercel/sandbox", "/%FF.png", "docs/a", (url) => `[the file](<${url}>)`],
+          ["/%74mp", "/%zz", "docs/a", (url) => `[the file](<${url}>)`],
+        ],
+        numRuns: 300,
+      },
     );
   });
 });

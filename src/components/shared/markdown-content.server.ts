@@ -38,6 +38,8 @@ function textContent(node: HtmlNode): string {
 
 const UNAVAILABLE_EVIDENCE =
   "This evidence was not retained with this artifact. Temporary sandbox files cannot be opened after the run.";
+// The title above reaches only a mouse, so the text itself gives the short reason.
+const UNAVAILABLE_LABEL = " (Evidence unavailable: not retained after the run)";
 
 /** A conservative prefilter; Markdown can percent- or entity-encode the scheme. */
 export function mayContainEvidenceLinks(markdown: string): boolean {
@@ -57,8 +59,27 @@ function decodeUrl(value: string): string {
   }
 }
 
+// The escapes of one UTF-8 character.
+const ENCODED_CHARACTER =
+  /%[0-7][\da-f]|%[cd][\da-f]%[89ab][\da-f]|%e[\da-f](?:%[89ab][\da-f]){2}|%f[0-7](?:%[89ab][\da-f]){3}/gi;
+
+/** Like decodeUrl, but a malformed escape stays as written and the others are still decoded. */
+function decodeValidEscapes(value: string): string {
+  for (;;) {
+    const decoded = value.replace(ENCODED_CHARACTER, decodeUrl);
+    if (decoded === value) return value;
+    value = decoded;
+  }
+}
+
 function isSandboxPath(href: string): boolean {
-  let value = decodeUrl(href).trim().replaceAll("\\", "/");
+  // Check both readings: decoding more may reveal a sandbox root, but it must
+  // never turn a path that decodeUrl already recognizes back into a link.
+  return [decodeUrl(href), decodeValidEscapes(href)].some(isDecodedSandboxPath);
+}
+
+function isDecodedSandboxPath(decoded: string): boolean {
+  let value = decoded.trim().replaceAll("\\", "/");
   if (/^(?:file|sandbox):/i.test(value) || /^[a-z]:\//i.test(value)) return true;
 
   let absolutePath = value.startsWith("/");
@@ -99,7 +120,7 @@ function resolveEvidenceLinks(links: ReadonlyMap<string, string>) {
     const property = node.tagName === "img" ? "src" : "href";
     const href = node.properties?.[property];
     if (typeof href !== "string") return;
-    const decodedHref = decodeUrl(href).trim();
+    const decodedHref = decodeValidEscapes(href).trim();
     const evidence = /^wallie-evidence:/i.test(decodedHref);
     const key = evidence ? `wallie-evidence:${decodedHref.slice("wallie-evidence:".length)}` : null;
     if (key && links.has(key)) {
@@ -115,7 +136,7 @@ function resolveEvidenceLinks(links: ReadonlyMap<string, string>) {
     }
     node.tagName = "span";
     node.properties = { title: UNAVAILABLE_EVIDENCE };
-    node.children = [...(node.children ?? []), { type: "text", value: " (Evidence unavailable)" }];
+    node.children = [...(node.children ?? []), { type: "text", value: UNAVAILABLE_LABEL }];
   }
   return (tree: unknown) => visit(tree as HtmlNode);
 }
