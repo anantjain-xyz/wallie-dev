@@ -9,14 +9,20 @@ from public.get_git_continuity_release_state() where not enabled;
 
 insert into auth.users(id,email) values
   ('54450000-0000-4000-8000-000000000001','pinned-transitions-owner@example.com'),
-  ('54450000-0000-4000-8000-000000000002','pinned-transitions-reviewer@example.com');
+  ('54450000-0000-4000-8000-000000000002','pinned-transitions-reviewer@example.com'),
+  ('54450000-0000-4000-8000-000000000003','pinned-transitions-second-reviewer@example.com'),
+  ('54450000-0000-4000-8000-000000000004','pinned-transitions-unlisted@example.com');
 insert into public.workspaces(id,slug,name) values
   ('54450000-0001-4000-8000-000000000001','pinned-transitions-test','Pinned transitions');
 insert into public.workspace_members(id,workspace_id,user_id,kind,role) values
   ('54450000-0002-4000-8000-000000000001','54450000-0001-4000-8000-000000000001',
    '54450000-0000-4000-8000-000000000001','human','owner'),
   ('54450000-0002-4000-8000-000000000002','54450000-0001-4000-8000-000000000001',
-   '54450000-0000-4000-8000-000000000002','human','member');
+   '54450000-0000-4000-8000-000000000002','human','member'),
+  ('54450000-0002-4000-8000-000000000003','54450000-0001-4000-8000-000000000001',
+   '54450000-0000-4000-8000-000000000003','human','member'),
+  ('54450000-0002-4000-8000-000000000004','54450000-0001-4000-8000-000000000001',
+   '54450000-0000-4000-8000-000000000004','human','member');
 insert into public.user_codex_credentials(user_id,credential_type,encrypted_credential) values
   ('54450000-0000-4000-8000-000000000001','platform_api_key','pinned-transitions-test-ciphertext');
 insert into public.pipelines(id,workspace_id,name,is_default) values
@@ -58,7 +64,7 @@ select jsonb_build_object(
   'stages',jsonb_agg(jsonb_build_object('id',stage.id,'slug',stage.slug,'name',stage.name,
     'description','','promptTemplateMd','Use the admitted template.',
     'anyoneCanApprove',stage.position<>1,'previousStageIds','[]'::jsonb,'approverMemberIds',
-    case when stage.position=1 then '["54450000-0002-4000-8000-000000000002"]'::jsonb else '[]'::jsonb end)
+    case when stage.position=1 then '["54450000-0002-4000-8000-000000000002","54450000-0002-4000-8000-000000000003"]'::jsonb else '[]'::jsonb end)
     order by stage.position)
 ) as body
 from public.pipeline_stages stage where stage.pipeline_id='54450000-0003-4000-8000-000000000001';
@@ -149,6 +155,38 @@ update public.workspace_members set is_active=false where id='54450000-0002-4000
 select is((select count(*) from admitted a cross join plan_artifact plan
   cross join lateral pg_temp.approve_fixture(a.session_id,'54450000-0002-4000-8000-000000000002',plan.id)),0::bigint,
   'an admitted approver still needs active human membership');
+
+-- The pinned list outlives its members. It stays exclusive while one of them is
+-- active and falls back to owners and admins once nobody listed is left.
+create function pg_temp.pinned_reviewers() returns text language sql as $$
+  select coalesce(string_agg(right(member.id::text,1),',' order by member.id),'')
+  from admitted a join public.sessions s on s.id=a.session_id
+  join public.workspace_members member on member.workspace_id=s.workspace_id and member.is_active
+  where internal.can_review_session_stage(s.id,s.workspace_id,s.current_stage_id,member);
+$$;
+-- Approves, then undoes it, so the rest of this file starts from the same review.
+create function pg_temp.approval_would_pass(p_member_id uuid) returns boolean language plpgsql as $$
+begin
+  perform approved.id from admitted a cross join plan_artifact plan
+    cross join lateral pg_temp.approve_fixture(a.session_id,p_member_id,plan.id) approved;
+  if not found then return false; end if;
+  raise exception 'undo' using errcode='ZZ001';
+exception when sqlstate 'ZZ001' then return true;
+end;
+$$;
+select is(pg_temp.pinned_reviewers(),'3','the listed approver who is still a member is the only reviewer');
+select ok(not pg_temp.approval_would_pass('54450000-0002-4000-8000-000000000001'),
+  'an owner cannot approve while a listed approver is still active');
+select ok(pg_temp.approval_would_pass('54450000-0002-4000-8000-000000000003'),
+  'the remaining listed approver can approve');
+update public.workspace_members set is_active=false where id='54450000-0002-4000-8000-000000000003';
+select is(pg_temp.pinned_reviewers(),'1','with no listed approver left, only owners and admins can review');
+select ok(pg_temp.approval_would_pass('54450000-0002-4000-8000-000000000001'),
+  'an owner can approve once no listed approver is active');
+select ok(not pg_temp.approval_would_pass('54450000-0002-4000-8000-000000000004'),
+  'an unlisted member still cannot approve');
+update public.workspace_members set is_active=true where id='54450000-0002-4000-8000-000000000003';
+select is(pg_temp.pinned_reviewers(),'3','an approver who comes back is exclusive again');
 update public.workspace_members set is_active=true where id='54450000-0002-4000-8000-000000000002';
 create temp table build_queue as select approved.*
 from admitted a cross join plan_artifact plan

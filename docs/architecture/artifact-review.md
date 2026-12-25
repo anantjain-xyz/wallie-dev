@@ -18,7 +18,7 @@ flowchart LR
 | Mutability       | Anchors, artifact identity/content, kind and author snapshots cannot be edited through the review API. Comment edits retain previous text in events and require the expected comment revision. |
 | Discussion       | The thread author or an authorized stage reviewer may resolve, supersede or reopen it.                                                                                                         |
 | Blocking request | Only an active human authorized by the stage approval policy may resolve, supersede or reopen it. An agent/service role alone has no write path.                                               |
-| Reviewer policy  | Anyone-can-approve, otherwise an explicit approver list, otherwise owner/admin. A missing stage fails closed for blocking requests.                                                            |
+| Reviewer policy  | Anyone-can-approve, otherwise the active members of an explicit approver list, otherwise (none listed, or none still active) owner/admin. A missing stage fails closed for blocking requests.  |
 | Authorship       | Member UUID and display label are snapshots, independent of membership deletion. Every new write still requires live active membership.                                                        |
 | Concurrency      | Writes lock session → member → thread/comment as needed. Every write increments `sessions.artifact_review_revision`; thread/comment revisions reject stale edits and transitions.              |
 | Reads            | Thread, comment and event histories load separately through capped keyset pages ordered by `(created_at,id)`.                                                                                  |

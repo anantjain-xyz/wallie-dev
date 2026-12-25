@@ -8,6 +8,7 @@ const mocked = vi.hoisted(() => ({
   getSupabaseUserOrNull: vi.fn(),
   handleApproval: vi.fn(),
   handleRejection: vi.fn(),
+  loadPinnedFactoryExecution: vi.fn(),
 }));
 
 vi.mock("@/lib/pipeline/processor", () => ({
@@ -15,6 +16,9 @@ vi.mock("@/lib/pipeline/processor", () => ({
 }));
 vi.mock("@/lib/sessions/follow-up-command", () => ({
   followUpSessionCommand: mocked.handleRejection,
+}));
+vi.mock("@/lib/factory-definitions/runtime-definition", () => ({
+  loadPinnedFactoryExecution: mocked.loadPinnedFactoryExecution,
 }));
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: mocked.enforceRateLimit }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -420,6 +424,52 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     expect(forbidden.status).toBe(403);
     await expect(forbidden.json()).resolves.toMatchObject({ code: "forbidden" });
   });
+
+  // A published definition keeps listing members who have left the workspace.
+  it.each([
+    { role: "owner", active: [], status: 200 },
+    { role: "admin", active: [], status: 200 },
+    { role: "member", active: [], status: 403 },
+    { role: "owner", active: ["mem-listed"], status: 403 },
+    { role: "member", active: ["mem-reviewer"], status: 200 },
+  ])(
+    "answers $status to a $role for a pinned stage whose active approvers are $active",
+    async ({ role, active, status }) => {
+      mocked.createSupabaseServerClient.mockResolvedValue(
+        buildSupabase({ memberRow: { id: "mem-reviewer", role } }).client,
+      );
+      mocked.loadPinnedFactoryExecution.mockResolvedValueOnce({
+        stages: [
+          {
+            anyoneCanApprove: false,
+            approverMemberIds: ["mem-removed", "mem-listed", "mem-reviewer"],
+            id: "stage-product",
+            name: "Product",
+          },
+        ],
+      });
+      const filters: unknown[][] = [];
+      const members = {
+        eq(...filter: unknown[]) {
+          filters.push(filter);
+          return members;
+        },
+        in: async () => ({ data: active.map((id) => ({ id })), error: null }),
+        select: () => members,
+      };
+      mocked.createSupabaseAdminClient.mockReturnValue({ from: () => members });
+
+      const response = await POST(makeRequest({ action: "approve", version: 1 }), routeContext());
+
+      expect(response.status).toBe(status);
+      expect(filters).toEqual([
+        ["workspace_id", "ws-1"],
+        ["kind", "human"],
+        ["is_active", true],
+      ]);
+      expect(mocked.handleApproval).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    },
+  );
 
   it("allows a regular workspace member when anyone can approve", async () => {
     mocked.createSupabaseServerClient.mockResolvedValue(

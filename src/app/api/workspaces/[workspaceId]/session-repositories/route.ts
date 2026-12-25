@@ -16,6 +16,7 @@ import {
   buildRoutingOverrideOptions,
   selectReviewedFactoryRoutingActivation,
 } from "@/lib/model-routing/reviewed-activation";
+import { withActiveApprovers } from "@/lib/pipeline/approvers";
 import { loadDefaultPipelineForWorkspace, loadPipelineWithStages } from "@/lib/pipeline/stages";
 import {
   browserSessionSetupHref,
@@ -149,7 +150,9 @@ export async function GET(request: Request, context: RouteContext) {
         });
       }
     }
-    const planStage = pinned.stages.find((stage) => stage.slug === "plan");
+    const pinnedPlanStage = pinned.stages.find((stage) => stage.slug === "plan");
+    const planStage =
+      pinnedPlanStage && (await withActiveApprovers(supabase, workspace.id, pinnedPlanStage));
     return sessionOptions({
       ...target,
       ...(pinned.implementationAgent ? { canDraftSpecification: true } : {}),

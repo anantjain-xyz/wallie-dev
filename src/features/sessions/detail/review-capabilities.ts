@@ -2,6 +2,7 @@ import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadPinnedFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
+import { withActiveApprovers } from "@/lib/pipeline/approvers";
 import type { Tables } from "@/lib/supabase/database.types";
 import { canManageSessionRetainedContent } from "./retained-content-access";
 import type { StageExecution } from "./stage-execution";
@@ -28,7 +29,10 @@ export async function loadSessionStageApprovers(
   stageId: string,
 ) {
   const pinned = await loadPinnedFactoryExecution(supabase, session);
-  if (pinned) return pinned.stages.find(({ id }) => id === stageId) ?? null;
+  if (pinned) {
+    const stage = pinned.stages.find(({ id }) => id === stageId);
+    return stage ? withActiveApprovers(supabase, session.workspace_id, stage) : null;
+  }
 
   const { data: stage, error } = await supabase
     .from("pipeline_stages")
