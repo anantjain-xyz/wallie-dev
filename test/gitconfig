@@ -1,0 +1,7 @@
+# System config of the Git commands that tests run; see git-environment-isolation.ts.
+[include]
+	path = /etc/gitconfig
+[maintenance]
+	auto = false
+[receive]
+	autogc = false

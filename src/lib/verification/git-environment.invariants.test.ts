@@ -117,6 +117,34 @@ describe("git fixtures under a hook's environment", () => {
     );
   }, 60_000);
 
+  // Newer Git detaches this maintenance, so it writes while a test reads or removes the repository.
+  it.each(["0", "1"])(
+    "a Vitest fixture starts no background maintenance when it commits and fetches, with GIT_CONFIG_NOSYSTEM=%s",
+    (noSystemConfig) => {
+      const directory = emptyDirectory();
+      const trace = join(directory, "trace.json");
+      const receives = noSystemConfig === "0" ? "git push --quiet ../remote.git main\n" : "";
+      const result = spawnSync(
+        "sh",
+        ["-c", `${fixture}${receives}git fetch --quiet ../source main\n`],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: { ...process.env, GIT_CONFIG_NOSYSTEM: noSystemConfig, GIT_TRACE2_EVENT: trace },
+        },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      const commands = readFileSync(trace, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as { argv?: string[]; event: string })
+        .filter(({ event }) => event === "start")
+        .map(({ argv = [] }) => argv.slice(1).join(" "));
+      expect(commands).toContain("commit --quiet --message fixture");
+      expect(commands.filter((command) => /^(maintenance|gc)\b/.test(command))).toEqual([]);
+    },
+  );
+
   // Fix: 5d6452b7 (#1216). A stand-in pnpm runs the fixture in place of each step.
   it("a check:changed step leaves the pushed repository unchanged for every inherited binding", () => {
     const bin = join(root, "bin");
