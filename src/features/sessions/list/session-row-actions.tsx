@@ -599,7 +599,7 @@ export function SessionRowIsland({
             {connections ? <div className="sessions-ledger-connections">{connections}</div> : null}
             <div aria-hidden="true" className="sessions-ledger-title-flow">
               <span className="font-mono">#{session.number}</span>
-              {/* Archived state comes before optional metadata so it is never clipped. */}
+              {/* Archived state comes before optional metadata; its icon always stays visible. */}
               {isArchived ? <Status aria-label={undefined} compact value="archived" /> : null}
               <span className="sessions-ledger-title-flow-shrink text-foreground">{stageName}</span>
               {displayStatus === "awaiting_review" ? (
