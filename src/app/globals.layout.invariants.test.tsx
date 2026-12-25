@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from "@testing-library/react";
 import fc from "fast-check";
+import type { ReactElement } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MarkdownContent } from "@/components/shared/markdown-content";
@@ -8,9 +9,11 @@ import { renderMarkdown } from "@/components/shared/markdown-content.server";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { ToastProvider, useToast, type ToastInput } from "@/components/ui/toast";
+import { SessionDetailsSheet } from "@/features/sessions/detail/session-details-sheet";
 import { SessionLedgerRow } from "@/features/sessions/list/session-ledger-row";
 import { SessionSidebarView } from "@/features/sessions/sidebar/session-sidebar-list";
 import type { SessionListItem } from "@/features/sessions/types";
+import { TranscriptRow } from "@/features/wallie/run-transcript-row";
 
 import {
   jsxSites,
@@ -320,6 +323,68 @@ describe("globals.css layout invariants", () => {
         )
         .afterEach(() => root.removeAttribute("style")),
       { includeErrorInReport: true, numRuns: 50 },
+    );
+  });
+
+  it("breaks a long unbroken name in a dialog title or description, the session details and a transcript label instead of letting it widen them", () => {
+    const name = fc.stringMatching(/^[a-z_]{40,90}@[a-z]{5,20}\.com$/);
+    const dialog = (variant?: "drawer" | "sheet") =>
+      function openDialog(text: string) {
+        return (
+          <Dialog open>
+            <DialogContent
+              description={`Remove ${text}`}
+              title={`Remove ${text}?`}
+              variant={variant}
+            />
+          </Dialog>
+        );
+      };
+    const places: ((name: string) => ReactElement)[] = [
+      dialog(),
+      dialog("sheet"),
+      dialog("drawer"),
+      (text) => (
+        <SessionDetailsSheet
+          creatorDisplayName={text}
+          initialNow="2026-06-07T12:00:00.000Z"
+          onOpenChange={() => {}}
+          open
+          repository={null}
+          restoreFocusRef={{ current: null }}
+          session={{
+            attachments: [],
+            createdAt: "2026-06-07T10:00:00.000Z",
+            id: "11111111-1111-4111-8111-111111111111",
+            linearIssueId: null,
+            linearIssueUrl: null,
+            promptMd: "",
+            pullRequests: [],
+          }}
+        />
+      ),
+      (text) => <TranscriptRow createdAt="2026-06-07T10:00:00.000Z" label={text} />,
+    ];
+    fc.assert(
+      fc.property(name, fc.integer({ max: 1400, min: 320 }), (text, width) => {
+        for (const place of places) {
+          render(<OverlayProvider>{place(text)}</OverlayProvider>);
+          const shown = [...document.body.querySelectorAll("*")].filter((element) =>
+            [...element.childNodes].some(
+              (node) => node.nodeType === Node.TEXT_NODE && node.textContent!.includes(text),
+            ),
+          );
+          expect(shown.length).toBeGreaterThan(0);
+          for (const element of shown) {
+            let wrap: string | null = null;
+            for (let box: Element | null = element; box && !wrap; box = box.parentElement)
+              wrap = styles.value(box, "overflow-wrap", { width });
+            expect(wrap, element.outerHTML).toBe("anywhere");
+          }
+          cleanup();
+        }
+      }),
+      { includeErrorInReport: true, numRuns: 10 },
     );
   });
 

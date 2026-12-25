@@ -178,11 +178,11 @@ export function DialogContent({
           <ModalOverlayContainerProvider container={modalContainer}>
             {sheet ? <DialogSheetHandle /> : null}
             <header className={cn("shrink-0 space-y-1.5 pr-8", sheet && DIALOG_SHEET_CLASS.header)}>
-              <DialogPrimitive.Title className="text-base font-semibold text-foreground">
+              <DialogPrimitive.Title className="text-base font-semibold text-foreground [overflow-wrap:anywhere]">
                 {title}
               </DialogPrimitive.Title>
               {description ? (
-                <DialogPrimitive.Description className="text-sm leading-6 text-muted">
+                <DialogPrimitive.Description className="text-sm leading-6 text-muted [overflow-wrap:anywhere]">
                   {description}
                 </DialogPrimitive.Description>
               ) : null}
@@ -285,11 +285,17 @@ function DockedDrawerContent({
         />
         <DialogDrawerDockedContext.Provider value={true}>
           <header className="ui-drawer-header">
-            <h2 className="text-base font-semibold text-foreground" id={titleId}>
+            <h2
+              className="text-base font-semibold text-foreground [overflow-wrap:anywhere]"
+              id={titleId}
+            >
               {title}
             </h2>
             {description ? (
-              <p className="text-sm leading-6 text-muted" id={descriptionId}>
+              <p
+                className="text-sm leading-6 text-muted [overflow-wrap:anywhere]"
+                id={descriptionId}
+              >
                 {description}
               </p>
             ) : null}

@@ -40,7 +40,9 @@ export function TranscriptRow({
   return (
     <li className="min-w-0 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="type-label font-semibold text-foreground">{label}</span>
+        <span className="type-label min-w-0 font-semibold text-foreground [overflow-wrap:anywhere]">
+          {label}
+        </span>
         {sequence !== undefined ? (
           <span className="type-annotation text-muted">#{sequence}</span>
         ) : null}

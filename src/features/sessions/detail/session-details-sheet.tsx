@@ -101,7 +101,7 @@ export function SessionDetailsSheet({
                 ))}
               </ul>
             ) : null}
-            <p className="mt-2 text-xs text-muted">
+            <p className="mt-2 text-xs text-muted [overflow-wrap:anywhere]">
               {creatorDisplayName ? `${creatorDisplayName} · ` : null}
               <TimeDisplay
                 absoluteStyle="short"
