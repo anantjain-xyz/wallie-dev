@@ -7,7 +7,7 @@ import { Daytona, DaytonaNotFoundError } from "@daytona/sdk";
 import { SandboxLogBuffer, shellEnvPrefix, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels, sandboxAcquisitionName } from "./acquisition-identity";
 import { FileBackedDetachedCommand, fileBackedCommandLauncher } from "./detached-command";
-import { confirmKill, finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
+import { confirmKill, deferred, finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
 import {
   outboundWebSocketTrace,
   type OutboundWebSocketFailure,
@@ -313,7 +313,7 @@ class DaytonaSandboxHandle implements SandboxHandle {
         return { exitCode, stderr, stdout };
       });
     // The answer to a kill ends the wait even when the log stream stays open.
-    const stopped = Promise.withResolvers<SandboxCommandResult>();
+    const stopped = deferred<SandboxCommandResult>();
     const result = Promise.race([finished, stopped.promise])
       .catch((error: unknown) => {
         // A kill can end the stream before the provider answers it.

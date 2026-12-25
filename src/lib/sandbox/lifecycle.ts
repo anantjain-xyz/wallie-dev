@@ -95,6 +95,17 @@ export async function confirmKill(kill: () => Promise<unknown>): Promise<void> {
   }
 }
 
+/** Like `Promise.withResolvers`, which the Cloudflare worker's ES2022 types lack. */
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, reject, resolve };
+}
+
 export class SandboxProviderDeadlineError extends Error {
   readonly operation: SandboxProviderOperation;
   readonly provider: SandboxProvider;

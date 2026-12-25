@@ -9,7 +9,7 @@ import {
 import { SandboxLogBuffer, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels } from "./acquisition-identity";
 import { FileBackedDetachedCommand, fileBackedCommandLauncher } from "./detached-command";
-import { confirmKill, finalizeSandboxAcquisition } from "./lifecycle";
+import { confirmKill, deferred, finalizeSandboxAcquisition } from "./lifecycle";
 import type {
   CreateDetachedSandboxInput,
   CreateSessionSandboxInput,
@@ -58,7 +58,7 @@ class E2BSandboxHandle implements SandboxHandle {
     });
 
     // The answer to a kill ends the wait even when the command's stream stays open.
-    const stopped = Promise.withResolvers<SandboxCommandResult>();
+    const stopped = deferred<SandboxCommandResult>();
     let killing = false;
     const result = Promise.race([command.wait(), stopped.promise])
       .catch((error: unknown) => {
