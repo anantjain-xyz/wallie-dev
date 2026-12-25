@@ -10,20 +10,17 @@ import { BenchmarkComparisonError } from "@/lib/factory-benchmarks/comparison";
 import {
   benchmarkComparisonIdSchema,
   benchmarkComparisonQuerySchema,
+  benchmarkNumberInputSchema,
 } from "@/lib/factory-benchmarks/comparison-contracts";
 import { readBenchmarkTrialPageEvidence } from "@/lib/factory-benchmarks/trial-evidence";
 import { WorkspaceResourceScope } from "@/components/app-shell/workspace-factory-page.server";
 import { workspaceBenchmarkComparisonPath, workspaceBenchmarkTrialPath } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-const decimal = z
-  .string()
-  .max(24)
-  .regex(/^(?:\d+(?:\.\d*)?|\.\d+)$/);
 const comparisonBasis = z.object({
   scorerRevisionId: benchmarkComparisonIdSchema.optional().catch(undefined),
-  qualityFloorPercent: decimal.optional().catch(undefined),
-  minResolvedTrials: decimal.optional().catch(undefined),
+  qualityFloorPercent: benchmarkNumberInputSchema.optional().catch(undefined),
+  minResolvedTrials: benchmarkNumberInputSchema.optional().catch(undefined),
   afterFrontierCandidateKey: z
     .string()
     .regex(/^[a-f0-9]{64}$/)

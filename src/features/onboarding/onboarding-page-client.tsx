@@ -692,6 +692,7 @@ export function OnboardingPageClient({
 
         <main
           id="main-content"
+          tabIndex={-1}
           className="grid min-w-0 gap-y-4 lg:grid-cols-[184px_minmax(0,1fr)] lg:gap-x-8"
         >
           <SetupStepList

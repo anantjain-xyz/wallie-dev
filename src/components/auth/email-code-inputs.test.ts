@@ -11,11 +11,13 @@ describe("normalizeCompleteEmailCode", () => {
     ["526 316", "526316"],
     ["526-316", "526316"],
     [" 526 - 316 ", "526316"],
+    ["526\u2013316", "526316"],
+    ["Your code is 526316.", "526316"],
   ])("normalizes complete code text %#", (value, expected) => {
     expect(normalizeCompleteEmailCode(value)).toBe(expected);
   });
 
-  it.each(["52631", "5263167", "code: 526316", "abc", ""])(
+  it.each(["52631", "5263167", "Code 526316 (2 of 3)", "abc", ""])(
     "does not treat ambiguous text as a complete code %#",
     (value) => {
       expect(normalizeCompleteEmailCode(value)).toBeNull();

@@ -21,13 +21,16 @@ vi.mock("@/features/settings/workspace-avatar-section", () => ({
 vi.mock("@/features/settings/danger-zone-section", () => ({
   DangerZoneSection: ({
     canDelete,
+    deletionRequested,
     workspaceName,
   }: {
     canDelete: boolean;
+    deletionRequested?: boolean;
     workspaceName: string;
   }) => (
     <p>
       Danger zone: {workspaceName}, {canDelete ? "owner" : "member"}
+      {deletionRequested ? ", deleting" : ""}
     </p>
   ),
 }));
@@ -70,6 +73,14 @@ describe("Settings workspace islands", () => {
 
     expect(screen.getByRole("button", { name: "Workspace Renamed workspace" })).toBeInTheDocument();
     expect(screen.getByText("Danger zone: Renamed workspace, owner")).toBeInTheDocument();
+  });
+
+  it("tells the danger zone that the workspace is already being deleted", () => {
+    const data = initialData();
+    data.workspace.deletionRequested = true;
+    render(<DangerActionsIsland initialData={data} />);
+
+    expect(screen.getByText("Danger zone: Acme, owner, deleting")).toBeInTheDocument();
   });
 
   it("keeps destructive workspace actions owner-only", () => {

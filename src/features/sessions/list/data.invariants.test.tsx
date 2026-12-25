@@ -144,6 +144,21 @@ describe("the cursor of the Sessions list", () => {
           fc.jsonValue({ maxDepth: 1 }).map(encode),
           position.map(({ id }) => encode({ id, sort: "updated" })),
           position.map((at) => encode({ ...at, sort: "updated" }).slice(0, -9)),
+          // Values that the database would refuse to read as its own column types.
+          fc
+            .tuple(
+              position,
+              fc.constantFrom(
+                { id: "x" },
+                { id: "" },
+                { updatedAt: "yesterday" },
+                { updatedAt: "2026-13-45T99:00:00Z" },
+                { number: 1.5 },
+                { number: 2 ** 31 },
+                { number: -(2 ** 32) },
+              ),
+            )
+            .map(([at, broken]) => encode({ ...at, ...broken, sort: "updated" })),
         )
         .map((raw) => ({ at: null, raw, sort: null })),
     );

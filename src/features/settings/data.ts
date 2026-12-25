@@ -73,6 +73,8 @@ export type SettingsPageData = {
   workspace: {
     avatarPath: string | null;
     avatarUrl: string | null;
+    /** An accepted deletion is still being cleaned up. */
+    deletionRequested?: boolean;
     id: string;
     name: string;
     slug: string;
@@ -324,6 +326,7 @@ export async function loadSettingsPageData(
     const workspaceSummary = {
       avatarPath: workspace.avatar_path,
       avatarUrl: getWorkspaceAvatarUrl(workspace.avatar_path),
+      deletionRequested: workspace.deletion_requested_at !== null,
       id: workspace.id,
       name: workspace.name,
       slug: workspace.slug,

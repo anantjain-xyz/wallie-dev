@@ -1,11 +1,19 @@
-import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
-import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import {
+  WorkspaceScopeForward,
+  WorkspaceScopeHandoff,
+} from "@/components/app-shell/workspace-scope-context";
+import {
+  loadWorkspaceRouteForward,
+  loadWorkspaceRouteScope,
+} from "@/components/app-shell/workspace-scope.server";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { parseBoardStatus } from "@/features/pipeline/board-browse-history";
 import { loadPipelineDashboardData } from "@/features/pipeline/data";
 import { PipelinePageClient } from "@/features/pipeline/pipeline-page-client";
 import { SessionsViewNavigation } from "@/features/sessions/components/sessions-view-navigation";
+
+import PipelineLoading from "./loading";
 
 // Reuse this page's payload for a minute when switching back to the tab. The board
 // re-reads itself through realtime recovery as soon as it mounts, so a cached first
@@ -23,6 +31,14 @@ const boardFactoryResetParams = ["status"] as const;
 
 export default async function WorkspaceHomePage({ params, searchParams }: WorkspaceHomePageProps) {
   const [{ workspaceSlug }, search] = await Promise.all([params, searchParams]);
+  const forward = await loadWorkspaceRouteForward({ route: "board", search, workspaceSlug });
+  if (forward) {
+    return (
+      <WorkspaceScopeForward href={forward}>
+        <PipelineLoading />
+      </WorkspaceScopeForward>
+    );
+  }
   const snapshot = await loadWorkspaceRouteScope({
     route: "board",
     workspaceSlug,

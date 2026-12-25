@@ -57,6 +57,7 @@ import { pipelineLayout } from "@/features/pipeline/layout";
 import { PipelineFactoryOverview } from "@/features/pipeline/pipeline-factory-overview";
 import {
   createPipelineBoardState,
+  knownPipelineCard,
   pipelineBoardReducer,
   pipelineRecoveryNeedsFollowup,
   pipelineLaneKey,
@@ -853,7 +854,7 @@ function PipelinePageContent({
 
                   removedCards.current.delete(row.id);
                   const currentBoard = boardRef.current;
-                  const existing = currentBoard.cardsById[row.id];
+                  const existing = knownPipelineCard(currentBoard, row.id);
                   const next: LivePipelineCard = {
                     createdAt: row.created_at,
                     currentStageId: row.current_stage_id,
@@ -935,7 +936,7 @@ function PipelinePageContent({
                   if (payload.eventType === "DELETE") {
                     const deletedRun = payload.old as { id?: string; session_id?: string } | null;
                     const card = deletedRun?.session_id
-                      ? boardRef.current.cardsById[deletedRun.session_id]
+                      ? knownPipelineCard(boardRef.current, deletedRun.session_id)
                       : null;
                     if (card?.latestRunId === deletedRun?.id) recovery.invalidate();
                     return;

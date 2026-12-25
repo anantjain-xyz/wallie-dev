@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { ignorePasswordManagers } from "@/components/ui/password-manager";
 import { WorkspaceInvitationsSection } from "@/features/settings/workspace-invitations-section";
 import type { WorkspaceInvitation } from "@/lib/workspace-invitations/contracts";
 
@@ -92,5 +93,25 @@ describe("workspace invitation rows", () => {
       ),
       { examples: [[new Date("2026-12-24T00:00:00Z"), [-1, 0, 1], [1]]], numRuns: 20 },
     );
+  });
+});
+
+describe("invite form", () => {
+  it("offers no autofill, because it asks for another person's name and email", async () => {
+    render(
+      <OverlayProvider>
+        <WorkspaceInvitationsSection
+          snapshot={{ asOf: 0, invitations: [] }}
+          workspaceId="workspace-1"
+        />
+      </OverlayProvider>,
+    );
+    await act(async () => screen.getByRole("button", { name: "Invite member" }).click());
+    for (const name of ["Name", "Email"]) {
+      const { attributes } = screen.getByRole("textbox", { name });
+      expect(
+        Object.fromEntries([...attributes].map((attribute) => [attribute.name, attribute.value])),
+      ).toMatchObject({ autocomplete: "off", ...ignorePasswordManagers });
+    }
   });
 });

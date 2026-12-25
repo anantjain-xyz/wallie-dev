@@ -442,7 +442,8 @@ export function InlineArtifactReview({
                     className={cn(
                       "absolute end-0 flex size-11 items-center justify-center gap-0.5 rounded-full border border-border bg-sheet text-xs text-muted hover:bg-control-muted disabled:opacity-50",
                       blocking && "bg-warning-soft text-warning",
-                      active && "border-accent bg-accent-soft text-accent",
+                      active &&
+                        "border-accent bg-accent-soft text-accent forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]",
                     )}
                     disabled={Boolean(anchor && !readOnly)}
                     key={thread.id}

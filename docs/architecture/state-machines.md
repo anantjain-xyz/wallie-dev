@@ -2895,7 +2895,7 @@ A secret is `absent`, `unbound` or `bound`. A value change increments `material_
 
 ### Settings forms (client)
 
-**State lives in** `useApiAction` (`src/features/settings/use-api-action.ts`): `idle` → `pending` → `success` or `error`. `inFlightRef` drops a second click in the same frame. An unanswered request shows the form's "unconfirmed" text where one is defined.
+**State lives in** `useApiAction` (`src/features/settings/use-api-action.ts`): `idle` → `pending` → `success` or `error`. `inFlightRef` drops a second click in the same frame. A request without an answer ends after 305 s, when no route can still be running, and shows the form's "unconfirmed" text where one is defined.
 
 ### Tables and symbols without a state machine
 
@@ -3146,17 +3146,18 @@ Archive asks for confirmation when the session is `in_progress` or `rejected`, b
 
 **State lives in** `src/features/settings/{codex,cursor,claude-code,opencode}-connection-panel.tsx`, `provider-access-status.tsx`. **States** for device sign-in: `none`, `starting`, `processing` (Cursor), `prompted`, `authenticated`, `canceled`, `expired`, `error`. Saved key: `absent`, `saved`, `expired`, `reconnect required`.
 
-| From                                 | Event / function                          | To                         | Guard                                                                  |
-| ------------------------------------ | ----------------------------------------- | -------------------------- | ---------------------------------------------------------------------- |
-| `none`                               | Sign in                                   | `starting`                 | in-flight ref, no active flow                                          |
-| `starting`, `prompted`               | poll (2 s Codex, 1 s Cursor)              | server status              | one poll at a time; flow id equal                                      |
-| `starting`, `processing`, `prompted` | connected                                 | `none` + saved             | flow still active                                                      |
-| `starting`, `prompted`               | Cancel (Codex)                            | `none`                     | waits for the current poll if the DELETE is unconfirmed, then re-reads |
-| `starting`, `prompted`               | switch to another credential type (Codex) | `none`, best-effort DELETE | none                                                                   |
-| any                                  | poll failure                              | `none` + error             | not aborted, not canceling                                             |
-| `saved`                              | Remove                                    | `absent`                   | credential tag unchanged                                               |
+| From                                 | Event / function                          | To                                  | Guard                                                                  |
+| ------------------------------------ | ----------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------- |
+| `none`                               | Sign in                                   | `starting`                          | in-flight ref, no active flow                                          |
+| `starting`, `prompted`               | poll (2 s Codex, 1 s Cursor)              | server status                       | one poll at a time; flow id equal                                      |
+| `starting`, `processing`, `prompted` | connected                                 | `none` + saved                      | flow still active                                                      |
+| `starting`, `prompted`               | Cancel (Codex)                            | `none`                              | waits for the current poll if the DELETE is unconfirmed, then re-reads |
+| `starting`, `prompted`               | switch to another credential type (Codex) | `none`, best-effort DELETE          | none                                                                   |
+| any                                  | poll answer lost or 5xx                   | unchanged; the next poll asks again | flow not expired                                                       |
+| any                                  | poll refused, or lost after expiry        | `none` + saved, or `none` + error   | saved access is re-read first; not aborted, not canceling              |
+| `saved`                              | Remove                                    | `absent`                            | credential tag unchanged                                               |
 
-**Invariants**: a poll response for a flow that is no longer active is ignored.
+**Invariants**: a poll response for a flow that is no longer active is ignored. A key save or Cursor sign-in without an answer ends after 15 s, and the start of a ChatGPT sign-in after 305 s; both are reported as unconfirmed.
 Status reads (`useProviderAccessStatus`) are `checking`, `ready`, `unavailable` or `signed-out`; each read takes a new `checkId`, and applying a mutation receipt also advances it, so an older read cannot replace a newer status. Removal and key saves share one mutation lock. A removal needs the saved credential tag; without one it re-reads the status first. After an unconfirmed removal, closing the dialog re-reads the status before the lock is released.
 
 ### Shared request hooks
@@ -3229,22 +3230,22 @@ Retention also has `changed`, `unconfirmed` and `reloaded`: saving is blocked un
 
 ### Settings without a revision
 
-| Machine                            | State lives in                                                  | States and transitions                                                         | Repeat behaviour                                                       |
-| ---------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| Run concurrency                    | `workspace-concurrency-section.tsx`                             | loading, ready, error; saving                                                  | last write wins                                                        |
-| Agent runtime                      | `agent-config-section.tsx`                                      | clean, dirty, saving, field errors; the draft resets when the baseline changes | `saveInFlightRef`; upsert by key                                       |
-| Secrets, Linear key                | `secrets-section.tsx`, `linear-key-controls.tsx`                | absent, saved, tested, deleting                                                | upsert and delete by key                                               |
-| Linear status mapping              | `linear-routing-editor.tsx`                                     | saved, edited, saving                                                          | whole mapping sent                                                     |
-| Workspace name and avatar, profile | `workspace-avatar-section.tsx`, `workspace-profile-section.tsx` | viewing, editing, saving                                                       | in-flight ref; last write wins; a save refreshes the app shell         |
-| Members                            | `workspace-members-section.tsx`                                 | listed, changing role, removing                                                | one action at a time; a new server snapshot replaces local rows        |
-| Leave workspace                    | `leave-workspace-section.tsx`                                   | idle, leaving, left                                                            | redirect on receipt; a lost response asks for a check                  |
-| Delete workspace                   | `danger-zone-section.tsx`                                       | idle, confirming, deleting, cleanup accepted (202), deleted                    | `inFlight`; an accepted confirmation is reused while cleanup continues |
-| Create factory                     | `create-factory-dialog-content.tsx`                             | editing, submitting, slug taken, needs check                                   | shared `inFlight`; no resubmission while a check is needed             |
-| Personal OAuth grant               | `personal-oauth-actions.tsx`                                    | connected, revoking, revoked                                                   | no second confirm after an error; closing re-reads                     |
-| Personal Slack account             | `personal-slack-account-panel.tsx`                              | loading, installation states, revoking                                         | `expectedGeneration`                                                   |
-| Provider key test                  | `provider-key-verification.tsx`                                 | idle, testing, verified, rejected, unknown                                     | `inFlight`                                                             |
-| Model catalog                      | `model-catalog-picker.tsx`                                      | loading, ready, unavailable                                                    | one module-level request shared by all pickers, cleared on failure     |
-| Maintenance tick                   | `maintenance-panel.tsx`                                         | idle, running, result                                                          | server rate limit (429)                                                |
+| Machine                            | State lives in                                                  | States and transitions                                                         | Repeat behaviour                                                                                                           |
+| ---------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Run concurrency                    | `workspace-concurrency-section.tsx`                             | loading, ready, error; saving                                                  | last write wins                                                                                                            |
+| Agent runtime                      | `agent-config-section.tsx`                                      | clean, dirty, saving, field errors; the draft resets when the baseline changes | `saveInFlightRef`; upsert by key                                                                                           |
+| Secrets, Linear key                | `secrets-section.tsx`, `linear-key-controls.tsx`                | absent, saved, tested, deleting                                                | upsert and delete by key                                                                                                   |
+| Linear status mapping              | `linear-routing-editor.tsx`                                     | saved, edited, saving                                                          | whole mapping sent                                                                                                         |
+| Workspace name and avatar, profile | `workspace-avatar-section.tsx`, `workspace-profile-section.tsx` | viewing, editing, saving                                                       | in-flight ref; last write wins; a save refreshes the app shell                                                             |
+| Members                            | `workspace-members-section.tsx`                                 | listed, changing role, removing                                                | one action at a time; a new server snapshot replaces local rows                                                            |
+| Leave workspace                    | `leave-workspace-section.tsx`                                   | idle, leaving, left                                                            | redirect on receipt; a lost response asks for a check                                                                      |
+| Delete workspace                   | `danger-zone-section.tsx`                                       | idle, confirming, deleting, cleanup accepted (202), deleted                    | `inFlight`; an accepted confirmation is reused while cleanup continues; a page loaded meanwhile starts in cleanup accepted |
+| Create factory                     | `create-factory-dialog-content.tsx`                             | editing, submitting, slug taken, needs check                                   | shared `inFlight`; no resubmission while a check is needed                                                                 |
+| Personal OAuth grant               | `personal-oauth-actions.tsx`                                    | connected, revoking, revoked                                                   | no second confirm after an error; closing re-reads                                                                         |
+| Personal Slack account             | `personal-slack-account-panel.tsx`                              | loading, installation states, revoking                                         | `expectedGeneration`                                                                                                       |
+| Provider key test                  | `provider-key-verification.tsx`                                 | idle, testing, verified, rejected, unknown                                     | `inFlight`                                                                                                                 |
+| Model catalog                      | `model-catalog-picker.tsx`                                      | loading, ready, unavailable                                                    | one module-level request shared by all pickers, cleared on failure                                                         |
+| Maintenance tick                   | `maintenance-panel.tsx`                                         | idle, running, result                                                          | server rate limit (429)                                                                                                    |
 
 ### Workspace invitations
 
@@ -3289,7 +3290,7 @@ Selection is an onboarding PATCH with `expectedUpdatedAt`; a conflict response r
 | verify | Finish                    | completed                                                                | checklist passed on the server                                                                  |
 | verify | response lost             | completion unconfirmed; refresh required                                 | none                                                                                            |
 
-The Linear step keeps the key check as untested, passed or failed; a new key counts as done only after Linear accepts it on that visit; after leaving the step, any saved key counts as done. The runtime step saves changed agent settings before Continue; an API key that was typed but not saved blocks Continue.
+The Linear step keeps the key check as untested, passed or failed; a new key counts as done only after Linear accepts it on that visit; after leaving the step, any saved key counts as done. The runtime step saves changed agent settings before Continue; a key or token that was typed but not saved, for any provider, blocks Continue.
 
 ### Onboarding pipeline editor
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { Button, ButtonAnchor } from "@/components/ui/button";
@@ -164,9 +165,7 @@ export function RepositoryZeroStatePanel({
           target="_blank"
         >
           {installation.suspended ? "Restore access on GitHub" : "Choose repositories on GitHub"}
-          <span aria-hidden="true" className="ml-1">
-            ↗
-          </span>
+          <ArrowUpRightIcon className="-mr-0.5 ml-0.5 size-3.5" />
           <span className="sr-only"> (opens in a new tab)</span>
         </ButtonAnchor>
         <Button

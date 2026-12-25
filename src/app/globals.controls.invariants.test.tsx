@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   jsxSites,
   loadStylesheet,
+  nestedJsxSites,
   setStates,
   splitTopLevel,
   toPixels,
@@ -569,5 +570,25 @@ describe("globals.css control invariants", () => {
     });
     expect(fields.length).toBeGreaterThan(80);
     expect(wrong, wrong.slice(0, 5).join("\n")).toEqual([]);
+  });
+
+  // Fix: d54cc9d3 (#1315)
+  it("never lets the touch height of a plain button make the sentence it stands in taller than a line of text", () => {
+    const inline = nestedJsxSites().filter(({ classVariants, parent, tag }) => {
+      // Buttons with a shared class or a height of their own are not part of the text.
+      const own = classVariants.every((list) => /\bui-|(?:^|\s)min-h-/.test(list));
+      return tag === "button" && parent?.tag === "p" && !own;
+    });
+    expect(inline.length).toBeGreaterThan(2);
+    for (const { classVariants, file, line } of inline)
+      for (const list of classVariants)
+        for (const screen of TOUCH_OR_PHONE) {
+          const button = mount("button", list);
+          const margin = pixels(button, "margin-block", screen);
+          expect(
+            pixels(button, "min-height", screen) + 2 * margin,
+            `${file}:${line} at ${screen.width}px`,
+          ).toBeLessThanOrEqual(20);
+        }
   });
 });

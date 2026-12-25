@@ -73,6 +73,7 @@ export function DangerActionsIsland({ initialData }: { initialData: SettingsInit
   return (
     <DangerZoneSection
       canDelete={initialData.currentMember.role === "owner"}
+      deletionRequested={initialData.workspace.deletionRequested}
       workspaceId={initialData.workspace.id}
       workspaceName={workspaceName}
       workspaceSlug={initialData.workspace.slug}

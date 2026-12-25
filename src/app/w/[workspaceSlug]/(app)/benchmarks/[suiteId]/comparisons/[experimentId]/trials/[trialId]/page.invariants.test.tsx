@@ -84,24 +84,32 @@ async function openComparison(query: Query) {
 const queryOf = (href: string): Query =>
   Object.fromEntries(new URL(href, "https://wallie.test").searchParams);
 
+/** Ten times a whole number, written the ways the comparison reads it: `5e1`, `5E+1`, `500e-1`. */
+const exponent = (range: { max: number; min: number }) =>
+  fc
+    .tuple(fc.integer(range), fc.constantFrom("e1", "E1", "e+1", "00e-1"))
+    .map(([value, suffix]) => `${value}${suffix}`);
 const percent = fc.oneof(
   fc.integer({ min: 0, max: 10_000 }).map((basisPoints) => String(basisPoints / 100)),
   fc.integer({ min: 0, max: 100 }).map((value) => `${value}.`),
   fc.integer({ min: 0, max: 99 }).map((value) => `.${String(value).padStart(2, "0")}`),
+  exponent({ max: 10, min: 0 }),
 );
 const optional = <T,>(value: fc.Arbitrary<T>) =>
   fc.oneof({ arbitrary: value, weight: 3 }, { arbitrary: fc.constant(undefined), weight: 1 });
 const comparisonQuery = fc.record({
   afterFrontierCandidateKey: optional(fc.integer({ min: 1, max: 9 }).map(fixtureKey)),
   trialsAfter: optional(fc.uuid()),
-  minResolvedTrials: optional(fc.integer({ min: 2, max: 40 }).map(String)),
+  minResolvedTrials: optional(
+    fc.oneof(fc.integer({ min: 2, max: 40 }).map(String), exponent({ max: 4, min: 1 })),
+  ),
   qualityFloorPercent: optional(percent),
   scorerRevisionId: optional(fc.uuid()),
 });
 
 describe("Benchmark trial page", () => {
   // Fix: 86fbaf5d (#992)
-  it("returns to the comparison it was opened from: same scorer, plain-decimal floor, minimum, cursors", async () => {
+  it("returns to the comparison it was opened from: same scorer, floor, minimum, cursors", async () => {
     await fc.assert(
       fc.asyncProperty(comparisonQuery, fc.uuid(), async (settings, factory) => {
         const opened = await openComparison({ ...settings, factory });

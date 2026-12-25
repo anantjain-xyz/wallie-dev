@@ -8,14 +8,20 @@ import { Button } from "@/components/ui/button";
 import { GlassLens } from "@/components/ui/glass-lens";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
-import { withAccessDeadline } from "@/features/settings/access-request-deadline";
+import {
+  LONGEST_ROUTE_TIMEOUT_MS,
+  withAccessDeadline,
+} from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
+  type CredentialDraftState,
+  isUnconfirmedRequest,
   ProviderAccessStatusFeedback,
   providerActionError,
   ProviderRequestError,
   readProviderJson,
   useProviderAccessStatus,
+  useReportCredentialDraft,
 } from "@/features/settings/provider-access-status";
 import {
   ProviderKeyTestButton,
@@ -66,6 +72,8 @@ interface CodexConnectionPanelProps {
   connectFlash?: string | null;
   /** Server-loaded status used immediately and revalidated only after its freshness window. */
   initialStatus?: CodexConnectionStatus;
+  /** Called whenever the credential typed here, or whether it is being sent, changes. */
+  onDraftStateChange?: (state: CredentialDraftState) => void;
   /** Called whenever the panel learns a new connection status (refresh, save, disconnect). */
   onStatusChange?: (status: CodexConnectionStatus) => void;
   onSandboxConnectionSelect?: () => void;
@@ -237,6 +245,7 @@ function SandboxStatusUnavailable() {
 export function CodexConnectionPanel({
   connectFlash,
   initialStatus,
+  onDraftStateChange,
   onSandboxConnectionSelect,
   onStatusChange,
   returnTo,
@@ -258,10 +267,10 @@ export function CodexConnectionPanel({
   const activeFlowRef = useRef<string | null>(null);
   const cancelingFlow = useRef(false);
   const currentPoll = useRef<Promise<void> | null>(null);
-  const activeFlowId =
-    deviceFlow?.status === "starting" || deviceFlow?.status === "prompted"
-      ? deviceFlow.flowId
-      : null;
+  const activeFlow =
+    deviceFlow?.status === "starting" || deviceFlow?.status === "prompted" ? deviceFlow : null;
+  const activeFlowId = activeFlow?.flowId ?? null;
+  const activeFlowExpiresAt = activeFlow?.expiresAt;
   const [pendingAction, setPendingAction] = useState<"cancel" | "save" | "start" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const actionInFlightRef = useRef(false);
@@ -270,6 +279,14 @@ export function CodexConnectionPanel({
   const removal = useProviderRemoval("Codex", status, refresh, actionInFlightRef);
   const keyTest = useProviderKeyTest();
   const isBusy = pendingAction !== null || removal.pending || keyTest.testing;
+  // A connected account hides the form, so what it holds can’t be sent or lost.
+  const formShown = status?.connected === false;
+  useReportCredentialDraft(onDraftStateChange, {
+    dirty: formShown && Boolean(credential || expiresOn),
+    // Starting a sign-in can take minutes, and leaving loses nothing that was typed.
+    pending: isBusy && pendingAction !== "start",
+    unsavedCredential: formShown && Boolean(credential.trim()),
+  });
 
   const deviceFlowCallbackUrl = useCallback(
     (flowId: string) => {
@@ -283,7 +300,15 @@ export function CodexConnectionPanel({
   );
 
   const pollDeviceFlow = useCallback(
-    async (flowId: string, signal?: AbortSignal) => {
+    async (flowId: string, expiresAt?: string, signal?: AbortSignal) => {
+      const finish = () => {
+        activeFlowRef.current = null;
+        setDeviceFlow(null);
+        setError(null);
+        pushToast({ priority: "polite", title: "ChatGPT connected for Codex.", tone: "success" });
+      };
+      const superseded = () =>
+        signal?.aborted || cancelingFlow.current || activeFlowRef.current !== flowId;
       try {
         const data = await withAccessDeadline(async (deadlineSignal) =>
           readProviderJson<
@@ -298,11 +323,8 @@ export function CodexConnectionPanel({
         );
         if (signal?.aborted || activeFlowRef.current !== flowId) return;
         if ("connected" in data && data.connected && data.credentialType === "chatgpt_auth_json") {
-          activeFlowRef.current = null;
-          setDeviceFlow(null);
-          setError(null);
           applyStatus({ ...data, checkedAt: new Date().toISOString() });
-          pushToast({ priority: "polite", title: "ChatGPT connected for Codex.", tone: "success" });
+          finish();
           return;
         }
         if (!("status" in data) || data.flowId !== flowId || data.status === "authenticated") {
@@ -314,13 +336,22 @@ export function CodexConnectionPanel({
         setError(null);
         setDeviceFlow(data);
       } catch (err) {
-        if (signal?.aborted || cancelingFlow.current || activeFlowRef.current !== flowId) return;
+        if (superseded()) return;
+        // A lost answer doesn’t end the sign-in, so the next poll asks again.
+        if (expiresAt && isUnconfirmedRequest(err) && Date.now() < Date.parse(expiresAt)) return;
+        // The sign-in is gone. An earlier poll may have saved it and lost the answer.
+        const current = await refresh(true);
+        if (superseded()) return;
+        if (current?.connected && current.credentialType === "chatgpt_auth_json") {
+          finish();
+          return;
+        }
         activeFlowRef.current = null;
         setDeviceFlow(null);
         setError(providerActionError(err, "Codex", "Couldn’t check ChatGPT sign-in. Start again."));
       }
     },
-    [applyStatus, deviceFlowCallbackUrl, pushToast],
+    [applyStatus, deviceFlowCallbackUrl, pushToast, refresh],
   );
 
   useEffect(() => {
@@ -328,7 +359,7 @@ export function CodexConnectionPanel({
     const controller = new AbortController();
     const timer = window.setInterval(() => {
       if (currentPoll.current || cancelingFlow.current) return;
-      const poll = pollDeviceFlow(activeFlowId, controller.signal);
+      const poll = pollDeviceFlow(activeFlowId, activeFlowExpiresAt, controller.signal);
       currentPoll.current = poll;
       void poll.finally(() => {
         if (currentPoll.current === poll) currentPoll.current = null;
@@ -339,7 +370,7 @@ export function CodexConnectionPanel({
       window.clearInterval(timer);
       controller.abort();
     };
-  }, [activeFlowId, pollDeviceFlow]);
+  }, [activeFlowExpiresAt, activeFlowId, pollDeviceFlow]);
 
   const handleStartChatGptSignIn = async () => {
     if (actionInFlightRef.current || isBusy || activeFlowRef.current) return;
@@ -357,11 +388,16 @@ export function CodexConnectionPanel({
       if (workspaceId) {
         params.set("workspaceId", workspaceId);
       }
-      const response = await fetch(`/auth/codex?${params.toString()}`, {
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      });
-      const data = (await response.json().catch(() => null)) as CodexDeviceFlow | null;
+      // Starting creates a sandbox, which can take far longer than an access check.
+      const { data, response } = await withAccessDeadline(async (signal) => {
+        const response = await fetch(`/auth/codex?${params.toString()}`, {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+          signal,
+        });
+        const data = (await response.json().catch(() => null)) as CodexDeviceFlow | null;
+        return { data, response };
+      }, LONGEST_ROUTE_TIMEOUT_MS);
       if (!response.ok || !data?.flowId || data.status === "error") {
         setError(
           codexSignInDetail(data?.error) ??
@@ -384,7 +420,7 @@ export function CodexConnectionPanel({
       }
       setDeviceFlow(data);
     } catch {
-      setError("Couldn’t start ChatGPT sign-in. Try again.");
+      setError("Wallie couldn’t confirm that ChatGPT sign-in started. Try again.");
     } finally {
       actionInFlightRef.current = false;
       setPendingAction(null);
@@ -443,6 +479,11 @@ export function CodexConnectionPanel({
       setDeviceFlow(null);
       if (flowId) void cancelDeviceFlowQuietly(flowId);
     }
+    // A typed credential belongs to the method it was typed for.
+    if (type !== credentialType) {
+      setCredential("");
+      setExpiresOn("");
+    }
     setMethodOverride(type);
     setError(null);
   };
@@ -464,19 +505,23 @@ export function CodexConnectionPanel({
     setError(null);
     keyTest.setNotice(null);
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          credential,
-          credentialType,
-          expiresAt:
-            credentialType === "codex_access_token" && expiresOn
-              ? new Date(`${expiresOn}T23:59:59.000Z`).toISOString()
-              : null,
-        }),
-      });
-      const data = await readProviderJson<CodexConnectionStatus>(response);
+      const data = await withAccessDeadline(async (signal) =>
+        readProviderJson<CodexConnectionStatus>(
+          await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              credential,
+              credentialType,
+              expiresAt:
+                credentialType === "codex_access_token" && expiresOn
+                  ? new Date(`${expiresOn}T23:59:59.000Z`).toISOString()
+                  : null,
+            }),
+            signal,
+          }),
+        ),
+      );
       if (data.credentialType !== credentialType || typeof data.checkedAt !== "string") {
         throw new Error();
       }

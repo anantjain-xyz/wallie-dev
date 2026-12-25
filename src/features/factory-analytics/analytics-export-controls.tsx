@@ -284,10 +284,17 @@ export function AnalyticsExportMenu(props: Parameters<typeof AnalyticsExportCont
   useLayoutEffect(() => {
     const node = panel.current;
     if (!open || !node) return;
-    node.style.translate = "";
-    const { left, right } = node.getBoundingClientRect();
-    const shift = exportPanelShift(left, right, document.documentElement.clientWidth);
-    if (shift !== 0) node.style.translate = `${shift}px 0`;
+    const place = () => {
+      // Under reduced motion every property has a very short transition, so without
+      // `transition-none` a resize would measure the panel's old width.
+      node.style.translate = "";
+      const { left, right } = node.getBoundingClientRect();
+      const shift = exportPanelShift(left, right, document.documentElement.clientWidth);
+      if (shift !== 0) node.style.translate = `${shift}px 0`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -318,7 +325,7 @@ export function AnalyticsExportMenu(props: Parameters<typeof AnalyticsExportCont
         Export
       </Button>
       <div
-        className="absolute right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-overlay border border-(--glass-edge) bg-(--glass-fill) p-4 shadow-(--shadow-elevated) backdrop-filter-(--glass-filter)"
+        className="absolute right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-overlay border border-(--glass-edge) bg-(--glass-fill) p-4 shadow-(--shadow-elevated) transition-none backdrop-filter-(--glass-filter)"
         hidden={!open}
         id={panelId}
         ref={panel}

@@ -161,6 +161,7 @@ describe("OpenCodeConnectionPanel", () => {
       body: JSON.stringify({ credential }),
       headers: { "Content-Type": "application/json" },
       method: "PUT",
+      signal: expect.any(AbortSignal),
     });
     expect(provider).toHaveValue("");
   });
@@ -210,6 +211,7 @@ describe("OpenCodeConnectionPanel", () => {
       body: JSON.stringify({ credential: "zen-key-12345678901234567890" }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
+      signal: expect.any(AbortSignal),
     });
     expect(screen.getByLabelText("Key saved")).toBeInTheDocument();
   });
@@ -286,6 +288,7 @@ describe("OpenCodeConnectionPanel", () => {
       body: JSON.stringify({ credential: "go-key-12345678901234567890" }),
       headers: { "Content-Type": "application/json" },
       method: "PUT",
+      signal: expect.any(AbortSignal),
     });
     expect(screen.queryByDisplayValue("go-key-12345678901234567890")).not.toBeInTheDocument();
     expect(onStatusChange).toHaveBeenCalledWith(

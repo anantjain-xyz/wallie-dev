@@ -71,6 +71,7 @@ export function AnalyticsFilterBar({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [requested, setRequested] = useState<AnalyticsFilterChanges>({});
   const [customOpen, setCustomOpen] = useState(false);
   const [rangeError, setRangeError] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -79,9 +80,16 @@ export function AnalyticsFilterBar({
   const formId = useId();
   const environment = core.environment ?? "";
   const environmentControl = analyticsEnvironmentControl(environments, environment);
+  // Until a requested filter has loaded, `core` still holds the old ones, so the
+  // next choice starts from what was requested.
+  const withRequested = (changes: AnalyticsFilterChanges) =>
+    pending ? { ...requested, ...changes } : changes;
   const href = (changes: AnalyticsFilterChanges) =>
-    analyticsFieldsHref(action, applyAnalyticsFields(changes, core, {}, scorer));
-  const go = (next: string) => startTransition(() => router.push(next, { scroll: false }));
+    analyticsFieldsHref(action, applyAnalyticsFields(withRequested(changes), core, {}, scorer));
+  const go = (changes: AnalyticsFilterChanges) => {
+    setRequested(withRequested(changes));
+    startTransition(() => router.push(href(changes), { scroll: false }));
+  };
 
   const environmentOptions = [
     { label: "All", value: ALL_ENVIRONMENTS },
@@ -110,7 +118,8 @@ export function AnalyticsFilterBar({
             <p className="text-xs leading-4 text-muted">
               Couldn’t load deploy environments.{" "}
               <button
-                className="cursor-pointer text-accent underline underline-offset-2"
+                // The 44px touch target overhangs the line instead of growing it.
+                className="cursor-pointer max-md:-my-3.5 pointer-coarse:-my-3.5 text-accent underline underline-offset-2"
                 disabled={pending}
                 onClick={() => startTransition(() => router.refresh())}
                 type="button"
@@ -159,7 +168,7 @@ export function AnalyticsFilterBar({
           environmentsUnavailable={environmentControl.unavailable}
           onApply={(changes) => {
             setSheetOpen(false);
-            go(href(changes));
+            go(changes);
           }}
           onOpenChange={setSheetOpen}
           open={sheetOpen}
@@ -172,7 +181,7 @@ export function AnalyticsFilterBar({
       <div className="contents max-sm:hidden">
         <SegmentedControl
           items={[
-            ...presets,
+            ...presets.map((item) => (pending ? { ...item, href: href(item.changes) } : item)),
             { value: "custom", label: "Custom", expanded: customOpen, controls: formId },
           ]}
           label="Period"
@@ -205,7 +214,7 @@ export function AnalyticsFilterBar({
               }
               setRangeError(null);
               setCustomOpen(false);
-              go(href({ from: first, to: shiftDay(last, 1) }));
+              go({ from: first, to: shiftDay(last, 1) });
             }}
           >
             <label className="flex items-center gap-1.5 text-xs text-muted">
@@ -248,7 +257,7 @@ export function AnalyticsFilterBar({
         ) : null}
         <FilterChip
           // Comparison is opt-in: turning it off drops `compare` from the URL.
-          onClick={() => go(href({ compare: comparing ? undefined : "previous" }))}
+          onClick={() => go({ compare: comparing ? undefined : "previous" })}
           pressed={comparing}
         >
           {`Compare to previous ${days} ${unit}`}
@@ -257,7 +266,7 @@ export function AnalyticsFilterBar({
           <FilterSelect
             label="Deploy environment"
             onValueChange={(value) =>
-              go(href({ environment: value === ALL_ENVIRONMENTS ? undefined : value }))
+              go({ environment: value === ALL_ENVIRONMENTS ? undefined : value })
             }
             options={environmentOptions}
             value={environment || ALL_ENVIRONMENTS}

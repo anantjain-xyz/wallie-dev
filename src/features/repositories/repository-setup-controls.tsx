@@ -306,6 +306,7 @@ export function MarkRepositoryReadyDialog({
     <DestructiveConfirmationDialog
       actionDisabled={disabled}
       actionLabel="Mark ready"
+      actionTone="primary"
       cancelLabel="Keep reviewing"
       description="Only continue if the Wallie skills are already installed. Wallie won’t check the files or merge a setup pull request."
       errorMessage={error}

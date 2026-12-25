@@ -120,6 +120,8 @@ describe("Linear outbound configuration", () => {
   it("returns a conflict for a stale resource or policy revision", async () => {
     mock.rpc.mockResolvedValue({ data: null, error: { code: "PT409" } });
 
-    expect((await PUT(writeRequest(), context)).status).toBe(409);
+    const response = await PUT(writeRequest(), context);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "policy_changed" });
   });
 });

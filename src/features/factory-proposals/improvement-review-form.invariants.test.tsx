@@ -111,6 +111,86 @@ describe("improvement review form invariants", () => {
     );
   });
 
+  it("keeps a confirmed dismissal open with its error until it is saved, and resends the same request while its result is unknown", async () => {
+    const failures = {
+      conflict: { reply: () => Response.json({ error: "Review changed." }, { status: 409 }) },
+      lost: { reply: () => Promise.reject(new TypeError("Failed to fetch")) },
+      refused: { reply: () => Response.json({ error: "Not allowed." }, { status: 403 }) },
+      unknown: { reply: () => Response.json({ error: "Raw" }, { status: 503 }) },
+    };
+    const unconfirmed = "Could not confirm the review was saved. Retry this review.";
+    const failure = fc.constantFrom("lost" as const, "refused" as const, "unknown" as const);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(failure, { maxLength: 3 }),
+        fc.constantFrom("saved" as const, "conflict" as const, "cancel" as const),
+        async (failed, end) => {
+          cleanup();
+          window.sessionStorage.clear();
+          const ids: string[] = [];
+          let settle: (reply: Response | Promise<Response>) => void = () => {};
+          vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+            ids.push(JSON.parse(init.body as string).requestId);
+            return new Promise<Response>((resolve) => (settle = resolve));
+          });
+          render(form({ revision: 0, version: 0 }), { wrapper: PortalRootProvider });
+          fireEvent.click(screen.getByRole("button", { name: "Dismiss revision" }));
+          const dialog = () => screen.getByRole("alertdialog");
+          const confirm = () => within(dialog()).getByRole("button", { name: "Dismiss revision" });
+          const answer = async (reply: () => Response | Promise<Response>) => {
+            fireEvent.click(confirm());
+            expect(dialog().getAttribute("aria-busy")).toBe("true");
+            expect(dialog().textContent).toContain("Dismissing revision…");
+            await act(async () => settle(reply()));
+          };
+          let open: string | null = null;
+          for (const kind of failed) {
+            await answer(failures[kind].reply);
+            if (open) expect(ids.at(-1)).toBe(open);
+            // A refusal settles a first request, but not a resent one.
+            const settled: boolean = kind === "refused" && !open;
+            open = settled ? null : ids.at(-1)!;
+            expect(within(dialog()).getByRole("alert").textContent).toBe(
+              settled ? "Not allowed." : unconfirmed,
+            );
+          }
+          if (end === "cancel") {
+            fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+            expect(screen.queryByRole("alertdialog")).toBeNull();
+            expect(screen.queryByRole("button", { name: "Retry same review" }) !== null).toBe(
+              open !== null,
+            );
+            if (failed.length) expect(screen.getByRole("alert")).toBeTruthy();
+          } else if (end === "conflict") {
+            await answer(failures.conflict.reply);
+            expect(within(dialog()).getByRole("alert").textContent).toBe("Review changed.");
+            expect(confirm()).toHaveProperty("disabled", true);
+            fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+            expect(screen.getByRole("button", { name: "Reload review" })).toBeTruthy();
+          } else {
+            await answer(() =>
+              Response.json({
+                replay: false,
+                event: {
+                  action: "dismiss",
+                  actorMemberId: REVIEWER,
+                  actorName: null,
+                  createdAt: "2026-11-21T21:00:00Z",
+                  id: revisionId(9),
+                  note: "",
+                  version: 1,
+                },
+              }),
+            );
+            expect(screen.queryByRole("alertdialog")).toBeNull();
+            expect(screen.getByRole("status").textContent).toBe("Review saved.");
+          }
+        },
+      ),
+      { examples: [[["lost"], "saved"]], numRuns: 30 },
+    );
+  });
+
   // Fix: 3f517447 (#831)
   it("sends a note only for the revision it was written on, keeps every note refused by a conflict readable, and blocks only the version that conflicted", async () => {
     await fc.assert(

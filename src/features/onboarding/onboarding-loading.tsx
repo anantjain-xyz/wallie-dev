@@ -11,6 +11,7 @@ export function OnboardingLoading() {
       <main
         className="mx-auto w-full max-w-[944px] lg:max-w-[1160px] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.875rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pt-[max(1.5rem,env(safe-area-inset-top))]"
         id="main-content"
+        tabIndex={-1}
       >
         <section aria-busy="true" aria-label="Loading setup" data-route-loading role="status">
           <div aria-hidden="true">

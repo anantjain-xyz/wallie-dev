@@ -122,7 +122,7 @@ export function DeleteWorkflowDraftButton({
             Cancel
           </AlertDialogCancel>
           <AlertDialogAction
-            className="ui-button-primary"
+            className="ui-button-danger"
             disabled={pending}
             onClick={(event) => {
               event.preventDefault();

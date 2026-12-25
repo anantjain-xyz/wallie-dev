@@ -865,7 +865,7 @@ export default function BotsFixturePage() {
   return (
     <main className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-10 px-4 py-8">
       <header className="grid gap-1">
-        <h1 className="type-title">Bot chat fixtures</h1>
+        <h1 className="type-page-title">Bot chat fixtures</h1>
         <p className="text-sm text-muted">
           The Wallie tab&apos;s chat view with fixture threads. No sign-in or database. Each
           conversation state at full page size, with Stop and a reply arriving, is at{" "}

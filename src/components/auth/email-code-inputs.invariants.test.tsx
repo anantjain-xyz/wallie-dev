@@ -10,12 +10,18 @@ afterEach(cleanup);
 const digit = fc.integer({ min: 0, max: 9 }).map(String);
 const code = fc.array(digit, { minLength: 6, maxLength: 6 }).map((digits) => digits.join(""));
 const box = fc.nat({ max: 5 });
-/** A complete code the way mail clients copy it: digits separated by nothing, spaces or hyphens. */
-const copiedCode = code.chain((digits) =>
-  fc
-    .array(fc.stringMatching(/^[ \t\n-]{0,2}$/), { minLength: 7, maxLength: 7 })
-    .map((gaps) => ({ digits, text: gaps.map((gap, i) => gap + (digits[i] ?? "")).join("") })),
-);
+/** A complete code the way mail clients copy it, alone or with some of the message around it. */
+const copiedCode = fc
+  .record({
+    digits: code,
+    gaps: fc.array(fc.stringMatching(/^[ \t\n\u2013-]{0,2}$/), { minLength: 5, maxLength: 5 }),
+    before: fc.constantFrom("", " ", "Your code is ", "code: "),
+    after: fc.constantFrom("", "\n", ".", " is your sign-in code"),
+  })
+  .map(({ after, before, digits, gaps }) => ({
+    digits,
+    text: before + [...digits].map((value, i) => value + (gaps[i] ?? "")).join("") + after,
+  }));
 
 function withCodeForm(run: (boxes: HTMLInputElement[], submissions: string[]) => void) {
   const submissions: string[] = [];
@@ -43,7 +49,7 @@ const shown = (boxes: HTMLInputElement[]) => boxes.map(({ value }) => value).joi
 
 describe("EmailCodeInputs invariants", () => {
   // Fix: be10bc34 (#187)
-  it("fills all six boxes with a pasted code of digits, spaces and hyphens, whichever box has focus", () => {
+  it("fills all six boxes with a pasted text that holds six digits, whichever box has focus", () => {
     fc.assert(
       fc.property(box, copiedCode, fc.array(fc.tuple(box, digit)), (focused, copied, typed) => {
         withCodeForm((boxes) => {

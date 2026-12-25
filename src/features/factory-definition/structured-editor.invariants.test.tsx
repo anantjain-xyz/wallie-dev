@@ -6,6 +6,7 @@ import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
 
 import { AGENT_PROVIDERS } from "@/lib/agent-config/contracts";
+import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import type { FactoryEditorSnapshot } from "@/lib/factory-definitions/editor-contracts";
 import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
 
@@ -132,6 +133,39 @@ it("clears every secret binding when another implementation agent is picked, and
       },
     ),
     { numRuns: 6 },
+  );
+});
+
+it("keeps the service credential binding only while the agent provider stays the same", () => {
+  const providerField = "Agent provider";
+  fc.assert(
+    fc.property(
+      fc.array(fc.constantFrom(...AGENT_PROVIDERS), { minLength: 1, maxLength: 3 }),
+      fc.boolean(),
+      (providers, editOther) => {
+        const view = renderEditor({ ...definition, credentialBindingId: id(8) });
+        if (editOther) {
+          fireEvent.change(document.getElementById("definition-field-agent-maxRetries")!, {
+            target: { value: "2" },
+          });
+          expect(view.current().credentialBindingId).toBe(id(8));
+        }
+        let kept = true;
+        for (const provider of [definition.agent.provider, ...providers]) {
+          kept &&= provider === definition.agent.provider;
+          fireEvent.click(screen.getByRole("combobox", { name: providerField }));
+          fireEvent.click(
+            within(screen.getByRole("listbox", { name: providerField })).getByRole("option", {
+              name: AGENT_PROVIDER_LABELS[provider],
+            }),
+          );
+          expect(view.current().agent.provider).toBe(provider);
+          expect(view.current().credentialBindingId).toBe(kept ? id(8) : undefined);
+        }
+        view.unmount();
+      },
+    ),
+    { examples: [[["claude-code"], false]], numRuns: 8 },
   );
 });
 

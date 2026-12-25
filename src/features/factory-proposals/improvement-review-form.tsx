@@ -114,6 +114,7 @@ export function ImprovementReviewForm({
   const draftFallback = useRef<DraftFallback | null>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
   const recovery = useRef<HTMLDivElement>(null);
+  const dismissTrigger = useRef<HTMLButtonElement>(null);
   const draftFieldId = useId();
   const scopeKey = `wallie:improvement-review:v1:${reviewerMemberId}:${endpoint}`;
   const storageKey = `${scopeKey}:${proposalRevisionId}`;
@@ -286,11 +287,12 @@ export function ImprovementReviewForm({
     submit("comment");
   }
 
+  const showForm = canReview && !pending && !needsReload;
   if (!canReview && !pending && !message && !drafts.length) return null;
 
   return (
     <div className="space-y-3">
-      {canReview && !pending && !needsReload ? (
+      {showForm ? (
         <form className="space-y-3" onSubmit={submitComment}>
           <label className="type-label grid gap-2">
             Review note
@@ -330,32 +332,40 @@ export function ImprovementReviewForm({
             >
               Request revision
             </Button>
-            <DestructiveConfirmationDialog
-              actionLabel="Dismiss revision"
-              description={`Dismissal closes review and prevents publication of revision ${revisionNumber}. Previous discussion and evidence are kept.`}
-              onConfirm={() => {
-                setDismissTarget(null);
-                if (dismissOpen) submit("dismiss");
+            <Button
+              aria-haspopup="dialog"
+              className="ui-button"
+              disabled={busy}
+              onClick={() => {
+                setMessage(null);
+                setDismissTarget({ revisionId: proposalRevisionId, version: reviewVersion });
               }}
-              onOpenChange={(open) =>
-                setDismissTarget(
-                  open ? { revisionId: proposalRevisionId, version: reviewVersion } : null,
-                )
-              }
-              open={dismissOpen}
-              pending={false}
-              pendingLabel="Dismissing revision…"
-              title={`Dismiss revision ${revisionNumber}?`}
-              trigger={
-                <Button className="ui-button" disabled={busy} type="button">
-                  Dismiss revision
-                </Button>
-              }
-            />
+              ref={dismissTrigger}
+              type="button"
+            >
+              Dismiss revision
+            </Button>
           </div>
         </form>
       ) : null}
-      {message ? (
+      {/* Outside the form, which gives way to the retry while a request is unconfirmed. */}
+      <DestructiveConfirmationDialog
+        actionDisabled={needsReload}
+        actionLabel="Dismiss revision"
+        description={`Dismissal closes review and prevents publication of revision ${revisionNumber}. Previous discussion and evidence are kept.`}
+        errorMessage={message?.error ? message.text : null}
+        onConfirm={() => {
+          if (pending) void send(pending, true);
+          else submit("dismiss");
+        }}
+        onOpenChange={() => setDismissTarget(null)}
+        open={dismissOpen}
+        pending={busy}
+        pendingLabel="Dismissing revision…"
+        restoreFocusRef={showForm ? dismissTrigger : feedback}
+        title={`Dismiss revision ${revisionNumber}?`}
+      />
+      {message && !dismissOpen ? (
         <p
           className="type-secondary [overflow-wrap:anywhere]"
           ref={feedback}
@@ -365,7 +375,7 @@ export function ImprovementReviewForm({
           {message.text}
         </p>
       ) : null}
-      {pending ? (
+      {pending && !dismissOpen ? (
         <div className="space-y-2">
           {!message ? (
             <p className="type-secondary" role="status">

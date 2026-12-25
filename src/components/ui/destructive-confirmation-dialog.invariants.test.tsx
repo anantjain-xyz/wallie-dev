@@ -270,19 +270,18 @@ function confirmationCallSites(): CallSite[] {
 
 /** Actions that put something into service. None of them deletes, revokes or discards anything. */
 const CONSTRUCTIVE =
-  /^(activate|adopt|create|enable|open|publish|queue|restore|start|verify|retry pull request)\b/i;
+  /^(activate|adopt|create|enable|mark ready|open|publish|queue|restore|start|verify|retry pull request)\b/i;
 /** Actions that end, withdraw or overwrite something: content, access, progress or unsaved edits. */
 const REMOVING =
-  /^(archive|delete|disable|discard|disconnect|dismiss|erase|forget|leave|release|remove|revoke|stop|unlink|analyze again|apply retention limits|change repository|mark for archive|retry cleanup)\b/i;
+  /^(archive|delete|disable|discard|disconnect|dismiss|erase|forget|leave|pause|release|remove|revoke|stop|unlink|analyze again|apply retention limits|change repository|mark for archive|retry cleanup)\b/i;
 /** Labels the rule is not applied to. */
 const UNDECIDED = new Map([
-  ["Mark ready", "danger on main although it removes nothing: a live violation of the rule"],
   ["Roll back", "#970 deliberately kept it red although existing sessions keep their revision"],
 ]);
 
 describe("confirmation tone invariants", () => {
   // Fix: d8d64df8 (#970)
-  it("signals danger at every call site exactly when its action takes something away, except Mark ready and Roll back", () => {
+  it("signals danger at every call site exactly when its action takes something away, except Roll back", () => {
     const sites = confirmationCallSites();
     expect(sites.length).toBeGreaterThan(0);
     const wrong: string[] = [];

@@ -147,7 +147,7 @@ export function runtimeStepActionState(
   runtime: {
     canComplete: boolean;
     hasInvalidDrafts: boolean;
-    /** An API key typed into the provider-key form but not saved yet. */
+    /** A key or token typed into the provider access form but not saved yet. */
     hasUnsavedCredential: boolean;
     hasUnsavedDrafts: boolean;
   },
@@ -159,7 +159,7 @@ export function runtimeStepActionState(
     runtime.hasUnsavedDrafts && runtime.hasInvalidDrafts
       ? "Fix the highlighted agent settings to continue."
       : runtime.hasUnsavedCredential
-        ? "Save or clear the API key to continue."
+        ? "Save or clear the credential to continue."
         : stepResolved(data, "runtime")
           ? null
           : !sandbox.connected

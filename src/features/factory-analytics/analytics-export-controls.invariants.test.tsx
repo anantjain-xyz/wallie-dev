@@ -142,8 +142,8 @@ describe("the download links of an analytics export", () => {
 
 describe("the export panel", () => {
   // Fix: 7bad3bff (#1067)
-  it("opens between the left and right screen margins wherever its button is, and moves only if it must", () => {
-    const layouts = fc.integer({ min: 320, max: 2_560 }).chain((viewport) =>
+  it("stays between the left and right screen margins wherever its button is and whenever the window changes size, and moves only if it must", () => {
+    const layout = fc.integer({ min: 320, max: 2_560 }).chain((viewport) =>
       fc.record({
         viewport: fc.constant(viewport),
         buttonRight: fc.oneof(
@@ -153,30 +153,37 @@ describe("the export panel", () => {
       }),
     );
     fc.assert(
-      fc.property(layouts, ({ viewport, buttonRight }) => {
+      fc.property(fc.array(layout, { minLength: 1, maxLength: 4 }), (sizes) => {
         reset();
+        let { viewport, buttonRight } = sizes[0];
         // The panel's width class: min(24rem, 100vw - 2rem), anchored to the button's right edge.
-        const width = Math.min(384, viewport - 32);
+        const width = () => Math.min(384, viewport - 32);
         const rect = (node: HTMLElement) => {
           const moved = Number.parseFloat(node.style.translate || "0");
-          return { left: buttonRight - width + moved, right: buttonRight + moved } as DOMRect;
+          return { left: buttonRight - width() + moved, right: buttonRight + moved } as DOMRect;
         };
         vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
           this: HTMLElement,
         ) {
           return rect(this);
         });
-        vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(viewport);
+        vi.spyOn(document.documentElement, "clientWidth", "get").mockImplementation(() => viewport);
         const view = render(<AnalyticsExportMenu {...props} />);
         const toggle = screen.getByRole("button", { name: "Export" });
         fireEvent.click(toggle);
         const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
         if (!panel) throw new Error("The panel is missing");
-        const { left, right } = rect(panel);
-        expect(left).toBeGreaterThanOrEqual(16);
-        expect(right).toBeLessThanOrEqual(viewport - 16);
-        if (buttonRight - width >= 16 && buttonRight <= viewport - 16)
-          expect(right).toBe(buttonRight);
+        // jsdom has no transitions. With one, a browser would measure the old width.
+        expect(panel.classList).toContain("transition-none");
+        for (const size of sizes) {
+          ({ viewport, buttonRight } = size);
+          fireEvent(window, new Event("resize"));
+          const { left, right } = rect(panel);
+          expect(left).toBeGreaterThanOrEqual(16);
+          expect(right).toBeLessThanOrEqual(viewport - 16);
+          if (buttonRight - width() >= 16 && buttonRight <= viewport - 16)
+            expect(right).toBe(buttonRight);
+        }
         view.unmount();
       }),
       { numRuns: 40 },

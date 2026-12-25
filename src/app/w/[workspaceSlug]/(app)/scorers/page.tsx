@@ -102,7 +102,6 @@ async function ScorersPage({
   }
 
   const after = uuid.optional().safeParse(query.after);
-  if (!after.success) notFound();
   const preset = canEdit ? readFactoryScorerPreset(query.preset) : undefined;
   const presetKey = preset ? factoryScorerPresetKey(preset) : undefined;
   const search =
@@ -219,13 +218,15 @@ async function ScorersPage({
     );
   }
 
-  const { scorers, nextAfterId } = await searchFactoryScorers(supabase, {
-    workspaceId,
-    factoryId: factory.id,
-    afterId: after.data,
-    limit: 30,
-    search,
-  });
+  const { scorers, nextAfterId } = after.success
+    ? await searchFactoryScorers(supabase, {
+        workspaceId,
+        factoryId: factory.id,
+        afterId: after.data,
+        limit: 30,
+        search,
+      })
+    : { scorers: [], nextAfterId: null };
   const release = scorers.length
     ? await loadScorerReleaseState(
         scope,
@@ -234,7 +235,9 @@ async function ScorersPage({
     : null;
   const canPin = scope.canBind && factory.status === "active";
 
-  const empty = !scorers.length && !search && !after.data;
+  // An invalid page link keeps its recovery message even in an empty factory.
+  const paged = !after.success || Boolean(after.data);
+  const empty = !scorers.length && !search && !paged;
   const newScorerHref = (presetValue: string) =>
     `${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: presetValue })}#new-scorer`;
   const newScorer = canEdit ? (
@@ -287,9 +290,9 @@ async function ScorersPage({
     </Form>
   );
   const paging =
-    after.data || nextAfterId ? (
+    paged || nextAfterId ? (
       <div className="flex flex-wrap gap-2">
-        {after.data ? (
+        {paged ? (
           <ButtonLink
             className="ui-button"
             href={workspaceScorersPath(workspaceSlug, libraryQuery)}
@@ -434,13 +437,23 @@ async function ScorersPage({
                 <EmptyState
                   density="compact"
                   description={
-                    after.data
-                      ? "You’ve reached the end of the scorer list."
-                      : "Try a broader search or clear the filters to see every scorer."
+                    !after.success
+                      ? "Start again from the first page of scorers."
+                      : after.data
+                        ? "You’ve reached the end of the scorer list."
+                        : "Try a broader search or clear the filters to see every scorer."
                   }
-                  illustration={after.data ? "page-end" : "search-empty"}
+                  illustration={
+                    !after.success ? "shield-idle" : after.data ? "page-end" : "search-empty"
+                  }
                   surface="embedded"
-                  title={after.data ? "No scorers on this page." : "No scorers match this search."}
+                  title={
+                    !after.success
+                      ? "This page link is invalid."
+                      : after.data
+                        ? "No scorers on this page."
+                        : "No scorers match this search."
+                  }
                 />
               </li>
             )}

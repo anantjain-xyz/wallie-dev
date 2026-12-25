@@ -218,7 +218,7 @@ function WhatToDoNext({
           href={groupHref(cohort.id)}
           prefetch={false}
         >
-          Open group<span className="sr-only">: {title}</span>
+          Open group<span className="sr-only"> {title}</span>
         </ButtonLink>
       ),
     };
@@ -339,7 +339,11 @@ function GroupRow({
               ·{" "}
               <Link className={failureInlineLinkClass} href={href} prefetch={false}>
                 {proposal ? "Review proposal" : "Investigate"}
-                <span className="sr-only">: {title}</span>
+                <span className="sr-only">
+                  {" "}
+                  {proposal ? "for " : ""}
+                  {title}
+                </span>
               </Link>
             </>
           ) : (

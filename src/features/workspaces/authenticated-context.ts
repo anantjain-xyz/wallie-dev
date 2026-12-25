@@ -22,7 +22,10 @@ export type AuthenticatedWorkspaceContext = {
   currentMember: Pick<Tables<"workspace_members">, "id" | "is_active" | "kind" | "role">;
   supabase: SupabaseServerClient;
   user: SupabaseAuthIdentity;
-  workspace: WorkspaceSummary & { avatar_path: string | null };
+  workspace: WorkspaceSummary & {
+    avatar_path: string | null;
+    deletion_requested_at: string | null;
+  };
 };
 
 export function isWorkspaceOperator(member: AuthenticatedWorkspaceContext["currentMember"]) {

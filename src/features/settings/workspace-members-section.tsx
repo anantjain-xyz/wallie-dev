@@ -13,7 +13,7 @@ import { Status } from "@/components/ui/status";
 import type { WorkspaceMemberSummary } from "@/features/pipeline/editor-primitives";
 import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
 import { ProfileAvatar } from "@/features/settings/profile-avatar";
-import { readResponseJson } from "@/features/settings/use-api-action";
+import { readResponseJson, writeErrorMessage } from "@/features/settings/use-api-action";
 import { ROLE_OPTIONS, roleLabel } from "@/features/settings/workspace-member-roles";
 import { WorkspaceRosterActions } from "@/features/settings/workspace-roster-actions";
 import type { WorkspaceInvitationRole } from "@/lib/workspace-invitations/contracts";
@@ -112,8 +112,10 @@ export function WorkspaceMembersSection({
       });
       const payload = await readResponseJson<WorkspaceMemberResponse>(response);
 
+      // Read here, so an answer without a member is caught rather than thrown while rendering.
+      const { id } = payload.member;
       setMembers((currentMembers) =>
-        currentMembers.filter((existingMember) => existingMember.id !== payload.member.id),
+        currentMembers.filter((existingMember) => existingMember.id !== id),
       );
       setMemberPendingRemoval(null);
       setFlashMessage({
@@ -121,9 +123,12 @@ export function WorkspaceMembersSection({
         text: `${memberDisplayName(payload.member)} was removed from the workspace.`,
       });
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Wallie could not remove that member.";
-      setDialogError(message);
+      setDialogError(
+        writeErrorMessage(
+          error,
+          "Couldn’t confirm the member was removed. Refresh the page to check before trying again.",
+        ),
+      );
     } finally {
       finishAction();
     }

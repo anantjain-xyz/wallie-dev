@@ -131,7 +131,7 @@ export function SandboxCapabilitySection({
   const [loadedTargetQuery, setLoadedTargetQuery] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [pollError, setPollError] = useState<string | null>(null);
+  const [pollError, setPollError] = useState<{ checkId: string; message: string } | null>(null);
   const repository = selectableRepositories.find(({ id }) => id === definitionTarget?.repositoryId);
   const endpoint =
     definitionTarget?.endpoint ?? `/api/workspaces/${workspaceId}/sandbox-capability-check`;
@@ -193,6 +193,7 @@ export function SandboxCapabilitySection({
         if (!controller.signal.aborted) {
           setCheck(body.check);
           setLoadFailed(false);
+          setPollError(null);
         }
       } catch {
         if (!controller.signal.aborted) {
@@ -249,10 +250,11 @@ export function SandboxCapabilitySection({
   });
 
   const isPolling = check?.status === "running";
+  const checkId = check?.id;
 
   useEffect(() => {
     const repositoryId = check?.githubRepositoryId;
-    if (!isPolling || !repositoryId) return;
+    if (!isPolling || !repositoryId || !checkId) return;
     const controller = new AbortController();
     let polling = false;
     const timer = window.setInterval(async () => {
@@ -272,7 +274,10 @@ export function SandboxCapabilitySection({
           | null;
         if (!response.ok || !body?.check) {
           if (!controller.signal.aborted)
-            setPollError(workspaceActionError(response.status, body) ?? fallback);
+            setPollError({
+              checkId,
+              message: workspaceActionError(response.status, body) ?? fallback,
+            });
           return;
         }
         if (controller.signal.aborted) return;
@@ -287,7 +292,7 @@ export function SandboxCapabilitySection({
           }
         }
       } catch {
-        if (!controller.signal.aborted) setPollError(fallback);
+        if (!controller.signal.aborted) setPollError({ checkId, message: fallback });
       } finally {
         polling = false;
       }
@@ -299,6 +304,7 @@ export function SandboxCapabilitySection({
     };
   }, [
     check?.githubRepositoryId,
+    checkId,
     endpoint,
     isPolling,
     matchesCurrentSetup,
@@ -362,9 +368,9 @@ export function SandboxCapabilitySection({
           Connect a sandbox provider before running a capability check.
         </p>
       ) : null}
-      {pollError ? (
+      {pollError && pollError.checkId === checkId ? (
         <p className="text-xs text-danger" role="alert">
-          {pollError}
+          {pollError.message}
         </p>
       ) : null}
 

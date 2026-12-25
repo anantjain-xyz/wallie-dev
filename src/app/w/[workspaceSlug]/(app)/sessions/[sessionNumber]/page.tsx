@@ -205,6 +205,9 @@ export default async function SessionDetailPage({ params, searchParams }: Sessio
             />
           </Suspense>
         }
+        archivedFactory={
+          snapshot.scope.kind === "factory" && snapshot.scope.factory.status === "archived"
+        }
         canReview={data.canReview}
         failedStageSlug={data.failedStageSlug}
         hasFailedRun={data.hasFailedRun}

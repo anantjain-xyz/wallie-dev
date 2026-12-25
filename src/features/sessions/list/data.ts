@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { z } from "zod";
 
 import {
   compareNewestBrowseKeys,
@@ -78,27 +79,30 @@ function normalizeScopeFacets(facets: Partial<SessionScopeFacets> | undefined): 
   };
 }
 
+// The database reads these as uuid, timestamptz and integer and refuses anything else.
+const cursorSchema = z.object({
+  id: z.string().uuid(),
+  number: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(2 ** 31 - 1)
+    .optional(),
+  sort: z.string().catch("updated"),
+  updatedAt: z.string().datetime({ offset: true }),
+});
+
 function decodeCursor(raw: string | null, sort: SessionListSortKey): Cursor | null {
   if (!raw) return null;
 
   try {
-    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Partial<Cursor>;
-    if (typeof parsed.id !== "string" || typeof parsed.updatedAt !== "string") {
-      return null;
-    }
-    const cursorSort = parseSessionListSort(
-      typeof parsed.sort === "string" ? parsed.sort : "updated",
-    );
+    const parsed = cursorSchema.parse(JSON.parse(Buffer.from(raw, "base64url").toString("utf8")));
+    const cursorSort = parseSessionListSort(parsed.sort);
     // Drop cursors from a different sort so pagination never skips or loops.
     if (cursorSort !== sort) {
       return null;
     }
-    return {
-      id: parsed.id,
-      number: typeof parsed.number === "number" ? parsed.number : undefined,
-      sort: cursorSort,
-      updatedAt: parsed.updatedAt,
-    };
+    return { ...parsed, sort: cursorSort };
   } catch {
     return null;
   }

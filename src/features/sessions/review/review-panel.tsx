@@ -25,6 +25,7 @@ import { PencilIcon } from "@/components/shared/icons/pencil-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { subscribeAuthenticatedChannel } from "@/lib/supabase/realtime-subscription";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { cn } from "@/lib/utils";
 
@@ -385,24 +386,19 @@ export function ArtifactReviewPanel({
       void loadThreads();
       if (selectedRef.current) void loadComments(selectedRef.current);
     }
-    const channel = supabase
-      .channel(`artifact-review:${sessionId}:${artifactId}:${panelId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "artifact_review_threads",
-          filter: `session_id=eq.${sessionId}`,
-        },
-        refresh,
-      )
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") refresh();
-      });
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    const channel = supabase.channel(`artifact-review:${sessionId}:${artifactId}:${panelId}`).on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "artifact_review_threads",
+        filter: `session_id=eq.${sessionId}`,
+      },
+      refresh,
+    );
+    return subscribeAuthenticatedChannel(supabase, channel, (status) => {
+      if (status === "SUBSCRIBED") refresh();
+    });
   }, [artifactId, config, loadComments, loadThreads, panelId, sessionId]);
 
   const chooseThreadId = useCallback(
@@ -774,6 +770,8 @@ export function ArtifactReviewPanel({
         >
           <p className="text-xs font-semibold text-foreground">New comment</p>
           <blockquote
+            aria-label="Selected text"
+            role="group"
             tabIndex={0}
             className="max-h-36 overflow-auto whitespace-pre-wrap break-words border-l-2 border-accent pl-2 text-xs text-muted"
           >
@@ -903,7 +901,7 @@ export function ArtifactReviewPanel({
                 className={cn(
                   "min-h-11 w-full rounded-content border p-2 text-left",
                   selectedId === thread.id
-                    ? "border-accent bg-accent-soft"
+                    ? "border-accent bg-accent-soft forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
                     : "border-border hover:bg-control-muted",
                 )}
                 onClick={() => chooseThread(thread)}
@@ -988,6 +986,8 @@ export function ArtifactReviewPanel({
             </p>
           ) : null}
           <blockquote
+            aria-label="Commented text"
+            role="group"
             tabIndex={0}
             className={cn(
               "max-h-36 overflow-auto whitespace-pre-wrap break-words border-l-2 border-border pl-2 text-xs text-muted",

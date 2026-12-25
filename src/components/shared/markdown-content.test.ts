@@ -126,10 +126,16 @@ describe("artifact evidence links", () => {
     "file:///vercel/sandbox/review.md",
     "sandbox:/mnt/data/review.md",
     "C:/sandbox/review.md",
+    "/%76ercel/sandbox/%FF.png",
+    "/%74mp/%zz",
+    "/tmp/%2E%2E%2Freview.md%zz",
+    "%77allie-evidence:checks/%FF",
   ])("shows unavailable evidence instead of a website link for %s", (destination) => {
     const html = render(`[PR description and evidence](${destination})`);
 
-    expect(html).toContain("PR description and evidence (Evidence unavailable)");
+    expect(html).toContain(
+      "PR description and evidence (Evidence unavailable: not retained after the run)",
+    );
     expect(html).toContain("Temporary sandbox files cannot be opened after the run.");
     expect(html).toContain('aria-disabled="true"');
     expect(html).not.toContain("<a");
@@ -185,7 +191,7 @@ describe("artifact evidence links", () => {
       new Map([["wallie-evidence:other/report", "/api/sessions/other/assets/other"]]),
     );
 
-    expect(html).toContain("Review report (Evidence unavailable)");
+    expect(html).toContain("Review report (Evidence unavailable: not retained after the run)");
     expect(html).not.toContain("<a");
     expect(html).not.toContain("/api/sessions/other");
   });
@@ -199,7 +205,9 @@ describe("artifact evidence links", () => {
       new Map([["wallie-evidence:checks/screen", destination]]),
     );
 
-    expect(html).toContain("🖼 Legacy screenshot (Evidence unavailable)");
+    expect(html).toContain(
+      "🖼 Legacy screenshot (Evidence unavailable: not retained after the run)",
+    );
     expect(html).toContain(`href="${destination}"`);
     expect(html).toContain("🖼 Retained screenshot");
     expect(html).not.toContain("<img");

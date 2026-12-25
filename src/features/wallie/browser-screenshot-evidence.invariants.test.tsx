@@ -40,9 +40,9 @@ const record = (index: number, state: "captured" | "failed" | "unavailable") =>
 // jsdom has no layout, so it cannot scroll.
 Element.prototype.scrollIntoView = () => undefined;
 
-describe("benchmark trial screenshot links", () => {
+describe("screenshot links", () => {
   // Fix: ad11305b (#836)
-  it("say the linked screenshot is unavailable exactly when the trial captured none with that ID", async () => {
+  it("say the linked screenshot is unavailable exactly when none was captured with that ID, on a session, run or trial page", async () => {
     const states = fc.array(fc.constantFrom("captured", "failed", "unavailable"), {
       maxLength: 4,
     });
@@ -50,8 +50,8 @@ describe("benchmark trial screenshot links", () => {
       fc.asyncProperty(
         states,
         fc.integer({ min: 0, max: 5 }),
-        fc.constantFrom("original", "output"),
-        async (records, linked, side) => {
+        fc.constantFrom("original" as const, "output" as const, "run" as const, "session" as const),
+        async (records, linked, page) => {
           vi.stubGlobal("fetch", async () =>
             Response.json({
               browserEvidence: [
@@ -66,17 +66,24 @@ describe("benchmark trial screenshot links", () => {
               ],
             }),
           );
-          window.location.hash = `#${side}-browser-screenshot-${assetId(linked)}`;
+          const side = page === "original" || page === "output" ? page : null;
+          window.location.hash = `#${side ? `${side}-` : ""}browser-screenshot-${assetId(linked)}`;
           const view = render(
             <BrowserScreenshotInspector
-              trial={{
-                endpoint: "/trial/evidence",
-                side,
-                runId,
-                attemptCount: 1,
-                commitSha,
-                treeSha,
-              }}
+              {...(side
+                ? {
+                    trial: {
+                      endpoint: "/trial/evidence",
+                      side,
+                      runId,
+                      attemptCount: 1,
+                      commitSha,
+                      treeSha,
+                    },
+                  }
+                : page === "run"
+                  ? { runId, sessionId }
+                  : { artifactId: runId, sessionId })}
             />,
           );
           try {

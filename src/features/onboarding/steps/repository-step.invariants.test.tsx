@@ -220,12 +220,12 @@ function shownCommandOwners() {
 
 describe("the Repository step while analyses and selections interleave", () => {
   // Fix: 50b65470 (#929)
-  it("shows setup commands only under the repository they came from, and reports an answer for another repository", async () => {
+  it("shows setup commands only under the repository they came from, and a failed analysis or an answer for another repository only under the one that was asked for", async () => {
     const move = fc.oneof(
       { arbitrary: fc.constant({ kind: "analyze" as const }), weight: 3 },
       {
         arbitrary: fc.record({
-          answersFor: fc.constantFrom<"asked" | "other">("asked", "other"),
+          answersFor: fc.constantFrom("asked", "other", "refused"),
           kind: fc.constant("respond" as const),
         }),
         weight: 3,
@@ -241,7 +241,7 @@ describe("the Repository step while analyses and selections interleave", () => {
     );
     await fc.assert(
       fc.asyncProperty(
-        fc.constantFrom<"asked" | "other">("asked", "other"),
+        fc.constantFrom("asked", "other", "refused"),
         fc.constantFrom("repo-b", "repo-c"),
         fc.array(move, { maxLength: 8 }),
         async (firstAnswer, secondId, rest) => {
@@ -257,6 +257,7 @@ describe("the Repository step while analyses and selections interleave", () => {
             return { archived: false, commands: "none", id, skills: "ready" };
           });
           let selected = "repo-a";
+          const failed = new Set<string>();
           const view = render(<Step data={stepData(repos, selected)} />);
           try {
             const moves = [
@@ -277,12 +278,22 @@ describe("the Repository step while analyses and selections interleave", () => {
                 asked = null;
                 const from =
                   next.answersFor === "asked" ? id : REPO_IDS.find((other) => other !== id)!;
-                await act(async () => respond(Response.json({ profile: analysisOf(from) })));
+                await act(async () =>
+                  respond(
+                    next.answersFor === "refused"
+                      ? Response.json({}, { status: 500 })
+                      : Response.json({ profile: analysisOf(from) }),
+                  ),
+                );
+                if (next.answersFor !== "asked") failed.add(id);
                 if (selected === id) {
                   const alerts = within(item("Setup commands")).queryAllByRole("alert");
-                  expect(alerts).toHaveLength(from === id ? 0 : 1);
+                  expect(alerts).toHaveLength(next.answersFor === "asked" ? 0 : 1);
                 }
               }
+              // A repository whose analysis never failed shows no failure of another one.
+              if (!failed.has(selected))
+                expect(within(item("Setup commands")).queryAllByRole("alert")).toEqual([]);
               for (const owner of shownCommandOwners()) expect(owner).toBe(selected);
             }
           } finally {

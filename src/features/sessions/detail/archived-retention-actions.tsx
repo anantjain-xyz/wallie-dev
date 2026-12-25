@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { readResponseJson } from "@/features/settings/use-api-action";
+import { readResponseJson, writeErrorMessage } from "@/features/settings/use-api-action";
 import {
   ERASE_RETAINED_CONTENT_CONFIRMATION,
   retainedContentStateSchema,
@@ -49,7 +49,10 @@ export function ArchivedRetentionActions({
       onErased?.();
     } catch (failure) {
       setError(
-        failure instanceof Error ? failure.message : "Could not erase retained session content.",
+        writeErrorMessage(
+          failure,
+          "Couldn’t confirm the content was erased. Refresh the page to check before trying again.",
+        ),
       );
     } finally {
       setPending(false);

@@ -102,6 +102,8 @@ function FieldChanges({
                   value={
                     change.multiline ? (
                       <div
+                        aria-label={`${change.label}, ${label}`}
+                        role="group"
                         className="max-h-52 overflow-y-auto whitespace-pre-wrap font-mono"
                         tabIndex={0}
                       >

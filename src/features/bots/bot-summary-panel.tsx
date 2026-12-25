@@ -97,6 +97,8 @@ export function BotSummaryPanel(props: BotSummaryPanelProps) {
       ) : (
         <div className="space-y-2" data-bot-summary={phase}>
           <p
+            aria-label={`${botName}’s summary`}
+            role="group"
             className="max-h-64 overflow-y-auto rounded-content border border-border bg-control-muted px-3 py-2.5 text-sm leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]"
             data-bot-summary-text=""
             tabIndex={0}

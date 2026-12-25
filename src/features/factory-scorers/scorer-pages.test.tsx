@@ -514,7 +514,7 @@ it("redirects an exact revision link only after finding its owner in the selecte
   expect(mocks.redirect).toHaveBeenCalledTimes(1);
 });
 
-function readDirectory(query: Record<string, string> = {}) {
+function readDirectory(query: Record<string, string | string[]> = {}) {
   return ScorersPage({
     params: Promise.resolve({ workspaceSlug: "acme" }),
     searchParams: Promise.resolve({ factory: factoryId, ...query }),
@@ -634,6 +634,32 @@ it("says when a search or page has no scorers", async () => {
   expect(screen.getByRole("link", { name: "Clear search" })).toBeVisible();
   expect(mocks.loadScorerReleaseState).not.toHaveBeenCalled();
 });
+
+it.each([
+  { after: "" },
+  { after: "not-a-cursor" },
+  { after: `${scorerId}0` },
+  { after: [scorerId, scorerId] },
+])(
+  "says a page link is invalid and leads to the first page of the same search: $after",
+  async ({ after }) => {
+    mocks.searchFactoryScorers.mockResolvedValue({ scorers: [], nextAfterId: null });
+    render(await readDirectory({ after, q: "quality" }));
+    const list = screen.getByRole("region", { name: "Factory scorers" });
+    expect(list).toHaveTextContent("This page link is invalid");
+    expect(within(list).getByRole("link", { name: "First page" })).toHaveAttribute(
+      "href",
+      `/w/acme/scorers?factory=${factoryId}&q=quality`,
+    );
+    expect(mocks.searchFactoryScorers).not.toHaveBeenCalled();
+
+    cleanup();
+    render(await readDirectory({ after }));
+    expect(screen.getByRole("region", { name: "Factory scorers" })).toHaveTextContent(
+      "This page link is invalid",
+    );
+  },
+);
 
 it("opens an empty factory on one primary New scorer and the four presets", async () => {
   mocks.searchFactoryScorers.mockResolvedValue({ scorers: [], nextAfterId: null });
