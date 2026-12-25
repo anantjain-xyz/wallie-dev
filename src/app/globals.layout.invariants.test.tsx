@@ -12,11 +12,17 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { Status } from "@/components/ui/status";
 import { ToastProvider, useToast, type ToastInput } from "@/components/ui/toast";
+import {
+  credentialChip,
+  credentialLink,
+  StatusWithLink,
+} from "@/features/factories/effective-credentials-status";
 import { SessionDetailsSheet } from "@/features/sessions/detail/session-details-sheet";
 import { SessionLedgerRow } from "@/features/sessions/list/session-ledger-row";
 import { SessionSidebarView } from "@/features/sessions/sidebar/session-sidebar-list";
 import type { SessionListItem } from "@/features/sessions/types";
 import { TranscriptRow } from "@/features/wallie/run-transcript-row";
+import { AGENT_PROVIDERS } from "@/lib/agent-config/contracts";
 
 import {
   jsxSites,
@@ -661,6 +667,22 @@ describe("globals.css layout invariants", () => {
       ),
       { includeErrorInReport: true, numRuns: 30 },
     );
+  });
+
+  it("wraps the link beside a credential status, wherever it leads", () => {
+    for (const provider of AGENT_PROVIDERS)
+      for (const status of ["ready", "credential_reconnect", "credential_not_connected"] as const)
+        for (const href of ["/settings/access", "#service-credentials"]) {
+          const { container } = render(
+            <StatusWithLink
+              chip={credentialChip("member", status, provider)}
+              link={credentialLink("member", status, provider, { providerAccess: () => href })}
+            />,
+          );
+          const link = container.querySelector("a")!;
+          expect(styles.value(link, ["white-space", "text-wrap"], { width: 320 })).toBeNull();
+          cleanup();
+        }
   });
 
   it("lets the archived marker of a phone session row give way to its icon, so the status after it is not cut off", () => {

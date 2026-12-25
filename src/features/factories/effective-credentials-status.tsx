@@ -262,15 +262,12 @@ export function StatusWithLink({
       />
       {link ? (
         link.href.startsWith("#") ? (
-          <a
-            className="whitespace-nowrap text-accent underline underline-offset-2"
-            href={link.href}
-          >
+          <a className="text-accent underline underline-offset-2" href={link.href}>
             {link.label}
           </a>
         ) : (
           <Link
-            className="whitespace-nowrap text-accent underline underline-offset-2"
+            className="text-accent underline underline-offset-2"
             href={link.href}
             prefetch={false}
           >
