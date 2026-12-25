@@ -54,6 +54,15 @@ describe("formatRepositorySetup", () => {
     expect(formatRepositorySetup({ ...empty, env_key_suggestions: ["TOKEN=hunter2"] })).toBe("");
   });
 
+  it("skips environment entries that are not text, which a direct write can store", () => {
+    // A text[] column accepts NULL elements and nested arrays; the generated type shows neither.
+    const format = (stored: unknown) =>
+      formatRepositorySetup({ ...empty, env_key_suggestions: stored as string[] });
+    expect(format([null, "API_KEY", null])).toBe("Environment variable names: API_KEY");
+    expect(format([null])).toBe("");
+    expect(format([["API_KEY", "TOKEN"]])).toBe("");
+  });
+
   it("bounds a row written without the save route's limits and never cuts a command", () => {
     const long = "x".repeat(100_000);
     const body = formatRepositorySetup({

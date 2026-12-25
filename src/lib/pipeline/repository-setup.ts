@@ -75,11 +75,15 @@ function setupLine(label: string, value: string | null): string[] {
   ];
 }
 
-/** Names only: an entry that is not a plain name, such as `KEY=value`, is dropped. */
-function environmentNames(values: readonly string[]): string[] {
-  const names = [...new Set(values.map((value) => value.trim()))].filter((name) =>
-    ENV_NAME.test(name),
-  );
+/**
+ * Names only: an entry that is not a plain name, such as `KEY=value`, is dropped.
+ * A direct write can also store NULL elements or nested arrays, which the
+ * generated column type does not show.
+ */
+function environmentNames(values: readonly unknown[]): string[] {
+  const names = [
+    ...new Set(values.flatMap((value) => (typeof value === "string" ? [value.trim()] : []))),
+  ].filter((name) => ENV_NAME.test(name));
   const listed: string[] = [];
   let length = 0;
   for (const name of names) {

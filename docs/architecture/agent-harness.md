@@ -113,7 +113,7 @@ except the specification stage, which changes no source.
   render as one untrusted `repo.setupProfile` block after Wallie's own fixed
   framing. Wallie never executes them. The agent decides whether to run them.
 - Only names of environment variables are included. An entry that is not a plain
-  name is dropped. Values reach a run only as workspace secrets.
+  name, including an empty (NULL) one, is dropped. Values reach a run only as workspace secrets.
 - Commands and the package manager are left out above 500 characters each, the
   names stop at 4,000 characters, and the notes at 5,000.
 - Each attempt, including a retry, reads the current settings, so correcting a
