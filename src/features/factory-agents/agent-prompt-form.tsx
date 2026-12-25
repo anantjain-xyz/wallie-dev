@@ -451,6 +451,7 @@ export function AgentPromptForm({
   if (form.kind === "create")
     return (
       <form className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5" onSubmit={submit}>
+        {discardDialog}
         <InlineActionMessage message={message} />
         {recovery}
         <fieldset aria-busy={busy} className="min-w-0 space-y-4" disabled={busy || !!unconfirmed}>

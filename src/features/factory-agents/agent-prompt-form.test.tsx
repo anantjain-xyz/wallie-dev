@@ -152,6 +152,31 @@ it("warns about leaving with an unsaved draft without losing the text", async ()
   expect(unload()).toBe(true);
 });
 
+it("asks in a dialog before a link leaves a new agent that is not created yet", async () => {
+  render(
+    <>
+      <Link href="/w/release/agents">Back to agents</Link>
+      <AgentPromptForm {...scope} form={{ kind: "create" }} />
+    </>,
+    { wrapper: PortalRootProvider },
+  );
+  const name = screen.getByLabelText("Agent name");
+  const leave = () => fireEvent.click(screen.getByRole("link", { name: "Back to agents" }));
+  const answer = async (button: string) => {
+    const title = "Leave without creating this agent?";
+    const dialog = await screen.findByRole("alertdialog", { name: title });
+    fireEvent.click(within(dialog).getByRole("button", { name: button }));
+  };
+  fireEvent.change(name, { target: { value: "Reviewer" } });
+  leave();
+  await answer("Keep editing");
+  expect(push).not.toHaveBeenCalled();
+  expect(name).toHaveValue("Reviewer");
+  leave();
+  await answer("Discard and leave");
+  expect(push).toHaveBeenCalledExactlyOnceWith("/w/release/agents");
+});
+
 it("checks an unconfirmed create at its exact identifier without replay or renaming", async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()
