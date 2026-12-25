@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { SettingsPageData } from "@/features/settings/data";
 import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
 import {
+  latestSettingsDataChange,
   registerSettingsDataReplayConsumer,
   replaySettingsDataChanges,
   SETTINGS_DATA_CHANGED,
@@ -38,11 +39,17 @@ export function VerifySetupIsland({
   initialData: SettingsPageData;
   pipelineRecoveryHref?: string;
 }) {
+  const [replayedThrough] = useState(latestSettingsDataChange);
   const [data, setData] = useState(() => replaySettingsDataChanges(initialData, "verify-setup"));
   const { feedback, setMessage } = useIslandFeedback();
   useEffect(() => {
-    return registerSettingsDataReplayConsumer(initialData.workspace.id, "verify-setup");
-  }, [initialData.workspace.id]);
+    return registerSettingsDataReplayConsumer(
+      initialData.workspace.id,
+      "verify-setup",
+      replayedThrough,
+      setData,
+    );
+  }, [initialData.workspace.id, replayedThrough]);
   useEffect(() => {
     const handleDataChange = (event: Event) => {
       const { update, workspaceId } = (event as CustomEvent<SettingsDataChangedDetail>).detail;

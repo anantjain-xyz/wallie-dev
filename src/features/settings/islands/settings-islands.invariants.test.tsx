@@ -2,7 +2,8 @@
 
 import { act, cleanup, render, screen } from "@testing-library/react";
 import fc from "fast-check";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEffect, useLayoutEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { onboardingData } from "@/features/onboarding/fixtures";
 import type { SettingsPageData } from "@/features/settings/data";
@@ -15,6 +16,7 @@ import {
   WorkspaceSecretsIntegrationIsland,
 } from "@/features/settings/islands/integration-islands";
 import { VerifySetupIsland } from "@/features/settings/islands/setup-usage-islands";
+import { updateGithubInSettingsData } from "@/features/settings/settings-data-updates";
 import { dispatchSettingsDataChanged } from "@/features/settings/settings-island-events";
 
 type Data = SettingsPageData;
@@ -29,6 +31,8 @@ type Saves = {
   workspaceSecrets: (value: Data["workspaceSecrets"]) => void;
 };
 const save = vi.hoisted(() => ({}) as Saves);
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 // The sections below the islands only show or save what the island hands them.
 vi.mock("@/features/settings/verify-setup-section", () => ({
@@ -92,6 +96,7 @@ const savedIn = (data: Data) => ({
 });
 const trace = (data: SettingsPageData) => `${data.workspace.name} github=${installationOf(data)}`;
 
+beforeEach(() => void router.refresh.mockClear());
 afterEach(cleanup);
 
 let workspaces = 0;
@@ -120,7 +125,137 @@ const change = fc.oneof(
   },
 );
 
+/** Another part of the page that saves while the islands beside it are mounting. */
+function SavesWhileMounting({ save, when }: { save: () => void; when: "effect" | "layout" }) {
+  useLayoutEffect(() => {
+    if (when === "layout") save();
+  }, [save, when]);
+  useEffect(() => {
+    if (when === "effect") save();
+  }, [save, when]);
+  return null;
+}
+
 describe("Settings islands", () => {
+  it("show a change saved at any moment of their own mount, once and in order", async () => {
+    const moment = fc.constantFrom(
+      ...(["before", "layout first", "effect first"] as const),
+      ...(["layout last", "effect last", "after"] as const),
+    );
+    await fc.assert(
+      fc.asyncProperty(fc.array(moment, { maxLength: 6, minLength: 1 }), async (moments) => {
+        const initialData = freshData();
+        const { id } = initialData.workspace;
+        const made: string[] = [];
+        const change = () => {
+          const mark = `saved-${made.length}`;
+          made.push(mark);
+          dispatchSettingsDataChanged(id, (current) => ({
+            ...updateGithubInSettingsData(
+              current,
+              installation(`${installationOf(current)} ${mark}`),
+            ),
+            workspace: { ...current.workspace, name: `${current.workspace.name} ${mark}` },
+          }));
+        };
+        const siblings = (place: "first" | "last") =>
+          moments.flatMap((name, index) =>
+            name.endsWith(place)
+              ? [
+                  <SavesWhileMounting
+                    key={index}
+                    save={change}
+                    when={name.startsWith("layout") ? "layout" : "effect"}
+                  />,
+                ]
+              : [],
+          );
+        cleanup();
+        for (const name of moments) if (name === "before") change();
+        await act(
+          async () =>
+            void render(
+              <>
+                {siblings("first")}
+                <VerifySetupIsland initialData={initialData} />
+                <RepositoryIntegrationIsland initialData={initialData} />
+                {siblings("last")}
+              </>,
+            ),
+        );
+        const shown = () => screen.getByTestId("repository").textContent!.split(" ").slice(1);
+        // Repository hears of a later change only through the GitHub event.
+        expect(shown()).toEqual(
+          made.slice(0, made.length - moments.filter((name) => name === "effect last").length),
+        );
+        for (const name of moments) if (name === "after") act(change);
+        const github = made.map((mark) => ` ${mark}`).join("");
+        expect(screen.getByTestId("verify-setup").textContent).toBe(
+          `saved:${github} github=none${github}`,
+        );
+      }),
+      { examples: [[["layout first"]], [["layout last"]], [["effect first"]]], numRuns: 60 },
+    );
+  });
+
+  // Back shows the page the browser kept, as it was before the save, unless the route is refreshed.
+  it("refresh the route after every saved change, also one answered after the reader left", async () => {
+    const initialData = freshData();
+    const secrets = [{ key: "SECRET" }] as Data["workspaceSecrets"];
+    const saves: Record<keyof Saves, () => void> = {
+      agentConfig: () => save.agentConfig([{ key: "max_retries", value: 1 }]),
+      github: () => save.github(installation("org")),
+      linearRouting: () => save.linearRouting(initialData.linearRouting),
+      linearSecrets: () => save.linearSecrets(secrets),
+      repository: () => save.repository((current) => ({ ...current })),
+      sandbox: () => save.sandbox({ ...initialData.sandboxSettings, revision: 1 }),
+      workspaceSecrets: () => save.workspaceSecrets([...secrets]),
+    };
+    const { unmount } = render(
+      <>
+        <GithubIntegrationIsland
+          canManage
+          github={initialData.github}
+          initialFeedback={null}
+          workspaceId={initialData.workspace.id}
+        />
+        <LinearIntegrationIsland initialData={initialData} />
+        <RepositoryIntegrationIsland initialData={initialData} />
+        <RuntimeIntegrationIsland initialData={initialData} />
+        <VercelIntegrationIsland initialData={initialData} />
+        <WorkspaceSecretsIntegrationIsland initialData={initialData} />
+      </>,
+    );
+    expect(router.refresh).not.toHaveBeenCalled();
+    const refreshes = (name: keyof Saves) => {
+      router.refresh.mockClear();
+      act(saves[name]);
+      return [name, router.refresh.mock.calls.length];
+    };
+    const names = Object.keys(saves) as (keyof Saves)[];
+    expect(names.map(refreshes)).toEqual(names.map((name) => [name, 1]));
+    unmount();
+    expect(refreshes("github")).toEqual(["github", 1]);
+  });
+
+  it("ignores repositories refreshed for a workspace the reader has left", async () => {
+    const [left, opened] = [freshData(), freshData()];
+    const view = render(
+      <GithubIntegrationIsland
+        canManage
+        github={left.github}
+        initialFeedback={null}
+        workspaceId={left.workspace.id}
+      />,
+    );
+    // The answer to this workspace's request arrives after the next page is shown.
+    const answer = save.github;
+    view.unmount();
+    render(<RepositoryIntegrationIsland initialData={opened} />);
+    act(() => answer(installation("left-org")));
+    expect(screen.getByTestId("repository").textContent).toBe("none");
+  });
+
   // Fix: f6c14ea8 (#344)
   it("Verify setup shows every settings change and Repository every GitHub change, once and in order, whether made before or after the island mounts", async () => {
     await fc.assert(
