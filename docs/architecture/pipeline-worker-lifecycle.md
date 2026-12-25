@@ -433,6 +433,8 @@ Unarchive compares the expected archive marker when supplied and does not enqueu
   workspace stall timeout. `claim_next_agent_job` refreshes `started_at` on
   every claim so a retried job is not immediately expired. That covers the
   claim → heartbeat → `start_session_job_attempt` gap for Linear-routed jobs.
+- Recovery of an interrupted Cloudflare attempt applies the workspace's
+  `max_retries` (3 when unset), also when the attempt has no `agent_runs` row.
 - Claimed jobs in the legacy `started` status are included in the
   terminal-run recovery sweep so their active dedupe keys cannot stick.
 - Stall recovery parks only the current owned stage in `rejected`; atomic

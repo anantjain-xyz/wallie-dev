@@ -31,6 +31,16 @@ export async function ensureWorkflow<Params>(
   }
 }
 
+async function loadInterruptedJob(admin: AdminClient, jobId: string) {
+  const { data, error } = await admin
+    .from("agent_jobs")
+    .select("workspace_id")
+    .eq("id", jobId)
+    .maybeSingle();
+  if (error) throw new Error("Could not inspect interrupted job.", { cause: error });
+  return data;
+}
+
 export async function recoverAttempt(
   admin: AdminClient,
   jobId: string,
@@ -75,15 +85,19 @@ export async function recoverAttempt(
     }
     const deadlineElapsed = failure instanceof WorkerAttemptDeadlineError;
     let maxRetries = 3;
-    if (run && !deadlineElapsed) {
-      const config = await admin
-        .from("workspace_agent_config")
-        .select("value_json")
-        .eq("workspace_id", run.workspace_id)
-        .eq("key", "max_retries")
-        .maybeSingle();
-      if (config.error) throw new Error("Could not load retry policy.", { cause: config.error });
-      if (typeof config.data?.value_json === "number") maxRetries = config.data.value_json;
+    if (!deadlineElapsed) {
+      // An attempt interrupted before it started has no run to name its workspace.
+      const owner = run ?? (await loadInterruptedJob(admin, jobId));
+      const config =
+        owner &&
+        (await admin
+          .from("workspace_agent_config")
+          .select("value_json")
+          .eq("workspace_id", owner.workspace_id)
+          .eq("key", "max_retries")
+          .maybeSingle());
+      if (config?.error) throw new Error("Could not load retry policy.", { cause: config.error });
+      if (typeof config?.data?.value_json === "number") maxRetries = config.data.value_json;
     }
     // Interruption can follow a committed publication intent whose response was
     // lost. Let the transaction guard preserve it until its original deadline.
