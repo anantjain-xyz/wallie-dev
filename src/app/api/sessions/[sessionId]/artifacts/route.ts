@@ -42,6 +42,7 @@ function formatAuthorLabel(provider: string | null | undefined, model: string | 
   if (provider === "codex") return model ? `Codex (${model})` : "Codex";
   if (provider === "cursor") return model ? `Cursor (${model})` : "Cursor";
   if (provider === "opencode") return model ? `OpenCode (${model})` : "OpenCode";
+  if (provider === "pi") return model ? `Pi (${model})` : "Pi";
   if (provider && model) return `${provider} (${model})`;
   return provider ?? model ?? "Agent";
 }

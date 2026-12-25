@@ -92,6 +92,15 @@ describe("Runs list filters on phones", () => {
     });
   });
 
+  it("offers every supported harness", () => {
+    renderFilters({ provider: "pi" });
+    const harness = within(screen.getByRole("group", { name: "Run filters" })).getByRole(
+      "combobox",
+      { name: /harness/i },
+    );
+    expect(harness).toHaveTextContent("Pi");
+  });
+
   it("moves every control into a sheet whose choices apply at once", async () => {
     const fetch = vi.fn(async () =>
       Response.json([{ id: OTHER_SESSION_ID, label: "#43 Check release logs" }]),
