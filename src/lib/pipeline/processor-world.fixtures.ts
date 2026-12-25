@@ -86,6 +86,7 @@ class TableQuery extends FunctionCall {
   };
   private readonly filters: Array<(row: Row) => boolean> = [];
   private sort: { ascending: boolean; column: string } | undefined;
+  private first = 0;
   private max = Infinity;
   private single_ = false;
 
@@ -106,7 +107,7 @@ class TableQuery extends FunctionCall {
             return (a < b ? -1 : a > b ? 1 : 0) * (sort.ascending ? 1 : -1);
           });
         }
-        rows = rows.slice(0, this.max).map((row) => ({ ...row }));
+        rows = rows.slice(this.first, this.first + this.max).map((row) => ({ ...row }));
         return this.single_ ? (rows[0] ?? null) : rows;
       }),
     );
@@ -137,6 +138,9 @@ class TableQuery extends FunctionCall {
   lt(column: string, value: string): this {
     return this.where((row) => (columnValue(row, column) as string) < value);
   }
+  gte(column: string, value: string): this {
+    return this.where((row) => (columnValue(row, column) as string) >= value);
+  }
   in(column: string, values: readonly unknown[]): this {
     return this.where((row) => values.includes(columnValue(row, column)));
   }
@@ -147,6 +151,10 @@ class TableQuery extends FunctionCall {
   limit(count: number): this {
     this.max = count;
     return this;
+  }
+  range(from: number, to: number): this {
+    this.first = from;
+    return this.limit(to - from + 1);
   }
   maybeSingle(): this {
     this.single_ = true;
@@ -424,6 +432,7 @@ export class PipelineWorld {
         this.database.rows("agent_runs").push({
           ...workspace,
           agent_id: AGENT_ID,
+          agent_job_id: this.job.id,
           agent_prompt_revision_id: AGENT_PROMPT_ID,
           attempt_count: args.p_attempt_count,
           id: "run-1",

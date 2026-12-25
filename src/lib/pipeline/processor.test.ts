@@ -6067,8 +6067,10 @@ describe("processPipelineJob (generic stage runner)", () => {
     mocked.createAgentRunner.mockReturnValue(
       makeRunner([{ type: "error", message: "agent failed" }]),
     );
-    await expect(processPipelineJob({ admin, job: baseJob() })).rejects.toEqual({
-      message: "agent config unavailable",
+    await expect(processPipelineJob({ admin, job: baseJob() })).rejects.toMatchObject({
+      name: "AttemptFailureUnrecordedError",
+      message: "Stage failure could not be recorded: agent failed",
+      cause: { message: "agent config unavailable" },
     });
     expect(rpc).not.toHaveBeenCalledWith("fail_session_job_attempt", expect.anything());
   });
@@ -6081,8 +6083,10 @@ describe("processPipelineJob (generic stage runner)", () => {
     mocked.createAgentRunner.mockReturnValue(
       makeRunner([{ type: "error", message: "agent failed" }]),
     );
-    await expect(processPipelineJob({ admin, job: baseJob() })).rejects.toEqual({
-      message: "failure RPC unavailable",
+    await expect(processPipelineJob({ admin, job: baseJob() })).rejects.toMatchObject({
+      name: "AttemptFailureUnrecordedError",
+      message: "Stage failure could not be recorded: agent failed",
+      cause: { message: "failure RPC unavailable" },
     });
     expect(updatedJobs).toEqual([]);
     expect(updatedSessions).toEqual([{ phase_status: "in_progress" }]);
