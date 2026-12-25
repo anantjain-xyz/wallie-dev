@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 
 import { isProductionDeploy } from "@/env/deploy";
-import { WorkflowEditor } from "@/features/factory-workflows/workflow-editor";
 import { workflowGraphSchema } from "@/lib/factory-definitions/workflow-schema";
 import type {
   WorkflowAuthoringSnapshot,
   WorkflowEditorCatalog,
 } from "@/lib/factory-workflows/authoring-contracts";
+
+import { WorkflowEditorFixture } from "./editor-fixture";
 
 const id = (slot: number) => `00000000-0000-4000-8000-${String(slot).padStart(12, "0")}`;
 const digest = "a".repeat(64);
@@ -52,14 +53,11 @@ export default function FactoryWorkflowEditorFixturePage() {
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
-      <WorkflowEditor
-        initial={snapshot}
+      <WorkflowEditorFixture
         choices={choices}
-        workspaceSlug="acme"
         factoryId={id(6)}
-        canOpenPipeline
-        endpoint="/api/dev-fixture/factory-workflow"
         recoveryOwner={id(8)}
+        snapshot={snapshot}
       />
     </main>
   );
