@@ -145,9 +145,7 @@ export function planChangedChecks(input: ChangedCheckInput): ChangedCheckPlan {
   if (typescriptChanged) {
     // tsconfig.json sets `incremental`, so this reuses tsconfig.tsbuildinfo
     // from earlier `pnpm typecheck` or `check:changed` runs.
-    steps.push(
-      pnpmExec("typecheck", "TypeScript", "tsc", ["--noEmit"], "TypeScript inputs changed"),
-    );
+    steps.push(pnpmScript("typecheck", "TypeScript", "typecheck", "TypeScript inputs changed"));
   }
 
   if (all.some((file) => CLOUDFLARE_INPUTS.test(file))) {

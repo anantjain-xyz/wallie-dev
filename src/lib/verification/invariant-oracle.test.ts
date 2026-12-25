@@ -37,12 +37,17 @@ const expectedOptOuts: Record<string, string> = {
   "factory_throughput_attribution.sql": "allow NoStrandedInProgress",
   "factory_workflow_route_decisions.sql": "allow FrozenHasNoWork",
   "ordered_run_events.sql": "allow NoStrandedInProgress, RunningRunHasRunningJob",
+  "retention_invariants.sql": "allow RunningRunHasRunningJob, SuccessJobHasSuccessRun",
   "routing_rule_receipts.sql": "allow NoStrandedInProgress",
   "runtime_invariant_violations.sql": "skip",
   "session_attempt_manifests.sql": "allow NoStrandedInProgress, RunningRunHasRunningJob",
+  "session_command_target_invariants.sql": "allow FrozenHasNoWork",
+  "session_enqueue_active_status_invariants.sql":
+    "allow RunningRunHasRunningJob, SuccessJobHasSuccessRun",
   "stage_aware_routing_execution.sql": "allow NoStrandedInProgress, SuccessJobHasSuccessRun",
   "stage_aware_routing_inspection.sql": "allow NoStrandedInProgress",
   "stage_routing_admission.sql": "allow NoStrandedInProgress",
+  "stall_recovery_invariants.sql": "allow RetryLimitExceeded",
 };
 
 function pgTapFiles(): string[] {

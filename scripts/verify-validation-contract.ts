@@ -20,7 +20,8 @@ const expectedScripts = {
   "check:migrations": "tsx scripts/check-migrations.ts",
   "format:check": "prettier --check .",
   lint: "eslint . --max-warnings=0",
-  typecheck: "tsc --noEmit",
+  // The whole project, tests included, needs more than Node's default 4 GB heap.
+  typecheck: "node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit",
   "check:privileged-imports": "tsx scripts/verify-privileged-imports.ts",
   "check:trusted-prompts": "tsx scripts/verify-trusted-prompts.ts",
   "check:deps":

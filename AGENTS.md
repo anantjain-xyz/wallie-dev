@@ -30,7 +30,7 @@ pnpm test path/to/file.test.ts  # run a single test file
 pnpm test -t "name of test"     # run tests matching a name
 pnpm test:watch                 # Vitest watch mode
 pnpm lint                       # ESLint, zero warnings allowed
-pnpm typecheck                  # tsc --noEmit
+pnpm typecheck                  # tsc --noEmit, with an 8 GB heap limit
 pnpm check:migrations           # offline migration naming/uniqueness/immutability/ordering vs origin/main + squawk on new migrations
 pnpm db:migration:new <name>    # create supabase/migrations/<next version>_<name>.sql
 pnpm dev                        # Next.js dev server (localhost:3000)

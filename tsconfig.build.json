@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "cloudflare",
+    "mobile",
+    "test",
+    "e2e",
+    ".wallie",
+    ".wrangler",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.fixtures.ts",
+    "**/*.fixtures.tsx"
+  ]
+}
