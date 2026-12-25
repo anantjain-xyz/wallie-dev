@@ -292,7 +292,7 @@ export function GitHubConnectionPanel({
           {hasGitHubAppConfig || source === "onboarding" ? (
             <p className="type-secondary max-w-[64ch] flex-1 basis-56 text-muted">
               {hasGitHubAppConfig
-                ? "The GitHub App asks to read and write repository contents and pull requests, and to read metadata. You choose which repositories it can access in GitHub."
+                ? "The GitHub App asks to read and write repository contents and pull requests, and to read issues, deployments, metadata and organization members. You choose which repositories it can access in GitHub."
                 : "Once these variables are set and the app restarts, the install button turns on. You cannot finish this step or continue until the App is installed and a repository is connected."}
             </p>
           ) : null}
