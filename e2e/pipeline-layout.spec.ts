@@ -233,7 +233,8 @@ for (const width of [320, 390, 768]) {
     for (const control of [
       trigger,
       header.getByRole("button", { name: "New session", exact: true }),
-      header.getByRole("button", { name: /Switch to (light|dark) mode/ }),
+      // Below `sm` the theme control is in the account menu instead.
+      ...(width >= 640 ? [header.getByRole("button", { name: /^Theme: / })] : []),
       header.getByRole("button", { name: /^Account:/ }),
     ]) {
       await expect(control).toBeInViewport({ ratio: 1 });
@@ -303,7 +304,6 @@ test("compact navigation supports keyboard access and enlarged labels without cl
   for (const control of [
     trigger,
     header.getByRole("button", { name: "New session", exact: true }),
-    header.getByRole("button", { name: /Switch to (light|dark) mode/ }),
     header.getByRole("button", { name: /^Account:/ }),
   ]) {
     await expect(control).toBeInViewport({ ratio: 1 });
