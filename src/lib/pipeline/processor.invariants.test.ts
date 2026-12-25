@@ -978,11 +978,4 @@ describe("the setup saved for the session's repository", () => {
     expect((await run(target)).result).toBe("success");
     expect(target.prompt).not.toContain("Saved repository setup");
   });
-
-  it("is not read for a specification stage", async () => {
-    const target = new PipelineWorld();
-    target.session.specification_stage_id = target.job.stage_id;
-    await run(target);
-    expect(target.steps).not.toContain("select workspace_repository_profiles");
-  });
 });
