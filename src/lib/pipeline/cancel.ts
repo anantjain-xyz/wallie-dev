@@ -6,6 +6,7 @@ import { stopSandboxById } from "@/lib/sandbox";
 import type { SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
 import { loadWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import { hasSandboxCleanupReceipt } from "@/lib/sandbox-connections/cleanup-receipts";
+import { redactedLogError } from "@/lib/worker/log-error";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -214,7 +215,7 @@ export async function cleanupSessionWorkReceipt(
     // and leave terminal run metadata intact for the reaper; do not rerun the
     // mutation, which cannot reproduce its one-shot cleanup receipt.
     console.error("[cancel] sandbox cleanup deferred to reaper", {
-      error: error instanceof Error ? error.message : String(error),
+      error: redactedLogError(error),
       runIds: input.receipt.run_ids,
       workspaceId: input.workspaceId,
     });
@@ -234,7 +235,7 @@ export async function cleanupSessionWorkReceipt(
       } catch (error) {
         if (input.requireCleanup) throw error;
         console.error("[cancel] failed to stop sandbox from cleanup receipt", {
-          error: error instanceof Error ? error.message : String(error),
+          error: redactedLogError(error),
           runId: run.id,
           sandboxId: run.sandbox_id,
         });

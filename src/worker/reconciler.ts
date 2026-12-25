@@ -15,6 +15,7 @@ import { cleanupSessionWorkReceipt } from "@/lib/pipeline/cancel";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { resolveQueuedRunConfig } from "@/lib/wallie/service";
+import { redactedLogError } from "@/lib/worker/log-error";
 
 type AdminClient = SupabaseClient<Database>;
 type LinkedSession = Pick<
@@ -188,7 +189,7 @@ async function routeLinkedSessions(
     } catch (error) {
       result.incomplete = true;
       console.error("[reconciler] failed to apply Linear route", {
-        error: error instanceof Error ? error.message : String(error),
+        error: redactedLogError(error),
         sessionId: session.id,
       });
     }
@@ -244,7 +245,7 @@ async function forEachWorkspace<T>(
         } catch (error) {
           result.incomplete = true;
           console.error("[reconciler] failed to reconcile Linear workspace", {
-            error: error instanceof Error ? error.message : String(error),
+            error: redactedLogError(error),
             workspaceId,
           });
         }
@@ -276,7 +277,7 @@ async function observeWorkspace(
     } else {
       result.incomplete = true;
       console.error("[reconciler] failed to observe Linear workspace", {
-        error: error instanceof Error ? error.message : String(error),
+        error: redactedLogError(error),
         workspaceId,
       });
     }
@@ -358,7 +359,7 @@ export async function reconcileLinearState(
       .catch((error) => {
         result.incomplete = true;
         console.error("[reconciler] failed to advance Linear automation workspace", {
-          error: error instanceof Error ? error.message : String(error),
+          error: redactedLogError(error),
           workspaceId: scope,
         });
       })
@@ -415,7 +416,7 @@ export async function reconcileLinearState(
               ? await loadLinearRoutingSnapshot(admin, scope).catch((error: unknown) => {
                   result.incomplete = true;
                   console.error("[reconciler] failed to load Linear routing", {
-                    error: error instanceof Error ? error.message : String(error),
+                    error: redactedLogError(error),
                     workspaceId: scope,
                   });
                   return null;

@@ -395,6 +395,22 @@ describe("reconcileLinearState", () => {
     expect(rpc).not.toHaveBeenCalled();
     expect(commitPage).toHaveBeenCalledOnce();
   });
+  it.each(["transition", "routing", "observation", "sandbox cleanup"])(
+    "logs the database's reason when the %s fails",
+    async (failing) => {
+      // supabase-js returns plain objects, which callers throw as they are.
+      const error = { code: "57014", details: null, hint: null, message: "statement timeout" };
+      const { admin, rpc } = adminFor();
+      if (failing === "transition") rpc.mockResolvedValue({ data: null, error });
+      if (failing === "routing") mocks.routing.mockRejectedValue(error);
+      if (failing === "observation") mocks.observations.mockRejectedValue(error);
+      if (failing === "sandbox cleanup") mocks.cleanup.mockRejectedValue(error);
+      await reconcileLinearState(admin as never);
+      const logged = vi.mocked(console.error).mock.calls.map(([, detail]) => detail as object);
+      expect(logged).toContainEqual(expect.objectContaining({ error: "statement timeout" }));
+      expect(JSON.stringify(logged)).not.toContain("[object Object]");
+    },
+  );
   it("loads the routing snapshot before observing a terminal lifecycle state", async () => {
     const routing = Promise.withResolvers<ReturnType<typeof snapshot>>();
     mocks.routing.mockReturnValueOnce(routing.promise);

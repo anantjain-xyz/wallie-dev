@@ -138,12 +138,15 @@ export async function runClaimedJob(
       return;
     }
     const deadlineElapsed = error instanceof WorkerAttemptDeadlineError;
-    const message = error instanceof Error ? error.message : "Worker job processing failed";
+    const message = error instanceof Error ? error.message : redactedLogError(error);
     const historyMessage =
       deadlineElapsed || error instanceof ExecutionBudgetExhaustedError
         ? message
         : "Worker job processing failed.";
-    console.error("[worker] job processing error", { error: message, jobId: job.id });
+    console.error("[worker] job processing error", {
+      error: redactedLogError(error),
+      jobId: job.id,
+    });
     const recovery = new AbortController();
     let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
     try {

@@ -305,6 +305,24 @@ describe("runClaimedJob", () => {
     });
   });
 
+  it("logs and records the reason of a database error the processor threw", async () => {
+    // supabase-js returns plain objects, which callers throw as they are.
+    const error = { code: "08006", details: null, hint: null, message: "connection failure" };
+    mocked.processPipelineJob.mockRejectedValueOnce(error);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const admin = recoveryAdmin();
+    await runClaimedJob(admin as never, baseJob as never);
+    expect(log).toHaveBeenCalledWith("[worker] job processing error", {
+      error: "connection failure",
+      jobId: "job-1",
+    });
+    expect(admin.rpc).toHaveBeenCalledExactlyOnceWith(
+      "fail_stalled_session_job_attempt",
+      expect.objectContaining({ p_error: "connection failure" }),
+    );
+    log.mockRestore();
+  });
+
   it.each([
     new DOMException("The provider timed out.", "TimeoutError"),
     new DOMException("The attempt was canceled.", "AbortError"),
