@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
+import { createClassStyler, lengthInRem } from "@/components/ui/compiled-classes.fixtures";
 import { executionStateLabel } from "@/features/sessions/detail/execution-summary";
 import {
   buildWallieSessionData,
@@ -73,7 +74,7 @@ function runWith(overrides: Partial<WallieRun> = {}): WallieRun {
 function withCard<T>(
   run: WallieRun,
   read: (card: HTMLElement) => T,
-  props: { isPrimary?: boolean; isExpanded?: boolean } = {},
+  props: { isPrimary?: boolean; isExpanded?: boolean; retryStageName?: string } = {},
 ): T {
   const noop = async () => {};
   const view = render(
@@ -92,6 +93,7 @@ function withCard<T>(
       onToggle={() => {}}
       renderNow={now}
       retryLocked={false}
+      retryStageName={props.retryStageName}
       run={run}
       stallTimeoutMs={STALL_MS}
     />,
@@ -104,6 +106,36 @@ function withCard<T>(
 }
 
 describe("wallie run card invariants", () => {
+  it("wraps the retry button of an earlier run below its summary on a phone, never past the card's edge, whatever the stage is called", async () => {
+    const styleOf = await createClassStyler();
+    fc.assert(
+      fc.property(
+        fc.integer({ max: 39, min: 18 }),
+        fc.constantFrom("error" as const, "canceled" as const),
+        fc.stringMatching(/^[A-Z][a-z]{1,12}( [a-z]{1,12}){0,8}$/),
+        (widthRem, status, retryStageName) => {
+          const style = (element: Element) =>
+            styleOf(element.className, { coarsePointer: true, widthRem });
+          withCard(
+            runWith({ canRetry: true, status }),
+            (card) => {
+              const retry = within(card).getByRole("button", { name: `Retry ${retryStageName}` });
+              const controls = retry.parentElement!;
+              const row = controls.parentElement!;
+              const summary = within(row).getByRole("button", { expanded: true });
+              expect(style(controls)["max-width"]).toBe("100%");
+              expect(style(row)["flex-wrap"]).toBe("wrap");
+              // A row wraps by its items' bases: a summary with none is squeezed to nothing first.
+              expect(lengthInRem(style(summary)["flex-basis"])).toBeGreaterThanOrEqual(8);
+            },
+            { isExpanded: true, isPrimary: false, retryStageName },
+          );
+        },
+      ),
+      { numRuns: 25 },
+    );
+  });
+
   // Fix: 047cf51d (#973)
   it("names every active run status the way the stage rail and the Runs list do", () => {
     const railLabel: Record<string, string> = {
