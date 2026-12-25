@@ -214,9 +214,28 @@ select ok((select jsonb_array_length(result->'items') = 1 and result->'nextCurso
   from (select public.list_factory_flow_evidence(pg_temp.flow_id(4), included,
     pg_temp.flow_time(0), pg_temp.flow_time(200), 'workflow_flow', p_limit => 1) result from flow_scopes) page),
   'authorized workflow drilldown returns a bounded page with a continuation cursor');
+create function pg_temp.paged_flow(p_limit integer) returns jsonb language plpgsql as $$
+declare page jsonb; items jsonb := '[]';
+begin
+  loop
+    page := (select public.list_factory_flow_evidence(pg_temp.flow_id(4), included, pg_temp.flow_time(0),
+      pg_temp.flow_time(200), 'workflow_flow', p_limit => p_limit, p_cursor_at => (page #>> '{nextCursor,at}')::timestamptz,
+      p_cursor_session_id => (page #>> '{nextCursor,sessionId}')::uuid,
+      p_cursor_end_at => (page #>> '{nextCursor,endAt}')::timestamptz) from flow_scopes);
+    items := items || (page->'items');
+    exit when page->'nextCursor' = 'null'::jsonb or jsonb_array_length(items) > 100;
+  end loop;
+  return items;
+end;
+$$;
+select ok((select jsonb_array_length(items) > 2 and items = pg_temp.paged_flow(100)
+    and items = (select jsonb_agg(item order by (item->>'sourceStartedAt')::timestamptz desc, item->>'sessionId')
+      from jsonb_array_elements(items) item)
+  from (select pg_temp.paged_flow(1) items) paged),
+  'workflow intervals page from the newest without gaps or repeats');
 select ok((select jsonb_array_length(result->'items') = 1
   and result #>> '{items,0,phase}' = 'active'
-  and (select bool_and(fact->>'runId' = pg_temp.flow_id(301)::text)
+  and (select bool_and(fact->>'runId' = pg_temp.flow_id(303)::text)
     and jsonb_agg(fact->'id' order by fact->>'id') = result #> '{items,0,observationIds}'
     from jsonb_array_elements(result #> '{items,0,observations}') fact)
   from (select public.list_factory_flow_evidence(pg_temp.flow_id(4), included,

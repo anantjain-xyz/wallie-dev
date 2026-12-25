@@ -521,6 +521,35 @@ describe("qualified live benchmark execution", () => {
     expect(signal.aborted).toBe(false);
   });
 
+  it("runs a trial for its whole granted deadline, past three minutes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const { admin, job, signal } = fixture("codex", undefined, 900_000);
+      const started =
+        Promise.withResolvers<Parameters<typeof withQualifiedBenchmarkReplay<unknown>>[0]>();
+      vi.mocked(withQualifiedBenchmarkReplay).mockImplementationOnce((input) => {
+        started.resolve(input);
+        return new Promise(() => {});
+      });
+      const run = runQualifiedBenchmarkTrial({
+        admin,
+        job,
+        workerRuntime: "workerd",
+        signal,
+        deadlineAt: new Date(Date.now() + 3_600_000).toISOString(),
+      }).catch((error: unknown) => error);
+      const replay = await started.promise;
+      expect(replay.lifetimeMs).toBe(900_000);
+      await vi.advanceTimersByTimeAsync(899_000);
+      expect(replay.signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(replay.signal.reason).toBeInstanceOf(WorkerAttemptDeadlineError);
+      expect(await run).toBeInstanceOf(WorkerAttemptDeadlineError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("never allocates a sandbox for a stale or wrong-runtime claim", async () => {
     const stale = fixture("opencode", "stale-start");
     await expect(

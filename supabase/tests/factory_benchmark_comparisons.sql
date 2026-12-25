@@ -297,7 +297,7 @@ create function pg_temp.freeze_comparison(
 ) returns jsonb language sql as $$
   select public.freeze_factory_benchmark_experiment_with_evaluation(scope.workspace_id, scope.factory_id, scope.owner_id,
     pg_temp.schedule_id(p_slot), suite.id, policy.id, pg_temp.experiment_configs(p_candidates),
-    p_repetitions, 31, 60000, pg_temp.scoring_plan(2))
+    p_repetitions, 31, 900000, pg_temp.scoring_plan(2))
   from experiment_scope scope join experiment_suites suite using (is_default)
   join experiment_policies policy using (is_default) where scope.is_default
 $$;
@@ -345,6 +345,31 @@ select is(jsonb_array_length(pg_temp.comparison(80,p_limit => 2,p_candidate_limi
   'the exact trial page is separately bounded');
 select is(jsonb_array_length(pg_temp.comparison(80,p_limit => 2,p_candidate_limit => 1)->'candidates'),1,
   'candidate page size does not depend on the trial page size');
+
+-- The trials table reads by task, then configuration, then repeat, across pages.
+create function pg_temp.paged_trials(p_slot integer, p_limit integer) returns uuid[] language plpgsql as $$
+declare page jsonb; cursor_id uuid; ids uuid[] := '{}';
+begin
+  loop
+    page := pg_temp.comparison(p_slot, cursor_id, p_limit);
+    ids := ids || array(select (row->>'trialId')::uuid
+      from jsonb_array_elements(page->'trialRows') with ordinality listed(row,position) order by position);
+    cursor_id := (page#>>'{nextCursor,trialId}')::uuid;
+    exit when cursor_id is null or cardinality(ids) > 100;
+  end loop;
+  return ids;
+end;
+$$;
+select is(pg_temp.paged_trials(80,5),
+  (select array_agg(frozen.trial_id order by revision.name, frozen.task_id, coalesce(candidate.comparison_position,101),
+      frozen.candidate_key, frozen.repetition)
+    from public.factory_benchmark_experiment_trials frozen
+    join public.factory_benchmark_task_revisions revision on revision.id = frozen.task_revision_id
+    join public.factory_benchmark_experiment_candidates candidate on
+      (candidate.workspace_id,candidate.factory_id,candidate.experiment_id,candidate.candidate_key) =
+        (frozen.workspace_id,frozen.factory_id,frozen.experiment_id,frozen.candidate_key)
+    where frozen.experiment_id = pg_temp.schedule_id(80)),
+  'trial pages list each task together, by configuration and repeat, without gaps or repeats');
 
 select pg_temp.configure_schedule(80,p_budget => 2,p_execution => 0.1,p_evaluation => 0.1,p_max => 6,p_cap => 1);
 select is(public.reconcile_factory_benchmark_schedules(10),1,'execution admits a first comparison cell');
@@ -444,6 +469,28 @@ select is(public.fail_deadline_session_job_attempt(trial.job_id,1,'An isolated w
   'stale','a different run cannot record a timeout for the running trial') from pg_temp.last_scheduled_trial(80) trial;
 select is(public.fail_deadline_session_job_attempt(trial.job_id,1,'An isolated worker clock fired.'),
   'stale','runless timeout recovery cannot retire a job that already started') from pg_temp.last_scheduled_trial(80) trial;
+
+-- A timeout above three minutes is the one the run gets and the one it reports.
+select is((select trial.deadline_at > clock_timestamp() + interval '870 seconds'
+    and trial.deadline_at <= clock_timestamp() + interval '900 seconds'
+  from pg_temp.last_scheduled_trial(80) trial),true,
+  'a 15 minute frozen timeout is the deadline of the run');
+select is(pg_temp.trial_evidence((pg_temp.last_scheduled_trial(80)).id)#>>'{trial,timeoutMs}','900000',
+  'trial evidence reports the frozen timeout when the run was given all of it');
+create function pg_temp.shortened_evidence_timeout() returns text language plpgsql as $$
+declare trial public.factory_benchmark_trials; saved text;
+begin
+  select * into strict trial from pg_temp.last_scheduled_trial(80);
+  update public.factory_benchmark_trials set deadline_at = run.started_at + interval '179.98 seconds'
+  from public.agent_runs run where run.id = trial.run_id and factory_benchmark_trials.id = trial.id;
+  saved := pg_temp.trial_evidence(trial.id)#>>'{trial,timeoutMs}';
+  raise exception using errcode = 'QT002', message = 'Restore the fixture.';
+exception when sqlstate 'QT002' then
+  return saved;
+end;
+$$;
+select is(pg_temp.shortened_evidence_timeout(),'180000',
+  'trial evidence reports the time a run was given when an earlier deadline applied');
 
 -- Exercise the same running attempt through both supervisor paths, restoring
 -- the fixture before the following legacy-worker report test.

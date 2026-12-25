@@ -22,6 +22,7 @@ import type { Database, Tables } from "@/lib/supabase/database.types";
 import { readValidationIdentity } from "@/lib/validation-evidence/capture";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 
+import { MAX_BENCHMARK_TRIAL_TIMEOUT_MS } from "./comparison-contracts";
 import { isAcceptedBenchmarkInferenceReceipt } from "./inference-identity";
 import {
   benchmarkInferenceProviderForRunner,
@@ -56,7 +57,6 @@ type BenchmarkJob = {
   captureOrderedEvents?: boolean;
 };
 
-const maxDurationMs = 180_000;
 const deadlineMessage = "The live benchmark deadline expired.";
 
 const setupFailureByPhase = {
@@ -98,15 +98,15 @@ export async function runBenchmarkTrial(input: BenchmarkJob) {
 export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
   const { admin, job, workerRuntime } = input;
   input.signal?.throwIfAborted();
-  const deadlineAt = input.deadlineAt ?? new Date(Date.now() + maxDurationMs).toISOString();
+  const deadlineAt =
+    input.deadlineAt ?? new Date(Date.now() + MAX_BENCHMARK_TRIAL_TIMEOUT_MS).toISOString();
   const remaining = Date.parse(deadlineAt) - Date.now();
   if (!Number.isFinite(remaining)) throw new Error("The live benchmark deadline is invalid.");
   if (remaining <= 0) throw new WorkerAttemptDeadlineError(deadlineMessage);
-  const startupDeadlineMs = Date.now() + Math.min(remaining, maxDurationMs);
-  using startupBudget = createWorkerAttemptDeadline(
-    Math.min(remaining, maxDurationMs),
-    deadlineMessage,
-  );
+  // The worker's own deadline bounds the start. The deadline the database grants
+  // then holds the trial to its frozen timeout.
+  const startupDeadlineMs = Date.now() + remaining;
+  using startupBudget = createWorkerAttemptDeadline(remaining, deadlineMessage);
   const startup = input.signal
     ? AbortSignal.any([input.signal, startupBudget.signal])
     : startupBudget.signal;
@@ -138,10 +138,7 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
   const attemptRemaining = Date.parse(trial.deadlineAt) - Date.now();
   if (attemptRemaining <= 0) throw new WorkerAttemptDeadlineError(deadlineMessage);
   const evidenceDeadlineMs = Math.min(startupDeadlineMs, Date.parse(trial.deadlineAt));
-  using attemptDeadline = createWorkerAttemptDeadline(
-    Math.min(attemptRemaining, maxDurationMs),
-    deadlineMessage,
-  );
+  using attemptDeadline = createWorkerAttemptDeadline(attemptRemaining, deadlineMessage);
   const signal = AbortSignal.any([startup, attemptDeadline.signal]);
   const scope = qualifiedTrialRpcIdentity(identity);
 
@@ -176,6 +173,7 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
           expectedPolicyDigest: trial.policyDigest,
           connection,
           signal,
+          lifetimeMs: attemptRemaining,
           candidate: {
             harness: candidate.harness,
             model: candidate.nativeModel,
