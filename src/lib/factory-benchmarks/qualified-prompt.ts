@@ -123,11 +123,16 @@ export async function renderQualifiedReplayPrompt({
   const previousStages: Record<string, UntrustedPromptValue> = {};
   const predecessorIds = new Set<string>();
   let feedback: UntrustedPromptValue | null = null;
+  let automaticRepair = false;
   for (const [key, body] of required) {
     if (key === "session/title" || key === "session/prompt") continue;
     const [kind, id, slug] = key.split("/");
     if (kind === "feedback" && !feedback) {
-      feedback = untrustedPromptValue("attempt.feedback", body);
+      automaticRepair = id === "ci-repair";
+      feedback = untrustedPromptValue(
+        automaticRepair ? "ci.failureEvidence" : "attempt.feedback",
+        body,
+      );
       continue;
     }
     if (
@@ -188,12 +193,16 @@ export async function renderQualifiedReplayPrompt({
     ),
   ];
   const boundTask = verifyPromptBoundary(taskPrompt);
+  // A repair run always received its evidence, even from a stage prompt that
+  // has no feedback placeholder.
+  const repairEvidence = automaticRepair && feedback ? verifyPromptBoundary(feedback) : "";
   const prompt = [
     verifyPromptBoundary(replayInstructions),
     verifyPromptBoundary(trustedPromptValue("agent.prompt", agent.promptMd)),
     ...skills.map(verifyPromptBoundary),
     rendered,
     ...(rendered.includes(boundTask) ? [] : [boundTask]),
+    ...(rendered.includes(repairEvidence) ? [] : [repairEvidence]),
     ...context.map(verifyPromptBoundary),
   ]
     .filter(Boolean)

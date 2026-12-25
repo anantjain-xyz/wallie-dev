@@ -35,6 +35,8 @@ const version = z
 const predecessorKey = z.tuple([z.literal("predecessor"), id, z.string().min(1), id, id, version]);
 const feedbackBatchKey = z.tuple([z.literal("feedback"), z.literal("batch"), id]);
 const feedbackArtifactKey = z.tuple([z.literal("feedback"), z.literal("artifact"), id, version]);
+/** Evidence recorded for an automatic CI or review-comment repair; see `job-feedback.ts`. */
+const feedbackRepairKey = z.tuple([z.literal("feedback"), z.literal("ci-repair"), id]);
 const repositoryKey = z.tuple([z.literal("repository"), id, z.string().regex(/^[a-f0-9]{40}$/)]);
 
 function hasFingerprint(
@@ -93,6 +95,19 @@ async function readFeedback(scope: Scope, input: RequiredInput, key: string[]) {
       .maybeSingle();
     if (error) throw error;
     return hasFingerprint(data?.rendered_feedback_text, input) ? data.rendered_feedback_text : null;
+  }
+  const repair = feedbackRepairKey.safeParse(key);
+  if (repair.success) {
+    const { data, error } = await scope.admin
+      .from("session_review_repairs")
+      .select("rendered_feedback_text")
+      .eq("workspace_id", scope.workspaceId)
+      .eq("session_id", scope.sessionId)
+      .eq("id", repair.data[2])
+      .maybeSingle();
+    if (error) throw error;
+    const text = data?.rendered_feedback_text;
+    return hasFingerprint(text, input) ? text : null;
   }
   const artifact = feedbackArtifactKey.safeParse(key);
   if (!artifact.success) return null;

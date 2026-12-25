@@ -78,6 +78,9 @@ repository. A manual retry can also require the original private Git bundle.
 | Context, feedback and predecessors | Canonical manifest and the original fingerprints for selected bodies and repository commits |
 | Skills and agent prompt            | Exact scoped revisions and independently checked digests                                    |
 
+Feedback covers reviewer batches, earlier reviewer notes, and the evidence
+recorded for an automatic CI or review-comment repair.
+
 Verified text is staged in a private temporary file outside the checkout.
 Read-context repositories are exported at the recorded commits. The restoration
 receipt identifies the task revision, source attempt, checkout and tree, staged

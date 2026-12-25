@@ -209,3 +209,19 @@ it("rejects retained inputs the selected replay profile cannot represent", async
     }),
   ).rejects.toThrow("required input is unsupported");
 });
+
+it("gives an automatic repair replay its evidence, once, whatever the stage prompt says", async () => {
+  const evidence = "Check Unit tests failed: expected 2, received 3";
+  const replay: ReplayPlan = {
+    ...plan,
+    text: {
+      ...plan.text,
+      required: [...plan.text.required, { key: `feedback/ci-repair/${id(30)}`, body: evidence }],
+    },
+  };
+  for (const rules of ["No placeholder.", "Fix this:\n{{attempt.feedback}}"]) {
+    const { prompt } = await render("codex", definition(rules), replay);
+    expect(prompt.split(evidence)).toHaveLength(2);
+    expect(prompt).toContain("Source: ci.failureEvidence");
+  }
+});
