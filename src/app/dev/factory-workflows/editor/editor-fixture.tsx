@@ -31,7 +31,7 @@ export function WorkflowEditorFixture({
       return Promise.resolve(
         (init?.method ?? "GET") === "GET"
           ? Response.json({ choices, snapshot })
-          : Response.json({ error: "This fixture does not save changes." }, { status: 409 }),
+          : Response.json({ error: "This fixture does not save changes." }, { status: 422 }),
       );
     };
     return null;
