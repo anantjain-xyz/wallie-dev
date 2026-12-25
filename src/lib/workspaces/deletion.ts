@@ -5,8 +5,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { findSandboxAcquisition, stopSandboxById } from "@/lib/sandbox";
 import { loadWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import type { SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
-import type { Database } from "@/lib/supabase/database.types";
+import type { Database, Tables } from "@/lib/supabase/database.types";
 import { stopWorkspaceProviderSandboxes } from "@/lib/vercel-sandbox/teardown";
+import { redactedLogError } from "@/lib/worker/log-error";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -37,15 +38,139 @@ export async function removeWorkspaceStoragePrefix(
   }
 }
 
+type ReservationCleanupOptions = { recoverOnly?: boolean; replacement?: SandboxConnection };
+
+/** Returns false while the reservation's creator may still publish a resource. */
+async function cleanupResourceReservation(
+  admin: AdminClient,
+  workspaceId: string,
+  operation: Tables<"workspace_resource_operations">,
+  { recoverOnly, replacement }: ReservationCleanupOptions,
+): Promise<boolean> {
+  const recoveryDue = Date.parse(operation.recovery_after) <= Date.now();
+  if (recoverOnly && !operation.settled_at && !recoveryDue) return true;
+  if (
+    operation.kind === "sandbox" &&
+    (operation.resource_id || (recoveryDue && operation.connection_revision))
+  ) {
+    const connection =
+      operation.provider === "fake"
+        ? null
+        : replacement
+          ? { connection: replacement }
+          : await loadWorkspaceSandboxConnection(
+              admin,
+              workspaceId,
+              operation.provider as SandboxProvider,
+            );
+    if (operation.provider !== "fake" && !connection) {
+      throw new Error("Workspace sandbox cleanup credentials are unavailable.");
+    }
+    if (
+      operation.connection_revision &&
+      operation.connection_revision !== connection?.connection.revision
+    ) {
+      throw new Error("Workspace sandbox cleanup connection changed.");
+    }
+    const ids = operation.resource_id
+      ? [operation.resource_id]
+      : connection
+        ? await findSandboxAcquisition(
+            { operationId: operation.id, workspaceId },
+            connection.connection,
+          )
+        : [];
+    for (const sandboxId of ids) {
+      await stopSandboxById(sandboxId, {
+        connection: connection?.connection,
+        throwOnError: true,
+      });
+      if (connection && operation.connection_revision) {
+        const { data, error } = await admin.rpc("record_workspace_sandbox_acquisition_stop", {
+          p_operation_id: operation.id,
+          p_sandbox_id: sandboxId,
+        });
+        if (error) throw error;
+        if (!data) throw new Error("Could not record cleanup receipt.");
+      }
+    }
+    if (connection && operation.connection_revision) {
+      const { data, error } = await admin.rpc("settle_factory_workflow_sandbox_acquisition", {
+        p_operation_id: operation.id,
+        p_stopped_sandbox_ids: ids,
+      });
+      if (error) throw error;
+      if (!data) throw new Error("Could not reconcile workflow sandbox acquisition.");
+    }
+    // An empty lookup after the recovery horizon releases the expiry
+    // reservation. Only a known, stopped handle can support a stop receipt.
+  } else if (!operation.settled_at && !recoveryDue) {
+    // A creator may still publish a sandbox ID or finish an upload. Keep
+    // the workspace, provider credentials, and prefix until it settles.
+    return false;
+  }
+  if (operation.kind === "upload" && operation.resource_id && operation.storage_bucket) {
+    if (operation.storage_bucket === "factory-workflow-join-conflicts") {
+      const { data: claimed, error: claimError } = await admin.rpc(
+        "claim_factory_workflow_join_conflict_cleanup",
+        {
+          p_workspace_id: workspaceId,
+          p_operation_id: operation.id,
+          p_path: operation.resource_id,
+        },
+      );
+      if (claimError) throw claimError;
+      if (!claimed) {
+        return false;
+      }
+    } else if (
+      (operation.storage_bucket === "session-source-checkpoints" &&
+        (/\/[a-f0-9-]{36}-retry-\d+-[a-f0-9-]{36}\.bundle$/.test(operation.resource_id) ||
+          /\/benchmark\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-f0-9]{64}\.bundle$/.test(
+            operation.resource_id,
+          ))) ||
+      (operation.storage_bucket === "session-validation-evidence" &&
+        /\/browser\/[a-f0-9-]{36}\.(?:png|webm)$/.test(operation.resource_id))
+    ) {
+      // Evidence can acquire ownership after the initial scan.
+      // Claim the reservation before touching Storage to fence delayed uploads.
+      const now = new Date().toISOString();
+      const { data: claimed, error: claimError } = await admin
+        .from("workspace_resource_operations")
+        .update({ settled_at: now })
+        .eq("id", operation.id)
+        .eq("workspace_id", workspaceId)
+        .eq("resource_id", operation.resource_id)
+        .or(`settled_at.not.is.null,recovery_after.lte.${now}`)
+        .select("id")
+        .maybeSingle();
+      if (claimError) throw claimError;
+      if (!claimed) return true;
+    }
+    const { error: removeError } = await admin.storage
+      .from(operation.storage_bucket)
+      .remove([operation.resource_id]);
+    if (removeError) throw removeError;
+  }
+  let removal = admin.from("workspace_resource_operations").delete().eq("id", operation.id);
+  // A late acquired ID must survive a cleanup based on an earlier NULL ID.
+  removal =
+    operation.resource_id === null
+      ? removal.is("resource_id", null)
+      : removal.eq("resource_id", operation.resource_id);
+  const { error: removeError } = await removal;
+  if (removeError) throw removeError;
+  return true;
+}
+
 async function cleanupResourceReservations(
   admin: AdminClient,
   workspaceId: string,
-  {
-    recoverOnly = false,
-    replacement,
-  }: { recoverOnly?: boolean; replacement?: SandboxConnection } = {},
+  options: ReservationCleanupOptions = {},
 ) {
+  const { replacement } = options;
   let pending = false;
+  let firstFailure: { error: unknown } | null = null;
   let afterId: string | null = null;
   while (true) {
     let query = admin
@@ -60,125 +185,25 @@ async function cleanupResourceReservations(
     if (error) throw error;
     if (!data?.length) break;
     for (const operation of data) {
-      const recoveryDue = Date.parse(operation.recovery_after) <= Date.now();
-      if (recoverOnly && !operation.settled_at && !recoveryDue) continue;
-      if (
-        operation.kind === "sandbox" &&
-        (operation.resource_id || (recoveryDue && operation.connection_revision))
-      ) {
-        const connection =
-          operation.provider === "fake"
-            ? null
-            : replacement
-              ? { connection: replacement }
-              : await loadWorkspaceSandboxConnection(
-                  admin,
-                  workspaceId,
-                  operation.provider as SandboxProvider,
-                );
-        if (operation.provider !== "fake" && !connection) {
-          throw new Error("Workspace sandbox cleanup credentials are unavailable.");
-        }
-        if (
-          operation.connection_revision &&
-          operation.connection_revision !== connection?.connection.revision
-        ) {
-          throw new Error("Workspace sandbox cleanup connection changed.");
-        }
-        const ids = operation.resource_id
-          ? [operation.resource_id]
-          : connection
-            ? await findSandboxAcquisition(
-                { operationId: operation.id, workspaceId },
-                connection.connection,
-              )
-            : [];
-        for (const sandboxId of ids) {
-          await stopSandboxById(sandboxId, {
-            connection: connection?.connection,
-            throwOnError: true,
-          });
-          if (connection && operation.connection_revision) {
-            const { data, error } = await admin.rpc("record_workspace_sandbox_acquisition_stop", {
-              p_operation_id: operation.id,
-              p_sandbox_id: sandboxId,
-            });
-            if (error) throw error;
-            if (!data) throw new Error("Could not record cleanup receipt.");
-          }
-        }
-        if (connection && operation.connection_revision) {
-          const { data, error } = await admin.rpc("settle_factory_workflow_sandbox_acquisition", {
-            p_operation_id: operation.id,
-            p_stopped_sandbox_ids: ids,
-          });
-          if (error) throw error;
-          if (!data) throw new Error("Could not reconcile workflow sandbox acquisition.");
-        }
-        // An empty lookup after the recovery horizon releases the expiry
-        // reservation. Only a known, stopped handle can support a stop receipt.
-      } else if (!operation.settled_at && !recoveryDue) {
-        // A creator may still publish a sandbox ID or finish an upload. Keep
-        // the workspace, provider credentials, and prefix until it settles.
-        pending = true;
-        continue;
+      try {
+        if (!(await cleanupResourceReservation(admin, workspaceId, operation, options)))
+          pending = true;
+      } catch (error) {
+        // Replacement credentials that fail once are refused as a whole.
+        if (options.replacement) throw error;
+        // One resource its provider cannot release must not keep the others.
+        console.error("[workspace-delete] resource reservation will retry", {
+          error: redactedLogError(error),
+          operationId: operation.id,
+          workspaceId,
+        });
+        firstFailure ??= { error };
       }
-      if (operation.kind === "upload" && operation.resource_id && operation.storage_bucket) {
-        if (operation.storage_bucket === "factory-workflow-join-conflicts") {
-          const { data: claimed, error: claimError } = await admin.rpc(
-            "claim_factory_workflow_join_conflict_cleanup",
-            {
-              p_workspace_id: workspaceId,
-              p_operation_id: operation.id,
-              p_path: operation.resource_id,
-            },
-          );
-          if (claimError) throw claimError;
-          if (!claimed) {
-            pending = true;
-            continue;
-          }
-        } else if (
-          (operation.storage_bucket === "session-source-checkpoints" &&
-            (/\/[a-f0-9-]{36}-retry-\d+-[a-f0-9-]{36}\.bundle$/.test(operation.resource_id) ||
-              /\/benchmark\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-f0-9]{64}\.bundle$/.test(
-                operation.resource_id,
-              ))) ||
-          (operation.storage_bucket === "session-validation-evidence" &&
-            /\/browser\/[a-f0-9-]{36}\.(?:png|webm)$/.test(operation.resource_id))
-        ) {
-          // Evidence can acquire ownership after the initial scan.
-          // Claim the reservation before touching Storage to fence delayed uploads.
-          const now = new Date().toISOString();
-          const { data: claimed, error: claimError } = await admin
-            .from("workspace_resource_operations")
-            .update({ settled_at: now })
-            .eq("id", operation.id)
-            .eq("workspace_id", workspaceId)
-            .eq("resource_id", operation.resource_id)
-            .or(`settled_at.not.is.null,recovery_after.lte.${now}`)
-            .select("id")
-            .maybeSingle();
-          if (claimError) throw claimError;
-          if (!claimed) continue;
-        }
-        const { error: removeError } = await admin.storage
-          .from(operation.storage_bucket)
-          .remove([operation.resource_id]);
-        if (removeError) throw removeError;
-      }
-      let removal = admin.from("workspace_resource_operations").delete().eq("id", operation.id);
-      // A late acquired ID must survive a cleanup based on an earlier NULL ID.
-      removal =
-        operation.resource_id === null
-          ? removal.is("resource_id", null)
-          : removal.eq("resource_id", operation.resource_id);
-      const { error: removeError } = await removal;
-      if (removeError) throw removeError;
     }
     afterId = data[data.length - 1]!.id;
     if (data.length < 100) break;
   }
+  if (firstFailure) throw firstFailure.error;
   return !pending;
 }
 
@@ -251,7 +276,7 @@ export async function resumePendingWorkspaceDeletions(admin: AdminClient) {
         await cleanupResourceReservations(admin, operation.workspace_id, { recoverOnly: true });
       } catch (error) {
         console.error("[workspace-delete] resource recovery will retry", {
-          error: error instanceof Error ? error.message : String(error),
+          error: redactedLogError(error),
           workspaceId: operation.workspace_id,
         });
       }
@@ -280,7 +305,7 @@ export async function resumePendingWorkspaceDeletions(admin: AdminClient) {
       } catch (error) {
         pending++;
         console.error("[workspace-delete] cleanup will retry", {
-          error: error instanceof Error ? error.message : String(error),
+          error: redactedLogError(error),
           workspaceId: workspace.id,
         });
       }

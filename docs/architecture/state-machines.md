@@ -198,6 +198,8 @@ States: admissible, exhausted. `exhaust_session_execution` moves admissible to e
 
 **Invariant**: at most one refused attempt per artifact (code only). A new artifact arms it again.
 
+**Sweep bounds**: `drainAutoApprovedPlanStages` tries the oldest sessions first and stops after 10 settled sessions or 60 seconds. A transient failure does not count toward the 10, so it cannot hold back newer plans; each one is logged as `[plan-auto-approval] will retry`.
+
 ### Manual-retry feedback and retry checkpoints
 
 **State lives in** `public.artifact_feedback_batch_jobs`, `public.session_retry_checkpoints`, `public.session_retry_checkpoint_jobs`, `internal.session_context_manual_retry_origins`.

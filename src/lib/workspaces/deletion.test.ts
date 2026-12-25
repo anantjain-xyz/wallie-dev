@@ -483,6 +483,36 @@ describe("durable workspace deletion", () => {
     );
   });
 
+  it.each([
+    { deleting: false, line: "[workspace-delete] resource recovery will retry" },
+    { deleting: true, line: "[workspace-delete] cleanup will retry" },
+  ])("logs why a workspace's cleanup could not finish ($line)", async ({ deleting, line }) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const f = fixture([
+      operation({ resource_id: "known-sandbox", recovery_after: "2020-01-01T00:00:00Z" }),
+    ]);
+    f.state.deleting = deleting;
+    // supabase-js returns plain objects, which callers throw as they are.
+    mocked.loadWorkspaceSandboxConnection.mockRejectedValue({
+      code: "57014",
+      message: "statement timeout",
+    });
+    if (deleting) {
+      const { from } = f.admin as unknown as { from: (table: string) => object };
+      vi.spyOn(f.admin as { from: typeof from }, "from").mockImplementation((table) => {
+        if (table !== "workspaces") return from(table);
+        const query = Object.assign(from(table), {
+          then: (resolve: (result: object) => unknown) =>
+            resolve({ data: [{ id: workspaceId }], error: null }),
+        });
+        return query;
+      });
+    }
+    await resumePendingWorkspaceDeletions(f.admin);
+    expect(log).toHaveBeenCalledWith(line, { error: "statement timeout", workspaceId });
+    log.mockRestore();
+  });
+
   it("never cleans up an unfenced workspace", async () => {
     const f = fixture();
     f.state.deleting = false;
