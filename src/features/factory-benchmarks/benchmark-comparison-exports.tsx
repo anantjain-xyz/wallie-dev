@@ -159,7 +159,15 @@ export function BenchmarkComparisonExports({
   pagination?: ReactNode;
 }) {
   const router = useRouter();
-  const [created, setCreated] = useState<BenchmarkComparisonExportReceipt | null>(null);
+  const [created, setCreated] = useState<{
+    receipt: BenchmarkComparisonExportReceipt;
+    /** The server's time when the receipt arrived. */
+    receivedAt: string;
+  } | null>(null);
+  const loaded = useRef({ serverTime: 0, clientTime: 0 });
+  useEffect(() => {
+    loaded.current = { serverTime: Date.parse(initialNow), clientTime: performance.now() };
+  }, [initialNow]);
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [needsReplay, setNeedsReplay] = useState(false);
   const requestId = useRef<string | null>(null);
@@ -190,7 +198,11 @@ export function BenchmarkComparisonExports({
         throw new Error("Couldn’t confirm the snapshot was saved. Retry the same request.");
       requestId.current = null;
       setNeedsReplay(false);
-      setCreated(parsed.data);
+      const { serverTime, clientTime } = loaded.current;
+      setCreated({
+        receipt: parsed.data,
+        receivedAt: new Date(serverTime + performance.now() - clientTime).toISOString(),
+      });
       router.refresh();
     },
     errorText: "Could not create the snapshot.",
@@ -198,7 +210,10 @@ export function BenchmarkComparisonExports({
     setFlashMessage: setMessage,
   });
   const receipts = created
-    ? [created, ...initialReceipts.filter(({ exportId }) => exportId !== created.exportId)]
+    ? [
+        created.receipt,
+        ...initialReceipts.filter(({ exportId }) => exportId !== created.receipt.exportId),
+      ]
     : initialReceipts;
   return (
     <ContentSection
@@ -246,7 +261,7 @@ export function BenchmarkComparisonExports({
                   <ExportEntry
                     key={receipt.exportId}
                     endpoint={endpoint}
-                    initialNow={initialNow}
+                    initialNow={receipt === created?.receipt ? created.receivedAt : initialNow}
                     receipt={receipt}
                   />
                 ))}

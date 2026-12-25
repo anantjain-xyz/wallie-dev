@@ -98,6 +98,49 @@ describe("benchmark snapshot downloads", () => {
       { endOnFailure: true, numRuns: 60 },
     );
   });
+
+  it("of a snapshot created on an open page end with that snapshot, however long the page had been open", async () => {
+    const creation = fc.record({
+      open: fc.oneof(
+        { weight: 4, arbitrary: fc.integer({ min: 1, max: 48 * hour }) },
+        fc.constant(0),
+      ),
+      lifetime: fc.integer({ min: 1, max: 24 * hour }),
+      refreshed: fc.boolean(),
+    });
+    await fc.assert(
+      fc.asyncProperty(creation, async ({ open, lifetime, refreshed }) => {
+        vi.useFakeTimers({ toFake: ["Date", "performance", "setTimeout", "clearTimeout"] });
+        vi.stubGlobal("fetch", async () =>
+          Response.json(receipt(open + lifetime), { status: 201 }),
+        );
+        const page = (now: number) => (
+          <BenchmarkComparisonExports
+            endpoint="/exports"
+            initialNow={new Date(now).toISOString()}
+            initialReceipts={now === serverNow ? [] : [receipt(open + lifetime)]}
+          />
+        );
+        const downloads = () => screen.queryAllByRole("link", { name: /^Download manifest/ });
+        try {
+          const { rerender } = render(page(serverNow));
+          act(() => void vi.advanceTimersByTime(open));
+          fireEvent.click(screen.getByRole("button", { name: "Create snapshot" }));
+          await act(async () => {});
+          // The refresh after creating it may not land.
+          if (refreshed) rerender(page(serverNow + open));
+          act(() => void vi.advanceTimersByTime(lifetime - 1));
+          expect(downloads()).toHaveLength(1);
+          act(() => void vi.advanceTimersByTime(1));
+          expect(downloads()).toHaveLength(0);
+        } finally {
+          cleanup();
+          vi.useRealTimers();
+        }
+      }),
+      { numRuns: 40 },
+    );
+  });
 });
 
 describe("benchmark snapshot requests", () => {
