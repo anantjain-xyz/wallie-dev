@@ -21,11 +21,13 @@ insert into public.pipeline_stages(id, pipeline_id, workspace_id, position, slug
 select pg_temp.lri_id(10 + slot), pg_temp.lri_id(2), pg_temp.lri_id(1), slot, 'stage-' || slot, 'Stage ' || slot, 'Prompt'
 from generate_series(1, 4) slot;
 
--- Any subset of the known stages in any order, some renamed, some archived ones restored, plus new ones.
+-- Any subset of the known stages in any order, some renamed, in some edits to each other's slugs, some
+-- archived ones restored, plus new ones.
 -- The choices follow the slug, because a new stage gets a random id.
 create function pg_temp.generated_edit(seed text) returns jsonb language sql as $$
   with existing as (
-    select id, case when pg_temp.pick(seed || slug || 'rename', 4) = 0 then 'renamed-' || md5(seed || slug) else slug end as slug
+    select id, case when pg_temp.pick(seed || 'swap', 4) = 0 then coalesce(lead(slug) over (order by slug), min(slug) over ())
+        when pg_temp.pick(seed || slug || 'rename', 4) = 0 then 'renamed-' || md5(seed || slug) else slug end as slug
     from public.pipeline_stages where pipeline_id = pg_temp.lri_id(2)
       and pg_temp.pick(seed || slug || 'keep', 100) < case when archived_at is null then 60 else 25 end
   ), submitted as (
@@ -47,25 +49,27 @@ create function pg_temp.generated_route(seed text, may_be_null boolean) returns 
       and (archived_at is null or pg_temp.pick(seed || 'kind', 6) = 3) order by md5(seed || slug) limit 1), 'gone') end
 $$;
 
-create temp table saved_route(edit integer, route text, before text, after text, active boolean, still_active boolean);
+-- "follows" is the slug the stage named before has after the save, when that stage is still active.
+create temp table saved_route(edit integer, route text, before text, after text, active boolean, follows text);
 -- A route choice that a person saves after each pipeline save.
 create temp table chosen_route(edit integer, rework text, land text, all_active boolean, any_archived boolean, answer text);
 do $$
 declare edit integer; result jsonb; before public.factory_linear_stage_routing; after public.factory_linear_stage_routing;
-  choice chosen_route;
+  choice chosen_route; stage_ids jsonb;
 begin
   for edit in 1..80 loop
     update public.factory_linear_stage_routing set rework_stage_slug = pg_temp.generated_route('rework' || edit, false),
       land_stage_slug = pg_temp.generated_route('land' || edit, true)
     where workspace_id = pg_temp.lri_id(1) returning * into strict before;
+    select jsonb_object_agg(slug, id) into stage_ids from public.pipeline_stages where pipeline_id = pg_temp.lri_id(2);
     result := public.rewrite_default_pipeline_with_approval_policy(pg_temp.lri_id(1), 'Edit ' || edit, pg_temp.generated_edit('edit' || edit));
     if result->>'ok' is distinct from 'true' then raise exception 'Edit % was refused: %', edit, result; end if;
     select * into strict after from public.factory_linear_stage_routing where workspace_id = pg_temp.lri_id(1);
     insert into saved_route
     select edit, route.*, exists (select 1 from public.pipeline_stages stage
         where stage.pipeline_id = pg_temp.lri_id(2) and stage.archived_at is null and stage.slug = route.after),
-      exists (select 1 from public.pipeline_stages stage
-        where stage.pipeline_id = pg_temp.lri_id(2) and stage.archived_at is null and stage.slug = route.before)
+      (select stage.slug from public.pipeline_stages stage
+        where stage.id = (stage_ids ->> route.before)::uuid and stage.archived_at is null)
     from (values ('rework', before.rework_stage_slug, after.rework_stage_slug),
       ('land', before.land_stage_slug, after.land_stage_slug)) route(name, before, after);
 
@@ -92,12 +96,14 @@ select is_empty($$select * from chosen_route where answer is distinct from case 
   'a choice of Linear routes is saved exactly when every stage it names is active');
 -- Fix: a1a100fd (#382)
 select is_empty($$select edit, route, before, after from saved_route
-  where (before is null or still_active) and after is distinct from before$$,
-  'a default pipeline save keeps an unset Linear route unset and a route to a surviving stage unchanged');
-select ok((select count(*) filter (where before is null) >= 15 and count(*) filter (where still_active) >= 15
-    and count(*) filter (where route = 'rework' and not still_active) >= 15
-    and count(*) filter (where route = 'land' and not still_active and before is not null) >= 15 from saved_route),
-  'the generated saves cover unset, surviving and lost routes');
+  where (before is null or follows is not null) and after is distinct from follows$$,
+  'a default pipeline save keeps an unset Linear route unset and a route to a surviving stage on that stage');
+select ok((select count(*) filter (where before is null) >= 15 and count(*) filter (where follows = before) >= 10
+    and count(*) filter (where follows like 'renamed-%' and follows <> before) >= 5
+    and count(*) filter (where follows not like 'renamed-%' and follows <> before) >= 5
+    and count(*) filter (where route = 'rework' and follows is null) >= 15
+    and count(*) filter (where route = 'land' and follows is null and before is not null) >= 15 from saved_route),
+  'the generated saves cover unset, surviving, renamed, swapped and lost routes');
 select ok((select count(*) filter (where all_active) >= 10 and count(*) filter (where any_archived) >= 10
     and count(*) filter (where not all_active and not any_archived) >= 10 from chosen_route),
   'the generated choices name active, archived and unknown stages');
