@@ -2,6 +2,9 @@ import "server-only";
 
 export const LINEAR_GRAPHQL_ENDPOINT = "https://api.linear.app/graphql";
 
+/** A stalled answer must not hold the form or the worker sweep that waits for it. */
+export const LINEAR_REQUEST_TIMEOUT_MS = 10_000;
+
 export function linearRetryAfterSeconds(response: Response) {
   const retryAfter = response.headers.get("retry-after");
   return retryAfter !== null && /^\d{1,8}$/.test(retryAfter)
@@ -49,27 +52,41 @@ const issueQuery = /* GraphQL */ `
   }
 `;
 
+/** Post one query. `payload` is null when Linear answered with an error status. */
+async function postLinearQuery<Payload>(
+  apiKey: string,
+  body: { query: string; variables?: Record<string, unknown> },
+): Promise<{ response: Response; payload: Payload | null }> {
+  try {
+    const response = await fetch(LINEAR_GRAPHQL_ENDPOINT, {
+      body: JSON.stringify(body),
+      headers: {
+        Authorization: apiKey,
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+      signal: AbortSignal.timeout(LINEAR_REQUEST_TIMEOUT_MS),
+    });
+    return { response, payload: response.ok ? ((await response.json()) as Payload) : null };
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError")
+      throw new Error("Linear did not respond in time. Try again.", { cause: error });
+    throw error;
+  }
+}
+
 export async function fetchLinearIssue(
   apiKey: string,
   issueIdentifier: string,
 ): Promise<LinearIssue> {
-  const response = await fetch(LINEAR_GRAPHQL_ENDPOINT, {
-    body: JSON.stringify({
-      query: issueQuery,
-      variables: { id: issueIdentifier },
-    }),
-    headers: {
-      Authorization: apiKey,
-      "Content-Type": "application/json",
-    },
-    method: "POST",
+  const { response, payload } = await postLinearQuery<LinearIssueResponse>(apiKey, {
+    query: issueQuery,
+    variables: { id: issueIdentifier },
   });
 
-  if (!response.ok) {
+  if (!payload) {
     throw new Error(`Linear API request failed: ${response.status} ${response.statusText}`);
   }
-
-  const payload = (await response.json()) as LinearIssueResponse;
 
   if (payload.errors && payload.errors.length > 0) {
     throw new Error(`Linear API error: ${payload.errors.map((e) => e.message).join("; ")}`);
@@ -93,32 +110,23 @@ export async function fetchLinearIssue(
 
 export async function verifyLinearApiKey(apiKey: string): Promise<{ ok: boolean; error?: string }> {
   try {
-    const response = await fetch(LINEAR_GRAPHQL_ENDPOINT, {
-      body: JSON.stringify({
-        query: /* GraphQL */ `
-          query Viewer {
-            viewer {
-              id
-              name
-            }
-          }
-        `,
-      }),
-      headers: {
-        Authorization: apiKey,
-        "Content-Type": "application/json",
-      },
-      method: "POST",
-    });
-
-    if (!response.ok) {
-      return { error: `Linear API returned ${response.status}.`, ok: false };
-    }
-
-    const payload = (await response.json()) as {
+    const { response, payload } = await postLinearQuery<{
       data?: { viewer?: { id: string } | null };
       errors?: Array<{ message: string }>;
-    };
+    }>(apiKey, {
+      query: /* GraphQL */ `
+        query Viewer {
+          viewer {
+            id
+            name
+          }
+        }
+      `,
+    });
+
+    if (!payload) {
+      return { error: `Linear API returned ${response.status}.`, ok: false };
+    }
 
     if (payload.errors && payload.errors.length > 0) {
       return { error: payload.errors.map((e) => e.message).join("; "), ok: false };
