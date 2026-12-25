@@ -94,7 +94,19 @@ openssl rand -hex 32
 
 Use the output as `WALLIE_ENCRYPTION_KEY`. **Rotating this later requires re-encrypting all existing encrypted values**, so treat it as durable. See [SECURITY.md](../../SECURITY.md).
 
-The key must be at least 64 hex characters, or at least 43 base64 characters (`openssl rand -base64 32`). Under any other key Wallie still reads the secrets already stored, but refuses to store new ones.
+The key must be at least 64 hex characters, or at least 43 base64 characters (`openssl rand -base64 32`). A shorter hex key, such as the 48 characters of `openssl rand -hex 24`, is refused.
+
+Under any other key:
+
+- Everything that needs the GitHub App fails, so sessions cannot fetch their repository or open pull requests.
+- Saving a secret in Settings, connecting Slack and saving a renewed ChatGPT sign-in for Codex fail. Stored secrets can still be read.
+- The logs of the web app or worker say `WALLIE_ENCRYPTION_KEY must be hex-encoded`.
+
+To replace such a key, set the new one to the same value on the web app and the worker, redeploy both, and enter again what was stored under the old one:
+
+- Workspace: the Linear API key and other workspace secrets, sandbox provider credentials, the Slack connection, and the API keys for benchmarks and evaluation judges.
+- Factories: monitoring signing secrets, and event subscriptions, which get a new signing secret that their receiver needs.
+- Each member: their Codex, Claude Code, OpenCode and Cursor credentials.
 
 ## 3. Deploy the web app (Vercel)
 
