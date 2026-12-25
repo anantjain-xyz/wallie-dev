@@ -236,6 +236,7 @@ export function AnalyticsExportControls({
               <ButtonAnchor
                 className="ui-button px-3 py-2 text-sm"
                 aria-disabled={downloading !== null || action.isBusy}
+                download
                 href={download + "?format=" + format}
                 key={format}
                 onClick={(event) => {

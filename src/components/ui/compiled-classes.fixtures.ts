@@ -11,6 +11,9 @@ export type Styles = Record<string, string>;
 const stylesheetPath = join(process.cwd(), "src/app/globals.css");
 const require = createRequire(import.meta.url);
 
+/** Tailwind's cascade layers, weakest first. A rule outside every layer beats them all. */
+const LAYERS = ["properties", "theme", "base", "components", "utilities"];
+
 type CssNode = { body: CssNode[]; head: string } | { prop: string; value: string };
 
 /** Parses Tailwind's generated CSS: declarations, nested rules and at-rules. */
@@ -61,8 +64,8 @@ function mediaMatches(params: string, screen: Screen): boolean {
 
 /**
  * Compiles class lists with the app's real Tailwind stylesheet and resolves what they declare on
- * a given screen. Covers single-class utilities, which is what the cascade between them needs:
- * Tailwind orders utilities so that the later declaration wins.
+ * a given screen. Covers single-class rules: a later cascade layer wins, and within a layer the
+ * later declaration does, which is how Tailwind orders its utilities.
  */
 export async function createClassStyler() {
   const compiler = await compile(readFileSync(stylesheetPath, "utf8"), {
@@ -75,26 +78,33 @@ export async function createClassStyler() {
 
   return function styleOf(className: string, screen: Screen, pseudo: "" | "::after" = ""): Styles {
     const classes = new Set(className.split(/\s+/).filter(Boolean));
-    const styles: Styles = {};
+    const declared: { layer: number; prop: string; value: string }[] = [];
 
-    function visit(nodes: CssNode[], target: string | null) {
+    function visit(nodes: CssNode[], target: string | null, layer: number) {
       for (const node of nodes) {
         if ("prop" in node) {
-          if (target === pseudo) styles[node.prop] = node.value;
+          if (target === pseudo) declared.push({ layer, prop: node.prop, value: node.value });
           continue;
         }
         const media = node.head.match(/^@media (.+)$/)?.[1];
-        if (media ? mediaMatches(media, screen) : node.head.startsWith("@layer")) {
-          visit(node.body, target);
+        const layerName = node.head.match(/^@layer (.+)$/)?.[1];
+        if (layerName) {
+          const nested = LAYERS.indexOf(layerName);
+          if (nested < 0) throw new Error(`Unknown cascade layer ${layerName}`);
+          visit(node.body, target, nested);
+        } else if (media) {
+          if (mediaMatches(media, screen)) visit(node.body, target, layer);
         } else if (target !== null) {
-          if (/^&::?after$/.test(node.head)) visit(node.body, "::after");
+          if (/^&::?after$/.test(node.head)) visit(node.body, "::after", layer);
         } else if (/^\.(?:\\.|[\w-])+$/.test(node.head)) {
-          if (classes.has(node.head.slice(1).replace(/\\(.)/g, "$1"))) visit(node.body, "");
+          if (classes.has(node.head.slice(1).replace(/\\(.)/g, "$1"))) visit(node.body, "", layer);
         }
       }
     }
 
-    visit(parseCss(compiler.build([...classes])), null);
+    visit(parseCss(compiler.build([...classes])), null, LAYERS.length);
+    const styles: Styles = {};
+    for (const { prop, value } of declared.sort((a, b) => a.layer - b.layer)) styles[prop] = value;
     return styles;
   };
 }

@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/page-sections";
 import { OnThisPage, PinnedBar, type OnThisPageItem } from "@/components/ui/page-sections-client";
 import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { Status } from "@/components/ui/status";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
@@ -354,6 +355,7 @@ export function WorkflowEditor({
   choices: WorkflowEditorCatalog;
 }) {
   const router = useRouter();
+  const { startNavigation } = useOptionalRouteProgress();
   const historical = initial.selectedDraftId !== null;
   const [graph, setGraph] = useState<WorkflowGraphDraft>(
     () => initial.selectedDraftGraph ?? initial.graph ?? startingGraph(initial, initialChoices),
@@ -517,7 +519,13 @@ export function WorkflowEditor({
       event.preventDefault();
       const href = destination.pathname + destination.search + destination.hash;
       confirmationOrigin.current = anchor;
-      setConfirmation({ kind: "leave", proceed: () => router.push(href) });
+      setConfirmation({
+        kind: "leave",
+        proceed: () => {
+          startNavigation(href);
+          router.push(href);
+        },
+      });
     };
     const navigation = (window as Window & { navigation?: BrowserNavigation }).navigation;
     let permittedKey: string | null = null;
@@ -558,7 +566,7 @@ export function WorkflowEditor({
       document.removeEventListener("click", guardLink, true);
       navigation?.removeEventListener("navigate", guardHistory);
     };
-  }, [dirty, router]);
+  }, [dirty, router, startNavigation]);
 
   useEffect(() => {
     if (!focusRequest) return;

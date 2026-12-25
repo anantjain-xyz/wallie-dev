@@ -131,6 +131,85 @@ describe("fetchLinearStateObservations", () => {
     fetchMock.mockResolvedValue(response({ issue0: null }));
     expect((await fetchLinearStateObservations("key", ["ENG-123"], sleep)).size).toBe(0);
   });
+  describe("issues the key cannot read", () => {
+    const readable = new Set(["ENG-1", "ENG-3"]);
+    const requested: string[][] = [];
+    // Query.issue is non-null, so Linear reports the first unreadable issue and no data.
+    const linear = (status: number) => async (_url: string, init: { body: string }) => {
+      const { variables } = JSON.parse(init.body) as { variables: Record<string, string> };
+      requested.push(Object.values(variables));
+      const missing = Object.entries(variables).find(([, id]) => !readable.has(id));
+      return missing
+        ? Response.json(
+            {
+              data: null,
+              errors: [
+                {
+                  message: "Entity not found: Issue",
+                  path: [missing[0].replace("id", "issue")],
+                  extensions: { code: "INPUT_ERROR" },
+                },
+              ],
+            },
+            { status },
+          )
+        : response(
+            Object.fromEntries(
+              Object.keys(variables).map((name) => [name.replace("id", "issue"), issue]),
+            ),
+          );
+    };
+    beforeEach(() => {
+      requested.length = 0;
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it.each([200, 400])("are left out while the rest are observed (HTTP %s)", async (status) => {
+      fetchMock.mockImplementation(linear(status));
+      const observed = await fetchLinearStateObservations(
+        `key-${status}`,
+        ["ENG-1", "GONE-2", "ENG-3", "GONE-4"],
+        sleep,
+      );
+      expect([...observed.keys()]).toEqual(["ENG-1", "ENG-3"]);
+      expect(requested).toEqual([
+        ["ENG-1", "GONE-2", "ENG-3", "GONE-4"],
+        ["ENG-1", "ENG-3", "GONE-4"],
+        ["ENG-1", "ENG-3"],
+      ]);
+    });
+    it("are not asked for again until ten minutes pass or the key changes", async () => {
+      vi.useFakeTimers();
+      fetchMock.mockImplementation(linear(200));
+      const ids = ["ENG-1", "GONE-2"];
+      const read = async (key: string) => {
+        requested.length = 0;
+        await fetchLinearStateObservations(key, ids, sleep);
+        return requested;
+      };
+      expect(await read("key-a")).toEqual([ids, ["ENG-1"]]);
+      expect(await read("key-a")).toEqual([["ENG-1"]]);
+      expect(await read("key-b")).toEqual([ids, ["ENG-1"]]);
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(await read("key-a")).toEqual([ids, ["ENG-1"]]);
+    });
+    it("return nothing when every issue is unreadable", async () => {
+      fetchMock.mockImplementation(linear(200));
+      expect((await fetchLinearStateObservations("key-none", ["GONE-1"], sleep)).size).toBe(0);
+      expect((await fetchLinearStateObservations("key-none", ["GONE-1"], sleep)).size).toBe(0);
+      expect(requested).toEqual([["GONE-1"]]);
+    });
+  });
+  it.each([
+    [{ message: "Entity not found: Issue" }],
+    [{ message: "Entity not found: Issue", path: ["other"] }],
+    [{ message: "Entity not found: Team", path: ["issue0"] }],
+    [{ message: "Entity not found: Issue", path: ["issue0"] }, { message: "Internal error" }],
+  ])("fails closed on an error that does not name one requested issue %#", async (...errors) => {
+    fetchMock.mockImplementation(async () => Response.json({ data: null, errors }));
+    await expect(fetchLinearStateObservations("key-odd", ["ENG-1"], sleep)).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
   it("returns the first rate limit without retrying when no sleep is configured", async () => {
     fetchMock.mockResolvedValue(
       new Response("", { status: 429, headers: { "Retry-After": "30" } }),

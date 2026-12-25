@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import type { ChangeEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -37,6 +38,7 @@ export function WorkspaceAvatarSection({
   setFlashMessage,
   workspace,
 }: WorkspaceAvatarSectionProps) {
+  const router = useRouter();
   const [workspaceAvatarUrl, setWorkspaceAvatarUrl] = useState(workspace.avatarUrl);
   const [workspaceName, setWorkspaceName] = useState(workspace.name);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -47,6 +49,9 @@ export function WorkspaceAvatarSection({
   function handleNameSaved(nextName: string) {
     setWorkspaceName(nextName);
     onWorkspaceNameChange?.(nextName);
+    // The app shell reads the name and avatar from the workspace layout, which Next.js keeps
+    // across navigations until the router refreshes.
+    router.refresh();
   }
 
   const uploadAvatar = useApiAction<WorkspaceAvatarUploadResponse, [File]>({
@@ -63,6 +68,7 @@ export function WorkspaceAvatarSection({
     errorText: "Workspace avatar upload failed.",
     onSuccess: (payload) => {
       setWorkspaceAvatarUrl(payload.avatarUrl);
+      router.refresh();
     },
     setFlashMessage,
     successText: "Workspace avatar updated.",

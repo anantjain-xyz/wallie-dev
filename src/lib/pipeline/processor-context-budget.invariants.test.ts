@@ -88,9 +88,14 @@ function pinnedSession(input: {
   approvals: Row[];
   artifact: string;
   promptMd: string;
+  /** Stage `at` is the specification stage, run by the definition's named agent. */
+  specification?: boolean;
   stageCount: number;
   title: string;
 }) {
+  const target = new PipelineWorld();
+  const { database } = target;
+  const [agentPrompt] = database.rows("factory_agent_prompt_revisions");
   const { definitionJson, canonicalDigest } = serializeFactoryDefinition({
     schemaVersion: 1,
     kind: "serial",
@@ -106,6 +111,16 @@ function pinnedSession(input: {
       maxRetries: 2,
       maxTurns: 17,
     },
+    ...(input.specification
+      ? {
+          implementationAgent: {
+            agentId: String(agentPrompt.agent_id),
+            promptRevisionId: String(agentPrompt.id),
+            promptMd: String(agentPrompt.prompt_md),
+            promptSha256: String(agentPrompt.prompt_sha256),
+          },
+        }
+      : {}),
     operatingRulesMd: "",
     operatingRuleStageIds: [],
     executionPolicyRevisionId: null,
@@ -123,8 +138,6 @@ function pinnedSession(input: {
       previousStageIds: [],
     })),
   });
-  const target = new PipelineWorld();
-  const { database } = target;
   const scope = { factory_id: "factory-1", workspace_id: "ws-1" };
   Object.assign(target.session, {
     current_stage_id: uuid(input.at),
@@ -133,6 +146,7 @@ function pinnedSession(input: {
     factory_definition_revision_id: REVISION,
     github_repository_id: REPOSITORY,
     pipeline_id: PIPELINE,
+    specification_stage_id: input.specification ? uuid(input.at) : null,
   });
   Object.assign(target.job, {
     stage_id: uuid(input.at),
@@ -164,15 +178,22 @@ function pinnedSession(input: {
     read_factory_memory_context: [],
     read_factory_run_context_origin: { status: "fresh" },
     read_factory_workflow_delegated_scope: { status: "ordinary" },
+    read_factory_workflow_triage_binding: null,
   };
+  const frozenContexts: unknown[] = [];
   const rpc = (name: string, args: Row) => {
+    if (name === "pin_factory_run_context") frozenContexts.push(args.p_manifest);
     if (!(name in contextFunctions)) {
       return (client.rpc as unknown as (name: string, args: Row) => unknown)(name, args);
     }
     const answer = Promise.resolve({ data: contextFunctions[name], error: null });
-    return Object.assign(answer, { abortSignal: () => answer, single: () => answer });
+    return Object.assign(answer, {
+      abortSignal: () => answer,
+      maybeSingle: () => answer,
+      single: () => answer,
+    });
   };
-  // Nobody wrote to the session's conversation.
+  // Nobody wrote to the session's conversation or was asked for a clarification.
   const noMessages: PromiseLike<unknown> = Object.assign(
     Promise.resolve({ count: 0, data: [], error: null }),
     {
@@ -185,10 +206,10 @@ function pinnedSession(input: {
     },
   );
   const from = (table: string) =>
-    table === "session_conversation_messages"
+    ["session_conversation_messages", "session_specification_clarifications"].includes(table)
       ? noMessages
       : (client.from as unknown as (table: string) => unknown)(table);
-  return { admin: { ...client, from, rpc } as unknown as typeof client, target };
+  return { admin: { ...client, from, rpc } as unknown as typeof client, frozenContexts, target };
 }
 
 beforeEach(() => {
@@ -274,4 +295,66 @@ describe("a pinned stage whose artifact a later stage carries", () => {
       { numRuns: 40 },
     );
   });
+});
+
+describe("a pinned stage with a saved repository setup", () => {
+  const savedSetup: Row = {
+    build_command: "make build",
+    env_key_suggestions: [],
+    github_repository_id: REPOSITORY,
+    install_command: null,
+    package_manager: null,
+    setup_notes: "",
+    test_command: null,
+    workspace_id: "ws-1",
+  };
+
+  it("gives the agent the current setup without adding it to the frozen run context", async () => {
+    const attempt = async (setup: Row[]) => {
+      const { admin, frozenContexts, target } = pinnedSession({
+        approvals: [],
+        artifact: "Done",
+        at: 0,
+        promptMd: "Do it",
+        stageCount: 1,
+        title: "Title",
+      });
+      current.world = target;
+      target.database.rows("workspace_repository_profiles").push(...setup);
+      const { result } = await processPipelineJob({ admin, job: target.job });
+      expect(result).toBe("success");
+      return { frozenContexts, prompt: target.prompt };
+    };
+    const saved = await attempt([savedSetup]);
+    const unsaved = await attempt([]);
+    expect(saved.prompt).toContain("Source: repo.setupProfile\n");
+    expect(saved.prompt).toContain("\nBuild command: make build\n");
+    expect(unsaved.prompt).not.toContain("repo.setupProfile");
+    // A retry must match its frozen inputs exactly, and this setting can be corrected in between.
+    expect(saved.frozenContexts).toHaveLength(1);
+    expect(saved.frozenContexts).toEqual(unsaved.frozenContexts);
+  });
+
+  it.each([{ specification: true }, { specification: false }])(
+    "reads the setup unless the stage is a specification (specification: $specification)",
+    async ({ specification }) => {
+      const { admin, target } = pinnedSession({
+        approvals: [],
+        artifact: "Done",
+        at: 0,
+        promptMd: "Do it",
+        specification,
+        stageCount: 1,
+        title: "Title",
+      });
+      current.world = target;
+      target.database.rows("workspace_repository_profiles").push(savedSetup);
+
+      // Success proves the attempt got past the point where the setup is read.
+      expect((await processPipelineJob({ admin, job: target.job })).result).toBe("success");
+      expect(target.artifacts).toEqual(["Done"]);
+      expect(target.steps.includes("select workspace_repository_profiles")).toBe(!specification);
+      expect(target.prompt?.includes("repo.setupProfile")).toBe(!specification);
+    },
+  );
 });

@@ -54,6 +54,7 @@ export type UntrustedPromptSource =
   | "repo.fullName"
   | "repo.name"
   | "repo.readContext"
+  | "repo.setupProfile"
   | "retry.previousFailure"
   | `context.document.${string}`
   | `context.memory.${string}.${string}`

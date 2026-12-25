@@ -101,22 +101,26 @@ function stylesOf(element: Element, screen: Screen): Styles {
     blocks = parseCss(buildCss(className.split(/\s+/)));
     compiledClasses.set(className, blocks);
   }
-  const styles: Styles = {};
-  const visit = (nodes: Block[], own: boolean) => {
+  // A later cascade layer wins, and a rule outside every layer beats them all.
+  const layers = ["properties", "theme", "base", "components", "utilities"];
+  const declared: { layer: number; prop: string; value: string }[] = [];
+  const visit = (nodes: Block[], own: boolean, layer: number) => {
     for (const node of nodes) {
       if ("prop" in node) {
-        if (own) styles[node.prop] = node.value;
+        if (own) declared.push({ layer, prop: node.prop, value: node.value });
       } else if (node.head.startsWith("@media ")) {
-        if (mediaApplies(node.head.slice(7), screen)) visit(node.body, own);
-      } else if (node.head.startsWith("@layer")) {
-        visit(node.body, own);
+        if (mediaApplies(node.head.slice(7), screen)) visit(node.body, own, layer);
+      } else if (node.head.startsWith("@layer ")) {
+        visit(node.body, own, layers.indexOf(node.head.slice(7)));
       } else if (!own && /^\.(?:\\.|[\w-])+$/.test(node.head)) {
         if (element.classList.contains(node.head.slice(1).replace(/\\(.)/g, "$1")))
-          visit(node.body, true);
+          visit(node.body, true, layer);
       }
     }
   };
-  visit(blocks, false);
+  visit(blocks, false, layers.length);
+  const styles: Styles = {};
+  for (const { prop, value } of declared.sort((a, b) => a.layer - b.layer)) styles[prop] = value;
   return styles;
 }
 

@@ -283,6 +283,27 @@ export function resolveWorkspaceScope(
   return fallback ? { kind: "factory", factory: fallback } : { kind: "all" };
 }
 
+/**
+ * The scope a URL already names, for links drawn before the page confirms it. Only what the shell's
+ * own factory list can vouch for counts: a `lastFactory` hint is the server's to resolve, and an
+ * unknown id may be newer than the list. A session or run can belong to another factory than its
+ * URL names, so those pages stay pending; other detail pages are opened from their factory.
+ */
+export function addressedWorkspaceScope(
+  location: WorkspaceLocation | undefined,
+  factories: readonly FactorySelectionOption[],
+  search: Pick<URLSearchParams, "getAll" | "has"> | null | undefined,
+): WorkspaceScope {
+  const request = readFactoryRequest(search);
+  if (request === undefined && search?.has(WORKSPACE_SCOPE_HINT)) return { kind: "global" };
+  if (location?.detail && location.mode === "single") {
+    const scope = resolveWorkspaceScope({ ...location, detail: false }, factories, request);
+    return scope.kind === "factory" ? scope : { kind: "resource-pending" };
+  }
+  const scope = resolveWorkspaceScope(location, factories, request);
+  return scope.kind === "unavailable" ? { kind: "global" } : scope;
+}
+
 export function workspaceScopeHref(
   route: WorkspaceRoute,
   workspaceSlug: string,

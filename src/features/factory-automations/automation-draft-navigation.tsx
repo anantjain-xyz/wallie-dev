@@ -18,6 +18,7 @@ import {
 import { WorkspaceScopeContext } from "@/components/app-shell/workspace-scope-context";
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
+import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { FactorySelector } from "@/features/factories/factory-selector";
 
@@ -42,6 +43,7 @@ type Destination = { href: string } | { navigate: () => void } | { traverse: () 
 
 export function AutomationDraftNavigation({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { startNavigation } = useOptionalRouteProgress();
   const dirtyRef = useRef(false);
   const restoreFocus = useRef<HTMLElement | null>(null);
   const [dirty, setDirtyState] = useState(false);
@@ -63,6 +65,7 @@ export function AutomationDraftNavigation({ children }: { children: ReactNode })
   function go(href: string) {
     const url = new URL(href, window.location.href);
     if (url.origin === window.location.origin) {
+      startNavigation(url.href);
       router.push(url.pathname + url.search + url.hash);
     } else {
       window.location.assign(url.href);

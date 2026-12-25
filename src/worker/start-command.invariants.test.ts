@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -18,7 +18,7 @@ const nodeFlags = workerArgs.slice(0, -1);
 const envFileFlags = nodeFlags.filter((flag) => flag.startsWith("--env-file"));
 
 function isFile(path: string) {
-  return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+  return existsSync(path) && statSync(path).isFile();
 }
 
 function resolveSource(importer: string, specifier: string) {

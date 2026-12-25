@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { BackLink } from "@/components/ui/back-link";
 import { GlassFill } from "@/components/ui/glass";
+import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 
 const DraftGuard = createContext<{
   busy: boolean;
@@ -108,6 +109,7 @@ export function ScorerDraftLink({
 }: Omit<ComponentProps<typeof Link>, "href" | "onNavigate"> & { back?: boolean; href: string }) {
   const draft = useScorerDraftGuard();
   const router = useRouter();
+  const { startNavigation, stopNavigation } = useOptionalRouteProgress();
   const DraftLink = back ? BackLink : Link;
   return (
     <DraftLink
@@ -116,7 +118,11 @@ export function ScorerDraftLink({
       onNavigate={(event) => {
         if (!draft?.dirty.current) return;
         event.preventDefault();
-        draft.guard(() => router.push(href));
+        stopNavigation();
+        draft.guard(() => {
+          startNavigation(href);
+          router.push(href);
+        });
       }}
     />
   );

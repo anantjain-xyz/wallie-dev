@@ -249,6 +249,62 @@ describe("Linear linked outcomes", () => {
     });
   });
 
+  it.each([200, 400])(
+    "retries a comment and a status write that Linear refused with RATELIMITED in an HTTP %s body",
+    async (status) => {
+      const { adapter, provider } = fixture();
+      const limited = () =>
+        Response.json({ errors: [{ extensions: { code: "RATELIMITED" } }] }, { status });
+      provider
+        .mockResolvedValueOnce(graph(scope))
+        .mockResolvedValueOnce(limited())
+        .mockResolvedValueOnce(graph(scope))
+        .mockResolvedValueOnce(limited())
+        .mockResolvedValueOnce(limited())
+        .mockResolvedValueOnce(limited());
+      const signal = AbortSignal.timeout(5_000);
+      const retry = { kind: "rate_limited", retryAfterSeconds: 300 };
+      await expect(adapter.send(target, signal)).resolves.toEqual(retry);
+      await expect(adapter.send(statusTarget, signal)).resolves.toEqual(retry);
+      // The read before a write, and a later observation, honor the same limit.
+      await expect(adapter.send(target, signal)).resolves.toEqual(retry);
+      await expect(adapter.observe(target, signal)).resolves.toEqual(retry);
+    },
+  );
+
+  it.each([
+    ["an unreadable body", new Response("Bad request", { status: 400 })],
+    ["no error", Response.json({}, { status: 400 })],
+    [
+      "another code",
+      Response.json({ errors: [{ extensions: { code: "OTHER" } }] }, { status: 400 }),
+    ],
+    [
+      "a second error",
+      Response.json(
+        { errors: [{ extensions: { code: "RATELIMITED" } }, { extensions: {} }] },
+        { status: 400 },
+      ),
+    ],
+    [
+      "partial data",
+      Response.json(
+        { data: { commentCreate: null }, errors: [{ extensions: { code: "RATELIMITED" } }] },
+        { status: 400 },
+      ),
+    ],
+    [
+      "a gateway failure",
+      Response.json({ errors: [{ extensions: { code: "RATELIMITED" } }] }, { status: 502 }),
+    ],
+  ])("keeps a failed write with %s uncertain so it is never posted twice", async (_, failure) => {
+    const { adapter, provider } = fixture();
+    provider.mockResolvedValueOnce(graph(scope)).mockResolvedValueOnce(failure);
+    await expect(adapter.send(target, AbortSignal.timeout(5_000))).resolves.toEqual({
+      kind: "uncertain",
+    });
+  });
+
   it("leaves a missing observation inconclusive without posting again", async () => {
     const { adapter, provider } = fixture();
     provider.mockResolvedValueOnce(graph(scope)).mockResolvedValueOnce(graph({ comment: null }));
