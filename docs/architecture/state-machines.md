@@ -2895,7 +2895,7 @@ A secret is `absent`, `unbound` or `bound`. A value change increments `material_
 
 ### Settings forms (client)
 
-**State lives in** `useApiAction` (`src/features/settings/use-api-action.ts`): `idle` → `pending` → `success` or `error`. `inFlightRef` drops a second click in the same frame. An unanswered request shows the form's "unconfirmed" text where one is defined.
+**State lives in** `useApiAction` (`src/features/settings/use-api-action.ts`): `idle` → `pending` → `success` or `error`. `inFlightRef` drops a second click in the same frame. A request without an answer ends after 305 s, when no route can still be running, and shows the form's "unconfirmed" text where one is defined.
 
 ### Tables and symbols without a state machine
 
@@ -3156,7 +3156,7 @@ Archive asks for confirmation when the session is `in_progress` or `rejected`, b
 | any                                  | poll failure                              | `none` + error             | not aborted, not canceling                                             |
 | `saved`                              | Remove                                    | `absent`                   | credential tag unchanged                                               |
 
-**Invariants**: a poll response for a flow that is no longer active is ignored.
+**Invariants**: a poll response for a flow that is no longer active is ignored. A key save or Cursor sign-in without an answer ends after 15 s, and the start of a ChatGPT sign-in after 305 s; both are reported as unconfirmed.
 Status reads (`useProviderAccessStatus`) are `checking`, `ready`, `unavailable` or `signed-out`; each read takes a new `checkId`, and applying a mutation receipt also advances it, so an older read cannot replace a newer status. Removal and key saves share one mutation lock. A removal needs the saved credential tag; without one it re-reads the status first. After an unconfirmed removal, closing the dialog re-reads the status before the lock is released.
 
 ### Shared request hooks

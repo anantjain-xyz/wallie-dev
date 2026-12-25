@@ -8,7 +8,10 @@ import { Button } from "@/components/ui/button";
 import { GlassLens } from "@/components/ui/glass-lens";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
-import { withAccessDeadline } from "@/features/settings/access-request-deadline";
+import {
+  LONGEST_ROUTE_TIMEOUT_MS,
+  withAccessDeadline,
+} from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
   ProviderAccessStatusFeedback,
@@ -357,11 +360,16 @@ export function CodexConnectionPanel({
       if (workspaceId) {
         params.set("workspaceId", workspaceId);
       }
-      const response = await fetch(`/auth/codex?${params.toString()}`, {
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      });
-      const data = (await response.json().catch(() => null)) as CodexDeviceFlow | null;
+      // Starting creates a sandbox, which can take far longer than an access check.
+      const { data, response } = await withAccessDeadline(async (signal) => {
+        const response = await fetch(`/auth/codex?${params.toString()}`, {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+          signal,
+        });
+        const data = (await response.json().catch(() => null)) as CodexDeviceFlow | null;
+        return { data, response };
+      }, LONGEST_ROUTE_TIMEOUT_MS);
       if (!response.ok || !data?.flowId || data.status === "error") {
         setError(
           codexSignInDetail(data?.error) ??
@@ -384,7 +392,7 @@ export function CodexConnectionPanel({
       }
       setDeviceFlow(data);
     } catch {
-      setError("Couldn’t start ChatGPT sign-in. Try again.");
+      setError("Wallie couldn’t confirm that ChatGPT sign-in started. Try again.");
     } finally {
       actionInFlightRef.current = false;
       setPendingAction(null);
@@ -464,19 +472,23 @@ export function CodexConnectionPanel({
     setError(null);
     keyTest.setNotice(null);
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          credential,
-          credentialType,
-          expiresAt:
-            credentialType === "codex_access_token" && expiresOn
-              ? new Date(`${expiresOn}T23:59:59.000Z`).toISOString()
-              : null,
-        }),
-      });
-      const data = await readProviderJson<CodexConnectionStatus>(response);
+      const data = await withAccessDeadline(async (signal) =>
+        readProviderJson<CodexConnectionStatus>(
+          await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              credential,
+              credentialType,
+              expiresAt:
+                credentialType === "codex_access_token" && expiresOn
+                  ? new Date(`${expiresOn}T23:59:59.000Z`).toISOString()
+                  : null,
+            }),
+            signal,
+          }),
+        ),
+      );
       if (data.credentialType !== credentialType || typeof data.checkedAt !== "string") {
         throw new Error();
       }

@@ -6,6 +6,7 @@ import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { EmptyState } from "@/components/ui/page-sections";
+import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
   ProviderAccessStatusFeedback,
@@ -132,12 +133,16 @@ export function OpenCodeConnectionPanel({
     setNotice(null);
     keyTest.setNotice(null);
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credential }),
-      });
-      const data = await readProviderJson<OpenCodeConnectionStatus>(response);
+      const data = await withAccessDeadline(async (signal) =>
+        readProviderJson<OpenCodeConnectionStatus>(
+          await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ credential }),
+            signal,
+          }),
+        ),
+      );
       if (data.connected !== true || typeof data.checkedAt !== "string") throw new Error();
       applyStatus({ ...data, providers: data.providers ?? status.providers });
       setCredential("");
@@ -177,17 +182,21 @@ export function OpenCodeConnectionPanel({
     saveInFlight.current = true;
     setSaving("provider");
     try {
-      const response = await fetch(`/api/opencode/providers/${encodeURIComponent(id.value)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credential: providerCredential }),
-      });
-      const data = await readProviderJson<{
-        checkedAt: string;
-        providerId: string;
-        providers: OpenCodeProviderCredentialStatus[];
-        verification?: unknown;
-      }>(response);
+      const data = await withAccessDeadline(async (signal) =>
+        readProviderJson<{
+          checkedAt: string;
+          providerId: string;
+          providers: OpenCodeProviderCredentialStatus[];
+          verification?: unknown;
+        }>(
+          await fetch(`/api/opencode/providers/${encodeURIComponent(id.value)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ credential: providerCredential }),
+            signal,
+          }),
+        ),
+      );
       if (
         data.providerId !== id.value ||
         typeof data.checkedAt !== "string" ||

@@ -3,6 +3,11 @@
 import { useCallback, useRef, useState } from "react";
 
 import { idleActionFeedback, type ActionFeedback } from "@/components/ui/action-feedback";
+import {
+  LONGEST_ROUTE_TIMEOUT_MS,
+  RequestDeadlineError,
+  withAccessDeadline,
+} from "@/features/settings/access-request-deadline";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 
@@ -102,8 +107,10 @@ export function useApiAction<TResponse, TArgs extends unknown[] = [], TResult = 
       setFeedback({ message: null, status: "pending" });
 
       try {
-        const response = await call(...args);
-        const payload = await readResponseJson<TResponse>(response);
+        const { payload, response } = await withAccessDeadline(async () => {
+          const response = await call(...args);
+          return { payload: await readResponseJson<TResponse>(response), response };
+        }, LONGEST_ROUTE_TIMEOUT_MS);
         const result = await onSuccess?.(payload, args, response);
         const message = resolveSuccessText(successText, payload, args);
 
@@ -130,7 +137,9 @@ export function useApiAction<TResponse, TArgs extends unknown[] = [], TResult = 
               (error.status >= 500 ? safeError.unconfirmed : undefined) ??
               fallback;
           } else {
-            message = safeError.unconfirmed ?? fallback;
+            message =
+              safeError.unconfirmed ??
+              (error instanceof RequestDeadlineError ? error.message : fallback);
           }
         }
 

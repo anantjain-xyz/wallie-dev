@@ -5,6 +5,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { useOptionalToast } from "@/components/ui/toast";
+import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
   ProviderAccessStatusFeedback,
@@ -63,12 +64,16 @@ export function ClaudeCodeConnectionPanel({
     setError(null);
     keyTest.setNotice(null);
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credential }),
-      });
-      const data = await readProviderJson<ClaudeCodeConnectionStatus>(response);
+      const data = await withAccessDeadline(async (signal) =>
+        readProviderJson<ClaudeCodeConnectionStatus>(
+          await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ credential }),
+            signal,
+          }),
+        ),
+      );
       if (data.connected !== true || typeof data.checkedAt !== "string") throw new Error();
       applyStatus(data);
       setCredential("");

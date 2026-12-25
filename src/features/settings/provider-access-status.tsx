@@ -25,6 +25,11 @@ export class ProviderRequestError extends Error {
   }
 }
 
+/** The answer was lost, late or unreadable, so the request may still have taken effect. */
+export function isUnconfirmedRequest(error: unknown) {
+  return !(error instanceof ProviderRequestError) || error.status >= 500;
+}
+
 export async function readProviderJson<T>(response: Response): Promise<T> {
   if (response.status === 422) {
     const body: unknown = await response.json().catch(() => null);

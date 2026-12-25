@@ -8,6 +8,7 @@ import { useOptionalToast } from "@/components/ui/toast";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
+  isUnconfirmedRequest,
   ProviderAccessStatusFeedback,
   providerActionError,
   readProviderJson,
@@ -144,18 +145,30 @@ export function CursorConnectionPanel({
     setError(null);
     setNotice(null);
     try {
-      const response = await fetch(endpoint, {
-        body: JSON.stringify({ workspaceId }),
-        headers: { "Content-Type": "application/json" },
-        method: "POST",
-      });
-      const data = await readProviderJson<FlowResponse>(response);
+      const data = await withAccessDeadline(async (signal) =>
+        readProviderJson<FlowResponse>(
+          await fetch(endpoint, {
+            body: JSON.stringify({ workspaceId }),
+            headers: { "Content-Type": "application/json" },
+            method: "POST",
+            signal,
+          }),
+        ),
+      );
       if (!data.flowId || !activeStatuses.includes(data.status)) throw new Error();
       setFlow(data);
     } catch (reason) {
       popupRef.current?.close();
       setConnecting(false);
-      setError(providerActionError(reason, "Cursor", "Couldn’t start Cursor sign-in. Try again."));
+      setError(
+        providerActionError(
+          reason,
+          "Cursor",
+          isUnconfirmedRequest(reason)
+            ? "Wallie couldn’t confirm that Cursor sign-in started. Try again."
+            : "Couldn’t start Cursor sign-in. Try again.",
+        ),
+      );
     } finally {
       connectInFlight.current = false;
     }
