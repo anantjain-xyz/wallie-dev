@@ -155,7 +155,7 @@ export function OnboardingPageClient({
 }: OnboardingPageClientProps) {
   const renderNow = initialNow ?? "1970-01-01T00:00:00.000Z";
   const router = useRouter();
-  const { startNavigation } = useOptionalRouteProgress();
+  const { startNavigation, stopNavigation } = useOptionalRouteProgress();
   const [data, setData] = useState(initialData);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -633,8 +633,10 @@ export function OnboardingPageClient({
   function guardLink(event: { preventDefault: () => void }, destination: string) {
     if (navigationDisabled || saveInFlightRef.current || leaveAction) {
       event.preventDefault();
+      stopNavigation();
     } else if (dirtyStep) {
       event.preventDefault();
+      stopNavigation();
       requestLeave(() => {
         startNavigation(destination);
         router.push(destination);

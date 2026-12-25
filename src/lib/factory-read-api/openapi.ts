@@ -176,7 +176,7 @@ const mutationPaths = Object.fromEntries(
             "413": mutationError("The JSON request exceeds the supported size."),
             "415": mutationError("The request requires application/json."),
             "422": mutationError(
-              "Current factory or agent configuration cannot admit the session.",
+              "Current factory, agent, or repository configuration cannot admit the session.",
             ),
             "429": {
               ...mutationError("The workspace or service principal reached a request limit."),

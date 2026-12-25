@@ -116,4 +116,78 @@ describe("ViewportCoordinator", () => {
 
     expect(scrollBy).toHaveBeenLastCalledWith({ behavior: "instant", top: 60 });
   });
+
+  describe("while a focused field is scrolled off screen", () => {
+    function renderScrolledAway() {
+      Object.defineProperty(window, "visualViewport", {
+        configurable: true,
+        value: new VisualViewportStub(),
+      });
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+        callback(0);
+        return 1;
+      });
+      vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+      const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+      const page = ({
+        error = "",
+        linked = false,
+        label = "just now",
+        toast = false,
+      }: { error?: string; label?: string; linked?: boolean; toast?: boolean } = {}) => (
+        <>
+          <ViewportCoordinator />
+          <input
+            aria-describedby={linked ? "field-hint field-error" : "field-hint"}
+            aria-label="Field"
+          />
+          <p id="field-hint">Hint</p>
+          {linked ? (
+            <div>
+              <p id="field-error" role="alert">
+                {error}
+              </p>
+            </div>
+          ) : null}
+          <time>{label}</time>
+          {toast ? <div role="status">Saved elsewhere.</div> : null}
+        </>
+      );
+      const view = render(page());
+      const field = view.getByLabelText("Field");
+      vi.spyOn(field, "getBoundingClientRect").mockReturnValue({
+        bottom: -956,
+        top: -1000,
+      } as DOMRect);
+      field.focus();
+      scrollBy.mockClear();
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+      return {
+        scrollBy,
+        async update(state: Parameters<typeof page>[0]) {
+          view.rerender(page(state));
+          await settle();
+        },
+      };
+    }
+
+    it("leaves the reader in place when text elsewhere on the page changes", async () => {
+      const { scrollBy, update } = renderScrolledAway();
+      await update({ label: "1m ago" });
+      await update({ label: "1m ago", toast: true });
+      expect(scrollBy).not.toHaveBeenCalled();
+    });
+
+    it("scrolls to the field's own message when it appears, fills in or changes", async () => {
+      const { scrollBy, update } = renderScrolledAway();
+      await update({ error: "Required.", linked: true });
+      expect(scrollBy).toHaveBeenCalledOnce();
+      await update({ error: "Too long.", linked: true });
+      expect(scrollBy).toHaveBeenCalledTimes(2);
+      await update({ error: "", linked: true });
+      scrollBy.mockClear();
+      await update({ error: "Required.", linked: true });
+      expect(scrollBy).toHaveBeenCalledOnce();
+    });
+  });
 });

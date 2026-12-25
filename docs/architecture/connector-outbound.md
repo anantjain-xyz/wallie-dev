@@ -34,6 +34,10 @@ new installation generation.
 Observation has its own bounded attempts. Its lease, a provider rate limit, or
 credential repair cannot convert uncertainty to a write. An inconclusive
 provider lookup should stay unknown, including an eventually consistent miss.
+Linear answers a refused GraphQL request with HTTP 400 as well as 429. The
+Linear adapter treats a write as refused only when every error in that response
+has the same known code and there is no data. Any other failed write stays
+unknown. A rate limit without `Retry-After` waits five minutes.
 
 The worker processes one in-flight permit per installation and honors the
 installation's shared, bounded cooldown. Sending and observation have separate

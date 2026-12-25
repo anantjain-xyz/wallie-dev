@@ -952,7 +952,7 @@ export interface operations {
           "application/json": components["schemas"]["MutationError"];
         };
       };
-      /** @description Current factory or agent configuration cannot admit the session. */
+      /** @description Current factory, agent, or repository configuration cannot admit the session. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -1365,7 +1365,7 @@ export interface operations {
           "application/json": components["schemas"]["MutationError"];
         };
       };
-      /** @description Current factory or agent configuration cannot admit the session. */
+      /** @description Current factory, agent, or repository configuration cannot admit the session. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -1518,7 +1518,7 @@ export interface operations {
           "application/json": components["schemas"]["MutationError"];
         };
       };
-      /** @description Current factory or agent configuration cannot admit the session. */
+      /** @description Current factory, agent, or repository configuration cannot admit the session. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -1813,7 +1813,7 @@ export interface operations {
           "application/json": components["schemas"]["MutationError"];
         };
       };
-      /** @description Current factory or agent configuration cannot admit the session. */
+      /** @description Current factory, agent, or repository configuration cannot admit the session. */
       422: {
         headers: {
           [name: string]: unknown;

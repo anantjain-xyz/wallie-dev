@@ -98,6 +98,29 @@ Older completions can supply the latest unambiguous retained text and carry
 `legacy_unverified` provenance in the [attempt manifest](factory-session-inputs.md).
 Every artifact value remains agent-generated input.
 
+### Saved repository setup
+
+The install, build and test commands, package manager, setup notes and
+environment variable names saved for a repository (onboarding, or Workspace
+settings) reach every live and pinned stage that runs in that repository,
+except the specification stage, which changes no source.
+
+- [`loadRepositorySetup()`](../../src/lib/pipeline/repository-setup.ts) reads the
+  profile of the session's own writable repository, whichever repository is
+  primary. Without a profile, or with an empty one, the prompt has no setup
+  section. A failed read fails the attempt before the sandbox is created.
+- The values are typed by members or inferred from repository files, so they
+  render as one untrusted `repo.setupProfile` block after Wallie's own fixed
+  framing. Wallie never executes them. The agent decides whether to run them.
+- Only names of environment variables are included. An entry that is not a plain
+  name, including an empty (NULL) one, is dropped. Values reach a run only as workspace secrets.
+- Commands and the package manager are left out above 500 characters each, the
+  names stop at 4,000 characters, and the notes at 5,000.
+- Each attempt, including a retry, reads the current settings, so correcting a
+  command and retrying uses the correction. The setup is not part of the
+  [frozen run context](factory-session-inputs.md#frozen-run-context). The attempt
+  manifest's prompt digest covers the text that was sent.
+
 ## Current instruction and trust boundary
 
 The production `runStage()` path classifies every prompt slot before rendering.

@@ -78,7 +78,7 @@ Each write takes a UUID in the `Idempotency-Key` header.
 | 410    | An authorized retained resource lacks readable content or provenance.       |
 | 413    | The request body exceeded the supported size.                               |
 | 415    | The command expected an application/json body.                              |
-| 422    | The requested agent or factory execution configuration is unavailable.      |
+| 422    | The agent, repository, or factory configuration cannot admit the session.   |
 | 429    | A workspace or principal quota applies. Wait for `Retry-After`.             |
 | 503    | The read service is temporarily unavailable.                                |
 

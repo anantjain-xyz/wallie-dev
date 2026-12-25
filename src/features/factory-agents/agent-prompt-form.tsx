@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { ContentSection, PinnedStatus } from "@/components/ui/page-sections";
 import { PinnedBar } from "@/components/ui/page-sections-client";
+import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { useToast } from "@/components/ui/toast";
 import {
   factoryEditorPost,
@@ -88,6 +89,7 @@ export function AgentPromptForm({
   releaseSettings?: ReactNode;
 }) {
   const router = useRouter();
+  const { startNavigation } = useOptionalRouteProgress();
   const { pushToast } = useToast();
   const identifierId = useId();
   const baseHelpId = useId();
@@ -173,7 +175,10 @@ export function AgentPromptForm({
       event.preventDefault();
       event.stopPropagation();
       const href = destination.pathname + destination.search + destination.hash;
-      confirmLeave(() => router.push(href));
+      confirmLeave(() => {
+        startNavigation(href);
+        router.push(href);
+      });
     }
     window.addEventListener("beforeunload", warnOnUnload);
     document.addEventListener("click", guardLink, true);
@@ -183,7 +188,7 @@ export function AgentPromptForm({
       window.removeEventListener("beforeunload", warnOnUnload);
       document.removeEventListener("click", guardLink, true);
     };
-  }, [confirmLeave, dirty, factoryId, create, router]);
+  }, [confirmLeave, dirty, factoryId, create, router, startNavigation]);
 
   const review = useApiAction<unknown>({
     async call() {

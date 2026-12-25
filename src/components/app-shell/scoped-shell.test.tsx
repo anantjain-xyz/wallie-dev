@@ -155,7 +155,7 @@ describe("scoped application shell", () => {
     expect(header().queryByRole("combobox", { name: "Factory" })).toBeNull();
     expect(navigation().getByRole("link", { name: "Inbox" })).toHaveAttribute(
       "href",
-      "/w/tandem/inbox",
+      "/w/tandem/inbox?factory=mobile",
     );
     expect(screen.getByRole("main")).toContainElement(
       screen.getByRole("combobox", { name: "Factory" }),
@@ -483,6 +483,33 @@ describe("scoped application shell", () => {
       `/w/tandem/${scenario.page}?factory=platform`,
       { scroll: false },
     );
+  });
+
+  it("keeps the addressed factory in every link while its page is still loading", async () => {
+    router.path = "/w/tandem/agents";
+    const view = render(shell({ snapshot: receipt() }));
+    await header().findByRole("combobox", { name: "Factory" });
+    const factoryViews = () => within(screen.getByRole("navigation", { name: "Factory views" }));
+    const hrefs = () =>
+      [...navigation().getAllByRole("link"), ...factoryViews().getAllByRole("link")].map((link) =>
+        link.getAttribute("href"),
+      );
+    const settled = hrefs();
+    expect(settled).toContain("/w/tandem/workflows?factory=mobile");
+
+    // The next page's URL is in place, but only the previous page has reported its scope.
+    const previous = receipt();
+    router.path = "/w/tandem/context";
+    view.rerender(shell({ snapshot: previous }));
+    expect(header().queryByRole("combobox", { name: "Factory" })).toBeNull();
+    expect(factoryViews().getByRole("link", { name: "Workflows" })).toHaveAttribute(
+      "href",
+      "/w/tandem/workflows?factory=mobile",
+    );
+    const pending = hrefs();
+    view.rerender(shell({ snapshot: receipt() }));
+    await header().findByRole("combobox", { name: "Factory" });
+    expect(pending).toEqual(hrefs());
   });
 
   it("keeps Settings global and only forwards an account- and workspace-keyed preference", () => {

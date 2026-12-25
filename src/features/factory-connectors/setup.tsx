@@ -43,7 +43,7 @@ const setupMessage: Record<ConnectorSetupCommand["action"], string> = {
   release: "Resource released. Another factory or workspace can map it now.",
   disconnect: "Connector disconnected.",
   github_request: "GitHub request label saved.",
-  disable_github_request: "New sessions are off for this request type.",
+  disable_github_request: "Requests stopped. They stay off until you save a request label.",
 };
 
 const providerName: Record<ConnectorProvider, string> = {
@@ -730,6 +730,13 @@ export function GitHubRequestRule({
           "New sessions are off for this request type."
         )}
       </p>
+      {current && !current.enabled ? (
+        <p className="text-sm text-muted">
+          Requests turn off when you stop them, or when the factory release, resource mapping, or
+          execution grant changes. Save a request label to turn them on. Going back to an earlier
+          release can also turn them on, unless you stop them.
+        </p>
+      ) : null}
       {current?.enabled && !savedLabel ? (
         <ResourceIdDetails ids={[currentId]} label="Saved label ID" />
       ) : null}
@@ -744,10 +751,11 @@ export function GitHubRequestRule({
             }}
             type="button"
           >
-            {current?.enabled ? "Edit request label" : "Find repository labels"}
+            {current ? "Edit request label" : "Find repository labels"}
           </Button>
         ) : null}
-        {current?.enabled ? (
+        {/* A rule reported off can still be stored on, and a rollback would resume it. */}
+        {current ? (
           <Button
             className="ui-button"
             disabled={inactive}
@@ -812,7 +820,7 @@ export function GitHubRequestRule({
       ) : null}
       <DestructiveConfirmationDialog
         actionLabel="Stop new sessions"
-        description="No new sessions will start from these requests. Existing sessions and delivery history stay available."
+        description="No new sessions will start from these requests until you save a request label. Existing sessions and delivery history stay available."
         errorMessage={message?.kind === "error" ? message.text : null}
         onConfirm={() => void disableIntake()}
         onOpenChange={(open) => {

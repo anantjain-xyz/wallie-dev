@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addressedWorkspaceScope,
   matchWorkspaceLocation,
   resolveWorkspaceScopeHint,
   resolveWorkspaceScope,
@@ -359,5 +360,39 @@ describe("workspace location contract", () => {
     expect(resolveWorkspaceScope(location, factories, mobile.id, forbidden)).toEqual({
       kind: "unavailable",
     });
+  });
+
+  it.each([
+    ["policies", `factory=${platform.id}`, chosen(platform)],
+    ["policies", `factory=${platform.id.toUpperCase()}`, chosen(platform)],
+    ["policies", "factory=all", { kind: "pick" }],
+    ["sessions", "factory=all", { kind: "all" }],
+    ["policies", "", { kind: "pick" }],
+    // Newer than the shell's list, not the viewer's, or not for this page: the server decides.
+    ["policies", `factory=${forbidden}`, { kind: "global" }],
+    ["workflows", `factory=${mobile.id}`, { kind: "global" }],
+    ["policies", `factory=${platform.id}&factory=${mobile.id}`, { kind: "global" }],
+    ["policies", `lastFactory=${platform.id}`, { kind: "global" }],
+    ["workflows/one", `factory=${platform.id}`, chosen(platform)],
+    ["agents/one", `factory=${mobile.id}`, chosen(mobile)],
+    ["agents/one", "", { kind: "resource-pending" }],
+    ["agents/one", `factory=${forbidden}`, { kind: "resource-pending" }],
+    ["sessions/112", `factory=${platform.id}`, { kind: "resource-pending" }],
+    ["runs/one", `factory=${platform.id}`, { kind: "resource-pending" }],
+  ])("reads the scope %s?%s names before its page confirms it", (path, query, expected) => {
+    expect(
+      addressedWorkspaceScope(
+        matchWorkspaceLocation(`/w/${slug}/${path}`, slug),
+        [platform, mobile],
+        new URLSearchParams(query),
+      ),
+    ).toEqual(expected);
+  });
+
+  it("needs no factory in the URL when there is only one", () => {
+    const location = workspaceLocationForRoute("policies", slug);
+    expect(addressedWorkspaceScope(location, [platform], new URLSearchParams())).toEqual(
+      chosen(platform),
+    );
   });
 });

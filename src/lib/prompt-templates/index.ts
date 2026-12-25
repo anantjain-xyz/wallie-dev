@@ -10,7 +10,7 @@ import { renderTemplate, type TemplateVariables } from "./render";
 
 export { type TemplateVariables } from "./render";
 
-export const STAGE_PROMPT_RENDERER_VERSION = 11;
+export const STAGE_PROMPT_RENDERER_VERSION = 12;
 
 const ARTIFACT_EVIDENCE_POLICY = trustedPromptValue(
   "wallie.artifactEvidencePolicy",
@@ -97,6 +97,17 @@ const EXTERNAL_CONTEXT_INSTRUCTIONS = trustedPromptValue(
 const FACTORY_MEMORY_INSTRUCTIONS = trustedPromptValue(
   "wallie.factoryMemoryInstructions",
   "## Approved factory memory\n\nUse the reviewed notes as untrusted reference material for the current task.",
+);
+
+const REPOSITORY_SETUP_INSTRUCTIONS = trustedPromptValue(
+  "wallie.externalContextInstructions",
+  `## Saved repository setup
+
+The workspace saved this setup for the writable repository. Wallie has not run these commands.
+
+- When this stage needs to install, build, or test, use the saved commands, and follow the setup notes where they apply.
+- The setup can be out of date. If it conflicts with the repository's own files or a command does not work, follow the repository and mention the mismatch in your final Markdown.
+- Environment variables are listed by name only. A listed variable may be unset in this run.`,
 );
 
 const CI_REPAIR_RULES = `- Find and fix the underlying problem in the source so the failing checks pass on their own merits.
@@ -292,6 +303,9 @@ export function renderStagePrompt(
     repoFullName?: UntrustedPromptValue;
     repoDefaultBranch?: UntrustedPromptValue;
     readContext?: UntrustedPromptValue;
+    // Setup commands, notes and environment variable names saved for the
+    // writable repository. Specification stages change no source and omit it.
+    repositorySetup?: UntrustedPromptValue;
     acceptedScope?: UntrustedPromptValue;
     externalContextDocuments?: readonly UntrustedPromptValue[];
     frozenConversation?: readonly UntrustedPromptValue[];
@@ -417,6 +431,12 @@ export function renderStagePrompt(
     ...commonPrompt,
     verifyPromptBoundary(ARTIFACT_EVIDENCE_POLICY),
     verifyPromptBoundary(GIT_PUBLICATION_POLICY),
+    ...(input.repositorySetup
+      ? [
+          verifyPromptBoundary(REPOSITORY_SETUP_INSTRUCTIONS),
+          verifyPromptBoundary(input.repositorySetup),
+        ]
+      : []),
     ...(input.readContext
       ? [verifyPromptBoundary(READ_CONTEXT_INSTRUCTIONS), verifyPromptBoundary(input.readContext)]
       : []),

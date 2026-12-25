@@ -413,7 +413,7 @@ function ProviderResources({
         ) : null}
         {inventory.canConfigure &&
         resource?.provider === "github" &&
-        (canUseProvider || resource.githubRequests.some((rule) => rule.enabled)) ? (
+        (canUseProvider || resource.githubRequests.length > 0) ? (
           <GitHubRequestRule
             canManageLabels={canUseProvider}
             disabled={refreshing}

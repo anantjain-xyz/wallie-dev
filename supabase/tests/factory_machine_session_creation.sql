@@ -176,8 +176,12 @@ select is((select count(*) from public.sessions where factory_id=pg_temp.creatio
 select is((select count(*) from public.session_conversation_messages where factory_id=pg_temp.creation_factory_id()),2::bigint,
   'each canonical session has one initial prompt across replays');
 
-select throws_ok($q$select pg_temp.machine_create(103,p_repo=>pg_temp.creation_id(22))$q$, '42501', null,
+select throws_ok($q$select pg_temp.machine_create(103,p_repo=>pg_temp.creation_id(22))$q$, 'PT422',
+  'The requested repository is not the writable repository of the execution grant.',
   'read context cannot replace the exact writable repository');
+select throws_ok($q$select pg_temp.machine_create(103,p_repo=>pg_temp.creation_id(999))$q$, 'PT422',
+  'The requested repository is not the writable repository of the execution grant.',
+  'an unknown repository gets the same refusal, so its existence is not revealed');
 select throws_ok($q$select pg_temp.machine_create(103,p_agent=>pg_temp.creation_id(40))$q$, 'PT422', null,
   'a different agent cannot replace the factory’s pinned implementation agent');
 
