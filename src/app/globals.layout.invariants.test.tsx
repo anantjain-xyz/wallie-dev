@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Verdict } from "@/components/insights/verdict";
 import { MarkdownContent } from "@/components/shared/markdown-content";
 import { renderMarkdown } from "@/components/shared/markdown-content.server";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -634,6 +635,31 @@ describe("globals.css layout invariants", () => {
         cleanup();
       }),
       { includeErrorInReport: true, numRuns: 20 },
+    );
+  });
+
+  it("leaves the headline of a verdict at least half of the row on every screen, however long its action is", () => {
+    fc.assert(
+      fc.property(
+        fc.string({ maxLength: 120 }),
+        fc.integer({ max: 1400, min: 320 }),
+        (name, width) => {
+          const { container } = render(
+            <Verdict action={<a href="#group">Open {name}</a>} headline="3 groups are ready" />,
+          );
+          const tracks = splitTopLevel(
+            styles.value(container.querySelector("section")!, "grid-template-columns", { width })!,
+            /[\s_]/,
+          );
+          // The glyph, the headline and, from 640px, the action, which only takes what it needs.
+          expect(tracks.slice(0, 2)).toEqual(["auto", "minmax(0,1fr)"]);
+          const share = tracks[2]?.match(/^fit-content\((\d+)%\)$/)?.[1];
+          expect(tracks).toHaveLength(width < 640 ? 2 : 3);
+          if (width >= 640) expect(Number(share), tracks[2]).toBeLessThanOrEqual(50);
+          cleanup();
+        },
+      ),
+      { includeErrorInReport: true, numRuns: 30 },
     );
   });
 

@@ -76,7 +76,7 @@ export function Verdict({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "ui-sheet grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-5",
+        "ui-sheet grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_fit-content(45%)] sm:px-5",
         className,
       )}
       data-tone={tone}
