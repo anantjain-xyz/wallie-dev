@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { test } from "vitest";
 
+import { WALLIE_GITHUB_BOT_COMMIT_AUTHOR } from "@/lib/sandbox/commit-author";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { integrateJoin, runBoundedJoinMerge, type JoinPlan } from "./join-git";
 
@@ -212,6 +213,23 @@ test("the same exact named input set creates a repeatable joined commit without 
     for (const known of [baseSha, leftSha, rightSha])
       await git(cwd, ["merge-base", "--is-ancestor", known, initial.commitSha]);
     assert.equal(await git(origin, ["rev-parse", "refs/heads/main"]), baseSha);
+  }));
+test("every merge commit of a join is authored and committed by the Wallie bot's GitHub account", async () =>
+  fixture(async ({ root, plan, integrate }) => {
+    const joined = await integrate(plan, "identity");
+    assert.equal(joined.kind, "candidate");
+    const identities = await git(join(root, "identity"), [
+      "log",
+      "--merges",
+      "--format=%an <%ae>|%cn <%ce>",
+      joined.commitSha,
+    ]);
+    const { name, email } = WALLIE_GITHUB_BOT_COMMIT_AUTHOR;
+    const bot = `${name} <${email}>`;
+    assert.deepEqual(
+      identities.split("\n"),
+      plan.branches.map(() => `${bot}|${bot}`),
+    );
   }));
 test("a conflict publishes no candidate and returns the exact incoming branch and unquoted path", async () =>
   fixture(async ({ origin, plan, integrate, baseSha, conflictingSha }) => {
