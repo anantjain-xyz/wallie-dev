@@ -167,7 +167,7 @@ How to read this: [README](README.md).
 - Root cause: dangling-anchor-target
 - Test: `src/app/oauth/authorize/layout.invariants.test.tsx`, “skip link target > exists on every product route: the page or one of its layouts composes a main-content element”
   - With the bug back: `AssertionError: expected [ 'oauth/authorize/page.tsx', …(1) ] to deeply equal []`
-- Note: Checks at module level that a target is composed, not that every conditional branch of a page shows it, nor that it is focusable or unique: HEAD violates focusability on workspace onboarding (see elsewhere).
+- Note: Checks at module level that a target is composed, not that every conditional branch of a page shows it, nor that it is unique.
 
 ### 37dd02fc-1: Skip link on the landing page did not skip the header
 
