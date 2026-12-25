@@ -561,10 +561,19 @@ describe("the sandbox of a device sign-in flow", () => {
 
 describe("canceling a device sign-in flow", () => {
   // Fix: 5cb4f7de (#927)
-  it("returns true exactly when the stored flow ends up canceled", async () => {
+  it("returns true exactly when the stored flow ends up canceled, and never leaves it waiting", async () => {
     const wrong = [];
-    // Another request ends or removes the flow before one of the database or sandbox calls.
-    const others = ["authenticated", "canceled", "error", "expired", "removed", "nothing"];
+    // Another request ends or removes the flow before one of the database or sandbox calls,
+    // or a poll stores its device code.
+    const others = [
+      "authenticated",
+      "canceled",
+      "error",
+      "expired",
+      "prompted",
+      "removed",
+      "nothing",
+    ];
     const logins = [
       { exitCode: null, login: "waiting" },
       { exitCode: 0, login: "signed in" },
@@ -594,7 +603,8 @@ describe("canceling a device sign-in flow", () => {
             };
             const canceled = await cancelCodexDeviceAuthFlow({ flowId: row.id, userId: USER });
             const stored = next.flow(row.id)?.status;
-            if (canceled !== (stored === "canceled")) {
+            const waiting = stored === "starting" || stored === "prompted";
+            if (canceled !== (stored === "canceled") || waiting) {
               wrong.push({ at, canceled, login, other, status, stored });
             }
             if (status === "starting" && other === "nothing") endedAlone.add(stored);
