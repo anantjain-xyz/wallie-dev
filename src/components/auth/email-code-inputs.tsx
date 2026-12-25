@@ -3,7 +3,6 @@
 import { useRef } from "react";
 
 const CODE_LENGTH = 6;
-const COMPLETE_CODE_PATTERN = /^[\s-]*\d(?:[\s-]*\d){5}[\s-]*$/;
 
 export type EmailCodeDigitUpdate = {
   clearExistingDigits: boolean;
@@ -38,14 +37,11 @@ export function getEmailCodeDigitUpdate(
   };
 }
 
+/** The code in a pasted text, which may hold some of the message around it. */
 export function normalizeCompleteEmailCode(value: string) {
   const digits = value.replace(/\D/g, "");
 
-  if (digits.length !== CODE_LENGTH || !COMPLETE_CODE_PATTERN.test(value)) {
-    return null;
-  }
-
-  return digits;
+  return digits.length === CODE_LENGTH ? digits : null;
 }
 
 export function EmailCodeInputs() {
