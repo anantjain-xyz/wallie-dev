@@ -186,8 +186,12 @@ export async function validateE2BConnection(connection: E2BConnection) {
     return { ok: true as const };
   } catch (error) {
     return {
-      error: error instanceof Error ? error.message : "E2B rejected the API key.",
+      error: error instanceof Error ? error.message : String(error),
       ok: false as const,
+      // The SDK reports a 403 (a blocked team) only as the start of the message.
+      rejected:
+        e2bSandboxDriver.isCredentialRefusal(error) ||
+        (error instanceof Error && error.message.startsWith("403: ")),
     };
   }
 }

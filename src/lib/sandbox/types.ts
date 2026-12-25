@@ -197,7 +197,8 @@ export interface SandboxProviderDriver<Connection extends SandboxConnection = Sa
   hasRecoverableSource(sandboxId: string, connection: Connection): Promise<boolean>;
   findAcquisition(identity: SandboxAcquisitionIdentity, connection: Connection): Promise<string[]>;
   stopById(sandboxId: string, connection: Connection): Promise<void>;
-  validate(connection: Connection): Promise<{ error?: string; ok: boolean }>;
+  /** `rejected` means the provider answered and refused the credentials; any other failure may pass. */
+  validate(connection: Connection): Promise<{ error?: string; ok: boolean; rejected?: boolean }>;
   /** True when the provider refused the credentials, not when it was unreachable. */
   isCredentialRefusal(error: unknown): boolean;
   /** Boot a short-lived sandbox whose commands outlive the request that started them. */

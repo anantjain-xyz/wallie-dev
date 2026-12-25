@@ -12,6 +12,7 @@ import {
   getEnabledSandboxProviders,
   loadWorkspaceSandboxConnection,
   loadWorkspaceSandboxSettings,
+  normalizeDaytonaApiUrl,
   SandboxConnectionActiveWorkError,
   SandboxConnectionInvalidError,
   SandboxConnectionMutationInProgressError,
@@ -41,8 +42,7 @@ import { saveVercelSandboxConnection } from "@/lib/vercel-sandbox/server";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 import { cleanupReplacedSandboxAcquisitions } from "@/lib/workspaces/deletion";
 
-/** Stable code for a Vercel check that couldn't finish; `sandbox-provider-section.tsx` allowlists it. */
-const VERCEL_CHECK_UNFINISHED_ERROR = "Vercel connection check could not finish.";
+const CHECKED_PROVIDERS = { daytona: "Daytona", e2b: "E2B", vercel: "Vercel" } as const;
 
 /** Stable code for refused stored credentials; `sandbox-provider-section.tsx` allowlists it. */
 const STORED_CREDENTIALS_REFUSED_ERROR =
@@ -82,7 +82,11 @@ export async function PUT(request: Request, context: RouteContext) {
       const parsed = upsertE2BSandboxConnectionSchema.safeParse(body);
       if (!parsed.success) return invalid(parsed.error.issues[0]?.message);
       const validation = await validateE2BSandboxCredentials(parsed.data);
-      if (!validation.ok) return invalid(validation.error);
+      if (!validation.ok) {
+        return validation.rejected
+          ? invalid("E2B rejected the API key.")
+          : unfinishedCheck("e2b", access.context.workspace.id, validation.error);
+      }
       if (existing) {
         await cleanupReplacedConnection(admin, existing.connection, access.context.workspace.id, {
           credentials: parsed.data,
@@ -99,13 +103,17 @@ export async function PUT(request: Request, context: RouteContext) {
     } else if (params.provider === "daytona") {
       const parsed = upsertDaytonaSandboxConnectionSchema.safeParse(body);
       if (!parsed.success) return invalid(parsed.error.issues[0]?.message);
-      let validation;
       try {
-        validation = await validateDaytonaSandboxCredentials(parsed.data);
+        normalizeDaytonaApiUrl(parsed.data.apiUrl);
       } catch (error) {
         return invalid(error instanceof Error ? error.message : undefined);
       }
-      if (!validation.ok) return invalid(validation.error);
+      const validation = await validateDaytonaSandboxCredentials(parsed.data);
+      if (!validation.ok) {
+        return validation.rejected
+          ? invalid("Daytona rejected the connection.")
+          : unfinishedCheck("daytona", access.context.workspace.id, validation.error);
+      }
       if (existing) {
         await cleanupReplacedConnection(admin, existing.connection, access.context.workspace.id, {
           credentials: validation.credentials,
@@ -125,18 +133,12 @@ export async function PUT(request: Request, context: RouteContext) {
       if (!parsed.success) return invalid(parsed.error.issues[0]?.message);
       const validation = await validateVercelSandboxCredentials(parsed.data);
       // 422 only when Vercel refused well-formed credentials, so the form offers the manual ID
-      // fields. A check that couldn't finish (network, Vercel 5xx, deadline) is 400 with a fixed
-      // code the form maps to retry copy; its detail can hold provider output, so only the log
-      // sees it.
+      // fields.
       if (!validation.ok) {
         if ("rejected" in validation && validation.rejected === true) {
           return invalid(validation.error, 422);
         }
-        console.warn("[sandbox-connection] Vercel credential check could not finish", {
-          error: validation.error,
-          workspaceId: access.context.workspace.id,
-        });
-        return invalid(VERCEL_CHECK_UNFINISHED_ERROR);
+        return unfinishedCheck("vercel", access.context.workspace.id, validation.error);
       }
       if (existing) {
         // A revoked token cannot retire its sandboxes. A validated replacement
@@ -284,6 +286,24 @@ function invalid(message?: string, status: 400 | 422 = 400) {
     { error: message || "Sandbox connection input is invalid." },
     { status },
   );
+}
+
+/**
+ * A check that couldn't finish (network, provider 5xx, deadline) is 400 with a fixed code that
+ * `sandbox-provider-section.tsx` maps to retry copy. Its detail can hold provider output, so only
+ * the log sees it.
+ */
+function unfinishedCheck(
+  provider: keyof typeof CHECKED_PROVIDERS,
+  workspaceId: string,
+  error: string | undefined,
+) {
+  const label = CHECKED_PROVIDERS[provider];
+  console.warn(`[sandbox-connection] ${label} credential check could not finish`, {
+    error,
+    workspaceId,
+  });
+  return invalid(`${label} connection check could not finish.`);
 }
 
 async function parseContext(

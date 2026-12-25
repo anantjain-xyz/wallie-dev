@@ -18,7 +18,8 @@ Every production provider implements:
 - `listRunning`: discover live Wallie-owned resources within the provider's
   supported scope.
 - `stopById`: idempotently request cleanup of a known resource.
-- `validate`: check connection credentials without starting a session job.
+- `validate`: check connection credentials without starting a session job, and say
+  whether a failure means the provider refused them (`rejected`).
 - `isCredentialRefusal`: tell refused credentials from an outage or timeout.
 - `createDetached` / `attachDetached`: boot a short-lived sandbox with no
   checkout for one background command that later requests reattach to by

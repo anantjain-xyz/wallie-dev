@@ -238,7 +238,9 @@ export async function createSessionSandbox(
   }
 }
 
-export async function validateSandboxConnection(connection: SandboxConnection) {
+export async function validateSandboxConnection(
+  connection: SandboxConnection,
+): ReturnType<SandboxProviderDriver["validate"]> {
   try {
     const result = await runBoundedSandboxProviderOperation({
       operation: "validate",
@@ -250,7 +252,7 @@ export async function validateSandboxConnection(connection: SandboxConnection) {
       : result;
   } catch (error) {
     if (error instanceof SandboxProviderDeadlineError) {
-      return { error: error.message, ok: false as const };
+      return { error: error.message, ok: false };
     }
     throw error;
   }

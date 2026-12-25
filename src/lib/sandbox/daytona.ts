@@ -453,8 +453,9 @@ export async function validateDaytonaConnection(connection: DaytonaConnection) {
     return { ok: true as const };
   } catch (error) {
     return {
-      error: error instanceof Error ? error.message : "Daytona rejected the connection.",
+      error: error instanceof Error ? error.message : String(error),
       ok: false as const,
+      rejected: daytonaSandboxDriver.isCredentialRefusal(error),
     };
   } finally {
     await client[Symbol.asyncDispose]();
