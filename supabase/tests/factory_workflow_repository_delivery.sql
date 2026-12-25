@@ -36,6 +36,64 @@ returns text language sql as $$
   from multi_owner owner cross join multi_join
 $$;
 
+-- A claim that the delivery fence refuses, whatever the reason and whether the delivery is pending or its lease
+-- has expired. Only a primary join that is not adopted yet leaves the delivery to a later claim.
+create function pg_temp.probe_refused_repository_claim(p_reason text, p_expired_lease boolean)
+returns text language plpgsql as $$
+declare
+  result text;
+  owner multi_owner;
+  writer public.factory_execution_grants;
+  exact_join uuid;
+begin
+  select * into strict owner from multi_owner;
+  select (receipt->>'joinId')::uuid into strict exact_join from multi_join;
+  if p_expired_lease then
+    perform pg_temp.claim_secondary_delivery();
+    update internal.factory_workflow_repository_delivery_state set claim_until = clock_timestamp() - interval '1 second'
+    where join_id = exact_join;
+  end if;
+  if p_reason = 'authority_unavailable' then
+    select * into strict writer from secondary_grant;
+    perform public.revoke_factory_execution_grant(writer.workspace_id, writer.factory_id, pg_temp.op651_id(1), writer.id,
+      writer.version, null);
+  end if;
+  -- Without triggers: the targets, intents and join outcomes are immutable in production.
+  set local session_replication_role = replica;
+  case p_reason
+    when 'authority_unavailable' then null;
+    when 'stale_repository_head' then
+      update internal.factory_workflow_secondary_repository_heads set receipt_id = gen_random_uuid()
+      where repository_id = pg_temp.op651_id(62);
+    when 'deadline_expired' then
+      update internal.factory_workflow_repository_delivery_targets set deadline_at = clock_timestamp() where join_id = exact_join;
+    when 'validation_unavailable' then
+      delete from internal.factory_workflow_repository_delivery_intents where join_id = exact_join;
+    when 'join_unavailable' then
+      delete from internal.factory_workflow_join_outcomes where join_id = exact_join;
+  end case;
+  set local session_replication_role = origin;
+  begin
+    result := coalesce(public.claim_factory_workflow_repository_delivery(owner."sessionId", owner.workspace_id, owner.factory_id,
+      owner.execution_generation, owner.ownership_token, exact_join, pg_temp.op651_id(62))::text, 'refused');
+  exception when others then result := sqlstate || ' ' || sqlerrm;
+  end;
+  select concat_ws(' ', result, state.status, state.blocker,
+      case when exists (select 1 from public.list_factory_workflow_repository_deliveries()) then 'listed' end)
+    into strict result from internal.factory_workflow_repository_delivery_state state where state.join_id = exact_join;
+  raise exception using errcode = 'P7777', message = 'Revert the isolated claim probe.';
+exception when sqlstate 'P7777' then
+  return result;
+end;
+$$;
+select is(pg_temp.probe_refused_repository_claim(reason, expired_lease),
+  case when reason = 'join_unavailable' then case when expired_lease then 'refused claimed' else 'refused pending' end
+    else 'refused blocked ' || reason end,
+  format('claiming a delivery (%s) whose fence answers %s records why it stopped and is not repeated',
+    case when expired_lease then 'expired lease' else 'pending' end, reason))
+from unnest(array['authority_unavailable', 'stale_repository_head', 'deadline_expired', 'validation_unavailable', 'join_unavailable']) reason
+cross join unnest(array[false, true]) expired_lease;
+
 create temp table first_secondary_lease as select pg_temp.claim_secondary_delivery() as claim;
 select is((select public.claim_factory_workflow_repository_delivery(
     owner."sessionId",owner.workspace_id,owner.factory_id,owner.execution_generation,owner.ownership_token,
