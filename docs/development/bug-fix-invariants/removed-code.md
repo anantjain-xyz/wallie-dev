@@ -40,6 +40,15 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
 - Note: Agents no longer write proof links; Wallie's publisher does. A second proof covers the guidance itself, which must not name raw GitHub files.
 
+### 12218569-1: Linear routing shows Saved before Linear is configured
+
+- Fix: [`12218569`](https://github.com/anantjain-xyz/wallie-dev/commit/12218569950ae249acd25a53112c9ed2b275e5e9) ([#211](https://github.com/anantjain-xyz/wallie-dev/pull/211))
+- Invariant: For every setup state without a Linear key, whichever steps were completed or skipped, the Linear row of the onboarding checks is not done, not success-toned and does not say that anything is saved, and the Settings checks do not show Linear as done.
+- Root cause: seeded-default-shown-as-configured
+- Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “Linear in the setup checks > is never shown as done or saved without a Linear key, whatever steps were completed”
+  - With the bug back: `Counterexample: [{"agentConfig":{"agent_model":"gpt-5.6-sol","agent_provider":"codex"},"canManage":true,"currentMember":{"id":"member-1","role":"owner"},"github":{"installation":null,"missingAppKeys":[],"missingWebhookK…`
+- Note: fad7b389 (#872) removed the health panel and its routing badge; Linear readiness now comes only from linearConnected.
+
 ### 124d6430-1: OAuth state cookie Secure flag tied to NODE_ENV
 
 - Fix: [`124d6430`](https://github.com/anantjain-xyz/wallie-dev/commit/124d64304bcdee40705c4463a1589a29fc45ad0a) ([#46](https://github.com/anantjain-xyz/wallie-dev/pull/46))
@@ -83,6 +92,15 @@ How to read this: [README](README.md).
 - Test: `src/lib/pipeline/processor-canceled-start.invariants.test.ts`, “a claimed job > gets a sandbox and an agent only if it is still started or running when its run starts, whenever before that it changed”
   - With the bug back: `Counterexample: ["queued",0,true]`
 
+### 2e7ea5eb-1: Linear stage mapping kept old stages after a pipeline save
+
+- Fix: [`2e7ea5eb`](https://github.com/anantjain-xyz/wallie-dev/commit/2e7ea5ebad9ad6028ef72727eebf8953c10afc2b) ([#302](https://github.com/anantjain-xyz/wallie-dev/pull/302))
+- Invariant: For every sequence of published pipelines in which stages are renamed, reordered, added or removed, the Rework and landing selectors offer exactly the stages of the latest one whenever the routing opens, and after a save refused for a changed pipeline is reloaded.
+- Root cause: stale-props
+- Test: `src/features/settings/factory-linear-stage-routing.removed-code.invariants.test.tsx`, “the Linear stage routing of a factory > offers exactly the stages of the latest published pipeline each time it opens, and again after a refused save is reloaded”
+  - With the bug back: `Counterexample: [[[{"id":"00000000-0000-4000-8000-000000000000","name":"Stage 0a","slug":"stage-0-a"},{"id":"00000000-0000-4000-8000-000000000001","name":"Stage 1a","slug":"stage-1-a"}],[{"id":"00000000-0000-4000-8000-0…`
+- Note: fcb12677 (#936) removed the Settings pipeline editor and its cross-island event. The factory stage routing form succeeds it; an already open form learns of a change only when a save is refused as stale (409).
+
 ### 30dbe056-1: Codex OAuth URL missed required parameters
 
 - Fix: [`30dbe056`](https://github.com/anantjain-xyz/wallie-dev/commit/30dbe056589d61d36d19333a3d16edc15dbde22a) ([#33](https://github.com/anantjain-xyz/wallie-dev/pull/33))
@@ -122,6 +140,15 @@ How to read this: [README](README.md).
 - Test: `src/app/auth/codex/route.redirect.invariants.test.ts`, “opening ChatGPT sign-in > never sends the browser to another site, and never gives Wallie's own address as the callback”
   - With the bug back: `Counterexample: ["https://a.aa","http://a.aa",true,"text/html"]`
 
+### 49448449-2: Start button stuck under StrictMode
+
+- Fix: [`49448449`](https://github.com/anantjain-xyz/wallie-dev/commit/494484493f689c5c0690cf1744eb884e107a4aa2) ([#116](https://github.com/anantjain-xyz/wallie-dev/pull/116))
+- Invariant: For every React effect in src (outside the dev gallery) whose own cleanup function writes true or false to a ref, the same effect writes the opposite (or a computed value) on mount, or the cleanup only returns the ref to its initial value and other code raises it.
+- Root cause: ref-not-reset-on-remount
+- Test: `src/lib/verification/react-effects.invariants.test.ts`, “flags that effect cleanups flip > are flipped back when the same effect runs again, so a StrictMode remount starts clean, unless the cleanup only returns a flag to its first value and other code raises it”
+  - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
+- Note: 49448449 removed the mounted ref of VerifyStep instead of resetting it; every remaining effect in src is scanned. Cleanups built by another module's call are not followed: they cannot name the component's refs.
+
 ### 4fee73f2-1: Missing default pipeline gave the Slack user silence
 
 - Fix: [`4fee73f2`](https://github.com/anantjain-xyz/wallie-dev/commit/4fee73f2769b146c807c5c31818c26740d94d4d3) ([#58](https://github.com/anantjain-xyz/wallie-dev/pull/58))
@@ -140,6 +167,26 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["app_mention",{"user":true}]`
 - Note: a265929a2 (#67) removed the original handler; the route added in a7936509c (#808) is its successor.
 
+### 50b65470-6: Failed progress update after a pipeline save repeated the whole save
+
+- Fix: [`50b65470`](https://github.com/anantjain-xyz/wallie-dev/commit/50b654709f47f7a408e8dd50fe1a4e4a8e4b694b) ([#929](https://github.com/anantjain-xyz/wallie-dev/pull/929))
+- Invariant: In the setup pipeline step, for every sequence of edits, save outcomes and failed progress updates, Continue writes the pipeline only when the draft has unsaved edits; and for every order of refreshes, step completions and answers, at most one onboarding request is in flight.
+- Root cause: retry-repeats-completed-write
+- Test: `src/features/onboarding/onboarding-page-client.save-sequence.invariants.test.tsx`, “saving the pipeline step of setup > writes the pipeline once per edited draft, and a Continue after a failed progress update sends only the progress update”
+  - With the bug back: `Counterexample: [[{"edits":false,"progress":"refused","save":"saved"},{"edits":false,"progress":"refused","save":"refused"}]]`
+- Test: `src/features/onboarding/onboarding-page-client.save-sequence.invariants.test.tsx`, “saving the pipeline step of setup > never has a setup refresh in flight together with a progress update or another refresh, for every order of requests and answers”
+  - With the bug back: `Counterexample: [["refresh"]]`
+- Note: 1ecddd2f (#1265) removed the dedicated "Retry updating progress" button; the shared footer Continue is its successor.
+
+### 53bd8a26-1: Clicking a session cancelled its own prefetch
+
+- Fix: [`53bd8a26`](https://github.com/anantjain-xyz/wallie-dev/commit/53bd8a2603a070bacab90715b7cde71997fe9a07) ([#579](https://github.com/anantjain-xyz/wallie-dev/pull/579))
+- Invariant: For every hover, focus or mouse press followed by an unmodified click within 15 seconds, a session link opens exactly the address it is prefetching in full, not before that page has arrived or two seconds have passed since the click, and issues no second prefetch. Holds for bursts whose responses are less than 80 ms apart.
+- Root cause: click-races-own-prefetch
+- Test: `src/features/sessions/components/session-detail-link.prefetch-wait.invariants.test.tsx`, “a click on a session link > opens the page already being prefetched, once it has arrived or after two seconds, and never requests it again, for every click within 15 seconds”
+  - With the bug back: `Counterexample: ["focus",[5],0]`
+- Note: The entry is wrong that the wait is gone: waitForSessionDetailPrefetch is still used by session-detail-link.tsx. The router's own request handling needs a browser (e2e/session-detail-prefetch.spec.ts); the test checks what the link asks of it.
+
 ### 575740cd-8: A failed first heartbeat leaves the job marked as owned
 
 - Fix: [`575740cd`](https://github.com/anantjain-xyz/wallie-dev/commit/575740cd1cf098fae89aadab669d245fadad2f92) ([#168](https://github.com/anantjain-xyz/wallie-dev/pull/168))
@@ -155,6 +202,17 @@ How to read this: [README](README.md).
 - Root cause: unconstrained-enum-column
 - Outcome: **no-test**
 - Reason: 11577978b (#358) dropped agent_jobs.job_type, so a job of an unhandled type cannot be stored; src/lib/supabase/agent-jobs-migration.test.ts asserts that the column is gone. src/worker/loop.ts sends every claimed job through processFactoryWorkflowJoinJob and then processPipelineJob, with no type switch that could lack a branch.
+
+### 598544d9-1: Failed health shown as neutral
+
+- Fix: [`598544d9`](https://github.com/anantjain-xyz/wallie-dev/commit/598544d957eb5519386fbef463d668abede357b4) ([#118](https://github.com/anantjain-xyz/wallie-dev/pull/118))
+- Invariant: With the rest of setup ready, for every result of the last sandbox check (none, running, passed, failed), the setup row is rendered as danger exactly when the check failed and as success exactly when it passed; the danger badge differs from the neutral one in both themes.
+- Root cause: tone-lost-in-badge-class-map
+- Test: `src/components/ui/status.tones.invariants.test.tsx`, “status badge tones > give any two of success, warning, danger, neutral and in-progress a different text color and background in the light theme”
+  - With the bug back: `AssertionError: failed and not_started: color: expected '#54534e' not to be '#54534e' // Object.is equality`
+- Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “the sandbox check in setup > is danger exactly when the last check failed and success exactly when it passed”
+  - With the bug back: `AssertionError: error: expected [ 'neutral' ] to deeply equal [ 'danger' ]`
+- Note: 864994ac (#255) replaced the Health badge with Status, and the setup check table (#1257, #1259) replaced the panel. The fix's other half, a neutral tone for a check that never ran, was deliberately reversed there: that row reads "Needs action" (warning) with a button to run the check. The neutral statusTone left on the checklist item is read by no component, so it is not tested.
 
 ### 5d75a988-1: Settings anchors scroll the whole document
 
@@ -190,6 +248,33 @@ How to read this: [README](README.md).
 - Test: `src/lib/repo-onboarding/skills.invariants.test.ts`, “guidance for agents about screenshots > never asks for a screenshot in a commit, and forbids one wherever it asks for a capture”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
 - Note: Temporary screenshot commits were later dropped entirely: Wallie's publisher retains the proofs, so the rule is now that no guidance asks for one.
+
+### 77f2f29c-1: New session created in the default factory while another factory was on screen
+
+- Fix: [`77f2f29c`](https://github.com/anantjain-xyz/wallie-dev/commit/77f2f29c426b72ad8bd2cbdd4385078e29a96169) ([#742](https://github.com/anantjain-xyz/wallie-dev/pull/742))
+- Invariant: From the header button (on the Board, Sessions, Inbox, Factory and Settings pages) and from a create=1 link to the Board or the Sessions list, a session is requested only for the active factory in view, else for the only active factory of a page that shows all, else for the factory the person picked; with none of these nothing is requested. A create=1 link opens the dialog only on those two pages, and only when an active factory or all factories are in view.
+- Root cause: action-ignores-visible-scope
+- Test: `src/components/app-shell/shell-header.creation-scope.invariants.test.tsx`, “the factory a new session starts in > is the active factory in view, else the only active one of a page that shows all, else one the person picks, from the header and from a create=1 link”
+  - With the bug back: `Counterexample: [{"opensFrom":"header","page":"board","choice":0,"factories":[{"canManage":true,"id":"00000000-0000-4000-8000-000000000001","isDefault":true,"name":"Factory 1","status":"active"}],"view":"unavailable"}]`
+- Test: `src/components/app-shell/shell-header.creation-scope.invariants.test.tsx`, “the factory a new session starts in > is the active factory in view for every create=1 link to the Board or the Sessions list”
+  - With the bug back: `Counterexample: [{"opensFrom":"link","page":"board","choice":0,"factories":[{"canManage":true,"id":"00000000-0000-4000-8000-000000000001","isDefault":true,"name":"Factory 1","status":"active"},{"canManage":true,"id":"00…`
+
+### 7a4e2558-1: Maintenance feedback banner touched the panel above it
+
+- Fix: [`7a4e2558`](https://github.com/anantjain-xyz/wallie-dev/commit/7a4e2558d8206b9440b01dadea46afbf1f676d83) ([#332](https://github.com/anantjain-xyz/wallie-dev/pull/332))
+- Invariant: For every way a maintenance run can end (finished, partly finished, refused, unreadable or offline) and every width from 320px, the feedback banner has at least 8px of compiled vertical margin or gap on each side that has a neighbour.
+- Root cause: missing-layout-spacing
+- Test: `src/features/settings/maintenance-panel.removed-code.invariants.test.tsx`, “maintenance feedback > stands at least 8px clear of everything above and below it, for every way a maintenance run can end and at every width”
+  - With the bug back: `Counterexample: [() => new Response("not json"),320]`
+- Note: The Advanced island was deleted; MaintenanceIsland in setup-usage-islands.tsx and the banner inside maintenance-panel.tsx succeed it. The gap is computed from the compiled stylesheet, since jsdom has no layout.
+
+### 7cb0a2bb-1: Main fails its format check
+
+- Fix: [`7cb0a2bb`](https://github.com/anantjain-xyz/wallie-dev/commit/7cb0a2bbccec27c52e8538692293365cc0d1fdf7) ([#205](https://github.com/anantjain-xyz/wallie-dev/pull/205))
+- Invariant: For every tracked source file, prettier --check passes.
+- Root cause: unformatted-commit
+- Outcome: **no-test**
+- Reason: A unit test cannot state this: the invariant is one formatter run over the whole tree, which would format several thousand files inside one test. That run already exists as pnpm format:check, part of check:fast, in the required lint-and-format job, and it is what reported the bug; ci-workflows.invariants.test.ts keeps every check:fast command in that job. The reflowed paragraph itself was later rewritten with the landing page.
 
 ### 821e34b0-1: Logo shows a white box in dark mode
 
@@ -256,6 +341,15 @@ How to read this: [README](README.md).
 - Outcome: **example**
 - Reason: railway.json was deleted in 713e139ad (#564); docker/worker.Dockerfile holds the remaining start command. There is one image and one command, so there is no domain to generate over. The drain time is no longer in code: docs/deployment/worker-container.md tells the operator to pass --stop-timeout 2700.
 
+### 8f0dc9f7-1: Browser bundle had no Supabase env
+
+- Fix: [`8f0dc9f7`](https://github.com/anantjain-xyz/wallie-dev/commit/8f0dc9f73d3c92f5fdb27e7ec57cff7148e20669)
+- Invariant: Every module loaded at runtime by a "use client" module (outside the dev gallery) touches process.env only as a literal process.env.NEXT*PUBLIC*\* or process.env.NODE_ENV property access.
+- Root cause: env-not-inlined-in-client
+- Test: `src/env/client-bundle.invariants.test.ts`, “environment variables in browser code > are read as a literal process.env.NAME that Next.js inlines, or not at all, in every module a client component loads”
+  - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
+- Note: Static import graph over src: local imports, re-exports and literal dynamic imports; packages are not followed. An import that cannot be followed fails the test.
+
 ### 8f359e35-3: Run is marked successful before its artifact is durable
 
 - Fix: [`8f359e35`](https://github.com/anantjain-xyz/wallie-dev/commit/8f359e359145d09402a8afd3cc0e3e0ddf22c94b) ([#176](https://github.com/anantjain-xyz/wallie-dev/pull/176))
@@ -264,6 +358,26 @@ How to read this: [README](README.md).
 - Test: `supabase/tests/stage_publication_invariants.sql`, “publishing stores the artifact, session pointer, review status and run result together, or changes nothing, whichever write fails”
   - With the bug back: `(publish,false/false/2,"returned false with session in_progress, run success and 0 artifacts") (publish,false/false,"never published")`
 - Note: A committed test covers the successor, which publishes in one transaction; the proof is this cluster's own.
+
+### 93887585-1: Pipeline board shifted when loaded at 320px
+
+- Fix: [`93887585`](https://github.com/anantjain-xyz/wallie-dev/commit/938875854ac3ebf6a03cb8e0229c843237ae1181) ([#628](https://github.com/anantjain-xyz/wallie-dev/pull/628))
+- Invariant: For every set of lane statuses and every screen showing one stage at a time (narrower than 48rem or shorter than 32rem), nothing is shown above the first card of a lane and its spacing is the same on the loaded board as in the loading skeleton.
+- Root cause: skeleton-layout-drift
+- Test: `src/features/pipeline/layout.first-card.invariants.test.tsx`, “the first card of a stage > starts at the same height in its lane on the loaded board as in the loading skeleton, whatever the lane's status counts say, on every screen showing one stage”
+  - With the bug back: `Counterexample: [[{"cards":[{"createdAt":"2026-07-17T00:00:00.000Z","currentStageId":"stage-0","id":"session-0-0","latestRunId":null,"latestRunStatus":null,"linearIssueId":null,"linearIssueUrl":null,"number":1,"phaseSta…`
+- Note: 5d075f920 (#941) removed the reserved second line; fc8c37c43 (#1068) then hid the lane header on these screens, so the summary cannot shift the cards. Desktop lanes show the header and are outside this claim (see elsewhere).
+
+### 940aef5d-1: Shell navigation pages unreachable at compact widths
+
+- Fix: [`940aef5d`](https://github.com/anantjain-xyz/wallie-dev/commit/940aef5dd65f6b95c9f2be7431c2dd49e9c66e47) ([#619](https://github.com/anantjain-xyz/wallie-dev/pull/619))
+- Invariant: At every viewport width and on every workspace page, each navigation destination and each page of the current destination is linked from a displayed list that is not a clipped single row, either in the rail or in the drawer whose button is displayed at that width; the reserved scroll padding equals the measured header height, and no box around the header controls has a fixed height.
+- Root cause: content-clipped-at-narrow-width
+- Test: `src/components/app-shell/shell-header.reachability.invariants.test.tsx`, “application shell on every screen width > links every workspace destination and every page of the current one from a visible list that is not a clipped row, in the rail or in the drawer a visible button opens”
+  - With the bug back: `Counterexample: ["/w/acme",false,[320,280]]`
+- Test: `src/components/app-shell/shell-header.reachability.invariants.test.tsx`, “application shell on every screen width > reserves exactly the header's height above scrolled content whenever the header is resized, and never fixes that height”
+  - With the bug back: `Counterexample: ["/w/acme",[0.25],280]`
+- Note: Real clipping needs a layout engine; the test evaluates the compiled stylesheet (display, flex direction, wrap, overflow, height) on the rendered shell instead.
 
 ### 95264ff1-1: Activity showed member UUIDs as actor names
 
@@ -334,6 +448,26 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["!","stale"]`
 - Note: The original Slack actions were removed in a265929a2 (#67); the test guards the clarification answers of the route added in a7936509c (#808). Its Approve button does not obey the rule at HEAD: see elsewhere.
 
+### ae4acf3a-2: Optional Linear setup is reported as a missing requirement
+
+- Fix: [`ae4acf3a`](https://github.com/anantjain-xyz/wallie-dev/commit/ae4acf3a68701fa8c656a1e96077f6c2b4d1bdf1) ([#416](https://github.com/anantjain-xyz/wallie-dev/pull/416))
+- Invariant: For every setup state in which Linear has no key and was skipped, the Linear row is labelled optional, reads as skipped in a neutral tone in the onboarding checks and as skipped in the Settings checks, no other onboarding row differs from what it shows with Linear connected, and no agent requirement mentions Linear.
+- Root cause: optional-shown-as-required
+- Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “Linear in the setup checks > never warns about or waits for a Linear that was skipped, in the setup checks and the agent requirements”
+  - With the bug back: `Counterexample: [{"agentConfig":{"agent_model":"gpt-5.6-sol","agent_provider":"codex"},"canManage":true,"currentMember":{"id":"member-1","role":"owner"},"github":{"installation":null,"missingAppKeys":[],"missingWebhookK…`
+- Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “Linear in the setup checks > never warns in the Settings checks about a Linear that was skipped”
+  - With the bug back: `Counterexample: [{"agentConfig":{"agent_model":"gpt-5.6-sol","agent_provider":"codex"},"canManage":true,"currentMember":{"id":"member-1","role":"owner"},"github":{"installation":null,"missingAppKeys":[],"missingWebhookK…`
+- Note: fad7b389 (#872) removed the setup overview (setupHealthItems); the setup check table and the Settings readiness table succeed it.
+
+### bdb3cc2f-1: Dev-only login gated on NODE_ENV
+
+- Fix: [`bdb3cc2f`](https://github.com/anantjain-xyz/wallie-dev/commit/bdb3cc2f0a03fc534c843682309202f394a3d19c) ([#49](https://github.com/anantjain-xyz/wallie-dev/pull/49))
+- Invariant: For every combination of NODE_ENV with a supported, empty or missing VERCEL_ENV and WALLIE_DEPLOY_ENV, the deployment environment is the explicit setting, else the one Vercel reports, and NODE_ENV decides only when neither is set.
+- Root cause: env-detection-by-node-env
+- Test: `src/env/deploy.removed-code.invariants.test.ts`, “deployment environment > is the explicit setting, else what the platform reports, whatever NODE_ENV says, and is read from NODE_ENV only off the platform”
+  - With the bug back: `AssertionError: {"VERCEL_ENV":"production"}: expected 'development' to be 'production' // Object.is equality`
+- Note: c3e53b0f (#298) removed the password form and isLocalDev; getDeploymentEnvironment in the same file is the successor every dev-only page uses.
+
 ### bdb3cc2f-2: Rejection tests failing because the mock lacked a table
 
 - Fix: [`bdb3cc2f`](https://github.com/anantjain-xyz/wallie-dev/commit/bdb3cc2f0a03fc534c843682309202f394a3d19c) ([#49](https://github.com/anantjain-xyz/wallie-dev/pull/49))
@@ -357,6 +491,15 @@ How to read this: [README](README.md).
 - Outcome: **no-test**
 - Reason: The Public and Missing labels were removed in 03504b208 (#105), and the onboarding rows that offered each suggested name as a secret in c4568d1cf (#1264). Suggestions are now only an editable list in repository-profile-editor.tsx, and the secrets form of Settings starts empty and is given no suggestions.
 
+### c41838bb-2: Success and warning badges rendered neutral
+
+- Fix: [`c41838bb`](https://github.com/anantjain-xyz/wallie-dev/commit/c41838bbf08b7f978915af70d64cb2feee1e76c7) ([#96](https://github.com/anantjain-xyz/wallie-dev/pull/96))
+- Invariant: In both themes, every status badge has the text color and background of the tone it claims, and success, warning, danger, neutral and in-progress differ from each other in both.
+- Root cause: tone-lost-in-badge-class-map
+- Test: `src/components/ui/status.tones.invariants.test.tsx`, “status badge tones > give any two of success, warning, danger, neutral and in-progress a different text color and background in the light theme”
+  - With the bug back: `AssertionError: approved and not_started: color: expected '#54534e' not to be '#54534e' // Object.is equality`
+- Note: 864994ac (#255) replaced the onboarding Badge with the shared Status component. Neutral and subdued share colors at HEAD by design and are treated as one look, as are attention and progress.
+
 ### c4568d1c-1: Onboarding collected repository environment variables that no run ever read
 
 - Fix: [`c4568d1c`](https://github.com/anantjain-xyz/wallie-dev/commit/c4568d1cf70579473e52f5554d4312cba5f98d61) ([#1264](https://github.com/anantjain-xyz/wallie-dev/pull/1264))
@@ -375,6 +518,15 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: expected [ 'src/lib/app-url.ts', …(201) ] to deeply equal []`
 - Note: railway.json was removed in 713e139ad (#564) and Cloudflare keeps its watch paths in its dashboard; the test guards the build context of the self-hosted worker image, the source list left in the repository.
 
+### c94c84ef-1: Sessions empty state told members to resume a setup they cannot manage
+
+- Fix: [`c94c84ef`](https://github.com/anantjain-xyz/wallie-dev/commit/c94c84ef5ee918aacac7e5b0658640c39c0ff74f) ([#1236](https://github.com/anantjain-xyz/wallie-dev/pull/1236))
+- Invariant: For every onboarding status, a missing onboarding row included, and every member role, active or not, the empty board, the empty sessions list and the header offer the same setup action: none once setup is completed, "Resume setup" to active owners and admins, "View setup" to everyone else.
+- Root cause: ui-action-ignores-viewer-capability
+- Test: `src/features/sessions/components/sessions-zero-state.invariants.test.tsx`, “the setup action of a workspace without sessions > is the same on the board, in the sessions list and in the header, and only owners and admins resume setup, while setup is in_progress”
+  - With the bug back: `AssertionError: {"id":"member-1","is_active":false,"kind":"human","role":"owner"}: expected { board: [ 'Resume setup' ], …(2) } to deeply equal { board: [ 'View setup' ], …(2) }`
+- Note: The entry says no action is offered without an onboarding row; at HEAD the loaders read a missing row as setup not started, so the action is offered.
+
 ### ca5eb529-2: A terminal PR whose head repository was deleted still reported a head SHA as verified
 
 - Fix: [`ca5eb529`](https://github.com/anantjain-xyz/wallie-dev/commit/ca5eb529b654bdc55c115a46b49f8d9f1daffd48) ([#700](https://github.com/anantjain-xyz/wallie-dev/pull/700))
@@ -389,6 +541,15 @@ How to read this: [README](README.md).
 - Root cause: redundant-layout-change
 - Outcome: **not-a-bug**
 - Reason: The feedback box already had w-full inside the same flex column (items-end), so adding self-stretch changed nothing: measured in Chromium at 900px with and without it for four text lengths. 9779d92e (#174) reverted the class a minute later and HEAD has only w-full again.
+
+### dc9311d8-1: Session titles were cut to one line and numbers misaligned
+
+- Fix: [`dc9311d8`](https://github.com/anantjain-xyz/wallie-dev/commit/dc9311d844e193b1291d28d23d357a26b0ebfbd4) ([#347](https://github.com/anantjain-xyz/wallie-dev/pull/347))
+- Invariant: For every listed session and every width of the sessions table above 53rem, the title link wraps, is clamped and boxed at no fewer than two lines, and is baseline-aligned with its session number.
+- Root cause: over-truncation
+- Test: `src/features/sessions/list/session-row-actions.title-lines.invariants.test.tsx`, “the title of a session in the wide sessions table > wraps onto at least two lines and shares its first baseline with the session number at every table width above 53rem”
+  - With the bug back: `Counterexample: [{"archivedAt":null,"createdAt":"2026-12-01T10:00:00.000Z","currentArtifactVersion":1,"currentStageId":"stage","currentStageName":"0","currentStagePosition":1,"currentStageSlug":"build","id":"session","l…`
+- Note: At 53rem and below HEAD deliberately uses compact rows with a one-line title and no separate number, so the claim covers the wide table. jsdom has no layout: the test evaluates the compiled stylesheet, not painted lines.
 
 ### de72c359-3: Sidebar Search and Create buttons did nothing
 
@@ -422,6 +583,17 @@ How to read this: [README](README.md).
 - Root cause: nested-scroll-conflict
 - Test: `src/features/settings/settings-frame.scroll.invariants.test.tsx`, “scrolling in Settings > has no sideways scroller or sticky bar in its section list on screens narrower than 1024px, with the list open or closed”
   - With the bug back: `Counterexample: [false,320,320]`
+
+### e18ae465-1: Landing mockups show stages and URLs that do not exist
+
+- Fix: [`e18ae465`](https://github.com/anantjain-xyz/wallie-dev/commit/e18ae46569ec1a3ab17d88ada0d08f89567ab177) ([#230](https://github.com/anantjain-xyz/wallie-dev/pull/230))
+- Invariant: Every Wallie address in the app's source strings names wallie.dev or www.wallie.dev, and the landing page's sample factory has exactly the stages new workspaces are seeded with, in order.
+- Root cause: marketing-copy-drifts-from-product
+- Test: `src/components/landing/landing-page.mockups.invariants.test.tsx`, “Wallie addresses in the interface > name wallie.dev or www.wallie.dev, never another subdomain, in every string and text of the app's source”
+  - With the bug back: `AssertionError: expected [ { …(2) } ] to deeply equal []`
+- Test: `src/components/landing/scenario.invariants.test.tsx`, “default stage names in product copy > are the seeded stages in the sample factory and in any list of stages in the landing page”
+  - With the bug back: `AssertionError: expected [ 'product', 'engineering' ] to deeply equal [ 'plan', 'build' ]`
+- Note: c210c161 (#895) deleted product-mockups.tsx; the stage half is proven with the committed scenario.invariants.test.tsx.
 
 ### e2cec773-1: Done issues never reached the monitor stage
 
@@ -468,6 +640,15 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[{"canManage":true,"id":"00000000-0000-1000-8000-000000000000","isDefault":true,"name":"Factory 0","status":"active"},{"canManage":true,"id":"00000000-0000-1000-8000-000000000001","isDefault":false,"nam…`
 - Note: Overview was folded into Analytics in a2034958 (#876); the test guards the Analytics page.
 
+### e8e74a4c-1: useEffectEvent callback listed as an effect dependency
+
+- Fix: [`e8e74a4c`](https://github.com/anantjain-xyz/wallie-dev/commit/e8e74a4c9458999512a8061b0a0f8403d70aeb2e) ([#4](https://github.com/anantjain-xyz/wallie-dev/pull/4))
+- Invariant: For every named useEffectEvent result in src (outside the dev gallery), its identifier appears in no dependency array of any hook call in the function that declares it.
+- Root cause: unstable-effect-dependency
+- Test: `src/lib/verification/react-effects.invariants.test.ts`, “effect events > never appear in a dependency array of any hook, in every module that uses useEffectEvent”
+  - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
+- Note: The faulty array was on main in 8d45eff1a; #3 had already shortened it and #4 removed the events. The dropdown component no longer exists.
+
 ### e9e5312d-1: Commit count error in a shallow clone is read as no commits
 
 - Fix: [`e9e5312d`](https://github.com/anantjain-xyz/wallie-dev/commit/e9e5312db9d33cfde0cc243ef35297c5b7556b0a) ([#182](https://github.com/anantjain-xyz/wallie-dev/pull/182))
@@ -493,6 +674,24 @@ How to read this: [README](README.md).
 - Test: `src/lib/pipeline/canonical-pr-publisher.failures.invariants.test.ts`, “pull request synchronization that opened nothing > is counted and logged once with its operation, and never with the error's credentials, wherever it stopped”
   - With the bug back: `Counterexample: ["rejects","ghp_aAaa0AAa00aA0a00A0Aaa00AAaa0aAA0a0Aa"]`
 - Note: pull-request.ts and its no_commits outcome were removed by 5ed4d0b8 (#562); the canonical pull request drain now decides whether a stage gets a pull request.
+
+### ecfc2e61-1: Landing mockups contained focusable fake buttons
+
+- Fix: [`ecfc2e61`](https://github.com/anantjain-xyz/wallie-dev/commit/ecfc2e61174bb63f1c76a34c3287cffc0d6e67ca) ([#265](https://github.com/anantjain-xyz/wallie-dev/pull/265))
+- Invariant: In every state of the landing tour, no keyboard-focusable control sits in a decorative, inert or pointer-events-none subtree, every link leads to a section of the page, a page the app serves or an https address, and every unpressed button changes what the page shows.
+- Root cause: decoration-built-from-real-controls
+- Test: `src/components/landing/landing-page.mockups.invariants.test.tsx`, “the landing page's example artwork > holds no keyboard stop that is decorative or ignores the pointer, and every button and link does something, in every state of the tour”
+  - With the bug back: `Counterexample: [[]]`
+- Note: product-mockups.tsx was deleted by c210c161; the scenario-driven landing that replaced it must obey the same rule.
+
+### f777cfce-1: Raw enum values are shown as status labels
+
+- Fix: [`f777cfce`](https://github.com/anantjain-xyz/wallie-dev/commit/f777cfce269f19e4e56b5af4aaeefa1d3bb2bb4f) ([#160](https://github.com/anantjain-xyz/wallie-dev/pull/160))
+- Invariant: For every status value, session phase and agent_run_status enum value, compact or not, the text the shared Status component shows, unless its caller passes a label of its own, is words in sentence case without underscores.
+- Root cause: raw-enum-in-ui
+- Test: `src/components/ui/status.labels.invariants.test.tsx`, “status labels > are words in sentence case, never a stored value, for every status, session phase and run status, compact: true”
+  - With the bug back: `AssertionError: status awaiting_review: expected 'awaiting_review' to match /^[A-Z][a-z]*(?: [a-z]+)*$/`
+- Note: src/lib/labels.ts was deleted in c935221e; the typed STATUS_DEFINITIONS map of components/ui/status.tsx succeeds it.
 
 ### f789017e-2: Sandbox change made before the runtime panel subscribed was lost
 

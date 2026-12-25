@@ -11,10 +11,8 @@ One entry per bug fixed on `main` (up to `fdac584a2`): the rule the bug broke, t
 | [Route handlers and pages](app-and-routes.md)                              | 86    | 85            | 0            | 0       | 1         |
 | [Feature UI](features.md)                                                  | 448   | 434           | 1            | 11      | 2         |
 | [Scripts, CI and configuration](tooling.md)                                | 83    | 77            | 5            | 1       | 0         |
-| [Fixes to code that no longer exists](removed-code.md)                     | 63    | 53            | 1            | 8       | 1         |
-| Total                                                                      | 1084  | 1052          | 7            | 20      | 5         |
-
-21 more fixes are still being worked through and are not listed yet.
+| [Fixes to code that no longer exists](removed-code.md)                     | 84    | 73            | 1            | 9       | 1         |
+| Total                                                                      | 1105  | 1072          | 7            | 21      | 5         |
 
 ## How each entry was proven
 
