@@ -167,8 +167,12 @@ describe("WorkspaceOnboardingForm", () => {
       fc.asyncProperty(
         workspaceName,
         fc.oneof(
+          {
+            arbitrary: unprovenCreation.map((outcome) => ({ destination: null, outcome })),
+            weight: 3,
+          },
           fc
-            .oneof(unprovenCreation, otherAnswer, rejected, fc.constant(signedOut))
+            .oneof(otherAnswer, rejected, fc.constant(signedOut))
             .map((outcome) => ({ destination: null, outcome })),
           otherSuccess.map((outcome) => ({ destination: null, outcome })),
           receipt.map((body) => ({
