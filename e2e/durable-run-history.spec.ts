@@ -208,9 +208,10 @@ test("reopens an exact retained run after browser closure and worker restart", a
       ]);
       const activity = page.getByRole("list", { name: "Run activity" });
       await expect(activity.getByText(run.initialText, { exact: true })).toHaveCount(1);
+      await expect(page.getByRole("heading", { name: /^Running\b/ })).toBeVisible();
       await expect(
-        page.getByText("This attempt has no accepted artifact.", { exact: true }),
-      ).toBeVisible();
+        page.getByRole("link", { name: new RegExp(`^${run.stageSlug} · Version`) }),
+      ).toHaveCount(0);
 
       await context.setOffline(true);
       await expect(
