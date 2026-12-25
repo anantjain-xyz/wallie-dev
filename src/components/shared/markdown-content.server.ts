@@ -1,6 +1,8 @@
 import "server-only";
 
-import rehypeSanitize from "rehype-sanitize";
+import { createHash } from "node:crypto";
+
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeStringify from "rehype-stringify";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
@@ -129,8 +131,17 @@ function styleNode(node: HtmlNode, images: "link" | "text", parent?: HtmlNode, i
   if (tagClass) node.properties.className = [tagClass];
 
   if (node.tagName === "a") {
-    node.properties.target = "_blank";
-    node.properties.rel = ["noopener", "noreferrer", "nofollow"];
+    const { href } = node.properties;
+    const footnote =
+      node.properties.dataFootnoteRef !== undefined ||
+      node.properties.dataFootnoteBackref !== undefined;
+    if (footnote && typeof href === "string" && href.startsWith("#")) {
+      // Sanitizing prefixes every id but no href, so follow the id it wrote.
+      node.properties.href = `#${defaultSchema.clobberPrefix}${href.slice(1)}`;
+    } else {
+      node.properties.target = "_blank";
+      node.properties.rel = ["noopener", "noreferrer", "nofollow"];
+    }
   }
 
   if (node.tagName === "span" && node.properties.title === UNAVAILABLE_EVIDENCE) {
@@ -317,6 +328,14 @@ export type RenderedMarkdown = Readonly<{
   html: string;
 }>;
 
+/**
+ * Several documents share one page (an artifact beside a conversation), and each
+ * numbers its footnotes from 1. Sanitization adds the anti-clobbering prefix.
+ */
+function footnotePrefix(markdown: string): string {
+  return `${createHash("sha256").update(markdown).digest("hex").slice(0, 8)}-`;
+}
+
 /** The only parsing, GFM, sanitization, and styling pipeline for Wallie Markdown. */
 function renderMarkdownBody(
   markdown: string,
@@ -328,7 +347,7 @@ function renderMarkdownBody(
   const processor = unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(remarkRehype)
+    .use(remarkRehype, { clobberPrefix: footnotePrefix(markdown) })
     .use(resolveEvidenceLinks, evidenceLinks)
     .use(rehypeSanitize)
     .use(styleMarkdownHtml, images);
