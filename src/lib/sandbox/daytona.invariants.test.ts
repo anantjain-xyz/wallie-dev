@@ -19,14 +19,15 @@ type Backend = {
   submitted: (commandId: string) => unknown;
 };
 
-const mocked = vi.hoisted(() => ({ backend: undefined as unknown }));
+const mocked = vi.hoisted(() => ({ backend: undefined as unknown, waitedMs: 0 }));
 const backend = () => mocked.backend as Backend;
 
-// The poll delay is the only timer these commands use.
+// The poll delay is the only timer these commands use. It passes at once, on a clock of its own.
 vi.mock("node:timers/promises", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:timers/promises")>()),
-  setTimeout: async (_ms: number, value: unknown, options?: { signal?: AbortSignal }) => {
+  setTimeout: async (ms: number, value: unknown, options?: { signal?: AbortSignal }) => {
     options?.signal?.throwIfAborted();
+    mocked.waitedMs += ms;
     return value;
   },
 }));
@@ -122,6 +123,7 @@ const text = (error: unknown) => (error instanceof Error ? error.message : Strin
 let warnings: string[];
 beforeEach(() => {
   warnings = [];
+  vi.spyOn(performance, "now").mockImplementation(() => mocked.waitedMs);
   vi.spyOn(console, "warn").mockImplementation((message) => void warnings.push(String(message)));
 });
 afterEach(() => vi.restoreAllMocks());

@@ -18,7 +18,7 @@ COPY package.json pnpm-lock.yaml ./
 
 FROM dependencies AS build
 RUN pnpm install --frozen-lockfile
-COPY middleware.ts next.config.ts postcss.config.mjs tsconfig.json ./
+COPY next.config.ts postcss.config.mjs tsconfig.json tsconfig.build.json ./
 COPY src ./src
 COPY public ./public
 # No installation URLs, keys, or credentials are needed for the build.
@@ -35,7 +35,10 @@ COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/public ./public
 COPY --chown=node:node LICENSE package.json next.config.ts tsconfig.json ./
 # next start reloads this configuration at startup, including the exact avatar
-# origin allowlist. Standalone output would freeze it at build time.
+# origin allowlist. Standalone output would freeze it at build time. Every module
+# the configuration imports must be here; container-images.invariants.test.ts checks.
+COPY --chown=node:node src/lib/legacy-route-redirects.ts src/lib/routes.ts ./src/lib/
+COPY --chown=node:node src/lib/performance/session-prefetch.ts ./src/lib/performance/
 COPY --chown=node:node src/lib/storage/image-optimizer-config.ts ./src/lib/storage/
 
 USER node

@@ -299,7 +299,7 @@ How to read this: [README](README.md).
 - Root cause: runtime-dependency-misclassified
 - Test: `src/worker/start-command.invariants.test.ts`, “pnpm worker > has every package that its preloads are, or import, in production dependencies”
   - With the bug back: `AssertionError: expected [ 'tsx' ] to deeply equal []`
-- Note: Limited to the preloads: the wider claim, for every package the worker imports, is false at HEAD (see elsewhere).
+- Note: Limited to the preloads: the wider claim, for every package the worker imports, is enforced by `pnpm check:deps` (`no-dev-dependencies-at-runtime`).
 
 ### 61d06dbd-1: The iOS app quit at launch because its start path had no bundled file
 

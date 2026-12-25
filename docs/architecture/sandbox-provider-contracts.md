@@ -55,7 +55,10 @@ A command's result is its exit code, not the end of its log stream. When a
 Daytona log socket closes while the command runs, `exec` polls the command
 until it exits, the caller aborts, or the requested lifetime passes, then
 appends the output the stream missed to the logs. No live output arrives in
-between.
+between. A status request that times out, loses its connection, is throttled
+(408 or 429) or gets a 5xx is repeated. The wait ends when every request has failed
+for a minute since the first failure in a row; one that hangs fails after 30
+seconds, so that can take up to two minutes. Any other 4xx ends the wait at once.
 
 Daytona custom endpoints must be HTTPS, contain no embedded credentials, query,
 or fragment, and exactly match the cloud endpoint or operator allowlist.

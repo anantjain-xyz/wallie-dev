@@ -61,12 +61,15 @@ createServer(async (request, response) => {
     state.claims += 1;
     return reply(200, []);
   }
-  if (url.pathname === "/rest/v1/cursor_auth_flows") {
-    if (request.method === "PATCH") return reply(204, null);
-    if (request.method === "GET") {
-      state.cursorPolls += 1;
-      return reply(200, []);
-    }
+  if (url.pathname === "/rest/v1/rpc/claim_next_cursor_auth_flow" && request.method === "POST") {
+    state.cursorPolls += 1;
+    return reply(200, []);
+  }
+  if (url.pathname === "/rest/v1/rpc/claim_bot_turn" && request.method === "POST") {
+    return reply(200, []);
+  }
+  if (url.pathname === "/rest/v1/rpc/drain_bot_session_events" && request.method === "POST") {
+    return reply(200, { events: 0, notices: 0, failed: 0, has_more: false });
   }
   fail(`Unexpected request: ${request.method} ${url.pathname}`);
 }).listen(3001, "0.0.0.0");

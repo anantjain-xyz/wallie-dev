@@ -4,7 +4,7 @@
 !package.json
 !pnpm-lock.yaml
 !tsconfig.json
-!middleware.ts
+!tsconfig.build.json
 !next.config.ts
 !postcss.config.mjs
 !src
