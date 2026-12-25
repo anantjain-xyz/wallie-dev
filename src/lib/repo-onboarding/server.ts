@@ -53,6 +53,7 @@ type OnboardingRow = {
   last_error: string | null;
   setup_branch_name: string | null;
   setup_pr_number: number | null;
+  setup_pr_state: string | null;
   setup_pr_url: string | null;
   status: RepositoryOnboardingState["status"];
   updated_at: string | null;
@@ -222,7 +223,7 @@ export async function markRepositoryOnboardingReady(input: {
 }
 
 const ONBOARDING_COLUMNS =
-  "github_repository_id, status, setup_branch_name, setup_pr_number, setup_pr_url, installed_skill_version, installed_skill_hash, conflict_report, last_error, updated_at";
+  "github_repository_id, status, setup_branch_name, setup_pr_number, setup_pr_state, setup_pr_url, installed_skill_version, installed_skill_hash, conflict_report, last_error, updated_at";
 
 async function loadOnboardingRow(input: {
   admin: AdminClient;
@@ -240,10 +241,12 @@ async function loadOnboardingRow(input: {
   return data as OnboardingRow | null;
 }
 
+/** A merged PR that left conflicts behind keeps the row in `conflict`, but its work is done. */
 function hasInFlightSetupPullRequest(row: OnboardingRow | null): boolean {
   return Boolean(
     row &&
     (row.status === "pr_open" || row.status === "conflict") &&
+    row.setup_pr_state !== "merged" &&
     row.setup_branch_name &&
     row.setup_pr_number &&
     row.setup_pr_url,

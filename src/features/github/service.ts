@@ -12,6 +12,7 @@ import type {
 } from "@/features/github/contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { readAllRows, sortByFullName } from "@/lib/supabase/read-all-rows";
 
 type GitHubRepository = {
   archived: boolean;
@@ -24,12 +25,27 @@ type GitHubRepository = {
   name: string;
   private: boolean;
 };
+type RepositoryRow = Pick<
+  Tables<"github_repositories">,
+  | "default_branch"
+  | "default_programming_language"
+  | "description"
+  | "full_name"
+  | "html_url"
+  | "id"
+  | "is_archived"
+  | "name"
+  | "private"
+  | "repo_id"
+>;
 type RepositoryInsert = Database["public"]["Tables"]["github_repositories"]["Insert"];
 
 const installationSelect =
   "id, app_id, installation_id, installation_url, permissions, suspended, target_name, target_type, updated_at, workspace_id";
 const repositorySelect =
   "id, repo_id, name, full_name, private, html_url, description, default_programming_language, default_branch, is_archived";
+
+const REMOVAL_BATCH_SIZE = 200;
 
 let githubAppSingleton: App | null = null;
 
@@ -128,21 +144,7 @@ function mapInstallationSummary(
   };
 }
 
-function mapRepositorySummary(
-  row: Pick<
-    Tables<"github_repositories">,
-    | "default_branch"
-    | "default_programming_language"
-    | "description"
-    | "full_name"
-    | "html_url"
-    | "id"
-    | "is_archived"
-    | "name"
-    | "private"
-    | "repo_id"
-  >,
-): GitHubRepositorySummary {
+function mapRepositorySummary(row: RepositoryRow): GitHubRepositorySummary {
   return {
     defaultBranch: row.default_branch,
     defaultProgrammingLanguage: row.default_programming_language,
@@ -306,19 +308,21 @@ export async function syncGitHubRepositoriesForWorkspace(
     throw installationError;
   }
 
-  const { data: existingRepos, error: existingReposError } = await admin
-    .from("github_repositories")
-    .select(repositorySelect)
-    .eq("github_installation_id", installationRow.id);
-
-  if (existingReposError) {
-    throw existingReposError;
-  }
+  // An installation can have more repositories than one response holds.
+  const existingRepos = await readAllRows<{ repo_id: number }>((limit, after) => {
+    const page = admin
+      .from("github_repositories")
+      .select("repo_id")
+      .eq("github_installation_id", installationRow.id)
+      .order("repo_id", { ascending: true })
+      .limit(limit);
+    return after ? page.gt("repo_id", after.repo_id) : page;
+  });
 
   // List after reading the rows: a repository another sync adds while this
   // listing is in flight is then never treated as removed.
   const repositories = await listInstallationRepositories(values.installationId, input);
-  const existingRepoIds = new Set((existingRepos ?? []).map((repo) => repo.repo_id));
+  const existingRepoIds = new Set(existingRepos.map((repo) => repo.repo_id));
   const currentRepoIds = new Set(repositories.map((repo) => repo.id));
 
   if (repositories.length > 0) {
@@ -364,30 +368,31 @@ export async function syncGitHubRepositoriesForWorkspace(
 
   const removedRepoIds = [...existingRepoIds].filter((repoId) => !currentRepoIds.has(repoId));
 
-  if (removedRepoIds.length > 0) {
+  // The ids travel in the request URL, so a large removal needs several requests.
+  for (let start = 0; start < removedRepoIds.length; start += REMOVAL_BATCH_SIZE) {
     const { error: deleteError } = await admin
       .from("github_repositories")
       .delete()
       .eq("github_installation_id", installationRow.id)
-      .in("repo_id", removedRepoIds);
+      .in("repo_id", removedRepoIds.slice(start, start + REMOVAL_BATCH_SIZE));
 
     if (deleteError) {
       throw deleteError;
     }
   }
 
-  const { data: syncedRepos, error: syncedReposError } = await admin
-    .from("github_repositories")
-    .select(repositorySelect)
-    .eq("github_installation_id", installationRow.id)
-    .order("full_name", { ascending: true });
-
-  if (syncedReposError) {
-    throw syncedReposError;
-  }
+  const syncedRepos = await readAllRows<RepositoryRow>((limit, after) => {
+    const page = admin
+      .from("github_repositories")
+      .select(repositorySelect)
+      .eq("github_installation_id", installationRow.id)
+      .order("id", { ascending: true })
+      .limit(limit);
+    return after ? page.gt("id", after.id) : page;
+  });
 
   return {
     installation: mapInstallationSummary(installationRow),
-    repositories: (syncedRepos ?? []).map(mapRepositorySummary),
+    repositories: sortByFullName(syncedRepos).map(mapRepositorySummary),
   };
 }

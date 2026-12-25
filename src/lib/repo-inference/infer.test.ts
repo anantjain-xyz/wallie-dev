@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { repositoryProfileSavePayloadSchema } from "./contracts";
 import { inferRepositoryProfileFromFiles, type RepositoryInferenceFile } from "./infer";
 
 function file(path: string, content = ""): RepositoryInferenceFile {
@@ -134,5 +135,19 @@ describe("inferRepositoryProfileFromFiles", () => {
     ]);
 
     expect(profile.envKeySuggestions).toEqual(["API_KEY", "EMPTY", "DATABASE_URL"]);
+  });
+
+  it.each([120, 121, 400])("suggests a profile that can be saved for %i env keys", (count) => {
+    const keys = Array.from({ length: count }, (_, index) => `KEY_${index}`);
+    const profile = inferRepositoryProfileFromFiles([
+      file(".env.example", keys.map((key) => `${key}=\n`).join("")),
+      file(".env.sample", "ANOTHER=\n"),
+    ]);
+
+    const saved = repositoryProfileSavePayloadSchema.parse({
+      ...profile,
+      githubRepositoryId: "30000000-0000-4000-8000-000000000001",
+    });
+    expect(saved.envKeySuggestions).toEqual(keys.slice(0, 120));
   });
 });
