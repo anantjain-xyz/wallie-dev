@@ -5,6 +5,7 @@ import { createUtilitySandbox, stopSandboxById } from "@/lib/sandbox";
 import { prepareUtilitySandboxNode } from "@/lib/sandbox/setup";
 import type { SandboxConnection, SandboxHandle } from "@/lib/sandbox/types";
 import { loadRequiredWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
+import { withStorageUploadSignal } from "@/lib/supabase/storage-upload-signal";
 import {
   recordWorkspaceSandbox,
   reserveWorkspaceSandbox,
@@ -197,11 +198,13 @@ export const joinManagedResources: ManagedResources = {
       if (reservation.error || !reservation.data)
         throw new Error("The workflow join report upload was not reserved.");
       signal.throwIfAborted();
-      const { error } = await admin.storage.from(conflictBucket).upload(path, bytes, {
-        contentType: "application/json",
-        cacheControl: "0",
-        upsert: false,
-      });
+      const { error } = await withStorageUploadSignal(signal, () =>
+        admin.storage.from(conflictBucket).upload(path, bytes, {
+          contentType: "application/json",
+          cacheControl: "0",
+          upsert: false,
+        }),
+      );
       if (error) throw new Error("The workflow join report upload is uncertain.");
     },
     async download(path, signal) {
