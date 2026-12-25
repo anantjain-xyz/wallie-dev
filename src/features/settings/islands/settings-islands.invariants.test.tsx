@@ -235,7 +235,7 @@ describe("Settings islands", () => {
     const names = Object.keys(saves) as (keyof Saves)[];
     expect(names.map(refreshes)).toEqual(names.map((name) => [name, 1]));
     unmount();
-    expect(refreshes("github")).toEqual(["github", 1]);
+    expect(names.map(refreshes)).toEqual(names.map((name) => [name, 1]));
   });
 
   it("ignores repositories refreshed for a workspace the reader has left", async () => {

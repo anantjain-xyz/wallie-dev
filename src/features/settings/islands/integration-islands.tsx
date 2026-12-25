@@ -176,10 +176,13 @@ export function LinearIntegrationIsland({
   const [routing, setRouting] = useState(initialData.linearRouting);
   const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
   const broadcastSecrets = useRef(false);
+  const router = useRouter();
   const saved = useSavedSettingsChange(initialData.workspace.id);
   const updateSecrets: Dispatch<SetStateAction<SecretsChangedDetail>> = (update) => {
     broadcastSecrets.current = true;
     setSecrets(update);
+    // Not in the effect below, which doesn’t run for an answer that arrives after leaving.
+    router.refresh();
   };
   useEffect(() => {
     const handleSecretsChange = (event: Event) =>
@@ -191,8 +194,10 @@ export function LinearIntegrationIsland({
     if (!broadcastSecrets.current) return;
     broadcastSecrets.current = false;
     dispatchSettingsEvent(SETTINGS_SECRETS_CHANGED, secrets);
-    saved((current) => updateSecretsInSettingsData(current, secrets));
-  }, [saved, secrets]);
+    dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
+      updateSecretsInSettingsData(current, secrets),
+    );
+  }, [initialData.workspace.id, secrets]);
   const linearSecret = secrets.find((secret) => secret.key === "LINEAR_API_KEY") ?? null;
   return (
     <LinearConfigurationSection
@@ -218,10 +223,12 @@ export function WorkspaceSecretsIntegrationIsland({
 }) {
   const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
   const broadcastSecrets = useRef(false);
-  const saved = useSavedSettingsChange(initialData.workspace.id);
+  const router = useRouter();
   const updateSecrets: Dispatch<SetStateAction<SecretsChangedDetail>> = (update) => {
     broadcastSecrets.current = true;
     setSecrets(update);
+    // Not in the effect below, which doesn’t run for an answer that arrives after leaving.
+    router.refresh();
   };
   const { feedback, setMessage } = useIslandFeedback();
   useEffect(() => {
@@ -234,8 +241,10 @@ export function WorkspaceSecretsIntegrationIsland({
     if (!broadcastSecrets.current) return;
     broadcastSecrets.current = false;
     dispatchSettingsEvent(SETTINGS_SECRETS_CHANGED, secrets);
-    saved((current) => updateSecretsInSettingsData(current, secrets));
-  }, [saved, secrets]);
+    dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
+      updateSecretsInSettingsData(current, secrets),
+    );
+  }, [initialData.workspace.id, secrets]);
 
   return (
     <Section
