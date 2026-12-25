@@ -147,4 +147,43 @@ describe("pull request synchronization that opened nothing", () => {
       { numRuns: 20 },
     );
   });
+
+  it("reports a failed sweep or failure record by its RPC, reason and operation, without credentials, and still finishes the batch", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom("release_expired_pending_pr_reviews", "fail_session_pr_sync"),
+        fc.constantFrom("rejects" as const, "error result" as const),
+        fc.stringMatching(/^[a-z]{4,10} [a-z]{4,10}$/),
+        fc.stringMatching(/^ghp_[A-Za-z0-9]{36}$/),
+        async (failing, how, words, secret) => {
+          warn.mockClear();
+          const { admin } = install("repository", "rejects", new Error("Repository gone."));
+          const database = admin as unknown as { rpc(name: string, args: object): unknown };
+          const rpc = database.rpc.bind(database);
+          const error = { code: "42501", message: `${words}; Authorization: Bearer ${secret}` };
+          vi.spyOn(database, "rpc").mockImplementation((name, args) =>
+            name === failing
+              ? {
+                  abortSignal: () =>
+                    how === "rejects"
+                      ? Promise.reject(error)
+                      : Promise.resolve({ data: null, error }),
+                }
+              : rpc(name, args),
+          );
+          expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+            processed: 0,
+            failed: 1,
+          });
+          const lines = warn.mock.calls.map((line) => JSON.stringify(line));
+          const reports = lines.filter((line) => line.includes(failing));
+          expect(reports).toEqual([expect.stringContaining(words)]);
+          if (failing === "fail_session_pr_sync") expect(reports[0]).toContain(operation.id);
+          expect(lines.join()).not.toContain(secret);
+        },
+      ),
+      { numRuns: 40 },
+    );
+  });
 });
