@@ -194,11 +194,28 @@ const credentialName = fc
   )
   .map((parts) => parts.join(""));
 const reference = fc
-  .tuple(identifier, fc.boolean())
-  .map(([name, braces]) => (braces ? `\${${name}}` : `$${name}`));
+  .tuple(fc.oneof(identifier, credentialName), fc.constantFrom("$A", "${A}", "${A:-}", "${A:?}"))
+  .map(([name, form]) => form.replace("A", name));
 const header = (value: string, quote: string, bearer: string) =>
   `curl -H ${quote}Authorization: ${bearer}${value}${quote} https://example.test`;
 const quoted = fc.constantFrom('"', "'");
+/** Commands that hold a credential in a form other than a whole shell word or bearer header. */
+const credentialForm = fc.constantFrom<(name: string, value: string, quote: string) => string>(
+  (name, value, quote) => `curl -H ${quote}X-${name}: ${value}${quote} https://example.test`,
+  (name, value, quote) => `curl --header=${quote}${name}:${value}${quote} https://example.test`,
+  (_, value, quote) => header(value, quote, "token "),
+  (_, value, quote) => header(value, quote, "Basic "),
+  (name, value) => `curl https://example.test/?${name}=${value}`,
+  (name, value, quote) => `curl ${quote}https://example.test/?${name}=${value}${quote}`,
+  (name, value, quote) => `curl ${quote}https://example.test/?${name}=${value}&page=2${quote}`,
+  (name, value, quote) => `npm config set ${quote}//registry.test/:_${name}=${value}${quote}`,
+  (name, value) => `curl -d '{"${name}":"${value}","page":2}' https://example.test`,
+  (name, value) => `curl -d '{"page":2,"${name}": "'"${value}"'"}' https://example.test`,
+  (name, value) => `bash -c "curl -H 'X-${name}: ${value}' https://example.test"`,
+  (name, value) => `bash -c 'curl -H "X-${name}: ${value}" https://example.test'`,
+  (name, value) => `bash -c "curl -H \\"X-${name}: ${value}\\" https://example.test"`,
+  (name, value) => `cat <<EOF > config.yaml\n${name}: ${value}\nEOF`,
+);
 const harmlessPart = fc.constantFrom("pnpm test", "node check.js --ci", 'echo "done"', "FOO=bar");
 const referencePart = fc.oneof(
   fc
@@ -207,6 +224,9 @@ const referencePart = fc.oneof(
   fc
     .tuple(reference, quoted, fc.constantFrom("", "Bearer "))
     .map(([value, quote, bearer]) => header(value, quote, bearer)),
+  fc
+    .tuple(credentialForm, credentialName, reference, quoted)
+    .map(([form, name, value, quote]) => form(name, value, quote)),
 );
 const separator = fc.constantFrom(" ", " && ", "; ", " | ", "\n");
 const referenceParts = fc
@@ -328,6 +348,84 @@ describe("credentials in a validation command", () => {
       ),
       { numRuns: 500 },
     );
+  });
+
+  it("removes a literal credential in every other form, alone or beside a reference", () => {
+    const nearReference = fc.constantFrom<(value: string, variable: string) => string>(
+      (value) => value,
+      (value, variable) => `${variable}-${value}`,
+      (value, variable) => `${value}${variable}`,
+      (value) => `\${OTHER:-${value}}`,
+      (value) => `$(echo ${value})`,
+    );
+    fc.assert(
+      fc.property(
+        referenceParts,
+        separators,
+        fc.tuple(credentialForm, credentialName, literal, reference, quoted, nearReference),
+        fc.nat(),
+        (parts, between, [form, name, value, variable, quote, near], at) => {
+          const secret = form(name, near(value, variable), quote);
+          const mixed = parts.toSpliced(at % (parts.length + 1), 0, secret);
+          expect(redactValidationCommand(joined(mixed, between))).not.toContain(value);
+        },
+      ),
+      { numRuns: 1_000 },
+    );
+  });
+
+  it("treats a command without a reference like any other text", () => {
+    const part = fc.constantFrom(
+      ...[
+        "token",
+        "a",
+        "-",
+        "_",
+        ":",
+        "=",
+        " ",
+        '"',
+        "'",
+        "\\",
+        ",",
+        ";",
+        "&",
+        "`",
+        "$(",
+        ")",
+        "\n",
+      ],
+      ...["Authorization: ", "bearer ", '"password":', "{", "}", "."],
+    );
+    fc.assert(
+      fc.property(fc.array(part, { maxLength: 16 }), (parts) => {
+        const text = parts.join("");
+        expect(redactValidationCommand(text)).toBe(redactValidationText(text));
+      }),
+      { numRuns: 20_000 },
+    );
+  });
+
+  it.each([
+    'curl -H "X-Api-Key: $API_KEY literal-credential" https://example.test',
+    `curl -H "X-Api-Key: $API_KEY"'literal-credential' https://example.test`,
+    `curl -H 'Accept: a' "X-Api-Key: "$API_KEY' literal-credential'`,
+    'curl -H "Authorization: Digest literal-credential"',
+    'curl -u "$API_TOKEN:literal-credential" https://example.test',
+    "PASSWORD=literal-credential-token=$TOKEN pnpm test",
+    "TOKEN=$(printf literal-credential) pnpm test",
+    "TOKEN=${TOKEN:?literal-credential} pnpm test",
+    'TOKEN="$(printf "literal-credential")" pnpm test',
+  ])("does not take a reference near it for the whole value: %s", (text) => {
+    expect(redactValidationCommand(text)).not.toContain("literal-credential");
+  });
+
+  it.each([
+    'curl -u "$API_TOKEN:" https://example.test',
+    'test -n "${API_TOKEN:-}" && pnpm test',
+    'curl -u "$API_TOKEN:$API_SECRET" https://example.test',
+  ])("keeps a reference whose own name is a credential name: %s", (text) => {
+    expect(redactValidationCommand(text)).toBe(text);
   });
 
   // Fix: 3ea0c14b (#627)

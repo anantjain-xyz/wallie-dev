@@ -100,7 +100,11 @@ to the workspace, session, job and exact run attempt, with the captured commit
 SHA and validation tree. Only the current worker can pin it; an identical retry
 returns the original row, while a changed plan or checkpoint is rejected.
 Execution uses the saved plan. Known credentials in a plan are rejected before
-persistence; reference credentials through the command environment. Each
+persistence; reference credentials through the command environment. A command may
+name a credential only as one variable reference, such as `$TOKEN`, `${TOKEN}` or
+`${TOKEN:-}`: in an assignment, a quoted header, a URL parameter or a JSON field.
+Any other value for a credential name fails the plan, including a default, text
+beside the reference and a command substitution, because each can hold a literal. Each
 command receives the [workspace run environment](agent-harness.md#workspace-run-environment)
 from a file Wallie writes after the agent stops, and its log and reports redact
 those values.

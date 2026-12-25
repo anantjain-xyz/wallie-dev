@@ -300,22 +300,60 @@ export function redactValidationText(value: string, secrets: readonly string[] =
   return redactCredentialValues(value, secrets).replace(CREDENTIAL_VALUE, "$1[REDACTED]");
 }
 
-const ENV_REFERENCE = String.raw`\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`;
-const CREDENTIAL_REFERENCE_ASSIGNMENT = new RegExp(
-  String.raw`${CREDENTIAL_NAME}\s*=\s*(?:"${ENV_REFERENCE}"|'${ENV_REFERENCE}'|${ENV_REFERENCE})(?=$|[\s;&|()<>])`,
-  "gi",
-);
-const AUTHORIZATION_REFERENCE = new RegExp(
-  String.raw`(["'])authorization\s*:\s*(?:bearer\s+)?${ENV_REFERENCE}\1(?=$|[\s;&|()<>])`,
-  "gi",
-);
+/** `${TOKEN:-}`, `${TOKEN:?}` and the like: the default or message is empty. */
+const EMPTY_EXPANSION = /\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=?+]\}/g;
+const REFERENCE = String.raw`\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`;
+const REFERENCE_WORD = `(?:"${REFERENCE}"|'${REFERENCE}'|${REFERENCE})`;
+const WORD_END = String.raw`(?=$|[\s;&|()<>])`;
+const STARTS_WITH_WORD_END = new RegExp(`^${WORD_END}`);
 
-/** Only literal variable references are exempt; output always uses full redaction. */
+const REFERENCE_HEADER = String.raw`(?:\bauthorization|${CREDENTIAL_NAME}["']?)\s*[:=]\s*(?:(?:basic|bearer|token)\s+)?${REFERENCE_WORD}`;
+
+/** Each form of a credential whose whole value is one variable reference. */
+const CREDENTIAL_REFERENCES = [
+  // A quoted header.
+  String.raw`(["'])${REFERENCE_HEADER}\1${WORD_END}`,
+  // A header, URL, setting or line to its end.
+  String.raw`${REFERENCE_HEADER}(?=[ \t]*(?:$|[\r\n]))`,
+  // A user name without a password: the name itself is the reference.
+  String.raw`\$${CREDENTIAL_NAME}:$`,
+  // A shell word or a URL parameter.
+  String.raw`${CREDENTIAL_NAME}\s*=\s*${REFERENCE_WORD}${WORD_END}`,
+  // A JSON field, whether or not the shell quotes are interrupted around the reference.
+  String.raw`${CREDENTIAL_NAME}["']\s*:\s*"(?:${REFERENCE}|'${REFERENCE}'|'"${REFERENCE}"')"(?=\s*[,}\]])`,
+].map((source) => new RegExp(source, "gi"));
+const ESCAPED_OR_QUOTED = /\\[\s\S]|'([^']*)'|"((?:\\[\s\S]|[^"\\])*)"/g;
+
+/**
+ * Replaces each credential that is only a variable reference with `$`, which keeps
+ * the text around it apart and is itself a value to the name before it, if any.
+ * The end of a quoted text ends a value only when the shell word ends there too,
+ * and not when a command substitution inside it may have quotes of its own.
+ */
+function withoutCredentialReferences(code: string): string {
+  const text = CREDENTIAL_REFERENCES.reduce((rest, form) => rest.replace(form, "$$"), code);
+  return text.replace(
+    ESCAPED_OR_QUOTED,
+    (match: string, single: string | undefined, double: string | undefined, offset: number) => {
+      const content = single ?? double?.replace(/\\(["\\$`])/g, "$1");
+      if (content === undefined) return match;
+      const quote = match.charAt(0);
+      const isWholeValue =
+        STARTS_WITH_WORD_END.test(text.slice(offset + match.length)) &&
+        !(double !== undefined && /\$\(|`/.test(double));
+      // A dot after the text keeps a reference at its end from reading as a whole value.
+      const literals = isWholeValue
+        ? withoutCredentialReferences(content)
+        : withoutCredentialReferences(`${content}.`).slice(0, -1);
+      return quote + literals + quote;
+    },
+  );
+}
+
+/** Only variable references are exempt; output always uses full redaction. */
 export function redactValidationCommand(value: string, secrets: readonly string[] = []): string {
   if (redactCredentialValues(value, secrets) !== value) return redactValidationText(value, secrets);
-  const literals = value
-    .replace(CREDENTIAL_REFERENCE_ASSIGNMENT, "")
-    .replace(AUTHORIZATION_REFERENCE, "");
+  const literals = withoutCredentialReferences(value.replace(EMPTY_EXPANSION, "$${$1}"));
   return redactValidationText(literals, secrets) === literals
     ? value
     : redactValidationText(value, secrets);
