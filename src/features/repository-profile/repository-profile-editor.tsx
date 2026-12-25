@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent, type RefObject } from "react";
+import { useState, type ChangeEvent, type FocusEvent, type RefObject } from "react";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
@@ -87,7 +87,7 @@ function commandValue(text: string): string | null {
 /**
  * Keeps the text as typed while the draft holds its normalized value. Showing the
  * normalized value back would remove each trailing space, comma or newline on the
- * keystroke that enters it. The typed text gives way when the field loses focus or
+ * keystroke that enters it. The typed text gives way when focus leaves the field or
  * the draft value changes elsewhere, such as after an analysis or Cancel.
  */
 function useTypedText<T>(input: {
@@ -101,7 +101,10 @@ function useTypedText<T>(input: {
   const formatted = format(value);
 
   return {
-    onBlur: () => setTyped(null),
+    onBlur: (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      // Switching tab or window also blurs the field, but it stays the active element.
+      if (document.activeElement !== event.currentTarget) setTyped(null);
+    },
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       setTyped(event.target.value);
       onChange(parse(event.target.value));

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { useState } from "react";
@@ -103,6 +103,21 @@ describe("RepositoryProfileEditor", () => {
 
     await user.tab();
     expect(field).toHaveValue("ONE\nTWO\nTHREE");
+  });
+
+  it("keeps the typed text while the window loses focus", async () => {
+    const user = userEvent.setup();
+    const saved = renderEditable();
+    const field = screen.getByRole("textbox", { name: /Env key suggestions/ });
+
+    await user.type(field, "DATABASE_URL{Enter}");
+    // Switching tab or window blurs the field without changing the active element.
+    fireEvent.blur(field);
+    expect(field).toHaveFocus();
+    await user.keyboard("API_KEY");
+
+    expect(field).toHaveValue("DATABASE_URL\nAPI_KEY");
+    expect(saved.current.envKeySuggestions).toEqual(["DATABASE_URL", "API_KEY"]);
   });
 
   it("shows a value replaced elsewhere instead of the typed text", async () => {
