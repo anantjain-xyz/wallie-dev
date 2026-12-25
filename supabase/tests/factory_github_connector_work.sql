@@ -204,13 +204,21 @@ select ok(not pg_temp.issue_rule_enabled(), 'the inventory does not report a rul
 select pg_temp.activate_revision(id) from confirmed_revision;
 select ok(pg_temp.issue_rule_enabled(), 'activating the confirmed definition again restores the rule');
 select pg_temp.activate_revision(pg_temp.op651_id(900));
-select is(pg_temp.configure_request('issue', 1), 2::bigint, 'saving the same label confirms the new definition');
+select is((select public.disable_github_connector_request(scope.workspace_id, scope.factory_id, pg_temp.op651_id(1),
+  rule.resource_id, 'issue', 1) from github_request_scope scope
+  join internal.github_connector_request_rules rule using (workspace_id, factory_id) where rule.source_kind = 'issue'),
+  2::bigint, 'a manager can stop a rule that is only reported off');
+select pg_temp.activate_revision(id) from confirmed_revision;
+select ok(not pg_temp.issue_rule_enabled(), 'activating the confirmed definition again does not restore a stopped rule');
+select is(pg_temp.deliver_request(252, 52, 50), null::jsonb, 'a stopped rule starts no work after a rollback');
+select pg_temp.activate_revision(pg_temp.op651_id(900));
+select is(pg_temp.configure_request('issue', 2), 3::bigint, 'saving the same label confirms the new definition');
 select ok(pg_temp.issue_rule_enabled(), 'the inventory reports the confirmed rule as enabled');
 update public.factory_execution_grants grant_row set expires_at = clock_timestamp()
 from github_request_scope scope where grant_row.id = scope.grant_id;
 select ok(not pg_temp.issue_rule_enabled(), 'an expired execution grant also turns the reported rule off');
 
-select is(pg_temp.configure_request('issue', 2, false), 3::bigint, 'a manager can disable the existing request rule');
+select is(pg_temp.configure_request('issue', 3, false), 4::bigint, 'a manager can disable the existing request rule');
 select is(pg_temp.deliver_request(235, 35, 20), null::jsonb, 'a disabled rule cannot accept new activity');
 select is((select count(*) from public.sessions where workspace_id = pg_temp.op651_id(11)), 2::bigint,
   'all issue and PR deliveries created only their two authorized sessions');
