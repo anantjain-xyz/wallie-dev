@@ -244,15 +244,17 @@ class DaytonaSandboxHandle implements SandboxHandle {
 
     const killed = new AbortController();
     const socket: OutboundWebSocketTrace = {};
-    const result = outboundWebSocketTrace
-      .run(socket, () =>
+    // A kill ends every wait at once: the provider can fail or never answer it.
+    const result = observeUntilAbort(killed.signal, () =>
+      outboundWebSocketTrace.run(socket, () =>
         process.getSessionCommandLogs(
           sessionId,
           commandId,
           (data) => logs.push({ data, stream: "stdout" }),
           (data) => logs.push({ data, stream: "stderr" }),
         ),
-      )
+      ),
+    )
       .catch((error: unknown) => {
         // A socket lost after it opened says nothing about the command, however it ended.
         if (socket.failure?.phase === "midstream") return;
@@ -318,12 +320,16 @@ class DaytonaSandboxHandle implements SandboxHandle {
       })
       .finally(async () => {
         logs.close();
-        await process.deleteSession(sessionId).catch(() => undefined);
+        if (!killed.signal.aborted) await process.deleteSession(sessionId).catch(() => undefined);
       });
 
     const kill = async () => {
       killed.abort();
-      await process.deleteSession(sessionId).catch(() => undefined);
+      await process.deleteSession(sessionId).catch((error: unknown) => {
+        if (!(error instanceof DaytonaNotFoundError)) {
+          throw daytonaOperationError("session delete", error);
+        }
+      });
     };
     const abort = () => void kill().catch(() => undefined);
     if (opts.signal?.aborted) abort();

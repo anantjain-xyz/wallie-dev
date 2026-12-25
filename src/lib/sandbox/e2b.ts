@@ -9,7 +9,7 @@ import {
 import { SandboxLogBuffer, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels } from "./acquisition-identity";
 import { FileBackedDetachedCommand, fileBackedCommandLauncher } from "./detached-command";
-import { finalizeSandboxAcquisition } from "./lifecycle";
+import { finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
 import type {
   CreateDetachedSandboxInput,
   CreateSessionSandboxInput,
@@ -56,9 +56,9 @@ class E2BSandboxHandle implements SandboxHandle {
       timeoutMs: 0,
     });
 
-    let killed = false;
-    const result = command
-      .wait()
+    // A kill ends the wait at once: the provider can fail or never answer it.
+    const killed = new AbortController();
+    const result = observeUntilAbort(killed.signal, () => command.wait())
       .catch((error: unknown) => {
         if (error instanceof CommandExitError) {
           return {
@@ -67,7 +67,7 @@ class E2BSandboxHandle implements SandboxHandle {
             stdout: error.stdout,
           };
         }
-        if (killed) {
+        if (killed.signal.aborted) {
           return { exitCode: 137, stderr: command.stderr, stdout: command.stdout };
         }
         throw error;
@@ -75,7 +75,7 @@ class E2BSandboxHandle implements SandboxHandle {
       .finally(() => logs.close());
 
     const kill = async () => {
-      killed = true;
+      killed.abort();
       await command.kill();
     };
     const abort = () => void kill().catch(() => undefined);

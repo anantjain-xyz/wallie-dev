@@ -56,6 +56,7 @@ function textOf(chunks: Chunk[], stream: Chunk["stream"]) {
 const SANDBOX_ID = "sandbox-1";
 /** What the provider runs for each command, and what it saw. */
 const machine = vi.hoisted(() => ({
+  kill: async (): Promise<void> => undefined,
   run: undefined as unknown,
   stops: 0,
 }));
@@ -119,6 +120,7 @@ vi.mock("e2b", async (importOriginal) => {
               (stream === "stdout" ? options.onStdout : options.onStderr)?.(data),
             );
             return {
+              kill: () => machine.kill(),
               wait: async () => {
                 const exitCode = await remote.exited;
                 const result = {
@@ -149,7 +151,7 @@ vi.mock("@daytona/sdk", () => ({
         id: SANDBOX_ID,
         process: {
           createSession: async () => undefined,
-          deleteSession: async () => undefined,
+          deleteSession: () => machine.kill(),
           executeSessionCommand: async (session: string) => {
             commands.set(session, startProcess());
             return { cmdId: "command-1" };
@@ -204,6 +206,7 @@ function openSandbox(provider: SandboxProvider): Promise<SandboxHandle> {
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
 afterEach(() => {
+  machine.kill = async () => undefined;
   machine.run = undefined;
 });
 
@@ -260,6 +263,56 @@ describe("sandbox provider adapters", () => {
         ),
         { numRuns: 100 },
       );
+    },
+  );
+
+  it.each(["e2b", "daytona"] as const)(
+    "ends an aborted %s command with exit code 137, whatever the provider answers to the kill",
+    async (provider) => {
+      const kills = {
+        answered: async () => undefined,
+        hanging: () => new Promise<void>(() => undefined),
+        refused: async () => {
+          throw new Error("connection lost");
+        },
+      };
+      await fc.assert(
+        fc.asyncProperty(
+          fc.constantFrom(...Object.values(kills)),
+          chunks,
+          fc.boolean(),
+          async (kill, written, abortedEarly) => {
+            // The provider keeps the log stream open and never reports an exit.
+            const remote = new RemoteProcess();
+            machine.run = () => remote;
+            machine.kill = kill;
+            const sandbox = await openSandbox(provider);
+            const controller = new AbortController();
+            if (abortedEarly) controller.abort();
+            const command = await sandbox.exec("agent", [], { signal: controller.signal });
+            for (const chunk of written) remote.write(chunk);
+            controller.abort();
+            let exitCode: number | "pending" = "pending";
+            void command.exitCode.then((code) => (exitCode = code));
+            for (let turns = 0; turns < 5; turns += 1) await turn();
+            expect(exitCode).toBe(137);
+          },
+        ),
+        { numRuns: 60 },
+      );
+    },
+  );
+
+  it.each(["e2b", "daytona"] as const)(
+    "reports a %s kill that the provider refused to the caller that asked for it",
+    async (provider) => {
+      machine.run = () => new RemoteProcess();
+      const sandbox = await openSandbox(provider);
+      const command = await sandbox.exec("agent", []);
+      machine.kill = async () => {
+        throw new Error("connection lost");
+      };
+      await expect(command.kill()).rejects.toThrow();
     },
   );
 
