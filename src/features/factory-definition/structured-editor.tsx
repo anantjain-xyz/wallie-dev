@@ -506,7 +506,12 @@ export function StructuredFactoryDefinitionEditor({
     const next = { ...agent, ...patch };
     // Editing the agent drops the legacy, ignored turn cap from the draft.
     delete next.maxTurns;
-    update("agent", next);
+    // A service credential belongs to one provider.
+    onChange({
+      ...value,
+      agent: next,
+      ...(patch.provider ? { credentialBindingId: undefined } : {}),
+    });
   }
 
   function updateStage(index: number, patch: Partial<Stage>) {
