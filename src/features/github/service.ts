@@ -12,7 +12,7 @@ import type {
 } from "@/features/github/contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Database, Tables } from "@/lib/supabase/database.types";
-import { readAllRows } from "@/lib/supabase/read-all-rows";
+import { readAllRows, sortByFullName } from "@/lib/supabase/read-all-rows";
 
 type GitHubRepository = {
   archived: boolean;
@@ -25,6 +25,19 @@ type GitHubRepository = {
   name: string;
   private: boolean;
 };
+type RepositoryRow = Pick<
+  Tables<"github_repositories">,
+  | "default_branch"
+  | "default_programming_language"
+  | "description"
+  | "full_name"
+  | "html_url"
+  | "id"
+  | "is_archived"
+  | "name"
+  | "private"
+  | "repo_id"
+>;
 type RepositoryInsert = Database["public"]["Tables"]["github_repositories"]["Insert"];
 
 const installationSelect =
@@ -131,21 +144,7 @@ function mapInstallationSummary(
   };
 }
 
-function mapRepositorySummary(
-  row: Pick<
-    Tables<"github_repositories">,
-    | "default_branch"
-    | "default_programming_language"
-    | "description"
-    | "full_name"
-    | "html_url"
-    | "id"
-    | "is_archived"
-    | "name"
-    | "private"
-    | "repo_id"
-  >,
-): GitHubRepositorySummary {
+function mapRepositorySummary(row: RepositoryRow): GitHubRepositorySummary {
   return {
     defaultBranch: row.default_branch,
     defaultProgrammingLanguage: row.default_programming_language,
@@ -310,14 +309,15 @@ export async function syncGitHubRepositoriesForWorkspace(
   }
 
   // An installation can have more repositories than one response holds.
-  const existingRepos = await readAllRows((from, to) =>
-    admin
+  const existingRepos = await readAllRows<{ repo_id: number }>((limit, after) => {
+    const page = admin
       .from("github_repositories")
       .select("repo_id")
       .eq("github_installation_id", installationRow.id)
       .order("repo_id", { ascending: true })
-      .range(from, to),
-  );
+      .limit(limit);
+    return after ? page.gt("repo_id", after.repo_id) : page;
+  });
 
   // List after reading the rows: a repository another sync adds while this
   // listing is in flight is then never treated as removed.
@@ -381,18 +381,18 @@ export async function syncGitHubRepositoriesForWorkspace(
     }
   }
 
-  const syncedRepos = await readAllRows((from, to) =>
-    admin
+  const syncedRepos = await readAllRows<RepositoryRow>((limit, after) => {
+    const page = admin
       .from("github_repositories")
       .select(repositorySelect)
       .eq("github_installation_id", installationRow.id)
-      .order("full_name", { ascending: true })
       .order("id", { ascending: true })
-      .range(from, to),
-  );
+      .limit(limit);
+    return after ? page.gt("id", after.id) : page;
+  });
 
   return {
     installation: mapInstallationSummary(installationRow),
-    repositories: syncedRepos.map(mapRepositorySummary),
+    repositories: sortByFullName(syncedRepos).map(mapRepositorySummary),
   };
 }

@@ -468,9 +468,17 @@ describe("GitHub repository sync", () => {
         return new Response(null, { status: 204 });
       }
       expect(url.searchParams.get("order")).toMatch(/\b(repo_)?id\.asc$/);
-      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const key = url.searchParams.get("order")!.split(".")[0]!;
+      const after = url.searchParams.get(key)?.replace("gt.", "");
       const limit = Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000);
-      return Response.json([...table.values()].slice(offset, offset + limit));
+      const compare = (a: unknown, b: unknown) =>
+        typeof a === "number" ? a - Number(b) : String(a) < String(b) ? -1 : a === b ? 0 : 1;
+      return Response.json(
+        [...table.values()]
+          .filter((row) => after === undefined || compare(row[key], after) > 0)
+          .sort((a, b) => compare(a[key], b[key]))
+          .slice(0, limit),
+      );
     };
     mocked.createSupabaseAdminClient.mockReturnValue(
       createClient<Database>("http://localhost:54321", "fixture-key", {

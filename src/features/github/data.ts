@@ -11,7 +11,7 @@ import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts"
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import { mapRepositoryProfileRow } from "@/lib/repo-inference/server";
 import type { Database, Tables } from "@/lib/supabase/database.types";
-import { readAllRows } from "@/lib/supabase/read-all-rows";
+import { readAllRows, sortByFullName } from "@/lib/supabase/read-all-rows";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -151,43 +151,45 @@ export async function loadWorkspaceGitHubData(
       .order("updated_at", { ascending: false })
       .limit(1),
     // A workspace can have more repositories than one response holds.
-    readAllRows((from, to) =>
-      admin
+    readAllRows<RepositoryRow>((limit, after) => {
+      const page = admin
         .from("github_repositories")
         .select(repositorySelect)
         .eq("workspace_id", workspaceId)
-        .order("full_name", { ascending: true })
         .order("id", { ascending: true })
-        .range(from, to),
-    ),
-    readAllRows((from, to) =>
-      admin
+        .limit(limit);
+      return after ? page.gt("id", after.id) : page;
+    }),
+    readAllRows<OnboardingRow>((limit, after) => {
+      const page = admin
         .from("repository_onboarding_status")
         .select(onboardingSelect)
         .eq("workspace_id", workspaceId)
-        .order("id", { ascending: true })
-        .range(from, to),
-    ),
-    readAllRows((from, to) =>
-      admin
+        .order("github_repository_id", { ascending: true })
+        .limit(limit);
+      return after ? page.gt("github_repository_id", after.github_repository_id) : page;
+    }),
+    readAllRows<Tables<"workspace_repository_profiles">>((limit, after) => {
+      const page = admin
         .from("workspace_repository_profiles")
         .select(profileSelect)
         .eq("workspace_id", workspaceId)
         .order("id", { ascending: true })
-        .range(from, to),
-    ),
+        .limit(limit);
+      return after ? page.gt("id", after.id) : page;
+    }),
   ]);
 
   if (installationError) throw installationError;
 
   const onboardingByRepositoryId = new Map(
-    (onboardingRows as OnboardingRow[]).map((row) => [row.github_repository_id, row]),
+    onboardingRows.map((row) => [row.github_repository_id, row]),
   );
   const profilesByRepositoryId = new Map(
     profileRows.map((row) => [row.github_repository_id, mapRepositoryProfileRow(row)]),
   );
   const primaryProfileRow = profileRows.find((row) => row.is_primary);
-  const repositories = repositoryRows.map((row) => {
+  const repositories = sortByFullName(repositoryRows).map((row) => {
     const repository = mapRepository(row);
     return {
       ...repository,
