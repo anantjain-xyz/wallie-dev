@@ -168,15 +168,16 @@ function outlines(control: Element, states: State[] = []): string {
 const SELECTED_SHARED = [
   { off: "", on: 'aria-current="page"', tag: "a", type: "ui-shell-nav-link" },
   { off: "", on: 'aria-current="page"', tag: "a", type: "ui-factory-nav-link" },
+  { off: "", on: 'aria-current="location"', tag: "a", type: "ui-factory-nav-link" },
   { off: "", on: 'aria-current="page"', tag: "a", type: "ui-segment" },
   { off: "", on: 'aria-pressed="true"', tag: "button", type: "ui-segment" },
   { off: "", on: 'aria-selected="true"', tag: "button", type: "ui-segment" },
   { off: "", on: 'aria-current="page"', tag: "a", type: "ui-view-tab" },
   { off: "", on: "", tag: "button", type: "ui-filter-chip" },
+  { off: "", on: 'aria-current="location"', tag: "a", type: "settings-anchor" },
 ];
 /** Selected styles in globals.css that are not one of the controls above. */
 const OTHER_SELECTED = {
-  "settings-anchor-active": "known gap: fill only",
   "ui-bot-row": "always rendered with ui-shell-nav-link",
   "ui-menu-item": "only in a scope menu, whose selected item also has a check mark",
   "ui-shell-nav-link-active": "always rendered with aria-current=page",
@@ -185,6 +186,19 @@ const OTHER_SELECTED = {
 const NO_FORCED_COLORS_RING = {
   "features/wallie/artifact-evidence-inspector.tsx": "the pressed button also shows a check mark",
   "features/wallie/browser-video-evidence.tsx": "known gap: weight only",
+};
+/** Elements that style their selected state in a condition but draw no ring in forced colors. */
+const NO_CONDITIONAL_RING = {
+  "components/insights/lists.tsx <li>": "a reached step has a check mark",
+  "components/ui/select.tsx <div>": "the chosen option has a check mark",
+  "features/bots/bot-create-panel.tsx <button>": "known gap: border colour and fill only",
+  "features/bots/bot-look-picker.tsx <button>": "a colour swatch keeps its outline",
+  "features/bots/bot-model-picker.tsx <button>": "known gap: border colour and fill only",
+  "features/factories/factory-overview-rows.tsx <li>": "not a choice: marks the reader's factory",
+  "features/factory-benchmarks/suite-curation-form.tsx <Button>": "known gap: fill only",
+  "features/factory-content/context-page-view.tsx <li>": "not a choice: marks the linked row",
+  "features/factory-definition/revision-history.tsx <button>": "known gap: fill only",
+  "features/sessions/detail/artifact-table-of-contents.tsx <a>": "known gap: border colour only",
 };
 
 const SELECTED_VARIANT =
@@ -209,7 +223,9 @@ function selectables(): Selectable[] {
       if (type === "ui-view-tab") return `<span class="ui-view-tab-pill">${highlight}Tab</span>`;
       return "Item";
     };
-    const active = type === "ui-filter-chip" ? `${type} ui-filter-chip-active` : type;
+    const active = /^(?:settings-anchor|ui-filter-chip)$/.test(type)
+      ? `${type} ${type}-active`
+      : type;
     return PAGES.map((page) => ({
       selected: page(`<${tag} data-item class="${active}" ${on}>${child(true)}</${tag}>`),
       unselected: page(`<${tag} data-item class="${type}" ${off}>${child(false)}</${tag}>`),
@@ -327,6 +343,7 @@ describe("globals.css selection, border and motion invariants", () => {
       .flatMap((part) => part.match(/(?<=\.)(?:ui|settings)-[\w-]+/)?.[0] ?? []);
     const known = [
       ...SELECTED_SHARED.map(({ type }) => type),
+      "settings-anchor-active",
       "ui-filter-chip-active",
       ...Object.keys(OTHER_SELECTED),
     ];
@@ -344,6 +361,30 @@ describe("globals.css selection, border and motion invariants", () => {
     });
     expect(items.length).toBeGreaterThan(SELECTED_SHARED.length * PAGES.length);
     expect(invisible, invisible.slice(0, 5).join("\n")).toEqual([]);
+  });
+
+  // Fix: a18822a7 (#1027)
+  it("rings every element whose classes depend on whether it is the selected one, named exceptions apart, in forced colors", () => {
+    const states = /^aria-(?:checked|current|pressed|selected)$/;
+    const sites = jsxSites().filter(
+      ({ attributes, classVariants, file }) =>
+        classVariants.length > 1 &&
+        attributes.some((name) => states.test(name)) &&
+        !/-showcase\.tsx$/.test(file),
+    );
+    const plain = sites.filter(({ attributes, classVariants, expression }) => {
+      const attribute = attributes.find((name) => states.test(name))!;
+      const value = expression(attribute)!.match(/"(\w+)"/)?.[1] ?? "true";
+      return !classVariants.some((list) =>
+        outlines(mount(`<button class="${list}" ${attribute}="${value}">Item</button>`)).includes(
+          "Highlight",
+        ),
+      );
+    });
+    expect(sites.length).toBeGreaterThan(Object.keys(NO_CONDITIONAL_RING).length + 5);
+    expect(plain.map(({ file, tag }) => `${file} <${tag}>`).sort()).toEqual(
+      Object.keys(NO_CONDITIONAL_RING),
+    );
   });
 
   // Fix: a18822a7 (#1027)

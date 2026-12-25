@@ -595,7 +595,7 @@ How to read this: [README](README.md).
 ### a18822a7-2: Selected navigation items were invisible in forced colors
 
 - Fix: [`a18822a7`](https://github.com/anantjain-xyz/wallie-dev/commit/a18822a77eb44cf1e5e119b7318e65f1e6d4543d) ([#1027](https://github.com/anantjain-xyz/wallie-dev/pull/1027))
-- Invariant: In forced colors, every selected nav link, segment, view tab, filter chip, stage timeline item and control styled by an aria-\* selected-state variant has a system-colour ring, apart from the named files and classes, two of which are known gaps.
+- Invariant: In forced colors, every selected nav link, segment, view tab, filter chip, stage timeline item and control styled by an aria-\* selected-state variant has a system-colour ring, apart from the named files and classes, some of which are known gaps.
 - Root cause: state-shown-only-by-discarded-style
 - Test: `src/app/globals.selection.invariants.test.tsx`, “globals.css selection, border and motion invariants > rings every shared selected control and every selected-state variant, named exceptions apart, in forced colors”
   - With the bug back: `AssertionError: globals.css .ui-shell-nav-link: "" beside ""`

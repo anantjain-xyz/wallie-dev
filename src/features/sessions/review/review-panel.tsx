@@ -905,7 +905,7 @@ export function ArtifactReviewPanel({
                 className={cn(
                   "min-h-11 w-full rounded-content border p-2 text-left",
                   selectedId === thread.id
-                    ? "border-accent bg-accent-soft"
+                    ? "border-accent bg-accent-soft forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
                     : "border-border hover:bg-control-muted",
                 )}
                 onClick={() => chooseThread(thread)}
