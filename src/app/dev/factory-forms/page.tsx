@@ -20,7 +20,7 @@ export default function FactoryFormsFixturePage() {
     <OverlayProvider>
       <main className="mx-auto grid w-full max-w-3xl gap-10 px-4 py-8">
         <header className="grid gap-1">
-          <h1 className="type-title">Factory form fixtures</h1>
+          <h1 className="type-page-title">Factory form fixtures</h1>
           <p className="text-sm text-muted">
             Linear stage routing, execution grant approval, a new agent and a benchmark task.
           </p>

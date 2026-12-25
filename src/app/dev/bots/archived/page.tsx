@@ -7,7 +7,7 @@ export default function ArchivedBotsFixturePage() {
   return (
     <main className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-10 px-4 py-8">
       <header className="grid gap-1">
-        <h1 className="type-title">Archived bots fixtures</h1>
+        <h1 className="type-page-title">Archived bots fixtures</h1>
         <p className="text-sm text-muted">
           The Archived bots section of Settings with fixture data. No sign-in or database.
         </p>

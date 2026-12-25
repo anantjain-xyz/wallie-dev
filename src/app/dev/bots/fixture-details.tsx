@@ -113,7 +113,7 @@ export function FixtureCreateDialog({ activeCount = 3 }: { activeCount?: number 
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-8">
-      <h1 className="type-title">New bot</h1>
+      <h1 className="type-page-title">New bot</h1>
       <div>
         <Button
           className="ui-button min-h-9 text-sm"

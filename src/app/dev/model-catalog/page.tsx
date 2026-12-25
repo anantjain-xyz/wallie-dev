@@ -12,7 +12,7 @@ export default function ModelCatalogFixturePage() {
     <FixtureModelCatalog>
       <main className="mx-auto grid w-full max-w-3xl gap-8 px-4 py-8">
         <header className="grid gap-1">
-          <h1 className="type-title">Model catalog fixtures</h1>
+          <h1 className="type-page-title">Model catalog fixtures</h1>
           <p className="text-sm text-muted">
             OpenCode and Pi model pickers with a fixture OpenRouter catalog. No sign-in or database.
           </p>
