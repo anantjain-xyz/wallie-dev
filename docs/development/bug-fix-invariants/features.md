@@ -205,11 +205,11 @@ How to read this: [README](README.md).
 ### 10fb5c50-1: Other non-destructive confirmations still used the danger tone
 
 - Fix: [`10fb5c50`](https://github.com/anantjain-xyz/wallie-dev/commit/10fb5c503f538a8bea1d40980448571ea46eb923) ([#971](https://github.com/anantjain-xyz/wallie-dev/pull/971))
-- Invariant: For every DestructiveConfirmationDialog call site except the Mark ready and Roll back confirmations, and every label its source can produce, the confirm button is primary when the action puts something into service and danger when it ends, withdraws or overwrites something.
+- Invariant: For every DestructiveConfirmationDialog call site except the Roll back confirmation, and every label its source can produce, the confirm button is primary when the action puts something into service and danger when it ends, withdraws or overwrites something.
 - Root cause: wrong-severity-signal
-- Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “confirmation tone invariants > signals danger at every call site exactly when its action takes something away, except Mark ready and Roll back”
+- Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “confirmation tone invariants > signals danger at every call site exactly when its action takes something away, except Roll back”
   - With the bug back: `AssertionError: expected [ …(2) ] to deeply equal []`
-- Note: Uses the committed test of d8d64df8-1. Each of the four dialogs this fix changed has its own proof. The two exceptions are named in that test, and Mark ready is already recorded as a live violation there.
+- Note: Uses the committed test of d8d64df8-1. Each of the four dialogs this fix changed has its own proof. The exception is named in that test.
 
 ### 11f758cc-1: A live update cut an expanded sidebar list to 100 sessions
 
@@ -3508,13 +3508,13 @@ How to read this: [README](README.md).
 ### d8d64df8-1: Publishing a draft is styled as a destructive action
 
 - Fix: [`d8d64df8`](https://github.com/anantjain-xyz/wallie-dev/commit/d8d64df89b5d0cab59e686c058394dce7b24abf7) ([#970](https://github.com/anantjain-xyz/wallie-dev/pull/970))
-- Invariant: For every DestructiveConfirmationDialog call site except the Mark ready and Roll back confirmations, and every label its source can produce, the confirm button is primary when the action puts something into service and danger when it ends, withdraws or overwrites something.
+- Invariant: For every DestructiveConfirmationDialog call site except the Roll back confirmation, and every label its source can produce, the confirm button is primary when the action puts something into service and danger when it ends, withdraws or overwrites something.
 - Root cause: wrong-severity-signal
-- Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “confirmation tone invariants > signals danger at every call site exactly when its action takes something away, except Mark ready and Roll back”
+- Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “confirmation tone invariants > signals danger at every call site exactly when its action takes something away, except Roll back”
   - With the bug back: `AssertionError: expected [ …(2) ] to deeply equal []`
 - Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “confirmation tone invariants > styles the confirm button by the tone it was given, whatever its label and state”
   - With the bug back: `Counterexample: ["primary","Aaa",false,false]`
-- Note: Labels are resolved through constants, conditionals, lookup tables and template heads, and the test fails on any label it cannot resolve or classify. Two are named exceptions: Mark ready breaks the rule on main (see elsewhere), and #970 deliberately kept Roll back red.
+- Note: Labels are resolved through constants, conditionals, lookup tables and template heads, and the test fails on any label it cannot resolve or classify. One is a named exception: #970 deliberately kept Roll back red.
 
 ### d8e7bc13-1: Board cards painted over sticky lane headers
 
