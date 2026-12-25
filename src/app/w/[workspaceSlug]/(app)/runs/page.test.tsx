@@ -6,6 +6,7 @@ import RunsPage from "./page";
 
 const { routeScope, readRuns } = vi.hoisted(() => ({ routeScope: vi.fn(), readRuns: vi.fn() }));
 vi.mock("@/components/app-shell/workspace-scope.server", () => ({
+  loadWorkspaceRouteForward: async () => null,
   loadWorkspaceRouteScope: routeScope,
 }));
 vi.mock("@/components/app-shell/workspace-scope-context", () => ({

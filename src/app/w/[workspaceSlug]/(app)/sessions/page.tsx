@@ -1,7 +1,13 @@
 import { cookies } from "next/headers";
 
-import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
-import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import {
+  WorkspaceScopeForward,
+  WorkspaceScopeHandoff,
+} from "@/components/app-shell/workspace-scope-context";
+import {
+  loadWorkspaceRouteForward,
+  loadWorkspaceRouteScope,
+} from "@/components/app-shell/workspace-scope.server";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
@@ -18,6 +24,8 @@ import {
 } from "@/lib/session-search-continuation";
 import { SESSION_SEARCH_RESUME_PARAM } from "@/lib/workspace-list-return-path";
 
+import SessionsLoading from "./loading";
+
 type SessionsPageProps = {
   params: Promise<{
     workspaceSlug: string;
@@ -27,6 +35,14 @@ type SessionsPageProps = {
 
 export default async function SessionsRoutePage({ params, searchParams }: SessionsPageProps) {
   const [{ workspaceSlug }, search] = await Promise.all([params, searchParams]);
+  const forward = await loadWorkspaceRouteForward({ route: "sessions", search, workspaceSlug });
+  if (forward) {
+    return (
+      <WorkspaceScopeForward href={forward}>
+        <SessionsLoading />
+      </WorkspaceScopeForward>
+    );
+  }
   const snapshot = await loadWorkspaceRouteScope({ route: "sessions", workspaceSlug, search });
   const requested = search[FACTORY_QUERY_PARAM];
   const { factories, scope: selection } = snapshot;

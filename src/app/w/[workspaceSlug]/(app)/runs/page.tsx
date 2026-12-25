@@ -1,6 +1,12 @@
 import { WORKSPACE_SCOPE_HINT } from "@/components/app-shell/workspace-location";
-import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
-import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import {
+  WorkspaceScopeForward,
+  WorkspaceScopeHandoff,
+} from "@/components/app-shell/workspace-scope-context";
+import {
+  loadWorkspaceRouteForward,
+  loadWorkspaceRouteScope,
+} from "@/components/app-shell/workspace-scope.server";
 import { ButtonLink } from "@/components/ui/button";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BrowseScopeRevalidation } from "@/features/factories/browse-scope-revalidation";
@@ -9,6 +15,8 @@ import { FactorySelector } from "@/features/factories/factory-selector";
 import { RunsList } from "@/features/wallie/runs-list";
 import { loadRunsListData } from "@/features/wallie/runs-list-data";
 import type { RunsListSearchParams } from "@/features/wallie/runs-list-state";
+
+import RunsLoading from "./loading";
 
 const factoryResetParams = ["agentId", "agentPromptRevisionId"];
 
@@ -20,6 +28,14 @@ export default async function RunsPage({
   searchParams: Promise<RunsListSearchParams>;
 }) {
   const [{ workspaceSlug }, query] = await Promise.all([params, searchParams]);
+  const forward = await loadWorkspaceRouteForward({ route: "runs", search: query, workspaceSlug });
+  if (forward) {
+    return (
+      <WorkspaceScopeForward href={forward}>
+        <RunsLoading />
+      </WorkspaceScopeForward>
+    );
+  }
   const snapshot = await loadWorkspaceRouteScope({
     route: "runs",
     workspaceSlug,
