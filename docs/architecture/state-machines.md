@@ -1965,6 +1965,7 @@ Cursor: start → after a session → start when a page has under 50 links. Issu
 | sending                      | Lost response or lease expiry        | unknown                                     | Sent again; receivers deduplicate on the event id                                                                 |
 | claimed                      | Lease expiry                         | queued                                      |                                                                                                                   |
 | queued, unknown              | Claim after revocation               | revoked                                     |                                                                                                                   |
+| queued, unknown and due      | Claim, no attempts or time left      | failed, or unknown after an earlier unknown | Deadline within 10 s or attempts used; the claim goes on to the next row                                          |
 | failed, unknown and finished | Manual retry                         | queued, one more attempt                    | Manager; active subscription with authority; at most 3 retries and 9 attempts; more than 10 s before the deadline |
 
 **Invariants**: 1. an event and its deliveries commit with the change that caused them; 2. an unknown outcome is not reported as failed; 3. a settled attempt is final. The retry delay is `15 s × 2^n` or the receiver's `Retry-After` (at most 3,600 s), whichever is longer. Deliveries and events are pruned after 7 days.
