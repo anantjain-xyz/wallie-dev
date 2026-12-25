@@ -228,19 +228,19 @@ describe("BotNav", () => {
 });
 
 describe("the default bot's shortcut", () => {
-  const keys = ["G", "T"] as const;
+  const keys = ["G", "W"] as const;
   const keycaps = () =>
     Array.from(screen.getByRole("group", { name: "Bots" }).querySelectorAll("kbd")).map(
       (key) => key.textContent,
     );
 
-  it("shows the chord on the heading and reads it after the default row's preview only", () => {
+  it("reads the chord after the default row's preview only, with no keycaps on the heading", () => {
     render(<BotNavView {...props} bots={BOTS} pathname={TAB} chord={keys} verified />);
-    expect(keycaps()).toEqual(["G", "T"]);
+    expect(keycaps()).toEqual([]);
     const links = screen.getAllByRole("link");
     expect(links[0]).toHaveAttribute(
       "aria-description",
-      "Keeps an eye on your sessions. Shortcut: G then T",
+      "Keeps an eye on your sessions. Shortcut: G then W",
     );
     // Other bots keep their preview alone.
     expect(links[1]).toHaveAttribute("aria-description", "Working…");
@@ -254,7 +254,7 @@ describe("the default bot's shortcut", () => {
     render(<BotNavView {...props} bots={bots} pathname={TAB} chord={keys} verified />);
     expect(screen.getByRole("link")).toHaveAttribute(
       "aria-description",
-      "Done. Shortcut: G then T",
+      "Done. Shortcut: G then W",
     );
   });
 
@@ -262,21 +262,23 @@ describe("the default bot's shortcut", () => {
     render(<BotNavView {...props} bots={null} pathname={TAB} chord={keys} verified={false} />);
     expect(screen.getByRole("link", { name: "Wallie" })).toHaveAttribute(
       "aria-description",
-      "Shortcut: G then T",
+      "Shortcut: G then W",
     );
   });
 
-  it("adds it once the list replaces the shell's placeholder", async () => {
+  it("reads it once the list replaces the shell's placeholder", async () => {
     const source = subscription({ status: "loading", bots: null, unread: null });
     render(withBots(source.value, <BotNav {...props} chord={keys} />));
     // The placeholder ships with every route, so it stays as it was.
     expect(keycaps()).toEqual([]);
     expect(screen.getByRole("link", { name: "Wallie" })).not.toHaveAttribute("aria-description");
-    await waitFor(() => expect(keycaps()).toEqual(["G", "T"]));
-    expect(screen.getByRole("link", { name: "Wallie" })).toHaveAttribute(
-      "aria-description",
-      "Shortcut: G then T",
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "Wallie" })).toHaveAttribute(
+        "aria-description",
+        "Shortcut: G then W",
+      ),
     );
+    expect(keycaps()).toEqual([]);
   });
 
   it("adds nothing while shortcuts are off", () => {

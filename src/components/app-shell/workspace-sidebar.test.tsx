@@ -239,30 +239,38 @@ describe("WorkspaceSidebar groups", () => {
   });
 });
 
-describe("WorkspaceSidebar Bots shortcut", () => {
+describe("WorkspaceSidebar Bots and Workspace shortcuts", () => {
   const bots = () => within(screen.getByRole("group", { name: "Bots" }));
   const keycaps = () =>
     Array.from(screen.getByRole("group", { name: "Bots" }).querySelectorAll("kbd")).map(
       (key) => key.textContent,
     );
 
-  // The keys come with the bot list, which the shell's placeholder loads after the page.
+  // The description comes with the bot list, which the shell's placeholder loads after the page.
   // Importing it first keeps that load quick here.
   beforeAll(() => import("@/features/bots/bot-nav-list"), 30_000);
   // The list replaces the placeholder's group, so look from the page.
   const loaded = () => screen.findByText("Keeps an eye on your sessions");
 
-  it("shows G then T, which opens the first bot, on the Bots group", async () => {
+  it("reads G then W with the first bot's row, with no keycaps on the Bots group", async () => {
     render(sidebar("/w/acme/inbox"));
     await loaded();
-    expect(keycaps()).toEqual(["G", "T"]);
+    expect(keycaps()).toEqual([]);
     expect(bots().getByRole("link", { name: "Wallie" })).toHaveAttribute(
       "aria-description",
-      "Keeps an eye on your sessions. Shortcut: G then T",
+      "Keeps an eye on your sessions. Shortcut: G then W",
     );
   });
 
-  it("shows no chord while shortcuts are off", async () => {
+  it("reads G then O with the Workspace link", () => {
+    render(sidebar("/w/acme/inbox"));
+    expect(workspaceNav().getByRole("link", { name: "Workspace" })).toHaveAttribute(
+      "aria-description",
+      "Shortcut: G then O",
+    );
+  });
+
+  it("reads no chord while shortcuts are off", async () => {
     shortcuts.value = { enabled: false };
     render(sidebar("/w/acme/inbox"));
     await loaded();
