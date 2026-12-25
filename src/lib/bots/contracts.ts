@@ -348,7 +348,11 @@ export const BOT_MODEL_ID_MAX_LENGTH = 160;
 
 export const botTurnContextSchema = z.object({
   bot_id: id,
-  bot_name: z.string().min(1).max(80),
+  /** Code points, as `bots_name_check` counts them. */
+  bot_name: z
+    .string()
+    .min(1)
+    .refine((text) => codePointLength(text) <= 80),
   /**
    * What the owner set the bot up for; empty when they said nothing. Absent
    * from a database before the profile migration. Code points, as the column.
