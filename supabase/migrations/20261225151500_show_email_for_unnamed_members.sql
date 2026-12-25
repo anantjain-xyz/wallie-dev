@@ -1,15 +1,16 @@
 -- Migration: show_email_for_unnamed_members
 --
 -- A member may have only an email. `get_session_detail_page` then shows the
--- email, but three other places had their own fallback and stopped earlier:
--- artifact review comments said "Workspace member" (and kept a blank full name
--- as an empty label), improvement review events said "Member name unavailable",
--- and the bot spend table said "Unnamed member".
+-- email, but improvement review events said "Member name unavailable" and the
+-- bot spend table said "Unnamed member". They now share
+-- `internal.workspace_member_label`: the full name, then the username, then the
+-- email, each only when it is not blank.
 --
--- They now share `internal.workspace_member_label`: the full name, then the
--- username, then the email, each only when it is not blank. Labels already
--- stored on review comments are snapshots and stay as they are. The bodies are
--- otherwise unchanged.
+-- Artifact review comments keep "Workspace member" for such a member: their
+-- author label also goes into agent prompts, where an email does not belong. A
+-- blank full name no longer leaves that label empty. Labels already stored on
+-- comments are snapshots and stay as they are. The bodies are otherwise
+-- unchanged.
 
 set lock_timeout = '5s';
 
@@ -30,7 +31,7 @@ CREATE OR REPLACE FUNCTION internal.artifact_review_author_label(actor public.wo
  IMMUTABLE
  SET search_path TO ''
 AS $function$
-  select coalesce(internal.workspace_member_label(actor), 'Workspace member')
+  select coalesce(nullif(btrim(actor.full_name), ''), nullif(btrim(actor.username), ''), 'Workspace member')
 $function$;
 
 CREATE OR REPLACE FUNCTION internal.project_factory_improvement_review_event(event internal.factory_improvement_review_events)

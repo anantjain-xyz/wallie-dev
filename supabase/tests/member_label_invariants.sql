@@ -1,5 +1,6 @@
 -- How a member is named where other members see their work, over every combination of a missing,
--- blank and present full name, username and email.
+-- blank and present full name, username and email. An artifact review comment's author label
+-- also reaches agent prompts, so it never holds an email.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -24,8 +25,9 @@ from person;
 select is_empty($$
   select person.*, internal.artifact_review_author_label(member) as label
   from person join public.workspace_members member on member.id = pg_temp.label_id(3, slot)
-  where internal.artifact_review_author_label(member) is distinct from coalesce(expected, 'Workspace member')
-$$, 'an artifact review comment names its author by full name, then username, then email');
+  where internal.artifact_review_author_label(member) is distinct from
+    case when expected = 'ada@example.test' then 'Workspace member' else coalesce(expected, 'Workspace member') end
+$$, 'an artifact review comment names its author by full name, then username, and never by email, because agents read it');
 select is_empty($$
   select person.*, event->>'actorName' as label
   from person cross join lateral internal.project_factory_improvement_review_event(jsonb_populate_record(
