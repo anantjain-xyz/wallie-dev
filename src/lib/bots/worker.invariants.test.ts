@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import type { BotTurnClaim } from "./contracts";
+import { BOT_TURN_LIMITS, type BotTurnClaim } from "./contracts";
 import { runClaimedBotTurn, type BotTurnDependencies } from "./worker";
 
 const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(12, "0");
