@@ -502,6 +502,9 @@ function cursorScope(
         context.query.environment,
         "facet" in selection ? selection.facet : null,
         "bucket" in selection ? selection.bucket : null,
+        // Workflow intervals once paged oldest first. The marker rejects a
+        // cursor from that order, which would repeat rows already read.
+        ...(selection.metric === "flow" ? ["newest-first"] : []),
       ]),
     )
     .digest("base64url");

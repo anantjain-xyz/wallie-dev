@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { createServerClient } from "@supabase/ssr";
 import { describe, expect, it, vi } from "vitest";
 
@@ -194,6 +196,33 @@ describe("factory analytics reads", () => {
       }),
     ).toEqual({ status: "unavailable" });
     expect(client.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["flow", { status: "unavailable" }],
+    ["merge", { status: "ready" }],
+  ])("reads a %s cursor issued before intervals paged newest first as %j", async (metric, want) => {
+    const client = harness((path) =>
+      path.endsWith("/list_factory_flow_evidence")
+        ? { metricRevision: 1, items: [], nextCursor: null }
+        : undefined,
+    );
+    const at = "2026-10-01T00:00:00+00:00";
+    const { from, to, dimension, environment } = query({ metric });
+    const scope = createHash("sha256")
+      .update(
+        JSON.stringify([
+          ...[workspaceId, factoryId, from, to, metric, "primary"],
+          ...[dimension, environment, null, null],
+        ]),
+      )
+      .digest("base64url");
+    const position = { at, sessionId, endAt: at };
+    const cursor = Buffer.from(JSON.stringify({ scope, position })).toString("base64url");
+
+    expect(
+      await loadAnalyticsEvidence({ ...client, query: query({ metric, cursor }) }),
+    ).toMatchObject(want);
   });
 
   it("binds comparison evidence and a verified numerator to the exact filters", async () => {
