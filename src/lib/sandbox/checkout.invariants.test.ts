@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CommandExitError, Sandbox } from "e2b";
@@ -188,6 +188,40 @@ describe("restoring a checkpoint", () => {
         code: "checkpoint_command_failed",
         exitCode: shell,
       });
+    }
+  });
+
+  it("reports the same refusal whatever the logout file of the sandbox image does", async () => {
+    const refusals: Array<{ state: Git; code: string; exitCode: number }> = [
+      { state: { fails: {}, status: " M app.ts\n" }, code: "dirty_checkout", exitCode: 73 },
+      { state: { fails: {}, head: "b".repeat(40) }, code: "sha_mismatch", exitCode: 72 },
+      {
+        state: { fails: { fetch: { code: 128, output: "" } } },
+        code: "checkpoint_unavailable",
+        exitCode: 71,
+      },
+      {
+        state: { fails: { checkout: { code: 128, output: "" } } },
+        code: "checkout_failed",
+        exitCode: 74,
+      },
+    ];
+    const logout = join(home, ".bash_logout");
+    try {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.constantFrom(...refusals),
+          // Debian's file ends in a command that fails without a terminal.
+          fc.constantFrom("false\n", "exit 0\n", "exit 9\n"),
+          async ({ state, ...refusal }, file) => {
+            writeFileSync(logout, file);
+            expect(await restore(state, true)).toMatchObject(refusal);
+          },
+        ),
+        { numRuns: 12 },
+      );
+    } finally {
+      rmSync(logout, { force: true });
     }
   });
 });

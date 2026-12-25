@@ -83,7 +83,8 @@ export async function checkoutSandboxCheckpoint(input: {
   const { exitCode: code } = await runBufferedSandboxCommand(
     input.sandbox,
     "bash",
-    ["-lc", script],
+    // A login shell's logout file can replace the exit codes that name the failure.
+    ["--noprofile", "--norc", "-c", script],
     {
       cwd: input.sandbox.repoPath,
       signal: input.signal,
