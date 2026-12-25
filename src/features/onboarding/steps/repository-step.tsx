@@ -57,7 +57,10 @@ export default function RepositoryAnalysisStep({
   const [profileDraft, setProfileDraft] = useState<RepositoryProfileState | null>(() =>
     initialProfileDraft(selectedRepository, data.github.primaryProfile),
   );
-  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<{
+    message: string;
+    repositoryId: string;
+  } | null>(null);
   const [choosingRepository, setChoosingRepository] = useState(false);
   const [editingCommands, setEditingCommands] = useState(false);
   const [skillsMessage, setSkillsMessage] = useState<FlashMessage | null>(null);
@@ -104,7 +107,10 @@ export default function RepositoryAnalysisStep({
       );
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        setProfileError(onboardingWorkspaceActionError(response.status, body) ?? fallback);
+        setProfileError({
+          message: onboardingWorkspaceActionError(response.status, body) ?? fallback,
+          repositoryId: repository.id,
+        });
         return;
       }
       const body = (await response.json()) as { profile: RepositoryProfileState };
@@ -114,9 +120,7 @@ export default function RepositoryAnalysisStep({
         setProfileDirty(false);
       }
     } catch {
-      if (selectedRepositoryIdRef.current === repository.id) {
-        setProfileError(fallback);
-      }
+      setProfileError({ message: fallback, repositoryId: repository.id });
     } finally {
       setProfileAction(null);
     }
@@ -183,7 +187,10 @@ export default function RepositoryAnalysisStep({
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        setProfileError(onboardingWorkspaceActionError(response.status, body) ?? fallback);
+        setProfileError({
+          message: onboardingWorkspaceActionError(response.status, body) ?? fallback,
+          repositoryId,
+        });
         return;
       }
       const body = (await response.json()) as {
@@ -218,7 +225,7 @@ export default function RepositoryAnalysisStep({
         setCommandsMessage({ kind: "success", text: "Setup commands saved." });
       }
     } catch {
-      setProfileError(fallback);
+      setProfileError({ message: fallback, repositoryId });
     } finally {
       setProfileAction(null);
     }
@@ -339,12 +346,12 @@ export default function RepositoryAnalysisStep({
           }
           title="Setup commands"
         >
-          {selectedRepository && profileError ? (
+          {profileError && profileError.repositoryId === selectedRepository?.id ? (
             <div
               className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
               role="alert"
             >
-              {profileError}
+              {profileError.message}
             </div>
           ) : null}
           {!selectedRepository ? null : showCommandsEditor && profileDraft ? (
