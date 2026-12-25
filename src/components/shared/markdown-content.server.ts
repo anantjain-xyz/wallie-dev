@@ -330,10 +330,11 @@ export type RenderedMarkdown = Readonly<{
 
 /**
  * Several documents share one page (an artifact beside a conversation), and each
- * numbers its footnotes from 1. Sanitization adds the anti-clobbering prefix.
+ * numbers its footnotes from 1. `documentId` also keeps apart documents with the
+ * same text. Sanitization adds the anti-clobbering prefix.
  */
-function footnotePrefix(markdown: string): string {
-  return `${createHash("sha256").update(markdown).digest("hex").slice(0, 8)}-`;
+function footnotePrefix(markdown: string, documentId: string): string {
+  return `${createHash("sha256").update(`${documentId}\n${markdown}`).digest("hex").slice(0, 8)}-`;
 }
 
 /** The only parsing, GFM, sanitization, and styling pipeline for Wallie Markdown. */
@@ -343,11 +344,12 @@ function renderMarkdownBody(
   evidenceLinks: ReadonlyMap<string, string>,
   images: "link" | "text",
   outputPolicy?: MarkdownOutputPolicy,
+  documentId = "",
 ): SanitizedMarkdownHtml {
   const processor = unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(remarkRehype, { clobberPrefix: footnotePrefix(markdown) })
+    .use(remarkRehype, { clobberPrefix: footnotePrefix(markdown, documentId) })
     .use(resolveEvidenceLinks, evidenceLinks)
     .use(rehypeSanitize)
     .use(styleMarkdownHtml, images);
@@ -369,11 +371,12 @@ export function renderMarkdown(
   };
 }
 
+/** `messageId` keeps the footnotes of two messages with the same text apart. */
 export function renderConversationMarkdown(
   markdown: string,
-  outputPolicy?: MarkdownOutputPolicy,
+  { messageId, outputPolicy }: { messageId?: string; outputPolicy?: MarkdownOutputPolicy } = {},
 ): SanitizedMarkdownHtml {
-  return renderMarkdownBody(markdown, false, new Map(), "text", outputPolicy);
+  return renderMarkdownBody(markdown, false, new Map(), "text", outputPolicy, messageId);
 }
 
 /** Preserve the artifact API's existing full-document-fragment contract. */

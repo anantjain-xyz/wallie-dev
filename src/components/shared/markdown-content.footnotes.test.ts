@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { renderMarkdownToHtml as render } from "@/components/shared/markdown-content.server";
+import {
+  renderConversationMarkdown,
+  renderMarkdownToHtml as render,
+} from "@/components/shared/markdown-content.server";
 
 describe("footnotes", () => {
   const parse = (html: string) => new DOMParser().parseFromString(html, "text/html");
@@ -31,5 +34,19 @@ describe("footnotes", () => {
       (link) => target(page, link)?.textContent,
     );
     expect(notes).toEqual([expect.stringContaining("One."), expect.stringContaining("Two.")]);
+  });
+
+  it("keeps a repeated conversation message's footnotes in its own copy", () => {
+    const text = "Capped[^1]\n\n[^1]: Policy.";
+    const page = parse(
+      ["m1", "m2"]
+        .map((id) => `<article>${renderConversationMarkdown(text, { messageId: id })}</article>`)
+        .join(""),
+    );
+    for (const message of page.querySelectorAll("article")) {
+      const links = [...message.querySelectorAll("a[href^='#']")];
+      expect(links).toHaveLength(2);
+      for (const link of links) expect(message.contains(target(page, link))).toBe(true);
+    }
   });
 });

@@ -84,7 +84,7 @@ export function serializeBotMessage(row: BotMessageRow): BotThreadMessage {
         ? {
             ...base,
             view: "bot",
-            html: renderConversationMarkdown(row.body_md),
+            html: renderConversationMarkdown(row.body_md, { messageId: row.id }),
             brief: parseBotBrief(row.payload),
           }
         : { ...base, view: "notice", notice: parseBotNotice(row.payload), text: row.body_md };
