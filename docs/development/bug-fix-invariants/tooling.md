@@ -286,9 +286,9 @@ How to read this: [README](README.md).
 ### 54a0e99c-5: Supabase lint rule missed destructuring in a for-of loop
 
 - Fix: [`54a0e99c`](https://github.com/anantjain-xyz/wallie-dev/commit/54a0e99cf1137bde47cc965d76a1ee39ea8bc080) ([#1062](https://github.com/anantjain-xyz/wallie-dev/pull/1062))
-- Invariant: In 15 parameter, declaration, loop declaration and assignment expression positions and 4 key spellings, destructuring rpc is reported when the value is a Supabase client and never when it is another object.
+- Invariant: In 17 parameter, declaration, assignment expression and loop positions and 5 key spellings, destructuring rpc is reported when the value is a Supabase client and never when it is another object.
 - Root cause: ast-shape-not-handled
-- Test: `src/verifiers/wallie-supabase.invariants.test.ts`, “no-unbound-client-methods > taking rpc off a Supabase client by an identifier or computed key is reported in every parameter, declaration, loop declaration and assignment expression, and never for another object”
+- Test: `src/verifiers/wallie-supabase.invariants.test.ts`, “no-unbound-client-methods > taking rpc off a Supabase client by an identifier, quoted or computed key is reported in every parameter, declaration, assignment expression and loop, and never for another object”
   - With the bug back: `AssertionError: expected [ 'for-await loop: { rpc }', …(7) ] to deeply equal []`
 - Note: Enumerates every position and key spelling through the real ESLint configuration.
 
