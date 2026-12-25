@@ -434,6 +434,24 @@ describe("transcript payload boundaries", () => {
     });
   });
 
+  it("serves a whole final answer that the summary repeats", async () => {
+    const finalOutput = "a".repeat(7_000);
+    const test = client([
+      [
+        event(1, {
+          kind: "terminal",
+          payload: { status: "completed", summary: finalOutput, finalOutput },
+        }),
+      ],
+    ]);
+    const page = await loadRunTranscript(test.input);
+    expect(page?.entries[0]).toMatchObject({
+      kind: "terminal",
+      payload: { finalOutput, summary: "" },
+      truncated: false,
+    });
+  });
+
   it("sanitizes structured terminal text before a page leaves the server", async () => {
     const test = client([
       [

@@ -56,7 +56,9 @@ definition, not by the copy in the baseline.
   artifact version when that attempt has one recorded.
 - `GET /api/workspaces/{workspaceId}/runs/{runId}/transcript` returns the latest
   30 entries by default. Use `olderCursor` to read earlier activity and
-  `newerCursor` to resume after a disconnect. Cursors bind to the workspace,
+  `newerCursor` to resume after a disconnect. Each entry is at most 8 KiB. When
+  an agent reports its final answer as the summary too, the entry carries it once,
+  as `finalOutput`, with an empty `summary`. Cursors bind to the workspace,
   run, attempt, and event sequence. Start from the latest page after a `409`
   reset.
 - Exact run notifications trigger authenticated transcript page reads. An active

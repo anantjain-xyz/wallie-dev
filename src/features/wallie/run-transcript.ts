@@ -285,6 +285,14 @@ function boundEntry(entry: RunTranscriptEntry): RunTranscriptEntry {
   const safe = mapBodyText(entry, (text, tool) =>
     tool ? redactRunToolText(text) : redactRunSensitiveText(text),
   );
+  // Some agents report their final answer as the summary too. Serve it once, so
+  // the copy does not use up the entry budget and shorten the answer.
+  if (
+    safe.kind === "terminal" &&
+    safe.payload.status !== "failed" &&
+    safe.payload.summary === safe.payload.finalOutput
+  )
+    safe.payload.summary = "";
   const build = (budget: number): RunTranscriptEntry => {
     let remaining = budget;
     let truncated = entry.truncated;
