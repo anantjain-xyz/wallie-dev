@@ -25,6 +25,9 @@ type Discovery = z.output<typeof linearDiscoveryConfigSchema>;
 type Outbound = z.output<typeof linearOutboundConfigSchema>;
 type Catalog = ReturnType<typeof useConnectorCatalog>;
 
+const policyChanged =
+  "These rules changed after you opened them. Reload the page, then make your change again.";
+
 function queryFor(resourceId: string, kind: "state" | "label" | "team", teamId?: string) {
   const params = new URLSearchParams({ provider: "linear", kind, resourceId });
   if (teamId) params.set("teamId", teamId);
@@ -195,6 +198,11 @@ function DiscoveryForm({
     call: (command) => fetch(url, connectorCommand(command, "PUT")),
     errorText: "Couldn’t save the issue rules. Check your choices and try again.",
     safeError: {
+      messages: {
+        definition_required:
+          "Publish a factory definition with an implementation agent, then save the issue rules again.",
+        policy_changed: policyChanged,
+      },
       unconfirmed:
         "Couldn’t confirm the issue rules were saved. Reload the policy before trying again.",
     },
@@ -372,6 +380,7 @@ function OutboundForm({
       call: (command) => fetch(url, connectorCommand(command, "PUT")),
       errorText: "Couldn’t save the Linear update rules. Check your choices and try again.",
       safeError: {
+        messages: { policy_changed: policyChanged },
         unconfirmed:
           "Couldn’t confirm the update rules were saved. Reload the policy before trying again.",
       },

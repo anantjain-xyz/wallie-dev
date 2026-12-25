@@ -106,12 +106,12 @@ export async function PUT(request: Request, { params }: RouteContext) {
   );
   if (error || data === null) {
     return Response.json(
-      {
-        error:
-          error?.code === "PT409"
-            ? "Linear connector setup changed. Reload the configuration before saving."
-            : "Could not save Linear outbound configuration.",
-      },
+      error?.code === "PT409"
+        ? {
+            code: "policy_changed",
+            error: "Linear connector setup changed. Reload the configuration before saving.",
+          }
+        : { error: "Could not save Linear outbound configuration." },
       { status: error ? factoryErrorStatus(error.code) : 500, headers },
     );
   }

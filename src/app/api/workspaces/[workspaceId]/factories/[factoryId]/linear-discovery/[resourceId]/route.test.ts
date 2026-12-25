@@ -77,8 +77,12 @@ describe("Linear discovery configuration", () => {
     expect(response.status).toBe(status);
     if (code === "PT422") {
       expect(await response.json()).toEqual({
+        code: "definition_required",
         error: "Publish a service-backed factory definition before enabling Linear discovery.",
       });
+    }
+    if (code === "PT409") {
+      expect(await response.json()).toMatchObject({ code: "policy_changed" });
     }
   });
 
