@@ -19,6 +19,12 @@ node scripts/check-worker-container.mjs wallie-worker:local
 - Checks non-root execution and exclusion of local environment files; removes its containers and network afterward.
 - This verifies packaging and idle drain/shutdown. Unit tests cover pending claims, active jobs, and maintenance barriers; full pipeline and active-job recovery remain separate release checks.
 
+## Keep the image in step with the code
+
+- The image has production dependencies only. `pnpm check:deps` (rule `no-dev-dependencies-at-runtime`) fails when `src` or `cloudflare` imports a `devDependencies` package at run time.
+- `src/lib/verification/container-images.invariants.test.ts` fails when a `COPY` in either Dockerfile names a missing or ignored path, or when a stage lacks a module its start command loads.
+- No CI job builds the images; run the commands above after changing either Dockerfile.
+
 ## Run
 
 ```bash

@@ -90,10 +90,11 @@ Wallie turns Linear issues into **sessions** that move through a user-configurab
   - `features-components-not-to-app`: `src/features` and `src/components` must not import `src/app`.
   - `no-circular`: no runtime import cycles (cycles through a type-only import are allowed).
   - `sdk-adapters-only`: `e2b`, `@daytona/sdk`, `@vercel/sandbox`, and `@cursor/sdk` are imported only from their adapters (`src/lib/sandbox/{e2b,daytona,vercel}.ts`, `src/lib/vercel-sandbox/`, `src/lib/cursor/`).
+  - `no-dev-dependencies-at-runtime`: `src` and `cloudflare` import only packages in `dependencies` at run time, because the container images install production dependencies only. Tests and `*.fixtures.ts(x)` are exempt.
   - `worker-no-next`: nothing the worker daemon (`src/worker/index.ts`) loads at runtime may import `next/*`.
   - `cloudflare-no-node-only`: nothing `cloudflare/index.ts` loads at runtime may import `fs` or `child_process`.
 
-  The first four rules live in `.dependency-cruiser.mjs`; the two runtime reachability rules live in `.dependency-cruiser-runtime.mjs` and must stay at zero violations. `.dependency-cruiser-known-violations.json` freezes pre-existing violations of the first four. That baseline must only shrink: fix a new violation instead of adding it. After fixing baselined violations, run `pnpm deps:baseline`, which removes fixed entries and never adds new ones.
+  The first five rules live in `.dependency-cruiser.mjs`; the two runtime reachability rules live in `.dependency-cruiser-runtime.mjs` and must stay at zero violations. `.dependency-cruiser-known-violations.json` freezes pre-existing violations of the first five. That baseline must only shrink: fix a new violation instead of adding it. After fixing baselined violations, run `pnpm deps:baseline`, which removes fixed entries and never adds new ones.
 
 ## Claude Code Cloud Sessions
 

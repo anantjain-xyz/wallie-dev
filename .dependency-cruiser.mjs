@@ -67,6 +67,17 @@ const config = {
       from: { pathNot: sdkAdapters },
       to: { path: npmPackage(["e2b", "@daytona/sdk", "@vercel/sandbox", "@cursor/sdk"]) },
     },
+    {
+      name: "no-dev-dependencies-at-runtime",
+      severity: "error",
+      comment:
+        "The container images install production dependencies only (pnpm install --prod). A package that src or cloudflare imports at run time must be in dependencies, not devDependencies.",
+      from: { pathNot: "\\.fixtures\\.(ts|tsx)$" },
+      to: {
+        dependencyTypes: ["npm-dev", "npm-no-pkg", "npm-unknown"],
+        dependencyTypesNot: ["type-only"],
+      },
+    },
   ],
   options: {
     // Third-party internals are not part of our layering.
