@@ -10,8 +10,11 @@ import { PIPELINE_DASHBOARD_PAGE_SIZE } from "@/features/pipeline/types";
 import { encodePipelineDashboardCursor } from "@/features/pipeline/cursor";
 import { compareSessionTimestamps } from "@/features/sessions/optimistic";
 
+/** A card from a Realtime row. Postgres leaves an unchanged long title out of the event. */
+export type LivePipelineCard = Omit<PipelineDashboardCard, "title"> & { title?: string };
+
 export type PipelineRecoveryChanges = {
-  sessions: Map<string, PipelineDashboardCard | null>;
+  sessions: Map<string, LivePipelineCard | null>;
   insertedSessionIds: Set<string>;
   runs: Map<
     string,
@@ -31,7 +34,7 @@ export type PipelineBoardAction =
       removedCards?: RemovedPipelineCards;
       type: "reconcile";
     }
-  | { card: PipelineDashboardCard; isInsert: boolean; type: "upsert" }
+  | { card: LivePipelineCard; isInsert: boolean; type: "upsert" }
   | { cardId: string; type: "remove" }
   | { page: PipelineDashboardLanePage; type: "append-page" }
   | {
@@ -310,6 +313,14 @@ function reconcilePipelineBoard(
   return { cardsById, lanes, liveRelatedFields: {}, offPageCardLaneKeys, offPageCards };
 }
 
+function loadedTitle(state: PipelineBoardState, cardId: string) {
+  return (state.cardsById[cardId] ?? state.offPageCards[cardId])?.title;
+}
+
+function hasTitle(card: LivePipelineCard): card is PipelineDashboardCard {
+  return card.title !== undefined;
+}
+
 function upsertPipelineCard(
   state: PipelineBoardState,
   card: PipelineDashboardCard,
@@ -529,6 +540,7 @@ export function pipelineRecoveryNeedsFollowup(
 
 /** Apply the snapshot now, retaining only entities changed while it was in flight. */
 function recoverPipelineBoard(
+  current: PipelineBoardState,
   lanes: PipelineDashboardLane[],
   changes?: PipelineRecoveryChanges,
 ): PipelineBoardState {
@@ -541,6 +553,9 @@ function recoverPipelineBoard(
     }
     const fresh = recovered.cardsById[id];
     if (fresh && fresh.updatedAt > live.updatedAt) continue;
+    const title = live.title ?? fresh?.title ?? loadedTitle(current, id);
+    // Neither the event nor either board names this card; the follow-up snapshot loads it.
+    if (title === undefined) continue;
     const target = recovered.lanes.find(
       (lane) => lane.pipeline.id === live.pipelineId && lane.id === live.currentStageId,
     );
@@ -548,6 +563,7 @@ function recoverPipelineBoard(
       !fresh && !changes.insertedSessionIds.has(id) && Boolean(target?.cursor);
     const next = {
       ...live,
+      title,
       latestRunId: fresh ? fresh.latestRunId : live.latestRunId,
       latestRunStatus: fresh ? fresh.latestRunStatus : live.latestRunStatus,
       pullRequests: fresh?.pullRequests ?? live.pullRequests,
@@ -580,7 +596,7 @@ export function pipelineBoardReducer(
 ): PipelineBoardState {
   switch (action.type) {
     case "recover":
-      return recoverPipelineBoard(action.lanes, action.changes);
+      return recoverPipelineBoard(state, action.lanes, action.changes);
     case "append-page":
       return appendPipelineBoardLanePage(state, action.page);
     case "reconcile":
@@ -596,7 +612,11 @@ export function pipelineBoardReducer(
       return updatePipelineCardPullRequests(state, action.sessionId, action.pullRequests);
     case "update-run":
       return updatePipelineCardRun(state, action);
-    case "upsert":
-      return upsertPipelineCard(state, action.card, action.isInsert);
+    case "upsert": {
+      const card = hasTitle(action.card)
+        ? action.card
+        : { ...action.card, title: loadedTitle(state, action.card.id) };
+      return hasTitle(card) ? upsertPipelineCard(state, card, action.isInsert) : state;
+    }
   }
 }
