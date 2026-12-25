@@ -217,7 +217,7 @@ describe("PUT /api/workspaces/[workspaceId]/pipeline", () => {
     expect(mocked.rpc).not.toHaveBeenCalled();
   });
 
-  it("surfaces a mid-write RPC failure after the single transactional call", async () => {
+  it("reports a mid-write RPC failure without the database's message after the single transactional call", async () => {
     grantAccess();
     setupRpc({
       error: { message: "duplicate key value violates unique constraint" },
@@ -230,7 +230,7 @@ describe("PUT /api/workspaces/[workspaceId]/pipeline", () => {
 
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toEqual({
-      error: "duplicate key value violates unique constraint",
+      error: "Couldn’t save the pipeline. Try again.",
     });
     expect(mocked.rpc).toHaveBeenCalledTimes(1);
     expect(mocked.createSupabaseAdminClient.mock.results[0]?.value).not.toHaveProperty("from");

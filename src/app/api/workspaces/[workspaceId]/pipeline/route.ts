@@ -74,7 +74,12 @@ export async function PUT(request: Request, context: RouteContext) {
   });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[pipeline-settings] save failed", {
+      code: error.code,
+      message: error.message,
+      workspaceId,
+    });
+    return NextResponse.json({ error: "Couldn’t save the pipeline. Try again." }, { status: 500 });
   }
 
   const result = data as PipelineRewriteRpcResult | null;

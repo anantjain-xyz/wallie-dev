@@ -101,6 +101,8 @@ async function post(
   db: {
     feedbackBatch?: boolean;
     members?: Row[];
+    /** The table whose read before the decision fails, and how. */
+    readError?: { error: DbError; table: string };
     rereadError?: DbError;
     rpcError?: DbError;
     rpcRefuses?: boolean;
@@ -109,6 +111,7 @@ async function post(
 ) {
   const calls: RpcCall[] = [];
   const from = (table: string) => {
+    if (table === db.readError?.table && !calls.length) return query([], db.readError.error);
     if (table === "workspace_members") return query(db.members ?? [member()], null);
     if (table === "sessions")
       return query([db.session ?? session()], calls.length ? (db.rereadError ?? null) : null);
@@ -428,6 +431,85 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
         numRuns: 200,
       },
     );
+  });
+
+  it("reports a failed plain rejection with an answer of its own, and never repeats its error text", async () => {
+    const answers: Record<string, [number, string]> = {
+      "40001": [409, "stale_version"],
+      "42501": [403, "forbidden"],
+      "55000": [409, "mutation_conflict"],
+      P0002: [404, "not_found"],
+      PT404: [404, "not_found"],
+      PT409: [409, "mutation_conflict"],
+      PT412: [409, "stale_version"],
+    };
+    type Failure = { code: string; kind: "error" } | { kind: "no row" } | { kind: "preparation" };
+    const code = fc.oneof(
+      fc.constantFrom(...Object.keys(answers)),
+      fc.stringMatching(/^[0-9A-Z]{5}$/),
+    );
+    await fc.assert(
+      fc.asyncProperty(
+        code.map((value): Failure => ({ code: value, kind: "error" })),
+        fc.uuid(),
+        async (failure, detail) => {
+          const message = `backend detail ${detail}`;
+          if (failure.kind === "preparation")
+            mocked.resolveQueuedRunConfig.mockRejectedValueOnce(new Error(message));
+          const { json, status } = await post(JSON.stringify(reviewBody("reject")), {
+            rpcRefuses: failure.kind === "no row",
+            ...(failure.kind === "error" ? { rpcError: { code: failure.code, message } } : {}),
+          });
+          const [expectedStatus, expectedCode] =
+            failure.kind === "preparation"
+              ? [422, "mutation_failed"]
+              : failure.kind === "no row"
+                ? [409, "stale_version"]
+                : (answers[failure.code] ?? [500, "mutation_failed"]);
+          expect({ code: codeOf(json), failure, leaked: json.includes(message), status }).toEqual({
+            code: expectedCode,
+            failure,
+            leaked: false,
+            status: expectedStatus,
+          });
+        },
+      ),
+      {
+        examples: [
+          [{ kind: "preparation" }, "00000000"],
+          [{ kind: "no row" }, "00000000"],
+          ...["", "08006", ...Object.keys(answers)].map((value): [Failure, string] => [
+            { code: value, kind: "error" },
+            "00000000",
+          ]),
+        ],
+        numRuns: 100,
+      },
+    );
+  });
+
+  it("answers 500 without a write or the database's message when a read before the decision fails", async () => {
+    const reads = [
+      ["approve", "sessions"],
+      ["approve", "workspace_members"],
+      ["approve", "pipeline_stages"],
+      ["reject", "sessions"],
+      ["reject", "workspace_members"],
+    ] as const;
+    for (const [action, table] of reads) {
+      const message = `canceling statement on ${table}`;
+      const { calls, json, status } = await post(JSON.stringify(reviewBody(action)), {
+        readError: { error: { code: "57014", message }, table },
+      });
+      expect({
+        action,
+        code: codeOf(json),
+        leaked: json.includes(message),
+        status,
+        table,
+        writes: calls.length,
+      }).toEqual({ action, code: "mutation_failed", leaked: false, status: 500, table, writes: 0 });
+    }
   });
 
   // Fix: 602aa53a (#925)

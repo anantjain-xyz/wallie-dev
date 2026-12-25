@@ -12,6 +12,11 @@ const startSchema = z.object({
   workspaceId: z.string().uuid().optional(),
 });
 
+function readFailure(cause: { code: string; message: string }, error: string) {
+  console.error("[cursor-connection] read failed", { code: cause.code, message: cause.message });
+  return NextResponse.json({ error }, { status: 500 });
+}
+
 export async function GET(request: Request) {
   const auth = await authenticatedUser();
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -25,7 +30,7 @@ export async function GET(request: Request) {
       .eq("id", flowId)
       .eq("user_id", auth.userId)
       .maybeSingle();
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return readFailure(error, "Couldn’t check the Cursor sign-in. Try again.");
     if (!data) return NextResponse.json({ error: "Sign-in flow not found." }, { status: 404 });
     return NextResponse.json({
       error: data.error_message,
@@ -43,7 +48,7 @@ export async function GET(request: Request) {
     )
     .eq("user_id", auth.userId)
     .maybeSingle();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return readFailure(error, "Couldn’t load the Cursor connection. Try again.");
   return NextResponse.json(connectionStatus(data));
 }
 
