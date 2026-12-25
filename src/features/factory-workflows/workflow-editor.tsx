@@ -1,5 +1,7 @@
 "use client";
 
+import { cn } from "@/lib/utils";
+import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -237,9 +239,9 @@ function RowHeader({
         className={rowHeader}
         onClick={toggle}
       >
-        <span aria-hidden="true" className="type-annotation w-3 shrink-0 text-foreground">
-          {open ? "▼" : "▶"}
-        </span>
+        <ChevronDownIcon
+          className={cn("size-3 self-center text-foreground", !open && "-rotate-90")}
+        />
         <span className="text-sm font-semibold text-foreground wrap-anywhere">{title}</span>
         <span className="text-[13px] wrap-anywhere">{detail}</span>
         {issues ? (

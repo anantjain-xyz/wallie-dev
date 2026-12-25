@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -176,7 +177,7 @@ export default function LinearStep({
                 target="_blank"
               >
                 Create a key in Linear
-                <span aria-hidden="true"> ↗</span>
+                <ArrowUpRightIcon className="-me-0.5 ms-0.5 inline-block size-3.5 align-[-0.2em]" />
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
             </div>

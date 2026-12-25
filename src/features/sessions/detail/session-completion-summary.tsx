@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { ButtonAnchor } from "@/components/ui/button";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
 import {
@@ -96,7 +97,7 @@ export function SessionCompletionSummary({
                     : linkedPullRequests.length === 1
                       ? "pull request"
                       : `pull request ${index + 1}`}
-                  <span aria-hidden="true">↗</span>
+                  <ArrowUpRightIcon className="-mx-0.5 size-3.5" />
                   <span className="sr-only"> (opens in a new tab)</span>
                 </ButtonAnchor>
               ))}

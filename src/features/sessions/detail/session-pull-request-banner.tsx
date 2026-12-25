@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { useState } from "react";
 
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
@@ -172,7 +173,7 @@ export function SessionPullRequestBanner({
               rel="noreferrer"
             >
               Open {pullRequestName(pr, index, pullRequests.length)}
-              <span aria-hidden="true">↗</span>
+              <ArrowUpRightIcon className="-mx-0.5 size-3.5" />
               <span className="sr-only"> (opens in a new tab)</span>
             </ButtonAnchor>
           ))}
