@@ -894,8 +894,11 @@ to their own existing route. Dismiss only records the dismissal. A new
 session is different (migration `20261225190400_bot_auto_start_session`):
 `propose_new_session` still stores the card under the same gates, then
 `start_bot_new_session` starts the session as the bot owner and settles the
-card. Leftover waiting **Start session** cards from before that change keep
-Confirm until they expire or the member dismisses them.
+card. The worker supplies the workspace agent provider and model from
+`loadWorkspaceAgentConfig`, including the catalog recommendation when the
+workspace has no saved model. Leftover waiting **Start session** cards from
+before that change keep Confirm until they expire or the member dismisses
+them.
 
 `propose_bot_session_action` takes an eighth argument, `p_input jsonb default
 null` (the seven-argument signature is dropped; `p_session_number` now

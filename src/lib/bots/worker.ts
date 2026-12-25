@@ -740,6 +740,7 @@ export async function runClaimedBotTurn(
           writesAllowed,
           step,
           messageRequestId: botTurnRequestId(fence.turnId, step),
+          workspaceId: context.data.workspace_id,
         });
         if (result.kind === "stop") {
           if (result.reason === "message_conflict") throw new MessageConflict();

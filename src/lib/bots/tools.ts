@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { loadWorkspaceAgentConfig } from "@/lib/agent-runner/workspace-config";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
 import { generateSessionTitle } from "@/lib/sessions/generate-title";
 import type { Database } from "@/lib/supabase/database.types";
@@ -538,6 +539,8 @@ export type BotToolStep = {
   step: number;
   /** botTurnRequestId(turn, step): the id of the step's message. */
   messageRequestId: string;
+  /** Workspace whose agent config a started session should run. */
+  workspaceId?: string;
 };
 
 function failure(
@@ -868,6 +871,7 @@ export async function runBotTool(
         prompt,
         slug,
         logged,
+        workspaceId: turnStep.workspaceId,
       });
     }
     case "remember": {
@@ -1098,6 +1102,7 @@ async function startProposedSession(
     prompt: string;
     slug: string;
     logged: Record<string, string | number | boolean>;
+    workspaceId: string | undefined;
   },
 ): Promise<BotToolOutcome> {
   const card = proposedCard.safeParse(JSON.parse(proposed.content));
@@ -1116,6 +1121,15 @@ async function startProposedSession(
     };
   }
   const generated = input.title ?? (await generateSessionTitle(input.prompt));
+  let agent: { provider: string; model: string } | undefined;
+  if (input.workspaceId) {
+    try {
+      const config = await loadWorkspaceAgentConfig(admin, input.workspaceId);
+      agent = { provider: config.provider, model: config.model };
+    } catch {
+      agent = undefined;
+    }
+  }
   const startSignal = AbortSignal.any([
     signal,
     AbortSignal.timeout(BOT_TURN_LIMITS.sessionStartTimeoutMs),
@@ -1126,6 +1140,7 @@ async function startProposedSession(
         ...identity,
         p_card_message_id: card.data.card.message_id,
         ...(generated ? { p_title: generated } : {}),
+        ...(agent ? { p_provider: agent.provider, p_model: agent.model } : {}),
       })
       .abortSignal(startSignal);
     if (error?.code === "PT409") return { kind: "stop", reason: "lease_lost" };

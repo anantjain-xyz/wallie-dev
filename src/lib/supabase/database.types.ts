@@ -20852,6 +20852,8 @@ export type Database = {
           p_attempt_id: string
           p_card_message_id: string
           p_lease_id: string
+          p_model?: string
+          p_provider?: string
           p_title?: string
           p_turn_id: string
         }

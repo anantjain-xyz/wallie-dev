@@ -15,6 +15,13 @@ vi.mock("@/lib/sessions/generate-title", () => ({
 vi.mock("@/lib/worker/wake", () => ({
   wakeWorker: async () => {},
 }));
+vi.mock("@/lib/agent-runner/workspace-config", () => ({
+  loadWorkspaceAgentConfig: async () => ({
+    provider: "claude-code",
+    model: "claude-opus-5-5",
+    effort: "xhigh",
+  }),
+}));
 
 const apiKey = "sk-or-v1-synthetic0123456789abcdef0123456789";
 const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(12, "0");

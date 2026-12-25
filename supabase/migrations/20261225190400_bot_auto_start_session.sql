@@ -49,8 +49,9 @@ $$;
 revoke all on function internal.bot_session_title_from_prompt(text)
   from public, anon, authenticated, service_role;
 
--- Workspace agent provider and model, matching loadWorkspaceAgentConfig:
--- missing provider is Codex; missing model is that provider's recommendation.
+-- Stored workspace agent provider and model. Recommended catalog models stay
+-- in TypeScript (`loadWorkspaceAgentConfig`); this helper only reads saved
+-- rows and maps a missing provider to Codex, the unset-provider fallback.
 create function internal.bot_workspace_agent_config(p_workspace_id uuid, out provider text, out model text)
     language plpgsql stable
     set search_path to ''
@@ -75,15 +76,7 @@ begin
     when 'pi' then 'pi'
     else case when raw_provider is null then 'codex' else null end
   end;
-  if provider is null then
-    provider := 'codex';
-  end if;
-  model := coalesce(raw_model, case provider
-    when 'codex' then 'gpt-6.3-astra'
-    when 'claude-code' then 'claude-opus-5-5'
-    when 'cursor' then 'auto'
-    else 'openrouter/anthropic/claude-opus-5.5'
-  end);
+  model := raw_model;
 end;
 $$;
 
@@ -183,7 +176,9 @@ create function public.start_bot_new_session(
   p_attempt_id uuid,
   p_lease_id uuid,
   p_card_message_id uuid,
-  p_title text default null
+  p_title text default null,
+  p_provider text default null,
+  p_model text default null
 ) returns jsonb
     language plpgsql security definer
     set search_path to ''
@@ -319,9 +314,6 @@ begin
     command_digest := null;
     repository_id := internal.bot_default_github_repository_id(owner.workspace_id);
   end if;
-  select config.provider, config.model into provider, model
-  from internal.bot_workspace_agent_config(owner.workspace_id) config;
-
   request_hash := encode(sha256(convert_to(jsonb_build_object(
     'v', 1,
     'workspace_id', owner.workspace_id,
@@ -361,6 +353,20 @@ begin
       and session.created_at > clock_timestamp() - interval '1 minute';
     if recent >= 10 then
       result_code := 'rate_limited';
+    end if;
+  end if;
+
+  if result_code is null and existing_session_id is null then
+    provider := nullif(btrim(coalesce(p_provider, '')), '');
+    model := nullif(btrim(coalesce(p_model, '')), '');
+    if provider is null or model is null then
+      select config.provider, config.model into provider, model
+      from internal.bot_workspace_agent_config(owner.workspace_id) config;
+      provider := coalesce(nullif(btrim(coalesce(p_provider, '')), ''), provider);
+      model := coalesce(nullif(btrim(coalesce(p_model, '')), ''), model);
+    end if;
+    if provider is null or model is null then
+      result_code := 'unready';
     end if;
   end if;
 
@@ -444,7 +450,7 @@ begin
 end;
 $$;
 
-revoke all on function public.start_bot_new_session(uuid, uuid, uuid, uuid, text)
+revoke all on function public.start_bot_new_session(uuid, uuid, uuid, uuid, text, text, text)
   from public, anon, authenticated, service_role;
-grant execute on function public.start_bot_new_session(uuid, uuid, uuid, uuid, text)
+grant execute on function public.start_bot_new_session(uuid, uuid, uuid, uuid, text, text, text)
   to service_role;

@@ -18,11 +18,11 @@ create function pg_temp.as_service() returns void language sql as $$
 $$;
 
 select ok(has_function_privilege('service_role',
-    'public.start_bot_new_session(uuid,uuid,uuid,uuid,text)', 'EXECUTE')
+    'public.start_bot_new_session(uuid,uuid,uuid,uuid,text,text,text)', 'EXECUTE')
   and not has_function_privilege('authenticated',
-    'public.start_bot_new_session(uuid,uuid,uuid,uuid,text)', 'EXECUTE')
+    'public.start_bot_new_session(uuid,uuid,uuid,uuid,text,text,text)', 'EXECUTE')
   and not has_function_privilege('anon',
-    'public.start_bot_new_session(uuid,uuid,uuid,uuid,text)', 'EXECUTE'),
+    'public.start_bot_new_session(uuid,uuid,uuid,uuid,text,text,text)', 'EXECUTE'),
   'only the service role may start a bot new session');
 
 -- Owner of acme-corp: default factory, no published definition, a default pipeline.

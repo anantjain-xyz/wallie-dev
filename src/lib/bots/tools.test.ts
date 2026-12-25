@@ -7,6 +7,13 @@ vi.mock("@/lib/sessions/generate-title", () => ({
 vi.mock("@/lib/worker/wake", () => ({
   wakeWorker: async () => {},
 }));
+vi.mock("@/lib/agent-runner/workspace-config", () => ({
+  loadWorkspaceAgentConfig: async () => ({
+    provider: "claude-code",
+    model: "claude-opus-5-5",
+    effort: "xhigh",
+  }),
+}));
 
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -373,7 +380,12 @@ describe("propose_session_action", () => {
 });
 
 describe("text card tools", () => {
-  const step = { writesAllowed: true, step: 2, messageRequestId: id(9) };
+  const step = {
+    writesAllowed: true,
+    step: 2,
+    messageRequestId: id(9),
+    workspaceId: id(8),
+  };
   const propose = async (
     name: string,
     args: unknown,
@@ -531,6 +543,8 @@ describe("text card tools", () => {
       ...identity,
       p_card_message_id: id(10),
       p_title: "CSV export",
+      p_provider: "claude-code",
+      p_model: "claude-opus-5-5",
     });
     expect(JSON.parse(outcomeResult.content)).toMatchObject({
       status: "started",
