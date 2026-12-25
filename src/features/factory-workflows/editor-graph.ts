@@ -79,9 +79,11 @@ export const defaultDelegationPolicy: WorkflowDelegationPolicy = {
   maxChildren: 4,
   maxConcurrentChildren: 2,
   maxAttempts: 8,
-  maxTotalTokens: 80_000,
+  maxTotalTokens: 480_000,
   maxCostUsd: 10,
-  maxTokensPerAttempt: 10_000,
+  // Holds the largest commit review on OpenRouter, where every input byte counts
+  // as a token: a 49,152-byte request, its framing and a 4,096-token answer.
+  maxTokensPerAttempt: 60_000,
   maxCostUsdPerAttempt: 1,
   targets: {},
 };

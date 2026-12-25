@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { compileWorkflowGraph } from "@/lib/factory-definitions/workflow-compiler";
+import { createOpenRouterReadOnlyInference } from "@/lib/factory-workflows/foreman-openrouter";
 
 import {
+  defaultDelegationPolicy,
   deleteEditorNode,
   initialGraph,
   makeEdge,
@@ -224,5 +226,47 @@ describe("workflow editing", () => {
       expect(cleaned.nodes).toEqual([{ ...graph.nodes[0], grantId: undefined }, graph.nodes[1]]);
       expect(removeObsoleteEditorGrants(cleaned, active)).toBe(cleaned);
     }
+  });
+});
+
+describe("the default delegation policy", () => {
+  it("covers the largest commit review on OpenRouter, once per default attempt", async () => {
+    // $5 / $25 per million tokens.
+    const endpoints = [
+      {
+        pricing: { prompt: "0.000005", completion: "0.000025" },
+        supported_parameters: ["max_tokens"],
+      },
+    ];
+    const sent = vi.fn();
+    const infer = createOpenRouterReadOnlyInference({
+      decrypt: () => "sk-or-v1-defaultPolicyFixtureOnlyKey0123456789",
+      fetcher: async (url, init) => {
+        if (String(url).endsWith("/endpoints"))
+          return Response.json({ data: { id: "acme/reviewer", endpoints } });
+        sent(JSON.parse(String(init?.body)).max_tokens);
+        return new Response(null, { status: 500 });
+      },
+      permit: {
+        deadlineAt: new Date(Date.now() + 15_000).toISOString(),
+        encryptedCredential: "encrypted",
+        maxInputBytes: 49_152,
+        maxOutputTokens: 4096,
+        model: "openrouter/acme/reviewer",
+        reservedCostUsd: defaultDelegationPolicy.maxCostUsdPerAttempt,
+        reservedTokens: defaultDelegationPolicy.maxTokensPerAttempt,
+      },
+    });
+    // The rest of the 49,152 bytes is the request's own JSON, with room for its other fields.
+    const messages = [
+      { role: "system" as const, content: "Review the commit." },
+      { role: "user" as const, content: "x".repeat(48_800) },
+    ];
+    await infer({ maxOutputTokens: 4096, messages, signal: new AbortController().signal });
+
+    expect(sent).toHaveBeenCalledExactlyOnceWith(4096);
+    expect(defaultDelegationPolicy.maxTotalTokens).toBeGreaterThanOrEqual(
+      defaultDelegationPolicy.maxAttempts * defaultDelegationPolicy.maxTokensPerAttempt,
+    );
   });
 });
