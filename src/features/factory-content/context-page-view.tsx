@@ -331,7 +331,11 @@ function ContextSourceList({
         {data.nextSource && (
           <ButtonLink
             className="ui-button"
-            href={workspaceContextPath(workspaceSlug, { factory, after: data.nextSource })}
+            href={workspaceContextPath(workspaceSlug, {
+              factory,
+              ...sourcePage,
+              after: data.nextSource,
+            })}
           >
             More sources
           </ButtonLink>
