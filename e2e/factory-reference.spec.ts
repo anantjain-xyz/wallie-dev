@@ -21,6 +21,9 @@ const test = base.extend({
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === origin && !url.pathname.startsWith("/api/")) return route.continue();
+      // The real shell reads its sidebar sessions once the Supabase client has
+      // loaded, which a slow page can reach before the test moves on.
+      if (url.pathname.endsWith("/rpc/list_sidebar_sessions")) return route.abort();
       unexpected.push(`${request.method()} ${url.origin}${url.pathname}`);
       await route.abort();
     });

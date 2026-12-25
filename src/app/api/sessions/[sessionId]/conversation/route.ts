@@ -37,7 +37,7 @@ export async function GET(request: Request, context: { params: Promise<{ session
       ...page,
       messages: page.messages.map(({ bodyMarkdown, ...message }) => ({
         ...message,
-        bodyHtml: renderConversationMarkdown(bodyMarkdown, { messageId: message.id }),
+        bodyHtml: renderConversationMarkdown(bodyMarkdown, { messageId: `${message.sequence}` }),
       })),
     });
   } catch (error) {
