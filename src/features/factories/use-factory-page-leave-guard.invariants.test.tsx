@@ -10,6 +10,7 @@ import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-
 import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { AgentPromptForm } from "@/features/factory-agents/agent-prompt-form";
+import { BenchmarkSuiteRevisionSelect } from "@/features/factory-benchmarks/benchmark-suite-revision-select";
 import { SuiteCurationForm } from "@/features/factory-benchmarks/suite-curation-form";
 import { TaskCurationEditor } from "@/features/factory-benchmarks/task-curation-editor";
 import { MemoryNoteEditor } from "@/features/factory-content/content-actions";
@@ -336,9 +337,12 @@ describe("a link on the page that shows the editor", () => {
     ["a benchmark task", "task"],
     ["a memory note", "memory"],
     ["a scorer rubric", "factory"],
+    ["a scorer rubric", "preset"],
   ];
   it.each(cases)("asks before %s is replaced through its `%s` parameter", async (name, param) => {
-    const editor = editors[name]!;
+    const saved = editors[name]!;
+    const page = param === "preset" ? `${saved.page}&preset=correctness` : saved.page;
+    const editor = { ...saved, page };
     show(editor);
     type(editor, "First edit");
     const link = screen.getByRole<HTMLAnchorElement>("link", { name: "Runs" });
@@ -353,6 +357,47 @@ describe("a link on the page that shows the editor", () => {
       followed: 0,
     });
   });
+
+  it.each(["a new benchmark suite", "a benchmark task"])(
+    "asks before the suite revision picker replaces %s",
+    async (name) => {
+      const editor = editors[name]!;
+      const options = ["1", "2"].map((value) => ({
+        href: `/w/acme/benchmarks/${id(6)}?factory=${id(2)}&revision=${value}`,
+        label: `Revision ${value}`,
+        value,
+      }));
+      const picker = <BenchmarkSuiteRevisionSelect options={options} value="2" />;
+      const view = (
+        <>
+          {picker}
+          {editor.view}
+        </>
+      );
+      const pick = async () => {
+        fireEvent.click(screen.getByRole("combobox", { name: /Suite revision/ }));
+        await act(async () => fireEvent.click(screen.getByRole("option", { name: "Revision 1" })));
+      };
+      show({ ...editor, view });
+      type(editor, "First edit");
+      await pick();
+      expect({ dialogs: dialogs().length, pushes: router.push.mock.calls.length }).toEqual({
+        dialogs: 1,
+        pushes: 0,
+      });
+      await act(async () => {
+        fireEvent.click(within(dialogs()[0]!).getByRole("button", { name: /^Discard/ }));
+      });
+      expect(router.push).toHaveBeenCalledExactlyOnceWith(options[0]!.href, { scroll: false });
+
+      show({ ...editor, view });
+      await pick();
+      expect({ dialogs: dialogs().length, pushes: router.push.mock.calls.length }).toEqual({
+        dialogs: 0,
+        pushes: 1,
+      });
+    },
+  );
 
   it.each(Object.entries(editors))(
     "does not ask when the link only moves to a section of the page of %s",

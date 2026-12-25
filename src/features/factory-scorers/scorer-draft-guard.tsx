@@ -68,12 +68,12 @@ export function ScorerDraftGuard({
 
   const historyNotice = usePageLeaveGuard(edited, {
     confirmLeave: guard,
-    // One scorer keeps its form for every revision and filter; the new-scorer form is only on
-    // the scorers page while a preset is chosen.
+    // One scorer keeps its form for every revision and filter; each preset has its own
+    // new-scorer form.
     keepsEdits: (destination) =>
       isSameFactoryPageLink(destination, factoryId) &&
-      destination.searchParams.has("preset") ===
-        new URLSearchParams(window.location.search).has("preset"),
+      destination.searchParams.get("preset") ===
+        new URLSearchParams(window.location.search).get("preset"),
   });
 
   return (

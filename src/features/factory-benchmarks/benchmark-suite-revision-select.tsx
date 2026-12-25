@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
+import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-navigation-guard";
 import { FilterSelect } from "@/components/insights/filter-select";
 
 /**
@@ -26,7 +27,10 @@ export function BenchmarkSuiteRevisionSelect({
       onValueChange={(next) => {
         const option = options.find((choice) => choice.value === next);
         if (!option || next === value) return;
-        startTransition(() => router.push(option.href, { scroll: false }));
+        // Another revision closes the suite and task editors, so their unsaved edits ask first.
+        runWorkspaceGuardedNavigation(() =>
+          startTransition(() => router.push(option.href, { scroll: false })),
+        );
       }}
       options={options.map(({ label, value: optionValue }) => ({ label, value: optionValue }))}
       value={value}
