@@ -8,9 +8,11 @@ import { SettingsDisclosure } from "@/features/settings/settings-disclosure";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { cn } from "@/lib/utils";
 
-export const dateFormatter = new Intl.DateTimeFormat(undefined, {
+// One locale and zone, because the server and the browser must render the same first markup.
+export const dateFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   month: "short",
+  timeZone: "UTC",
   year: "numeric",
 });
 
