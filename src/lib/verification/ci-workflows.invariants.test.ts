@@ -391,6 +391,32 @@ describe("required CI gates", () => {
   });
 });
 
+describe("CI jobs that start Supabase", () => {
+  it("reserve every host port in supabase/config.toml before any other step", () => {
+    const ports = [
+      ...readFileSync(join(root, "supabase/config.toml"), "utf8").matchAll(
+        /^(?:[a-z0-9]+_)?port = (\d+)$/gm,
+      ),
+    ]
+      .map((match) => Number(match[1]))
+      // Linux hands out ports from 32768 up; the edge runtime inspector sits below that.
+      .filter((port) => port >= 32768);
+    expect(ports.length).toBeGreaterThanOrEqual(3);
+
+    const starting = jobs.filter(({ job }) =>
+      job.steps.some((step) => /\bsupabase start\b/.test(step.run ?? "")),
+    );
+    expect(starting.length).toBeGreaterThanOrEqual(3);
+    for (const { file, name, job } of starting) {
+      const reserved = /ip_local_reserved_ports=(\d+)-(\d+)$/.exec(job.steps[0]?.run ?? "");
+      const missing = ports.filter(
+        (port) => !reserved || port < Number(reserved[1]) || port > Number(reserved[2]),
+      );
+      expect({ file, name, missing }).toEqual({ file, name, missing: [] });
+    }
+  });
+});
+
 describe("CI steps that explain a failure", () => {
   const logLines = fc.array(
     fc.stringMatching(/^[a-z]{1,8}( [a-z0-9:/.]{1,10}){0,3}$/).map((text) => `log ${text}`),

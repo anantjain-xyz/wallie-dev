@@ -70,12 +70,16 @@ const statusOf = (given: Answer) => (typeof given === "string" ? null : given.st
 
 describe("saving a Vercel sandbox connection", () => {
   beforeEach(() => {
+    // The Vercel SDK looks for an agent's file on disk once per process to label its requests.
+    // settle() cannot see that wait, so on a slow disk it ran the clock past the deadline.
+    vi.stubEnv("VERCEL_SANDBOX_TELEMETRY_DISABLED", "1");
     vi.useFakeTimers();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     mocked.saveVercelSandboxConnection.mockResolvedValue({ status: "connected" });
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });

@@ -32,6 +32,10 @@ jobs:
     env:
       SUPABASE_TELEMETRY_DISABLED: "1"
     steps:
+      # Linux may give these ports to outgoing connections, which made `supabase start` fail.
+      - name: Reserve the local Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - name: Check out repository
         uses: actions/checkout@v4
         with:
