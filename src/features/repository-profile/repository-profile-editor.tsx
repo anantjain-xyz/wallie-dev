@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
+import { MAX_ENV_KEY_SUGGESTIONS } from "@/lib/repo-inference/limits";
 
 type EditableProfile = RepositoryProfileState;
 type ProfileHintKind = "framework" | "language" | "package";
@@ -324,7 +325,7 @@ export function RepositoryProfileEditor({
           />
           <ListField
             className="min-h-28 font-mono text-xs"
-            hint="Names only, for reference. Save values in Workspace secrets to pass them to runs."
+            hint={`Names only, for reference, up to ${MAX_ENV_KEY_SUGGESTIONS}. Save values in Workspace secrets to pass them to runs.`}
             label="Env key suggestions"
             onChange={(value) => update("envKeySuggestions", value)}
             value={profile.envKeySuggestions}

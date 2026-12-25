@@ -2,6 +2,7 @@ import type {
   RepositoryInferenceConfidence,
   RepositoryInferenceSource,
 } from "@/lib/repo-inference/contracts";
+import { MAX_ENV_KEY_SUGGESTIONS } from "@/lib/repo-inference/limits";
 
 export const REPOSITORY_INFERENCE_FILE_CANDIDATES = [
   "package.json",
@@ -277,7 +278,7 @@ export function inferRepositoryProfileFromFiles(
   const envKeySuggestions = unique([
     ...inferEnvKeys(files.get(".env.example") ?? null),
     ...inferEnvKeys(files.get(".env.sample") ?? null),
-  ]);
+  ]).slice(0, MAX_ENV_KEY_SUGGESTIONS);
   const inferenceSources = inputFiles.map((file) => ({
     path: file.path,
     reason: file.content === null ? "File exists" : "Read for static inference",

@@ -24,7 +24,7 @@ const empty = {
 } satisfies Partial<RepositoryProfileState>;
 
 describe("RepositoryProfileEditor", () => {
-  it("says env key suggestions are names only and points to workspace secrets for values", () => {
+  it("says env key suggestions are names only, with a limit, and points to workspace secrets for values", () => {
     render(
       <OverlayProvider>
         <RepositoryProfileEditor
@@ -42,7 +42,7 @@ describe("RepositoryProfileEditor", () => {
     const field = screen.getByRole("textbox", { name: /Env key suggestions/ });
     expect(field).toHaveValue("DATABASE_URL");
     expect(field.closest("label")).toHaveTextContent(
-      "Names only, for reference. Save values in Workspace secrets to pass them to runs.",
+      "Names only, for reference, up to 120. Save values in Workspace secrets to pass them to runs.",
     );
   });
 

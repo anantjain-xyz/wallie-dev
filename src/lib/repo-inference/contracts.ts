@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MAX_ENV_KEY_SUGGESTIONS } from "@/lib/repo-inference/limits";
 import type { Json } from "@/lib/supabase/database.types";
 
 export const REPOSITORY_INFERENCE_CONFIDENCES = ["low", "medium", "high", "manual"] as const;
@@ -62,7 +63,7 @@ export const repositoryProfileSavePayloadSchema = z.object({
   buildCommand: nullableTrimmedStringSchema,
   envKeySuggestions: z
     .array(envKeySchema)
-    .max(120)
+    .max(MAX_ENV_KEY_SUGGESTIONS)
     .transform((values) => [...new Set(values)]),
   frameworkHints: textArraySchema,
   githubRepositoryId: z.string().uuid("Repository id is invalid."),
