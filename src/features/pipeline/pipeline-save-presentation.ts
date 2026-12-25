@@ -16,9 +16,9 @@ export function pipelineSaveError(status: number, body: unknown) {
       (slug): slug is string => typeof slug === "string" && /^[a-z0-9][a-z0-9-]*$/.test(slug),
     );
     if (slugs.length === 1)
-      return `Restore the archived stage with this slug or choose a different slug: ${slugs[0]}`;
+      return `An archived stage already uses the slug “${slugs[0]}”. Rename the new stage, then save again.`;
     if (slugs.length > 1)
-      return `Restore these archived stages or choose different slugs: ${slugs.join(", ")}`;
+      return `Archived stages already use these slugs: ${slugs.join(", ")}. Rename the new stages, then save again.`;
   }
   if (status === 400 && body && typeof body === "object" && "invalidApproverMemberIds" in body) {
     return "Choose active workspace members as approvers, then save again.";

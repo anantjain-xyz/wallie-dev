@@ -215,6 +215,52 @@ describe("OnboardingPipelineEditor", () => {
     expect(newStageIds[1]).toBe(newStageIds[0]);
   });
 
+  it.each([
+    ["removed in the same save", false],
+    ["already archived", true],
+  ])("saves a new stage that reuses the name of a stage %s", async (_, archived) => {
+    const base = pipeline();
+    const build = base.stages[1]!;
+    renderEditor({
+      pipeline: archived
+        ? {
+            ...base,
+            archivedStages: [{ ...build, archivedAt: "2026-12-01T00:00:00Z" }],
+            stages: [base.stages[0]!],
+          }
+        : base,
+    });
+    if (!archived) {
+      fireEvent.click(document.getElementById("pipeline-stage-1-remove")!);
+      fireEvent.click(await screen.findByRole("button", { name: "Mark for archive" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "+ Add stage" }));
+    fireEvent.change(document.getElementById("pipeline-stage-1-name")!, {
+      target: { value: "Build" },
+    });
+    fireEvent.change(promptField(1), { target: { value: "Build it again." } });
+    const anyone = document.querySelectorAll<HTMLInputElement>('input[value="anyone"]');
+    fireEvent.click(anyone[anyone.length - 1]!);
+    fetchMock.mockResolvedValue(Response.json({ pipeline: base }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pipeline" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const saved = JSON.parse(String(fetchMock.mock.calls[0]![1]!.body));
+    expect(saved.stages[1]).toMatchObject({ name: "Build", slug: "build-2" });
+  });
+
+  it("asks for a rename when another editor archived a stage with the same slug", async () => {
+    renderEditor();
+    fireEvent.change(promptField(0), { target: { value: "Plan it differently." } });
+    fetchMock.mockResolvedValue(
+      Response.json({ archivedStageSlugs: ["review"], error: "conflict" }, { status: 409 }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save pipeline" }));
+    await screen.findByText(
+      "An archived stage already uses the slug “review”. Rename the new stage, then save again.",
+    );
+  });
+
   describe("footer Continue", () => {
     function renderReporting(props: Partial<Parameters<typeof OnboardingPipelineEditor>[0]> = {}) {
       const reports: Array<OnboardingStepActionState | null> = [];

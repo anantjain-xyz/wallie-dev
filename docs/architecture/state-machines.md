@@ -3299,7 +3299,7 @@ The Linear step keeps the key check as untested, passed or failed; a new key cou
 | saving | rejected, or response lost | dirty with a message        | none              |
 | dirty  | Discard                    | clean (last known pipeline) | confirmation      |
 
-The PUT carries the whole pipeline without a revision, so the last write wins. Stages missing from it are archived: `public.pipeline_stages.archived_at` retires them from the live pipeline, and their slug stays reserved (`archived_stage_slug_conflict`). `rewrite_default_pipeline` matches existing stages by id only. A new stage is sent with an id derived from its client key (`submittedStageId`) and stored under it, so repeating a save whose response was lost updates that stage. An id that names another pipeline's stage is replaced with a new one.
+The PUT carries the whole pipeline without a revision, so the last write wins. Stages missing from it are archived: `public.pipeline_stages.archived_at` retires them from the live pipeline, and their slug stays reserved (`archived_stage_slug_conflict`). The editor therefore gives a new stage that reuses the name of a removed or archived stage the next free slug, such as `review-2`. `rewrite_default_pipeline` matches existing stages by id only. A new stage is sent with an id derived from its client key (`submittedStageId`) and stored under it, so repeating a save whose response was lost updates that stage. An id that names another pipeline's stage is replaced with a new one.
 
 ### Definition editor and candidate tests
 
