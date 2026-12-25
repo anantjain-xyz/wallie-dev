@@ -5,6 +5,8 @@ import { botTurnContextSchema } from "./contracts";
 
 /** `bots_instructions_md_check`: length(instructions_md) <= 20000, in characters. */
 const DATABASE_LIMIT = 20_000;
+/** `bots_name_check`: length(name) between 1 and 80, in characters. */
+const NAME_LIMIT = 80;
 
 const context = {
   bot_id: "6a700000-0000-4000-8000-000000000001",
@@ -50,6 +52,24 @@ describe("bot turn context invariants", () => {
         },
       ),
       { numRuns: 80 },
+    );
+  });
+
+  it("accepts a bot name of 1 to 80 characters and refuses any other length, whatever its UTF-16 length", () => {
+    fc.assert(
+      fc.property(
+        fc.array(character, { minLength: 1, maxLength: 8 }),
+        fc.oneof(
+          fc.constantFrom(0, 1, NAME_LIMIT, NAME_LIMIT + 1),
+          fc.integer({ min: 0, max: 2 * NAME_LIMIT }),
+        ),
+        (mix, size) => {
+          const name = { bot_name: textOf(mix, size), instructions_md: "" };
+          expect(botTurnContextSchema.safeParse({ ...context, ...name }).success).toBe(
+            size >= 1 && size <= NAME_LIMIT,
+          );
+        },
+      ),
     );
   });
 });

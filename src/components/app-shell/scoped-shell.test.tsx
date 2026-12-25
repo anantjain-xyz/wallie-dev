@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ShellHeader } from "@/components/app-shell/shell-header";
@@ -16,6 +16,7 @@ import {
   WorkspaceScopeHandoff,
   type WorkspaceScopeSnapshot,
 } from "@/components/app-shell/workspace-scope-context";
+import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { WorkspaceScopeRequired } from "@/components/app-shell/workspace-scope-required";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import {
@@ -267,6 +268,24 @@ describe("scoped application shell", () => {
     },
   );
 
+  it("lets the page's unsaved edits hold a factory switch from the header picker", async () => {
+    const held = vi.fn<(navigate: () => void) => void>();
+    const unregister = registerWorkspaceNavigationGuard(held);
+    try {
+      router.path = "/w/tandem/memory";
+      router.query = new URLSearchParams("factory=mobile&memory=note");
+      render(shell({ snapshot: receipt() }));
+      fireEvent.click(await header().findByRole("combobox", { name: "Factory" }));
+      fireEvent.click(screen.getByRole("option", { name: "Platform" }));
+      expect(held).toHaveBeenCalledOnce();
+      expect(router.push).not.toHaveBeenCalled();
+      act(() => held.mock.calls[0]![0]());
+      expect(router.push).toHaveBeenCalledOnce();
+    } finally {
+      unregister();
+    }
+  });
+
   it.each(["leaf", "locked"] as const)("does not add management to a %s scope", (picker) => {
     render(shell({ snapshot: { ...receipt(), manageFactoriesHref, picker } }));
     expect(header().getByText("Mobile app")).toBeInTheDocument();
@@ -430,7 +449,7 @@ describe("scoped application shell", () => {
       cancel: "Keep editing",
       discard: "Discard changes",
       guard: (
-        <ScorerDraftGuard>
+        <ScorerDraftGuard factoryId={mobile.id}>
           <ScorerFactorySelector factories={factories} selectedValue={mobile.id} />
           <ScorerForm
             draft={{ kind: "create" }}

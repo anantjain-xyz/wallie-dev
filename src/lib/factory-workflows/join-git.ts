@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isWallieCheckpointRef } from "@/lib/checkpoint-ref";
+import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
@@ -187,11 +188,8 @@ export async function integrateJoin(
   let head = plan.parent.outputSha;
   const seconds = Math.floor(Date.parse(plan.admittedAt) / 1000);
   const env = {
-    GIT_AUTHOR_NAME: "Wallie",
-    GIT_AUTHOR_EMAIL: "wallie@users.noreply.github.com",
+    ...WALLIE_GIT_IDENTITY_ENV,
     GIT_AUTHOR_DATE: "@" + seconds + " +0000",
-    GIT_COMMITTER_NAME: "Wallie",
-    GIT_COMMITTER_EMAIL: "wallie@users.noreply.github.com",
     GIT_COMMITTER_DATE: "@" + seconds + " +0000",
   };
   // Read and verify the complete frozen input set even when an earlier merge conflicts.

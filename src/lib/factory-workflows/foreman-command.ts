@@ -6,7 +6,7 @@ import { workflowNodeIdSchema } from "@/lib/factory-definitions/workflow-schema"
 import { workflowDelegationRequestSchema } from "./delegation-request";
 import { workflowRouteDecisionSchema } from "./route-decision";
 
-export const MAX_FOREMAN_PLAN_BYTES = 24 * 1024;
+export const MAX_FOREMAN_PLAN_BYTES = 24_576;
 
 const routeCommandSchema = z.strictObject({
   kind: z.literal("route"),

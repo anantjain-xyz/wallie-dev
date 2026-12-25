@@ -287,9 +287,24 @@ export async function loadRequiredWorkspaceSandboxConnection(
   return { connection: record.connection, provider };
 }
 
+/** A connected row, or why its saved credentials cannot be used. */
+export type ConnectedSandboxConnection =
+  | { connection: SandboxConnection; workspaceId: string }
+  | { error: string; provider: SandboxProvider; workspaceId: string };
+
+function unusableConnection(provider: SandboxProvider, workspaceId: string, error: unknown) {
+  return {
+    error:
+      error instanceof Error ? error.message : `${providerLabel(provider)} connection is invalid.`,
+    provider,
+    workspaceId,
+  };
+}
+
+/** Each row is read on its own, so one unusable connection never hides another workspace's. */
 export async function loadAllConnectedSandboxConnections(
   admin: AdminClient,
-): Promise<Array<{ connection: SandboxConnection; workspaceId: string }>> {
+): Promise<ConnectedSandboxConnection[]> {
   const [vercel, e2bResult, daytonaResult] = await Promise.all([
     loadConnectedVercelSandboxConnections(admin),
     admin
@@ -303,48 +318,53 @@ export async function loadAllConnectedSandboxConnections(
   ]);
   if (e2bResult.error) throw e2bResult.error;
   if (daytonaResult.error) throw daytonaResult.error;
-  const daytonaConnections = ((daytonaResult.data ?? []) as DaytonaRow[]).flatMap((row) => {
-    try {
-      return [
-        {
+  return [
+    ...vercel.map((record): ConnectedSandboxConnection => {
+      const { preview } = record;
+      if ("error" in record) {
+        return unusableConnection("vercel", preview.workspaceId, record.error);
+      }
+      return {
+        connection: {
+          credentials: record.credentials,
+          provider: "vercel",
+          revision: preview.connectionRevision ?? preview.updatedAt,
+        },
+        workspaceId: preview.workspaceId,
+      };
+    }),
+    ...((e2bResult.data ?? []) as E2BRow[]).map((row): ConnectedSandboxConnection => {
+      try {
+        return {
+          connection: {
+            credentials: e2bCredentials(row),
+            provider: "e2b",
+            revision: row.connection_revision,
+          },
+          workspaceId: row.workspace_id,
+        };
+      } catch (error) {
+        return unusableConnection("e2b", row.workspace_id, error);
+      }
+    }),
+    ...((daytonaResult.data ?? []) as DaytonaRow[]).map((row): ConnectedSandboxConnection => {
+      try {
+        return {
           connection: {
             credentials: {
               apiKey: decryptSecretValue(row.encrypted_api_key),
               apiUrl: normalizeDaytonaApiUrl(row.api_url),
               target: row.target ?? undefined,
             },
-            provider: "daytona" as const,
+            provider: "daytona",
             revision: row.connection_revision,
           },
           workspaceId: row.workspace_id,
-        },
-      ];
-    } catch (error) {
-      console.warn("[sandbox-reaper] skipping invalid Daytona connection", {
-        error: error instanceof Error ? error.message : "Daytona connection is invalid.",
-        workspaceId: row.workspace_id,
-      });
-      return [];
-    }
-  });
-  return [
-    ...vercel.map((record) => ({
-      connection: {
-        credentials: record.credentials,
-        provider: "vercel" as const,
-        revision: record.preview.connectionRevision ?? record.preview.updatedAt,
-      },
-      workspaceId: record.preview.workspaceId,
-    })),
-    ...((e2bResult.data ?? []) as E2BRow[]).map((row) => ({
-      connection: {
-        credentials: e2bCredentials(row),
-        provider: "e2b" as const,
-        revision: row.connection_revision,
-      },
-      workspaceId: row.workspace_id,
-    })),
-    ...daytonaConnections,
+        };
+      } catch (error) {
+        return unusableConnection("daytona", row.workspace_id, error);
+      }
+    }),
   ];
 }
 

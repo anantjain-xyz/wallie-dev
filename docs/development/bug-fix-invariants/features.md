@@ -179,11 +179,11 @@ How to read this: [README](README.md).
 ### 0c6842dd-1: Direct GitHub requests lacked User-Agent on Cloudflare
 
 - Fix: [`0c6842dd`](https://github.com/anantjain-xyz/wallie-dev/commit/0c6842dd9d5bf4076c8448e21dde4e0dc284bbe7) ([#607](https://github.com/anantjain-xyz/wallie-dev/pull/607))
-- Invariant: In every src or cloudflare file that names api.github.com, every object literal with an Accept or Authorization header sends a literal nonempty User-Agent unless its Accept is a literal type of another service, except in five listed files: two that violate it on workerd, two that run only on Node, and one that sends no credentials or GitHub headers.
+- Invariant: In every src or cloudflare file that names api.github.com, every object literal with an Accept or Authorization header sends a literal nonempty User-Agent unless its Accept is a literal type of another service, except in three listed files: two that run only on Node, and one that sends no credentials or GitHub headers.
 - Root cause: runtime-default-assumed
 - Test: `src/features/github/user-agent.invariants.test.ts`, “sends a nonempty User-Agent in every header object built for api.github.com, except in the files listed as uncovered”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
-- Note: The scan enumerates all header objects and fails on any caller file it cannot classify. The two violating files are live bugs, listed under elsewhere, so the test names them instead of claiming them. source-pull-request.ts, the sixth file the fix changed, was removed in e56fbc8b0 (#1139).
+- Note: The scan enumerates all header objects and fails on any caller file it cannot classify. A second test proves that the Cloudflare worker cannot load the two Node-only files. source-pull-request.ts, the sixth file the fix changed, was removed in e56fbc8b0 (#1139).
 
 ### 0eaf88fc-1: Every visible session link auto-prefetched its full detail page
 
@@ -685,7 +685,7 @@ How to read this: [README](README.md).
 ### 273be85c-1: Onboarding dropped unsaved step edits on navigation
 
 - Fix: [`273be85c`](https://github.com/anantjain-xyz/wallie-dev/commit/273be85c64efba07b84e0330ace4c20b6e2ed354) ([#838](https://github.com/anantjain-xyz/wallie-dev/pull/838))
-- Invariant: For Back, Skip, Continue, Exit setup, the step list, a link inside the step, the Linear pointer, Review verification, Back to sessions and closing the tab: a step that reports unsaved edits is left only after confirmation (a Continue that first saves the edits is not covered) and a step that reports a save in progress is not left. The pipeline, Linear, sandbox (E2B, Daytona) and agent-limit fields report their edits.
+- Invariant: For Back, Skip, Continue, Exit setup, the step list, a link inside the step, the Linear pointer, Review verification, Back to sessions, browser Back and closing the tab: a step that reports unsaved edits is left only after confirmation (a Continue that first saves the edits is not covered) and a step that reports a save in progress is not left. The pipeline, Linear, sandbox (E2B, Daytona) and agent-limit fields report their edits.
 - Root cause: unsaved-changes-unguarded
 - Test: `src/features/onboarding/onboarding-page-client.invariants.test.tsx`, “OnboardingPageClient > every way out of a setup step asks before discarding unsaved edits, waits for a save in progress and otherwise leaves at once”
   - With the bug back: `AssertionError: a link inside the step (in_progress, edited): expected { asked: false, left: true } to deeply equal { asked: true, left: false }`
@@ -1527,7 +1527,7 @@ How to read this: [README](README.md).
 - Root cause: unsaved-changes-unguarded
 - Test: `src/features/factory-scorers/scorer-draft-guard.invariants.test.tsx`, “scorer draft guard invariants > keeps unsaved rubric edits until discarding is confirmed when a guarded scorer link is followed, the factory changes or the page unloads”
   - With the bug back: `Counterexample: ["create",[{"discard":false,"text":"Stricter","way":"back"}]]`
-- Note: The invariant names the three routes the guard covers, because the other in-app routes are not covered at HEAD (see elsewhere).
+- Note: The invariant names three routes. `src/features/factories/use-factory-page-leave-guard.invariants.test.tsx` covers links, workspace navigation and browser Back for this and the other Factory editors.
 
 ### 5b549d13-1: Unscoped Sessions was unavailable when the default factory was inaccessible
 

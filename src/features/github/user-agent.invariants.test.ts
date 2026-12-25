@@ -1,14 +1,17 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { relative, resolve } from "node:path";
 
 import ts from "typescript";
 import { expect, it } from "vitest";
 
+import { reachableModules } from "../../../test/support/runtime-modules";
+
+const runsOnlyOnNode = "runs only on Node, whose fetch adds one";
+
 /** Files the property does not cover yet, each with the reason. */
 const uncovered: Record<string, string> = {
-  "src/lib/pipeline/repository-context.ts": "sends no User-Agent (open bug on workerd)",
-  "src/lib/factory-context/github-source.ts": "sends no User-Agent (open bug on workerd)",
-  "src/lib/factory-deployments/github-ingest.ts": "runs only on Node, whose fetch adds one",
-  "src/lib/connectors/setup-providers.ts": "runs only on Node, whose fetch adds one",
+  "src/lib/factory-deployments/github-ingest.ts": runsOnlyOnNode,
+  "src/lib/connectors/setup-providers.ts": runsOnlyOnNode,
   "src/lib/factory-benchmarks/qualified-sandbox-binding.ts": "names the origin, sends nothing",
 };
 
@@ -62,7 +65,9 @@ it("sends a nonempty User-Agent in every header object built for api.github.com,
       "src/features/github/oauth.ts",
       "src/features/github/pr-diff.ts",
       "src/features/github/pr-verification-api.ts",
+      "src/lib/factory-context/github-source.ts",
       "src/lib/pipeline/canonical-pr-api.ts",
+      "src/lib/pipeline/repository-context.ts",
       "src/lib/pipeline/source-delivery.ts",
       ...Object.keys(uncovered),
     ]),
@@ -80,3 +85,17 @@ it("sends a nonempty User-Agent in every header object built for api.github.com,
     });
   expect(missing).toEqual([]);
 });
+
+// Node's fetch adds a User-Agent; workerd's does not, and GitHub then answers 403.
+it("lists as run only on Node no file that the Cloudflare worker can load", () => {
+  const loaded = reachableModules(resolve("cloudflare/index.ts")).map((path) =>
+    relative(resolve("."), path),
+  );
+  expect(loaded).toEqual(
+    expect.arrayContaining([
+      "src/lib/factory-context/github-source.ts",
+      "src/lib/pipeline/repository-context.ts",
+    ]),
+  );
+  expect(loaded.filter((file) => uncovered[file] === runsOnlyOnNode)).toEqual([]);
+}, 30_000);

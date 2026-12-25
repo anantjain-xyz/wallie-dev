@@ -178,7 +178,7 @@ async function ScorersPage({
       </ul>
     );
     return (
-      <ScorerDraftGuard>
+      <ScorerDraftGuard factoryId={factory.id}>
         <PageContainer className="pt-5 sm:pt-10">
           <PageHeader
             actions={selector}

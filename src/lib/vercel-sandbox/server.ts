@@ -202,11 +202,16 @@ export async function loadVercelSandboxConnection(
   };
 }
 
-export async function loadConnectedVercelSandboxConnections(admin: AdminClient): Promise<
-  Array<{
-    credentials: VercelSandboxCredentials;
-    preview: VercelSandboxConnectionPreview;
-  }>
+/** Every connected row; one whose token cannot be decrypted carries the error instead of credentials. */
+export async function loadConnectedVercelSandboxConnections(
+  admin: AdminClient,
+): Promise<
+  Array<
+    { preview: VercelSandboxConnectionPreview } & (
+      | { credentials: VercelSandboxCredentials }
+      | { error: unknown }
+    )
+  >
 > {
   const { data, error } = await admin
     .from("workspace_vercel_sandbox_connections")
@@ -215,14 +220,21 @@ export async function loadConnectedVercelSandboxConnections(admin: AdminClient):
 
   if (error) throw error;
 
-  return ((data ?? []) as ConnectionRow[]).map((row) => ({
-    credentials: {
-      projectId: row.project_id,
-      teamId: row.team_id,
-      token: decryptSecretValue(row.encrypted_token),
-    },
-    preview: mapVercelSandboxConnectionPreview(row),
-  }));
+  return ((data ?? []) as ConnectionRow[]).map((row) => {
+    const preview = mapVercelSandboxConnectionPreview(row);
+    try {
+      return {
+        credentials: {
+          projectId: row.project_id,
+          teamId: row.team_id,
+          token: decryptSecretValue(row.encrypted_token),
+        },
+        preview,
+      };
+    } catch (error) {
+      return { error, preview };
+    }
+  });
 }
 
 export async function saveVercelSandboxConnection(input: {

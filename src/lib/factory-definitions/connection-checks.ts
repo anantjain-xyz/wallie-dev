@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getLatestSandboxCapabilityCheck } from "@/lib/sandbox-capabilities/server";
 import type { SandboxProvider } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
+import { readPages } from "@/lib/supabase/read-pages";
 
 import {
   factoryConnectionCheckStatus,
@@ -82,20 +83,22 @@ export async function loadSandboxConnectionFactoryChecks(input: {
 }): Promise<SandboxConnectionFactoryChecksResponse> {
   const { client, workspaceId, provider } = input;
   const [factories, connectionRevision] = await Promise.all([
-    client
-      .from("factories")
-      .select("id, name, is_default")
-      .eq("workspace_id", workspaceId)
-      .eq("status", "active")
-      .order("is_default", { ascending: false })
-      .order("name", { ascending: true })
-      .order("id", { ascending: true }),
+    readPages((from, to) =>
+      client
+        .from("factories")
+        .select("id, name, is_default")
+        .eq("workspace_id", workspaceId)
+        .eq("status", "active")
+        .order("is_default", { ascending: false })
+        .order("name", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
     connectedRevision(client, workspaceId, provider),
   ]);
-  if (factories.error) throw factories.error;
 
   const perFactory = await Promise.all(
-    (factories.data ?? []).map(async (factory) => ({
+    factories.map(async (factory) => ({
       factory,
       records: await factoryRecords(client, workspaceId, factory.id),
     })),
@@ -115,17 +118,17 @@ export async function loadSandboxConnectionFactoryChecks(input: {
       affected.flatMap(({ definitions }) => definitions.map(({ bundle }) => bundle.repositoryId)),
     ),
   ];
-  const repositories = repositoryIds.length
-    ? await client
-        .from("github_repositories")
-        .select("id, full_name")
-        .eq("workspace_id", workspaceId)
-        .in("id", repositoryIds)
-    : { data: [], error: null };
-  if (repositories.error) throw repositories.error;
-  const repositoryNames = new Map(
-    (repositories.data ?? []).map((row) => [row.id.toLowerCase(), row.full_name]),
-  );
+  const repositoryNames = new Map<string, string>();
+  // The IDs go into the request URL, which the gateway refuses once it is too long.
+  for (let offset = 0; offset < repositoryIds.length; offset += 100) {
+    const { data, error } = await client
+      .from("github_repositories")
+      .select("id, full_name")
+      .eq("workspace_id", workspaceId)
+      .in("id", repositoryIds.slice(offset, offset + 100));
+    if (error) throw error;
+    for (const row of data) repositoryNames.set(row.id.toLowerCase(), row.full_name);
+  }
 
   const result: FactoryConnectionCheckFactory[] = await Promise.all(
     affected.map(async ({ factory, definitions }) => ({

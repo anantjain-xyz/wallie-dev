@@ -553,7 +553,7 @@ The client (`use-session-pr-merge.ts`) numbers its status reads and drops a resp
 | any                          | mark ready               | `ready`                                                                              | manager                                                            |
 
 **Invariants**: 1. one row per workspace and repository (unique); 2. a changed setup PR identity resets the observed PR state (trigger); 3. one open setup PR (the branch is reserved by compare-and-set before it is created, and GitHub allows one open PR per branch); 4. a tracked PR belongs to the reserved branch (compare-and-set).
-**Retry, race and double-submit behaviour**: after creating a PR the server saves it and re-reads GitHub, which covers a webhook that arrived first. Of two concurrent starts only one reserves a branch; the other creates nothing and returns the saved state, reported as `existing` when that state has an open setup PR. A start that finds a reserved branch, after a crash or a lost response, continues on it: it tracks the branch's PR if there is one, and otherwise reuses the branch and opens the PR. If the reservation is gone when the PR is saved, for example because a member marked the repository ready, the PR is closed and its branch deleted. The same cleanup runs when workspace deletion interrupts setup. Cleanup touches only a ref and PR that still match, and a failed cleanup is logged for manual removal. The setup buttons are disabled while a request is pending.
+**Retry, race and double-submit behaviour**: after creating a PR the server saves it and re-reads GitHub, which covers a webhook that arrived first. Of two concurrent starts only one reserves a branch; the other creates nothing and returns the saved state, reported as `existing` when that state has an open setup PR. A start that finds a reserved branch, after a crash or a lost response, continues on it: it tracks the branch's PR if there is one, and otherwise reuses the branch and opens the PR. If the reservation is gone when the PR is saved, for example because a member marked the repository ready, the PR is closed and its branch deleted. The same cleanup runs when workspace deletion interrupts setup. Cleanup touches only a ref and PR that still match, and a failed cleanup is logged for manual removal. If GitHub does not answer a file read (anything but 404), the start fails and the saved state is kept. The setup buttons are disabled while a request is pending.
 
 ### GitHub connection
 
@@ -1965,6 +1965,7 @@ Cursor: start → after a session → start when a page has under 50 links. Issu
 | sending                      | Lost response or lease expiry        | unknown                                     | Sent again; receivers deduplicate on the event id                                                                 |
 | claimed                      | Lease expiry                         | queued                                      |                                                                                                                   |
 | queued, unknown              | Claim after revocation               | revoked                                     |                                                                                                                   |
+| queued, unknown and due      | Claim, no attempts or time left      | failed, or unknown after an earlier unknown | Deadline within 10 s or attempts used; the claim goes on to the next row                                          |
 | failed, unknown and finished | Manual retry                         | queued, one more attempt                    | Manager; active subscription with authority; at most 3 retries and 9 attempts; more than 10 s before the deadline |
 
 **Invariants**: 1. an event and its deliveries commit with the change that caused them; 2. an unknown outcome is not reported as failed; 3. a settled attempt is final. The retry delay is `15 s × 2^n` or the receiver's `Retry-After` (at most 3,600 s), whichever is longer. Deliveries and events are pruned after 7 days.
@@ -3269,7 +3270,7 @@ The Vercel target picker (`vercel-target-picker.tsx`) moves token → teams → 
 
 **State lives in** `settings/repository-analysis-section.tsx` and `onboarding/steps/repository-step.tsx`. **States**: no repository, `selecting`, `analyzing`, `saving`, profile draft (clean, dirty, or unsaved because it has no id).
 
-Selection is an onboarding PATCH with `expectedUpdatedAt`; a conflict response replaces the local onboarding data. An analysis result applies only if its repository is still the active one. Switching repository, or dropping an unsaved draft in settings, asks for confirmation. The GitHub panel (`features/github/github-connection-panel.tsx`) applies one refresh at a time and merges it into the latest known repositories.
+Selection is an onboarding PATCH with `expectedUpdatedAt`; a conflict response replaces the local onboarding data. An analysis result applies only if its repository is still the active one. Switching repository, or dropping an unsaved draft in settings, asks for confirmation; in settings the draft also counts for the Workspace page's leave guard (links, shell navigation, reload, Back/Forward). The GitHub panel (`features/github/github-connection-panel.tsx`) applies one refresh at a time and merges it into the latest known repositories.
 
 ### Onboarding flow
 
@@ -3329,6 +3330,8 @@ A 409 moves to conflict and keeps the edits recoverable in memory. After a lost 
 ### Revision forms
 
 `agent-prompt-form.tsx`, `scorer-form.tsx`, `suite-curation-form.tsx`, `task-curation-editor.tsx` and `benchmark-model-prices.tsx` move clean → dirty → saving → saved, conflict or unconfirmed. An edit sends the expected revision. After a lost response the agent and scorer forms block saving until a check compares the saved revision with the submitted one; the price form re-reads the price and closes if it matches. A new benchmark suite keeps one `newSuiteId` across the saves of a form. A price re-read is dropped when a newer one started (`reloadToken`).
+
+The agent, scorer, suite, task and memory note editors share `usePageLeaveGuard` (`features/factories/use-factory-page-leave-guard.ts`). While one holds unsaved edits it asks, in one dialog, before a link, a shell navigation or factory switch, or browser Back/Forward closes it, and the browser asks before a reload. A saved, cancelled or unchanged editor does not ask.
 
 ### Connectors
 

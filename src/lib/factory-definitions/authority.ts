@@ -8,6 +8,7 @@ import type { ModelRoutingConfiguration } from "@/lib/model-routing/contracts";
 import { getSandboxProviderContract } from "@/lib/sandbox/provider-contract";
 import { getEnabledSandboxProviders } from "@/lib/sandbox-connections/server";
 import type { Database } from "@/lib/supabase/database.types";
+import { readPages } from "@/lib/supabase/read-pages";
 
 import { withCatalogSignal } from "./catalog-query";
 import type { CompiledFactoryDefinition } from "./compiler";
@@ -17,21 +18,6 @@ import { loadQualifiedModelRoutingConfigurations } from "./routing-catalog";
 import { factoryDefinitionRuntimes } from "./stage-agent";
 
 type AdminClient = SupabaseClient<Database>;
-type CatalogPage<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
-
-// Supabase caps each response. Policy revision history can outgrow one page
-// while older immutable definitions still refer to those revisions.
-async function collectCatalogRows<T>(fetchPage: (from: number, to: number) => CatalogPage<T>) {
-  const rows: T[] = [];
-  const pageSize = 500;
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await fetchPage(from, from + pageSize - 1);
-    if (error) throw error;
-    const page = data ?? [];
-    rows.push(...page);
-    if (page.length < pageSize) return rows;
-  }
-}
 
 export async function loadFactoryDefinitionRepositories(
   client: Pick<AdminClient, "from">,
@@ -40,7 +26,7 @@ export async function loadFactoryDefinitionRepositories(
   signal?: AbortSignal,
 ) {
   const [repositories, installation] = await Promise.all([
-    collectCatalogRows((from, to) =>
+    readPages((from, to) =>
       withCatalogSignal(
         client
           .from("github_repositories")
@@ -100,7 +86,7 @@ export async function loadFactoryDefinitionCatalog(
     mcpCatalog,
     qualifiedRoutingConfigurations,
   ] = await Promise.all([
-    collectCatalogRows((from, to) =>
+    readPages((from, to) =>
       withCatalogSignal(
         admin
           .from("pipelines")
@@ -113,7 +99,7 @@ export async function loadFactoryDefinitionCatalog(
       ),
     ),
     loadFactoryDefinitionRepositories(admin, workspaceId, factoryId, signal),
-    collectCatalogRows((from, to) =>
+    readPages((from, to) =>
       withCatalogSignal(
         admin
           .from("execution_policy_revisions")
@@ -124,7 +110,7 @@ export async function loadFactoryDefinitionCatalog(
         signal,
       ),
     ),
-    collectCatalogRows((from, to) =>
+    readPages((from, to) =>
       withCatalogSignal(
         admin
           .from("delivery_policy_revisions")
@@ -135,7 +121,7 @@ export async function loadFactoryDefinitionCatalog(
         signal,
       ),
     ),
-    collectCatalogRows((from, to) =>
+    readPages((from, to) =>
       withCatalogSignal(
         admin
           .from("workspace_members")

@@ -144,6 +144,7 @@ import {
 import { loadJobFeedback } from "./job-feedback";
 import { reviewDispositionsPath, stageReviewDispositions } from "./review-dispositions";
 import { loadSpecificationPromptContext } from "./specification-context";
+import { AttemptFailureUnrecordedError } from "./attempt-failure-unrecorded";
 import { pinSessionAttemptManifest, type AttemptWorkerRuntime } from "./attempt-manifest";
 import { ExecutionOwnershipLostError, RunEventCapture } from "./run-events";
 
@@ -2410,7 +2411,16 @@ async function failPipelineJob(
     preservePublication?: boolean;
   } = {},
 ): Promise<ProcessPipelineJobResult["result"]> {
-  const maxRetries = options.maxRetries ?? (await loadMaxRetries(admin, job.workspace_id));
+  const retry = options.retry !== false;
+  // The worker ends an attempt whose processor throws. Only a failure that may
+  // be retried is left to stall recovery instead.
+  const unrecorded = (error: unknown) =>
+    retry ? new AttemptFailureUnrecordedError(errorMessage, error) : error;
+  const maxRetries =
+    options.maxRetries ??
+    (await loadMaxRetries(admin, job.workspace_id).catch((error: unknown) => {
+      throw unrecorded(error);
+    }));
   const { data, error } = await admin.rpc(
     options.preservePublication ? "fail_stalled_session_job_attempt" : "fail_session_job_attempt",
     {
@@ -2418,11 +2428,11 @@ async function failPipelineJob(
       p_attempt_count: job.attempt_count,
       p_run_id: options.runId ?? undefined,
       p_error: errorMessage,
-      p_retry: options.retry !== false,
+      p_retry: retry,
       p_max_retries: maxRetries,
     },
   );
-  if (error) throw error;
+  if (error) throw unrecorded(error);
   if (data === "stale") return "idle";
   if (data === "success") return "success";
   if (data === "queued" || data === "error") return "error";

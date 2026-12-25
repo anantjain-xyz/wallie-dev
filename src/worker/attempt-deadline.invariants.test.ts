@@ -225,6 +225,43 @@ describe("benchmark attempt deadlines", () => {
   });
 
   // Fix: c0211e3f (#732)
+  it("ends a start that is never answered as past its deadline, at that deadline, without a signal from the worker", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom("recorded-fixture-v1", "openai-responses-v1"),
+        fc.integer({ min: 1, max: 600_000 }),
+        async (runner, remainingMs) => {
+          const { admin, calls } = database((name) =>
+            name === "factory_benchmark_trials"
+              ? { runner_revision: runner }
+              : new Promise(() => {}),
+          );
+          let ended: unknown = "running";
+          const trial = runBenchmarkTrial({
+            admin,
+            job,
+            deadlineAt: new Date(Date.now() + remainingMs).toISOString(),
+            workerRuntime: "node",
+          }).then(
+            () => (ended = "completed"),
+            (error: unknown) => (ended = error),
+          );
+          // Lets the start request go out before the clock moves on to the deadline.
+          for (let pause = 0; pause < 40 && !calls.length; pause += 1) {
+            await new Promise((resolve) => setImmediate(resolve));
+          }
+          expect(calls).toHaveLength(1);
+          await vi.advanceTimersByTimeAsync(remainingMs - 1);
+          expect(ended).toBe("running");
+          await vi.advanceTimersByTimeAsync(1);
+          await trial;
+          expect(ended).toBeInstanceOf(WorkerAttemptDeadlineError);
+        },
+      ),
+    );
+  });
+
+  // Fix: c0211e3f (#732)
   it("recovers a dispatched attempt as past its deadline if and only if that deadline is what ended it", async () => {
     await fc.assert(
       fc.asyncProperty(

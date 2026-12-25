@@ -23,6 +23,8 @@ const modalContext = z
       : { contextId: parts[1], bindingNonce: parts[2] },
   );
 const slackTs = z.string().regex(/^[1-9][0-9]{0,11}\.[0-9]{6}$/);
+// Slack issues one per interaction. Nothing but Slack may receive the reply.
+const responseUrl = z.url({ protocol: /^https$/, hostname: /^hooks\.slack\.com$/ }).max(2_048);
 const triggerId = z.string().regex(/^[A-Za-z0-9_.-]{1,512}$/);
 const enterpriseId = z.string().regex(/^E[A-Z0-9]{2,31}$/);
 const identity = z.object({
@@ -64,6 +66,7 @@ const blockActions = identity.extend({
     })
     .nullish(),
   is_ext_shared_channel: z.boolean().optional(),
+  response_url: responseUrl.optional().catch(undefined),
 });
 const submission = identity.extend({
   view: z.object({
@@ -111,7 +114,7 @@ type Button = Identity & {
 
 export type SlackInteraction =
   | { kind: "ignored" }
-  | (Button & { kind: "approve" })
+  | (Button & { kind: "approve"; responseUrl?: string })
   | (Button & { kind: "open_answer"; triggerId: string })
   | (Identity & {
       kind: "submit_answer";
@@ -184,7 +187,13 @@ function readButton(raw: unknown, expectedAppId: string): SlackInteraction | nul
     threadTs,
     actionTs: action.action_ts,
   };
-  if (action.action_id === "wallie_approve") return { ...button, kind: "approve" };
+  if (action.action_id === "wallie_approve") {
+    return {
+      ...button,
+      kind: "approve",
+      ...(data.response_url ? { responseUrl: data.response_url } : {}),
+    };
+  }
   return data.trigger_id ? { ...button, kind: "open_answer", triggerId: data.trigger_id } : null;
 }
 

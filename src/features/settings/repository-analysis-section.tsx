@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
@@ -28,6 +28,7 @@ import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import type { SettingsPageData } from "@/features/settings/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
+import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import type {
   WorkspaceOnboardingConflictResponse,
@@ -172,15 +173,7 @@ export function RepositoryAnalysisSection({
   const profileBusy = profileAction !== null;
   const hasUnsavedProfile = profileDirty || Boolean(profileDraft && !profileDraft.id);
 
-  useEffect(() => {
-    if (!hasUnsavedProfile && !profileBusy) return;
-    function beforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", beforeUnload);
-    return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, [hasUnsavedProfile, profileBusy]);
+  useReportUnsavedEdits(hasUnsavedProfile, profileBusy);
 
   function beginProfileAction(action: Exclude<ProfileAction, null>) {
     if (profileActionRef.current) return false;

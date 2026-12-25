@@ -34,6 +34,9 @@ const artifact = fc
         (text: string) => text,
         (text: string) => `## ${text}`,
         (text: string) => `- ${text}`,
+        (text: string) => `- [ ] ${text}`,
+        (text: string) => `| ${text} | b |\n|---|---|\n| c | d |`,
+        (text: string) => `${text}\n\n---`,
         (text: string) => `> ${text}`,
         (text: string) => `\`\`\`\n${text}\n\`\`\``,
       ),
@@ -97,6 +100,85 @@ it("anchors a selection of whole text runs to the same source whether its ends a
         expect(anchor!.quote.endsWith(to.textContent!)).toBe(true);
       },
     ),
+    { numRuns: 200 },
+  );
+});
+
+/** Every boundary in `root` that is not on annotated text, in document order. */
+function bareBoundaries(root: Element) {
+  const boundaries: { node: Node; offset: number }[] = [];
+  const visit = (node: Node) => {
+    if (node.parentElement?.closest("[data-ts]")) return;
+    const children = [...node.childNodes];
+    const length = node.nodeType === Node.TEXT_NODE ? node.textContent!.length : children.length;
+    for (let offset = 0; offset <= length; offset += 1) {
+      boundaries.push({ node, offset });
+      if (children[offset]) visit(children[offset]!);
+    }
+  };
+  visit(root);
+  return boundaries;
+}
+
+it("anchors the annotated text inside a selection whose ends are on a checkbox, a rule, a line break or any other place without it, and never loses selected words or adds others", () => {
+  fc.assert(
+    fc.property(artifact, fc.nat(), fc.nat(), fc.nat(), fc.nat(), (source, one, two, from, to) => {
+      document.body.innerHTML = renderMarkdownToHtml(source, true);
+      const root = document.body;
+      const runs = [...root.querySelectorAll<HTMLElement>("[data-ts]")];
+      fc.pre(runs.length > 0);
+      const [first, last] = [one % runs.length, two % runs.length].sort((a, b) => a - b);
+      /** Where a boundary is from a run's text: -1 before, 0 on, 1 after. */
+      const side = (run: HTMLElement, { node, offset }: { node: Node; offset: number }) => {
+        const text = document.createRange();
+        text.selectNodeContents(run.firstChild!);
+        return text.comparePoint(node, offset);
+      };
+      const bare = bareBoundaries(root);
+      const starts = bare.filter(
+        (at) => side(runs[first!]!, at) < 0 && (first === 0 || side(runs[first! - 1]!, at) > 0),
+      );
+      const ends = bare.filter(
+        (at) =>
+          side(runs[last!]!, at) > 0 &&
+          (last === runs.length - 1 || side(runs[last! + 1]!, at) < 0),
+      );
+      const start = starts[from % starts.length]!;
+      const end = ends[to % ends.length]!;
+      window.getSelection()!.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
+
+      const [before, after] = [document.createRange(), document.createRange()];
+      before.setStart(start.node, start.offset);
+      before.setEndBefore(runs[first!]!);
+      after.setStartAfter(runs[last!]!);
+      after.setEnd(end.node, end.offset);
+      const [lostBefore, lostAfter] = [before, after].map((passed) => `${passed}`.trim());
+      const [ts, te] = [Number(runs[first!]!.dataset.ts), Number(runs[last!]!.dataset.te)];
+      const anchor = selectedArtifactSourceAnchor(root, source);
+      if (!lostBefore && !lostAfter) {
+        expect(anchor).toMatchObject({
+          end: te,
+          quote: [...source].slice(ts, te).join(""),
+          start: ts,
+        });
+        return;
+      }
+      if (!anchor) return;
+      // Words without coordinates at an end are kept by reaching the next text outside, and only
+      // when no unselected words lie before it.
+      const [previous, next] = [runs[first! - 1], runs[last! + 1]];
+      const [outsideBefore, outsideAfter] = [document.createRange(), document.createRange()];
+      if (previous) outsideBefore.setStartAfter(previous);
+      outsideBefore.setEnd(start.node, start.offset);
+      outsideAfter.setStart(end.node, end.offset);
+      if (next) outsideAfter.setEndBefore(next);
+      if (lostBefore) expect(`${outsideBefore}`.trim(), "adds words before").toBe("");
+      if (lostAfter) expect(`${outsideAfter}`.trim(), "adds words after").toBe("");
+      expect(anchor).toMatchObject({
+        end: lostAfter ? Number(next?.dataset.ts) : te,
+        start: lostBefore ? Number(previous?.dataset.te) : ts,
+      });
+    }),
     { numRuns: 200 },
   );
 });

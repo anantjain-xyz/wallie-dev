@@ -102,6 +102,28 @@ describe("rendered artifact source selection", () => {
       createArtifactSourceAnchor(source, 0, Array.from(source).length),
     );
   });
+  it("rejects a selection that would lose words without source coordinates", () => {
+    const source = "Fish &amp; chips\n\nPlain\n\nTea &amp; cake";
+    document.body.innerHTML = renderMarkdownToHtml(source, true);
+    const [first, plain, last] = document.querySelectorAll("p");
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(first!, 0, plain!, 1);
+    expect(selectedArtifactSourceAnchor(document.body, source)).toBeNull();
+    selection.setBaseAndExtent(plain!, 0, last!, 1);
+    expect(selectedArtifactSourceAnchor(document.body, source)).toBeNull();
+    selection.setBaseAndExtent(first!, 1, last!, 0);
+    expect(selectedArtifactSourceAnchor(document.body, source)?.quote).toBe("Plain");
+  });
+  it("keeps every word of a triple-clicked paragraph that ends without source coordinates", () => {
+    const source = "**Note** fish &amp; chips\n\nNext";
+    document.body.innerHTML = renderMarkdownToHtml(source, true);
+    const note = document.querySelector("strong [data-ts]")!.firstChild!;
+    // Browsers end a triple-click at the start of the next block.
+    window.getSelection()!.setBaseAndExtent(note, 0, document.querySelectorAll("p")[1]!, 0);
+    expect(selectedArtifactSourceAnchor(document.body, source)?.quote.trim()).toBe(
+      "Note** fish &amp; chips",
+    );
+  });
   it("maps Raw element boundaries and preserves CRLF and Unicode", () => {
     const source = "# 🚀\r\n\r\nRepeat é\r\nRepeat é";
     const pre = document.createElement("pre");

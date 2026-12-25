@@ -94,7 +94,7 @@ describe("scorer draft guard invariants", () => {
           visit.mockReset();
           render(
             <PortalRootProvider>
-              <ScorerDraftGuard>
+              <ScorerDraftGuard factoryId={id(2)}>
                 <ScorerFactorySelector factories={factories} selectedValue={id(2)} />
                 <ScorerDraftLink href={LEAVE.link.href}>Runs</ScorerDraftLink>
                 <ScorerDraftLink back href={LEAVE.back.href}>

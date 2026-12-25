@@ -17,6 +17,7 @@ type Identity = {
 };
 
 const outage = new Error("service unavailable");
+const fileRead = "GET /repos/{owner}/{repo}/contents/{path}";
 const createdPr = 12;
 const prUrl = (number: number) => `https://github.com/acme/app/pull/${number}`;
 const identity = (branch: string, number: number): Identity => ({
@@ -28,7 +29,7 @@ const identity = (branch: string, number: number): Identity => ({
 const reservedBranch = "wallie/setup-reserved";
 const openedBranch = "wallie/setup-opened";
 
-/** Which step after the file reads fails, and what another request saves just before it does. */
+/** Which step fails, and what another request saves just before it does. */
 type Failure = { at: number; concurrentRow: Row | null };
 
 /** One repository on GitHub and its onboarding row, with one step that fails once. */
@@ -37,13 +38,13 @@ function world(input: { files?: Map<string, string>; row?: Row | null; failure?:
   const state = {
     row: input.row ?? null,
     trees: [] as Row[][],
-    filesRead: false,
-    /** Every request, read and write after the file reads, up to the one that failed. */
+    /** Every request, read and write from the file reads on, up to the one that failed. */
     steps: [] as string[],
     failed: false,
   };
   const step = (name: string) => {
-    if (!state.filesRead || state.failed) return;
+    if (state.steps.length === 0 && name !== fileRead) return;
+    if (state.failed) return;
     state.steps.push(name);
     if (state.steps.length - 1 !== input.failure?.at) return;
     state.failed = true;
@@ -94,14 +95,13 @@ function world(input: { files?: Map<string, string>; row?: Row | null; failure?:
   };
   const octokit = {
     request: async (route: string, params: Row) => {
-      if (route === "GET /repos/{owner}/{repo}/contents/{path}") {
-        state.filesRead = true;
+      step(route);
+      if (route === fileRead) {
         const content = files.get(params.path as string);
         if (content === undefined) throw Object.assign(new Error("Not Found"), { status: 404 });
         const encoded = Buffer.from(content).toString("base64");
         return { data: { type: "file", encoding: "base64", content: encoded } };
       }
-      step(route);
       return { data: respond(route, params) };
     },
   };
@@ -206,7 +206,7 @@ afterEach(() => {
 
 describe("startRepositoryOnboarding invariants", () => {
   // Fix: 6ad52846 (#561)
-  it("keeps the last saved setup branch and pull request, or the branch reserved for the next one, when any step after reading the repository's files fails", async () => {
+  it("keeps the last saved setup branch and pull request, or the branch reserved for the next one, when reading the repository's files or any step after it fails", async () => {
     const failedSteps = new Set<string>();
     for (const prior of priorRows)
       for (const concurrent of [null, concurrentRow])
@@ -243,6 +243,7 @@ describe("startRepositoryOnboarding invariants", () => {
     // The paths that reserve a branch, continue on one and refresh a pull request were walked.
     expect([...failedSteps]).toEqual(
       expect.arrayContaining([
+        fileRead,
         "read repository_onboarding_status",
         "read workspaces",
         "reserve",

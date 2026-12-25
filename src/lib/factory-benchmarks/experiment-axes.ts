@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
 import type { Database } from "@/lib/supabase/database.types";
+import { readPages } from "@/lib/supabase/read-pages";
 
 import { benchmarkPublicationTime } from "./comparison-labels";
 import {
@@ -16,20 +17,6 @@ import { matchesBenchmarkEvaluationPlan } from "./experiment-evaluation-contract
 import { BenchmarkExperimentError } from "./experiment";
 
 type Client = SupabaseClient<Database>;
-
-async function readPages<T>(
-  query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
-) {
-  const rows: T[] = [];
-  const pageSize = 500;
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await query(from, from + pageSize - 1);
-    if (error) throw error;
-    if (!data?.length) return rows;
-    rows.push(...data);
-    if (data.length < pageSize) return rows;
-  }
-}
 
 export async function loadBenchmarkDefinitionChoices({
   supabase,

@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { TextDecoder } from "node:util";
 
+import { redactDelimitedBlocks } from "@/lib/agent-runner/redact-sensitive-text";
 import {
   AttemptHandoffError,
   handoffOutcome,
@@ -266,41 +267,93 @@ export async function readValidationIdentity(
   return value;
 }
 
+/*
+ * Redaction runs synchronously in the worker on logs up to 64 KiB and reports up
+ * to 1 MiB that a repository command wrote, so every pattern below must take
+ * linear time on any text.
+ */
 function redactCredentialValues(value: string, secrets: readonly string[]): string {
-  return redactSecrets(value, [...secrets])
-    .replace(
-      /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
-      "[REDACTED]",
-    )
-    .replace(
-      /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{16,})\b/g,
-      "[REDACTED]",
-    );
-}
-
-export function redactValidationText(value: string, secrets: readonly string[] = []): string {
-  return redactCredentialValues(value, secrets).replace(
-    /(\b(?:authorization\s*:\s*(?:bearer\s+)?|[\w-]*(?:token|secret|password|api[_-]?key|credential)[\w-]*["']?\s*[:=]\s*))["']?[^\r\n,;]+/gi,
-    "$1[REDACTED]",
+  return redactDelimitedBlocks(
+    redactSecrets(value, [...secrets]),
+    /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
+    /-----END [A-Z ]*PRIVATE KEY-----/g,
+    "[REDACTED]",
+  ).replace(
+    /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{16,})\b/g,
+    "[REDACTED]",
   );
 }
 
-const ENV_REFERENCE = String.raw`\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`;
-const CREDENTIAL_REFERENCE_ASSIGNMENT = new RegExp(
-  String.raw`\b[\w-]*(?:token|secret|password|api[_-]?key|credential)[\w-]*\s*=\s*(?:"${ENV_REFERENCE}"|'${ENV_REFERENCE}'|${ENV_REFERENCE})(?=$|[\s;&|()<>])`,
-  "gi",
-);
-const AUTHORIZATION_REFERENCE = new RegExp(
-  String.raw`(["'])authorization\s*:\s*(?:bearer\s+)?${ENV_REFERENCE}\1(?=$|[\s;&|()<>])`,
+/**
+ * A whole run of `[\w-]` that contains a credential word. Every start inside a
+ * run reaches the same end, so only its first word character is tried, and the
+ * name never ends inside the run. Without these two limits a run of many such
+ * words is matched from every start, at every word and to every end.
+ */
+const CREDENTIAL_NAME = String.raw`\b(?<!\w-*)(?=[\w-]*?(?:token|secret|password|api[_-]?key|credential))[\w-]*(?![\w-])`;
+const CREDENTIAL_VALUE = new RegExp(
+  String.raw`(\bauthorization\s*:\s*(?:bearer\s+)?|${CREDENTIAL_NAME}["']?\s*[:=]\s*)["']?[^\r\n,;]+`,
   "gi",
 );
 
-/** Only literal variable references are exempt; output always uses full redaction. */
+export function redactValidationText(value: string, secrets: readonly string[] = []): string {
+  return redactCredentialValues(value, secrets).replace(CREDENTIAL_VALUE, "$1[REDACTED]");
+}
+
+/** `${TOKEN:-}`, `${TOKEN:?}` and the like: the default or message is empty. */
+const EMPTY_EXPANSION = /\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=?+]\}/g;
+const REFERENCE = String.raw`\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`;
+const REFERENCE_WORD = `(?:"${REFERENCE}"|'${REFERENCE}'|${REFERENCE})`;
+const WORD_END = String.raw`(?=$|[\s;&|()<>])`;
+const STARTS_WITH_WORD_END = new RegExp(`^${WORD_END}`);
+
+const REFERENCE_HEADER = String.raw`(?:\bauthorization|${CREDENTIAL_NAME}["']?)\s*[:=]\s*(?:(?:basic|bearer|token)\s+)?${REFERENCE_WORD}`;
+
+/** Each form of a credential whose whole value is one variable reference. */
+const CREDENTIAL_REFERENCES = [
+  // A quoted header.
+  String.raw`(["'])${REFERENCE_HEADER}\1${WORD_END}`,
+  // A header, URL, setting or line to its end.
+  String.raw`${REFERENCE_HEADER}(?=[ \t]*(?:$|[\r\n]))`,
+  // A user name without a password: the name itself is the reference.
+  String.raw`\$${CREDENTIAL_NAME}:$`,
+  // A shell word or a URL parameter.
+  String.raw`${CREDENTIAL_NAME}\s*=\s*${REFERENCE_WORD}${WORD_END}`,
+  // A JSON field, whether or not the shell quotes are interrupted around the reference.
+  String.raw`${CREDENTIAL_NAME}["']\s*:\s*"(?:${REFERENCE}|'${REFERENCE}'|'"${REFERENCE}"')"(?=\s*[,}\]])`,
+].map((source) => new RegExp(source, "gi"));
+const ESCAPED_OR_QUOTED = /\\[\s\S]|'([^']*)'|"((?:\\[\s\S]|[^"\\])*)"/g;
+
+/**
+ * Replaces each credential that is only a variable reference with `$`, which keeps
+ * the text around it apart and is itself a value to the name before it, if any.
+ * The end of a quoted text ends a value only when the shell word ends there too,
+ * and not when a command substitution inside it may have quotes of its own.
+ */
+function withoutCredentialReferences(code: string): string {
+  const text = CREDENTIAL_REFERENCES.reduce((rest, form) => rest.replace(form, "$$"), code);
+  return text.replace(
+    ESCAPED_OR_QUOTED,
+    (match: string, single: string | undefined, double: string | undefined, offset: number) => {
+      const content = single ?? double?.replace(/\\(["\\$`])/g, "$1");
+      if (content === undefined) return match;
+      const quote = match.charAt(0);
+      const isWholeValue =
+        STARTS_WITH_WORD_END.test(text.slice(offset + match.length)) &&
+        !(double !== undefined && /\$\(|`/.test(double));
+      // A dot after the text keeps a reference at its end from reading as a whole value.
+      const literals = isWholeValue
+        ? withoutCredentialReferences(content)
+        : withoutCredentialReferences(`${content}.`).slice(0, -1);
+      return quote + literals + quote;
+    },
+  );
+}
+
+/** Only variable references are exempt; output always uses full redaction. */
 export function redactValidationCommand(value: string, secrets: readonly string[] = []): string {
   if (redactCredentialValues(value, secrets) !== value) return redactValidationText(value, secrets);
-  const literals = value
-    .replace(CREDENTIAL_REFERENCE_ASSIGNMENT, "")
-    .replace(AUTHORIZATION_REFERENCE, "");
+  const literals = withoutCredentialReferences(value.replace(EMPTY_EXPANSION, "$${$1}"));
   return redactValidationText(literals, secrets) === literals
     ? value
     : redactValidationText(value, secrets);

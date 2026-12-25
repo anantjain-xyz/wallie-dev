@@ -178,6 +178,10 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
     "TOKEN=\"${TOKEN}\" PASSWORD='$PASSWORD' pnpm test",
     'curl -H "Authorization: Bearer $TOKEN" https://example.test',
     "curl -H 'Authorization: ${TOKEN}' https://example.test",
+    'curl -H "X-Api-Key: $API_KEY" https://example.test',
+    'curl "https://example.test/?token=$TOKEN"',
+    "TOKEN=${TOKEN:-} pnpm test",
+    'npm config set "//registry.npmjs.org/:_authToken=${NPM_TOKEN}"',
   ])("accepts literal credential references in the plan: %s", async (script) => {
     const { sandbox, plan } = await fixture([command("unit", script)]);
     const runId = randomUUID();
@@ -192,6 +196,8 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
     'TOKEN="$TOKEN" PASSWORD=literal-credential pnpm test',
     'TOKEN="$TOKEN"literal-credential pnpm test',
     "TOKEN=${TOKEN:-literal-credential} pnpm test",
+    'curl -H "X-Api-Key: literal-credential" https://example.test',
+    'curl "https://example.test/?token=$TOKEN-literal-credential"',
     'curl -H "Authorization: Bearer literal-credential" https://example.test',
     'TOKEN="$TOKEN" echo ghp_fixturecredential123456789',
   ])("rejects literal credentials mixed with references in the plan: %s", async (script) => {

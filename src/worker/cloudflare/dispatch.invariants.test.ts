@@ -139,6 +139,13 @@ describe("Cloudflare dispatch failures", () => {
       },
       run: (admin: Admin) => recoverAttempt(admin, "job", 2, "Workflow interrupted."),
     })),
+    {
+      name: "interrupted attempt without a run",
+      setUp: (world: World) => {
+        world.rows.agent_jobs = { workspace_id: "workspace" };
+      },
+      run: (admin: Admin) => recoverAttempt(admin, "job", 2, "Workflow interrupted."),
+    },
   ];
 
   // Fix: 2f9e0d55 (#1172)

@@ -108,6 +108,7 @@ describe("Slack interaction payloads", () => {
       messageTs,
       threadTs,
       actionTs,
+      responseUrl: blockAction.response_url,
     });
   });
 
@@ -122,6 +123,7 @@ describe("Slack interaction payloads", () => {
       messageTs,
       threadTs: null,
       actionTs,
+      responseUrl: blockAction.response_url,
     });
   });
 

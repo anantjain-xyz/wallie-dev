@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import {
   AlertDialog,
@@ -14,6 +15,10 @@ import {
 import { BackLink } from "@/components/ui/back-link";
 import { GlassFill } from "@/components/ui/glass";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
+import {
+  isSameFactoryPageLink,
+  usePageLeaveGuard,
+} from "@/features/factories/use-factory-page-leave-guard";
 
 const DraftGuard = createContext<{
   busy: boolean;
@@ -21,7 +26,9 @@ const DraftGuard = createContext<{
   dirty: React.RefObject<boolean>;
   /** The same fact as state, for what shows unsaved edits (pinned bar, "Edited" badge). */
   edited: boolean;
-  guard: (action: () => void, trigger?: HTMLElement) => void;
+  guard: (action: () => void, trigger?: HTMLElement | null) => void;
+  /** The browser Back warning; the form shows it above its message. */
+  historyNotice: string;
   /** Record whether the draft has unsaved edits; keeps `dirty` and `edited` in step. */
   markDirty: (dirty: boolean) => void;
   /**
@@ -32,7 +39,13 @@ const DraftGuard = createContext<{
   setBusy: (busy: boolean) => void;
 } | null>(null);
 
-export function ScorerDraftGuard({ children }: { children: ReactNode }) {
+export function ScorerDraftGuard({
+  children,
+  factoryId,
+}: {
+  children: ReactNode;
+  factoryId: string;
+}) {
   const dirty = useRef(false);
   const trigger = useRef<HTMLElement | null>(null);
   const [pending, setPending] = useState<(() => void) | null>(null);
@@ -44,17 +57,7 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
     setEdited(value);
   }, []);
 
-  useEffect(() => {
-    function beforeUnload(event: BeforeUnloadEvent) {
-      if (!dirty.current) return;
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    window.addEventListener("beforeunload", beforeUnload);
-    return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, []);
-
-  function guard(action: () => void, source?: HTMLElement) {
+  function guard(action: () => void, source?: HTMLElement | null) {
     if (!dirty.current) {
       action();
       return;
@@ -63,8 +66,29 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
     setPending(() => action);
   }
 
+  const historyNotice = usePageLeaveGuard(edited, {
+    confirmLeave: guard,
+    // One scorer keeps its form for every revision and filter; each preset has its own
+    // new-scorer form.
+    keepsEdits: (destination) =>
+      isSameFactoryPageLink(destination, factoryId) &&
+      destination.searchParams.get("preset") ===
+        new URLSearchParams(window.location.search).get("preset"),
+  });
+
   return (
-    <DraftGuard.Provider value={{ busy, dirty, edited, guard, markDirty, resetDraft, setBusy }}>
+    <DraftGuard.Provider
+      value={{
+        busy,
+        dirty,
+        edited,
+        guard,
+        historyNotice,
+        markDirty,
+        resetDraft,
+        setBusy,
+      }}
+    >
       {children}
       <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
         <AlertDialogContent
@@ -83,8 +107,11 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
             <AlertDialogAction
               className="ui-button ui-button-danger"
               onClick={() => {
-                resetDraft.current?.();
-                markDirty(false);
+                // A held reload fires `beforeunload` before the next render.
+                flushSync(() => {
+                  resetDraft.current?.();
+                  markDirty(false);
+                });
                 pending?.();
               }}
             >

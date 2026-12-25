@@ -2,12 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { SelectField } from "@/components/ui/select";
+import {
+  isSamePageLink,
+  usePageLeaveGuard,
+} from "@/features/factories/use-factory-page-leave-guard";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -68,7 +73,9 @@ export function SuiteCurationForm({
   const nameField = useRef<HTMLInputElement>(null);
   const tagsField = useRef<HTMLInputElement>(null);
   const feedback = useRef<HTMLDivElement>(null);
-  const saved = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  /** The draft was saved, or given up for a reload: nothing is left to ask about. */
+  const [settled, setSettled] = useState(false);
   /** Kept across saves, so a retry after a lost response finds the suite it created. */
   const newSuiteId = useRef<string | null>(null);
   const initialMode = draft?.selectionTags ? "preserve" : "explicit";
@@ -165,7 +172,7 @@ export function SuiteCurationForm({
     },
     onSuccess(payload) {
       const result = benchmarkSuiteMutationResultSchema.parse(payload);
-      saved.current = true;
+      setSettled(true);
       router.replace(
         `${workspaceBenchmarkSuitePath(workspaceSlug, result.suiteId, { ...factory, revision: result.revisionId })}#suite-membership`,
       );
@@ -199,17 +206,22 @@ export function SuiteCurationForm({
   }, []);
 
   useEffect(() => {
-    onDraftStatusChange?.(action.isBusy ? "saving" : dirty && !saved.current ? "dirty" : "clean");
-  }, [action.isBusy, dirty, onDraftStatusChange]);
+    onDraftStatusChange?.(action.isBusy ? "saving" : dirty && !settled ? "dirty" : "clean");
+  }, [action.isBusy, dirty, onDraftStatusChange, settled]);
 
-  useEffect(() => {
-    if (!dirty && !action.isBusy) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      if (!saved.current) event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [action.isBusy, dirty]);
+  const confirmLeave = (leave: () => void) =>
+    confirmDiscard({
+      actionLabel: "Discard changes",
+      description: "Your unsaved suite changes will be lost.",
+      onDiscard: leave,
+      title: "Discard your unsaved suite changes?",
+    });
+  const historyNotice = usePageLeaveGuard((dirty || action.isBusy) && !settled, {
+    confirmLeave,
+    // Links in the form ask through `guardLink`, which also waits for a save.
+    keepsEdits: (destination, link) =>
+      Boolean(form.current?.contains(link)) || isSamePageLink(destination),
+  });
 
   function pick(taskId: string, revision?: BenchmarkTaskChoice) {
     setAllowEmpty(false);
@@ -230,8 +242,7 @@ export function SuiteCurationForm({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (conflict || previewStale || preview.isBusy || saved.current || (empty && !allowEmpty))
-      return;
+    if (conflict || previewStale || preview.isBusy || settled || (empty && !allowEmpty)) return;
     if (!name.trim()) {
       setInvalid("name");
       nameField.current?.focus();
@@ -271,16 +282,8 @@ export function SuiteCurationForm({
   /** Holds a navigation while the draft is unsaved; returns whether the caller may go now. */
   function guardLeave(leave: () => void) {
     if (action.isBusy) return false;
-    if (!dirty || saved.current) return true;
-    confirmDiscard({
-      actionLabel: "Discard changes",
-      description: "Your unsaved suite changes will be lost.",
-      onDiscard() {
-        saved.current = true;
-        leave();
-      },
-      title: "Discard your unsaved suite changes?",
-    });
+    if (!dirty || settled) return true;
+    confirmLeave(leave);
     return false;
   }
   const guardLink = (href: string) => (event: { preventDefault: () => void }) => {
@@ -299,6 +302,7 @@ export function SuiteCurationForm({
       className="ui-sheet p-4 sm:p-5"
       onSubmit={submit}
       noValidate
+      ref={form}
     >
       {discardDialog}
       <fieldset
@@ -550,6 +554,11 @@ export function SuiteCurationForm({
         ) : null}
         <div className="space-y-2 scroll-mt-24" ref={feedback} tabIndex={-1}>
           <InlineActionMessage message={message} />
+          {historyNotice ? (
+            <p className="type-secondary text-muted" role="status">
+              {historyNotice}
+            </p>
+          ) : null}
           {conflict ? (
             <p className="type-secondary text-muted">Reloading discards your unsaved edits.</p>
           ) : null}
@@ -582,7 +591,8 @@ export function SuiteCurationForm({
               onNavigate={(event) => {
                 event.preventDefault();
                 const reload = () => {
-                  saved.current = true;
+                  // The browser can ask to confirm the reload before the next render.
+                  flushSync(() => setSettled(true));
                   startNavigation(reloadHref);
                   window.location.assign(reloadHref);
                 };

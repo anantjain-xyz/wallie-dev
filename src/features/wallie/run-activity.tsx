@@ -215,7 +215,7 @@ export const WallieRunCard = memo(function WallieRunCard({
   // While a run is working nothing needs the reader, so Stop sits after the activity.
   const controlsAfterActivity = prominent && run.isActive;
   const controls = (
-    <div className="flex shrink-0 flex-wrap items-center gap-2">
+    <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
       {isPrimary && cancelControl !== undefined ? (
         cancelControl
       ) : run.canCancel ? (
@@ -247,7 +247,7 @@ export const WallieRunCard = memo(function WallieRunCard({
       aria-expanded={isExpanded}
       className={cn(
         "flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-content py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-        prominent ? "text-xs text-muted" : "flex-1 text-sm",
+        prominent ? "text-xs text-muted" : "grow basis-32 text-sm",
       )}
       onClick={() => onToggle(run.id)}
       type="button"
@@ -400,7 +400,7 @@ export const WallieRunCard = memo(function WallieRunCard({
           ) : null}
         </>
       ) : (
-        <div className="flex min-w-0 items-start gap-3">
+        <div className="flex min-w-0 flex-wrap items-start gap-3">
           {toggle}
           {controls}
         </div>

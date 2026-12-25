@@ -1,10 +1,11 @@
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { readSourceBase } from "@/lib/pipeline/source-checkpoint";
+import { captureSourceCheckpoint, readSourceBase } from "@/lib/pipeline/source-checkpoint";
 
 import { createDaytonaSessionSandbox } from "./daytona";
 import { outboundWebSocketTrace, type OutboundWebSocketFailure } from "./outbound-websocket";
+import { prepareUtilitySandboxNode } from "./setup";
 import type { SandboxConnection, SandboxHandle } from "./types";
 
 type Step = "create" | "submit" | "status" | "output" | "stream";
@@ -205,6 +206,116 @@ describe("preparing a Daytona session sandbox", () => {
       ),
       { numRuns: 60 },
     );
+  });
+});
+
+describe("a command whose caller needs only its result", () => {
+  it("captures a finished run, and prepares a utility sandbox, the same whether log WebSockets open, are refused, break or hang", async () => {
+    const exitCode = fc.oneof(
+      { arbitrary: fc.constant(0), weight: 4 },
+      { arbitrary: fc.integer({ min: 1, max: 255 }), weight: 1 },
+    );
+    const tasks = {
+      "capture a run": (sandbox: SandboxHandle) =>
+        captureSourceCheckpoint({ baseSha: sha, sandbox }),
+      "capture a run with a scoped credential": (sandbox: SandboxHandle) =>
+        captureSourceCheckpoint({
+          baseSha: sha,
+          sandbox: Object.assign(sandbox, { writeFile: async () => undefined }),
+          scopedCredential: true,
+          sensitiveValues: ["scoped-credential-value"],
+        }),
+      "prepare a utility sandbox": async (sandbox: SandboxHandle) => {
+        await prepareUtilitySandboxNode(sandbox, "daytona", new AbortController().signal);
+        return "prepared";
+      },
+    };
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...(Object.keys(tasks) as (keyof typeof tasks)[])),
+        fc.record({ directory: exitCode, removal: exitCode, script: exitCode }),
+        fc.nat({ max: 3 }),
+        fc.constantFrom("refused", "broken", "hanging"),
+        async (task, codes, polls, socket) => {
+          const perform = async (state: "open" | typeof socket) => {
+            newBackend();
+            const sandbox = await createSandbox();
+            newBackend({
+              before: (step) => {
+                if (step !== "stream" || state === "open") return;
+                if (state === "hanging") return new Promise(() => undefined);
+                throw new Error(state === "refused" ? "Unexpected response: 405" : "Closed: 1006");
+              },
+              finished: (command) => ({
+                exitCode: command.includes("'mkdir'")
+                  ? codes.directory
+                  : command.includes("'rm' '-rf'")
+                    ? codes.removal
+                    : codes.script,
+                polls,
+                stderr: "",
+                stdout: command.includes("UNCHANGED") ? `UNCHANGED\n${sha}\n` : "",
+              }),
+            });
+            const patience = async () => {
+              for (let turn = 0; turn < 40; turn += 1) await settle();
+              return "Still waiting";
+            };
+            return Promise.race([
+              tasks[task](sandbox).catch((error: unknown) => `Failed: ${text(error)}`),
+              patience(),
+            ]);
+          };
+          const withSockets = await perform("open");
+          if (Object.values(codes).every((code) => code === 0)) {
+            expect(withSockets).toEqual(
+              task === "prepare a utility sandbox"
+                ? "prepared"
+                : { baseSha: sha, headSha: sha, kind: "unchanged" },
+            );
+          }
+          expect(await perform(socket)).toEqual(withSockets);
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
+});
+
+describe("the time limit of one Daytona request", () => {
+  it("never cuts off the download of a finished command's output, however it is run", async () => {
+    // Every timeout of up to a minute expires while the output downloads.
+    const short: AbortController[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      if (ms <= 60_000) short.push(controller);
+      return controller.signal;
+    });
+    const checkpoint = `UNCHANGED\n${sha}\n`;
+    newBackend();
+    const sandbox = await createSandbox();
+    newBackend({
+      before: async (step) => {
+        if (step !== "output") return;
+        for (const each of short) each.abort(new DOMException("Timed out", "TimeoutError"));
+        await settle();
+      },
+      finished: (command) => ({
+        exitCode: 0,
+        polls: 1,
+        stderr: "",
+        stdout: command.includes("UNCHANGED") ? checkpoint : "",
+      }),
+    });
+
+    await expect(captureSourceCheckpoint({ baseSha: sha, sandbox })).resolves.toEqual({
+      baseSha: sha,
+      headSha: sha,
+      kind: "unchanged",
+    });
+    const streamed = await sandbox.exec("echo", ["UNCHANGED"]);
+    await expect(streamed.output()).resolves.toEqual({ stderr: "", stdout: checkpoint });
+    expect(short.length).toBeGreaterThan(0);
   });
 });
 

@@ -297,11 +297,12 @@ describe("source hidden from git", () => {
   it("a captured file is byte-identical under every line-ending setting and content-changing attribute, or the attribute is refused", async () => {
     checkout = new Checkout();
     const repo = checkout;
+    const plain = "a\r\nb\n$Id: 0a1b $\n";
     const content = fc
       .array(fc.constantFrom("\r\n", "\n", "\r", "$Id$", "$Id: 1f $", "text", "é", "\t"), {
         maxLength: 12,
       })
-      .map((parts) => ["a\r\nb\n$Id: 0a1b $\n", ...parts].join(""));
+      .map((parts) => [plain, ...parts].join(""));
     const attributes = [
       "text",
       "text=auto",
@@ -345,7 +346,12 @@ describe("source hidden from git", () => {
           ).toBe(text);
         }
       }),
-      { numRuns: 2, endOnFailure: true },
+      {
+        numRuns: 2,
+        endOnFailure: true,
+        // Git converts no line ending in a file with a lone \r, so one run never has it.
+        examples: [[plain, ".gitattributes"]],
+      },
     );
   }, 60_000);
 });

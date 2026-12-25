@@ -108,7 +108,9 @@ describe("the size of a workspace's E2B sandboxes", () => {
           });
           const loaded: SandboxConnection[] = [
             (await loadWorkspaceSandboxConnection(admin, workspaceId, "e2b"))!.connection,
-            ...(await loadAllConnectedSandboxConnections(admin)).map((each) => each.connection),
+            ...(await loadAllConnectedSandboxConnections(admin)).flatMap((each) =>
+              "connection" in each ? [each.connection] : [],
+            ),
           ];
           expect(loaded).toHaveLength(2);
           for (const connection of loaded) {

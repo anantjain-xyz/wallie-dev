@@ -446,7 +446,7 @@ How to read this: [README](README.md).
 - Root cause: stale-action-not-reported
 - Test: `src/app/api/slack/interactions/route.invariants.test.ts`, “Slack clarification answers > tell the person in the modal to open Wallie whenever the answer was not taken because the review moved on or access was denied”
   - With the bug back: `Counterexample: ["!","stale"]`
-- Note: The original Slack actions were removed in a265929a2 (#67); the test guards the clarification answers of the route added in a7936509c (#808). Its Approve button does not obey the rule at HEAD: see elsewhere.
+- Note: The original Slack actions were removed in a265929a2 (#67); the test guards the clarification answers of the route added in a7936509c (#808). “Slack approvals” in the same file states the rule for its Approve button.
 
 ### ae4acf3a-2: Optional Linear setup is reported as a missing requirement
 

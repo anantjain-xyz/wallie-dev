@@ -8,6 +8,8 @@ import type { AgentEvent } from "@/lib/agent-runner/types";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { followUpSessionCommand } from "@/lib/sessions/follow-up-command";
 import { Constants } from "@/lib/supabase/database.types";
+import { runClaimedJob } from "@/worker/loop";
+import { sweepStalledRuns } from "@/worker/stall-detector";
 
 import { handleApproval, processPipelineJob } from "./processor";
 import { InMemoryDatabase, PipelineWorld, type Row } from "./processor-world.fixtures";
@@ -47,6 +49,9 @@ vi.mock("@/features/github/sandbox-token", () => ({
     await world().step("mint repository token");
     return world().installationToken;
   },
+}));
+vi.mock("@/lib/factory-workflows/join-worker-runtime", () => ({
+  processFactoryWorkflowJoinJob: async () => "ordinary",
 }));
 vi.mock("@/lib/worker/wake", () => ({ wakeWorker: async () => undefined }));
 vi.mock("./auto-approve-plan", () => ({ maybeAutoApprovePlanStage: async () => undefined }));
@@ -682,13 +687,93 @@ describe("a failed read", () => {
             (error: unknown) => error,
           );
 
-          if (readError) expect(outcome).toBe(readError);
+          if (readError) expect(outcome).toHaveProperty("cause", readError);
           expect(target.failures.map(({ maxRetries }) => maxRetries)).toEqual(
             // A workspace that never chose a limit gets 3.
             readError ? [] : [configured ?? 3],
           );
         },
       ),
+    );
+  });
+});
+
+describe("a stage failure the database did not record", () => {
+  const unrecorded = {
+    "retry limit read": "select workspace_agent_config",
+    "failure record": "rpc fail_session_job_attempt",
+  };
+
+  it("keeps the attempt for stall recovery, which retries it exactly while the workspace's limit allows", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...Object.values(unrecorded), null),
+        fc.integer({ min: 1, max: 5 }),
+        fc.nat({ max: 5 }),
+        plainWords,
+        async (failing, attempt, limit, message) => {
+          const target = new PipelineWorld();
+          target.job.attempt_count = attempt;
+          target.database
+            .rows("workspace_agent_config")
+            .find((row) => row.key === "max_retries")!.value_json = limit;
+          let agentFailed = false;
+          target.agent = async function* () {
+            agentFailed = true;
+            yield { message: "The build broke", type: "error" };
+          };
+          // The database recovers at once: only the first call after the stage failed is lost.
+          let lost = false;
+          target.onStep = (name) => {
+            if (!agentFailed || lost || name !== failing) return;
+            lost = true;
+            throw { code: "57014", message };
+          };
+          current.world = target;
+          await runClaimedJob(target.database.client, target.job, { captureOrderedEvents: false });
+
+          expect(lost).toBe(failing !== null);
+          expect(target.stoppedSandboxes).toEqual(target.createdSandboxes);
+          if (failing) {
+            expect(target.job.status).toBe("running");
+            expect(target.run?.status).toBe("running");
+          }
+          await sweepStalledRuns(target.database.client, 0);
+          expect(target.job.status).toBe(attempt < limit ? "queued" : "error");
+          expect(target.run?.status).toBe("error");
+          expect(target.failures).toHaveLength(1);
+        },
+      ),
+    );
+  });
+
+  it("still ends the attempt when the failure may not be retried", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...Object.values(unrecorded)),
+        plainWords,
+        async (failing, message) => {
+          const target = new PipelineWorld();
+          let agentDone = false;
+          // The agent completed without any reviewable output.
+          target.agent = async function* () {
+            agentDone = true;
+            yield { finalOutput: "", summary: "", taskComplete: true, type: "completion" };
+          };
+          let lost = false;
+          target.onStep = (name) => {
+            if (!agentDone || lost || name !== failing) return;
+            lost = true;
+            throw { code: "57014", message };
+          };
+          current.world = target;
+          await runClaimedJob(target.database.client, target.job, { captureOrderedEvents: false });
+
+          expect(lost).toBe(true);
+          expect(target.job.status).toBe("error");
+        },
+      ),
+      { numRuns: 20 },
     );
   });
 });

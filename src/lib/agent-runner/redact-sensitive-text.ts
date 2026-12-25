@@ -324,20 +324,26 @@ const PEM_BEGIN_PATTERN = /-----BEGIN [A-Z0-9 ]+-----/g;
 const PEM_END_PATTERN = /-----END [A-Z0-9 ]+-----/g;
 
 /**
- * Replaces each `-----BEGIN X-----` through the first `-----END Y-----` after
- * it. Once a header has no footer after it, no later header has one either,
- * so the search stops instead of rescanning the tail from every later header.
+ * Replaces each `begin` match through the first `end` match after it. Both
+ * patterns must be global. Once a header has no footer after it, no later
+ * header has one either, so the search stops instead of rescanning the tail
+ * from every later header.
  */
-function redactPemBlocks(message: string): string {
-  const begin = new RegExp(PEM_BEGIN_PATTERN);
-  const end = new RegExp(PEM_END_PATTERN);
+export function redactDelimitedBlocks(
+  message: string,
+  beginPattern: RegExp,
+  endPattern: RegExp,
+  replacement: string,
+): string {
+  const begin = new RegExp(beginPattern);
+  const end = new RegExp(endPattern);
   let redacted = "";
   let lastWritten = 0;
 
   for (let header = begin.exec(message); header; header = begin.exec(message)) {
     end.lastIndex = begin.lastIndex;
     if (!end.exec(message)) break;
-    redacted += message.slice(lastWritten, header.index) + REDACTED;
+    redacted += message.slice(lastWritten, header.index) + replacement;
     lastWritten = begin.lastIndex = end.lastIndex;
   }
 
@@ -397,7 +403,7 @@ export function redactRunSensitiveText(message: string): string {
     )
     .replace(QUOTED_SECRET_ASSIGNMENT_PATTERN, `$1$3${REDACTED}$3`);
   return redactKnownTokens(
-    redactPemBlocks(redacted)
+    redactDelimitedBlocks(redacted, PEM_BEGIN_PATTERN, PEM_END_PATTERN, REDACTED)
       .replace(UNQUOTED_SECRET_ASSIGNMENT_PATTERN, `$1${REDACTED}`)
       .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{10,}/gi, `$1 ${REDACTED}`),
   );

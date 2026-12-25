@@ -127,7 +127,7 @@ it("keeps a stale rubric draft and requires a reload before another save", async
   vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
   render(
     <PortalRootProvider>
-      <ScorerDraftGuard>
+      <ScorerDraftGuard factoryId={props.factoryId}>
         <ScorerForm
           {...props}
           draft={{ kind: "revise", scorerId, expectedRevisionNumber: 1, definition: original }}
@@ -177,7 +177,7 @@ it("allows saving again once the form takes up the revision that caused a confli
   );
   const form = (expectedRevisionNumber: number, definition: FactoryScorerDefinition) => (
     <PortalRootProvider>
-      <ScorerDraftGuard>
+      <ScorerDraftGuard factoryId={props.factoryId}>
         <ScorerForm
           {...props}
           draft={{ kind: "revise", scorerId, expectedRevisionNumber, definition }}
@@ -268,7 +268,7 @@ it("preserves both scales and confirms restore or a factory switch only for a di
   const secondFactoryId = "9f300000-0000-4000-8000-000000000006";
   render(
     <PortalRootProvider>
-      <ScorerDraftGuard>
+      <ScorerDraftGuard factoryId={props.factoryId}>
         <ScorerFactorySelector
           selectedValue={factoryId}
           factories={[

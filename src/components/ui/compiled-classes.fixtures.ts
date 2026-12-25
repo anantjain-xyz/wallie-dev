@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 
 import { compile } from "tailwindcss";
 
-/** The screen a class list is evaluated on. */
-export type Screen = { coarsePointer: boolean; widthRem: number };
+/** The screen a class list is evaluated on, and the nearest `@container`'s width, if there is one. */
+export type Screen = { containerRem?: number; coarsePointer: boolean; widthRem: number };
 export type Styles = Record<string, string>;
 
 const stylesheetPath = join(process.cwd(), "src/app/globals.css");
@@ -87,6 +87,7 @@ export async function createClassStyler() {
           continue;
         }
         const media = node.head.match(/^@media (.+)$/)?.[1];
+        const container = node.head.match(/^@container (.+)$/)?.[1];
         const layerName = node.head.match(/^@layer (.+)$/)?.[1];
         if (layerName) {
           const nested = LAYERS.indexOf(layerName);
@@ -94,6 +95,12 @@ export async function createClassStyler() {
           visit(node.body, target, nested);
         } else if (media) {
           if (mediaMatches(media, screen)) visit(node.body, target, layer);
+        } else if (container) {
+          if (
+            screen.containerRem !== undefined &&
+            mediaMatches(container, { ...screen, widthRem: screen.containerRem })
+          )
+            visit(node.body, target, layer);
         } else if (target !== null) {
           if (/^&::?after$/.test(node.head)) visit(node.body, "::after", layer);
         } else if (/^\.(?:\\.|[\w-])+$/.test(node.head)) {

@@ -8,7 +8,7 @@ import {
 } from "@/lib/agent-runner/scoped-credentials";
 import { runBufferedSandboxCommand, shellQuote } from "@/lib/sandbox/command";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
-import type { SandboxHandle } from "@/lib/sandbox/types";
+import type { SandboxCommandResult, SandboxHandle } from "@/lib/sandbox/types";
 
 export const SOURCE_CHECKPOINT_BUCKET = "session-source-checkpoints";
 export const MAX_SOURCE_CHECKPOINT_BYTES = 4 * 1024 * 1024;
@@ -238,7 +238,7 @@ export type SourceCheckpoint =
   | { kind: "bundle"; baseSha: string; headSha: string; bytes: Buffer; sha256: string };
 
 type CaptureSourceCheckpointInput = {
-  sandbox: Pick<SandboxHandle, "exec" | "repoPath" | "writeFile">;
+  sandbox: Pick<SandboxHandle, "exec" | "execBuffered" | "repoPath" | "writeFile">;
   baseSha: string;
   signal?: AbortSignal;
   /** Exact current prompts/credentials to reject, including encoded variants. Values shorter than 8 characters are ignored. */
@@ -460,16 +460,17 @@ async function captureCheckpoint(
     'printf \'BUNDLE\\n%s\\n%s\\n\' "$head" "$size"',
     `base64 < ${shellQuote(bundle)}`,
   ].join("\n");
-  let output: { stdout: string; stderr: string };
+  let output: SandboxCommandResult;
   let code = -1;
   let stagedSensitiveFile = false;
   let pending: "directory" | "runtime-values" | "transport" = "directory";
   try {
-    const mkdir = await input.sandbox.exec("mkdir", ["-m", "700", directory], {
-      cwd: "/tmp",
-      signal: input.signal,
-    });
-    const mkdirCode = await mkdir.exitCode;
+    const { exitCode: mkdirCode } = await runBufferedSandboxCommand(
+      input.sandbox,
+      "mkdir",
+      ["-m", "700", directory],
+      { cwd: "/tmp", signal: input.signal },
+    );
     if (mkdirCode !== 0)
       throw new SourceCaptureError(CAPTURE_FAILED, { kind: "directory", exitCode: mkdirCode });
     if (sensitiveValues.length) {
@@ -483,12 +484,17 @@ async function captureCheckpoint(
     // Never a login shell: on exit it runs ~/.bash_logout, whose stock Debian
     // version fails without a terminal (clear_console) and replaces the
     // script's own exit status. Startup files may also write to stdout.
-    const proc = await input.sandbox.exec("bash", ["--noprofile", "--norc", "-c", script], {
-      cwd: input.sandbox.repoPath,
-      env: { ...WALLIE_GIT_IDENTITY_ENV, GIT_NO_REPLACE_OBJECTS: "1", BASH_ENV: "/dev/null" },
-      signal: input.signal,
-    });
-    [output, code] = await Promise.all([proc.output(), proc.exitCode]);
+    output = await runBufferedSandboxCommand(
+      input.sandbox,
+      "bash",
+      ["--noprofile", "--norc", "-c", script],
+      {
+        cwd: input.sandbox.repoPath,
+        env: { ...WALLIE_GIT_IDENTITY_ENV, GIT_NO_REPLACE_OBJECTS: "1", BASH_ENV: "/dev/null" },
+        signal: input.signal,
+      },
+    );
+    code = output.exitCode;
   } catch (error) {
     input.signal?.throwIfAborted();
     if (error instanceof SourceCaptureError) throw error;
@@ -504,17 +510,19 @@ async function captureCheckpoint(
     // Cleanup must still run if the execution signal has been aborted.
     if (input.scopedCredential && stagedSensitiveFile) {
       await verifyScopedCredentialCleanup(async (signal) => {
-        const removal = await input.sandbox.exec("rm", ["-rf", "--", directory], {
-          cwd: "/tmp",
-          signal,
-        });
-        if ((await removal.exitCode) !== 0) throw new ScopedCredentialCleanupError();
+        const removal = await runBufferedSandboxCommand(
+          input.sandbox,
+          "rm",
+          ["-rf", "--", directory],
+          { cwd: "/tmp", signal },
+        );
+        if (removal.exitCode !== 0) throw new ScopedCredentialCleanupError();
       });
     } else if (mode.kind === "working-tree" || code !== 0) {
-      await input.sandbox
-        .exec("rm", ["-rf", directory], { cwd: "/tmp", signal: AbortSignal.timeout(5_000) })
-        .then((proc) => proc.exitCode)
-        .catch(() => undefined);
+      await runBufferedSandboxCommand(input.sandbox, "rm", ["-rf", directory], {
+        cwd: "/tmp",
+        signal: AbortSignal.timeout(5_000),
+      }).catch(() => undefined);
     }
   }
   input.signal?.throwIfAborted();

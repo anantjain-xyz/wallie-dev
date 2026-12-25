@@ -1,6 +1,7 @@
 "use client";
 
 import type { WorkspaceScope } from "@/components/app-shell/workspace-location";
+import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-navigation-guard";
 import type { WorkspaceScopeSnapshot } from "@/components/app-shell/workspace-scope-context";
 import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { LayersIcon } from "@/components/shared/icons/layers-icon";
@@ -81,6 +82,7 @@ export function WorkspaceFactoryPicker({
         allowAll={allowAll}
         factories={choices}
         manageFactoriesHref={manageFactoriesHref}
+        onSwitch={(navigate) => runWorkspaceGuardedNavigation(navigate)}
         presentation="header"
         resetParams={resetParams}
         selectedValue={scope.kind === "factory" ? scope.factory.id : scope.kind}

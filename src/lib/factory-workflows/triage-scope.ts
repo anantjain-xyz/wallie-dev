@@ -16,6 +16,18 @@ import {
 
 const MAX_PROPOSAL_BYTES = 12_288;
 const MAX_ARTIFACT_BYTES = 16_384;
+/**
+ * The largest scope decision that always fits MAX_ARTIFACT_BYTES. The artifact
+ * holds its JSON in base64 (4/3 of its size) and again as Markdown, where every
+ * punctuation character may gain a backslash (twice its size).
+ */
+export const SAFE_TRIAGE_SCOPE_BYTES = 4_800;
+export const MAX_TRIAGE_SCOPE_LENGTH = 2_000;
+export const MAX_TRIAGE_CRITERIA = 8;
+export const MAX_TRIAGE_CRITERION_LENGTH = 400;
+export const MAX_TRIAGE_EVIDENCE_REFERENCES = 8;
+export const MAX_TRIAGE_QUESTION_LENGTH = 800;
+export const MAX_TRIAGE_REASON_LENGTH = 600;
 const oneLineText = z
   .string()
   .trim()
@@ -26,16 +38,16 @@ const evidenceReference = z
   .max(300)
   .regex(/^[a-zA-Z0-9./:_@-]+$/);
 const scopeSchema = z.strictObject({
-  scope: oneLineText.max(2_000),
+  scope: oneLineText.max(MAX_TRIAGE_SCOPE_LENGTH),
   acceptanceCriteria: z
-    .array(oneLineText.max(400))
+    .array(oneLineText.max(MAX_TRIAGE_CRITERION_LENGTH))
     .min(1)
-    .max(8)
+    .max(MAX_TRIAGE_CRITERIA)
     .refine((criteria) => new Set(criteria).size === criteria.length),
   evidenceReferences: z
     .array(evidenceReference)
     .min(1)
-    .max(8)
+    .max(MAX_TRIAGE_EVIDENCE_REFERENCES)
     .refine((refs) => new Set(refs).size === refs.length),
 });
 
@@ -45,11 +57,11 @@ export const triageProposalSchema = z.strictObject({
     scopeSchema.extend({ kind: z.literal("scope") }),
     z.strictObject({
       kind: z.literal("clarification"),
-      question: oneLineText.max(800),
+      question: oneLineText.max(MAX_TRIAGE_QUESTION_LENGTH),
     }),
     z.strictObject({
       kind: z.literal("unsupported"),
-      reason: oneLineText.max(600),
+      reason: oneLineText.max(MAX_TRIAGE_REASON_LENGTH),
     }),
   ]),
 });

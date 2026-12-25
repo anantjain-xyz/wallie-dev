@@ -12,10 +12,25 @@ import { readSandboxBoundedTextFile } from "@/lib/sandbox/bounded-text-file";
 import type { Database } from "@/lib/supabase/database.types";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { readValidationIdentity, redactValidationCommand, redactValidationText } from "./capture";
-import { browserRunIdentitySchema } from "./browser-contract";
 import {
+  BROWSER_CHECK_KEY_PATTERN,
+  BROWSER_TEST_ID_PATTERN,
+  browserRunIdentitySchema,
+  MAX_BROWSER_CHECK_EXCLUDED_TEST_IDS,
+  MAX_BROWSER_CHECK_INTERACTIONS,
+  MAX_BROWSER_CHECK_PATH_LENGTH,
+  MAX_BROWSER_CHECK_TIMEOUT_SECONDS,
+  MAX_BROWSER_CHECKS,
+} from "./browser-contract";
+import {
+  MAX_VALIDATION_ASSET_KEY_LENGTH,
+  MAX_VALIDATION_ASSETS,
   MAX_VALIDATION_COMMAND_LENGTH,
+  MAX_VALIDATION_COMMAND_REPORTS,
   MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS,
+  MAX_VALIDATION_COMMANDS,
+  MAX_VALIDATION_REPORT_PATH_LENGTH,
+  VALIDATION_KEY_PATTERN,
   validationPlanSchema,
   type ValidationPlan,
 } from "./contracts";
@@ -95,14 +110,15 @@ export function validationPlanInstructions(runId: string, guaranteedRunwayMs?: n
 
 Write this run's validation commands to \`${validationPlanPath(runId)}\` before finishing. Wallie has initialized it with an empty plan. This file is outside the source checkout; Wallie saves an immutable copy with this run and independently executes it against the captured commit.
 
-- Use this version-1 JSON shape: {"version":1,"commands":[{"key":"tests","command":"<repository test command>","timeoutSeconds":120,"reports":[]}]}
-- Choose commands appropriate to this task and preserve any required evidence keys from the delivery policy. Each key must be unique. Include at most 20 commands; each timeout is 1–${MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS} seconds.
+- Use this version-1 JSON shape: {"version":1,"commands":[{"key":"tests","command":"<repository test command>","timeoutSeconds":120,"reports":[]}]}. Wallie rejects the whole plan, and fails this attempt, when it has any other field, breaks a limit below, or is larger than ${MAX_PLAN_BYTES / 1024} KiB.
+- Choose commands appropriate to this task and preserve any required evidence keys from the delivery policy. Each key must be unique. Include at most ${MAX_VALIDATION_COMMANDS} commands; each timeout is 1–${MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS} seconds.
+- Every command key and report key matches \`${VALIDATION_KEY_PATTERN.source}\`, so it has no spaces or colons. A command has at most ${MAX_VALIDATION_COMMAND_REPORTS} reports, each with its own key other than \`log\`. \`<command key>/log\` and \`<command key>/<report key>\` each have at most ${MAX_VALIDATION_ASSET_KEY_LENGTH} characters, and the plan has at most ${MAX_VALIDATION_ASSETS} of them in all.
 - Each command string must be at most ${MAX_VALIDATION_COMMAND_LENGTH} characters; Wallie rejects the whole plan, and fails this attempt, when any command is longer. Prefer short repository commands; when a check truly needs a longer script, commit it in the checkout as part of the change and make the command a short call to it. Check every command's length before you finish.`,
     ...budget,
-    `- Commands must be noninteractive and leave the source unchanged. For a report, add {"key":"report","path":"tests.json","required":true,"kind":"report"} and write it to \`$WALLIE_EVIDENCE_DIR/tests.json\` during execution. Report paths are relative to that fresh output directory. Command stdout/stderr logs are retained only up to 64 KiB and discarded when larger; write structured output to a report in \`$WALLIE_EVIDENCE_DIR\` (up to 1 MiB) if reviewers need to inspect it.
+    `- Commands must be noninteractive and leave the source unchanged. For a report, add {"key":"report","path":"tests.json","required":true,"kind":"report"} and write it to \`$WALLIE_EVIDENCE_DIR/tests.json\` during execution. Report paths are relative to that fresh output directory, without \`.\` or \`..\` parts, and each report path has at most ${MAX_VALIDATION_REPORT_PATH_LENGTH} characters. Command stdout/stderr logs are retained only up to 64 KiB and discarded when larger; write structured output to a report in \`$WALLIE_EVIDENCE_DIR\` (up to 1 MiB) if reviewers need to inspect it.
 - For user-facing visual proof, add {"key":"desktop","path":"desktop.png","required":false,"kind":"screenshot"} and write a full-page PNG (up to 2 MiB, 2560×8000) into \`$WALLIE_EVIDENCE_DIR/desktop.png\`. Wallie sanitizes it, retains it privately, and links it from the pull request and Review Workbench. Command screenshots never satisfy a \`browser:screenshot:*\` or \`browser:video:*\` delivery requirement.
-- If a policy requests visual verification, use version 2 with the same commands and a browser array. Each check has a unique key, a local path, timeoutSeconds (1–30), up to 12 interactions with action (click or expectVisible) and testId, regionTestId, excludedTestIds, and evidence entries with kind (screenshot or video) and boolean required. Wallie resolves its own isolated app target. Name visual requirements browser:<kind>:<check key>. Visual requests remain unavailable without an approved isolated capture runtime.
-- Keep credentials and results out of the plan. Use environment variables for credentials. A plan is a request to execute checks, never proof that they passed.
+- If a policy requests visual verification, use version 2 with the same commands and a browser array of 1–${MAX_BROWSER_CHECKS} checks. Each check has a unique key that matches \`${BROWSER_CHECK_KEY_PATTERN.source}\`, a local path that starts with \`/\` and has at most ${MAX_BROWSER_CHECK_PATH_LENGTH} characters without a query or fragment, timeoutSeconds (1–${MAX_BROWSER_CHECK_TIMEOUT_SECONDS}), up to ${MAX_BROWSER_CHECK_INTERACTIONS} interactions with action (click or expectVisible) and testId, regionTestId, up to ${MAX_BROWSER_CHECK_EXCLUDED_TEST_IDS} excludedTestIds that are all different and leave out regionTestId, and one evidence entry per kind (screenshot or video) with boolean required. Every test ID matches \`${BROWSER_TEST_ID_PATTERN.source}\`. Wallie resolves its own isolated app target. Name visual requirements browser:<kind>:<check key>. Visual requests remain unavailable without an approved isolated capture runtime.
+- Keep credentials and results out of the plan. Use environment variables for credentials: a command may name a credential only as one variable reference, such as \`$TOKEN\` or \`\${TOKEN}\`, in an assignment, a quoted header, a URL parameter or a JSON field. Wallie rejects a plan that gives a credential name any other value, including a default or a command substitution. A plan is a request to execute checks, never proof that they passed.
 - Set each timeoutSeconds to a realistic upper limit for that one command—leaving headroom above its observed run time, not below it and not the maximum—and avoid duplicating an equivalent required check in the plan. Wallie runs that final check on the exact checkpoint; use targeted self-checks as needed while editing.
 - Leave commands empty for prose-only work. Do not create, edit, or commit \`.wallie/validation-evidence.json\`; it is obsolete and is never read. These run-specific instructions supersede earlier instructions to commit that file.`,
   ].join("\n");

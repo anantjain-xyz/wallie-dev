@@ -174,12 +174,12 @@ export async function prepareUtilitySandboxNode(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
-  const process = await sandbox.exec(
+  const { exitCode: code } = await runBufferedSandboxCommand(
+    sandbox,
     "bash",
     ["--noprofile", "--norc", "-c", resolveNodeBootstrap(provider) + " >/dev/null 2>&1"],
     { cwd: "/tmp", env: { CI: "1", BASH_ENV: "/dev/null" }, signal },
   );
-  const code = await process.exitCode;
   signal.throwIfAborted();
   if (code !== 0) throw new Error("The utility sandbox could not prepare its Node runtime.");
 }

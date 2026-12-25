@@ -2,8 +2,9 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { BrowserHistory } from "@/components/app-shell/browser-history.fixtures";
 import { PortalRootProvider } from "@/components/ui/portal-root";
 
 import { BenchmarkCatalogEditor } from "./benchmark-catalog-editor";
@@ -47,6 +48,12 @@ const draft = {
 };
 const explicitDraft = { ...draft, selectionTags: null };
 const previewUrl = `/api/workspaces/${scope.workspaceId}/factories/${scope.factoryId}/benchmarks/suites?suiteId=${draft.suiteId}&expectedRevisionId=${draft.revisionId}`;
+
+beforeEach(() => {
+  // A browser that can hold Back; without one the form warns that it may not ask.
+  const entry = { key: "editor", url: window.location.href };
+  vi.stubGlobal("navigation", new BrowserHistory([entry], entry));
+});
 
 afterEach(() => {
   cleanup();

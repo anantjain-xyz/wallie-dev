@@ -33,7 +33,7 @@ const uuid = (kind: number, slot: number) =>
 function read(tables: Tables, url: URL) {
   let rows = tables[url.pathname.split("/").at(-1)!] ?? [];
   for (const [column, filter] of url.searchParams) {
-    if (["select", "order", "limit"].includes(column)) continue;
+    if (["select", "order", "limit", "offset"].includes(column)) continue;
     const [operator, value] = [filter.split(".")[0], filter.slice(filter.indexOf(".") + 1)];
     rows = rows.filter((row) => {
       if (!(column in row)) return true;
@@ -50,7 +50,9 @@ function read(tables: Tables, url: URL) {
     }
     return 0;
   });
-  return sorted.slice(0, Math.min(1000, Number(url.searchParams.get("limit") ?? 1000)));
+  const offset = Number(url.searchParams.get("offset") ?? 0);
+  const limit = Math.min(1000, Number(url.searchParams.get("limit") ?? 1000));
+  return sorted.slice(offset, offset + limit);
 }
 
 function scopeOver(tables: Tables, status: "active" | "archived" = "active"): GovernanceScope {
@@ -102,6 +104,42 @@ describe("loadGovernance", () => {
           expect(label).toContain(principals.find((row) => row.id === id)!.name);
       }),
       { numRuns: 12, examples: [[25, null]] },
+    );
+  });
+
+  it("offers every operation of the factory's unrevoked tool revisions when approving a grant", async () => {
+    const count = fc.oneof(fc.nat(150), fc.constantFrom(500, 501, 1001));
+    await fc.assert(
+      fc.asyncProperty(count, async (total) => {
+        const revisions = range(total).map((slot) => ({
+          id: uuid(5, slot),
+          created_at: new Date(Date.UTC(2026, 0, 1, 0, slot)).toISOString(),
+          factory_mcp_servers: { name: "Tracker" },
+          operation_names: ["read", "write"],
+          revision_number: slot,
+        }));
+        const revoked = {
+          ...revisions[0],
+          id: uuid(5, 9999),
+          created_at: "2026-06-01T00:00:00.000Z",
+          revoked_at: "2026-06-02T00:00:00.000Z",
+        };
+        const data = await loadGovernance(
+          scopeOver({
+            factory_mcp_server_revisions: [
+              revoked,
+              ...revisions.map((revision) => ({ ...revision, revoked_at: null })),
+            ],
+          }),
+          {},
+        );
+        expect(data.toolOptions.map(({ label }) => label).sort()).toEqual(
+          range(total)
+            .flatMap((slot) => [`Tracker · v${slot} · read`, `Tracker · v${slot} · write`])
+            .sort(),
+        );
+      }),
+      { numRuns: 10, examples: [[101]] },
     );
   });
 

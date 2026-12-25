@@ -48,7 +48,7 @@ export type SandboxReapConnectionOutcome =
       status: "list_failed";
       provider: SandboxConnection["provider"];
       workspaceId: string;
-      /** Provider error with the connection's credentials redacted. */
+      /** Provider error with the connection's credentials redacted, or why they cannot be read. */
       error: string;
     };
 
@@ -59,7 +59,7 @@ export interface SandboxReapResult {
   activeProviderCount: number;
   /** Orphan stop calls that failed across all connections. */
   stopFailed: number;
-  /** Connections whose provider listing failed (for example a revoked key). */
+  /** Connections whose sandboxes could not be listed (for example a revoked or undecryptable key). */
   listFailed: number;
   /** One entry per connection the reaper attempted to list. */
   connections: SandboxReapConnectionOutcome[];
@@ -113,11 +113,21 @@ export async function reapOrphanSandboxes(
   const ageCutoff = Date.now() - graceMs;
 
   for (const connection of connections) {
-    if (getSandboxProviderContract(connection.connection.provider).reaper.state === "unsupported") {
+    const { workspaceId } = connection;
+    const provider = "error" in connection ? connection.provider : connection.connection.provider;
+    if (getSandboxProviderContract(provider).reaper.state === "unsupported") {
       continue;
     }
-    const provider = connection.connection.provider;
-    const workspaceId = connection.workspaceId;
+    // A failed listing (revoked key, provider outage) is not "nothing running".
+    const reportListFailure = (error: string) => {
+      result.listFailed += 1;
+      result.connections.push({ error, provider, status: "list_failed", workspaceId });
+      result.events.push({ event: "sandbox_list_failed", error, provider, workspaceId });
+    };
+    if ("error" in connection) {
+      reportListFailure(connection.error);
+      continue;
+    }
     let providerSandboxes: Awaited<ReturnType<typeof listRunningSandboxes>>;
     try {
       providerSandboxes = await listRunningSandboxes({
@@ -125,11 +135,7 @@ export async function reapOrphanSandboxes(
         workspaceId,
       });
     } catch (error) {
-      // A failed listing (revoked key, provider outage) is not "nothing running".
-      const message = redactSandboxProviderError(error, connection.connection);
-      result.listFailed += 1;
-      result.connections.push({ error: message, provider, status: "list_failed", workspaceId });
-      result.events.push({ event: "sandbox_list_failed", error: message, provider, workspaceId });
+      reportListFailure(redactSandboxProviderError(error, connection.connection));
       continue;
     }
     result.activeProviderCount += providerSandboxes.length;

@@ -3,8 +3,9 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Link from "next/link";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { BrowserHistory } from "@/components/app-shell/browser-history.fixtures";
 import { PortalRootProvider } from "@/components/ui/portal-root";
 
 import { AgentPromptForm } from "./agent-prompt-form";
@@ -21,6 +22,12 @@ const scope = {
 const agentId = "55200000-0000-4000-8000-000000000003";
 const revisionId = "55200000-0000-4000-8000-000000000004";
 const api = `/api/workspaces/${scope.workspaceId}/factories/${scope.factoryId}/agents`;
+
+beforeEach(() => {
+  // A browser that can hold Back; without one the form warns that it may not ask.
+  const entry = { key: "editor", url: window.location.href };
+  vi.stubGlobal("navigation", new BrowserHistory([entry], entry));
+});
 
 afterEach(() => {
   cleanup();
@@ -150,6 +157,31 @@ it("warns about leaving with an unsaved draft without losing the text", async ()
   push.mockClear();
   fireEvent.change(textarea, { target: { value: "Starting prompt" } });
   expect(unload()).toBe(true);
+});
+
+it("asks in a dialog before a link leaves a new agent that is not created yet", async () => {
+  render(
+    <>
+      <Link href="/w/release/agents">Back to agents</Link>
+      <AgentPromptForm {...scope} form={{ kind: "create" }} />
+    </>,
+    { wrapper: PortalRootProvider },
+  );
+  const name = screen.getByLabelText("Agent name");
+  const leave = () => fireEvent.click(screen.getByRole("link", { name: "Back to agents" }));
+  const answer = async (button: string) => {
+    const title = "Leave without creating this agent?";
+    const dialog = await screen.findByRole("alertdialog", { name: title });
+    fireEvent.click(within(dialog).getByRole("button", { name: button }));
+  };
+  fireEvent.change(name, { target: { value: "Reviewer" } });
+  leave();
+  await answer("Keep editing");
+  expect(push).not.toHaveBeenCalled();
+  expect(name).toHaveValue("Reviewer");
+  leave();
+  await answer("Discard and leave");
+  expect(push).toHaveBeenCalledExactlyOnceWith("/w/release/agents");
 });
 
 it("checks an unconfirmed create at its exact identifier without replay or renaming", async () => {

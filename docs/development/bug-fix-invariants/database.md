@@ -932,6 +932,8 @@ How to read this: [README](README.md).
   - With the bug back: `have: 72 trials, such as a claimed trial ended as failed with "Worker attempt deadline expired before execution.": error attempt_lost want: NULL`
 - Test: `src/worker/attempt-deadline.invariants.test.ts`, “benchmark attempt deadlines > retires an attempt as past its deadline if and only if its worker, dispatch or trial deadline ended it, wherever it was waiting”
   - With the bug back: `Counterexample: [{"runner":"recorded-fixture-v1","at":"processor","fails":null,"workerMs":1,"dispatchMs":1,"trialMs":1}]`
+- Test: `src/worker/attempt-deadline.invariants.test.ts`, “benchmark attempt deadlines > ends a start that is never answered as past its deadline, at that deadline, without a signal from the worker”
+  - With the bug back: `Counterexample: ["recorded-fixture-v1",1] AssertionError: expected DOMException{ stack: 'TimeoutError: …' } to be an instance of WorkerAttemptDeadlineError`
 - Test: `src/worker/attempt-deadline.invariants.test.ts`, “benchmark attempt deadlines > recovers a dispatched attempt as past its deadline if and only if that deadline is what ended it”
   - With the bug back: `Counterexample: [null,0,null]`
 - Test: `cloudflare/tests/attempt-deadline.invariants.test.ts`, “Workflow attempt deadlines > retires a Workflow attempt as past its deadline if and only if the deadline passed before it could execute”

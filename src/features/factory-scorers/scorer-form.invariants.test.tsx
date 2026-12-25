@@ -58,7 +58,7 @@ describe("ScorerForm", () => {
       vi.stubGlobal("fetch", fetch);
       render(
         <PortalRootProvider>
-          <ScorerDraftGuard>
+          <ScorerDraftGuard factoryId="9f300000-0000-4000-8000-000000000002">
             <ScorerForm
               draft={drafts[kind]}
               factoryId="9f300000-0000-4000-8000-000000000002"

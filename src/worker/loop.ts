@@ -6,12 +6,14 @@ import type {
 } from "@/lib/validation-evidence/browser-contract";
 import { DEFAULT_WORKER_JOB_TIMEOUT_MS, workerRunCaptureEnvSchema } from "@/env/worker";
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { AttemptFailureUnrecordedError } from "@/lib/pipeline/attempt-failure-unrecorded";
 import type { AttemptWorkerRuntime } from "@/lib/pipeline/attempt-manifest";
 import { ExecutionBudgetExhaustedError } from "@/lib/pipeline/execution-budget";
 import { processPipelineJob } from "@/lib/pipeline/processor";
 import { joinManagedResources } from "@/lib/factory-workflows/join-managed-resources";
 import { processFactoryWorkflowJoinJob } from "@/lib/factory-workflows/join-worker-runtime";
 import { WorkerAttemptDeadlineError } from "@/lib/pipeline/worker-attempt-deadline";
+import { redactedLogError } from "@/lib/worker/log-error";
 
 import type { WorkerConfig } from "./config";
 
@@ -125,6 +127,16 @@ export async function runClaimedJob(
     ]);
   } catch (error) {
     controller.abort(error);
+    if (error instanceof AttemptFailureUnrecordedError) {
+      // Ending the job here would spend the retries this failure still has.
+      // Without a heartbeat, the stall sweep retires this exact attempt.
+      console.error("[worker] left a failed attempt to stall recovery", {
+        error: redactedLogError(error),
+        jobId,
+        attemptCount,
+      });
+      return;
+    }
     const deadlineElapsed = error instanceof WorkerAttemptDeadlineError;
     const message = error instanceof Error ? error.message : "Worker job processing failed";
     const historyMessage =

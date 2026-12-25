@@ -265,14 +265,15 @@ async function loadReceiptRuns(admin: AdminClient, workspaceId: string, runIds: 
   for (let attempt = 0; ; attempt++) {
     try {
       const runs: Array<RunSandboxRef & { status: AgentRunStatus }> = [];
-      for (let offset = 0; offset < runIds.length; offset += 500) {
+      // Each ID goes into the request URL, and the gateway refuses about 200 of them.
+      for (let offset = 0; offset < runIds.length; offset += 100) {
         const { data, error } = await admin
           .from("agent_runs")
           .select(
             "id, status, workspace_id, sandbox_id, sandbox_provider, sandbox_connection_revision, sandbox_vercel_team_id, sandbox_vercel_project_id",
           )
           .eq("workspace_id", workspaceId)
-          .in("id", runIds.slice(offset, offset + 500));
+          .in("id", runIds.slice(offset, offset + 100));
         if (error) throw error;
         runs.push(...(data ?? []));
       }

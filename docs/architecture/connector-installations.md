@@ -244,6 +244,9 @@ clarification commands used by the Workbench.
 A Slack button is valid only on its registered message in the linked thread.
 Clarification answers also require the same person and the registered Slack
 modal. A revoked actor or an older review cannot change the current decision.
+When Wallie refuses an approval at once, only the person who pressed the button
+sees a message that it was not recorded, and the card stays as it was. An answer
+that cannot be taken shows its error in the modal.
 Open the exact Workbench link to see the current result.
 
 [Slack interactivity](https://docs.slack.dev/interactivity/handling-user-interaction/)

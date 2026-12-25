@@ -12,7 +12,6 @@ import type { RepositoryOnboardingConflict } from "@/lib/repo-onboarding/contrac
 
 export type ExistingRepositoryFile = {
   content: string | null;
-  error?: string;
   exists: boolean;
   path: string;
 };
@@ -62,15 +61,6 @@ export function buildRepositoryOnboardingPlan(input: {
 
   for (const entry of skills) {
     const file = existing.get(entry.path);
-    if (file?.error) {
-      conflicts.push({
-        message: file.error,
-        path: entry.path,
-        reason: "github_read_failed",
-      });
-      continue;
-    }
-
     if (!file?.exists) {
       missingSkillCount += 1;
       filesToCreate.push({ content: entry.content, path: entry.path });
@@ -93,21 +83,12 @@ export function buildRepositoryOnboardingPlan(input: {
   }
 
   const instructions = existing.get(WALLIE_AGENTS_INSTRUCTIONS_PATH);
-  if (instructions?.error) {
-    conflicts.push({
-      message: instructions.error,
-      path: WALLIE_AGENTS_INSTRUCTIONS_PATH,
-      reason: "github_read_failed",
-    });
-  }
-
-  if (!instructions?.exists && !instructions?.error) {
+  if (!instructions?.exists) {
     filesToCreate.push({
       content: WALLIE_AGENTS_INSTRUCTIONS,
       path: WALLIE_AGENTS_INSTRUCTIONS_PATH,
     });
   } else if (
-    instructions?.exists &&
     !contentsEqual(instructions.content, WALLIE_AGENTS_INSTRUCTIONS) &&
     isUpgradeableLegacyWallieFile(WALLIE_AGENTS_INSTRUCTIONS_PATH, instructions.content)
   ) {
@@ -123,10 +104,6 @@ export function buildRepositoryOnboardingPlan(input: {
   for (const path of RETIRED_WALLIE_SKILL_PATHS) {
     if (skills.some((entry) => entry.path === path)) continue;
     const file = existing.get(path);
-    if (file?.error) {
-      conflicts.push({ message: file.error, path, reason: "github_read_failed" });
-      continue;
-    }
     if (file?.exists && isRetiredWallieFile(path, file.content)) filesToDelete.push(path);
   }
 

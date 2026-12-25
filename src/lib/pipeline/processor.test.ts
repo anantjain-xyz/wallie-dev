@@ -169,7 +169,7 @@ vi.mock("@/lib/prompt-templates", async (importOriginal) => ({
   ciRepairInstructions: (await importOriginal<typeof import("@/lib/prompt-templates")>())
     .ciRepairInstructions,
   renderStagePrompt: mocked.renderStagePrompt,
-  STAGE_PROMPT_RENDERER_VERSION: 9,
+  STAGE_PROMPT_RENDERER_VERSION: 13,
 }));
 
 vi.mock("@/lib/factory-agents/runtime", () => ({
@@ -4288,7 +4288,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       p_attempt_count: 1,
       p_prompt_sha256: createHash("sha256").update("rendered prompt", "utf8").digest("hex"),
       p_prompt_utf8_bytes: Buffer.byteLength("rendered prompt", "utf8"),
-      p_renderer_version: 9,
+      p_renderer_version: 13,
       p_checkout_sha: "a".repeat(40),
       p_predecessors: [predecessor],
       p_worker_runtime: "node",
@@ -6067,8 +6067,10 @@ describe("processPipelineJob (generic stage runner)", () => {
     mocked.createAgentRunner.mockReturnValue(
       makeRunner([{ type: "error", message: "agent failed" }]),
     );
-    await expect(processPipelineJob({ admin, job: baseJob() })).rejects.toEqual({
-      message: "agent config unavailable",
+    await expect(processPipelineJob({ admin, job: baseJob() })).rejects.toMatchObject({
+      name: "AttemptFailureUnrecordedError",
+      message: "Stage failure could not be recorded: agent failed",
+      cause: { message: "agent config unavailable" },
     });
     expect(rpc).not.toHaveBeenCalledWith("fail_session_job_attempt", expect.anything());
   });
@@ -6081,8 +6083,10 @@ describe("processPipelineJob (generic stage runner)", () => {
     mocked.createAgentRunner.mockReturnValue(
       makeRunner([{ type: "error", message: "agent failed" }]),
     );
-    await expect(processPipelineJob({ admin, job: baseJob() })).rejects.toEqual({
-      message: "failure RPC unavailable",
+    await expect(processPipelineJob({ admin, job: baseJob() })).rejects.toMatchObject({
+      name: "AttemptFailureUnrecordedError",
+      message: "Stage failure could not be recorded: agent failed",
+      cause: { message: "failure RPC unavailable" },
     });
     expect(updatedJobs).toEqual([]);
     expect(updatedSessions).toEqual([{ phase_status: "in_progress" }]);

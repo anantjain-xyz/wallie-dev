@@ -287,6 +287,9 @@ export type RankedBarsProps = {
 /**
  * Horizontal bars ranked by size, first row first to fix. Rendered as a table
  * (name, bar, value, extra cells) so each number stays with its label.
+ *
+ * Put it in a scroller, or in an `@container` where long names wrap once the
+ * container is narrow, so the values stay in view.
  */
 export function RankedBars({
   barHeader = "Share",
@@ -307,6 +310,9 @@ export function RankedBars({
   const head = showHeader
     ? "border-b border-border type-label font-semibold uppercase tracking-[0.06em] text-muted"
     : "sr-only";
+  // 9.5rem holds the shortest bar, the value and its note.
+  const nameClass =
+    "block truncate text-foreground @max-[27rem]:w-max @max-[27rem]:max-w-[min(15rem,100cqw-9.5rem)] @max-[27rem]:whitespace-normal @max-[27rem]:wrap-anywhere";
   return (
     // Positioned, so screen-reader-only text stays inside a scrolling wrapper.
     <table className={cn("relative w-full border-collapse text-[13px] leading-5", className)}>
@@ -341,20 +347,20 @@ export function RankedBars({
             <tr key={row.key ?? index}>
               <th className="max-w-64 py-1 pr-3 text-left align-middle font-normal" scope="row">
                 {row.href ? (
-                  <Link
-                    className="block truncate text-foreground hover:text-accent"
-                    href={row.href}
-                  >
+                  <Link className={cn(nameClass, "hover:text-accent")} href={row.href}>
                     {row.label}
                   </Link>
                 ) : (
-                  <span className="block truncate text-foreground">{row.label}</span>
+                  <span className={nameClass}>{row.label}</span>
                 )}
                 {row.sublabel ? (
                   <span className="block text-xs text-muted">{row.sublabel}</span>
                 ) : null}
               </th>
-              <td aria-hidden="true" className="w-full min-w-20 py-1 pr-3 align-middle">
+              <td
+                aria-hidden="true"
+                className="w-full min-w-20 py-1 pr-3 align-middle @max-[27rem]:min-w-9"
+              >
                 <span className="relative block h-3.5">
                   {available ? (
                     <span

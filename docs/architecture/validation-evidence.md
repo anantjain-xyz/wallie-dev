@@ -86,6 +86,9 @@ for that attempt there. Version 1 uses this shape:
 Each command and report has an explicit key. `timeoutSeconds` is between 1 and 86400.
 It is an upper limit for that one command, not time reserved for it. The run
 prompt states how many seconds of validation the attempt guarantees.
+It also states every limit below from the constants the plan schema uses
+(`contracts.ts` and `browser-contract.ts`), because a plan that breaks one fails
+the attempt; `plan.invariants.test.ts` compares the two.
 Configuration permits at most 20 commands, 10 reports per command, and 100 asset
 identities across command logs and reports. A report path is relative to the fresh private directory provided for that
 command through `WALLIE_EVIDENCE_DIR`; write outputs there rather than into the
@@ -100,7 +103,11 @@ to the workspace, session, job and exact run attempt, with the captured commit
 SHA and validation tree. Only the current worker can pin it; an identical retry
 returns the original row, while a changed plan or checkpoint is rejected.
 Execution uses the saved plan. Known credentials in a plan are rejected before
-persistence; reference credentials through the command environment. Each
+persistence; reference credentials through the command environment. A command may
+name a credential only as one variable reference, such as `$TOKEN`, `${TOKEN}` or
+`${TOKEN:-}`: in an assignment, a quoted header, a URL parameter or a JSON field.
+Any other value for a credential name fails the plan, including a default, text
+beside the reference and a command substitution, because each can hold a literal. Each
 command receives the [workspace run environment](agent-harness.md#workspace-run-environment)
 from a file Wallie writes after the agent stops, and its log and reports redact
 those values.
@@ -357,7 +364,9 @@ agent credentials, are removed before persistence, including their JSON and
 URL-encoded forms. Do not put credentials into report names or source files.
 The collector reports sanitized failures rather than retaining raw provider
 exceptions. Redaction protects known runtime material; it is not a claim that
-arbitrary content is free of every possible secret.
+arbitrary content is free of every possible secret. It runs synchronously in the
+worker, so its patterns take linear time on any text;
+`capture.invariants.test.ts` holds them to that.
 
 Only the trusted browser path can produce screenshot evidence. Command uploads
 are bounded text reports. A command-authored screenshot remains unavailable.

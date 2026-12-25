@@ -135,7 +135,7 @@ export function SectionPanel({
           {tagline ? <p className="type-annotation text-muted">{tagline}</p> : null}
         </div>
         {readOnly || actions ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
             {readOnly ? (
               <span className="type-annotation rounded-full bg-control-muted px-2 py-0.5 font-medium text-muted">
                 Read-only
@@ -249,7 +249,7 @@ export function ListRow({
       {typeof trailing === "string" ? (
         <p className="type-secondary shrink-0 text-muted">{trailing}</p>
       ) : trailing ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">{trailing}</div>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{trailing}</div>
       ) : null}
     </li>
   );

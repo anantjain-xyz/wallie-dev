@@ -39,3 +39,23 @@ export async function openSlackClarificationModal(
   if (!opened.success) throw new Error("Slack did not confirm the clarification form.");
   return opened.data.view.id;
 }
+
+/** Shows a message only to the person who pressed a button, and keeps the card. */
+export async function replyToSlackInteraction(
+  input: { responseUrl: string; threadTs: string | null; text: string; signal: AbortSignal },
+  fetcher: typeof fetch = fetch,
+) {
+  const response = await fetcher(input.responseUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      response_type: "ephemeral",
+      replace_original: false,
+      text: input.text,
+      ...(input.threadTs ? { thread_ts: input.threadTs } : {}),
+    }),
+    redirect: "error",
+    signal: input.signal,
+  });
+  if (!response.ok) throw new Error("Slack did not accept the reply.");
+}

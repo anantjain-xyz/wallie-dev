@@ -2,6 +2,8 @@
 
 Triage begins as a normal specification session. Its named agent proposes scope and acceptance criteria from the run's permitted evidence. A linked question pauses ambiguous work in the existing Inbox and review flow. Unsupported work leaves a reviewable reason and cannot enroll the graph.
 
+The prompt states the limits of an answer from the constants its schema uses (`triage-scope.ts`), because an answer that breaks one fails the run without an automatic retry.
+
 ## Configuration
 
 - Use an activated definition with the named implementation agent for triage. Register a compiled graph against that exact definition revision and digest. Its first node must be a human gate with the same approval policy as the selected stage.
