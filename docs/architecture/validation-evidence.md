@@ -86,6 +86,9 @@ for that attempt there. Version 1 uses this shape:
 Each command and report has an explicit key. `timeoutSeconds` is between 1 and 86400.
 It is an upper limit for that one command, not time reserved for it. The run
 prompt states how many seconds of validation the attempt guarantees.
+It also states every limit below from the constants the plan schema uses
+(`contracts.ts` and `browser-contract.ts`), because a plan that breaks one fails
+the attempt; `plan.invariants.test.ts` compares the two.
 Configuration permits at most 20 commands, 10 reports per command, and 100 asset
 identities across command logs and reports. A report path is relative to the fresh private directory provided for that
 command through `WALLIE_EVIDENCE_DIR`; write outputs there rather than into the

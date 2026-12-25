@@ -11,6 +11,8 @@ const seen = vi.hoisted(() => ({
   crossings: [] as { value: unknown; text: string }[],
   sent: [] as { role: string; content: string }[][],
   diff: "",
+  output: '{"version":1,"verdict":"pass"}',
+  settled: [] as string[],
 }));
 vi.mock("@/lib/pipeline/prompt-safety", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/pipeline/prompt-safety")>();
@@ -44,7 +46,7 @@ vi.mock("./foreman-openai", () => ({
   createOpenAiReadOnlyInference:
     () => async (request: { messages: { role: string; content: string }[] }) => {
       seen.sent.push(request.messages);
-      return { status: "completed", output: '{"version":1,"verdict":"pass"}' };
+      return { status: "completed", output: seen.output };
     },
 }));
 
@@ -105,6 +107,7 @@ function adminFor({ ruleIds, promptMd, prior }: Review) {
     github_installations: { installation_id: 81 },
     is_factory_workflow_exact_review_active: true,
     record_factory_workflow_exact_review: id(12),
+    fail_factory_workflow_exact_review: null,
   };
   return createClient<Database>("http://localhost:9999", "test-key", {
     global: {
@@ -113,6 +116,7 @@ function adminFor({ ruleIds, promptMd, prior }: Review) {
           .split("/")
           .at(-1)!;
         if (!(name in answers)) throw new Error(`Unexpected request ${name}`);
+        if (/^(?:record|fail)_/.test(name)) seen.settled.push(name);
         return Response.json(answers[name]);
       },
     },
@@ -162,4 +166,51 @@ describe("exact review runtime invariants", () => {
       { numRuns: 100 },
     );
   });
+
+  const input: Review = { ruleIds: ["scope.kept"], promptMd: "Review.", diff: "", prior: null };
+  const finding = { ruleId: "scope.kept", message: "Keep the scope." };
+  const LIMITS: Record<string, { findings: (value: number) => object[]; stated: RegExp }> = {
+    findings: {
+      findings: (value) => Array.from({ length: value }, () => finding),
+      stated: /with 1–(\d+) entries/,
+    },
+    "message characters": {
+      findings: (value) => [finding, { ...finding, message: "m".repeat(value) }],
+      stated: /"message" of at most (\d+) characters/,
+    },
+    "path characters": {
+      findings: (value) => [{ ...finding, path: "p".repeat(value) }],
+      stated: /"path" of at most (\d+) characters/,
+    },
+  };
+
+  async function outcomeOf(findings: object[]) {
+    seen.sent = [];
+    seen.settled = [];
+    seen.output = JSON.stringify({ version: 1, verdict: "findings", findings });
+    await drainExactFactoryWorkflowReview(adminFor(input));
+    return { instructions: seen.sent[0]![0]!.content, settled: seen.settled };
+  }
+
+  it.each(Object.entries(LIMITS))(
+    "tells the reviewer how many %s a report may have, and records any report within that",
+    async (_, { findings, stated }) => {
+      const { instructions } = await outcomeOf([finding]);
+      const most = Number(stated.exec(instructions)?.[1]);
+      expect(most).toBeGreaterThan(0);
+      await fc.assert(
+        fc.asyncProperty(fc.nat(), fc.integer({ max: 50, min: 1 }), async (within, beyond) => {
+          const settled = [];
+          for (const value of [most, 1 + (within % most), most + beyond])
+            settled.push(...(await outcomeOf(findings(value))).settled);
+          expect(settled).toEqual([
+            "record_factory_workflow_exact_review",
+            "record_factory_workflow_exact_review",
+            "fail_factory_workflow_exact_review",
+          ]);
+        }),
+        { numRuns: 30 },
+      );
+    },
+  );
 });

@@ -6,7 +6,17 @@ import { trustedPromptValue, untrustedPromptValue } from "@/lib/pipeline/prompt-
 import type { RunContextManifest } from "@/lib/run-context/contracts";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
-import { eligibleTriageEvidence, prepareTriageArtifact } from "./triage-scope";
+import {
+  eligibleTriageEvidence,
+  MAX_TRIAGE_CRITERIA,
+  MAX_TRIAGE_CRITERION_LENGTH,
+  MAX_TRIAGE_EVIDENCE_REFERENCES,
+  MAX_TRIAGE_QUESTION_LENGTH,
+  MAX_TRIAGE_REASON_LENGTH,
+  MAX_TRIAGE_SCOPE_LENGTH,
+  prepareTriageArtifact,
+  SAFE_TRIAGE_SCOPE_BYTES,
+} from "./triage-scope";
 
 export async function isConfiguredTriageStage(
   admin: SupabaseClient<Database>,
@@ -34,10 +44,12 @@ export function triageOutputPrompt(manifest: RunContextManifest, canAskClarifica
       [
         "Return only a JSON object with version 1 and one decision. Do not wrap the JSON in a code fence.",
         'For a well-scoped request use {"version":1,"decision":{"kind":"scope","scope":"One clear sentence","acceptanceCriteria":["A specific expected result"],"evidenceReferences":["required:session/prompt"]}}.',
+        `"scope" has at most ${MAX_TRIAGE_SCOPE_LENGTH} characters. "acceptanceCriteria" has 1–${MAX_TRIAGE_CRITERIA} different criteria of at most ${MAX_TRIAGE_CRITERION_LENGTH} characters each. "evidenceReferences" has 1–${MAX_TRIAGE_EVIDENCE_REFERENCES} different references. Keep the JSON of a scope decision at most ${SAFE_TRIAGE_SCOPE_BYTES} bytes.`,
         canAskClarification
-          ? 'If essential details are ambiguous, use {"version":1,"decision":{"kind":"clarification","question":"One focused question?"}}.'
+          ? `If essential details are ambiguous, use {"version":1,"decision":{"kind":"clarification","question":"One focused question?"}}. "question" has at most ${MAX_TRIAGE_QUESTION_LENGTH} characters.`
           : "The clarification limit is reached. Do not choose clarification or infer an unauthorized write scope.",
-        'If the requested work cannot be scoped using the allowed evidence, use {"version":1,"decision":{"kind":"unsupported","reason":"A concise reason"}}.',
+        `If the requested work cannot be scoped using the allowed evidence, use {"version":1,"decision":{"kind":"unsupported","reason":"A concise reason"}}. "reason" has at most ${MAX_TRIAGE_REASON_LENGTH} characters.`,
+        "Write every text on one line, without line breaks or other control characters. Wallie discards an answer that breaks a limit or has any other field, and the run fails.",
         "Cite only exact evidence references in the following list. Do not select routes or execution authority.",
       ].join("\n"),
     ),

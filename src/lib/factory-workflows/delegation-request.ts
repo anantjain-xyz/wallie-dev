@@ -2,6 +2,9 @@ import { z } from "zod/v4";
 
 import { isFactoryDefinitionText } from "@/lib/factory-definitions/text";
 
+export const MAX_DELEGATION_TITLE_LENGTH = 200;
+export const MAX_DELEGATION_PROMPT_LENGTH = 20_000;
+
 function boundedWorkflowDelegationText(maxLength: number) {
   return z
     .string()
@@ -13,7 +16,7 @@ function boundedWorkflowDelegationText(maxLength: number) {
 
 export const workflowDelegationRequestSchema = z
   .object({
-    title: boundedWorkflowDelegationText(200),
-    promptMd: boundedWorkflowDelegationText(20_000),
+    title: boundedWorkflowDelegationText(MAX_DELEGATION_TITLE_LENGTH),
+    promptMd: boundedWorkflowDelegationText(MAX_DELEGATION_PROMPT_LENGTH),
   })
   .strict();

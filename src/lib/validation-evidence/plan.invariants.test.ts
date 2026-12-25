@@ -142,7 +142,17 @@ describe("the validation plan instructions", () => {
     commands: [],
     version: 2,
   });
+  const report = { key: "report", kind: "report", path: "report.json", required: true };
+  const withReports = (reports: object[], fields: object = {}) => ({
+    commands: [{ ...command, ...fields, reports }],
+    version: 1,
+  });
   const LIMITS: Record<string, { plan: (value: number) => unknown; stated: RegExp }> = {
+    "browser check excluded test IDs": {
+      plan: (value) =>
+        browserPlan({ excludedTestIds: Array.from({ length: value }, (_, index) => `x${index}`) }),
+      stated: /up to (\d+) excludedTestIds/,
+    },
     "browser check interactions": {
       plan: (value) =>
         browserPlan({
@@ -154,6 +164,19 @@ describe("the validation plan instructions", () => {
       plan: (value) => browserPlan({ timeoutSeconds: value }),
       stated: /timeoutSeconds \(1–(\d+)\)/,
     },
+    "browser check path": {
+      plan: (value) => browserPlan({ path: `/${"a".repeat(value - 1)}` }),
+      stated: /starts with `\/` and has at most (\d+) characters/,
+    },
+    "command and report key together": {
+      plan: (value) =>
+        withReports([{ ...report, key: "r".repeat(Math.max(1, value - 2)) }], { key: "c" }),
+      stated: /each have at most (\d+) characters/,
+    },
+    "command key with its log": {
+      plan: (value) => withReports([], { key: "c".repeat(Math.max(1, value - 4)) }),
+      stated: /each have at most (\d+) characters/,
+    },
     "command length": {
       plan: (value) => ({ commands: [{ ...command, command: "x".repeat(value) }], version: 1 }),
       stated: /command string must be at most (\d+) characters/,
@@ -162,12 +185,43 @@ describe("the validation plan instructions", () => {
       plan: (value) => ({ commands: [{ ...command, timeoutSeconds: value }], version: 1 }),
       stated: /each timeout is 1–(\d+) seconds/,
     },
+    "number of browser checks": {
+      plan: (value) => ({
+        browser: Array.from({ length: value }, (_, index) => ({ ...check, key: `page-${index}` })),
+        commands: [],
+        version: 2,
+      }),
+      stated: /browser array of 1–(\d+) checks/,
+    },
     "number of commands": {
       plan: (value) => ({
         commands: Array.from({ length: value }, (_, index) => ({ ...command, key: `c${index}` })),
         version: 1,
       }),
       stated: /at most (\d+) commands/,
+    },
+    "number of logs and reports in a plan": {
+      plan: (value) => ({
+        commands: Array.from({ length: Math.ceil(value / 11) }, (_, index) => ({
+          ...command,
+          key: `c${index}`,
+          reports: Array.from({ length: Math.min(10, value - index * 11 - 1) }, (_, at) => ({
+            ...report,
+            key: `r${at}`,
+          })),
+        })),
+        version: 1,
+      }),
+      stated: /plan has at most (\d+) of them/,
+    },
+    "number of reports": {
+      plan: (value) =>
+        withReports(Array.from({ length: value }, (_, index) => ({ ...report, key: `r${index}` }))),
+      stated: /at most (\d+) reports/,
+    },
+    "report path": {
+      plan: (value) => withReports([{ ...report, path: "p".repeat(value) }]),
+      stated: /report path has at most (\d+) characters/,
     },
   };
 
@@ -196,4 +250,66 @@ describe("the validation plan instructions", () => {
       );
     },
   );
+
+  const PATTERNS: Record<string, { plan: (value: string) => unknown; stated: RegExp }> = {
+    "browser check key": {
+      plan: (key) => browserPlan({ key }),
+      stated: /unique key that matches `(\^[^`]+\$)`/,
+    },
+    "browser test ID": {
+      plan: (regionTestId) => browserPlan({ regionTestId }),
+      stated: /test ID matches `(\^[^`]+\$)`/,
+    },
+    "command key": {
+      plan: (key) => withReports([], { key }),
+      stated: /command key and report key matches `(\^[^`]+\$)`/,
+    },
+    "report key": {
+      plan: (key) => withReports([{ ...report, key }]),
+      stated: /command key and report key matches `(\^[^`]+\$)`/,
+    },
+  };
+
+  it.each(Object.entries(PATTERNS))(
+    "state which %s the plan schema accepts",
+    (_, { plan, stated }) => {
+      const pattern = new RegExp(stated.exec(validationPlanInstructions("run-1"))?.[1] ?? "(?!)");
+      const character = fc.constantFrom(..."aZ09._-/: \n~");
+      fc.assert(
+        fc.property(
+          fc.oneof(
+            fc.string({ maxLength: 8, minLength: 1, unit: character }),
+            fc.constantFrom("test:unit", "unit tests", "lint/types", "e2e.smoke"),
+          ),
+          (value) => {
+            expect(validationPlanSchema.safeParse(plan(value)).success).toBe(pattern.test(value));
+          },
+        ),
+        { numRuns: 1_000 },
+      );
+    },
+  );
+
+  it("name the report key that every command's log takes", () => {
+    expect(validationPlanInstructions("run-1")).toContain("key other than `log`");
+    expect(validationPlanSchema.safeParse(withReports([{ ...report, key: "log" }])).success).toBe(
+      false,
+    );
+  });
+
+  it("show credential references that a plan may hold, next to what it refuses", async () => {
+    const { sandbox } = sandboxAt("/repo");
+    const examples = /only as one variable reference, such as `([^`]+)` or `([^`]+)`/.exec(
+      validationPlanInstructions("run-1"),
+    );
+    for (const reference of examples?.slice(1) ?? ["missing=example"]) {
+      const plan = planOf(`API_TOKEN=${reference} pnpm test`);
+      await prepareValidationPlan(sandbox, "run-1", plan);
+      expect(await readValidationPlan({ runId: "run-1", sandbox, secrets: [] })).toEqual(plan);
+    }
+    await prepareValidationPlan(sandbox, "run-1", planOf("API_TOKEN=$(cat token) pnpm test"));
+    await expect(readValidationPlan({ runId: "run-1", sandbox, secrets: [] })).rejects.toThrow(
+      "Validation plan contains sensitive material.",
+    );
+  });
 });

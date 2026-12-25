@@ -7,19 +7,26 @@ export const VALIDATION_EVIDENCE_BUCKET = "session-validation-evidence";
 export const MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS = 86_400;
 /** Longest accepted `command` string; a longer one fails the whole plan at handoff. */
 export const MAX_VALIDATION_COMMAND_LENGTH = 4096;
+export const MAX_VALIDATION_COMMANDS = 20;
+export const MAX_VALIDATION_COMMAND_REPORTS = 10;
+export const MAX_VALIDATION_REPORT_PATH_LENGTH = 500;
+/** Every log and report is stored as `<command key>/log` or `<command key>/<report key>`. */
+export const MAX_VALIDATION_ASSETS = 100;
+export const MAX_VALIDATION_ASSET_KEY_LENGTH = 200;
+export const VALIDATION_KEY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/;
 
 const evidenceKey = z
   .string()
   .min(1)
-  .max(200)
-  .regex(/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/);
+  .max(MAX_VALIDATION_ASSET_KEY_LENGTH)
+  .regex(VALIDATION_KEY_PATTERN);
 const reportSchema = z
   .object({
     key: evidenceKey,
     path: z
       .string()
       .min(1)
-      .max(500)
+      .max(MAX_VALIDATION_REPORT_PATH_LENGTH)
       .refine(
         (value) =>
           !value.startsWith("/") &&
@@ -38,11 +45,11 @@ const commands = z
         key: evidenceKey,
         command: z.string().min(1).max(MAX_VALIDATION_COMMAND_LENGTH),
         timeoutSeconds: z.number().int().min(1).max(MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS),
-        reports: z.array(reportSchema).max(10).default([]),
+        reports: z.array(reportSchema).max(MAX_VALIDATION_COMMAND_REPORTS).default([]),
       })
       .strict(),
   )
-  .max(20);
+  .max(MAX_VALIDATION_COMMANDS);
 
 /** Execution instructions frozen on one run, never an assertion that checks passed. */
 export const validationPlanSchema = z
@@ -59,8 +66,8 @@ export const validationPlanSchema = z
     if (
       new Set(keys).size !== keys.length ||
       new Set(assetKeys).size !== assetKeys.length ||
-      assetKeys.length > 100 ||
-      assetKeys.some((key) => key.length > 200)
+      assetKeys.length > MAX_VALIDATION_ASSETS ||
+      assetKeys.some((key) => key.length > MAX_VALIDATION_ASSET_KEY_LENGTH)
     ) {
       context.addIssue({
         code: z.ZodIssueCode.custom,

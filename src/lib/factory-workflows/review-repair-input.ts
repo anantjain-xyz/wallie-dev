@@ -7,6 +7,10 @@ import { isFactoryDefinitionText } from "@/lib/factory-definitions/text";
 import { FrozenRunContextUnavailableError } from "@/lib/run-context/server";
 import type { Database } from "@/lib/supabase/database.types";
 
+export const MAX_REVIEW_FINDINGS = 32;
+export const MAX_REVIEW_FINDING_MESSAGE_LENGTH = 1_000;
+export const MAX_REVIEW_FINDING_PATH_LENGTH = 512;
+
 const reviewFindingSchema = z.strictObject({
   ruleId: z
     .string()
@@ -14,7 +18,7 @@ const reviewFindingSchema = z.strictObject({
     .regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/),
   path: z
     .string()
-    .max(512)
+    .max(MAX_REVIEW_FINDING_PATH_LENGTH)
     .refine(
       (path) =>
         isFactoryDefinitionText(path) &&
@@ -23,10 +27,13 @@ const reviewFindingSchema = z.strictObject({
     )
     .optional(),
   line: z.number().int().positive().safe().optional(),
-  message: z.string().min(1).max(1000).refine(isFactoryDefinitionText),
+  message: z.string().min(1).max(MAX_REVIEW_FINDING_MESSAGE_LENGTH).refine(isFactoryDefinitionText),
 });
 
-export const workflowReviewFindingsSchema = z.array(reviewFindingSchema).min(1).max(32);
+export const workflowReviewFindingsSchema = z
+  .array(reviewFindingSchema)
+  .min(1)
+  .max(MAX_REVIEW_FINDINGS);
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
 const requiredEvidence = z
   .string()

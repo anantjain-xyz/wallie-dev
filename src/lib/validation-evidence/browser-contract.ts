@@ -1,10 +1,18 @@
 import { z } from "zod";
 
-const browserCheckKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/);
-const testId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/);
+export const MAX_BROWSER_CHECKS = 5;
+export const MAX_BROWSER_CHECK_INTERACTIONS = 12;
+export const MAX_BROWSER_CHECK_EXCLUDED_TEST_IDS = 12;
+export const MAX_BROWSER_CHECK_TIMEOUT_SECONDS = 30;
+export const MAX_BROWSER_CHECK_PATH_LENGTH = 256;
+export const BROWSER_CHECK_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+export const BROWSER_TEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
+
+const browserCheckKey = z.string().regex(BROWSER_CHECK_KEY_PATTERN);
+const testId = z.string().regex(BROWSER_TEST_ID_PATTERN);
 const targetPath = z
   .string()
-  .max(256)
+  .max(MAX_BROWSER_CHECK_PATH_LENGTH)
   .regex(/^\/(?:[A-Za-z0-9_-][A-Za-z0-9._~-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._~-]*)*\/?)?$/);
 
 export const browserEvidenceKindSchema = z.enum(["screenshot", "video"]);
@@ -19,10 +27,10 @@ export const browserVerificationPlanSchema = z
     z.strictObject({
       key: browserCheckKey,
       path: targetPath,
-      timeoutSeconds: z.number().int().min(1).max(30),
-      interactions: z.array(interaction).max(12),
+      timeoutSeconds: z.number().int().min(1).max(MAX_BROWSER_CHECK_TIMEOUT_SECONDS),
+      interactions: z.array(interaction).max(MAX_BROWSER_CHECK_INTERACTIONS),
       regionTestId: testId,
-      excludedTestIds: z.array(testId).max(12),
+      excludedTestIds: z.array(testId).max(MAX_BROWSER_CHECK_EXCLUDED_TEST_IDS),
       evidence: z
         .array(z.strictObject({ kind: browserEvidenceKindSchema, required: z.boolean() }))
         .min(1)
@@ -30,7 +38,7 @@ export const browserVerificationPlanSchema = z
     }),
   )
   .min(1)
-  .max(5)
+  .max(MAX_BROWSER_CHECKS)
   .superRefine((checks, context) => {
     if (new Set(checks.map((check) => check.key)).size !== checks.length) {
       context.addIssue({ code: "custom", message: "Browser check identities must be unique." });
