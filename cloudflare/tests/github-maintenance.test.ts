@@ -929,13 +929,14 @@ it("runs due canonical PR drains without blocking activeDispatch and deduplicate
     // must not spawn a duplicate canonical PR drain.
     await dispatcher.alarm();
     releasePrDrain({ processed: 1, failed: 0 });
-    await pendingPrDrain;
-    await Promise.resolve();
+    await Promise.all(waitUntil.mock.calls.map(([drain]) => drain));
+    const settledAlarm = await state.storage.getAlarm();
     await state.storage.deleteAlarm();
     return {
       before,
       botSessionEventRuns: botSessionEventRuns.count,
       firstAlarm,
+      settledAlarm,
       waitUntilCalls: waitUntil.mock.calls.length,
     };
   });
@@ -943,8 +944,10 @@ it("runs due canonical PR drains without blocking activeDispatch and deduplicate
   expect(drainCanonicalPullRequests).toHaveBeenCalledExactlyOnceWith(admin, { limit: 3 });
   expect(result.waitUntilCalls).toBe(1);
   expect(result.botSessionEventRuns).toBe(2);
-  expect(result.firstAlarm).not.toBeNull();
-  expect(result.firstAlarm!).toBeLessThanOrEqual(result.before + 5_000);
+  // Only the recovery alarm is armed until the drain reports progress.
+  expect(result.firstAlarm).toBeGreaterThanOrEqual(result.before + 60_000);
+  expect(result.settledAlarm).not.toBeNull();
+  expect(result.settledAlarm!).toBeLessThanOrEqual(result.before + 5_000);
 });
 
 it("logs redacted errors when a dispatch batch or a background canonical PR drain fails", async () => {
