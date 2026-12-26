@@ -112,7 +112,11 @@ To replace such a key, set the new one to the same value on the web app and the 
 
 For the packaged Docker image and runtime configuration smoke check, see [Web container](web-container.md).
 
-1. Import the repository into Vercel.
+1. Import the repository into Vercel. The checked-in `vercel.json` runs functions
+   in `pdx1` (Oregon) because the hosted database is in AWS `us-west-2`, and it
+   overrides the region in your Vercel project settings. If your Supabase project is
+   elsewhere, set `regions` in your copy to the Vercel region closest to it: most
+   pages make several database calls in a row, and each one pays the distance.
 2. Set the environment variables (mirror `.env.example`):
 
    | Variable                                                             | Value                                                      |
