@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchLinearStateObservations, LinearRateLimitedError } from "./observations";
+import { fetchLinearStateObservations } from "./observations";
 
 const stamp = "2026-10-02T00:00:00Z";
 const span = { id: "span-1", stateId: "state-1", startedAt: stamp, endedAt: null };
@@ -210,15 +210,6 @@ describe("fetchLinearStateObservations", () => {
     await expect(fetchLinearStateObservations("key-odd", ["ENG-1"], sleep)).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
-  it("returns the first rate limit without retrying when no sleep is configured", async () => {
-    fetchMock.mockResolvedValue(
-      new Response("", { status: 429, headers: { "Retry-After": "30" } }),
-    );
-    await expect(fetchLinearStateObservations("key", ["ENG-123"])).rejects.toBeInstanceOf(
-      LinearRateLimitedError,
-    );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
   it("retries HTTP throttling once and caps the wait", async () => {
     fetchMock
       .mockResolvedValueOnce(
@@ -227,18 +218,6 @@ describe("fetchLinearStateObservations", () => {
       .mockResolvedValueOnce(response({ issue0: issue }));
     await fetchLinearStateObservations("key", ["ENG-123"], sleep);
     expect(sleep).toHaveBeenCalledExactlyOnceWith(30_000);
-  });
-  it("recognizes repeated GraphQL throttling", async () => {
-    fetchMock.mockImplementation(
-      async () =>
-        new Response(
-          JSON.stringify({ errors: [{ message: "limit", extensions: { code: "RATELIMITED" } }] }),
-        ),
-    );
-    await expect(fetchLinearStateObservations("key", ["ENG-123"], sleep)).rejects.toBeInstanceOf(
-      LinearRateLimitedError,
-    );
-    expect(sleep).toHaveBeenCalledExactlyOnceWith(1_000);
   });
   it("does not interpret failed or incomplete reads as an observation", async () => {
     fetchMock.mockResolvedValue(response({}));

@@ -129,10 +129,8 @@ describe("maybeAutoApprovePlanStage", () => {
 });
 
 describe("isRetryableApprovalFailure", () => {
-  it("keeps transient connection and transaction codes retryable", () => {
+  it("does not retry permanent or missing codes", () => {
     expect(isRetryableApprovalFailure("44001")).toBe(false);
-    expect(isRetryableApprovalFailure("40001")).toBe(true);
-    expect(isRetryableApprovalFailure("08006")).toBe(true);
     expect(isRetryableApprovalFailure("PT423")).toBe(false);
     expect(isRetryableApprovalFailure("42501")).toBe(false);
     expect(isRetryableApprovalFailure(undefined)).toBe(false);

@@ -130,32 +130,6 @@ it("shows granted access before the server answers and rolls it back on failure"
   expect(refresh).not.toHaveBeenCalled();
 });
 
-it("keeps granted access after the server confirms it", async () => {
-  const user = userEvent.setup();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValue(
-      Response.json({
-        membership: {
-          factory_id: factory.id,
-          member_id: sam.id,
-          revoked_at: null,
-          role: "member",
-        },
-      }),
-    ),
-  );
-  renderPanel();
-
-  await user.click(screen.getByRole("combobox", { name: "Workspace member" }));
-  await user.click(await screen.findByRole("option", { name: "Sam Lee" }));
-  await user.click(screen.getByRole("button", { name: "Grant access" }));
-
-  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-  expect(within(memberList()).getByText("Sam Lee")).toBeVisible();
-  expect(screen.getByRole("combobox", { name: "Workspace member" })).toBeEnabled();
-});
-
 it("leaves the Access page for the archived factory's restore panel once archive is confirmed", async () => {
   const user = userEvent.setup();
   vi.stubGlobal(

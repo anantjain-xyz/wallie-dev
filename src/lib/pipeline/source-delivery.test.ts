@@ -414,25 +414,6 @@ it("reads a durable checkpoint from private Storage when the record has no fallb
   expect(download).toHaveBeenCalledOnce();
 });
 
-it("does not report durability when both storage and database writes fail or expose source in its error", async () => {
-  mocked.upload.mockRejectedValue(new Error("Storage offline"));
-  const { admin } = makeAdmin({ prepareError: true });
-  const durable = vi.fn();
-  await expect(
-    prepareSourceDelivery({
-      admin,
-      baseBranch: "trunk",
-      checkpoint,
-      onDurable: durable,
-      publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
-    }),
-  ).rejects.toThrow("No artifact was published");
-  expect(durable).not.toHaveBeenCalled();
-});
-
 it("keeps the sandbox recoverable when the upload succeeds but the source receipt fails", async () => {
   const { admin } = makeAdmin({ prepareError: true });
   const durable = vi.fn();

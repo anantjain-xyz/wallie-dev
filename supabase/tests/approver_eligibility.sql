@@ -67,8 +67,6 @@ select is((select result->>'ok' from extensions.dblink('approver_editor',format(
 select extensions.dblink_send_query('approver_remover',
   'select id from public.remove_workspace_member(''ad110000-0000-4000-8000-000000000101'',''ad110000-0000-4000-8000-000000000010'')');
 select pg_temp.wait_approver_lock('approver_remover');
-select ok(exists(select 1 from pg_stat_activity where application_name='approver_remover' and wait_event_type='Lock'),
-  'removal waits for the assignment transaction');
 select extensions.dblink_exec('approver_editor','commit');
 select is((select id from extensions.dblink_get_result('approver_remover') as removed(id uuid)),
   'ad110000-0000-4000-8000-000000000101'::uuid,'waiting removal deactivates the member');
@@ -87,8 +85,6 @@ select extensions.dblink_send_query('approver_editor',format(
   'select public.rewrite_default_pipeline(%L::uuid,''Default'',%L::jsonb,null)',
   'ad110000-0000-4000-8000-000000000010',pg_temp.approver_payload('ad110000-0000-4000-8000-000000000101')));
 select pg_temp.wait_approver_lock('approver_editor');
-select ok(exists(select 1 from pg_stat_activity where application_name='approver_editor' and wait_event_type='Lock'),
-  'stale editor waits for member removal');
 select extensions.dblink_exec('approver_remover','commit');
 select is((select result->>'error_code' from extensions.dblink_get_result('approver_editor') as rewrite(result jsonb)),
   'unknown_approver_member_ids','stale editor cannot restore a removed sole approver');

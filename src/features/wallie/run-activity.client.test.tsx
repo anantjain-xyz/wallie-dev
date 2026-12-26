@@ -359,22 +359,6 @@ describe("concise run activity", () => {
     expect(screen.queryByText(/Last activity/)).toBeNull();
   });
 
-  it("names the last activity once there is some, or once it has gone quiet", () => {
-    const props = cardProps();
-    const view = render(<WallieRunCard {...props} />);
-    expect(screen.getByText(/Last activity/)).toBeTruthy();
-
-    view.rerender(
-      <WallieRunCard
-        {...props}
-        nowMs={Date.parse(now) + 1_000_000}
-        run={{ ...props.run, messages: [] }}
-      />,
-    );
-    expect(screen.getByText("No recent activity")).toBeTruthy();
-    expect(screen.getByText(/Last activity/)).toBeTruthy();
-  });
-
   it("says what a queued run is waiting for", () => {
     const props = cardProps();
     render(

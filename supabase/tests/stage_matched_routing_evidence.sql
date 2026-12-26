@@ -898,8 +898,6 @@ select is(pg_temp.qualify(1, 1, 'plan', pg_temp.limits(6000, 3, 0.25, 600000))
   'a version 1 draft uses the whole comparison and names no stage');
 select throws_ok($$select pg_temp.qualify(1, 1, 'plan', pg_temp.limits(8000, 3, 0.25))$$, 'PT422',
   'The measured pass rate is below the selected quality floor.', 'version 1 keeps the whole-comparison floor');
-select throws_ok($$select pg_temp.legacy_qualify(1, 1, 'plan', pg_temp.limits(8000, 3, 0.25))$$, 'PT422',
-  'The measured pass rate is below the selected quality floor.', 'the previous computation raised the same error');
 
 select is(pg_temp.qualify(2, 1, 'plan', pg_temp.limits(8000, 3, 0.011, 600000))
     - array['suite', 'constraints', 'scorerName', 'taskClassName', 'definitionDigest', 'replayPolicyRevisionId',

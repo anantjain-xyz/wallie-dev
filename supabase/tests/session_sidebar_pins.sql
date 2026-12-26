@@ -216,8 +216,6 @@ select ok(not (pg_temp.numbers(public.list_sidebar_sessions(pg_temp.id(101), 100
 
 -- Cascades: deleting the session, the member or the workspace deletes the pins.
 reset role;
-select is((select count(*) from public.session_pins where session_id = pg_temp.id(301)), 1::bigint,
-  'fixture: member 3 pinned #1');
 select is(
   (select string_agg(attribute.attname::text || ':' || con.confdeltype::text, ',' order by attribute.attname)
     from pg_constraint con

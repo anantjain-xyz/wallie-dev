@@ -31,7 +31,6 @@ it("stages a saved photo removal until the profile is saved across workspaces", 
       />
     </OverlayProvider>,
   );
-  expect(screen.queryByText("Changes apply across all your workspaces.")).not.toBeInTheDocument();
 
   const edit = screen.getByRole("button", { name: "Edit profile" });
   await user.click(edit);

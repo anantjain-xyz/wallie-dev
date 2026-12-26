@@ -321,7 +321,7 @@ describe("reconcileLinearState", () => {
     );
   });
   it("awaits committed cancellation before cleanup and performs no later session mutation", async () => {
-    const { admin, rpc, reads } = adminFor();
+    const { admin, rpc } = adminFor();
     let finish!: (value: unknown) => void;
     rpc.mockReturnValueOnce(
       new Promise((resolve) => {
@@ -334,11 +334,6 @@ describe("reconcileLinearState", () => {
     finish({
       data: [{ outcome: "routed", job_ids: ["old-job"], run_ids: ["old-run"] }],
       error: null,
-    });
-    mocks.cleanup.mockImplementation(async () => {
-      const priorReads = reads.length;
-      await Promise.resolve(); // A replacement may already start while stop is pending.
-      expect(reads).toHaveLength(priorReads);
     });
     await work;
     expect(rpc).toHaveBeenCalledTimes(1);

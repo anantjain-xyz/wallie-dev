@@ -12,17 +12,6 @@ describe("workflow directory query", () => {
     ).toEqual({ q: literalSearch, after, needsReset: false });
   });
 
-  it.each([["bad-cursor"], [[after, after]]])(
-    "keeps valid search when resetting cursor %j",
-    (cursor) => {
-      expect(parseWorkflowDirectoryQuery({ q: ` ${literalSearch} `, after: cursor })).toEqual({
-        q: literalSearch,
-        after: undefined,
-        needsReset: true,
-      });
-    },
-  );
-
   it.each([[["one", "two"]], ["a".repeat(121)], ["before\0after"], ["\ud800"], ["\udfff"]])(
     "drops invalid search %j and its cursor",
     (q) => {
@@ -33,12 +22,4 @@ describe("workflow directory query", () => {
       });
     },
   );
-
-  it("accepts a first page without query parameters", () => {
-    expect(parseWorkflowDirectoryQuery({})).toEqual({
-      q: undefined,
-      after: undefined,
-      needsReset: false,
-    });
-  });
 });

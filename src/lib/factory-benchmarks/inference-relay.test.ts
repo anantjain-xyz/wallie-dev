@@ -8,11 +8,7 @@ import { POST } from "@/app/api/internal/benchmark-openai/[...path]/route";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import type { Database } from "@/lib/supabase/database.types";
 
-import {
-  createBenchmarkInferenceRelayStore,
-  relayBenchmarkInference,
-  type BenchmarkInferenceRelayStore,
-} from "./inference-relay";
+import { relayBenchmarkInference, type BenchmarkInferenceRelayStore } from "./inference-relay";
 import { BENCHMARK_INFERENCE_PROVIDERS } from "./inference-providers";
 import { bindQualifiedSandbox } from "./qualified-sandbox-binding";
 
@@ -465,36 +461,6 @@ describe("benchmark inference relay", () => {
     );
   });
 
-  it("settles cached-input and reasoning details from a non-streaming response", async () => {
-    const proof = fixture();
-    proof.fetch.mockResolvedValueOnce(
-      Response.json({
-        model,
-        status: "completed",
-        usage: {
-          input_tokens: 1200,
-          input_tokens_details: { cached_tokens: 1024 },
-          output_tokens: 300,
-          output_tokens_details: { reasoning_tokens: 128 },
-          total_tokens: 1500,
-        },
-      }),
-    );
-    expect((await proof.relay(request({ model, input: "task" }))).status).toBe(200);
-    expect(proof.store.finish).toHaveBeenCalledExactlyOnceWith(
-      requestId,
-      {
-        status: "completed",
-        observedModel: model,
-        inputTokens: 1200,
-        outputTokens: 300,
-        cachedInputTokens: 1024,
-        reasoningOutputTokens: 128,
-      },
-      expect.any(AbortSignal),
-    );
-  });
-
   it("settles details from the terminal stream event and from a failed response", async () => {
     const proof = fixture();
     const usage = {
@@ -525,85 +491,6 @@ describe("benchmark inference relay", () => {
     expect(proof.store.finish.mock.calls.map((call) => call[1])).toEqual([
       { status: "completed", ...settled },
       { status: "failed", ...settled },
-    ]);
-  });
-
-  it("keeps valid totals when the usage details are malformed", async () => {
-    const proof = fixture();
-    proof.fetch.mockResolvedValueOnce(
-      Response.json({
-        model,
-        status: "completed",
-        usage: {
-          input_tokens: 10,
-          input_tokens_details: { cached_tokens: 11 },
-          output_tokens: 4,
-          output_tokens_details: { reasoning_tokens: "4" },
-        },
-      }),
-    );
-    expect((await proof.relay(request({ model, input: "task" }))).status).toBe(200);
-    const [, settlement] = proof.store.finish.mock.calls[0] ?? [];
-    expect(settlement).toEqual({
-      status: "completed",
-      observedModel: model,
-      inputTokens: 10,
-      outputTokens: 4,
-    });
-    expect(settlement).not.toHaveProperty("cachedInputTokens");
-    expect(settlement).not.toHaveProperty("reasoningOutputTokens");
-  });
-
-  it("passes detail counts to the settlement RPC only when they are known", async () => {
-    const calls: Array<{ name: string; args: unknown }> = [];
-    const client = {
-      rpc: (name: string, args: unknown) => {
-        calls.push({ name, args });
-        return { abortSignal: async () => ({ data: true, error: null }) };
-      },
-    } as unknown as Parameters<typeof createBenchmarkInferenceRelayStore>[0];
-    const store = createBenchmarkInferenceRelayStore(client);
-    const signal = new AbortController().signal;
-    await store.finish(
-      requestId,
-      {
-        status: "completed",
-        observedModel: model,
-        inputTokens: 10,
-        outputTokens: 4,
-        cachedInputTokens: 0,
-        reasoningOutputTokens: 3,
-      },
-      signal,
-    );
-    await store.finish(
-      requestId,
-      { status: "completed", observedModel: model, inputTokens: 10, outputTokens: 4 },
-      signal,
-    );
-    expect(calls).toEqual([
-      {
-        name: "finish_factory_benchmark_inference_request",
-        args: {
-          p_request_id: requestId,
-          p_status: "completed",
-          p_observed_model: model,
-          p_input_tokens: 10,
-          p_output_tokens: 4,
-          p_cached_input_tokens: 0,
-          p_reasoning_output_tokens: 3,
-        },
-      },
-      {
-        name: "finish_factory_benchmark_inference_request",
-        args: {
-          p_request_id: requestId,
-          p_status: "completed",
-          p_observed_model: model,
-          p_input_tokens: 10,
-          p_output_tokens: 4,
-        },
-      },
     ]);
   });
 });

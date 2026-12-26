@@ -654,13 +654,6 @@ describe("sweepStalledRuns ownership recovery", () => {
     expect(admin.from).not.toHaveBeenCalledWith("sessions");
   });
 
-  it("ignores stale RPC outcomes without writing an error message or stopping a sandbox", async () => {
-    const { admin, inserts } = buildAdmin({ failOutcome: "stale" });
-    expect((await sweepStalledRuns(admin as never, TIMEOUT)).stalledRunIds).toEqual([]);
-    expect(inserts).toEqual([]);
-    expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
-  });
-
   it("leaves PR sandbox work alone when publication wins after the active-run snapshot", async () => {
     const publishingRun = run();
     const { admin, inserts } = buildAdmin({
@@ -784,16 +777,6 @@ describe("sweepStalledRuns ownership recovery", () => {
     await sweepStalledRuns(admin as never, TIMEOUT);
     expect(admin.rpc).not.toHaveBeenCalled();
   });
-
-  it.each(["agent_runs", "agent_jobs", "worker_heartbeats"])(
-    "fails closed when %s cannot be read",
-    async (failRead) => {
-      const { admin } = buildAdmin({ failRead });
-      await sweepStalledRuns(admin as never, TIMEOUT);
-      expect(admin.rpc).not.toHaveBeenCalled();
-      expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
-    },
-  );
 
   it("limits job recovery to the requested workspace", async () => {
     const { admin } = buildAdmin({

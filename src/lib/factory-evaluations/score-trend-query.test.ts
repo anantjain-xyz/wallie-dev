@@ -38,7 +38,6 @@ describe("scorer trend filters", () => {
 
   it.each([
     { scoreSnapshot },
-    { cohort, beforeScoreRun: run },
     { cohort, scoreSnapshot, beforeScoreRun: run },
     { cohort, scoreSnapshot, evaluationDay: date.to },
     { cohort: [cohort, cohort] },

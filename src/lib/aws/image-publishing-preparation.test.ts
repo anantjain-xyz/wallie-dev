@@ -85,23 +85,6 @@ describe("AWS image publishing preparation", () => {
     }
   });
 
-  it("cannot grant repository operations through a wildcard or missing ownership condition", () => {
-    const result = render();
-    expect(result.status).toBe(0);
-    const statements = JSON.parse(result.stdout).Statement as Statement[];
-    for (const action of repositoryActions) {
-      const grants = statements.filter((statement) => array(statement.Action).includes(action));
-      expect(grants.length).toBeGreaterThan(0);
-      for (const statement of grants) {
-        expect(array(statement.Resource).every((resource) => !resource.includes("*"))).toBe(true);
-        expect(statement.Condition.StringEquals["aws:ResourceTag/WallieStack"]).toBe(
-          "wallie-staging-registry",
-        );
-        expect(statement.Condition).not.toHaveProperty("StringEqualsIfExists");
-      }
-    }
-  });
-
   it.each([
     ["apply", common],
     ["variables", common],

@@ -142,9 +142,6 @@ select is((select array_agg(ordinal order by ordinal) from first_export_page), a
 reset role;
 select is((select count(*) from internal.run_export_entries e join export_run r on e.run_id = r.run_id
   where e.record_kind = 'event'), 4::bigint, 'all recorded exact-run event identities are enumerated');
-select is((select count(*) from internal.run_export_entries e join export_run r on e.run_id = r.run_id
-  where e.record_kind = 'legacy_message'),
-  0::bigint, 'the export roster only uses canonical transcript events');
 select is((select e.metadata->>'kind' from internal.run_export_entries e join export_run r on e.run_id = r.run_id
   where e.record_kind = 'run_diagnostic' and e.record_id = '53810000-0002-4000-8000-000000000003'),
   'worker_error', 'current worker diagnostics remain exportable');

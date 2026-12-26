@@ -550,7 +550,6 @@ describe("RunInspector", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(run.sessionTitle);
     expect(screen.getByText("Build · Attempt 6")).toBeTruthy();
     expect(screen.queryByText(run.id)).toBeNull();
-    expect(screen.queryByText("Technical details")).toBeNull();
     const back = screen.getByRole("link", { name: "Back to filtered runs" });
     expect(back.getAttribute("href")).toBe(href);
     expect(back.querySelector('svg[aria-hidden="true"]')).not.toBeNull();

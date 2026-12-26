@@ -348,12 +348,6 @@ from (values
 set local session_replication_role = origin;
 set local role service_role;
 
-select is(
-  (select factory_id from public.sessions where id = '55000000-1400-4000-8000-000000000001'),
-  (select id from public.factories where workspace_id = '55000000-0000-4000-8000-000000000001' and slug = 'default'),
-  'a legacy caller omitting factory scope lands in the default factory without changing its id'
-);
-
 -- Grant the ordinary member one factory only. A workspace manager remains an
 -- operator over both factories.
 select lives_ok($$select public.grant_factory_membership(

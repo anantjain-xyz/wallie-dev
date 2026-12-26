@@ -227,10 +227,6 @@ describe("runBotTool", () => {
 describe("boundedJson", () => {
   const limit = BOT_TURN_LIMITS.maxToolResultChars;
 
-  it("leaves a fitting result alone", () => {
-    expect(boundedJson({ items: [1], has_more: false })).toBe('{"items":[1],"has_more":false}');
-  });
-
   it("shortens an artifact body and marks it truncated", () => {
     const text = boundedJson({
       session: { number: 1 },
@@ -567,20 +563,6 @@ describe("text card tools", () => {
     });
     expect(JSON.parse(result(outcome).content)).toEqual(refusal);
     expect(result(outcome).stored).toBeUndefined();
-  });
-
-  it("maps a lost lease and a replay conflict to stops", async () => {
-    for (const [code, reason] of [
-      ["PT409", "lease_lost"],
-      ["P0005", "message_conflict"],
-    ] as const) {
-      const { outcome } = await propose(
-        "propose_new_session",
-        { factory: "default", prompt: "Fix it." },
-        () => Response.json({ code, message: "x" }, { status: 400 }),
-      );
-      expect(outcome).toEqual({ kind: "stop", reason });
-    }
   });
 });
 

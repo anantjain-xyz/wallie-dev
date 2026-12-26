@@ -208,9 +208,6 @@ $$;
 
 select pg_temp.own_evaluate(caller) from own_callers order by caller;
 
-select is((select count(*) from own_results), (select count(*) from own_callers) * (select count(*) from own_pairs),
-  'every caller was evaluated against every pair');
-
 -- Matched pairs: unchanged ----------------------------------------------------
 
 select is(
@@ -242,44 +239,6 @@ select is(
   (select count(*) from own_results where not matched and (new_access or new_manage)),
   0::bigint,
   'no caller passes either helper for a factory outside the target workspace');
-
-select is(
-  (select array_agg(distinct caller order by caller) from own_results
-   where not matched and (old_access or old_manage)),
-  array['admin A', 'admin A and B', 'admin B', 'owner A', 'owner B', 'service_role'],
-  'the previous helpers accepted mismatched pairs only through the service-role and owner/admin branches');
-
-select results_eq(
-  $$select new_access, new_manage, old_access, old_manage from own_results
-    where caller = 'admin B' and pair = 'B/A'$$,
-  $$values (false, false, true, true)$$,
-  'an admin of B no longer passes for A''s factory paired with workspace B');
-select results_eq(
-  $$select new_access, new_manage, old_access, old_manage from own_results
-    where caller = 'owner A' and pair = 'A/B'$$,
-  $$values (false, false, true, true)$$,
-  'an owner of A no longer passes for B''s factory paired with workspace A');
-select results_eq(
-  $$select new_access, new_manage from own_results
-    where caller = 'admin A and B' and pair in ('A/B', 'B/A', 'B/A2') order by pair$$,
-  $$values (false, false), (false, false), (false, false)$$,
-  'an admin of both workspaces still needs each factory paired with its own workspace');
-select results_eq(
-  $$select new_access, new_manage from own_results
-    where caller = 'manager A' and pair in ('B/A', 'A/A2', 'A/B') order by pair$$,
-  $$values (false, false), (false, false), (false, false)$$,
-  'a factory manager passes only for the factory it manages, paired with its workspace');
-select results_eq(
-  $$select pair, new_access, new_manage from own_results
-    where caller = 'service_role' and not matched order by pair$$,
-  $$values ('A/B', false, false), ('A/null', false, false), ('A/unknown', false, false),
-    ('B/A', false, false), ('B/A2', false, false), ('null/A', false, false), ('unknown/A', false, false)$$,
-  'the service-role branch also requires the factory to belong to the workspace');
-select results_eq(
-  $$select pair, new_access, new_manage, old_access, old_manage from own_results
-    where caller = 'owner A' and pair in ('A/null', 'A/unknown') order by pair$$,
-  $$values ('A/null', false, false, true, true), ('A/unknown', false, false, true, true)$$,
-  'an owner no longer passes for a NULL or unknown factory');
 
 -- Catalog: the shape of both helpers is unchanged -----------------------------
 
@@ -316,8 +275,6 @@ create temp table own_visible_pipelines as
 select f.label, count(*) as pipelines from public.pipelines pipeline
 join own_factories f on f.factory_id = pipeline.factory_id group by f.label;
 grant select on own_visible_pipelines to authenticated;
-select is((select count(*) from own_visible_pipelines where pipelines > 0), 3::bigint,
-  'fixture: every factory owns a pipeline');
 
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';

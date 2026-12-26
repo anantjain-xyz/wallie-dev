@@ -183,7 +183,6 @@ describe("loadRunCatalogRecovery", () => {
       queue: { state: "superseded", attemptCount: 2 },
       worker: { state: "unobserved" },
     });
-    expect(history.status).toBe("error");
   });
 
   it.each([

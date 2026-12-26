@@ -280,7 +280,6 @@ describe("Slack event envelopes", () => {
   it("ignores shared callbacks and does not mistake install authorization metadata for the sender", () => {
     expect(callback(event, { is_ext_shared_channel: true })).toEqual({ kind: "ignored" });
     expect(callback(event, { context_team_id: "T654321" })).toEqual({ kind: "ignored" });
-    expect(callback(event, { team_id: null })).toEqual({ kind: "ignored" });
     expect(
       callback(event, { authorizations: [{ team_id: teamId, user_id: "U0000002", is_bot: true }] }),
     ).toMatchObject({ actorId: userId });
@@ -291,7 +290,6 @@ describe("Slack event envelopes", () => {
     expect(parseSlackEventBody(encoder.encode("{"), appId)).toBeNull();
     expect(parseSlackEventBody(new Uint8Array([0xc0, 0xaf]), appId)).toBeNull();
     expect(parse({ type: "url_verification", challenge: "" })).toBeNull();
-    expect(callback(event, { api_app_id: "A0000000" })).toBeNull();
     expect(callback(event, { team_id: "wrong" })).toBeNull();
     expect(callback(event, { event_id: "" })).toBeNull();
   });

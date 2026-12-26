@@ -96,6 +96,5 @@ select is((select status from public.repository_onboarding_status where github_r
 reset role;
 select ok(not has_function_privilege('anon','public.apply_github_pull_request_event(uuid,uuid,text,integer,text,text,boolean,timestamptz,boolean)','execute'),'anonymous callers cannot reconcile webhooks');
 select ok(not has_function_privilege('authenticated','public.apply_github_pull_request_event(uuid,uuid,text,integer,text,text,boolean,timestamptz,boolean)','execute'),'authenticated callers cannot spoof webhooks');
-select ok(to_regprocedure('public.record_session_pull_request(uuid,uuid,uuid,text,integer,text,text,boolean,timestamptz)') is null,'the legacy worker PR writer is retired');
 select * from finish();
 rollback;

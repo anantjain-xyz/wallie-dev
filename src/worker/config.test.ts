@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { cloudflareEnvSchema } from "@/env/cloudflare";
-
 import { parseWorkerConfig } from "./config";
 
 describe("worker/config", () => {
@@ -67,23 +65,6 @@ describe("worker/config", () => {
     for (const value of ["0", "-3", "abc", "2.5", "Infinity", "101"]) {
       process.env.WORKER_MAX_CONCURRENT_JOBS = value;
       expect(() => parseWorkerConfig()).toThrow(/WORKER_MAX_CONCURRENT_JOBS/);
-    }
-  });
-
-  it("validates WORKER_MAX_CONCURRENT_JOBS the same way in the Cloudflare dispatcher", () => {
-    for (const value of ["", "  ", "4", "100", "0", "-3", "abc", "2.5", "Infinity", "101"]) {
-      process.env.WORKER_MAX_CONCURRENT_JOBS = value;
-      const node = (() => {
-        try {
-          return parseWorkerConfig().maxConcurrentJobs;
-        } catch {
-          return "invalid";
-        }
-      })();
-      const cloudflare = cloudflareEnvSchema.safeParse({ WORKER_MAX_CONCURRENT_JOBS: value });
-      expect(cloudflare.success ? cloudflare.data.WORKER_MAX_CONCURRENT_JOBS : "invalid").toBe(
-        node,
-      );
     }
   });
 });

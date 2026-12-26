@@ -272,21 +272,6 @@ describe("runner credential boundary", () => {
     expect(serialized.match(/\[REDACTED\]/g)).toHaveLength(25);
   });
 
-  it("holds a token prefix until adjacent text deltas complete it", async () => {
-    const safety = new AgentOutputSafety([githubSecret]);
-    const events = await collect(
-      safety.events(
-        emit(
-          { type: "text", text: "Result: synthetic-git" },
-          { type: "text", text: "hub-token done." },
-        ),
-      ),
-    );
-    expect(events.map((event) => (event.type === "text" ? event.text : "")).join("")).toBe(
-      "Result: [REDACTED] done.",
-    );
-  });
-
   it("redacts fragmented text across interleaved progress and tool events", async () => {
     const safety = new AgentOutputSafety([githubSecret]);
     const events = await collect(

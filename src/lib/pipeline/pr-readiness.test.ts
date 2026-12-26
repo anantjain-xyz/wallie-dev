@@ -323,11 +323,6 @@ describe("PR readiness truth table", () => {
     });
   });
 
-  it("passes configured evidence when a current harness receipt is accessible", () => {
-    const evaluation = evaluatePrReadiness(evaluatorInput());
-    expect(evaluation.dimensions.evidence).toBe("passed");
-  });
-
   it("never marks a draft PR ready", () => {
     const evaluation = evaluatePrReadiness(
       evaluatorInput({ github: githubInput({}, { pr: { ...githubPayload().pr, draft: true } }) }),

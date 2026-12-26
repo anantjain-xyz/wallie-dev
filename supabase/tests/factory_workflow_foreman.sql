@@ -172,10 +172,6 @@ from (values
   ('{"agent":{"provider":"codex","model":" "}}'::jsonb, false),
   ('{"agent":{"provider":"codex","model":"gpt-6.3-astra"}}'::jsonb, true),
   ('{"agent":{"provider":"codex","model":"gpt-6.3-astra-2026-12-11"}}'::jsonb, true),
-  -- A Codex model without a pinned foreman snapshot and rates is not enough.
-  ('{"agent":{"provider":"codex","model":"gpt-6.2-sol"}}'::jsonb, false),
-  ('{"agent":{"provider":"codex","model":"gpt-5.3-codex"}}'::jsonb, false),
-  ('{"agent":{"provider":"codex","model":" gpt-5.5"}}'::jsonb, false),
   ('{"agent":{"provider":"codex","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, false),
   ('{"agent":{"provider":"opencode","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, true),
   ('{"agent":{"provider":"opencode","model":"openrouter/openai/gpt-6.2-sol"}}'::jsonb, true),

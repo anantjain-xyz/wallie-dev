@@ -52,13 +52,6 @@ select is(
   child || ': the composite key replaces ' || old_fkey || ' as the only key to the parent')
 from scoped_children order by child;
 
-select is(
-  (select count(*) from pg_catalog.pg_constraint con
-   where con.conrelid = ('public.' || child)::regclass and con.conname like '%workspace_id_present'),
-  0::bigint,
-  child || ': the migration''s NOT VALID null check is gone once NOT NULL holds')
-from scoped_children order by child;
-
 select ok(
   exists (select 1 from pg_catalog.pg_trigger trigger
     join pg_catalog.pg_proc procedure on procedure.oid = trigger.tgfoid

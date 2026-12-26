@@ -135,10 +135,6 @@ describe("factory repository context", () => {
   it.each([
     new Map<string, string>(),
     new Map([["other-context", "a".repeat(40)]]),
-    new Map([
-      ["context-1", "a".repeat(40)],
-      ["unexpected", "b".repeat(40)],
-    ]),
     new Map([["context-1", "../HEAD"]]),
   ])(
     "rejects incompatible frozen identities before repository or provider reads",

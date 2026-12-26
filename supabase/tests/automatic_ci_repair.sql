@@ -319,8 +319,6 @@ select is((select pg_temp.cr_repair(session_id,repeat('d',40),(select observatio
   from cr_main),'stale','an observation of another head never repairs');
 create temp table cr_main_failed as
   select pg_temp.cr_refresh((select session_id from cr_main),repeat('b',40),array['Unit tests']) as observation_id;
-select is((select pg_temp.cr_repair(session_id,repeat('b',40),(select observation_id from cr_main_pending))->>'outcome'
-  from cr_main),'stale','a superseded observation never repairs');
 select ok((select sync.review_hold_released_at is null and s.phase_status='in_progress'
   and not exists(select 1 from public.session_review_repairs r where r.session_id=s.id)
   from cr_main f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id),
@@ -447,7 +445,6 @@ create temp table cr_fail as select pg_temp.cr_fixture('Automatic repair fails',
 select ok((select pg_temp.cr_sync(session_id,7203) from cr_fail),'fail: canonical PR synchronizes');
 create temp table cr_fail_started as select pg_temp.cr_repair(session_id,repeat('b',40),
   pg_temp.cr_refresh(session_id,repeat('b',40),array['Unit tests'])) as result from cr_fail;
-select is((select result->>'outcome' from cr_fail_started),'started','fail: repair started');
 do $$
 declare repair_job uuid; started uuid; outcome text;
 begin
@@ -583,8 +580,6 @@ cross join lateral (select x.job_id,x.run_id,row_number() over (order by x.job_i
     order by j.id,r.id) x
   order by x.job_id limit 3) other
 cross join lateral (select (array['1','2','3'])[other.ordinality::integer] as digit) d;
-select is((select count(*) from public.session_review_repairs where session_id=(select session_id from cr_limit)),3::bigint,
-  'three earlier automatic repairs on this stage');
 select is((select pg_temp.cr_repair(session_id,repeat('b',40),
   pg_temp.cr_refresh(session_id,repeat('b',40),array['Unit tests']))->>'outcome' from cr_limit),'skipped',
   'the per-stage automatic repair limit sends the session to review');

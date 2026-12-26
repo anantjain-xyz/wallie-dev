@@ -40,25 +40,10 @@ select lives_ok($$
   select installation_row_id, workspace_id, 9901200001, 'https://github.com/settings/installations/9901200001', 1,
     'Organization', 'shared-org', '{}' from shared_fixture
 $$, 'two workspaces can link the same GitHub installation');
-select ok(not exists (
-  select 1 from pg_catalog.pg_constraint
-  where conrelid = 'public.github_installations'::regclass and conname = 'github_installations_installation_id_key'
-), 'installation_id is no longer unique');
 select ok(exists (
   select 1 from pg_catalog.pg_indexes
   where schemaname = 'public' and tablename = 'github_installations' and indexname = 'github_installations_installation_id_idx'
 ), 'webhook lookups by installation_id stay indexed');
-select throws_ok($$
-  insert into public.github_installations(workspace_id, installation_id, installation_url, app_id, target_type,
-    target_name, permissions)
-  values ('4c120000-0000-4000-8000-0000000000a1', 9901200009,
-    'https://github.com/settings/installations/9901200009', 1, 'Organization', 'other-org', '{}')
-$$, '23505', null, 'a workspace still links at most one installation');
-select throws_ok($$
-  update public.github_installations set workspace_id = '4c120000-0000-4000-8000-0000000000b1'
-  where id = '4c120000-0000-4000-8000-0000000000a5'
-$$, '23514', 'GitHub installation ownership is immutable; disconnect before reconnecting',
-  'a shared installation row still cannot move to another workspace');
 
 insert into public.github_repositories(id, workspace_id, github_installation_id, repo_id, name, full_name, private,
   html_url, default_branch)

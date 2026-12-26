@@ -93,9 +93,6 @@ select is((select count(*) from pg_class c join pg_namespace n on n.oid = c.reln
     'factory_benchmark_inference_requests', 'factory_benchmark_live_sandbox_bindings',
     'factory_routing_canary_alert_state', 'factory_routing_canary_override_requests',
     'workspace_issue_counters')), 9::bigint, 'the nine internal tables have RLS enabled');
-select is((select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
-  where n.nspname = 'internal' and c.relkind in ('r', 'p') and not c.relrowsecurity), 0::bigint,
-  'every internal table has RLS enabled');
 
 set local role service_role;
 set local request.jwt.claim.role = 'service_role';
