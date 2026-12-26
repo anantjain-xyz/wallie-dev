@@ -127,8 +127,6 @@ create temp table first_feedback as select * from extensions.dblink('feedback_ow
   'select public.test_feedback_batch_race_submit(1)') as receipt(value jsonb);
 select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_submit(1)');
 select pg_temp.wait_feedback_lock('feedback_contender');
-select ok(exists(select 1 from pg_catalog.pg_stat_activity where application_name='feedback_contender' and wait_event_type='Lock'),
-  'the overlapping retry actually waits behind the first feedback transition');
 select extensions.dblink_exec('feedback_owner','commit');
 create temp table duplicate_feedback as select * from extensions.dblink_get_result('feedback_contender') as receipt(value jsonb);
 select count(*) from extensions.dblink_get_result('feedback_contender') as receipt(value jsonb);

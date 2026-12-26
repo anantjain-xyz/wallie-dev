@@ -721,6 +721,7 @@ export async function runClaimedBotTurn(
         maxResponseBytes: limits.maxResponseBytes,
         signal: callTimedOut,
         fetcher: dependencies.fetcher,
+        cacheKey: claim.bot_id,
         ...(stream ? { onContent: stream.onContent, maxStreamBytes: limits.maxStreamBytes } : {}),
       });
       // Settle the step's stream first, so the end of the answer (or the reset)
@@ -737,6 +738,12 @@ export async function runClaimedBotTurn(
         inputTokens: outcome.usage.inputTokens,
         outputTokens: outcome.usage.outputTokens,
         costUsd: outcome.usage.costUsd,
+        ...(outcome.status === "completed" && outcome.promptCache
+          ? {
+              cachedInputTokens: outcome.promptCache.readTokens,
+              cacheWriteTokens: outcome.promptCache.writeTokens,
+            }
+          : {}),
         runtime,
       });
 

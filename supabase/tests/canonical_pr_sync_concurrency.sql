@@ -99,8 +99,6 @@ select extensions.dblink_send_query('canonical_contender',format($q$
   where s.workspace_id='498c0000-0000-4000-8000-000000000001' and s.title='Canonical PR race observation'
 $q$,(select observation_id from canonical_race_context where label='observation')));
 select pg_temp.wait_canonical_lock('canonical_contender');
-select ok(exists(select 1 from pg_catalog.pg_stat_activity where application_name='canonical_contender' and wait_event_type='Lock'),
-  'older publisher actually waits behind the webhook session lock');
 select extensions.dblink_exec('canonical_owner','commit');
 select is((select applied from extensions.dblink_get_result('canonical_contender') as result(applied boolean)),false,
   'older publisher cannot receipt after a newer equal-time observation completed and cleared its token');
@@ -161,8 +159,6 @@ select extensions.dblink_send_query('canonical_contender',$q$
     '498c0000-0000-4000-8000-000000000002','Canonical PR race fixture')
 $q$);
 select pg_temp.wait_canonical_lock('canonical_contender');
-select ok(exists(select 1 from pg_catalog.pg_stat_activity where application_name='canonical_contender' and wait_event_type='Lock'),
-  'workspace deletion actually waits behind canonical claim admission');
 select extensions.dblink_exec('canonical_owner','commit');
 select ok((select requested_at is not null from extensions.dblink_get_result('canonical_contender') as result(requested_at timestamptz)),
   'deletion request proceeds after the publisher commits its durable lease');

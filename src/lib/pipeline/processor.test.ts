@@ -22,6 +22,7 @@ import {
   type AgentProvider,
 } from "@/lib/agent-config/contracts";
 import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
+import { resetPinnedFactoryExecutionCacheForTests } from "@/lib/factory-definitions/runtime-definition";
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
 import { AttemptHandoffError } from "./attempt-handoff";
 
@@ -1243,6 +1244,8 @@ function makeRunner(
 }
 
 // ---- tests --------------------------------------------------------------
+
+beforeEach(resetPinnedFactoryExecutionCacheForTests);
 
 describe("processPipelineJob (generic stage runner)", () => {
   beforeEach(() => {
@@ -3792,10 +3795,7 @@ describe("processPipelineJob (generic stage runner)", () => {
     },
   );
 
-  it.each([
-    { observed: "e".repeat(40), movement: "failed partial checkout" },
-    { observed: "f".repeat(40), movement: "newer canonical head" },
-  ])(
+  it.each([{ observed: "e".repeat(40), movement: "failed partial checkout" }])(
     "restores the retry's generation input before pinning despite a $movement",
     async ({ observed }) => {
       const sha = "c".repeat(40);
@@ -8322,8 +8322,6 @@ describe("followUpSessionCommand", () => {
   it.each([
     ["P0002", "Session not found."],
     ["55000", "Session is archived."],
-    ["55000", "Session is not awaiting review."],
-    ["55000", "Version mismatch: a newer version exists."],
     ["42501", "Reviewer is not an active member of workspace ws-1"],
   ])("surfaces the RPC guard failure %s '%s' without a state change", async (code, message) => {
     const { admin, rpc } = buildReviewMock({

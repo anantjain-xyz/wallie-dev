@@ -70,12 +70,13 @@ const triggers = {
   pull_request: { branches: ["main"] },
 };
 
-// Pull-request runs share one group per ref and cancel superseded runs. Every
-// other run (main pushes) gets a unique group, so it is never cancelled or
-// replaced while queued.
+// Pull-request runs share one group per ref and cancel superseded runs. Main
+// pushes also share a group but never cancel the running run: GitHub keeps one
+// run waiting and replaces it with the newest push. Any other event gets a
+// unique group.
 const concurrency = {
   group:
-    "${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}",
   "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
 };
 
@@ -308,7 +309,22 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
               run: "bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright-core install chromium",
             },
             {
+              name: "Name the browser package cache",
+              id: "browser-packages",
+              run: 'echo "key=browser-packages-ffmpeg-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"',
+            },
+            {
+              name: "Cache browser packages",
+              uses: "actions/cache@v4",
+              with: {
+                path: "${{ runner.temp }}/browser-packages",
+                key: "${{ steps.browser-packages.outputs.key }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/ci/install-browser-runtime-packages.sh') }}",
+                "restore-keys": "${{ steps.browser-packages.outputs.key }}-",
+              },
+            },
+            {
               name: "Install Chromium system dependencies and FFmpeg",
+              env: { BROWSER_DEB_CACHE: "${{ runner.temp }}/browser-packages" },
               run: "bash scripts/ci/install-browser-runtime-packages.sh",
             },
             {

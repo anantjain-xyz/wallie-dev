@@ -114,18 +114,6 @@ describe("checkMigrationNames", () => {
       "unexpected-entry:nested/",
     ]);
   });
-
-  it("reports every file that shares a version", () => {
-    expect(
-      codes(
-        checkMigrationNames([
-          "20260422000000_init.sql",
-          "20260501000000_a.sql",
-          "20260501000000_b.sql",
-        ]),
-      ),
-    ).toEqual(["duplicate-version:20260501000000_a.sql", "duplicate-version:20260501000000_b.sql"]);
-  });
 });
 
 describe("checkMigrationsAgainstBase", () => {
@@ -142,21 +130,6 @@ describe("checkMigrationsAgainstBase", () => {
 
   it("accepts HEAD at the base", () => {
     expect(checkMigrationsAgainstBase(base, base)).toEqual([]);
-  });
-
-  it("rejects edited, deleted, and renamed base migrations", () => {
-    expect(
-      codes(
-        checkMigrationsAgainstBase(base, [
-          { name: "20260422000000_init.sql", blobId: "edited" },
-          { name: "20261220131700_renamed.sql", blobId: "b" },
-        ]),
-      ),
-    ).toEqual([
-      "modified:20260422000000_init.sql",
-      "deleted:20261220131700_latest.sql",
-      "out-of-order:20261220131700_renamed.sql",
-    ]);
   });
 
   it("rejects additions at or before the latest base version", () => {

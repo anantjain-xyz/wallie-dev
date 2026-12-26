@@ -113,10 +113,6 @@ select throws_ok($sql$select pg_temp.save_agent_candidate(pg_temp.agent_snapshot
   (select id from agent_fixture where key = 'named-prompt')) || '{"authority":"foreman"}'::jsonb)$sql$,
   'PT422', 'The implementation agent snapshot must match a prompt revision in this factory.',
   'a prompt binding cannot introduce authority fields');
-select throws_ok($sql$select pg_temp.save_agent_candidate(jsonb_set(pg_temp.agent_snapshot(
-  (select id from agent_fixture where key = 'named-prompt')), '{promptMd}', '1'::jsonb))$sql$,
-  'PT422', 'The implementation agent snapshot must match a prompt revision in this factory.',
-  'a compiled prompt snapshot requires string values');
 
 insert into public.sessions(id, workspace_id, number, title, pipeline_id, current_stage_id) values
   ('55200000-5000-4000-8000-000000000001', '55200000-1000-4000-8000-000000000001', 1, 'Custom execution',

@@ -398,7 +398,8 @@ it with `runClaimedBotTurn()`. One attempt:
    proposal appends a `tool_step` like any tool error. The answer is a
    `message` by `bot` with `payload = {final: true, model, step}`. Each call
    streams and its text is broadcast while it is written; see
-   [Reply stream](#reply-stream).
+   [Reply stream](#reply-stream). Calls to an Anthropic model are cached; see
+   [Prompt caching](#prompt-caching).
 7. Finishes the turn with this attempt's usage.
 
 On a failure the runner appends a `system` `notice` with `payload = {code,
@@ -536,6 +537,32 @@ the model to apply them to this answer: without it a small model copied the
 length of earlier answers in the thread (seen in a live run). The instructions name each tool and when to use it,
 and ask for session and run links as the relative `path` a tool returned
 (never with a scheme or host), with an exact example.
+
+### Prompt caching
+
+Every call of the tool loop resends the whole prompt. An Anthropic model
+(`anthropic/…`) caches a prompt only where the request marks it, so
+`requestBotCompletion` (`src/lib/bots/openrouter.ts`) sets three
+`cache_control` breakpoints. A cache write costs 1.25 times the input price, a
+read a tenth or less, and an entry lasts 5 minutes from its last use.
+
+1. After the trusted rules, which come first in the system message and are the
+   same on every turn: with the tool definitions, they are read by later turns.
+   Anything that changes per turn (the current time is in
+   `bot.workspaceContext`) stays after them.
+2. At the end of the system message, read by later calls of the same turn.
+3. On the newest member or tool message, so the next call reads everything
+   before its own tool results. Left out of a call that may not use tools:
+   none follows it.
+
+Marking splits a message into text parts that join to the same text; the model
+reads the same prompt, and the strings were already past
+`verifyPromptBoundary()`. The bot's id goes along as OpenRouter's `session_id`,
+which keeps the bot's calls on the provider that holds the cache. Requests to
+other models, and the summary call (one call, nothing to reuse), carry none of
+this. The `model_call` log line has `cachedInputTokens` and
+`cacheWriteTokens` when OpenRouter reports them; input tokens in the ledger
+include both, and the recorded cost is the provider's own.
 
 ### What the model sees
 
@@ -1175,8 +1202,9 @@ the rolling 24 hours, or null) and `settings: "workspace_bot_spend"`.
   wake a turn can wait about 60 seconds. While a turn ran or was claimed in the
   last 30 seconds and more are queued, the alarm re-arms in 2 seconds. The
   route that posts a member's message (`POST /api/bots/<botId>/messages`)
-  calls `wakeWorker()` after `post_bot_message` to start the turn within a
-  second or two; a failed wake does not fail the post.
+  calls `wakeWorkerAfterResponse()` after `post_bot_message` to start the turn
+  within a second or two. The response does not wait for the wake, and a failed
+  wake does not fail the post.
 
 ## Session-event notices
 
@@ -2586,7 +2614,7 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   Wallie not working. It mirrors the RPC's rules; the RPC decides.
   `POST /api/bots/<botId>/turns/<turnId>/retry` `{requestId}` calls
   `retry_bot_turn`, answers a refusal as 409 with the reason as `code`, and
-  calls `wakeWorker()` for a new turn. It shares `RATE_LIMITS.botMessages`
+  calls `wakeWorkerAfterResponse()` for a new turn. It shares `RATE_LIMITS.botMessages`
   with posting, because both queue paid model turns. The button shows
   "Trying again…" while pending. A request that failed for a passing reason
   (network, server, rate limit) keeps its request id, so pressing again

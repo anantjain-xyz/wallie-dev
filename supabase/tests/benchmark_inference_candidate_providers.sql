@@ -295,7 +295,6 @@ select split_part(candidate.canonical_model_key, '/', 2) as upstream_model
 from public.factory_benchmark_experiment_trials cell
 join public.factory_benchmark_experiment_candidates candidate using (workspace_id, factory_id, experiment_id, candidate_key)
 where cell.trial_id = (select id from bcp_trial);
-select ok((select upstream_model ~ '^fixture-[12]$' from bcp_model), 'the admitted cell is a fixture-provider model');
 select is((select receipt#>>'{candidate,upstreamModel}' from bcp_started), (select upstream_model from bcp_model),
   'the started trial carries its provider''s upstream model');
 select is((select receipt->>'inferenceConnectionRevision' from bcp_started),

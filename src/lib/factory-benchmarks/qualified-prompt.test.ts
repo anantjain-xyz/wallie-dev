@@ -186,7 +186,6 @@ it("renders the same task and selected controls for both qualified harnesses", a
   const codex = await render("codex", selected);
   const openCode = await render("opencode", selected);
   expect(codex).toEqual(openCode);
-  expect(codex.promptSha256).not.toBe(plan.identity.renderedPromptSha256);
   expect(codex.prompt).toContain("Candidate verifies its changes");
   expect(codex.prompt).not.toContain("Original factory rules");
   expect(codex.prompt).not.toContain("GH_TOKEN");

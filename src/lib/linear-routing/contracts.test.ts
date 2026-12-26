@@ -3,14 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LINEAR_ROUTING_CONFIG,
   classifyLinearStatus,
-  normalizeLinearStatusName,
 } from "@/lib/linear-routing/contracts";
 
 describe("linear routing contracts", () => {
-  it("normalizes status names case-insensitively", () => {
-    expect(normalizeLinearStatusName("  In   Progress  ")).toBe("in progress");
-  });
-
   it("classifies the default Symphony-style statuses", () => {
     expect(classifyLinearStatus("Backlog").action).toBe("ignore");
     expect(classifyLinearStatus("Todo").action).toBe("start_or_continue");

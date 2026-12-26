@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetPinnedFactoryExecutionCacheForTests } from "@/lib/factory-definitions/runtime-definition";
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
 import { packRunContext } from "@/lib/run-context/packing";
 import { requiredRunContextInputs } from "@/lib/run-context/server";
@@ -155,6 +156,8 @@ function pinnedSession(input: {
   });
   database.rows("github_repositories")[0].id = REPOSITORY;
   database.rows("predecessor_approvals").push(...input.approvals);
+  // Every generated world reuses one revision id for a different definition.
+  resetPinnedFactoryExecutionCacheForTests();
   database.rows("factory_definition_revisions").push({
     ...scope,
     canonical_digest: canonicalDigest,

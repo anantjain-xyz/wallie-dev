@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import fc from "fast-check";
@@ -212,4 +220,33 @@ describe("CI provisioning time limits", () => {
     },
     20_000,
   );
+
+  const packages = "bash scripts/ci/install-browser-runtime-packages.sh";
+  const cacheRun = (cached: string[], queue: Command[]) => {
+    const directory = mkdtempSync(join(bin, "cache-"));
+    const [cache, archives] = [join(directory, "cache"), join(directory, "archives")];
+    mkdirSync(archives);
+    writeFileSync(join(archives, "fonts.deb"), "downloaded");
+    if (cached.length) mkdirSync(cache);
+    for (const name of cached) writeFileSync(join(cache, name), "cached");
+    const result = runJob([packages], queue, { APT_ARCHIVES: archives, BROWSER_DEB_CACHE: cache });
+    return { ...result, stored: readdirSync(cache).sort() };
+  };
+  const done = { exit: 0, seconds: 1, stubborn: false };
+
+  it("installs cached browser packages without contacting a mirror", () => {
+    // One apt-get call: the local install. An index refresh or a download adds more.
+    const result = cacheRun(["fonts.deb"], [done, { exit: 1, seconds: 9000, stubborn: true }]);
+    expect(result).toMatchObject({ elapsed: 1, status: 0 });
+    expect(result.attempts).toHaveLength(1);
+  });
+
+  it("downloads the browser packages and refills the cache when it is empty or unusable", () => {
+    const queue = Array.from({ length: 8 }, () => done);
+    const empty = cacheRun([], queue);
+    expect(empty).toMatchObject({ status: 0, stored: ["fonts.deb"] });
+    const unusable = cacheRun(["old.deb"], [{ ...done, exit: 100 }, ...queue]);
+    expect(unusable).toMatchObject({ status: 0, stored: ["fonts.deb"] });
+    expect(unusable.attempts).toHaveLength(empty.attempts.length + 1);
+  });
 });

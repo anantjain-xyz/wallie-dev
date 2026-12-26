@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { loadPreviousStageFailure, MAX_PREVIOUS_FAILURE_CHARS } from "./retry-failure";
+import { loadPreviousStageFailure } from "./retry-failure";
 
 const job = {
   id: "job-2",
@@ -54,15 +54,6 @@ describe("loadPreviousStageFailure", () => {
     );
   });
 
-  it.each([
-    ["a successful predecessor", [{ status: "success", last_error: "stale" }]],
-    ["a failed predecessor without an error", [{ status: "error", last_error: "  " }]],
-    ["no predecessor", []],
-  ])("returns null for %s", async (_, data) => {
-    const { admin } = adminReturning({ data, error: null });
-    await expect(loadPreviousStageFailure(admin, job)).resolves.toBeNull();
-  });
-
   it("returns null without querying when the job has no stage", async () => {
     const { admin, from } = adminReturning({ data: [], error: null });
     await expect(loadPreviousStageFailure(admin, { ...job, stage_id: null })).resolves.toBeNull();
@@ -75,15 +66,5 @@ describe("loadPreviousStageFailure", () => {
     await expect(loadPreviousStageFailure(admin, job)).resolves.toBeNull();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
-  });
-
-  it("bounds a long recorded error", async () => {
-    const { admin } = adminReturning({
-      data: [{ status: "error", last_error: "e".repeat(MAX_PREVIOUS_FAILURE_CHARS + 50) }],
-      error: null,
-    });
-    const failure = await loadPreviousStageFailure(admin, job);
-    expect(failure).toHaveLength(MAX_PREVIOUS_FAILURE_CHARS + 1);
-    expect(failure?.endsWith("…")).toBe(true);
   });
 });

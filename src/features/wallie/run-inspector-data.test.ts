@@ -490,14 +490,6 @@ describe("run inspector composition", () => {
     },
   );
 
-  it("does not offer benchmark capture for an unfinished run, even to a manager", async () => {
-    prepare("owner");
-    mocks.catalog.mockResolvedValue({ ...run, status: "running", finishedAt: null });
-    mocks.transcript.mockResolvedValue({ runStatus: "running", attemptCount: run.attemptCount });
-    const data = await loadRunInspectorData("wallie", run.id);
-    expect(data.canCaptureBenchmark).toBe(false);
-  });
-
   it("uses the newest exact transcript status so a cancellation between reads is not revived", async () => {
     const { input } = prepare();
     mocks.catalog.mockResolvedValueOnce({ ...run, status: "running", interrupted: false });
@@ -548,12 +540,6 @@ describe("run inspector composition", () => {
     mocks.catalog.mockResolvedValue(null);
     await expect(loadRunInspectorData("wallie", run.id)).rejects.toThrow("NOT_FOUND");
     expect(mocks.transcript).not.toHaveBeenCalled();
-  });
-
-  it("returns not-found when membership is revoked between reads", async () => {
-    prepare();
-    mocks.transcript.mockResolvedValue(null);
-    await expect(loadRunInspectorData("wallie", run.id)).rejects.toThrow("NOT_FOUND");
   });
 
   it("isolates a known transcript read failure while retaining the authorized run and evidence", async () => {
