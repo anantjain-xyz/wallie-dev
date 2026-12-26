@@ -48,6 +48,8 @@ export async function handleApproval(input: {
   expectedWorkspaceId: string;
   sessionId: string;
   version: number;
+  /** Runs after the commit; the default waits for the wake to be delivered. */
+  wake?: () => Promise<void>;
 }): Promise<PipelinePhaseActionResult> {
   const admin = input.admin ?? createSupabaseAdminClient();
   if (!input.approverMemberId) {
@@ -96,7 +98,7 @@ export async function handleApproval(input: {
   }
   // A next-stage job, or a final approval that may have queued the PR merge
   // in the same transaction, should not wait for the next maintenance tick.
-  if (row.job_id || row.phase_status === "approved") await wakeWorker();
+  if (row.job_id || row.phase_status === "approved") await (input.wake ?? wakeWorker)();
   return {
     jobId: row.job_id,
     session: {

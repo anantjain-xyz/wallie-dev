@@ -1604,6 +1604,23 @@ describe("retryWallieRun legacy runless job compatibility", () => {
 });
 
 describe("retryWallieRun checkpoint-aware enqueue", () => {
+  it("runs the caller's worker wake once the retry is queued", async () => {
+    const enqueueCalls: Array<Record<string, unknown>> = [];
+    const { admin, supabase } = buildSupabaseMocks({ agentConfig: [], enqueueCalls });
+    const queuedAtWake: number[] = [];
+
+    await retryWallieRun({
+      admin,
+      runId: "run-1",
+      requestedByMemberId: "mem-1",
+      supabase,
+      wake: async () => void queuedAtWake.push(enqueueCalls.length),
+      workspace: { id: "ws-1", name: "Acme", slug: "acme" },
+    });
+
+    expect(queuedAtWake).toEqual([1]);
+  });
+
   it.each([
     {
       failure: "a missing RPC in the schema cache",

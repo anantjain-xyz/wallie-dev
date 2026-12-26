@@ -42,6 +42,8 @@ export async function followUpSessionCommand(input: {
   requestedByMemberId: string;
   sessionId: string;
   version: number;
+  /** Runs after the commit; the default waits for the wake to be delivered. */
+  wake?: () => Promise<void>;
 }): Promise<PipelinePhaseActionResult> {
   const admin = input.admin ?? createSupabaseAdminClient();
 
@@ -122,7 +124,7 @@ export async function followUpSessionCommand(input: {
     };
   }
 
-  if (row.job_id) await wakeWorker();
+  if (row.job_id) await (input.wake ?? wakeWorker)();
   return {
     jobId: row.job_id,
     ...(typeof row.feedback_batch_id === "string"

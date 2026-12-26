@@ -6,6 +6,7 @@ import { workspaceSessionDetailPath } from "@/lib/routes";
 import { browserSessionSetupHref } from "@/lib/sessions/browser-factory";
 import { createSessionCommand } from "@/lib/sessions/creation-command";
 import { buildAgentRunActionErrorResponse } from "@/lib/wallie/http";
+import { wakeWorkerAfterResponse } from "@/lib/worker/wake-after-response";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 export const preferredRegion = "home";
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
     actor: { member: currentMember, workspaceId },
     payload,
     reader: supabase,
+    wake: wakeWorkerAfterResponse,
   });
   if (!result.ok) {
     const { failure } = result;

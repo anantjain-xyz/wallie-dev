@@ -9,7 +9,7 @@ import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { wakeWorker } from "@/lib/worker/wake";
+import { wakeWorkerAfterResponse } from "@/lib/worker/wake-after-response";
 
 export const preferredRegion = "home";
 
@@ -72,13 +72,7 @@ export async function POST(request: Request, { params }: Params) {
   if (result.data.status === "refused") {
     return failure(result.data.reason, "This reply can't be tried again.");
   }
-  if (!result.data.replayed) {
-    try {
-      await wakeWorker();
-    } catch {
-      // wakeWorker already logs and swallows delivery failures; the poll picks the turn up.
-    }
-  }
+  if (!result.data.replayed) await wakeWorkerAfterResponse();
   return Response.json(
     { turn: serializeRetryTurn(result.data.turn), replayed: result.data.replayed },
     { headers },

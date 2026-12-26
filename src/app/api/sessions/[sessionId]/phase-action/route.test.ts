@@ -288,6 +288,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       requestedByMemberId: "mem-reviewer",
       sessionId: "sess-1",
       version: 1,
+      wake: expect.any(Function),
     });
   });
 

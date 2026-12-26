@@ -279,10 +279,13 @@ export async function createSessionCommand({
   actor,
   payload,
   reader,
+  wake,
 }: {
   actor: { member: WorkspaceAccessContext["currentMember"]; workspaceId: string };
   payload: Omit<CreateSessionPayload, "workspaceId">;
   reader: Pick<SupabaseClient<Database>, "from">;
+  /** Runs after the commit; the default waits for the wake to be delivered. */
+  wake?: () => Promise<void>;
 }): Promise<SessionCreationCommandResult> {
   const intent = { ...payload, workspaceId: actor.workspaceId };
   const normalized = normalizeCreateSessionPayload(intent);
@@ -650,6 +653,7 @@ export async function createSessionCommand({
       ...(normalized.workflowSelection ? { workflowSelection: normalized.workflowSelection } : {}),
       selectedStageIds: normalized.selectedStageIds,
       title,
+      wake,
       workspaceId: actor.workspaceId,
     });
 
