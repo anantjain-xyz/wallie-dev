@@ -11,22 +11,12 @@ import {
 import { authCaptchaEnvSchema } from "@/env/auth-captcha";
 import { deployEnvSchema } from "@/env/deploy";
 import { encryptionKeyShapeMessage, isEncryptionKey } from "@/env/encryption-key";
+import { titleGenerationEnvSchema } from "@/env/title-generation";
 import { blankAsUnset, workerControlEnvSchema } from "@/env/worker";
 import { factoryEventDispatchRelayEnvSchema, workerWakeEnvSchema } from "@/env/cloudflare";
 
 const requiredEnvStringSchema = z.string().min(1);
 const optionalEnvStringSchema = z.preprocess(blankAsUnset, requiredEnvStringSchema.optional());
-
-export const titleGenerationEnvSchema = z.object({
-  OPENROUTER_API_KEY: optionalEnvStringSchema,
-  WALLIE_TITLE_MODEL: z.preprocess(
-    (value) => (typeof value === "string" ? value.trim() || undefined : value),
-    z
-      .string()
-      .regex(/^[^\s/]+\/[^\s]+$/, "Use an explicit OpenRouter model ID.")
-      .optional(),
-  ),
-});
 
 /** OpenAI-hosted Speech-to-Text models served through OpenRouter. */
 export const dictationModels = [

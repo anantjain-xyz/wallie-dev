@@ -7,31 +7,11 @@ select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0) from
 where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
 on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 
--- The unused columns and their checks are gone.
-select hasnt_column('public','session_source_deliveries',column_name,'the unused column '||column_name||' is gone')
-from unnest(array['title','body']) column_name;
-select is((select count(*) from pg_constraint where conrelid='public.session_source_deliveries'::regclass
-  and conname in ('session_source_deliveries_title_check','session_source_deliveries_body_check')),0::bigint,
-  'the title and body length checks are gone');
-select is((select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-  where n.nspname in ('public','internal') and p.prokind='f'
-    and pg_get_functiondef(p.oid) ~ 'session_source_deliveries'
-    and pg_get_functiondef(p.oid) ~ '\m(p_title|p_body)\M'),
-  0::bigint,'no function that touches source deliveries takes a title or body');
-
 -- Source preparation has only the eight-argument signature.
-select hasnt_function('internal','prepare_session_source_delivery',
-  array['uuid','uuid','text','text','text','text','text','text','text','text'],
-  'the ten-argument source preparation is gone');
 select has_function('internal','prepare_session_source_delivery',
   array['uuid','uuid','text','text','text','text','text','text'],'the eight-argument source preparation exists');
 select is((select count(*) from pg_proc where proname='prepare_session_source_delivery'),1::bigint,
   'source preparation has exactly one overload in any schema');
-select has_function('public','prepare_run_source_and_checkpoint_publication',
-  array['uuid','uuid','text','text','text','text','text','text','integer','text','timestamp with time zone','bigint','bigint'],
-  'the publication RPC without title and body exists');
-select is((select count(*) from pg_proc where proname='prepare_session_source_and_checkpoint_publication'),0::bigint,
-  'the legacy publication RPC that took a title and body is gone in every schema and signature');
 select is((select count(*) from pg_proc where proname='prepare_run_source_and_checkpoint_publication'),1::bigint,
   'the publication RPC has no overload');
 

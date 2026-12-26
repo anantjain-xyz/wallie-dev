@@ -147,6 +147,13 @@ export function testResolution(
     turnId: null,
     createdAt: "2026-12-19T10:05:00.000Z",
     view: "card_resolution",
-    resolution: { cardMessageId, outcome, resultCode, sentText },
+    resolution: {
+      cardMessageId,
+      outcome,
+      resultCode,
+      sentText,
+      sessionPath: null,
+      sessionNumber: null,
+    },
   };
 }

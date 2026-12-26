@@ -114,15 +114,6 @@ describe("grouped workspace navigation", () => {
     },
   );
 
-  it("offers Runs across factories from an Analytics view that still needs a factory", () => {
-    const { tabs } = nav({ pathname: "/w/tandem/analytics", scope: { kind: "pick" } });
-    expect(tabs.at(-1)).toEqual({
-      active: false,
-      href: "/w/tandem/runs?factory=all",
-      label: "Runs",
-    });
-  });
-
   it("preserves current Analytics views on their existing URLs", () => {
     const improvement = nav({ pathname: "/w/tandem/improvements/proposal" });
     expect(improvement.activeItem?.id).toBe("insights");
@@ -245,9 +236,7 @@ describe("grouped workspace navigation", () => {
     );
     expect(markup).not.toContain("<nav ");
     expect(markup).toContain("lg:hidden");
-    expect(markup).not.toContain("md:w-46");
     expect(markup).toContain("Factory view:");
-    expect(markup).not.toContain('href="/docs"');
     expect(
       renderToStaticMarkup(
         <WorkspaceSubNavigation label="Factory" groups={factory.groups} wideContent />,

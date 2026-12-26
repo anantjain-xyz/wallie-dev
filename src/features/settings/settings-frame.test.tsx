@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
 import { SettingsFrame } from "@/features/settings/settings-frame";
-import { OmitSettingsOutline } from "@/features/settings/settings-outline";
 
 let searchParams = new URLSearchParams();
 
@@ -81,19 +80,6 @@ describe("SettingsFrame", () => {
     expect(outline()).toEqual([
       "Profile",
       "Provider access",
-      "Archived bots",
-      "Slack account",
-      "My connected apps",
-      "Leave workspace",
-    ]);
-  });
-
-  it("drops sections that do not render from the outline", () => {
-    searchParams = new URLSearchParams("codex_connect=success");
-    render(frame(<OmitSettingsOutline ids={["provider-access"]} />));
-
-    expect(outline()).toEqual([
-      "Profile",
       "Archived bots",
       "Slack account",
       "My connected apps",

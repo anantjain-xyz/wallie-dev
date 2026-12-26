@@ -45,6 +45,8 @@ export const THREAD_STATES = [
   "long-name",
   "cards",
   "text-cards",
+  "started",
+  "start-failed",
   "drafts",
   "confirming",
   "resolved",
@@ -254,6 +256,7 @@ function thread(now: number) {
       resultCode: string | null = null,
       /** The member's edit, when that is what was sent instead of the draft. */
       sentText: string | null = null,
+      session?: { number: number; path: string },
     ) =>
       add(minutesAgo, null, {
         author: "system",
@@ -265,6 +268,7 @@ function thread(now: number) {
           outcome,
           result_code: resultCode,
           ...(sentText === null ? {} : { sent_text: sentText }),
+          ...(session ? { session_number: session.number, session_path: session.path } : {}),
         },
       }),
     /** A session-event notice as `internal.deliver_bot_session_event` writes it. */
@@ -762,6 +766,37 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       );
       t.newSessionCard(5.4, c, { title: "Weekly report CSV export", prompt: PROMPT });
       t.reply(5, c, "I drafted three cards above. Nothing is sent until you confirm each one.");
+      return {
+        page: page(wallie, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
+        arrival: null,
+      };
+    }
+    case "started": {
+      const turns = history(t);
+      t.user(6, c, "Start a session in Platform to add a CSV export of the sessions list.");
+      const start = t.newSessionCard(5.4, c, {
+        title: "Weekly report CSV export",
+        prompt: PROMPT,
+      });
+      t.resolved(5.2, start, "confirmed", null, null, {
+        number: 151,
+        path: "/w/acme/sessions/151",
+      });
+      t.reply(5, c, "Started [#151](/w/acme/sessions/151) in Platform.");
+      return {
+        page: page(wallie, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
+        arrival: null,
+      };
+    }
+    case "start-failed": {
+      const turns = history(t);
+      t.user(6, c, "Start a session in Platform to add a CSV export of the sessions list.");
+      const start = t.newSessionCard(5.4, c, {
+        title: "Weekly report CSV export",
+        prompt: PROMPT,
+      });
+      t.resolved(5.2, start, "failed", "factory_archived");
+      t.reply(5, c, "The factory is archived, so no session was started.");
       return {
         page: page(wallie, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
         arrival: null,

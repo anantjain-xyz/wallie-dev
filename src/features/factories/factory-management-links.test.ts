@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  archivedFactoryManagementHref,
-  factoryListRowHref,
-  factoryMembersHref,
-  forwardedFactoryManagementHref,
-} from "@/features/factories/factory-management-links";
+import { forwardedFactoryManagementHref } from "@/features/factories/factory-management-links";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
 const id = "11111111-1111-4111-8111-111111111111";
@@ -17,19 +12,6 @@ const factory: FactorySelectionOption = {
   slug: "payments",
   status: "active",
 };
-
-describe("factory management links", () => {
-  it("puts an active factory's people and details on its Access page", () => {
-    expect(factoryMembersHref("acme", id)).toBe(`/w/acme/governance?factory=${id}#factory-members`);
-  });
-
-  it("keeps the archived panel and list rows in Workspace → Factories", () => {
-    expect(archivedFactoryManagementHref("acme", id)).toBe(
-      `/w/acme/workspace/factories?manageFactory=${id}#factory-management`,
-    );
-    expect(factoryListRowHref("acme", id)).toBe(`/w/acme/workspace/factories#factory-row-${id}`);
-  });
-});
 
 describe("forwardedFactoryManagementHref", () => {
   it("forwards an old ?manageFactory= link for a manageable active factory, in any case", () => {

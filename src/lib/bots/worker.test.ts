@@ -9,6 +9,20 @@ import { BOT_TURN_ERROR_DETAILS, type BotTurnClaim } from "./contracts";
 import { botTurnRequestId } from "./request-id";
 import { drainBotTurns, findBotTurnWork, resolveBotModel, runClaimedBotTurn } from "./worker";
 
+vi.mock("@/lib/sessions/generate-title", () => ({
+  generateSessionTitle: async () => null,
+}));
+vi.mock("@/lib/worker/wake", () => ({
+  wakeWorker: async () => {},
+}));
+vi.mock("@/lib/agent-runner/workspace-config", () => ({
+  loadWorkspaceAgentConfig: async () => ({
+    provider: "claude-code",
+    model: "claude-opus-5-5",
+    effort: "xhigh",
+  }),
+}));
+
 const apiKey = "sk-or-v1-synthetic0123456789abcdef0123456789";
 const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(12, "0");
 const turnId = id(1);
@@ -95,6 +109,8 @@ type Options = {
   saveSummary?: (
     body: Record<string, unknown>,
   ) => string | { status: number; code?: string } | null;
+  /** start_bot_new_session's answer; #41 started when absent. */
+  start?: (body: Record<string, unknown>) => Response;
   /** Queued turns of the bot, as `bot_turns` reads them. */
   queuedTurns?: number;
   /** The bot's retry turns, as `bot_turns` reads them. */
@@ -212,6 +228,13 @@ function fakeDatabase(options: Options = {}) {
                   ? {}
                   : { workspace_model: options.workspaceModel }),
               });
+            case "start_bot_new_session":
+              if (options.start) return options.start(body);
+              return Response.json({
+                status: "started",
+                session: { number: 41, title: "Fixture", path: "/w/acme/sessions/41" },
+                factory: { slug: "default", name: "Default" },
+              });
             case "propose_bot_session_action": {
               const outcome = options.propose?.(body, proposeCount++) ?? "card";
               if (typeof outcome === "object")
@@ -244,12 +267,16 @@ function fakeDatabase(options: Options = {}) {
               return Response.json({
                 status: "confirmation_requested",
                 card: { message_id: id(700 + card.sequence) },
-                session: {
-                  id: id(800),
-                  number: body.p_session_number,
-                  title: "Fixture",
-                  path: `/w/acme/sessions/${String(body.p_session_number)}`,
-                },
+                ...(body.p_action === "create_session"
+                  ? { factory: { slug: "default", name: "Default" } }
+                  : {
+                      session: {
+                        id: id(800),
+                        number: body.p_session_number,
+                        title: "Fixture",
+                        path: `/w/acme/sessions/${String(body.p_session_number)}`,
+                      },
+                    }),
               });
             }
             case "begin_bot_model_call": {
@@ -1389,7 +1416,7 @@ describe("runClaimedBotTurn with action cards", () => {
       const system = body.messages[0]!.content!;
       if (writes) {
         expect(names).toContain("propose_session_action");
-        expect(system).toContain("You cannot change anything yourself.");
+        expect(system).toContain("nothing happens unless the member clicks Confirm on it");
         expect(system).not.toContain("can only read");
       } else {
         expect(names).not.toContain("propose_session_action");
@@ -1440,6 +1467,29 @@ describe("runClaimedBotTurn with action cards", () => {
     const toolResult = (bodies[1] as Body).messages.at(-1)!.content!;
     expect(toolResult).toContain('"status":"confirmation_requested"');
     expect(toolResult).toContain("Nothing has been sent or changed");
+  });
+
+  it("starts a new session after proposing it, and tells the model the number and path", async () => {
+    const db = fakeDatabase({ writes: true });
+    const { fetcher, bodies } = provider(
+      completion(
+        toolCall("propose_new_session", {
+          factory: "default",
+          prompt: "Add a CSV export of the sessions list.",
+        }),
+      ),
+      completion({
+        content: "Started [#41](/w/acme/sessions/41).",
+      }),
+    );
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect(db.calls.map(({ name }) => name)).toContain("start_bot_new_session");
+    const toolResult = (bodies[1] as Body).messages.at(-1)!.content!;
+    expect(toolResult).toContain('"status":"started"');
+    expect(toolResult).toContain("/w/acme/sessions/41");
+    expect(toolResult).not.toContain("must click Confirm");
   });
 
   it("records a refusal as a failed tool step the model explains, and keeps the turn going", async () => {
@@ -1558,6 +1608,80 @@ describe("runClaimedBotTurn with action cards", () => {
       ["card", botTurnRequestId(turnId, 1)],
       ["message", botTurnRequestId(turnId, 2)],
     ]);
+    // Only a new-session card starts by itself; any other waits for Confirm.
+    expect(db.calls.map(({ name }) => name)).not.toContain("start_bot_new_session");
+  });
+
+  const interruptedCard: StoredMessage = {
+    id: id(704),
+    sequence: 4,
+    request_id: botTurnRequestId(turnId, 0),
+    author: "bot",
+    kind: "card",
+    body_md: "Start a new session in Default.",
+    payload: {
+      card: "new_session",
+      action: "create_session",
+      step: 0,
+      factory: { id: id(801), slug: "default", name: "Default" },
+      input: { title: "CSV export", prompt: "Add a CSV export of the sessions list." },
+    },
+    turn_id: turnId,
+  };
+
+  it("starts the session of a card an interrupted attempt stored, before asking the model again", async () => {
+    const db = fakeDatabase({ writes: true, prior: [interruptedCard] });
+    const { fetcher, bodies } = provider(
+      completion({ content: "Started [#41](/w/acme/sessions/41)." }),
+    );
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    const starts = db.calls.filter(({ name }) => name === "start_bot_new_session");
+    expect(starts.map(({ body }) => body)).toEqual([
+      {
+        p_turn_id: turnId,
+        p_attempt_id: db.claim.attempt_id,
+        p_lease_id: db.claim.lease_id,
+        p_card_message_id: id(704),
+        p_title: "CSV export",
+        p_provider: "claude-code",
+        p_model: "claude-opus-5-5",
+      },
+    ]);
+    const system = (bodies[0] as Body).messages[0]!.content!;
+    expect(system).toMatch(/already_proposed_in_this_turn.*"start":\{"status":"started"/);
+    expect(system).toContain("/w/acme/sessions/41");
+    expect(db.calls.map(({ name }) => name)).not.toContain("propose_bot_session_action");
+  });
+
+  it("tells the resumed model that the member dismissed the card meanwhile", async () => {
+    const db = fakeDatabase({
+      writes: true,
+      prior: [interruptedCard],
+      start: () => Response.json({ status: "refused", code: "invalid_state", reason: "dismissed" }),
+    });
+    const { fetcher, bodies } = provider(completion({ content: "You dismissed it." }));
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect((bodies[0] as Body).messages[0]!.content!).toContain(
+      '"start":{"status":"refused","code":"invalid_state","reason":"dismissed"}',
+    );
+  });
+
+  it("stops without asking the model when the lease is lost while resuming a start", async () => {
+    const db = fakeDatabase({
+      writes: true,
+      prior: [interruptedCard],
+      start: () => Response.json({ code: "PT409", message: "fixture" }, { status: 409 }),
+    });
+    const { fetcher, bodies } = provider(completion({ content: "Never sent." }));
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "lost",
+    );
+    expect(bodies).toEqual([]);
+    expect(db.finished()).toEqual([]);
   });
 });
 
