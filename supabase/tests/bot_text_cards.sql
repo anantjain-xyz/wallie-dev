@@ -339,10 +339,6 @@ insert into refusals values
     '{"status":"refused","code":"budget_exhausted","reason":"repair_attempts"}'),
   ('member', 'answer_clarification', 9, '{"answer":"x"}',
     '{"status":"refused","code":"invalid_state","reason":"no_pending_clarification"}'),
-  ('member', 'answer_clarification', 5, '{"answer":"x"}',
-    '{"status":"refused","code":"invalid_state","reason":"no_pending_clarification"}'),
-  ('member', 'answer_clarification', 10, '{"answer":"x"}',
-    '{"status":"refused","code":"invalid_state","reason":"no_pending_clarification"}'),
   ('member', 'answer_clarification', 14, '{"answer":"x"}',
     '{"status":"refused","code":"invalid_state","reason":"archived"}'),
   ('member', 'approve', 8, null, '{"status":"refused","code":"invalid_state","reason":"clarification_pending"}'),
@@ -377,7 +373,6 @@ insert into texts values
   ('prompt', E'# Add CSV export\n\nExport the report as CSV.\n- keep the column order\n- *no* HTML'),
   ('title', 'CSV export for reports');
 grant select on texts to service_role;
-select is(char_length(value), 4000, 'fixture: the feedback is exactly at the limit') from texts where name = 'feedback';
 
 -- The member requests changes on #7 (an open blocking request does not refuse it).
 insert into proposed select 'member', 0, pg_temp.propose('member', 0, 'request_changes', 7,

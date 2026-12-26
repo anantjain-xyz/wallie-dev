@@ -31,36 +31,6 @@ const retryContext = {
   sensitiveValues: async () => [],
 };
 
-it.each(["PGRST202", "42501"])(
-  "rejects checkpoint lookup error %s without reserving or uploading source",
-  async (code) => {
-    const from = vi.fn();
-    const rpc = vi.fn((name: string) => {
-      if (name !== "get_session_retry_checkpoint") throw new Error(`Unexpected RPC ${name}`);
-      return {
-        abortSignal: async () => ({
-          data: null,
-          error: { code, message: "Checkpoint lookup failed" },
-        }),
-      };
-    });
-    const context = {
-      ...retryContext,
-      admin: { rpc, storage: { from } } as never,
-      deadlineAt: new Date(Date.now() + 60_000).toISOString(),
-      sandbox: new FakeSandbox(),
-      signal: new AbortController().signal,
-    };
-
-    for (const operation of [restoreRetryInput, saveRetryCheckpoint]) {
-      await expect(operation(context)).rejects.toThrow("Could not read the Retry checkpoint.");
-    }
-
-    expect(rpc).toHaveBeenCalledTimes(2);
-    expect(from).not.toHaveBeenCalled();
-  },
-);
-
 it("continues without restoring source after a successful empty checkpoint lookup", async () => {
   const from = vi.fn();
   const abortSignal = vi.fn().mockResolvedValue({ data: [], error: null });

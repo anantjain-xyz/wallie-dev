@@ -64,7 +64,8 @@ The scheduler fills free process slots through `claim_next_agent_job`. The RPC:
 - Selects the oldest ready queued job with row locking.
 - Skips future `scheduled_at` values.
 - Avoids a workspace whose active sandbox connection is being mutated.
-- Checks current running jobs against the workspace limit.
+- Checks current running jobs against the workspace limit, once per workspace: a
+  full workspace's other queued jobs are skipped until the next claim.
 - Atomically moves one queued job to running.
 - Increments its attempt count.
 

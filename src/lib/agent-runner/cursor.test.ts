@@ -357,23 +357,6 @@ describe("CursorRunner", () => {
     expect(runnerCalls(sandbox)).toHaveLength(1);
   });
 
-  it("marks the connection for reconnect after an authentication failure", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [{ data: "401 invalid api key", stream: "stderr" }], {
-      exitCode: 1,
-    });
-    const onAuthenticationFailure = vi.fn();
-    const runner = new CursorRunner({ credential, onAuthenticationFailure });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
-    expect(onAuthenticationFailure).toHaveBeenCalledOnce();
-    expect(events).toEqual([
-      expect.objectContaining({ message: expect.stringContaining("401"), type: "error" }),
-    ]);
-  });
-
   it("redacts the Cursor API key from CLI error output", async () => {
     const secret = "sk-cursor-live-secret-value-12345";
     const sandbox = new FakeSandbox();

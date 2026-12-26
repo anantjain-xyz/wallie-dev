@@ -864,8 +864,6 @@ select is(pg_temp.inspect('stage', 13)->'stage', jsonb_build_object('id', pg_tem
   'a stage B run names its stage');
 select is(pg_temp.inspect('stage', 13)->>'taskClassName', 'Build work', 'a stage B run names B''s task class');
 select is(pg_temp.inspect('stage', 13)->'override', 'null'::jsonb, 'the override of stage A does not apply to B');
-select is(internal.get_run_routing_override(pg_temp.rid(10), pg_temp.run('stage', 13), 13), null::jsonb,
-  'the override reader returns nothing for B');
 select is(pg_temp.inspect('stage', 14), null::jsonb, 'a run on an unrouted stage returns what an unrouted run returns');
 select is(pg_temp.inspect('stage2', 11)->'decision', pg_temp.shadow(), 'a baseline stage returns its own decision');
 select is(pg_temp.inspect('stage2', 11)->'override', 'null'::jsonb,

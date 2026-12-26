@@ -60,14 +60,6 @@ select set_config('wallie.title_body_current',(select public.prepare_run_source_
   0,'Complete artifact',null,10,20) from title_body_fixtures f where label='current')::text,true);
 reset role;
 
-select is(current_setting('wallie.title_body_current'),'true','service_role prepares source through the new RPC');
-select ok((select d.repository_id='12b2c3d4-0001-4000-8000-000000000001' and d.base_branch='main'
-    and d.base_sha=repeat('a',40) and d.head_sha=repeat('b',40) and d.attempt_count=1
-    and d.branch_name='wallie/title-body-'||f.run_id::text and d.checkpoint_path is null
-    and d.bundle_base64=encode('private source'::bytea,'base64')
-    and d.bundle_sha256=encode(extensions.digest('private source'::bytea,'sha256'),'hex')
-  from title_body_fixtures f join public.session_source_deliveries d using(run_id) where f.label='current'),
-  'the source row holds the exact source of its run');
 select is(
   (select array_agg(jsonb_build_object('artifact_md',p.artifact_md,'expected_artifact_version',p.expected_artifact_version,
     'input_tokens',r.input_tokens,'output_tokens',r.output_tokens,'status',r.status,

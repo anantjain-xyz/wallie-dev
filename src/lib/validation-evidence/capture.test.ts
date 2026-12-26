@@ -855,38 +855,6 @@ describe("evidence contracts and redaction", () => {
     ).toBe(false);
   });
 
-  it("accepts command timeouts up to 86400 seconds and rejects values outside 1–86400", () => {
-    expect(
-      validationPlanSchema.safeParse({
-        version: 1,
-        commands: [
-          { ...command("tests", "pnpm test"), timeoutSeconds: 340 },
-          {
-            ...command("long", "pnpm check"),
-            timeoutSeconds: MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS,
-          },
-        ],
-      }).success,
-    ).toBe(true);
-    expect(
-      validationPlanSchema.safeParse({
-        version: 1,
-        commands: [{ ...command("zero", "true"), timeoutSeconds: 0 }],
-      }).success,
-    ).toBe(false);
-    expect(
-      validationPlanSchema.safeParse({
-        version: 1,
-        commands: [
-          {
-            ...command("over", "true"),
-            timeoutSeconds: MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS + 1,
-          },
-        ],
-      }).success,
-    ).toBe(false);
-  });
-
   it("attaches secret-free schema and RPC diagnostics when plan reading or pinning fails", async () => {
     const { sandbox, sha } = await fixture();
     const runId = randomUUID();

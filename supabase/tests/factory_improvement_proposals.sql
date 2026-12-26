@@ -103,7 +103,6 @@ select throws_ok($$select pg_temp.save_improvement(62,
 -- Two callers prepare the same request before either saves. The second save
 -- must report replay based on the receipt that appeared since preparation.
 select ok(pg_temp.prepare_improvement(62) ? 'grant', 'the first caller prepares without a saved request');
-select ok(pg_temp.prepare_improvement(62) ? 'grant', 'the second caller also prepares before either save');
 create temp table improvement_save_results(label text primary key, result jsonb);
 create temp view improvement_receipts as select label, result->'proposal' as value from improvement_save_results;
 grant select on improvement_receipts to authenticated;

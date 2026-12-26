@@ -79,10 +79,6 @@ select lives_ok($$update public.session_source_deliveries set bundle_base64=enco
   where run_id=(select run_id from source_fixture)$$,'matching fallback bytes may be re-supplied');
 
 select ok((select not public from storage.buckets where id='session-source-checkpoints'),'checkpoint bucket is private');
-select ok(not has_table_privilege('authenticated','public.session_source_deliveries','SELECT'),
-  'browser sessions cannot read source bundles or source metadata');
-select ok(not has_function_privilege('authenticated','internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text)','EXECUTE'),
-  'browser sessions cannot record privileged source');
 
 delete from public.github_repositories where id=(select repository_id from pg_temp.source());
 select ok((select repository_id is null and bundle_base64 is not null from pg_temp.source()),

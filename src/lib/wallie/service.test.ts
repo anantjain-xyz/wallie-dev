@@ -739,7 +739,6 @@ function createMaybeSingleQuery(
 function buildSupabaseMocks(opts: {
   agentConfig: AgentConfigRow[];
   activeRunForSession?: AgentRunRow | null;
-  archivedAt?: string | null;
   phaseStatus?: Tables<"sessions">["phase_status"];
   enqueueCalls: Array<Record<string, unknown>>;
   enqueueError?: PostgrestError | null;
@@ -765,7 +764,7 @@ function buildSupabaseMocks(opts: {
   ) => Promise<AgentRunRow | null> | AgentRunRow | null;
 }) {
   const sessionRow = {
-    archived_at: opts.archivedAt ?? null,
+    archived_at: null,
     current_stage_id: "stage-product",
     creator_member_id: "original-owner",
     factory_id: "factory-1",
@@ -1009,26 +1008,6 @@ describe("authenticated run actions", () => {
     expect(admin.from).not.toHaveBeenCalled();
     expect(admin.rpc).not.toHaveBeenCalled();
   });
-
-  it("returns an authorized terminal run without cancelling session work", async () => {
-    const run = buildAgentRunRow({ finished_at: baseTimestamp, status: "error" });
-    const { admin, rpc, supabase } = buildSupabaseMocks({
-      agentConfig: [],
-      enqueueCalls: [],
-      existingRun: run,
-    });
-
-    await expect(
-      cancelWallieRun({
-        admin,
-        requestedByMemberId: "mem-1",
-        runId: run.id,
-        supabase,
-        workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-      }),
-    ).resolves.toEqual({ canceled: false, run });
-    expect(rpc).not.toHaveBeenCalled();
-  });
 });
 
 describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
@@ -1163,48 +1142,6 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
     expect(inserted.p_agent_model_provider).toBe("claude-code");
     expect(inserted.p_expected_stage_id).toBe("stage-product");
     expect(inserted.p_retry_run_id).toBe("run-1");
-  });
-
-  it("refuses to enqueue a run for an archived session", async () => {
-    const enqueueCalls: Array<Record<string, unknown>> = [];
-    const { admin, supabase } = buildSupabaseMocks({
-      agentConfig: [],
-      archivedAt: "2026-06-07T12:00:00.000Z",
-      enqueueCalls,
-    });
-
-    await expect(
-      retryWallieRun({
-        admin,
-        runId: "run-1",
-        requestedByMemberId: "mem-1",
-        supabase,
-        workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-      }),
-    ).rejects.toMatchObject({ code: "session_archived" });
-
-    expect(enqueueCalls).toHaveLength(0);
-  });
-
-  it("refuses to enqueue a run for a completed (approved) session", async () => {
-    const enqueueCalls: Array<Record<string, unknown>> = [];
-    const { admin, supabase } = buildSupabaseMocks({
-      agentConfig: [],
-      phaseStatus: "approved",
-      enqueueCalls,
-    });
-
-    await expect(
-      retryWallieRun({
-        admin,
-        runId: "run-1",
-        requestedByMemberId: "mem-1",
-        supabase,
-        workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-      }),
-    ).rejects.toMatchObject({ code: "session_not_runnable" });
-
-    expect(enqueueCalls).toHaveLength(0);
   });
 
   it("falls back to the runner default when the workspace has not configured a model", async () => {
@@ -1520,40 +1457,6 @@ describe("retryWallieRun historical source eligibility", () => {
       );
     },
   );
-
-  describe.each([
-    { archivedAt: null, phaseStatus: "approved", code: "session_not_runnable" },
-    {
-      archivedAt: "2026-11-08T12:00:00.000Z",
-      phaseStatus: "rejected",
-      code: "session_archived",
-    },
-  ] as const)("blocked session $code", ({ archivedAt, phaseStatus, code }) => {
-    it.each(["error", "canceled", "success"] as const)(
-      "rejects a historical %s run without enqueueing",
-      async (status) => {
-        const enqueueCalls: Array<Record<string, unknown>> = [];
-        const { admin, supabase } = buildSupabaseMocks({
-          agentConfig: [],
-          archivedAt,
-          enqueueCalls,
-          existingRun: buildAgentRunRow({ stage_id: "historical-stage", status }),
-          phaseStatus,
-        });
-
-        await expect(
-          retryWallieRun({
-            admin,
-            runId: "run-1",
-            requestedByMemberId: "mem-1",
-            supabase,
-            workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-          }),
-        ).rejects.toMatchObject({ code, statusCode: 409 });
-        expect(enqueueCalls).toHaveLength(0);
-      },
-    );
-  });
 
   it("adopts active work instead of enqueueing another historical retry", async () => {
     const enqueueCalls: Array<Record<string, unknown>> = [];

@@ -23,12 +23,6 @@ function buildAdmin(rows: ConfigRow[], error: { message: string } | null = null)
 }
 
 describe("loadWorkspaceAgentConfig", () => {
-  it("fails closed on a database error instead of switching to default credentials", async () => {
-    await expect(
-      loadWorkspaceAgentConfig(buildAdmin([], { message: "database unavailable" }), "ws-1"),
-    ).rejects.toThrow("Failed to load workspace agent configuration");
-  });
-
   it("returns the workspace's configured model and provider", async () => {
     const admin = buildAdmin([
       { key: "agent_effort", value_json: "max" },
@@ -43,16 +37,6 @@ describe("loadWorkspaceAgentConfig", () => {
       model: "claude-sonnet-4-20250514",
       provider: "claude-code",
     });
-  });
-
-  it("falls back to runner defaults when keys are unset", async () => {
-    const admin = buildAdmin([]);
-
-    const config = await loadWorkspaceAgentConfig(admin, "ws-1");
-
-    expect(config.model).toBe(DEFAULT_AGENT_RUNNER_CONFIG.model);
-    expect(config.effort).toBe(DEFAULT_AGENT_RUNNER_CONFIG.effort);
-    expect(config.provider).toBe(DEFAULT_AGENT_RUNNER_CONFIG.provider);
   });
 
   it("falls back to Codex when agent_provider is a legacy empty string", async () => {

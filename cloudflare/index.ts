@@ -216,7 +216,9 @@ export class Dispatcher extends DurableObject<Env> {
       .in("status", ["starting", "processing", "prompted"])
       .limit(1);
     // Pending canonical PR work should settle in seconds, not wait for the next
-    // 60-second maintenance tick. Run the durable outbox now and re-arm soon.
+    // 60-second maintenance tick. Run the durable outbox now; the drain re-arms
+    // soon if it made progress. A due row alone must not: the claim can skip it
+    // for as long as its session is ineligible (archived, for example).
     // Dispatch-only: auth-only mode must not publish PRs while agent work is
     // intentionally paused. The drain runs as a tracked background task so a
     // slow GitHub call cannot keep the dispatcher from waking queued jobs.
@@ -265,7 +267,6 @@ export class Dispatcher extends DurableObject<Env> {
     const fullPassSoon =
       (jobsActive && deliveryIncomplete) ||
       auth.data?.length ||
-      duePrSync?.data?.length ||
       (botTurnWork?.queued && botTurnsBusy) ||
       botEventsPending;
     if (!jobsActive && !fullPassSoon) return;
@@ -279,22 +280,29 @@ export class Dispatcher extends DurableObject<Env> {
   }
 
   private drainPendingPullRequests(admin: ReturnType<typeof createSupabaseAdminClient>) {
-    if (this.activePrDrain) return this.activePrDrain;
-    const drain: Promise<void> = drainCanonicalPullRequests(admin, { limit: 3 })
+    if (this.activePrDrain) return;
+    this.activePrDrain = drainCanonicalPullRequests(admin, { limit: 3 })
       .then(
-        () => undefined,
+        ({ processed, failed }) => processed + failed > 0,
         (error: unknown) => {
           console.warn("[cloudflare-dispatch] canonical PR drain deferred", {
             error: redactedLogError(error),
           });
+          return false;
         },
       )
-      .finally(() => {
+      .then(async (progressed) => {
+        // Clear first, so the pass armed below can start the next drain.
         this.activePrDrain = undefined;
+        // After an empty drain, the recovery alarm is soon enough.
+        if (!progressed) return;
+        // Only a full pass starts a drain, even while jobs run.
+        this.nextFullPassAt = undefined;
+        const soon = Date.now() + BUSY_REARM_MS;
+        const alarm = await this.ctx.storage.getAlarm();
+        if (alarm === null || alarm > soon) await this.ctx.storage.setAlarm(soon);
       });
-    this.activePrDrain = drain;
-    this.ctx.waitUntil(drain);
-    return drain;
+    this.ctx.waitUntil(this.activePrDrain);
   }
 
   private runBotTurns(admin: ReturnType<typeof createSupabaseAdminClient>) {

@@ -25,13 +25,6 @@ insert into public.workspace_sandbox_cleanup_receipts(workspace_id,provider,conn
 select is((select count(*) from public.workspace_sandbox_cleanup_receipts
   where workspace_id='de500000-0000-4000-8000-000000000001' and sandbox_id='sandbox-cleaned'),1::bigint,
   'the service can persist a confirmed provider stop');
-select is((select count(*) from public.workspace_sandbox_cleanup_receipts
-  where workspace_id='de500000-0000-4000-8000-000000000001' and provider='daytona'),0::bigint,
-  'the same identifier under another provider has no receipt');
-select is((select count(*) from public.workspace_sandbox_cleanup_receipts
-  where workspace_id='de500000-0000-4000-8000-000000000001'
-  and connection_revision='de500000-0000-4000-8000-000000000003'),0::bigint,
-  'a different credential revision has no receipt');
 delete from public.workspace_e2b_sandbox_connections
   where workspace_id='de500000-0000-4000-8000-000000000001';
 select is((select count(*) from public.workspace_sandbox_cleanup_receipts

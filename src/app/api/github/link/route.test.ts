@@ -345,6 +345,21 @@ describe("POST /api/github/link choosing from GitHub's list", () => {
     expect(mocked.linkable).not.toHaveBeenCalled();
   });
 
+  it("refuses another user's choose flow (the cookie loads nothing for this user)", async () => {
+    mocked.loadFlow.mockImplementation(async (_state: string, forUser: string) =>
+      forUser === "someone-else" ? { ...chooseFlow, user_id: "someone-else" } : null,
+    );
+
+    const response = await POST(request({ cookie: cookieState }));
+
+    expect(mocked.loadFlow).toHaveBeenCalledWith(cookieState, userId);
+    expectReturn(
+      response,
+      "/w/acme/workspace/integrations?github=link_failed&reason=installation_not_visible",
+    );
+    expectNoFlow();
+  });
+
   it("refuses a flow that expires or is used between loading and choosing", async () => {
     mocked.choose.mockResolvedValue(false);
 

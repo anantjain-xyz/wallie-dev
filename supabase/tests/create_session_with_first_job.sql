@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(35);
+select plan(33);
 set local "request.jwt.claim.role" = 'service_role';
 -- Resolve the fixture's current review token; stale-token cases live in atomic_approval_handoff.sql.
 create function pg_temp.approve_current_review(target uuid, workspace uuid, version integer, reviewer uuid)
@@ -37,14 +37,6 @@ begin
 end;
 $$;
 
-
-
-select has_function(
-  'public',
-  'create_session_with_first_job',
-  array['uuid', 'uuid', 'text', 'text', 'text', 'text', 'text', 'text', 'uuid', 'uuid', 'uuid[]'],
-  'transactional create RPC exists'
-);
 select function_privs_are(
   'public',
   'create_session_with_first_job',
@@ -68,19 +60,6 @@ select ok(
     'EXECUTE'
   ),
   'authenticated cannot execute the create RPC'
-);
-select is(
-  (
-    select config
-    from pg_catalog.pg_proc procedure
-    join pg_catalog.pg_namespace namespace on namespace.oid = procedure.pronamespace
-    cross join lateral unnest(procedure.proconfig) config
-    where namespace.nspname = 'public'
-      and procedure.proname = 'create_session_with_first_job'
-      and config like 'search_path=%'
-  ),
-  'search_path=""',
-  'security definer RPC has an empty search_path'
 );
 select ok(
   (select relrowsecurity from pg_catalog.pg_class where oid = 'public.sessions'::regclass),

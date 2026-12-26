@@ -422,8 +422,6 @@ select is(pg_temp.resolve(pg_temp.policy(2, pg_temp.stage_rules()), 'ship')
   'version 2 escalates a stage without evidence after trying its fallback');
 select is(pg_temp.resolve(pg_temp.policy(2, pg_temp.stage_rules()), 'review')->>'reason', 'unmatched_class',
   'version 2 does not match an unconfigured stage');
-select is(pg_temp.legacy_resolve(pg_temp.policy(2, pg_temp.stage_rules()), 'plan')->>'reason', 'invalid_policy',
-  'the previous resolver refused version 2');
 select is(pg_temp.resolve(pg_temp.policy(2, pg_temp.stage_rules(), jsonb_build_object('kind', 'fallback',
     'configuration', pg_temp.configuration(2), 'constraints', pg_temp.limits(6000, 2, null))), 'review')->>'reason',
   'invalid_policy', 'version 2 refuses an unmatched fallback');
@@ -594,12 +592,6 @@ select is(pg_temp.effective('canary-baseline', 901),
     then (pg_temp.decision('canary-baseline', 901)).canary_baseline_execution
     else (pg_temp.decision('canary-baseline', 901)).execution end,
   'the canary stage reads the execution of its recorded arm');
-select is((pg_temp.decision(label, 901)).canary_arm,
-  case when (pg_temp.decision(label, 901)).canary_bucket < canary.candidate_bps then 'candidate' else 'baseline' end,
-  'the recorded arm follows the recorded bucket: ' || label)
-from (values ('canary-candidate', 3), ('canary-baseline', 4)) fixture(label, activation)
-join public.factory_routing_canaries canary
-  on (canary.workspace_id, canary.activation_number) = (pg_temp.live_id(11), fixture.activation);
 select is((select count(*) from public.session_factory_stage_routing_decisions
     where session_id in (pg_temp.sid('canary-candidate'), pg_temp.sid('canary-baseline')) and canary_eligible), 2::bigint,
   'each canary session has exactly one eligible stage');

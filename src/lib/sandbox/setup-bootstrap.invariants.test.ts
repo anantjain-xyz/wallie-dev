@@ -42,6 +42,9 @@ const CHROMIUM_LIBRARIES = {
   "libpango-1.0.so.0": "pango",
 };
 
+/** What the three browser install commands leave behind outside Vercel. */
+const BROWSER_INSTALLS = ["npm:playwright@^1.56.0", "chromium-deps", "chromium"];
+
 type Image = {
   provider: SandboxProvider;
   /** Tools already on PATH in the image. */
@@ -49,7 +52,28 @@ type Image = {
   /** Whether the global bin directory is only writable by root. */
   corepackNeedsRoot?: boolean;
   oldNode?: boolean;
+  /** A global Playwright package in the image, and what its Chromium does when launched. */
+  playwright?: { chromium: "works" | "crashes" | "hangs"; version: string };
 };
+
+/** How long the fake hanging launch takes; far beyond the check's limit after TIMER_SHIM. */
+const HANG_MS = 5_000;
+/** Runs the check's own time limit 100 times faster. */
+const TIMER_SHIM = `const real = setTimeout; globalThis.setTimeout = (run, ms) => real(run, ms / 100);`;
+
+function fakePlaywright(chromium: NonNullable<Image["playwright"]>["chromium"], log: string) {
+  return `
+const mark = (event) => require("node:fs").writeFileSync(${JSON.stringify(log)} + "/" + event, "");
+exports.chromium = {
+  launch: async ({ headless }) => {
+    if (!headless) throw new Error("no display");
+    mark("chromium-launched");
+    ${chromium === "crashes" ? 'throw new Error("libnss3.so: cannot open shared object file");' : ""}
+    ${chromium === "hangs" ? `await require("node:timers/promises").setTimeout(${HANG_MS});` : ""}
+    return { close: async () => mark("chromium-closed") };
+  },
+};`;
+}
 
 /**
  * A fresh provider image. Every command the setup scripts call is a shell
@@ -67,9 +91,17 @@ on_path() { /bin/ln -sf "$STATE/stub" "$BIN/$1"; }
   on_path pnpm
 }
 env() { while [[ "$1" == *=* ]]; do shift; done; "$@"; }
-node() { [[ $OLD_NODE == false ]] || has npm:n:22; }
+# Only the browser check passes an argument to its script. It runs for real, so that
+# a fake success cannot stand in for the package, version and launch checks.
+node() {
+  [[ $OLD_NODE == false ]] || has npm:n:22 || return 1
+  [[ $# -lt 3 ]] || "$REAL_NODE" "$@"
+}
 n() { has npm:n && mark "npm:n:$1"; }
-npm() { local arg; for arg in "$@"; do mark "npm:\${arg//\\//_}"; done; }
+npm() {
+  [[ "$*" != "root -g" ]] || { echo "$GLOBAL_PACKAGES"; return; }
+  local arg; for arg in "$@"; do mark "npm:\${arg//\\//_}"; done
+}
 playwright() {
   has "npm:playwright@^1.56.0" || return 127
   case "$1" in
@@ -136,15 +168,32 @@ async function onFreshImage(
     mkdirSync(state);
     writeFileSync(join(state, "stub"), "#!/bin/bash\n");
     chmodSync(join(state, "stub"), 0o755);
+    const globalPackages = join(directory, "global packages");
+    if (image.playwright) {
+      const root = join(globalPackages, "playwright");
+      mkdirSync(root, { recursive: true });
+      writeFileSync(
+        join(root, "package.json"),
+        JSON.stringify({ main: "index.js", version: image.playwright.version }),
+      );
+      writeFileSync(join(root, "index.js"), fakePlaywright(image.playwright.chromium, state));
+    }
+    writeFileSync(join(directory, "timer-shim.cjs"), TIMER_SHIM);
     const tools = ` ${image.tools.join(" ")} `;
     const env = {
       BIN: bin,
       COREPACK_NEEDS_ROOT: String(image.corepackNeedsRoot ?? false),
       GH_TOKEN: "token",
+      GLOBAL_PACKAGES: globalPackages,
       HOME: directory,
+      NODE_OPTIONS:
+        image.playwright?.chromium === "hangs"
+          ? `--require=${join(directory, "timer-shim.cjs")}`
+          : "",
       OLD_NODE: String(image.oldNode ?? false),
       PATH: bin,
       PROVIDER: image.provider,
+      REAL_NODE: process.execPath,
       STATE: state,
       TOOLS: tools,
     };
@@ -184,7 +233,12 @@ async function onFreshImage(
       (reason: unknown) => (reason instanceof Error ? reason.message : String(reason)),
     );
     const markers = new Set(
-      ["chromium", "chromium-deps", ...Object.values(CHROMIUM_LIBRARIES).map((p) => `rpm:${p}`)]
+      [
+        ...BROWSER_INSTALLS,
+        "chromium-launched",
+        "chromium-closed",
+        ...Object.values(CHROMIUM_LIBRARIES).map((p) => `rpm:${p}`),
+      ]
         // Read before the image is deleted.
         .filter((marker) => existsSync(join(state, marker))),
     );
@@ -253,6 +307,77 @@ describe("session sandbox bootstrap", () => {
       expect(missing.join("\n"), context).toBe("");
     });
   }, 60_000);
+
+  describe("on an image with a global Playwright", () => {
+    /** Sets up the image in every checkout mode and returns the browser installs it ran. */
+    async function setUp(
+      playwright: NonNullable<Image["playwright"]> | undefined,
+      expected: { installs: string[]; launched: boolean; closed: boolean },
+      providers: SandboxProvider[] = ["e2b", "daytona"],
+    ) {
+      for (const provider of providers) {
+        for (const mode of MODES) {
+          const image = await onFreshImage(
+            { playwright, provider, tools: ["sudo", "corepack"] },
+            sessionSetup(provider, "codex", mode),
+          );
+          expect(
+            {
+              closed: image.has("chromium-closed"),
+              error: image.error,
+              installs: BROWSER_INSTALLS.filter(image.has),
+              launched: image.has("chromium-launched"),
+            },
+            `${provider}, ${mode.kind}`,
+          ).toEqual({ error: null, ...expected });
+        }
+      }
+    }
+
+    it.each(["1.56.0", "1.66.1", "1.100.0"])(
+      "skips the browser installs when Playwright %s launches Chromium",
+      async (version) => {
+        await setUp({ chromium: "works", version }, { closed: true, installs: [], launched: true });
+      },
+    );
+
+    it.each(["crashes", "hangs"] as const)(
+      "runs every browser install when Chromium %s",
+      async (chromium) => {
+        await setUp(
+          { chromium, version: "1.66.1" },
+          { closed: false, installs: BROWSER_INSTALLS, launched: true },
+        );
+      },
+      60_000,
+    );
+
+    it.each(["1.55.9", "1.57.0-beta-1", "2.56.0"])(
+      "runs every browser install when the package is version %s",
+      async (version) => {
+        await setUp(
+          { chromium: "works", version },
+          { closed: false, installs: BROWSER_INSTALLS, launched: false },
+        );
+      },
+    );
+
+    it("runs every browser install when no package is there", async () => {
+      await setUp(undefined, { closed: false, installs: BROWSER_INSTALLS, launched: false });
+    });
+
+    it("does not check on Vercel, which always installs", async () => {
+      await setUp(
+        { chromium: "works", version: "1.66.1" },
+        {
+          closed: false,
+          installs: ["npm:playwright@^1.56.0", "chromium"],
+          launched: false,
+        },
+        ["vercel"],
+      );
+    });
+  });
 
   // Fix: 75133791 (#376)
   it("puts gh on PATH from a source that carries it, for every provider, agent, checkout mode and image", async () => {
