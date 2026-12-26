@@ -308,7 +308,22 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
               run: "bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright-core install chromium",
             },
             {
+              name: "Name the browser package cache",
+              id: "browser-packages",
+              run: 'echo "key=browser-packages-ffmpeg-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"',
+            },
+            {
+              name: "Cache browser packages",
+              uses: "actions/cache@v4",
+              with: {
+                path: "${{ runner.temp }}/browser-packages",
+                key: "${{ steps.browser-packages.outputs.key }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/ci/install-browser-runtime-packages.sh') }}",
+                "restore-keys": "${{ steps.browser-packages.outputs.key }}-",
+              },
+            },
+            {
               name: "Install Chromium system dependencies and FFmpeg",
+              env: { BROWSER_DEB_CACHE: "${{ runner.temp }}/browser-packages" },
               run: "bash scripts/ci/install-browser-runtime-packages.sh",
             },
             {
