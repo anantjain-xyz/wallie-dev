@@ -368,11 +368,14 @@ function userContentParts(content: string | BotUserContentPart[]): BotUserConten
  * turn's cards, and only their action, session number or factory slug and
  * sentence; never the text a card carries. Notes this turn saved or forgot are
  * listed by id only (`remember` / `forget`): the notes block has the text.
+ * `starts` holds the start result of each new-session card, by the card's
+ * sequence: what the tool would have answered had the attempt not stopped.
  */
 export function turnProposals(
   stored: readonly BotLogMessage[],
-): Array<Record<string, string | number | null>> {
-  return stored.flatMap((message): Array<Record<string, string | number | null>> => {
+  starts: ReadonlyMap<number, string> = new Map(),
+): Array<Record<string, unknown>> {
+  return stored.flatMap((message): Array<Record<string, unknown>> => {
     const memory = turnMemoryChange(message);
     if (memory) return [memory];
     if (message.kind !== "card" || message.author !== "bot") return [];
@@ -386,12 +389,14 @@ export function turnProposals(
       factory && typeof factory === "object" && "slug" in factory
         ? (factory as { slug: unknown }).slug
         : null;
+    const start = starts.get(message.sequence);
     return [
       {
         action: typeof message.payload.action === "string" ? message.payload.action : null,
         session_number: typeof number === "number" ? number : null,
         ...(typeof factorySlug === "string" ? { factory: factorySlug.slice(0, 60) } : {}),
         card: message.body_md.slice(0, 300),
+        ...(start === undefined ? {} : { start: JSON.parse(start) as unknown }),
       },
     ];
   });

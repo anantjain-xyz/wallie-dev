@@ -2,8 +2,10 @@
 -- docs/architecture/bots.md). After propose_bot_session_action stores a
 -- new_session card, start_bot_new_session creates the session as the bot owner
 -- and settles the card. Covers grants, the lease fence, member-message turns
--- only, factory refusals, digest mismatch, idempotent replay, and the stored
--- session path.
+-- only, factory refusals, digest mismatch, idempotent replay, the stored
+-- session path, cards the member resolved first, and a start resumed by the
+-- turn's next attempt. The race with an open dismissal is in
+-- bot_auto_start_session_concurrency.sql.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -100,6 +102,80 @@ select is((
   where workspace.slug = 'acme-corp'
     and session.prompt_md = 'Add a CSV export of the sessions list.'
 ), 1, 'a replay does not create a second session');
+
+-- Cards the member resolves themselves before the worker starts them.
+create function pg_temp.propose_step(p_step integer, p_prompt text) returns uuid language sql as $$
+  select (public.propose_bot_session_action(claim.turn_id, claim.attempt_id, claim.lease_id, p_step,
+    internal.bot_step_uuid('wallie.bot-turn-message.v1', claim.turn_id, p_step), 'create_session', null,
+    jsonb_build_object('factory', 'default', 'prompt', p_prompt))->'card'->>'message_id')::uuid
+  from claim
+$$;
+create function pg_temp.start_card(p_card uuid) returns jsonb language sql as $$
+  select public.start_bot_new_session(claim.turn_id, claim.attempt_id, claim.lease_id, p_card) from claim
+$$;
+reset role;
+-- Room for these cards in one turn; the limit itself is covered by bot_action_cards.sql.
+create or replace function internal.bot_card_limits(out per_turn integer, out per_rolling_day integer)
+    language sql immutable set search_path to '' as 'select 10, 30';
+create temp table raced as
+select pg_temp.propose_step(1, 'Dismissed first.') as dismissed, pg_temp.propose_step(2, 'Confirmed first.') as confirmed,
+  pg_temp.propose_step(3, 'Unconfirmed first.') as unconfirmed;
+grant select on raced to authenticated, service_role;
+
+select pg_temp.login('a1b2c3d4-0001-4000-8000-000000000001');
+set local role authenticated;
+select is((public.resolve_bot_card((public.ensure_my_bot('b1b2c3d4-0001-4000-8000-000000000001')).id,
+  (select dismissed from raced), 'dismissed')).payload->>'outcome', 'dismissed', 'fixture: the member dismisses a card');
+select is((public.resolve_bot_card((public.ensure_my_bot('b1b2c3d4-0001-4000-8000-000000000001')).id,
+  (select unconfirmed from raced), 'failed', 'unconfirmed')).payload->>'result_code', 'unconfirmed',
+  'fixture: the member''s Confirm of another card has an unknown outcome');
+reset role;
+select pg_temp.as_service();
+select is(pg_temp.start_card((select dismissed from raced)),
+  '{"status":"refused","code":"invalid_state","reason":"dismissed"}'::jsonb, 'a dismissed card does not start');
+select is(pg_temp.start_card((select unconfirmed from raced)),
+  '{"status":"refused","code":"unconfirmed","reason":"unconfirmed"}'::jsonb,
+  'a card whose outcome the member could not confirm is not started again');
+select is((select count(*)::integer from public.sessions
+  where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
+    and prompt_md in ('Dismissed first.', 'Unconfirmed first.')), 0, 'neither card created a session');
+
+-- The member's Confirm: POST /api/sessions sends the card's request id under its own input hash.
+create temp table member_session as
+select created.session_number from public.bot_messages card, lateral public.create_session_command_once(
+  'b1b2c3d4-0001-4000-8000-000000000001', 'c1b2c3d4-0001-4000-8000-000000000001',
+  (card.payload->>'request_id')::uuid, repeat('a', 64), null, 'Confirmed by the member', 'Confirmed first.',
+  'codex', 'fixture-model', '{}'::uuid[], null, null,
+  internal.bot_default_github_repository_id('b1b2c3d4-0001-4000-8000-000000000001')) created
+where card.id = (select confirmed from raced);
+select is(pg_temp.start_card((select confirmed from raced))->'session',
+  (select jsonb_build_object('number', session_number, 'title', 'Confirmed by the member',
+    'path', '/w/acme-corp/sessions/' || session_number) from member_session),
+  'a card the member confirmed first reports their session');
+select is((select count(*)::integer from public.bot_messages card join public.bot_messages resolution
+  on resolution.bot_id = card.bot_id and resolution.request_id = (card.payload->>'resolution_request_id')::uuid
+  where card.id = (select confirmed from raced)), 0, 'and leaves the outcome to the member''s browser');
+select pg_temp.login('a1b2c3d4-0001-4000-8000-000000000001');
+set local role authenticated;
+select is((public.resolve_bot_card((public.ensure_my_bot('b1b2c3d4-0001-4000-8000-000000000001')).id,
+  (select confirmed from raced), 'confirmed')).payload->>'outcome', 'confirmed', 'which can still record it');
+reset role;
+select pg_temp.as_service();
+select is(pg_temp.start_card((select confirmed from raced))->'session'->'number',
+  (select to_jsonb(session_number) from member_session), 'the recorded confirmation still names their session');
+
+-- A worker that stopped after storing the card: the turn's next attempt starts it.
+create temp table interrupted as select pg_temp.propose_step(4, 'Interrupted start.') as card;
+update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 second'
+where id = (select turn_id from claim);
+select is(public.recover_expired_bot_turns(1), 1, 'fixture: the expired turn is requeued');
+create temp table reclaim as select * from public.claim_bot_turn();
+select ok((select reclaim.turn_id = claim.turn_id and reclaim.attempt_id <> claim.attempt_id from reclaim, claim),
+  'fixture: another worker claims the interrupted turn');
+update claim set attempt_id = reclaim.attempt_id, lease_id = reclaim.lease_id from reclaim;
+select is(pg_temp.start_card((select card from interrupted))->>'status', 'started',
+  'the next attempt starts the session of the stored card');
+set local role service_role;
 
 select throws_ok(
   format($$select public.start_bot_new_session(%L, %L, %L, %L)$$,

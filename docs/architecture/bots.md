@@ -382,6 +382,8 @@ it with `runClaimedBotTurn()`. One attempt:
    returns the turn context (below). Null means stop without writing.
 3. Reads this turn's own `bot` and `system` messages to resume after earlier
    attempts (see Idempotency). A stored final message only gets finished again.
+   Otherwise each new-session card the turn already stored is started now, or
+   its outcome read (see [Text cards](#text-cards)).
 4. Loads the conversation: `user` and `bot` `message` rows up to the newest
    member message this turn answers (later ones belong to the next queued
    turn), the earlier cards, their outcomes and notices between them as
@@ -519,7 +521,8 @@ accessible factories, `session_link_example` such as
 `[#7](/w/acme/sessions/7)` built from the workspace slug, current time)
 and `bot.ownerInstructions` (`bots.instructions_md`), and on a writing turn
 `bot.turnProposals`: the cards this turn already stored (action, session
-number, sentence), so a resumed attempt does not propose them again; then,
+number, sentence, and a new-session card's `start` result), so a resumed
+attempt does not propose them again; then,
 when anything older was left out, the trusted note and `bot.earlierHistory`
 counts, and the `bot.threadRecords` block (see
 [What the model sees](#what-the-model-sees)). Tool results enter as
@@ -900,6 +903,22 @@ workspace has no saved model. Leftover waiting **Start session** cards from
 before that change keep Confirm until they expire or the member dismisses
 them.
 
+The start is a second step after the stored card, so two things can come
+between them:
+
+- **The worker stops.** The turn's next attempt calls `start_bot_new_session`
+  for every new-session card the turn stored before it asks the model
+  anything. The card's `request_id` makes that safe: a session that already
+  started is returned, not created again. A turn that gets no further attempt
+  leaves the card waiting, and the member can still confirm it.
+- **The member resolves the card.** The bot row lock decides. When the card
+  was dismissed first, the start answers `refused` (`invalid_state`,
+  `dismissed`) and rolls back the session it had created, so a dismissed card
+  never leaves one behind. When the member's own Confirm came first, the
+  start reports the session their Confirm created and leaves the outcome to
+  their browser. A card with any other stored outcome, `unconfirmed`
+  included, is not started again.
+
 `propose_bot_session_action` takes an eighth argument, `p_input jsonb default
 null` (the seven-argument signature is dropped; `p_session_number` now
 defaults to null, so a named call with the old arguments still resolves). The
@@ -967,7 +986,7 @@ tool normalizes line endings to `\n` and trims the ends before sending, so
 the stored text is what the member sees. Tool-step summaries and logged
 arguments carry the action, number or factory slug and the text's length,
 never the text. `turnProposals` gives a resumed attempt the action, number or
-factory slug and sentence, never the text.
+factory slug, sentence and start result, never the text.
 
 **Confirm.** The chat shows the text as plain text in a focusable, scrollable
 region (`Feedback Wallie drafted`, `Answer Wallie drafted`, `Prompt Wallie
@@ -2685,7 +2704,7 @@ loading, failed to load).
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_turn_recovery.sql supabase/tests/bot_reply_stream.sql supabase/tests/workspace_bot_model.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_turn_recovery.sql supabase/tests/bot_reply_stream.sql supabase/tests/workspace_bot_model.sql supabase/tests/bot_auto_start_session.sql supabase/tests/bot_auto_start_session_concurrency.sql
 pnpm test src/lib/bots src/features/bots src/app/api/bots src/app/api/workspaces src/features/settings/bot-spend-section.test.tsx src/features/settings/workspace-bot-model-section.test.tsx
 ```
 

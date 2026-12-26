@@ -15,6 +15,10 @@
 -- (already granted to service_role), uses the card `request_id` so a replay
 -- returns the same session, and resolves the card with the new session
 -- number and path so a reload still opens `#<number>`.
+--
+-- The member can still press Confirm or Dismiss on the card meanwhile. The
+-- bot row lock decides: a card resolved before the start settles it keeps
+-- that resolution, and the session this call created is rolled back.
 
 set lock_timeout = '5s';
 
@@ -111,7 +115,8 @@ revoke all on function internal.bot_default_github_repository_id(uuid)
 
 -- Records the owner's card outcome from the worker. Same notice shape as
 -- `resolve_bot_card`, plus session_number and session_path on a started
--- new-session card. A repeat of the same outcome returns the stored notice.
+-- new-session card. The caller holds the bot row lock and has read that the
+-- card has no resolution; a stored different one is P0005, never ignored.
 create function internal.resolve_bot_card_from_worker(
   p_bot public.bots,
   p_card public.bot_messages,
@@ -124,7 +129,6 @@ create function internal.resolve_bot_card_from_worker(
     set search_path to ''
     as $$
 declare
-  prior public.bot_messages;
   resolution_id uuid;
   payload jsonb;
 begin
@@ -146,12 +150,6 @@ begin
     payload := payload || jsonb_build_object('session_path', p_session_path);
   end if;
 
-  select message.* into prior from public.bot_messages message
-  where message.bot_id = p_bot.id and message.request_id = resolution_id;
-  if found then
-    return prior;
-  end if;
-
   if p_bot.status = 'archived' then
     raise exception 'Bot is archived.' using errcode = 'P0003';
   end if;
@@ -168,9 +166,65 @@ $$;
 revoke all on function internal.resolve_bot_card_from_worker(public.bots, public.bot_messages, text, text, integer, text)
   from public, anon, authenticated, service_role;
 
+-- The session created under a card's request id, by the worker or by the
+-- member's own Confirm, as the start result names it; null when there is none.
+create function internal.bot_card_started_session(p_owner public.workspace_members, p_card public.bot_messages)
+returns jsonb
+    language sql stable
+    set search_path to ''
+    as $$
+  select jsonb_build_object(
+    'number', session.number,
+    'title', session.title,
+    'path', '/w/' || workspace.slug || '/sessions/' || session.number
+  )
+  from internal.session_creation_requests request
+  join public.sessions session on (session.workspace_id, session.id) = (request.workspace_id, request.session_id)
+  join public.workspaces workspace on workspace.id = session.workspace_id
+  where (request.workspace_id, request.creator_member_id, request.request_id) =
+    (p_owner.workspace_id, p_owner.id, (p_card.payload->>'request_id')::uuid)
+$$;
+
+revoke all on function internal.bot_card_started_session(public.workspace_members, public.bot_messages)
+  from public, anon, authenticated, service_role;
+
+-- The start result of a card that already has a resolution, whoever wrote it.
+create function internal.bot_resolved_start_result(
+  p_owner public.workspace_members,
+  p_card public.bot_messages,
+  p_resolution public.bot_messages
+) returns jsonb
+    language plpgsql stable
+    set search_path to ''
+    as $$
+declare
+  started jsonb;
+  code text := coalesce(p_resolution.payload->>'result_code', 'failed');
+begin
+  case p_resolution.payload->>'outcome'
+  when 'confirmed' then
+    started := internal.bot_card_started_session(p_owner, p_card);
+    if started is null then
+      return jsonb_build_object('status', 'refused', 'code', 'invalid_state', 'reason', 'already_confirmed');
+    end if;
+    return jsonb_build_object('status', 'started', 'replayed', true, 'session', started,
+      'factory', (p_card.payload->'factory') - 'id');
+  when 'dismissed' then
+    return jsonb_build_object('status', 'refused', 'code', 'invalid_state', 'reason', 'dismissed');
+  else
+    return jsonb_build_object('status', 'refused', 'code', code, 'reason', code);
+  end case;
+end;
+$$;
+
+revoke all on function internal.bot_resolved_start_result(public.workspace_members, public.bot_messages, public.bot_messages)
+  from public, anon, authenticated, service_role;
+
 -- Starts the session a new_session card of this turn proposed. Returns
 -- `{status: "started", session: {number, title, path}, factory}` or
--- `{status: "refused", code, reason?}`. A stored resolution is replayed.
+-- `{status: "refused", code, reason?}`. A stored resolution is replayed, also
+-- one the member recorded while this call was creating the session: a
+-- dismissed card never leaves a session behind.
 create function public.start_bot_new_session(
   p_turn_id uuid,
   p_attempt_id uuid,
@@ -191,7 +245,6 @@ declare
   prior public.bot_messages;
   factory public.factories;
   created record;
-  found_session record;
   existing_session_id uuid;
   digest text;
   scope text;
@@ -203,7 +256,7 @@ declare
   repository_id uuid;
   request_id uuid;
   request_hash text;
-  session_path text;
+  started jsonb;
   result_code text;
   recent integer;
   limits record;
@@ -238,28 +291,7 @@ begin
   where message.bot_id = bot.id
     and message.request_id = (card.payload->>'resolution_request_id')::uuid;
   if found then
-    if prior.payload->>'outcome' = 'confirmed' then
-      return jsonb_strip_nulls(jsonb_build_object(
-        'status', 'started',
-        'replayed', true,
-        'session', jsonb_build_object(
-          'number', coalesce((prior.payload->>'session_number')::integer, 0),
-          'title', card.payload->'input'->>'title',
-          'path', prior.payload->>'session_path'
-        ),
-        'factory', (card.payload->'factory') - 'id'
-      ));
-    end if;
-    if prior.payload->>'outcome' = 'dismissed' then
-      return jsonb_build_object('status', 'refused', 'code', 'invalid_state', 'reason', 'dismissed');
-    end if;
-    if prior.payload->>'result_code' is distinct from 'unconfirmed' then
-      return jsonb_build_object(
-        'status', 'refused',
-        'code', coalesce(prior.payload->>'result_code', 'failed'),
-        'reason', prior.payload->>'result_code'
-      );
-    end if;
+    return internal.bot_resolved_start_result(owner, card, prior);
   end if;
 
   factory_id := (card.payload->'factory'->>'id')::uuid;
@@ -333,11 +365,6 @@ begin
       select found.session_id into existing_session_id
       from public.find_session_creation_command(
         owner.workspace_id, owner.id, request_id, request_hash, command_factory_id, null) found;
-      if existing_session_id is not null then
-        select found.* into found_session
-        from public.find_session_creation_command(
-          owner.workspace_id, owner.id, request_id, request_hash, command_factory_id, null) found;
-      end if;
     exception
       when sqlstate 'P0005' then
         result_code := 'session_request_conflict';
@@ -371,48 +398,67 @@ begin
   end if;
 
   if result_code is null and existing_session_id is null then
+    -- The outer block undoes the created session when the card turns out to be
+    -- resolved already.
     begin
-      select * into strict created from public.create_session_command_once(
-        owner.workspace_id,
-        owner.id,
-        request_id,
-        request_hash,
-        command_digest,
-        title,
-        prompt,
-        provider,
-        model,
-        '{}'::uuid[],
-        null,
-        null,
-        repository_id,
-        null,
-        null,
-        null,
-        command_factory_id
-      );
-      found_session := created;
-      existing_session_id := created.session_id;
+      begin
+        select * into strict created from public.create_session_command_once(
+          owner.workspace_id,
+          owner.id,
+          request_id,
+          request_hash,
+          command_digest,
+          title,
+          prompt,
+          provider,
+          model,
+          '{}'::uuid[],
+          null,
+          null,
+          repository_id,
+          null,
+          null,
+          null,
+          command_factory_id
+        );
+        existing_session_id := created.session_id;
+      exception
+        when sqlstate 'P0003' then
+          result_code := 'session_options_changed';
+        when sqlstate 'PT422' then
+          result_code := 'factory_definition_required';
+        when sqlstate '42501' then
+          result_code := 'forbidden';
+        when sqlstate 'P0005' then
+          result_code := 'session_request_conflict';
+        when sqlstate 'P0002' then
+          result_code := 'unready';
+        when sqlstate 'PT409' then
+          result_code := 'unready';
+        when others then
+          result_code := 'failed';
+      end;
+      if existing_session_id is not null then
+        -- Create first (idempotent), then lock the bot and resolve, so this
+        -- path does not invert create vs bot lock order. `resolve_bot_card`
+        -- takes the same lock, so no resolution can land after this check. A
+        -- confirmation that names this session is an earlier send of this call.
+        perform 1 from public.bots b where b.id = turn.bot_id for no key update;
+        perform 1 from public.bot_messages message
+        where message.bot_id = turn.bot_id
+          and message.request_id = (card.payload->>'resolution_request_id')::uuid
+          and (message.payload->>'outcome', message.payload->>'session_number')
+            is distinct from ('confirmed', created.session_number::text);
+        if found then
+          raise exception 'The card was resolved first.' using errcode = 'WB001';
+        end if;
+      end if;
     exception
-      when sqlstate 'P0003' then
-        result_code := 'session_options_changed';
-      when sqlstate 'PT422' then
-        result_code := 'factory_definition_required';
-      when sqlstate '42501' then
-        result_code := 'forbidden';
-      when sqlstate 'P0005' then
-        result_code := 'session_request_conflict';
-      when sqlstate 'P0002' then
-        result_code := 'unready';
-      when sqlstate 'PT409' then
-        result_code := 'unready';
-      when others then
-        result_code := 'failed';
+      when sqlstate 'WB001' then
+        existing_session_id := null;
     end;
   end if;
 
-  -- Create first (idempotent), then lock the bot and resolve, so this path
-  -- does not invert create vs bot lock order.
   select b.* into strict bot from public.bots b where b.id = turn.bot_id for no key update;
   perform 1 from public.bot_turns t
   where (t.id, t.attempt_id, t.lease_id) = (p_turn_id, p_attempt_id, p_lease_id)
@@ -422,22 +468,29 @@ begin
     raise exception 'Bot turn lease is no longer held.' using errcode = 'PT409';
   end if;
 
+  select message.* into prior from public.bot_messages message
+  where message.bot_id = bot.id
+    and message.request_id = (card.payload->>'resolution_request_id')::uuid;
+  if found then
+    return internal.bot_resolved_start_result(owner, card, prior);
+  end if;
+
   if existing_session_id is not null then
-    session_path := '/w/' || found_session.workspace_slug || '/sessions/' || found_session.session_number;
+    started := internal.bot_card_started_session(owner, card);
     perform internal.resolve_bot_card_from_worker(
-      bot, card, 'confirmed', null, found_session.session_number, session_path);
-    return jsonb_build_object(
-      'status', 'started',
-      'session', jsonb_build_object(
-        'number', found_session.session_number,
-        'title', title,
-        'path', session_path
-      ),
-      'factory', jsonb_build_object(
-        'slug', card.payload->'factory'->>'slug',
-        'name', card.payload->'factory'->>'name'
-      )
-    );
+      bot, card, 'confirmed', null, (started->>'number')::integer, started->>'path');
+    return jsonb_build_object('status', 'started', 'session', started,
+      'factory', (card.payload->'factory') - 'id');
+  end if;
+
+  if result_code = 'session_request_conflict' then
+    -- The member's Confirm created the session under this card's request id
+    -- and their browser records the outcome.
+    started := internal.bot_card_started_session(owner, card);
+    if started is not null then
+      return jsonb_build_object('status', 'started', 'session', started,
+        'factory', (card.payload->'factory') - 'id');
+    end if;
   end if;
 
   perform internal.resolve_bot_card_from_worker(

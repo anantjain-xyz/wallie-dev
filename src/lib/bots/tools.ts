@@ -19,6 +19,7 @@ import {
   codePointLength,
   type BotCardInputField,
   type BotCardRefusalCode,
+  type BotLogMessage,
   type BotNoteRefusalCode,
   type BotSessionAction,
   type BotSessionTextAction,
@@ -852,27 +853,22 @@ export async function runBotTool(
       if (!parsed.success) return invalid("Proposed a new session", parsed.error);
       const { factory, title, prompt } = parsed.data;
       const slug = factory.slice(0, 60);
-      const logged = {
-        action: "create_session" as const,
-        factory: slug,
-        ...(title !== undefined ? { title_chars: codePointLength(title) } : {}),
-        prompt_chars: codePointLength(prompt),
-      };
       const proposed = await proposeCard(admin, identity, turnStep, rpcSignal, {
         action: "create_session",
         number: null,
         input: { factory, ...(title !== undefined ? { title } : {}), prompt },
         label: `a new session in ${slug}`,
-        logged,
+        logged: newSessionLogEntry({ slug, title, prompt }),
       });
       if (proposed.kind !== "result" || proposed.stored !== "card") return proposed;
-      return startProposedSession(admin, identity, signal, proposed, {
-        title,
-        prompt,
-        slug,
-        logged,
-        workspaceId: turnStep.workspaceId,
-      });
+      const { card } = proposedCard.parse(JSON.parse(proposed.content));
+      return startProposedSession(
+        admin,
+        identity,
+        signal,
+        { messageId: card.message_id, slug, title, prompt },
+        turnStep.workspaceId,
+      );
     }
     case "remember": {
       if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
@@ -1087,6 +1083,63 @@ const refusedStart = z.object({
   reason: z.string().max(64).optional(),
 });
 
+/** A stored new-session card, as its start needs it. */
+type NewSessionCard = {
+  messageId: string;
+  slug: string;
+  title: string | undefined;
+  prompt: string;
+};
+
+/** What the log says about a new session: no drafted text, only its length. */
+const newSessionLogEntry = ({ slug, title, prompt }: Omit<NewSessionCard, "messageId">) => ({
+  action: "create_session",
+  factory: slug,
+  ...(title !== undefined ? { title_chars: codePointLength(title) } : {}),
+  prompt_chars: codePointLength(prompt),
+});
+
+const storedNewSessionCard = z.object({
+  id: z.string().uuid(),
+  kind: z.literal("card"),
+  author: z.literal("bot"),
+  payload: z.object({
+    card: z.literal("new_session"),
+    factory: z.object({ slug: z.string() }),
+    input: z.object({ title: z.string().nullish(), prompt: z.string() }),
+  }),
+});
+
+/**
+ * Starts the session of a new-session card that an earlier attempt of this
+ * turn stored: that attempt may have stopped before it started the session or
+ * before it could say so. A card that already has an outcome only reports it.
+ * Null for any other message.
+ */
+export async function resumeNewSessionStart(
+  admin: Admin,
+  fence: BotTurnFence,
+  message: BotLogMessage,
+  signal: AbortSignal,
+  workspaceId: string,
+): Promise<BotToolOutcome | null> {
+  const stored = storedNewSessionCard.safeParse(message);
+  if (!stored.success) return null;
+  const { factory, input } = stored.data.payload;
+  return startProposedSession(
+    admin,
+    { p_turn_id: fence.turnId, p_attempt_id: fence.attemptId, p_lease_id: fence.leaseId },
+    signal,
+    {
+      messageId: stored.data.id,
+      slug: factory.slug.slice(0, 60),
+      title: input.title ?? undefined,
+      prompt: input.prompt,
+    },
+    workspaceId,
+  );
+}
+
 /**
  * After `propose_new_session` stores a card, start that session as the bot
  * owner. A replay uses the card's request id. Unknown outcomes retry once,
@@ -1096,35 +1149,15 @@ async function startProposedSession(
   admin: Admin,
   identity: { p_turn_id: string; p_attempt_id: string; p_lease_id: string },
   signal: AbortSignal,
-  proposed: Extract<BotToolOutcome, { kind: "result" }>,
-  input: {
-    title: string | undefined;
-    prompt: string;
-    slug: string;
-    logged: Record<string, string | number | boolean>;
-    workspaceId: string | undefined;
-  },
+  card: NewSessionCard,
+  workspaceId: string | undefined,
 ): Promise<BotToolOutcome> {
-  const card = proposedCard.safeParse(JSON.parse(proposed.content));
-  if (!card.success) {
-    return {
-      ...proposed,
-      status: "failed",
-      stored: "unknown",
-      content: JSON.stringify({
-        error: "unavailable",
-        message:
-          "Wallie could not confirm whether the session started. Do not start it again in this turn; tell the member to check Sessions.",
-      }),
-      summary: `Could not start a new session in ${input.slug}`,
-      errorCode: "unavailable",
-    };
-  }
-  const generated = input.title ?? (await generateSessionTitle(input.prompt));
+  const logged = newSessionLogEntry(card);
+  const generated = card.title ?? (await generateSessionTitle(card.prompt));
   let agent: { provider: string; model: string } | undefined;
-  if (input.workspaceId) {
+  if (workspaceId) {
     try {
-      const config = await loadWorkspaceAgentConfig(admin, input.workspaceId);
+      const config = await loadWorkspaceAgentConfig(admin, workspaceId);
       agent = { provider: config.provider, model: config.model };
     } catch {
       agent = undefined;
@@ -1138,7 +1171,7 @@ async function startProposedSession(
     const { data, error } = await admin
       .rpc("start_bot_new_session", {
         ...identity,
-        p_card_message_id: card.data.card.message_id,
+        p_card_message_id: card.messageId,
         ...(generated ? { p_title: generated } : {}),
         ...(agent ? { p_provider: agent.provider, p_model: agent.model } : {}),
       })
@@ -1161,8 +1194,8 @@ async function startProposedSession(
           ...(started.data.factory ? { factory: started.data.factory } : {}),
           note: `The session started as #${started.data.session.number}. Link it as [${`#${started.data.session.number}`}](${started.data.session.path}). Do not tell the member to confirm a card.`,
         }),
-        summary: `Started session #${started.data.session.number} in ${input.slug}`,
-        arguments: input.logged,
+        summary: `Started session #${started.data.session.number} in ${card.slug}`,
+        arguments: logged,
       };
     }
     const refused = refusedStart.safeParse(data);
@@ -1172,8 +1205,8 @@ async function startProposedSession(
         status: "failed",
         stored: "card",
         content: JSON.stringify(refused.data),
-        summary: `Could not start a new session in ${input.slug}`,
-        arguments: input.logged,
+        summary: `Could not start a new session in ${card.slug}`,
+        arguments: logged,
         errorCode: "unavailable",
       };
     }
@@ -1188,8 +1221,8 @@ async function startProposedSession(
       message:
         "Wallie could not confirm whether the session started. Do not start it again in this turn; tell the member to check Sessions.",
     }),
-    summary: `Could not start a new session in ${input.slug}`,
-    arguments: input.logged,
+    summary: `Could not start a new session in ${card.slug}`,
+    arguments: logged,
     errorCode: "unavailable",
   };
 }

@@ -109,6 +109,8 @@ type Options = {
   saveSummary?: (
     body: Record<string, unknown>,
   ) => string | { status: number; code?: string } | null;
+  /** start_bot_new_session's answer; #41 started when absent. */
+  start?: (body: Record<string, unknown>) => Response;
   /** Queued turns of the bot, as `bot_turns` reads them. */
   queuedTurns?: number;
   /** The bot's retry turns, as `bot_turns` reads them. */
@@ -227,6 +229,7 @@ function fakeDatabase(options: Options = {}) {
                   : { workspace_model: options.workspaceModel }),
               });
             case "start_bot_new_session":
+              if (options.start) return options.start(body);
               return Response.json({
                 status: "started",
                 session: { number: 41, title: "Fixture", path: "/w/acme/sessions/41" },
@@ -1605,6 +1608,80 @@ describe("runClaimedBotTurn with action cards", () => {
       ["card", botTurnRequestId(turnId, 1)],
       ["message", botTurnRequestId(turnId, 2)],
     ]);
+    // Only a new-session card starts by itself; any other waits for Confirm.
+    expect(db.calls.map(({ name }) => name)).not.toContain("start_bot_new_session");
+  });
+
+  const interruptedCard: StoredMessage = {
+    id: id(704),
+    sequence: 4,
+    request_id: botTurnRequestId(turnId, 0),
+    author: "bot",
+    kind: "card",
+    body_md: "Start a new session in Default.",
+    payload: {
+      card: "new_session",
+      action: "create_session",
+      step: 0,
+      factory: { id: id(801), slug: "default", name: "Default" },
+      input: { title: "CSV export", prompt: "Add a CSV export of the sessions list." },
+    },
+    turn_id: turnId,
+  };
+
+  it("starts the session of a card an interrupted attempt stored, before asking the model again", async () => {
+    const db = fakeDatabase({ writes: true, prior: [interruptedCard] });
+    const { fetcher, bodies } = provider(
+      completion({ content: "Started [#41](/w/acme/sessions/41)." }),
+    );
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    const starts = db.calls.filter(({ name }) => name === "start_bot_new_session");
+    expect(starts.map(({ body }) => body)).toEqual([
+      {
+        p_turn_id: turnId,
+        p_attempt_id: db.claim.attempt_id,
+        p_lease_id: db.claim.lease_id,
+        p_card_message_id: id(704),
+        p_title: "CSV export",
+        p_provider: "claude-code",
+        p_model: "claude-opus-5-5",
+      },
+    ]);
+    const system = (bodies[0] as Body).messages[0]!.content!;
+    expect(system).toMatch(/already_proposed_in_this_turn.*"start":\{"status":"started"/);
+    expect(system).toContain("/w/acme/sessions/41");
+    expect(db.calls.map(({ name }) => name)).not.toContain("propose_bot_session_action");
+  });
+
+  it("tells the resumed model that the member dismissed the card meanwhile", async () => {
+    const db = fakeDatabase({
+      writes: true,
+      prior: [interruptedCard],
+      start: () => Response.json({ status: "refused", code: "invalid_state", reason: "dismissed" }),
+    });
+    const { fetcher, bodies } = provider(completion({ content: "You dismissed it." }));
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect((bodies[0] as Body).messages[0]!.content!).toContain(
+      '"start":{"status":"refused","code":"invalid_state","reason":"dismissed"}',
+    );
+  });
+
+  it("stops without asking the model when the lease is lost while resuming a start", async () => {
+    const db = fakeDatabase({
+      writes: true,
+      prior: [interruptedCard],
+      start: () => Response.json({ code: "PT409", message: "fixture" }, { status: 409 }),
+    });
+    const { fetcher, bodies } = provider(completion({ content: "Never sent." }));
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "lost",
+    );
+    expect(bodies).toEqual([]);
+    expect(db.finished()).toEqual([]);
   });
 });
 
