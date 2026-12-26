@@ -27,10 +27,14 @@ and colour and what the bot list shows per bot
 (`20261220204900_bot_turn_stop.sql`, see [Stop](#stop)), and the Wallie tab
 that shows the conversation.
 
-**The worker never changes a session.** The bot can only append a card that
-describes one action. The action runs when the member presses Confirm: their
-browser calls the same authenticated route the session page uses, as them.
-Nothing the model writes reaches a session route.
+**The worker never changes an existing session.** Approve, request changes,
+clarification answers, retry, stop, archive and unarchive still run only when
+the member presses Confirm: their browser calls the same authenticated route
+the session page uses, as them. A writing-turn member message that clearly
+asks to start a session is the exception: after `propose_new_session` stores
+the card, `start_bot_new_session` creates that session as the bot owner in
+the same turn (migration `20261225190400_bot_auto_start_session`). Brief and
+other read-only turns still cannot propose or start a session.
 
 In code and schema the noun is `bot`. "Wallie" is only the default bot's display
 name; `src/lib/wallie/` is the stage-running agent, not a bot.
@@ -378,6 +382,8 @@ it with `runClaimedBotTurn()`. One attempt:
    returns the turn context (below). Null means stop without writing.
 3. Reads this turn's own `bot` and `system` messages to resume after earlier
    attempts (see Idempotency). A stored final message only gets finished again.
+   Otherwise each new-session card the turn already stored is started now, or
+   its outcome read (see [Text cards](#text-cards)).
 4. Loads the conversation: `user` and `bot` `message` rows up to the newest
    member message this turn answers (later ones belong to the next queued
    turn), the earlier cards, their outcomes and notices between them as
@@ -515,7 +521,8 @@ accessible factories, `session_link_example` such as
 `[#7](/w/acme/sessions/7)` built from the workspace slug, current time)
 and `bot.ownerInstructions` (`bots.instructions_md`), and on a writing turn
 `bot.turnProposals`: the cards this turn already stored (action, session
-number, sentence), so a resumed attempt does not propose them again; then,
+number, sentence, and a new-session card's `start` result), so a resumed
+attempt does not propose them again; then,
 when anything older was left out, the trusted note and `bot.earlierHistory`
 counts, and the `bot.threadRecords` block (see
 [What the model sees](#what-the-model-sees)). Tool results enter as
@@ -588,14 +595,14 @@ sequence, and so do the counts and the thread summary's coverage.
 parsers (`src/lib/bots/message-payload.ts`, moved down from
 `src/features/bots` so both sides share it), as compact JSON:
 
-| `type`          | From                        | Fields                                                                                                                                                                                                                                  |
-| --------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `card`          | a `card` of an earlier turn | `action`; `session {number, title}` or `factory` (slug); `proposed` (the sentence); `text_start` for drafted text; `title` of a new session; `outcome`, `reason`; `edited_by_member`, `sent_text_start` when the member edited the text |
-| `card_outcome`  | a `card_resolved` notice    | the card's `action` and `session.number` or `factory`, `outcome`, `reason`, `edited_by_member`, placed where the member resolved it                                                                                                     |
-| `session_event` | a session-event notice      | `event`, `session {number, title}`, `notice` (the sentence)                                                                                                                                                                             |
-| `reply_failed`  | a failed turn's notice      | `error_code`, `notice` (the runner's fixed text)                                                                                                                                                                                        |
-| `memory`        | a memory notice             | `change` (`saved` or `forgotten`), `note_id`; `still_remembered` for a save, `by` (`member` or `you`) for a forget. Never the note's text                                                                                               |
-| `notice`        | any other system notice     | `notice`                                                                                                                                                                                                                                |
+| `type`          | From                        | Fields                                                                                                                                                                                                                                                                                                                              |
+| --------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `card`          | a `card` of an earlier turn | `action`; `session {number, title, path}` or `factory` (slug); `proposed` (the sentence); `text_start` for drafted text; `title` of a new session; `outcome`, `reason`; `edited_by_member`, `sent_text_start` when the member edited the text. A started new-session card includes the session number and path from its resolution. |
+| `card_outcome`  | a `card_resolved` notice    | the card's `action` and `session.number` or `factory`, `outcome`, `reason`, `edited_by_member`, placed where the member resolved it                                                                                                                                                                                                 |
+| `session_event` | a session-event notice      | `event`, `session {number, title}`, `notice` (the sentence)                                                                                                                                                                                                                                                                         |
+| `reply_failed`  | a failed turn's notice      | `error_code`, `notice` (the runner's fixed text)                                                                                                                                                                                                                                                                                    |
+| `memory`        | a memory notice             | `change` (`saved` or `forgotten`), `note_id`; `still_remembered` for a save, `by` (`member` or `you`) for a forget. Never the note's text                                                                                                                                                                                           |
+| `notice`        | any other system notice     | `notice`                                                                                                                                                                                                                                                                                                                            |
 
 Each has `at` (UTC, to the minute). `outcome` is `waiting` (no resolution
 and not past `expires_at`: the member can still confirm it), `confirmed` (with
@@ -883,11 +890,34 @@ again. `P0005` ends the turn with `message_conflict`.
 ### Text cards
 
 Three cards carry text the bot drafted for the member (migration
-`20261220204000_bot_text_cards`). The rule does not change: the worker only
-stores the card; the member reads the whole text on it, may edit it, clicks
-Confirm, and their own browser sends the text they confirmed to their own
-existing route. Dismiss only records the dismissal. No new RPC writes a
-session.
+`20261220204000_bot_text_cards`). Request changes and clarification answers
+still wait for Confirm: the member reads the whole text on the card, may
+edit it, clicks Confirm, and their own browser sends the text they confirmed
+to their own existing route. Dismiss only records the dismissal. A new
+session is different (migration `20261225190400_bot_auto_start_session`):
+`propose_new_session` still stores the card under the same gates, then
+`start_bot_new_session` starts the session as the bot owner and settles the
+card. The worker supplies the workspace agent provider and model from
+`loadWorkspaceAgentConfig`, including the catalog recommendation when the
+workspace has no saved model. Leftover waiting **Start session** cards from
+before that change keep Confirm until they expire or the member dismisses
+them.
+
+The start is a second step after the stored card, so two things can come
+between them:
+
+- **The worker stops.** The turn's next attempt calls `start_bot_new_session`
+  for every new-session card the turn stored before it asks the model
+  anything. The card's `request_id` makes that safe: a session that already
+  started is returned, not created again. A turn that gets no further attempt
+  leaves the card waiting, and the member can still confirm it.
+- **The member resolves the card.** The bot row lock decides. When the card
+  was dismissed first, the start answers `refused` (`invalid_state`,
+  `dismissed`) and rolls back the session it had created, so a dismissed card
+  never leaves one behind. When the member's own Confirm came first, the
+  start reports the session their Confirm created and leaves the outcome to
+  their browser. A card with any other stored outcome, `unconfirmed`
+  included, is not started again.
 
 `propose_bot_session_action` takes an eighth argument, `p_input jsonb default
 null` (the seven-argument signature is dropped; `p_session_number` now
@@ -898,7 +928,7 @@ existing actions refuse any input (`22023`). The new actions:
 | ---------------------- | --------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `request_changes`      | `{feedback}`                | `session_action`; `expected` as approve                                       | As approve, except an open blocking thread does not refuse (requesting changes answers one). A pending clarification refuses (`clarification_pending`); so does an exhausted budget. | `POST /api/sessions/<id>/phase-action` `{action: "reject", stageId, artifactId, version, feedbackText, feedbackSubmission: {requestId, expectedReviewRevision, selectedThreadIds: []}}`; 200 with the phase result and feedback receipt, or 202 with `reconciliationRequired` | Yes: `apply_artifact_feedback_batch` checks awaiting review, stage, artifact, version and review revision (`stale_version`)                        | Yes, by the card's `request_id` (`submit_session_follow_up_once`): the same text returns the stored receipt, different text is `mutation_conflict` |
 | `answer_clarification` | `{answer}`                  | `session_action`; `expected` adds `clarification_id` and the whole `question` | The clarification pending on the session's current specification artifact, as the Inbox lists it (`no_pending_clarification` otherwise); not archived; budget not exhausted          | `POST /api/sessions/<id>/specification` `{clarificationId, artifactId, artifactVersion, reviewRevision, requestId, answer}`; 200 receipt whose `clarificationId` must match                                                                                                   | Yes: clarification, artifact, version and review revision (409)                                                                                    | Yes, by the card's `request_id` (`answer_session_specification_clarification_once`); different input is 409                                        |
-| `create_session`       | `{factory, title?, prompt}` | `new_session`; no session number (`22023` if given)                           | A factory the owner can access (`factory_not_found`), active (`factory_archived`), with a published definition or the workspace's default factory (`factory_definition_required`)    | `POST /api/sessions` `{attachmentIds: [], githubRepositoryId: null, linearIssueUrl: null, promptMd, title, requestId, workspaceId}` plus `{factoryId, factoryDefinitionDigest}` for a factory with a definition; 201 `{number, canonicalUrl}`                                 | Yes for a factory with a definition: the digest must still be the newest activation's (`session_options_changed`). The workspace default: no check | Yes, by the card's `request_id` (`findSessionCreationRequest`): a second send returns the same session                                             |
+| `create_session`       | `{factory, title?, prompt}` | `new_session`; no session number (`22023` if given)                           | A factory the owner can access (`factory_not_found`), active (`factory_archived`), with a published definition or the workspace's default factory (`factory_definition_required`)    | After the card is stored, `start_bot_new_session` creates the session as the bot owner with the same defaults Confirm used: factory repository, all stages, no Linear issue, no images. Leftover waiting cards still Confirm through `POST /api/sessions`.                    | Yes for a factory with a definition: the digest must still be the newest activation's (`session_options_changed`). The workspace default: no check | Yes, by the card's `request_id` (`create_session_command_once`): a replay returns the same session                                                 |
 
 **Drafted text is bounded and never cut.** Limits, in code points as the
 routes count them (`internal.bot_card_input_limits()`, mirrored by
@@ -956,7 +986,7 @@ tool normalizes line endings to `\n` and trims the ends before sending, so
 the stored text is what the member sees. Tool-step summaries and logged
 arguments carry the action, number or factory slug and the text's length,
 never the text. `turnProposals` gives a resumed attempt the action, number or
-factory slug and sentence, never the text.
+factory slug, sentence and start result, never the text.
 
 **Confirm.** The chat shows the text as plain text in a focusable, scrollable
 region (`Feedback Wallie drafted`, `Answer Wallie drafted`, `Prompt Wallie
@@ -968,9 +998,10 @@ lost answer reports `unconfirmed` and is never resent by the browser. An
 edited text is kept with that mark, so the `unconfirmed` outcome still
 records the text that may have gone out. After a
 confirmed new-session card the chat links to the new session from the route's
-answer (`canonicalUrl`, checked against the workspace slug and number). That
-link lives only in the tab (and in `localStorage` until the outcome is
-recorded); after a reload the card links to the sessions list.
+answer (`canonicalUrl`, checked against the workspace slug and number). An
+auto-started card stores `session_path` and `session_number` on the
+`card_resolved` notice, so a reload still opens `#<number>`. A leftover
+confirmed card with no stored path still links to the sessions list.
 
 **Edited drafts** (migration `20261220214400_bot_card_sent_text`). The
 member may edit the drafted text before Confirm: the feedback, the answer,
@@ -2673,7 +2704,7 @@ loading, failed to load).
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_turn_recovery.sql supabase/tests/bot_reply_stream.sql supabase/tests/workspace_bot_model.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_turn_recovery.sql supabase/tests/bot_reply_stream.sql supabase/tests/workspace_bot_model.sql supabase/tests/bot_auto_start_session.sql supabase/tests/bot_auto_start_session_concurrency.sql
 pnpm test src/lib/bots src/features/bots src/app/api/bots src/app/api/workspaces src/features/settings/bot-spend-section.test.tsx src/features/settings/workspace-bot-model-section.test.tsx
 ```
 

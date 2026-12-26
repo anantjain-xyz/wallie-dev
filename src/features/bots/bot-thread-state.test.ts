@@ -378,6 +378,8 @@ describe("action cards in the thread", () => {
       outcome: "failed" as const,
       resultCode: "stale",
       sentText: null,
+      sessionPath: null,
+      sessionNumber: null,
     };
     expect(
       botCardStatus({
@@ -483,6 +485,15 @@ describe("action cards in the thread", () => {
       message: testResolution(card.id, "confirmed", 5),
     });
     expect(state.cards).toEqual({});
+    expect(state.createdSessions).toEqual({ [card.id]: "/w/acme/sessions/41" });
+  });
+
+  it("seeds the started session path from the resolution after a reload", () => {
+    const card = testCardMessage(testNewSessionCard(), 4);
+    const notice = testResolution(card.id, "confirmed", 5);
+    notice.resolution.sessionPath = "/w/acme/sessions/41";
+    notice.resolution.sessionNumber = 41;
+    const state = initialBotThreadState(page([user(1), card, notice]));
     expect(state.createdSessions).toEqual({ [card.id]: "/w/acme/sessions/41" });
   });
 
