@@ -77,7 +77,7 @@ workspace's API key and save its name on the connection (**Workspace -> Integrat
 Sandbox provider -> E2B -> Template**):
 
 ```bash
-E2B_API_KEY=e2b_... pnpm exec tsx scripts/build-e2b-template.ts <new-name> 8192 2
+E2B_API_KEY=e2b_... pnpm exec tsx scripts/build-e2b-template.ts wallie-8gb-browser 8192 2
 ```
 
 The script extends E2B's base image—which already provides `apt`, `sudo`,
