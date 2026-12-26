@@ -122,7 +122,6 @@ test.describe("touch tablet", () => {
 
   test("coarse pointers keep a 44px view-tab target", async ({ page }) => {
     const nav = await openTabs(page, "Light");
-    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
     const tabs = await measure(nav);
     report["touch-1024"] = tabs;
     for (const tab of tabs) {

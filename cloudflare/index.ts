@@ -14,8 +14,11 @@ import { processClaimedCursorAuthFlow } from "@/lib/cursor/auth-processor";
 import { registerWorker, sendHeartbeat, deregisterWorker } from "@/worker/heartbeat";
 import {
   dispatchWork,
+  CURRENT_DISPATCHER,
   ensureWorkflow,
   recoverAttempt,
+  RETIRED_DISPATCHERS,
+  WORKER_LOCATION,
   type AttemptParams,
   type AuthParams,
 } from "@/worker/cloudflare/dispatch";
@@ -108,7 +111,8 @@ const enabled = (env: Env) => {
     config.WALLIE_WORKER_DISPATCH_ENABLED === "true" || config.WALLIE_WORKER_AUTH_ENABLED === "true"
   );
 };
-const dispatcher = (env: Env) => env.DISPATCHER.getByName("production");
+const dispatcher = (env: Env) =>
+  env.DISPATCHER.getByName(CURRENT_DISPATCHER, { locationHint: WORKER_LOCATION });
 
 export class Dispatcher extends DurableObject<Env> {
   private activeDispatch?: Promise<void>;
@@ -116,7 +120,15 @@ export class Dispatcher extends DurableObject<Env> {
   private botTurns?: ReturnType<typeof createBotTurnPool>;
   private botSessionEvents?: ReturnType<typeof createBotSessionEventDrainer>;
 
+  /** A retired object neither works nor arms an alarm, so its last alarm ends it. */
+  private retired() {
+    return RETIRED_DISPATCHERS.some((name) =>
+      this.ctx.id.equals(this.env.DISPATCHER.idFromName(name)),
+    );
+  }
+
   async kick() {
+    if (this.retired()) return;
     if (!enabled(this.env)) return;
     const alarm = await this.ctx.storage.getAlarm();
     if (alarm === null || alarm > Date.now() + 1000)
@@ -124,6 +136,7 @@ export class Dispatcher extends DurableObject<Env> {
   }
 
   override async alarm() {
+    if (this.retired()) return;
     // RPC wake-ups may arrive while remote APIs are pending. Share one batch
     // without holding blockConcurrencyWhile's 30-second initialization gate.
     if (this.activeDispatch) return this.activeDispatch;
@@ -176,7 +189,9 @@ export class Dispatcher extends DurableObject<Env> {
       .in("status", ["starting", "processing", "prompted"])
       .limit(1);
     // Pending canonical PR work should settle in seconds, not wait for the next
-    // 60-second maintenance tick. Run the durable outbox now and re-arm soon.
+    // 60-second maintenance tick. Run the durable outbox now; the drain re-arms
+    // soon if it made progress. A due row alone must not: the claim can skip it
+    // for as long as its session is ineligible (archived, for example).
     // Dispatch-only: auth-only mode must not publish PRs while agent work is
     // intentionally paused. The drain runs as a tracked background task so a
     // slow GitHub call cannot keep the dispatcher from waking queued jobs.
@@ -223,7 +238,6 @@ export class Dispatcher extends DurableObject<Env> {
     if (
       (config.WALLIE_WORKER_DISPATCH_ENABLED === "true" && active.data?.length) ||
       auth.data?.length ||
-      duePrSync?.data?.length ||
       (botTurnWork?.queued && botTurnsBusy) ||
       botEventsPending
     )
@@ -231,22 +245,27 @@ export class Dispatcher extends DurableObject<Env> {
   }
 
   private drainPendingPullRequests(admin: ReturnType<typeof createSupabaseAdminClient>) {
-    if (this.activePrDrain) return this.activePrDrain;
-    const drain: Promise<void> = drainCanonicalPullRequests(admin, { limit: 3 })
+    if (this.activePrDrain) return;
+    this.activePrDrain = drainCanonicalPullRequests(admin, { limit: 3 })
       .then(
-        () => undefined,
+        ({ processed, failed }) => processed + failed > 0,
         (error: unknown) => {
           console.warn("[cloudflare-dispatch] canonical PR drain deferred", {
             error: redactedLogError(error),
           });
+          return false;
         },
       )
-      .finally(() => {
+      .then(async (progressed) => {
+        // Clear first, so the pass armed below can start the next drain.
         this.activePrDrain = undefined;
+        // After an empty drain, the recovery alarm is soon enough.
+        if (!progressed) return;
+        const soon = Date.now() + 2000;
+        const alarm = await this.ctx.storage.getAlarm();
+        if (alarm === null || alarm > soon) await this.ctx.storage.setAlarm(soon);
       });
-    this.activePrDrain = drain;
-    this.ctx.waitUntil(drain);
-    return drain;
+    this.ctx.waitUntil(this.activePrDrain);
   }
 
   private runBotTurns(admin: ReturnType<typeof createSupabaseAdminClient>) {

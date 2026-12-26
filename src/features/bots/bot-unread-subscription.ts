@@ -299,7 +299,7 @@ export function createBotUnreadSubscription(
     window.addEventListener("offline", offline);
     document.addEventListener("visibilitychange", visibilityChanged);
     if (!online()) offline();
-    recovery.invalidate();
+    recovery.readFirst();
 
     return () => {
       window.clearInterval(interval);

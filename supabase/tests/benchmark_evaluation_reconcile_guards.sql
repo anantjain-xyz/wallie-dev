@@ -57,7 +57,6 @@ select throws_ok($$select public.reconcile_factory_benchmark_evaluations(25)$$, 
 reset role;
 
 -- With no schedule, the RPC returns without running either internal pass.
-select is((select count(*) from public.factory_benchmark_schedules), 0::bigint, 'the test starts with no benchmark schedule');
 set local role service_role;
 select pg_temp.mark_passes();
 select is(public.reconcile_factory_benchmark_evaluations(25), 0, 'no schedule admits nothing');

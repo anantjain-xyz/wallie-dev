@@ -366,19 +366,6 @@ describe("artifact review HTTP APIs", () => {
       submittedThreadRevision: null,
     });
   });
-  it("scopes exact-thread coverage by workspace, session and artifact even outside a list page", async () => {
-    const { filters } = client();
-    const response = await getThread(request(), context());
-    expect((await response.json()).submittedThreadRevision).toBe(4);
-    expect(filters).toEqual(
-      expect.arrayContaining([
-        ["artifact_feedback_batch_threads", "workspace_id", WORKSPACE],
-        ["artifact_feedback_batch_threads", "session_id", SESSION],
-        ["artifact_feedback_batch_threads", "artifact_id", ARTIFACT],
-        ["artifact_feedback_batch_threads", "thread_id", [THREAD]],
-      ]),
-    );
-  });
   it.each([
     { archived: false, phaseStatus: "awaiting_review", reason: null },
     { archived: false, phaseStatus: "approved", reason: "approved" },

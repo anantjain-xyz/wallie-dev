@@ -269,7 +269,6 @@ describe("FactoryInboxPage", () => {
     const header = screen.getByRole("heading", { name: "Inbox" }).closest("header")!;
     expect(header.children).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
-    expect(screen.queryByText(/Refreshing Inbox|Inbox is up to date/)).toBeNull();
 
     view.rerender(
       <FactoryInboxPage

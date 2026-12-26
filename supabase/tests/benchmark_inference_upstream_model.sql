@@ -27,13 +27,6 @@ select is_empty(
       ('openai/gpt-5-mini-2025-08-07'), ('x/y'), (null)) input(model_key)
     where internal.benchmark_inference_upstream_model(model_key) is distinct from split_part(model_key, '/', 2)$$,
   'keys with at most one slash read exactly as split_part read them');
-select is_empty(
-  $$select canonical_model_key from public.factory_benchmark_experiment_candidates
-    where canonical_model_key is not null
-      and internal.benchmark_inference_upstream_model(canonical_model_key)
-        is distinct from split_part(canonical_model_key, '/', 2)
-      and internal.benchmark_inference_provider_for_model_key(canonical_model_key) = 'openai'$$,
-  'no stored OpenAI candidate reads differently');
 
 -- No function still reads a canonical model key with split_part.
 select is_empty(

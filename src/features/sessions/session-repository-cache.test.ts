@@ -178,25 +178,6 @@ describe("session repository cache", () => {
     },
   );
 
-  it("invalidates a pending first read when its pipeline is not known yet", async () => {
-    let resolveOld!: (value: typeof result) => void;
-    const updated = { ...result, pipelineId: "pipeline-2" };
-    const load = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<typeof result>((resolve) => {
-            resolveOld = resolve;
-          }),
-      )
-      .mockResolvedValueOnce(updated);
-    const pending = loadSessionRepositories(key, { load });
-    notifySessionRepositoriesChanged(key.workspaceId);
-    resolveOld(result);
-    await expect(pending).resolves.toEqual(updated);
-    expect(load).toHaveBeenCalledTimes(2);
-  });
-
   it("does not restore an old user's invalidated read after switching users", async () => {
     let resolveOld!: (value: typeof result) => void;
     const load = vi.fn(

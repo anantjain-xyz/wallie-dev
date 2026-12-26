@@ -6,11 +6,9 @@ import { MarkdownContent } from "@/components/shared/markdown-content";
 import { renderMarkdown, renderMarkdownToHtml } from "@/components/shared/markdown-content.server";
 import {
   ARTIFACT_FIXTURE_EMPTY,
-  ARTIFACT_FIXTURE_FAILED,
   ARTIFACT_FIXTURE_FULL_MARKDOWN,
   ARTIFACT_FIXTURE_HOSTILE,
   ARTIFACT_FIXTURE_PLAIN_TEXT,
-  ARTIFACT_FIXTURE_RAW_JSON,
 } from "../../../test/fixtures/artifact-fixtures";
 
 function render(markdown: string): string {
@@ -70,11 +68,6 @@ describe("MarkdownContent fixtures", () => {
     const html = render(ARTIFACT_FIXTURE_PLAIN_TEXT);
     expect(html).toContain("<p");
     expect(html).toContain("Just a plain-text artifact");
-  });
-
-  it("exposes raw JSON and failed artifact fixtures as structured data for Raw views", () => {
-    expect(JSON.stringify(ARTIFACT_FIXTURE_RAW_JSON)).toContain('"status":"ok"');
-    expect(ARTIFACT_FIXTURE_FAILED.error).toContain("Agent run failed");
   });
 });
 

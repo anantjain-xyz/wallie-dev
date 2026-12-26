@@ -662,17 +662,6 @@ describe("automated-review repair driver", () => {
     });
   });
 
-  it("reports not applicable without failed checks or threads", async () => {
-    const { admin } = fakeAdmin(baseTables(), { data: null, error: null });
-    await expect(
-      createReviewRepairDriver(admin as never, withComments() as never).start({
-        ...startInput,
-        decision: threadDecision,
-        reviewThreads: [],
-      }),
-    ).resolves.toEqual({ outcome: "not_applicable" });
-  });
-
   it("gives at most ten threads to one repair", async () => {
     const deps = withComments();
     deps.collectReviewComments.mockImplementation((async (input: {

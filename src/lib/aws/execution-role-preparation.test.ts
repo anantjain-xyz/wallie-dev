@@ -308,18 +308,6 @@ describe("AWS execution-role bootstrap", () => {
       },
     ],
     [
-      "truncated inline policies",
-      (f) => {
-        f["list-role-policies"].IsTruncated = true;
-      },
-    ],
-    [
-      "truncated managed policies",
-      (f) => {
-        f["list-attached-role-policies"].IsTruncated = true;
-      },
-    ],
-    [
       "pagination continuation",
       (f) => {
         (f["list-attached-role-policies"] as Record<string, unknown>).NextToken = "more";

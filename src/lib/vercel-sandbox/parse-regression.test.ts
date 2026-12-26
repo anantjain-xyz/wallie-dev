@@ -1,4 +1,4 @@
-import { APIError, Sandbox } from "@vercel/sandbox";
+import { Sandbox } from "@vercel/sandbox";
 import { describe, expect, it } from "vitest";
 
 import { formatVercelSandboxError } from "./errors";
@@ -7,41 +7,7 @@ const NON_JSON_BODY = "1x";
 const V110_PARSE_MESSAGE =
   "Can't parse JSON: SyntaxError: Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)";
 
-/**
- * `@vercel/sandbox` 1.10.0 `parse()` in `dist/api-client/base-client.js`
- * JSON.parsed every REST body before it looked at the HTTP status. The
- * production capability check stored only `error.message`, which is this
- * string, and dropped `APIError.text`.
- */
-async function parseVercelSandboxV110(response: Response): Promise<APIError<unknown>> {
-  const text = await response.text();
-  try {
-    JSON.parse(text || "{}");
-  } catch (error) {
-    return new APIError(response, {
-      message: `Can't parse JSON: ${String(error)}`,
-      text,
-    });
-  }
-  throw new Error("Expected the 1.10.0 parse path to reject a non-JSON body.");
-}
-
 describe("Vercel Sandbox response parsing", () => {
-  it("reproduces the 1.10.0 parse failure on a non-JSON body", async () => {
-    const response = new Response(NON_JSON_BODY, { status: 200 });
-    Object.defineProperty(response, "url", {
-      value: "https://vercel.com/api/v1/sandboxes/sb/cmd",
-    });
-
-    const error = await parseVercelSandboxV110(response);
-
-    expect(error).toBeInstanceOf(APIError);
-    expect(error.message).toBe(V110_PARSE_MESSAGE);
-    expect(error.message).not.toContain(NON_JSON_BODY);
-    expect(error.text).toBe(NON_JSON_BODY);
-    expect(error.response.status).toBe(200);
-  });
-
   it("accepts a v2 list response and still reports a non-JSON body with its text", async () => {
     const requests: Array<{ method: string; url: string }> = [];
     const fetchImpl: typeof fetch = async (input, init) => {

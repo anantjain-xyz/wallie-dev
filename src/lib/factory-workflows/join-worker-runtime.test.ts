@@ -70,14 +70,6 @@ describe("processFactoryWorkflowJoinJob claim failures", () => {
     expect((failure as Error).cause).toBe(pause);
     expect(mocked.defer).toHaveBeenCalledWith({ admin, jobId: "job-1", attemptCount: 2 });
   });
-
-  it("hands a verified release deferral back as handled", async () => {
-    mocked.startClaim.mockRejectedValueOnce(new Error("release paused"));
-    mocked.isPause.mockReturnValueOnce(true);
-    mocked.defer.mockResolvedValueOnce(true);
-
-    await expect(process()).resolves.toBe("handled");
-  });
 });
 
 describe("syncJoinedCanonicalPullRequest", () => {

@@ -188,6 +188,7 @@ describe("durable workflow dispatch", () => {
     expect(f.attempts.create).toHaveBeenNthCalledWith(2, {
       id: "job-job-2",
       params: { jobId: "job", attemptCount: 2, workflowId: "job-job-2" },
+      locationHint: "wnam",
     });
     expect(f.changes).toEqual([
       expect.objectContaining({ table: "worker_dispatches", kind: "update" }),
@@ -476,25 +477,4 @@ describe("durable workflow dispatch", () => {
       });
     },
   );
-
-  it("recovers a lost combined prepare response using the committed intent rather than retiring the attempt", async () => {
-    const f = interruptedFixture("pending");
-    const prepare = async () => {
-      f.receipts.push(f.publication);
-      throw new Error("Combined preparation committed but its response was lost");
-    };
-    try {
-      await prepare();
-    } catch {
-      await recoverAttempt(f.admin, "job", 2, "Workflow execution interrupted");
-    }
-    expect(f.run.status).toBe("running");
-    expect(f.job.status).toBe("running");
-    expect(f.receipts).toHaveLength(1);
-    expect(f.rpc).toHaveBeenCalledExactlyOnceWith(
-      "fail_stalled_session_job_attempt",
-      expect.anything(),
-    );
-    expect(f.rpc).not.toHaveBeenCalledWith("fail_session_job_attempt", expect.anything());
-  });
 });

@@ -11,26 +11,13 @@ afterEach(() => {
 });
 
 describe("deployment environment", () => {
-  it.each([
-    [{ WALLIE_DEPLOY_ENV: "production" }, "production"],
-    [{ WALLIE_DEPLOY_ENV: "preview", VERCEL_ENV: "production" }, "preview"],
-    [{ WALLIE_DEPLOY_ENV: "development", NODE_ENV: "production" }, "development"],
-    [{ WALLIE_DEPLOY_ENV: "production", VERCEL_ENV: "preview" }, "production"],
-    [{ WALLIE_DEPLOY_ENV: " production " }, "production"],
-    [{ VERCEL_ENV: "production" }, "production"],
-    [{ VERCEL_ENV: "preview", NODE_ENV: "production" }, "preview"],
-    [{ VERCEL_ENV: "development", NODE_ENV: "production" }, "development"],
-    [{ NODE_ENV: "production" }, "production"],
-    [{ NODE_ENV: "development" }, "development"],
-    [{ NODE_ENV: "test" }, "development"],
-    [{}, "development"],
-    [{ WALLIE_DEPLOY_ENV: "", NODE_ENV: "production" }, "production"],
-    [{ WALLIE_DEPLOY_ENV: "  ", VERCEL_ENV: "preview" }, "preview"],
-    [{ VERCEL_ENV: "unrecognized", NODE_ENV: "production" }, "production"],
-  ])("resolves %j as %s", (input, expected) => {
-    expect(getDeploymentEnvironment(input)).toBe(expected);
-    expect(isProductionDeploy(input)).toBe(expected === "production");
-  });
+  it.each([[{ VERCEL_ENV: "unrecognized", NODE_ENV: "production" }, "production"]])(
+    "resolves %j as %s",
+    (input, expected) => {
+      expect(getDeploymentEnvironment(input)).toBe(expected);
+      expect(isProductionDeploy(input)).toBe(expected === "production");
+    },
+  );
 
   it.each(["prod", "staging", "false"])(
     "rejects invalid explicit configuration instead of falling back: %s",

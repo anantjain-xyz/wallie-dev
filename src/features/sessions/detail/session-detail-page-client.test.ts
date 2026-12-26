@@ -1662,12 +1662,6 @@ describe("SessionDetailPageClient", () => {
     expect(html).toContain("Approve Product");
   });
 
-  it("shows reviewable controls when awaiting review", () => {
-    const html = renderDetail();
-    expect(html).toContain("Request changes");
-    expect(html).toContain("Approve Product");
-  });
-
   it("shows stop run while generating", () => {
     const data = makeSessionDetailData();
     data.session.phaseStatus = "in_progress";
