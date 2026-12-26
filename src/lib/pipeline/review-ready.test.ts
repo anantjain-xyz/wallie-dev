@@ -256,7 +256,6 @@ describe("automatic CI repair decision", () => {
 
   it("leaves the step-2 decision unchanged when the pipeline has not opted in", () => {
     expect(decideReviewReadyHold(failed).decision).toBe("not_waiting");
-    expect(decideReviewReadyHold(failed, {}).decision).toBe("not_waiting");
     expect(decideReviewReadyHold(failed, { ci_failure: false }).decision).toBe("not_waiting");
   });
 

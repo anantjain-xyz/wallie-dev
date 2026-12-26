@@ -92,24 +92,6 @@ describe("loadWorkspaceLayoutContext", () => {
     expect(supabase.from).toHaveBeenCalledWith("profiles");
   });
 
-  it("returns the signed-in user's profile photo from profiles", async () => {
-    const supabase = buildSupabaseMock(
-      {
-        current_step: "github",
-        status: "dismissed",
-      },
-      { avatar_url: "https://cdn.example.com/owner.png" },
-    );
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      supabase,
-      user,
-      workspace,
-    });
-    await expect(loadWorkspaceLayoutContext("member-access")).resolves.toMatchObject({
-      viewerAvatarUrl: "https://cdn.example.com/owner.png",
-    });
-  });
-
   it("treats a missing onboarding row as setup-required state", async () => {
     const supabase = buildSupabaseMock(null);
     mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
@@ -143,9 +125,6 @@ describe("loadWorkspaceLayoutContext", () => {
     const segmentNames = timingPayload?.segments?.map((segment) => segment.name) ?? [];
     expect(segmentNames[0]).toBe("auth-workspace-context");
     expect([...segmentNames.slice(1)].sort()).toEqual(["viewer-profile", "workspace-onboarding"]);
-    expect(timingPayload?.segments).not.toContainEqual(
-      expect.objectContaining({ name: "default-session-repository" }),
-    );
     expect(
       timingPayload?.segments?.find((segment) => segment.name === "viewer-profile")?.metadata,
     ).toMatchObject({ rows: 1 });

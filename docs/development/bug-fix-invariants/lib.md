@@ -1272,7 +1272,7 @@ How to read this: [README](README.md).
 ### f0ffe04a-2: Prompts and credentials could be committed to the customer's repository
 
 - Fix: [`f0ffe04a`](https://github.com/anantjain-xyz/wallie-dev/commit/f0ffe04a4e0b0c0893647bceb16a209cbdf08297) ([#575](https://github.com/anantjain-xyz/wallie-dev/pull/575))
-- Invariant: For every new file that git does not ignore at a reserved runtime path, whether untracked, staged, committed or reverted since the base, and for every registered value of at least 8 characters copied raw, URL-encoded or JSON-escaped into a new file (also one reverted since), or raw into a file name or commit message, capture is refused with UnsafeRuntimeCheckpointError.
+- Invariant: For every new file that git does not ignore at a reserved runtime path, whether untracked, staged, committed or reverted since the base, capture is refused with ReservedPathCheckpointError; and for every registered value of at least 8 characters copied raw, URL-encoded or JSON-escaped into a new file (also one reverted since), or raw into a file name or commit message, capture is refused with UnsafeRuntimeCheckpointError.
 - Root cause: secret-in-committed-output
 - Test: `src/lib/pipeline/source-checkpoint.invariants.test.ts`, “runtime material in a source checkpoint > a new file at any reserved runtime path is refused, untracked, staged, committed or reverted, and ordinary paths are not”
   - With the bug back: `Counterexample: [["prompt.txt","auth.json","codex/auth.json","data/opencode/auth.json","p71fj/.git-credentials",".env",".env.local",".env.production.local","ecm/ux/.wallie-runner-copy/izona","da06io/wallie-codex-x/izona…`

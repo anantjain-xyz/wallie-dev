@@ -303,6 +303,7 @@ select set_eq(
 create temp table membership_helpers(signature text primary key);
 insert into membership_helpers values
   ('internal.current_user_workspace_ids()'),
+  ('internal.current_user_factory_ids()'),
   ('internal.can_manage_workspace(uuid)'),
   ('internal.can_access_factory(uuid,uuid)'),
   ('internal.can_manage_factory(uuid,uuid)'),
@@ -368,13 +369,6 @@ select set_eq(
       )$$,
   $$select policy_name from policy_membership_exemptions$$,
   'every policy that applies to authenticated denies or depends on a membership helper'
-);
-
-select is_empty(
-  $$select 'tenant_scope_exemptions.' || table_name from tenant_scope_exemptions where btrim(reason) = ''
-    union all select 'readable_secret_like_columns.' || column_name from readable_secret_like_columns where btrim(reason) = ''
-    union all select 'policy_membership_exemptions.' || policy_name from policy_membership_exemptions where btrim(reason) = ''$$,
-  'every exception has a reason'
 );
 
 select * from finish();

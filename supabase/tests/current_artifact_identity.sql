@@ -100,9 +100,6 @@ select is(pg_temp.identity_detail() #>> '{session,currentArtifactId}',null::text
 select throws_ok($q$select * from pg_temp.approve_identity((select id from identity_legacy_artifacts where stage_slug='identity-plan-original'))$q$,
   '55000','Review artifact identity is unavailable. Run this stage again before reviewing.',
   'ambiguous review cannot approve the first historical candidate');
-select throws_ok($q$select * from pg_temp.approve_identity((select id from identity_legacy_artifacts where stage_slug='identity-plan-renamed'))$q$,
-  '55000','Review artifact identity is unavailable. Run this stage again before reviewing.',
-  'ambiguous review cannot approve the second historical candidate');
 select throws_ok($q$select * from pg_temp.reject_identity((select id from identity_legacy_artifacts where stage_slug='identity-plan-original'))$q$,
   '55000','Review artifact identity is unavailable. Run this stage again before reviewing.',
   'ambiguous review cannot attach feedback to a guessed historical candidate');

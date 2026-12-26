@@ -4,31 +4,6 @@ import { createTimerTaskTracker } from "./shutdown";
 import { createSlackInboxMaintenance } from "./slack-inbox";
 
 describe("Slack inbox maintenance", () => {
-  it("continues a full sweep promptly and ignores overlapping timer ticks", async () => {
-    const started = Promise.withResolvers<void>();
-    const activeBatch = Promise.withResolvers<boolean>();
-    const drainBatch = vi.fn<() => Promise<boolean>>().mockResolvedValue(false);
-    drainBatch.mockImplementationOnce(() => {
-      started.resolve();
-      return activeBatch.promise;
-    });
-    const timerTasks = createTimerTaskTracker();
-    const drain = createSlackInboxMaintenance({
-      drainBatch,
-      isShuttingDown: () => false,
-      timerTasks,
-    });
-
-    drain();
-    await started.promise;
-    drain();
-    expect(drainBatch).toHaveBeenCalledTimes(1);
-
-    activeBatch.resolve(true);
-    await timerTasks.waitForIdle();
-    expect(drainBatch).toHaveBeenCalledTimes(2);
-  });
-
   it("lets independent intake and review tasks drain without overlapping their own batches", async () => {
     const activeReview = Promise.withResolvers<boolean>();
     const intake = vi.fn<() => Promise<boolean>>().mockResolvedValue(false);

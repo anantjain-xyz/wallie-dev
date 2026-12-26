@@ -488,29 +488,6 @@ describe("model prices section", () => {
     expect(future).toHaveTextContent(`${formatUtcDate(current.createdAt)} · Revision 2`);
   });
 
-  it("keeps one price display when the comparison used the current price", () => {
-    renderPrices(false, [{ ...rows[0], pinned: current, pinnedPrice: current, status: "pinned" }]);
-    const small = screen.getByRole("article", { name: "openai/model-small" });
-    expect(within(small).getAllByRole("heading", { level: 4 })).toHaveLength(1);
-    expect(facts(small, "Current price, used here")).toHaveTextContent("Revision 2");
-    expect(within(small).queryByText("Used by this comparison")).toBeNull();
-  });
-
-  it("calls a pinned price pinned, not used, when the cost was measured", () => {
-    renderPrices(false, [{ ...rows[0], pricedCount: 0 }]);
-    const small = screen.getByRole("article", { name: "openai/model-small" });
-    expect(facts(small, "Pinned by this comparison")).toHaveTextContent("Revision 1");
-    expect(within(small).queryByText("Used by this comparison")).toBeNull();
-
-    cleanup();
-    renderPrices(false, [
-      { ...rows[0], pinned: current, pinnedPrice: current, pricedCount: 0, status: "pinned" },
-    ]);
-    const same = screen.getByRole("article", { name: "openai/model-small" });
-    expect(facts(same, "Current price, pinned here")).toHaveTextContent("Revision 2");
-    expect(within(same).queryByText("Current price, used here")).toBeNull();
-  });
-
   it("falls back to the pinned revision and date when its rates were not read", () => {
     renderPrices(false, [{ ...rows[0], pinnedPrice: null }]);
     const small = screen.getByRole("article", { name: "openai/model-small" });

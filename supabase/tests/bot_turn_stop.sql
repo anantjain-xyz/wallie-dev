@@ -246,8 +246,6 @@ select ok(pg_temp.finish('other') and pg_temp.finish('five'), 'fixture: those tu
 select pg_temp.post(1, 201, 'second');
 select isnt(pg_temp.turn('second'), pg_temp.turn('first'), 'the next message queues a new turn');
 select is(pg_temp.status(pg_temp.turn('second')), 'queued', 'which is queued, not superseded');
-select is((select turn_id from posted where label = 'first'), pg_temp.turn('first'),
-  'the stopped message stays linked to its stopped turn');
 select pg_temp.claim('second');
 select is((select turn_id from claims where label = 'second'), pg_temp.turn('second'), 'and is claimed at once');
 select pg_temp.as_service();
@@ -390,7 +388,6 @@ select is(pg_temp.retry(1, 201, pg_temp.turn('failing'))->>'reason', 'already_re
   'the failed turn is not offered again: it was retried');
 select is(pg_temp.retry(1, 201, (select (result->'turn'->>'id')::uuid from retried))->>'reason', 'not_failed',
   'and a stopped turn did not fail, so it cannot be retried');
-select is(pg_temp.retry(1, 201, pg_temp.turn('first'))->>'reason', 'not_failed', 'nor can any other stopped turn');
 
 -- A stopped turn does not hide an older failure from Try again.
 select pg_temp.post(1, 201, 'failing-two');

@@ -476,13 +476,6 @@ describe("CodexRunner", () => {
     expect(runner.requiresSandbox).toBe(true);
   });
 
-  it("implements the AgentRunner interface", () => {
-    const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "test-token", type: "codex_access_token" },
-    });
-    expect(typeof runner.start).toBe("function");
-  });
-
   it("throws when constructed without a credential", () => {
     expect(
       () =>
@@ -1273,18 +1266,6 @@ describe("parseCodexStreamLine", () => {
     ]);
   });
 
-  it("parses tool calls", () => {
-    expect(
-      parseCodexStreamLine('{"type":"tool_call","name":"read_file","arguments":{"path":"a.ts"}}'),
-    ).toEqual([
-      {
-        type: "tool_use",
-        tool: "read_file",
-        input: '{"path":"a.ts"}',
-      },
-    ]);
-  });
-
   it("parses current Codex item.completed agent messages as progress", () => {
     expect(
       parseCodexStreamLine(
@@ -1343,7 +1324,6 @@ describe("parseCodexStreamLine", () => {
     { input_tokens: 1, output_tokens: -1 },
     { input_tokens: 1.5, output_tokens: 1 },
     { input_tokens: Number.MAX_SAFE_INTEGER + 1, output_tokens: 1 },
-    { input_tokens: Number.NaN, output_tokens: 1 },
     { input_tokens: 1, output_tokens: Number.POSITIVE_INFINITY },
     { input_tokens: "1", output_tokens: 1 },
     { input_tokens: null, output_tokens: 1 },

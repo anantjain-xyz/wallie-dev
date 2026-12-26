@@ -17,7 +17,7 @@ import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { wakeWorker } from "@/lib/worker/wake";
+import { wakeWorkerAfterResponse } from "@/lib/worker/wake-after-response";
 
 export const preferredRegion = "home";
 
@@ -138,10 +138,6 @@ export async function POST(request: Request, { params }: Params) {
     return failure(code, code === "server" ? "Could not send the message." : error!.message);
   }
   // The turn is committed; the worker's scheduled poll picks it up if the wake does not arrive.
-  try {
-    await wakeWorker();
-  } catch {
-    // wakeWorker already logs and swallows delivery failures; never fail a posted message.
-  }
+  await wakeWorkerAfterResponse();
   return Response.json({ message: serializeBotMessage(data) }, { headers });
 }

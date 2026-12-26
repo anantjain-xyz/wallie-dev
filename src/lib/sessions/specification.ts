@@ -83,6 +83,8 @@ export async function answerSessionSpecification(input: {
   session: SpecificationSession;
   actorMemberId: string;
   answer: SpecificationAnswer;
+  /** Runs after the commit; the default waits for the wake to be delivered. */
+  wake?: () => Promise<void>;
 }) {
   const { admin, session, actorMemberId, answer } = input;
   const { data: question, error: questionError } = await admin
@@ -139,6 +141,6 @@ export async function answerSessionSpecification(input: {
     executionExhausted: data.execution_exhausted,
     replayed: data.replayed,
   });
-  if (receipt.jobId) await wakeWorker();
+  if (receipt.jobId) await (input.wake ?? wakeWorker)();
   return receipt;
 }

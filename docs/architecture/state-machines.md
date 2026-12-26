@@ -3020,6 +3020,8 @@ In the list the override is keyed to the authoritative title and drops as soon a
 | `polling`   | refresh is `error`                                                 | `idle`                                                           | none                                                   |
 | `polling`   | tenth read                                                         | `timed out`                                                      | Realtime still updates the value                       |
 
+Returning to the tab reads evidence and approval state once: the recovery read reuses the focus read if it is under 1 s old and the channel stayed live. Realtime events of one transaction share a read, which starts at the first of them (`review-read-reuse.ts`).
+
 ### Create session dialog
 
 **State lives in** `src/features/sessions/create-session-dialog.tsx` (outer manager: `activePreviewRef`, `inFlightRef`, `failedRef`, `initialDraft`, `revision`; form: fields, `attemptRef`, `unconfirmedAttempt`). Drafts are held in memory for the life of the mounted dialog, not in `localStorage`.
@@ -3112,7 +3114,7 @@ Archive asks for confirmation when the session is `in_progress` or `rejected`, b
 
 | From                                 | Event / function                              | To                                                                  | Guard                                                                       |
 | ------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `connecting`                         | `SUBSCRIBED`                                  | `live` after one snapshot read                                      | generation                                                                  |
+| `connecting`                         | `SUBSCRIBED`                                  | `live` after one read of that source                                | generation                                                                  |
 | `connecting`                         | first join fails                              | stays `connecting` for up to 6 s, then `reconnecting` or `degraded` | opening grace; never live before                                            |
 | `live`                               | channel error, timeout, close                 | `reconnecting`                                                      | current channel                                                             |
 | `reconnecting`                       | snapshot read succeeds without a subscription | `degraded`                                                          | revision unchanged since the read began                                     |
@@ -3124,7 +3126,7 @@ Archive asks for confirmation when the session is `in_progress` or `rejected`, b
 | unhealthy                            | every 10 s                                    | snapshot read                                                       | one flight per page, aborted after 10 s                                     |
 | any                                  | `RecoveryDeferredError`                       | retried after 1 s                                                   | none                                                                        |
 
-**Invariants**: `live` means subscribed and synced by a read that began after the subscription. A callback from a replaced channel is ignored (`isCurrent`).
+**Invariants**: `live` means subscribed and synced by a read that began after the subscription. A callback from a replaced channel is ignored (`isCurrent`). A join re-reads only its own source; failures, new channels, coming back online or visible, and the 10 s poll re-read the page. The poll ends once every source is live and none has a deferred read.
 
 ### Dictation
 

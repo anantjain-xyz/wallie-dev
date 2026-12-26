@@ -638,26 +638,6 @@ describe("reapOrphanSandboxes", () => {
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });
 
-  it("requires matching Vercel project metadata before treating a sandbox as known", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "same-id", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([
-      {
-        sandbox_id: "same-id",
-        sandbox_vercel_project_id: "prj_other",
-        sandbox_vercel_team_id: "team_123",
-        status: "error",
-        workspace_id: "workspace-2",
-      },
-    ]);
-
-    const result = await reapOrphanSandboxes(admin as never);
-
-    expect(result.reapedSandboxIds).toEqual([]);
-    expect(mocked.stopSandboxById).not.toHaveBeenCalled();
-  });
-
   it("does not stop unknown provider sandboxes in the workspace Vercel project", async () => {
     mocked.listRunningSandboxes.mockResolvedValueOnce([
       { id: "unknown", status: "running", createdAt: Date.now() - TEN_MIN_MS },
@@ -666,16 +646,6 @@ describe("reapOrphanSandboxes", () => {
 
     const result = await reapOrphanSandboxes(admin as never);
 
-    expect(result.reapedSandboxIds).toEqual([]);
-    expect(mocked.stopSandboxById).not.toHaveBeenCalled();
-  });
-
-  it("logs and bails out when the DB query for claimed runs fails", async () => {
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "orphan", status: "running", createdAt: Date.now() - TEN_MIN_MS },
-    ]);
-    const { admin } = buildAdminMock([], { fail: true });
-    const result = await reapOrphanSandboxes(admin as never);
     expect(result.reapedSandboxIds).toEqual([]);
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });

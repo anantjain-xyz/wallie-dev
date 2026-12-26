@@ -181,9 +181,15 @@ type MarkdownRoot = ReturnType<typeof markdownParser.parse>;
 export function closeOpenMarkdown(markdown: string): string {
   let root: MarkdownRoot;
   const html: string[] = [];
+  // Code and prose cannot open an element, but a renderer that leaves `>` unescaped
+  // lets a `-->` in them end a comment that raw HTML left open.
+  const htmlAndText: string[] = [];
   const collectHtml = (node: MarkdownRoot | MarkdownRoot["children"][number]) => {
-    if (node.type === "html") html.push(node.value);
-    else if ("children" in node) node.children.forEach(collectHtml);
+    if (node.type === "html") {
+      html.push(node.value);
+      htmlAndText.push(node.value);
+    } else if ("children" in node) node.children.forEach(collectHtml);
+    else if ("value" in node) htmlAndText.push(node.value.replaceAll("<", "&lt;"));
   };
   try {
     root = markdownParser.parse(markdown);
@@ -212,24 +218,35 @@ export function closeOpenMarkdown(markdown: string): string {
       if (!last.value.toLowerCase().includes(end, match[0].length)) {
         closed += `\n${end}`;
         html.push(end);
+        htmlAndText.push(end);
       }
       break;
     }
   }
+  // Renderers differ on escaping `>`, so close what either reading leaves open. The
+  // browser ignores an end tag or a comment end with nothing to close.
+  const readings = [openHtml(html), openHtml(htmlAndText)];
+  for (const unclosed of new Set(readings.map((reading) => reading.unclosed)))
+    if (unclosed) closed += `\n\n${unclosed}`;
+  const openDetails = Math.max(...readings.map((reading) => reading.openDetails));
+  if (openDetails) closed += `\n\n${"</details>\n".repeat(openDetails).trimEnd()}`;
+  return closed;
+}
+
+/** What the browser still has open after reading these pieces of a page in order. */
+function openHtml(pieces: string[]): { unclosed: string; openDetails: number } {
   // Markdown ends other raw HTML at a blank line, but the browser keeps a comment or
   // a `<pre>` inside it open. Any comment's end also ends an open comment.
   let unclosed = "";
-  const elements = html.join("\n").replace(HTML_WITHOUT_ELEMENTS, (text, tag?: string) => {
+  const elements = pieces.join("\n").replace(HTML_WITHOUT_ELEMENTS, (text, tag?: string) => {
     const end = tag ? `</${tag.toLowerCase()}>` : text.startsWith("<!--") ? "-->" : ">";
     unclosed = text.toLowerCase().endsWith(end) ? "" : tag ? end : "<!-- -->";
     return "";
   });
-  if (unclosed) closed += `\n\n${unclosed}`;
   let openDetails = 0;
   for (const [tag] of elements.matchAll(/<details(?=[\s>])|<\/details\s*>/gi))
     openDetails = Math.max(0, openDetails + (tag.startsWith("</") ? -1 : 1));
-  if (openDetails) closed += `\n\n${"</details>\n".repeat(openDetails).trimEnd()}`;
-  return closed;
+  return { unclosed, openDetails };
 }
 
 /**

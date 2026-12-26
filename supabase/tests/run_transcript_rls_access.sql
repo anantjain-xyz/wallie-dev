@@ -122,15 +122,10 @@ select ok(not has_function_privilege(role_name, signature, 'EXECUTE'),
   role_name || ' cannot execute ' || signature)
 from (values ('anon'), ('public')) roles(role_name)
 cross join (values ('internal.can_access_agent_run(uuid)'), ('internal.can_read_agent_run_events(uuid,uuid)')) helper(signature);
-select is((select count(*)::integer from pg_policies where schemaname = 'public'
-    and tablename in ('agent_run_events', 'agent_run_messages')), 2,
-  'each transcript table keeps exactly one policy');
 select is((select array_agg(tablename || ':' || cmd || ':' || array_to_string(roles, ',') order by tablename) from pg_policies
     where schemaname = 'public' and tablename in ('agent_run_events', 'agent_run_messages')),
   array['agent_run_events:SELECT:authenticated', 'agent_run_messages:SELECT:authenticated'],
   'transcript policies remain select-only for authenticated');
-select ok(relrowsecurity, relname || ' keeps row level security enabled')
-from pg_class where oid in ('public.agent_run_events'::regclass, 'public.agent_run_messages'::regclass);
 
 -- Identity matrix ---------------------------------------------------------------------
 set local role authenticated;

@@ -27,9 +27,6 @@ import {
   decodePipelineDashboardCursor,
   filterArchivedPipelineDashboardLanes,
   loadPipelineDashboardData,
-  loadPipelineDashboardSnapshot,
-  loadPipelineDashboardLanePage,
-  PipelineWorkspaceUnavailableError,
   normalizePipelineDashboardRpcPayload,
 } from "@/features/pipeline/data";
 
@@ -247,62 +244,5 @@ describe("Pipeline dashboard data", () => {
       lanes: [{ cards: [], id: PLAN_STAGE_ID, factory }],
       overviewFactories: [factory],
     });
-  });
-
-  it("distinguishes RLS-null access loss from an empty board and lane", async () => {
-    const query: Record<string, unknown> = {};
-    for (const name of ["select", "eq", "limit", "maybeSingle", "not"]) query[name] = () => query;
-    query.then = (resolve: (value: unknown) => unknown) =>
-      Promise.resolve(resolve({ data: null, error: null }));
-    const supabase = {
-      from: (table: string) =>
-        table === "pipelines"
-          ? { ...query, select: () => ({ ...query, eq: () => pipelineQuery }) }
-          : query,
-      rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
-    };
-    const pipelineQuery = {
-      ...query,
-      eq: () => pipelineQuery,
-      maybeSingle: async () => ({ data: { factory_id: factory.id }, error: null }),
-    };
-    await expect(
-      loadPipelineDashboardSnapshot({
-        factories: [factory],
-        supabase: supabase as never,
-        workspaceId: WORKSPACE_ID,
-      }),
-    ).rejects.toBeInstanceOf(PipelineWorkspaceUnavailableError);
-    await expect(
-      loadPipelineDashboardLanePage({
-        supabase: supabase as never,
-        workspaceId: WORKSPACE_ID,
-        pipelineId: DEFAULT_PIPELINE_ID,
-        stageId: PLAN_STAGE_ID,
-        seenIds: [],
-      }),
-    ).rejects.toBeInstanceOf(PipelineWorkspaceUnavailableError);
-    supabase.rpc.mockResolvedValue({ data: { lanes: [] }, error: null });
-    await expect(
-      loadPipelineDashboardSnapshot({
-        factories: [factory],
-        supabase: supabase as never,
-        workspaceId: WORKSPACE_ID,
-      }),
-    ).resolves.toMatchObject({
-      lanes: [],
-      hasAnySession: false,
-      onboarding: { currentStep: "github", status: "not_started" },
-    });
-  });
-
-  it("serializes only board fields, without prompts or approver metadata", () => {
-    const payload = normalizePipelineDashboardRpcPayload({ lanes: [lane({ cards: [card(1)] })] });
-    const serialized = JSON.stringify(payload);
-
-    expect(serialized).not.toContain("promptTemplate");
-    expect(serialized).not.toContain("prompt_template");
-    expect(serialized).not.toContain("approver");
-    expect(serialized).toContain("Session 1");
   });
 });

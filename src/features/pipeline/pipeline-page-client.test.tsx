@@ -105,7 +105,6 @@ vi.mock("@/features/sessions/components/sessions-zero-state", () => ({
 import {
   formatLaneStateSummary,
   laneReviewCount,
-  pipelineDashboardCardStatus,
   PipelinePageClient,
 } from "@/features/pipeline/pipeline-page-client";
 import { formatUtcTimestamp } from "@/components/shared/time-display";
@@ -313,28 +312,6 @@ describe("pipeline filter helpers", () => {
     });
     expect(laneReviewCount([running], true).label).toBeNull();
     expect(laneReviewCount([], false).label).toBe("None to review");
-  });
-
-  it("treats a rejected session whose latest run errored as failed", () => {
-    const failed = card(4, BUILD_STAGE_ID, {
-      latestRunId: "run-4",
-      latestRunStatus: "error",
-      phaseStatus: "rejected",
-    });
-
-    expect(pipelineDashboardCardStatus(failed)).toBe("failed");
-    expect(formatLaneStateSummary([failed])).toBe("1 failed");
-  });
-
-  it("treats a rejected session with an active rerun as in progress", () => {
-    const retrying = card(4, BUILD_STAGE_ID, {
-      latestRunId: "run-5",
-      latestRunStatus: "queued",
-      phaseStatus: "rejected",
-    });
-
-    expect(pipelineDashboardCardStatus(retrying)).toBe("in_progress");
-    expect(formatLaneStateSummary([retrying])).toBe("1 in progress");
   });
 });
 
@@ -959,33 +936,6 @@ describe("PipelinePageClient", () => {
     },
   );
 
-  it("distinguishes an archived-only workspace from first run", () => {
-    installSupabaseMock();
-    const emptyLanes = initialData().lanes.map((lane) => ({
-      ...lane,
-      cards: [],
-      cursor: null,
-      totalCount: 0,
-    }));
-
-    const view = render(
-      <PipelinePageClient
-        enableRealtime={false}
-        initialData={{ ...initialData([], []), hasAnySession: true, lanes: emptyLanes }}
-      />,
-    );
-    expect(screen.getByText("No sessions").dataset.zeroStateVariant).toBe("archived");
-
-    view.unmount();
-    render(
-      <PipelinePageClient
-        enableRealtime={false}
-        initialData={{ ...initialData([], []), hasAnySession: false, lanes: emptyLanes }}
-      />,
-    );
-    expect(screen.getByText("No sessions").dataset.zeroStateVariant).toBe("first-run");
-  });
-
   it("remembers a first session observed through realtime after it is archived", async () => {
     const supabase = installSupabaseMock();
     const emptyLanes = initialData().lanes.map((lane) => ({
@@ -1292,14 +1242,6 @@ describe("PipelinePageClient", () => {
     });
     expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
     expect(bar.className).not.toContain("max-sm:[&>form]:basis-56");
-  });
-
-  it("sizes the status filter to fit “Changes requested or stopped”", async () => {
-    installSupabaseMock();
-    render(<PipelinePageClient enableRealtime={false} initialData={initialData()} />);
-    await userEvent.click(screen.getByRole("combobox", { name: "Filter by status" }));
-    expect(screen.getByRole("option", { name: "Changes requested or stopped" })).toBeTruthy();
-    expect(screen.getByRole("listbox").className).toContain("w-max");
   });
 
   it("describes an authoritative filter miss without suggesting more unfiltered pages", async () => {

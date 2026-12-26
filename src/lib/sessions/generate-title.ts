@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { titleGenerationEnvSchema } from "@/env/server";
+import { titleGenerationEnvSchema } from "@/env/title-generation";
 import {
   trustedPromptValue,
   untrustedPromptValue,

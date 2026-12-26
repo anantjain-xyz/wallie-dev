@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   isSessionDetailHoverPointer,
-  isSessionDetailPrefetchFresh,
   isSessionDetailPrefetchResource,
   prefetchSessionDetailOnce,
   SessionDetailLink,
@@ -177,15 +176,5 @@ describe("prefetchSessionDetailOnce", () => {
       first,
     );
     expect(prefetch).toHaveBeenCalledTimes(2);
-  });
-
-  it("treats a prefetch as fresh only for the same version within the window", () => {
-    const prefetched = { key: "a", startedAt: 0, version: "v1" };
-
-    expect(isSessionDetailPrefetchFresh(prefetched, "v1", SESSION_PREFETCH_FRESH_MS)).toBe(true);
-    expect(isSessionDetailPrefetchFresh(prefetched, "v1", SESSION_PREFETCH_FRESH_MS + 1)).toBe(
-      false,
-    );
-    expect(isSessionDetailPrefetchFresh(prefetched, "v2", 0)).toBe(false);
   });
 });

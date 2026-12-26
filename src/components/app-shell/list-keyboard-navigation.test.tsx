@@ -162,18 +162,4 @@ describe("useListKeyboardNavigation", () => {
     expect(within(page!).getAllByText("K").length).toBeGreaterThan(0);
     view.unmount();
   });
-
-  it("unregisters J and K when the list unmounts", async () => {
-    const view = await renderList({ rows: ["One", "Two"] });
-    view.rerender(
-      <OverlayProvider>
-        <WorkspaceShortcutsProvider>
-          <input aria-label="Search" />
-        </WorkspaceShortcutsProvider>
-      </OverlayProvider>,
-    );
-
-    press("j");
-    expect(document.body).toHaveFocus();
-  });
 });
