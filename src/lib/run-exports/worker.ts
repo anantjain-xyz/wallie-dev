@@ -336,8 +336,8 @@ async function releaseRunExport(admin: AdminClient, claim: RunExportClaim) {
 
 /**
  * Builds exports in both worker runtimes until none is ready or the slice ends.
- * Claimed exports keep their leases and take turns, so a long one cannot hold up
- * the others. Only the durable cursor advances work.
+ * Claimed exports keep their leases and take turns, new ones last, so neither a long
+ * export nor a stream of short ones holds up the rest. Only the durable cursor advances work.
  */
 export async function drainRunExports(
   admin: AdminClient,
@@ -353,8 +353,13 @@ export async function drainRunExports(
   try {
     do {
       if (active.length < MAX_ACTIVE_EXPORTS) {
-        const claimed = await claimRunExport(admin, signal);
-        if (claimed) active.unshift(claimed);
+        try {
+          const claimed = await claimRunExport(admin, signal);
+          if (claimed) active.push(claimed);
+        } catch (error) {
+          if (active.length === 0) throw error;
+          console.warn("[run-exports] could not check for more exports; building the claimed ones");
+        }
       }
       const claim = active[0];
       if (!claim) return;

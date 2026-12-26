@@ -311,7 +311,7 @@ describe("durable run export worker", () => {
 });
 
 /** Several exports with the claim, lease and 5-second release rules of the RPCs. */
-function queueFixture(sizes: number[]) {
+function queueFixture(sizes: number[], { failingClaims = [] as number[] } = {}) {
   const { fetch, admin } = setup();
   const exports = sizes.map((size, index) => ({
     id: `20000000-0000-4000-8000-00000000010${index}`,
@@ -325,6 +325,7 @@ function queueFixture(sizes: number[]) {
   const turns: number[] = [];
   const pages: string[] = [];
   let maxLeases = 0;
+  let claimCalls = 0;
   fetch.mockImplementation(async (input, init) => {
     const path = requestUrl(input).pathname;
     const body = decodeBody(init);
@@ -333,6 +334,10 @@ function queueFixture(sizes: number[]) {
       return Response.json({ Id: path, Key: path });
     }
     if (path === "/rest/v1/rpc/claim_run_export") {
+      claimCalls += 1;
+      if (failingClaims.includes(claimCalls)) {
+        return Response.json({ message: "temporary failure" }, { status: 400 });
+      }
       const job = exports
         .filter((entry) => !entry.complete && !entry.lease && entry.readyAt <= Date.now())
         .sort((left, right) => left.readyAt - right.readyAt)[0];
@@ -401,9 +406,36 @@ describe("run export slice", () => {
     const fixture = queueFixture([1_500, 100, 700, 50, 25, 25]);
     await drainRunExports(fixture.admin);
     expect(fixture.exports.every((entry) => entry.complete && entry.claims === 1)).toBe(true);
-    // The longest export gets one 300-record turn at a time until it is the only one left.
-    expect(fixture.turns).toEqual([0, 1, 2, 3, 4, 5, 0, 2, 0, 2, 0]);
+    // One 300-record turn at a time, with newly claimed exports joining the back of the line.
+    expect(fixture.turns).toEqual([0, 1, 0, 2, 3, 0, 4, 2, 5, 0, 2]);
     expect(fixture.maxLeases).toBeLessThanOrEqual(4);
+  });
+
+  it("keeps building a long export while short ones keep arriving", async () => {
+    const fixture = queueFixture([1_500, ...Array.from({ length: 9 }, () => 25)]);
+    await drainRunExports(fixture.admin);
+    const longTurns = fixture.turns.flatMap((index, turn) => (index === 0 ? [turn] : []));
+    // Four exports share the slice, so at most three others run between its turns.
+    const waits = longTurns.slice(1).map((turn, position) => turn - longTurns[position] - 1);
+    expect(Math.max(...waits)).toBeLessThanOrEqual(3);
+    expect(fixture.exports.every((entry) => entry.complete && entry.claims === 1)).toBe(true);
+  });
+
+  it("keeps building claimed exports when a check for more work fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fixture = queueFixture([900, 700], { failingClaims: [2] });
+    await drainRunExports(fixture.admin);
+    expect(fixture.exports).toMatchObject([
+      { complete: true, claims: 1 },
+      { complete: true, claims: 1 },
+    ]);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("reports a failed queue check when no export is being built", async () => {
+    const fixture = queueFixture([100], { failingClaims: [1] });
+    await expect(drainRunExports(fixture.admin)).rejects.toThrow("Could not claim a run export.");
   });
 
   it.each([

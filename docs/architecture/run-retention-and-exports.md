@@ -107,9 +107,10 @@ for retry. An export that cannot finish within 24 hours becomes failed.
 Every minute `drainRunExports` builds pages of at most 25 records until no export
 is ready or its time slice ends: 50 seconds on the Node worker, 20 seconds on
 Cloudflare, where maintenance tasks run one after another. It holds at most four
-exports at a time. They take turns of 12 pages, so a long export cannot hold up a
-short one. At the end of the slice, or when the worker starts to shut down, it
-finishes the current page and releases every lease it still holds.
+exports at a time. They take turns of 12 pages and a newly claimed export joins the
+back of the line, so neither a long export nor a stream of short ones holds up the
+rest. At the end of the slice, or when the worker starts to shut down, it finishes
+the current page and releases every lease it still holds.
 
 The first claim builds the snapshot under the API statement timeout (8 seconds
 on Supabase) while it holds the workspace row lock. If the snapshot fails or
