@@ -310,6 +310,118 @@ describe("durable run export worker", () => {
   });
 });
 
+/** Several exports with the claim, lease and 5-second release rules of the RPCs. */
+function queueFixture(sizes: number[]) {
+  const { fetch, admin } = setup();
+  const exports = sizes.map((size, index) => ({
+    id: `20000000-0000-4000-8000-00000000010${index}`,
+    size,
+    next: 1,
+    claims: 0,
+    lease: null as string | null,
+    readyAt: 0,
+    complete: false,
+  }));
+  const turns: number[] = [];
+  const pages: string[] = [];
+  let maxLeases = 0;
+  fetch.mockImplementation(async (input, init) => {
+    const path = requestUrl(input).pathname;
+    const body = decodeBody(init);
+    if (path.startsWith("/storage/v1/object/workspace-run-exports/")) {
+      pages.push(path);
+      return Response.json({ Id: path, Key: path });
+    }
+    if (path === "/rest/v1/rpc/claim_run_export") {
+      const job = exports
+        .filter((entry) => !entry.complete && !entry.lease && entry.readyAt <= Date.now())
+        .sort((left, right) => left.readyAt - right.readyAt)[0];
+      if (!job) return Response.json([]);
+      job.claims += 1;
+      job.lease = `30000000-0000-4000-8000-${String(job.claims).padStart(12, "0")}`;
+      maxLeases = Math.max(maxLeases, exports.filter((entry) => entry.lease).length);
+      return Response.json([
+        {
+          export_id: job.id,
+          workspace_id: workspaceId,
+          lease_token: job.lease,
+          snapshot_at: snapshotAt,
+          next_ordinal: job.next,
+          status: "running",
+        },
+      ]);
+    }
+    const index = exports.findIndex((entry) => entry.id === body.p_export_id);
+    const job = exports[index];
+    expect(body.p_lease_token).toBe(job.lease);
+    switch (path) {
+      case "/rest/v1/rpc/read_run_export_page":
+        return Response.json(
+          Array.from({ length: Math.min(body.p_limit, job.size - job.next + 1) }, (_, offset) =>
+            catalogRow(job.next + offset),
+          ),
+        );
+      case "/rest/v1/rpc/commit_run_export_page":
+        expect(body.p_first_ordinal).toBe(job.next);
+        job.next += body.p_entries.length;
+        if (turns.at(-1) !== index) turns.push(index);
+        return Response.json(true);
+      case "/rest/v1/rpc/complete_run_export":
+        expect(job.next).toBe(job.size + 1);
+        job.complete = true;
+        job.lease = null;
+        return Response.json(true);
+      case "/rest/v1/rpc/release_run_export":
+        job.lease = null;
+        job.readyAt = Date.now() + 5_000;
+        return Response.json(true);
+    }
+    throw new Error(`Unexpected export fixture request ${path}`);
+  });
+  return {
+    admin,
+    exports,
+    turns,
+    pages,
+    get maxLeases() {
+      return maxLeases;
+    },
+  };
+}
+
+describe("run export slice", () => {
+  it("builds a long export in one drain and one lease", async () => {
+    const fixture = queueFixture([2_000]);
+    await drainRunExports(fixture.admin);
+    expect(fixture.exports).toMatchObject([{ complete: true, claims: 1 }]);
+    expect(fixture.pages).toHaveLength(2_000 / 25);
+  });
+
+  it("gives every ready export a turn while a long one is still building", async () => {
+    const fixture = queueFixture([1_500, 100, 700, 50, 25, 25]);
+    await drainRunExports(fixture.admin);
+    expect(fixture.exports.every((entry) => entry.complete && entry.claims === 1)).toBe(true);
+    // The longest export gets one 300-record turn at a time until it is the only one left.
+    expect(fixture.turns).toEqual([0, 1, 2, 3, 4, 5, 0, 2, 0, 2, 0]);
+    expect(fixture.maxLeases).toBeLessThanOrEqual(4);
+  });
+
+  it.each([
+    ["its slice ends", { sliceMs: 0 }],
+    ["the worker shuts down", { isShuttingDown: () => true }],
+  ])("stops after the current page and resumes later when %s", async (_, options) => {
+    const fixture = queueFixture([60]);
+    const [job] = fixture.exports;
+    await drainRunExports(fixture.admin, options);
+    expect(job).toMatchObject({ next: 26, lease: null, complete: false });
+
+    job.readyAt = 0;
+    await drainRunExports(fixture.admin);
+    expect(job).toMatchObject({ next: 61, claims: 2, complete: true });
+    expect(fixture.pages).toHaveLength(3);
+  });
+});
+
 describe("run export cleanup", () => {
   it("retries a failed deletion under only the fenced job prefix before settling metadata", async () => {
     const { admin, fetch } = setup();

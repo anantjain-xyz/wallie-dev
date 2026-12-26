@@ -590,7 +590,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ["factory failure cohorts", () => processFactoryFailureCohorts(admin)],
       ["routing canary alerts", () => processFactoryRoutingCanaryAlerts(admin)],
       ["analytics export cleanup", () => pruneFactoryAnalyticsExports(admin)],
-      ["run exports", () => drainRunExports(admin)],
+      // Later tasks and the next cycle wait for this one, so it gets a shorter slice than on Node.
+      ["run exports", () => drainRunExports(admin, { sliceMs: 20_000 })],
       ["run export cleanup", () => cleanupRunExports(admin)],
       ["factory automation schedules", () => reconcileFactoryAutomationSchedules(admin)],
       ["factory automation occurrences", () => drainFactoryAutomationOccurrences(admin)],

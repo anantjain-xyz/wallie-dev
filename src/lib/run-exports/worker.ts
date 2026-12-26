@@ -20,8 +20,11 @@ type AdminClient = SupabaseClient<Database>;
 
 const PAGE_LIMIT = 25;
 const RECORD_CONCURRENCY = 4;
-const PAGES_PER_LEASE = 12;
-const JOBS_PER_TICK = 4;
+const PAGES_PER_TURN = 12;
+const MAX_ACTIVE_EXPORTS = 4;
+/** New work stops here. It fits inside the 60-second maintenance interval. */
+const DEFAULT_SLICE_MS = 50_000;
+/** Aborts a request that hangs after the slice, before the 2-minute lease can expire. */
 const WORK_BUDGET_MS = 100_000;
 const RPC_TIMEOUT_MS = 10_000;
 
@@ -246,11 +249,17 @@ function encodePage(claim: RunExportClaim, firstOrdinal: number, candidates: Exp
   return { bytes, records, lastOrdinal };
 }
 
-async function processRunExport(admin: AdminClient, claim: RunExportClaim, signal: AbortSignal) {
+/** Builds one turn of pages. Returns the advanced claim while the export has more work. */
+async function buildRunExportTurn(
+  admin: AdminClient,
+  claim: RunExportClaim,
+  signal: AbortSignal,
+  sliceEnded: () => boolean,
+): Promise<RunExportClaim | "completed" | "retry"> {
   const key = { p_export_id: claim.export_id, p_lease_token: claim.lease_token };
   let nextOrdinal = claim.next_ordinal;
 
-  for (let pageCount = 0; pageCount < PAGES_PER_LEASE; pageCount++) {
+  for (let page = 0; page < PAGES_PER_TURN && (page === 0 || !sliceEnded()); page++) {
     signal.throwIfAborted();
     const { data, error } = await admin
       .rpc("read_run_export_page", { ...key, p_limit: PAGE_LIMIT })
@@ -262,7 +271,7 @@ async function processRunExport(admin: AdminClient, claim: RunExportClaim, signa
         .rpc("complete_run_export", key)
         .abortSignal(signal);
       if (finishError) throw new Error("Export completion will retry.");
-      return completed === true;
+      return completed === true ? "completed" : "retry";
     }
     if (rows.some((row, offset) => row.ordinal !== nextOrdinal + offset)) {
       throw new Error("Export page did not match its durable cursor.");
@@ -303,39 +312,66 @@ async function processRunExport(admin: AdminClient, claim: RunExportClaim, signa
       })
       .abortSignal(signal);
     if (commitError) throw new Error("Export page commit will retry.");
-    if (committed !== true) return false;
+    if (committed !== true) return "retry";
     nextOrdinal = lastOrdinal + 1;
   }
-  return false;
+  return { ...claim, next_ordinal: nextOrdinal };
 }
 
-/** Drain bounded pages in both worker runtimes. Only the durable cursor advances work. */
-export async function drainRunExports(admin: AdminClient) {
-  const signal = AbortSignal.timeout(WORK_BUDGET_MS);
-  for (let count = 0; count < JOBS_PER_TICK && !signal.aborted; count++) {
-    const { data, error } = await admin.rpc("claim_run_export").abortSignal(signal).maybeSingle();
-    if (error) throw new Error("Could not claim a run export.");
-    if (!data) return;
+async function claimRunExport(admin: AdminClient, signal: AbortSignal) {
+  const { data, error } = await admin.rpc("claim_run_export").abortSignal(signal).maybeSingle();
+  if (error) throw new Error("Could not claim a run export.");
+  return data ? claimSchema.parse(data) : null;
+}
 
-    const claim = claimSchema.parse(data);
-    let completed = false;
-    try {
-      completed = await processRunExport(admin, claim, signal);
-    } catch {
-      console.warn("[run-exports] release for retry", { exportId: claim.export_id });
-    } finally {
-      if (!completed) {
-        const { error: releaseError } = await admin
-          .rpc("release_run_export", {
-            p_export_id: claim.export_id,
-            p_lease_token: claim.lease_token,
-          })
-          .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS));
-        if (releaseError) {
-          console.warn("[run-exports] lease will expire", { exportId: claim.export_id });
-        }
+async function releaseRunExport(admin: AdminClient, claim: RunExportClaim) {
+  const { error } = await admin
+    .rpc("release_run_export", {
+      p_export_id: claim.export_id,
+      p_lease_token: claim.lease_token,
+    })
+    .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS));
+  if (error) console.warn("[run-exports] lease will expire", { exportId: claim.export_id });
+}
+
+/**
+ * Builds exports in both worker runtimes until none is ready or the slice ends.
+ * Claimed exports keep their leases and take turns, so a long one cannot hold up
+ * the others. Only the durable cursor advances work.
+ */
+export async function drainRunExports(
+  admin: AdminClient,
+  {
+    sliceMs = DEFAULT_SLICE_MS,
+    isShuttingDown = () => false,
+  }: { sliceMs?: number; isShuttingDown?: () => boolean } = {},
+) {
+  const deadline = Date.now() + sliceMs;
+  const sliceEnded = () => Date.now() >= deadline || isShuttingDown();
+  const signal = AbortSignal.timeout(WORK_BUDGET_MS);
+  const active: RunExportClaim[] = [];
+  try {
+    do {
+      if (active.length < MAX_ACTIVE_EXPORTS) {
+        const claimed = await claimRunExport(admin, signal);
+        if (claimed) active.unshift(claimed);
       }
-    }
+      const claim = active[0];
+      if (!claim) return;
+
+      let result: Awaited<ReturnType<typeof buildRunExportTurn>>;
+      try {
+        result = await buildRunExportTurn(admin, claim, signal, sliceEnded);
+      } catch {
+        console.warn("[run-exports] release for retry", { exportId: claim.export_id });
+        result = "retry";
+      }
+      active.shift();
+      if (result === "retry") await releaseRunExport(admin, claim);
+      else if (result !== "completed") active.push(result);
+    } while (!sliceEnded());
+  } finally {
+    for (const claim of active) await releaseRunExport(admin, claim);
   }
 }
 
