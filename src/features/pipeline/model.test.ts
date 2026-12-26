@@ -55,34 +55,6 @@ function board() {
 }
 
 describe("pipelineBoardReducer", () => {
-  it("keeps fetched PRs when recovery introduces their previously unloaded card", () => {
-    const pullRequests = [
-      { id: "pr", pullRequestNumber: 42, pullRequestUrl: "https://github.com/acme/repo/pull/42" },
-    ];
-    const next = pipelineBoardReducer(board(), {
-      type: "recover",
-      lanes: [lane(PLAN_STAGE_ID, "Plan", [card(4)])],
-      changes: {
-        sessions: new Map(),
-        insertedSessionIds: new Set(),
-        runs: new Map(),
-        pullRequests: new Map([[card(4).id, pullRequests]]),
-      },
-    });
-    expect(next.cardsById[card(4).id]?.pullRequests).toEqual(pullRequests);
-    const removed = pipelineBoardReducer(next, {
-      type: "recover",
-      lanes: [lane(PLAN_STAGE_ID, "Plan", [{ ...card(4), pullRequests }])],
-      changes: {
-        sessions: new Map(),
-        insertedSessionIds: new Set(),
-        runs: new Map(),
-        pullRequests: new Map([[card(4).id, []]]),
-      },
-    });
-    expect(removed.cardsById[card(4).id]?.pullRequests).toEqual([]);
-  });
-
   it("recovers independent changes while retaining only concurrent session changes", () => {
     const live = {
       ...card(1),

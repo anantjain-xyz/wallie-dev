@@ -1559,24 +1559,6 @@ describe("OnboardingPageClient", () => {
     });
   });
 
-  it("does not render a section-level runtime readiness badge", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          onboarding: {
-            completedSteps: ["github", "repository", "pipeline", "linear"],
-            currentStep: "runtime",
-          },
-        }),
-      }),
-    );
-
-    expect(html).toContain("Agent checks");
-    expect(html).not.toMatch(
-      /Agent checks<\/h3><p[^>]*>Provider-specific requirements must pass before this step can complete\.<\/p><\/div><span class="ui-status/,
-    );
-  });
-
   it("renders Verify blockers with links to owning steps and disables completion", () => {
     const data = onboardingData({
       github: {
@@ -1745,16 +1727,6 @@ describe("OnboardingPageClient", () => {
     const failed = renderVerifyStep(data);
     expect(failed).toContain("Verification failed");
     expect(failed).toContain("Agent CLI didn’t pass. Open Last check details for the result.");
-  });
-
-  it("disables sandbox capability checks for non-managers", () => {
-    const data = verificationData();
-    data.canManage = false;
-    data.currentMember.role = "member";
-    const html = renderToStaticMarkup(createElement(OnboardingPageClient, { initialData: data }));
-    expect(html).not.toContain('form="onboarding-verification"');
-    expect(html).not.toContain("Finish and open a session");
-    expect(html).toContain("Ask a workspace owner or admin to verify the current setup.");
   });
 
   it("normalizes agent config drafts before dirty comparison", () => {

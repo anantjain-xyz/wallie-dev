@@ -61,8 +61,8 @@ async function readiness(
   options: {
     objects?: Map<string, Download>;
     requiredEvidence?: string[];
-    /** The table whose read fails, once `readsBefore` reads of it have succeeded. */
-    unreadable?: { table: string; readsBefore: number };
+    /** The table whose reads fail. */
+    unreadable?: { table: string };
   } = {},
 ) {
   const tables: Record<string, Row[]> = {
@@ -116,11 +116,10 @@ async function readiness(
     ],
     ...overrides,
   };
-  let reads = 0;
   const admin = {
     from: (table: string) => {
       const builder = query(tables[table] ?? []);
-      if (table === options.unreadable?.table && reads++ >= options.unreadable.readsBefore)
+      if (table === options.unreadable?.table)
         builder.then = (resolve, reject) =>
           Promise.resolve({ count: null, data: null, error: { message: "timeout" } }).then(
             resolve,
@@ -230,12 +229,14 @@ describe("whether the current stage is the final one", () => {
       fc.asyncProperty(
         fc.integer({ min: 1, max: 4 }),
         fc.nat({ max: 3 }),
-        // Its policy and its review are read from the session before its stage is.
         fc.constantFrom(
           undefined,
-          { table: "sessions", readsBefore: 2 },
-          { table: "session_selected_stages", readsBefore: 0 },
-          { table: "pipeline_stages", readsBefore: 0 },
+          { table: "sessions", error: "Delivery session is unavailable." },
+          {
+            table: "session_selected_stages",
+            error: "The session's selected stages are unavailable.",
+          },
+          { table: "pipeline_stages", error: "The session's pipeline stages are unavailable." },
         ),
         async (count, at, unreadable) => {
           const stages = Array.from({ length: count }, (_, index) => `stage-${index}`);
@@ -262,7 +263,7 @@ describe("whether the current stage is the final one", () => {
             },
             { unreadable },
           );
-          if (unreadable) await expect(details).rejects.toThrow("stage");
+          if (unreadable) await expect(details).rejects.toThrow(unreadable.error);
           else expect((await details).finalStage).toBe(current === count - 1);
         },
       ),

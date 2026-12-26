@@ -77,6 +77,27 @@ export async function shouldCaptureValidationEvidence(
   return (await loadValidationProfile(...input)) !== null;
 }
 
+const EVIDENCE_UPLOAD_CONCURRENCY = 4;
+
+/** Keeps the results that are not null, in input order whatever order uploads finish in. */
+async function uploadInOrder<Item, Manifest>(
+  items: readonly Item[],
+  upload: (item: Item) => Promise<Manifest | null>,
+): Promise<Manifest[]> {
+  const results: Array<Manifest | null> = items.map(() => null);
+  let next = 0;
+  const drain = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await upload(items[index]);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(EVIDENCE_UPLOAD_CONCURRENCY, items.length) }, drain),
+  );
+  return results.filter((result) => result !== null);
+}
+
 /** Persist only already-redacted bytes. Storage identity is a path+digest, never a signed URL. */
 export async function persistValidationEvidence(input: {
   admin: AdminClient;
@@ -113,9 +134,9 @@ export async function persistValidationEvidence(input: {
     assets: CapturedEvidence["assets"],
     uploadSignal: AbortSignal | undefined,
   ) {
-    for (const asset of assets) {
+    const uploaded = await uploadInOrder(assets, async (asset) => {
       signal?.throwIfAborted();
-      if (uploadSignal?.aborted) break;
+      if (uploadSignal?.aborted) return null;
       const storagePath = `${workspaceId}/${runId}/${asset.id}`;
       try {
         const { error } = await untilAbort(
@@ -133,9 +154,9 @@ export async function persistValidationEvidence(input: {
         if (error) throw new Error("Upload unavailable.");
       } catch {
         signal?.throwIfAborted();
-        continue;
+        return null;
       }
-      manifests.push({
+      return {
         id: asset.id,
         key: asset.key,
         kind: asset.kind,
@@ -144,16 +165,17 @@ export async function persistValidationEvidence(input: {
         sha256: createHash("sha256").update(asset.bytes).digest("hex"),
         contentType: asset.contentType,
         sizeBytes: asset.bytes.length,
-      });
-    }
+      };
+    });
+    manifests.push(...uploaded);
   }
   async function uploadVisualProofs(
     proofs: CapturedEvidence["visualProofs"],
     uploadSignal: AbortSignal | undefined,
   ) {
-    for (const proof of proofs) {
+    const uploaded = await uploadInOrder(proofs, async (proof) => {
       signal?.throwIfAborted();
-      if (uploadSignal?.aborted) break;
+      if (uploadSignal?.aborted) return null;
       const storagePath = visualProofPath(workspaceId, runId, proof.id);
       try {
         const { error } = await untilAbort(
@@ -171,9 +193,9 @@ export async function persistValidationEvidence(input: {
         if (error) throw new Error("Upload unavailable.");
       } catch {
         signal?.throwIfAborted();
-        continue;
+        return null;
       }
-      visualProofManifests.push({
+      return {
         id: proof.id,
         evidenceKey: proof.key,
         label: proof.label,
@@ -184,8 +206,9 @@ export async function persistValidationEvidence(input: {
         sizeBytes: proof.bytes.length,
         widthPx: proof.width,
         heightPx: proof.height,
-      });
-    }
+      };
+    });
+    visualProofManifests.push(...uploaded);
   }
   if (finalizationDeadlineMs === undefined) {
     await uploadAssets(evidence.assets, signal);

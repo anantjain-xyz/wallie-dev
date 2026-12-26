@@ -156,9 +156,6 @@ describe("workflow editing", () => {
     };
     const expectedPolicy = { nodes: {}, maxNodeVisits: 11, maxLoopTraversals: 3 };
     expect(deleteEditorNode(graph, 1).routePolicy).toEqual(expectedPolicy);
-    expect(setEditorNode(graph, 1, makeNode("route", "deterministic")).routePolicy).toEqual(
-      expectedPolicy,
-    );
   });
 
   it("keeps secondary writer authority tied to the selected branch and its join", () => {

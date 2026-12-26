@@ -542,6 +542,82 @@ describe("durable validation evidence", () => {
       }
     },
   );
+  it.each(["assets", "visualProofs"] as const)(
+    "uploads at most four %s at once and records them in capture order without the failed one",
+    async (kind) => {
+      const admin = adminMock();
+      const base = evidence();
+      const ids = Array.from({ length: 6 }, (_, index) => `file-${index}`);
+      const capture: Parameters<typeof persistValidationEvidence>[0]["evidence"] = {
+        ...base,
+        assets:
+          kind === "assets"
+            ? ids.map((id) => ({ ...base.assets[0], id, key: `unit/${id}`, required: false }))
+            : [],
+        visualProofs:
+          kind === "visualProofs"
+            ? ids.map((id) => ({
+                bytes: Buffer.from(id),
+                commandKey: "unit",
+                height: 1,
+                id,
+                key: `unit/${id}`,
+                label: id,
+                required: false,
+                width: 1,
+              }))
+            : [],
+      };
+      const pending: Array<(result: { error: Error | null }) => void> = [];
+      mocks.upload.mockImplementation(
+        () => new Promise((resolve) => pending.push((result) => resolve(result))),
+      );
+      const operation = persistValidationEvidence({
+        admin: admin as never,
+        workspaceId: "ws",
+        runId: "run",
+        evidence: capture,
+      });
+      await vi.waitFor(() => expect(pending).toHaveLength(4));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(pending).toHaveLength(4);
+      // The last started finishes first, and the second one fails.
+      pending[3]({ error: null });
+      await vi.waitFor(() => expect(pending).toHaveLength(5));
+      pending[1]({ error: new Error("refused") });
+      await vi.waitFor(() => expect(pending).toHaveLength(6));
+      for (const index of [5, 4, 2, 0]) pending[index]({ error: null });
+      await operation;
+      const recorded = admin.rpc.mock.calls[0][1][
+        kind === "assets" ? "p_assets" : "p_visual_proofs"
+      ] as Array<{ id: string }>;
+      expect(recorded.map(({ id }) => id)).toEqual(ids.filter((id) => id !== "file-1"));
+    },
+  );
+  it("starts no further upload and records nothing once the attempt is aborted", async () => {
+    const admin = adminMock();
+    const base = evidence();
+    const parent = new AbortController();
+    mocks.upload.mockImplementation(() => new Promise(() => undefined));
+    const operation = persistValidationEvidence({
+      admin: admin as never,
+      workspaceId: "ws",
+      runId: "run",
+      evidence: {
+        ...base,
+        assets: Array.from({ length: 6 }, (_, index) => ({ ...base.assets[0], id: `${index}` })),
+      },
+      signal: parent.signal,
+    });
+    const reason = new Error("Attempt was canceled");
+    const outcome = expect(operation).rejects.toBe(reason);
+    await vi.waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(4));
+    parent.abort(reason);
+    await outcome;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mocks.upload).toHaveBeenCalledTimes(4);
+    expect(admin.rpc).not.toHaveBeenCalled();
+  });
   it("uses static diagnostics on a failed record write", async () => {
     const admin = adminMock();
     admin.rpc.mockReturnValue(Promise.resolve({ data: null, error: new Error("secret") }));

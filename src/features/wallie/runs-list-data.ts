@@ -22,7 +22,7 @@ import {
   type RunStageOption,
 } from "@/features/wallie/runs-list-options";
 import { parseRunsListQuery, type RunsListSearchParams } from "@/features/wallie/runs-list-state";
-import { loadWorkspaceLayoutContext } from "@/features/workspaces/workspace-layout-data";
+import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 
 export type RunsListState =
   | { kind: "ready"; page: WorkspaceRunCatalogPage }
@@ -61,7 +61,7 @@ export async function loadRunsListData(
   factories: readonly BrowseFactory[],
   factoryId?: string,
 ): Promise<RunsListData> {
-  const { supabase, workspace } = await loadWorkspaceLayoutContext(workspaceSlug);
+  const { supabase, workspace } = await loadAuthenticatedWorkspaceContext(workspaceSlug);
   const parsed = parseRunsListQuery(searchParams);
   const scope = { supabase, workspaceId: workspace.id, factoryId };
   const query = parsed.data ?? {};

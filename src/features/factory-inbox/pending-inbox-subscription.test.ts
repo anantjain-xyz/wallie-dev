@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RECOVERY_POLL_MS } from "@/features/wallie/realtime-recovery";
 import type { SupabasePublicConfig } from "@/lib/supabase/config";
@@ -98,6 +98,7 @@ afterEach(() => {
   stop = undefined;
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
 
@@ -271,5 +272,76 @@ describe("pending Inbox subscription", () => {
 
     expect(realtime.controls).toHaveLength(2);
     expect(fetchCounts).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("pending Inbox count read", () => {
+  beforeAll(async () => {
+    // Loaded up front so the read's dynamic import settles under fake timers.
+    await import("@/lib/supabase/browser");
+  });
+
+  /** Runs the subscription's own read through the real browser client. */
+  function read(respond: (init?: RequestInit) => Promise<Response>) {
+    const fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => respond(init));
+    vi.stubGlobal("fetch", fetch);
+    const subscription = createPendingInboxSubscription({ config, memberId, workspaceId });
+    stop = subscription.start();
+    return { fetch, subscription };
+  }
+
+  it("asks the database directly with one request", async () => {
+    const { fetch, subscription } = read(async () =>
+      Response.json({ clarification: 1, review: 2 }),
+    );
+    await settle();
+
+    expect(subscription.getSnapshot()).toEqual({
+      counts: { clarification: 1, review: 2 },
+      status: "ready",
+      total: 3,
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    const [input, init] = fetch.mock.calls[0]!;
+    expect(String(input)).toBe("https://supabase.test/rest/v1/rpc/get_factory_inbox_counts");
+    expect(JSON.parse(String(init?.body))).toEqual({ p_workspace_id: workspaceId });
+  });
+
+  it.each([
+    ["the caller may not see the workspace", async () => Response.json(null), "unavailable"],
+    [
+      "the session is signed out",
+      async () => Response.json({ code: "42501", message: "permission denied" }, { status: 401 }),
+      "unavailable",
+    ],
+    [
+      "the database fails",
+      async () => Response.json({ code: "XX000", message: "boom" }, { status: 500 }),
+      "error",
+    ],
+    ["the answer is malformed", async () => Response.json({ review: -1 }), "error"],
+    ["the network fails", () => Promise.reject(new TypeError("Failed to fetch")), "error"],
+  ])("hides the count when %s", async (_name, respond, status) => {
+    const { subscription } = read(respond);
+    await settle();
+    expect(subscription.getSnapshot()).toEqual({ counts: null, status, total: null });
+  });
+
+  it("cancels the request when recovery abandons the read", async () => {
+    let signal: AbortSignal | null | undefined;
+    const { fetch, subscription } = read((init) => {
+      signal = init?.signal;
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal?.reason));
+      });
+    });
+    await settle();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(signal?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(RECOVERY_POLL_MS);
+
+    expect(signal?.aborted).toBe(true);
+    expect(subscription.getSnapshot()).toEqual({ counts: null, status: "loading", total: null });
   });
 });

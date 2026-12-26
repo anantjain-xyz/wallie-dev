@@ -26,9 +26,6 @@ vi.mock("@/features/workspaces/authenticated-context", async (importActual) => (
   ...(await importActual<typeof import("@/features/workspaces/authenticated-context")>()),
   loadAuthenticatedWorkspaceContext: async () => server.context,
 }));
-vi.mock("@/features/workspaces/workspace-layout-data", () => ({
-  loadWorkspaceLayoutContext: async () => server.context,
-}));
 
 setUpOverlayDom();
 
@@ -69,7 +66,6 @@ describe("the setup action of a workspace without sessions", () => {
         };
         server.context = {
           currentMember,
-          onboarding,
           supabase: { from: () => query },
           workspace,
         };

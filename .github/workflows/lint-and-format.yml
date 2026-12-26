@@ -18,7 +18,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  lint-and-format:
+  # `formatting-and-lint` and `types-and-boundaries` together run the commands of
+  # `pnpm check:fast`, in order, at the same time as each other. Each step runs
+  # even after an earlier one fails, so one CI round reports every failure.
+  formatting-and-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -44,8 +47,6 @@ jobs:
         id: install
         run: pnpm install --frozen-lockfile
 
-      # These steps run the commands of `pnpm check:fast` in order. Each runs
-      # even after an earlier one fails, so one CI round reports every failure.
       - name: Verify validation contract
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm verify:validation
@@ -61,6 +62,29 @@ jobs:
       - name: Lint
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm lint
+
+  types-and-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+
+      - name: Install dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -81,3 +105,23 @@ jobs:
       - name: Check unused files, dependencies and exports
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm check:unused
+
+  # Required status check. It always runs and succeeds only when both jobs
+  # succeeded, so failed, cancelled, or skipped jobs cannot report success.
+  lint-and-format:
+    needs: [formatting-and-lint, types-and-boundaries]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every fast validation job to pass
+        env:
+          LINT_RESULT: ${{ needs.formatting-and-lint.result }}
+          TYPES_RESULT: ${{ needs.types-and-boundaries.result }}
+        run: |
+          if [ "$LINT_RESULT" != "success" ] || [ "$TYPES_RESULT" != "success" ]; then
+            echo "::error::Fast validation finished with formatting and lint '$LINT_RESULT' and types and boundaries '$TYPES_RESULT'; both must succeed."
+            exit 1
+          fi
+          echo "All fast validation passed."

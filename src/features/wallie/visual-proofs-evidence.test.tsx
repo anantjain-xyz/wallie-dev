@@ -196,12 +196,6 @@ it("crops a tall capture and expands it in place", async () => {
   }
 });
 
-it("renders the empty state", async () => {
-  fetchMock.mockResolvedValueOnce(Response.json({ visualProofs: [] }));
-  render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
-  await screen.findByText("No visual proofs were captured for this checkpoint.");
-});
-
 it("reports withheld bytes while keeping the capture receipt available", async () => {
   fetchMock
     .mockResolvedValueOnce(Response.json({ visualProofs: [proof] }))

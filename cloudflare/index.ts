@@ -14,8 +14,11 @@ import { processClaimedCursorAuthFlow } from "@/lib/cursor/auth-processor";
 import { registerWorker, sendHeartbeat, deregisterWorker } from "@/worker/heartbeat";
 import {
   dispatchWork,
+  CURRENT_DISPATCHER,
   ensureWorkflow,
   recoverAttempt,
+  RETIRED_DISPATCHERS,
+  WORKER_LOCATION,
   type AttemptParams,
   type AuthParams,
 } from "@/worker/cloudflare/dispatch";
@@ -108,7 +111,8 @@ const enabled = (env: Env) => {
     config.WALLIE_WORKER_DISPATCH_ENABLED === "true" || config.WALLIE_WORKER_AUTH_ENABLED === "true"
   );
 };
-const dispatcher = (env: Env) => env.DISPATCHER.getByName("production");
+const dispatcher = (env: Env) =>
+  env.DISPATCHER.getByName(CURRENT_DISPATCHER, { locationHint: WORKER_LOCATION });
 /** How soon the dispatcher looks again while it has work in hand. */
 const BUSY_REARM_MS = 2_000;
 /** Longest gap between full passes while jobs only run; it bounds how late a bot notice can be. */
@@ -122,7 +126,15 @@ export class Dispatcher extends DurableObject<Env> {
   /** Until then an alarm only looks for a due job. In memory: a restart runs a full pass. */
   private nextFullPassAt?: number;
 
+  /** A retired object neither works nor arms an alarm, so its last alarm ends it. */
+  private retired() {
+    return RETIRED_DISPATCHERS.some((name) =>
+      this.ctx.id.equals(this.env.DISPATCHER.idFromName(name)),
+    );
+  }
+
   async kick() {
+    if (this.retired()) return;
     if (!enabled(this.env)) return;
     this.nextFullPassAt = undefined;
     const alarm = await this.ctx.storage.getAlarm();
@@ -131,6 +143,7 @@ export class Dispatcher extends DurableObject<Env> {
   }
 
   override async alarm() {
+    if (this.retired()) return;
     // RPC wake-ups may arrive while remote APIs are pending. Share one batch
     // without holding blockConcurrencyWhile's 30-second initialization gate.
     if (this.activeDispatch) return this.activeDispatch;
