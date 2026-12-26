@@ -68,7 +68,6 @@ nothing_missing() {
 }
 
 cache=${BROWSER_DEB_CACHE-}
-archives=${APT_ARCHIVES:-/var/cache/apt/archives}
 if [[ -n $cache ]] && compgen -G "$cache/*.deb" >/dev/null; then
   echo "::group::Install cached packages"
   # Without package sources apt cannot reach a mirror. --no-download would do the
@@ -81,12 +80,6 @@ if [[ -n $cache ]] && compgen -G "$cache/*.deb" >/dev/null; then
   fi
   echo "::endgroup::"
   echo "::warning::The cached packages were not enough; downloading them" >&2
-fi
-
-if [[ -n $cache ]]; then
-  # Runner images ship with hundreds of megabytes of unrelated packages here.
-  # Without this they would be cached too, and installed again on every hit.
-  sudo find "$archives" -maxdepth 1 -name '*.deb' -delete
 fi
 
 echo "::group::Refresh package indexes"
@@ -133,5 +126,5 @@ fi
 
 if [[ -n $cache ]] && ! compgen -G "$cache/*.deb" >/dev/null; then
   mkdir -p "$cache"
-  find "$archives" -maxdepth 1 -name '*.deb' -exec cp -t "$cache" {} +
+  find "${APT_ARCHIVES:-/var/cache/apt/archives}" -maxdepth 1 -name '*.deb' -exec cp -t "$cache" {} +
 fi

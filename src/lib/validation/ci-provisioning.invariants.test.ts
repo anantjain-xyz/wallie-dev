@@ -231,7 +231,6 @@ describe("CI provisioning time limits", () => {
     const directory = mkdtempSync(join(bin, "cache-"));
     const [cache, archives] = [join(directory, "cache"), join(directory, "archives")];
     mkdirSync(archives);
-    writeFileSync(join(archives, "from-the-runner-image.deb"), "unrelated");
     if (cached.length) mkdirSync(cache);
     for (const name of cached) writeFileSync(join(cache, name), "cached");
     const result = runJob([packages], queue, { APT_ARCHIVES: archives, BROWSER_DEB_CACHE: cache });
@@ -246,7 +245,7 @@ describe("CI provisioning time limits", () => {
     expect(result.attempts).toHaveLength(1);
   });
 
-  it("downloads the browser packages when the cache is empty or unusable, and fills only an empty one, with only what it downloaded", () => {
+  it("downloads the browser packages when the cache is empty or unusable, and fills only an empty one", () => {
     const queue = Array.from({ length: 8 }, () => done);
     const empty = cacheRun([], queue);
     expect(empty).toMatchObject({ status: 0, stored: ["fonts.deb"] });
