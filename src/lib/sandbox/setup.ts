@@ -32,6 +32,30 @@ const NODE_VERSION_CHECK =
     "const [major,minor]=process.versions.node.split('.').map(Number); if (major < 22 || (major === 22 && minor < 13)) process.exit(1)",
   );
 
+/** The global Playwright version every session sandbox gets. Its range is repeated in BROWSER_CHECK. */
+export const PLAYWRIGHT_PACKAGE = "playwright@^1.56.0";
+
+// The timer and process.exit bound a launch or close that hangs; Playwright kills its browser on exit.
+const BROWSER_CHECK_SCRIPT = `
+setTimeout(() => process.exit(1), 20000);
+const playwright = process.argv[1] + "/playwright";
+const { version } = require(playwright + "/package.json");
+if (!/^1\\.(5[6-9]|[6-9]\\d|\\d{3,})\\.\\d+$/.test(version)) process.exit(1);
+require(playwright).chromium.launch({ headless: true })
+  .then((browser) => browser.close())
+  .then(() => process.exit(0), () => process.exit(1));
+`;
+
+/**
+ * Succeeds only when the image already has the global Playwright and a Chromium that launches.
+ * A launch also proves the system libraries. Without a global `playwright` it stops at `command -v`.
+ */
+export const BROWSER_CHECK = `(
+    command -v playwright &&
+    global_packages="$(npm root -g)" &&
+    node -e ${shellQuote(BROWSER_CHECK_SCRIPT)} "$global_packages"
+  ) >/dev/null 2>&1`;
+
 export async function prepareSessionSandbox(input: {
   handle: SandboxHandle;
   provider: SandboxProvider;
@@ -252,9 +276,11 @@ function resolveBrowserBootstrap(provider: SandboxProvider): string {
   }
 
   return `(
-    npm install -g playwright@^1.56.0 &&
-    if command -v sudo >/dev/null 2>&1; then sudo playwright install-deps chromium; else playwright install-deps chromium; fi &&
-    playwright install chromium
+    ${BROWSER_CHECK} || (
+      npm install -g ${PLAYWRIGHT_PACKAGE} &&
+      if command -v sudo >/dev/null 2>&1; then sudo playwright install-deps chromium; else playwright install-deps chromium; fi &&
+      playwright install chromium
+    )
   )`;
 }
 
