@@ -328,6 +328,7 @@ export async function createSessionCommand({
   let pinned: Awaited<ReturnType<typeof loadActiveFactoryExecution>>;
   let repositoryFactoryId: string;
   let reviewedRouting = false;
+  let pendingTitle: Promise<string | null> | undefined;
   try {
     const [factory] = await loadBrowserSessionFactories({
       supabase: reader,
@@ -347,6 +348,12 @@ export async function createSessionCommand({
         "Restore the archived factory before starting a session.",
         "factory_archived",
       );
+    }
+    // The model call is slow, so it overlaps the remaining checks. It starts only
+    // once factory access is confirmed. A later refusal returns without awaiting
+    // it, so a rejection must already be handled here.
+    if (!intent.title?.trim() && !normalized.linearIssueId) {
+      pendingTitle = generateSessionTitle(normalized.promptMd).catch(() => null);
     }
     pinned = factoryId
       ? await loadActiveFactoryExecution(reader, actor.workspaceId, factoryId)
@@ -626,7 +633,7 @@ export async function createSessionCommand({
     const title =
       linearIssue?.title ??
       (intent.title?.trim() ||
-        (await generateSessionTitle(normalized.promptMd)) ||
+        (await (pendingTitle ?? generateSessionTitle(normalized.promptMd))) ||
         normalized.title);
     const result = await createSessionWithFirstJob({
       admin,
