@@ -178,6 +178,19 @@ only for signature compatibility.
 
 RLS predicates are evaluated per row, so their shape decides read cost:
 
+- On a table that whole-workspace reads scan or count, compare the row with a
+  set resolved once per statement instead of calling a helper with the row's
+  ids. The `sessions` and `agent_runs` SELECT policies use
+  `= any ((select internal.current_user_factory_ids())::uuid[])`: the
+  uncorrelated `(select …)` becomes an InitPlan, so the helper runs once per
+  policy however many rows the statement reads. The helper returns exactly the
+  factories for which `internal.can_access_factory` is true; change the two
+  together. Matching on `factory_id` alone is safe only where
+  `(workspace_id, factory_id)` is a foreign key to `factories`.
+  `supabase/tests/factory_access_once_per_statement.sql` compares both rules for
+  every kind of caller and counts the helper calls.
+- `agent_runs` has no `factory_id`, so its policy reads the session's with a
+  scalar subquery, which stays one primary-key probe per run.
 - Do not write `EXISTS (select … from <parent> where … and <definer helper>(…))`
   in a policy. The planner may hash that subquery over the entire parent table,
   calling the helper once per parent row. Use one definer helper keyed on the
@@ -188,7 +201,8 @@ RLS predicates are evaluated per row, so their shape decides read cost:
   per-row helpers in PL/pgSQL and make the nested call a bare `return <call>`
   expression so its plan is reused for the rest of the transaction.
   `internal.can_access_session`, which backs most session-child policies, has
-  this shape.
+  this shape. Those tables are read by session or by page, so a per-row helper is
+  affordable there.
 - An invoker page RPC pays every table's policy for each row it reads, not each
   row it returns. Select the page from an index whose order matches the page,
   attach a parent with a correlated `LIMIT 1` primary-key probe rather than a

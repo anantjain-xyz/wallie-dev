@@ -45,7 +45,7 @@ where (policy.polroles @> array[0::oid] or policy.polroles @> array[role_name::r
     select 1 from unnest(array[pg_get_expr(policy.polqual, policy.polrelid),
       pg_get_expr(policy.polwithcheck, policy.polrelid)]) expression
     where expression <> 'false'
-      and expression !~ '(auth\.uid\(\)|internal\.(current_user_workspace_ids|can_\w+)\()'
+      and expression !~ '(auth\.uid\(\)|internal\.(current_user_(workspace|factory)_ids|can_\w+)\()'
   );
 select is_empty($$
   select role_name, table_name, visible || ' rows' as reason from stranger_read where visible > 0
