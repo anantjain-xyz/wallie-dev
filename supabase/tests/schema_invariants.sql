@@ -303,6 +303,7 @@ select set_eq(
 create temp table membership_helpers(signature text primary key);
 insert into membership_helpers values
   ('internal.current_user_workspace_ids()'),
+  ('internal.current_user_factory_ids()'),
   ('internal.can_manage_workspace(uuid)'),
   ('internal.can_access_factory(uuid,uuid)'),
   ('internal.can_manage_factory(uuid,uuid)'),

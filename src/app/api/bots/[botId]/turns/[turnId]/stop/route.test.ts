@@ -62,6 +62,7 @@ beforeEach(() => {
   clearRateLimitsForTesting();
   mocks.user.mockResolvedValue({ id: "user" });
   mocks.rpc.mockResolvedValue({ data: stopped(), error: null });
+  mocks.wake.mockResolvedValue(undefined);
 });
 
 describe("bot turn stop route", () => {

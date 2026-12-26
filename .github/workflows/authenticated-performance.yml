@@ -76,7 +76,11 @@ jobs:
             exit 1
           }
 
+      # On a pull request lint-and-format and route-budgets type-check the same
+      # commit. A manual run has no such jobs, so its build checks types itself.
       - name: Verify signed-in runtime responses
+        env:
+          WALLIE_SKIP_BUILD_TYPECHECK: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: pnpm bench:authenticated
 
       - name: Upload timing and budget results
@@ -87,7 +91,3 @@ jobs:
           path: bench-results/authenticated-runtime.json
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Stop local Supabase
-        if: always()
-        run: supabase stop --no-backup >/dev/null 2>&1

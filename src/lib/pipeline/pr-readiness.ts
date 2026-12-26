@@ -21,7 +21,7 @@ import {
   type StoredEvidenceRecord,
 } from "@/lib/validation-evidence/read-run-evidence";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { Database, Json } from "@/lib/supabase/database.types";
+import type { Database, Json, Tables } from "@/lib/supabase/database.types";
 import type { PrReadinessStatus } from "@/lib/pipeline/types";
 import {
   readObservedReviewThreads,
@@ -729,49 +729,41 @@ type LoadedPrReadinessInput = {
   visualProofs: RetainedVisualProofs;
   artifactBlockingTarget: PrReadinessArtifactBlockingTarget | null;
   reviewHold: PrReviewHoldDetail | null;
+  /** Whether the current stage is the final one. False unless the caller asked for it. */
+  finalStage: boolean;
 };
 
-async function loadSessionPolicy(
+const READINESS_SESSION_FIELDS =
+  "id, workspace_id, pipeline_id, artifact_review_revision, current_stage_id, current_artifact_id, archived_at, execute_pinned_definition, pinned_delivery_policy_revision_id, factory_definition_revision_id";
+
+type ReadinessSession = Pick<
+  Tables<"sessions">,
+  | "id"
+  | "workspace_id"
+  | "pipeline_id"
+  | "artifact_review_revision"
+  | "current_stage_id"
+  | "current_artifact_id"
+  | "archived_at"
+  | "execute_pinned_definition"
+  | "pinned_delivery_policy_revision_id"
+  | "factory_definition_revision_id"
+>;
+
+/** The delivery policy revision that governs the session, or null when it has none. */
+async function loadPolicyRevisionId(
   admin: AdminClient,
-  sessionId: string,
-): Promise<SessionPolicyRow | null> {
-  const { data: session, error: sessionError } = await admin
-    .from("sessions")
-    .select(
-      "id, workspace_id, pipeline_id, execute_pinned_definition, pinned_delivery_policy_revision_id",
-    )
-    .eq("id", sessionId)
-    .maybeSingle();
-  if (sessionError) throw new Error("Delivery session is unavailable.");
-  if (!session) return null;
-  let revisionId = session.pinned_delivery_policy_revision_id;
-  if (!session.execute_pinned_definition) {
-    const { data: policy, error: policyError } = await admin
-      .from("delivery_policies")
-      .select("current_revision_id")
-      .eq("workspace_id", session.workspace_id)
-      .eq("pipeline_id", session.pipeline_id)
-      .maybeSingle();
-    if (policyError) throw new Error("Delivery policy is unavailable.");
-    revisionId = policy?.current_revision_id ?? null;
-  }
-  if (!revisionId) return null;
-  const { data: revision, error: revisionError } = await admin
-    .from("delivery_policy_revisions")
-    .select("id, workspace_id, pipeline_id, requirements")
-    .eq("id", revisionId)
+  session: ReadinessSession,
+): Promise<string | null> {
+  if (session.execute_pinned_definition) return session.pinned_delivery_policy_revision_id;
+  const { data: policy, error } = await admin
+    .from("delivery_policies")
+    .select("current_revision_id")
     .eq("workspace_id", session.workspace_id)
     .eq("pipeline_id", session.pipeline_id)
     .maybeSingle();
-  if (revisionError || !revision) throw new Error("Delivery policy is unsupported.");
-  const requirements = deliveryRequirementsSchema.safeParse(revision.requirements);
-  if (!requirements.success) throw new Error("Delivery policy is unsupported.");
-  return {
-    pipeline_id: session.pipeline_id,
-    workspace_id: session.workspace_id,
-    policy_revision_id: revision.id,
-    requirements: requirements.data,
-  };
+  if (error) throw new Error("Delivery policy is unavailable.");
+  return policy?.current_revision_id ?? null;
 }
 
 /** The all-checks summary, or null when absent or malformed (never read as green). */
@@ -781,23 +773,60 @@ function readAllChecksObservation(payload: Json): AllChecksObservation | null {
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * The repository and its GitHub installation. Failures are returned, not thrown,
+ * so the caller reports an evidence failure ahead of them whichever ends first.
+ */
+async function readRepositoryAvailability(admin: AdminClient, repositoryId: string | null) {
+  const none = { data: null, error: null };
+  const repositoryResult = repositoryId
+    ? await admin
+        .from("github_repositories")
+        .select(
+          "id, full_name, html_url, repo_id, is_archived, github_installation_id, workspace_id",
+        )
+        .eq("id", repositoryId)
+        .maybeSingle()
+    : none;
+  const installationId = repositoryResult.data?.github_installation_id;
+  const installationResult = installationId
+    ? await admin
+        .from("github_installations")
+        .select("id, suspended")
+        .eq("id", installationId)
+        .maybeSingle()
+    : none;
+  return { repositoryResult, installationResult };
+}
+
+/**
+ * Load everything one evaluation reads. The session is read once and first, so
+ * its review revision is never newer than the threads it is evaluated with.
+ * Later reads run together; errors are still checked in a fixed order.
+ */
 async function loadEvaluatorInput(
   admin: AdminClient,
   sessionId: string,
+  options: { finalStage: boolean },
 ): Promise<LoadedPrReadinessInput | null> {
-  const policy = await loadSessionPolicy(admin, sessionId);
-  if (!policy) return null;
-
   const { data: session, error: sessionError } = await admin
     .from("sessions")
-    .select(
-      "id, workspace_id, pipeline_id, artifact_review_revision, current_stage_id, current_artifact_id, archived_at, phase_status",
-    )
+    .select(READINESS_SESSION_FIELDS)
     .eq("id", sessionId)
     .maybeSingle();
-  if (sessionError || !session) throw new Error("Delivery session is unavailable.");
+  if (sessionError) throw new Error("Delivery session is unavailable.");
+  if (!session) return null;
+  const revisionId = await loadPolicyRevisionId(admin, session);
+  if (!revisionId) return null;
 
-  const [syncResult, headResult, queueResult, blockingResult] = await Promise.all([
+  const [revisionResult, syncResult, headResult, queueResult, blockingResult] = await Promise.all([
+    admin
+      .from("delivery_policy_revisions")
+      .select("id, workspace_id, pipeline_id, requirements")
+      .eq("id", revisionId)
+      .eq("workspace_id", session.workspace_id)
+      .eq("pipeline_id", session.pipeline_id)
+      .maybeSingle(),
     admin
       .from("session_pr_sync")
       .select(
@@ -818,7 +847,7 @@ async function loadEvaluatorInput(
     admin
       .from("artifact_review_threads")
       .select("id, artifact_id, artifact_version, stage_slug", { count: "exact" })
-      .eq("workspace_id", policy.workspace_id)
+      .eq("workspace_id", session.workspace_id)
       .eq("session_id", sessionId)
       .eq("kind", "blocking")
       .eq("status", "open")
@@ -826,8 +855,26 @@ async function loadEvaluatorInput(
       .order("id", { ascending: true })
       .limit(1),
   ]);
+  if (revisionResult.error || !revisionResult.data)
+    throw new Error("Delivery policy is unsupported.");
+  const requirements = deliveryRequirementsSchema.safeParse(revisionResult.data.requirements);
+  if (!requirements.success) throw new Error("Delivery policy is unsupported.");
+  const policy: SessionPolicyRow = {
+    pipeline_id: session.pipeline_id,
+    workspace_id: session.workspace_id,
+    policy_revision_id: revisionResult.data.id,
+    requirements: requirements.data,
+  };
   if (syncResult.error || headResult.error || queueResult.error || blockingResult.error)
     throw new Error("PR delivery state is unavailable.");
+
+  // Only code delivery has a final stage to gate. The lookup runs beside the
+  // rest, but a failure surfaces only after every other read has succeeded.
+  const finalStage =
+    options.finalStage && policy.requirements.deliveryMode === "code"
+      ? currentStageIsFinal(admin, session)
+      : Promise.resolve(false);
+  finalStage.catch(() => {});
 
   const [epochResult, checkpointResult, githubResult] = await Promise.all([
     syncResult.data?.current_epoch_id
@@ -862,19 +909,6 @@ async function loadEvaluatorInput(
     throw new Error("PR delivery identity is unavailable.");
 
   const checkpoint = checkpointResult.data;
-  const {
-    evidenceRow,
-    evidence,
-    accessibleAssetKeys,
-    visualProofs,
-    evidenceAssets,
-    browserEvidence,
-  } = await readRetainedRunValidationEvidence({
-    admin,
-    checkpoint,
-    requiredKeys: policy.requirements.requiredEvidence,
-  });
-
   const githubObservation =
     githubResult.data && githubResult.data.source === "github" ? githubResult.data : null;
   const githubPayload = githubObservation
@@ -890,27 +924,21 @@ async function loadEvaluatorInput(
   // Repository/installation availability for the consumed observation, mirroring
   // the currentness view. A missing repository row is unavailable, not neutral.
   const repositoryId = githubObservation?.repository_id ?? epochResult.data?.repository_id ?? null;
-  const repositoryResult = repositoryId
-    ? await admin
-        .from("github_repositories")
-        .select(
-          "id, full_name, html_url, repo_id, is_archived, github_installation_id, workspace_id",
-        )
-        .eq("id", repositoryId)
-        .maybeSingle()
-    : { data: null, error: null as null };
+  const [
+    { evidenceRow, evidence, accessibleAssetKeys, visualProofs, evidenceAssets, browserEvidence },
+    { repositoryResult, installationResult },
+  ] = await Promise.all([
+    readRetainedRunValidationEvidence({
+      admin,
+      checkpoint,
+      requiredKeys: policy.requirements.requiredEvidence,
+    }),
+    readRepositoryAvailability(admin, repositoryId),
+  ]);
   if (repositoryResult.error) throw new Error("PR delivery repository is unavailable.");
-  const repositoryRow = repositoryResult.data ?? null;
-  let installationRow: { id: string; suspended: boolean } | null = null;
-  if (repositoryRow?.github_installation_id) {
-    const { data: installation, error: installationError } = await admin
-      .from("github_installations")
-      .select("id, suspended")
-      .eq("id", repositoryRow.github_installation_id)
-      .maybeSingle();
-    if (installationError) throw new Error("PR delivery installation is unavailable.");
-    installationRow = installation ?? null;
-  }
+  if (installationResult.error) throw new Error("PR delivery installation is unavailable.");
+  const repositoryRow = repositoryResult.data;
+  const installationRow = installationResult.data;
   const repository =
     repositoryRow && repositoryRow.workspace_id === policy.workspace_id
       ? {
@@ -1022,6 +1050,7 @@ async function loadEvaluatorInput(
           stageSlug: blockingResult.data[0].stage_slug,
         }
       : null,
+    finalStage: await finalStage,
   };
 }
 
@@ -1094,17 +1123,10 @@ export async function recordPrReadinessDecision(
 }
 
 /** True when the session's current stage is its final selected stage: only final approval delivers. */
-async function currentStageIsFinal(admin: AdminClient, sessionId: string): Promise<boolean> {
-  const { data: session, error: sessionError } = await admin
-    .from("sessions")
-    .select(
-      "current_stage_id, pipeline_id, workspace_id, execute_pinned_definition, factory_definition_revision_id",
-    )
-    .eq("id", sessionId)
-    .maybeSingle();
-  if (sessionError)
-    throw new Error("The session's current stage is unavailable.", { cause: sessionError });
-  if (!session) return false;
+async function currentStageIsFinal(
+  admin: AdminClient,
+  session: ReadinessSession,
+): Promise<boolean> {
   if (session.execute_pinned_definition) {
     const definition = await loadPinnedFactoryExecution(admin, session);
     return definition?.stages.at(-1)?.id === session.current_stage_id;
@@ -1112,7 +1134,7 @@ async function currentStageIsFinal(admin: AdminClient, sessionId: string): Promi
   const { data: selection, error: selectionError } = await admin
     .from("session_selected_stages")
     .select("stage_id")
-    .eq("session_id", sessionId)
+    .eq("session_id", session.id)
     .limit(200);
   if (selectionError)
     throw new Error("The session's selected stages are unavailable.", { cause: selectionError });
@@ -1429,12 +1451,10 @@ export async function loadSessionPrReadinessDetails(
   admin: AdminClient,
   sessionId: string,
 ): Promise<PrReadinessDetails | null> {
-  const loaded = await loadEvaluatorInput(admin, sessionId);
+  const loaded = await loadEvaluatorInput(admin, sessionId, { finalStage: true });
   if (!loaded) return null;
   const evaluated = evaluatePrReadiness(loaded.input);
-  const finalStage =
-    loaded.policy.requirements.deliveryMode === "code" &&
-    (await currentStageIsFinal(admin, sessionId));
+  const { finalStage } = loaded;
   const requirements = loaded.policy.requirements;
   const observation = loaded.input.github?.observation ?? null;
   // The refresh queue retains the previous observation until a successor PR
@@ -1566,7 +1586,7 @@ export async function evaluateSessionReviewReadiness(
   admin: AdminClient,
   sessionId: string,
 ): Promise<SessionReviewReadiness | null> {
-  const loaded = await loadEvaluatorInput(admin, sessionId);
+  const loaded = await loadEvaluatorInput(admin, sessionId, { finalStage: false });
   if (!loaded) return null;
   return {
     requirements: loaded.policy.requirements,
@@ -1598,16 +1618,14 @@ export async function evaluateSessionPrReadiness(
   sessionId: string,
   options: { record?: boolean } = {},
 ): Promise<SessionPrReadinessOutcome | null> {
-  const loaded = await loadEvaluatorInput(admin, sessionId);
+  const loaded = await loadEvaluatorInput(admin, sessionId, { finalStage: true });
   if (!loaded) return null;
-  const { policy, input } = loaded;
+  const { policy, input, finalStage } = loaded;
   const evaluation = evaluatePrReadiness(input);
   const record = options.record ?? true;
   // Analysis delivery is explicitly not applicable and never synthesizes a
   // PR. Mid-pipeline approval does not deliver, so only final-stage code
   // sessions persist decisions; the gate itself re-validates currentness.
-  const finalStage =
-    policy.requirements.deliveryMode === "code" && (await currentStageIsFinal(admin, sessionId));
   if (!finalStage || !record || !input.github) {
     return { policy, evaluation, finalStage, recorded: false };
   }

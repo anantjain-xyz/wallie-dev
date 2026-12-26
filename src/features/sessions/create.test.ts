@@ -9,19 +9,6 @@ const ATTACHMENT_ID = "44444444-4444-4444-8444-444444444444";
 const SOURCE_SESSION_ID = "deadbeef-5555-4555-8555-555555555555";
 
 describe("createSessionPayloadSchema", () => {
-  it("accepts either a prompt or a Linear issue URL", () => {
-    expect(
-      createSessionPayloadSchema.safeParse({ promptMd: "Build it", workspaceId: WORKSPACE_ID })
-        .success,
-    ).toBe(true);
-    expect(
-      createSessionPayloadSchema.safeParse({
-        linearIssueUrl: "https://linear.app/acme/issue/TEAM-42/build-it",
-        workspaceId: WORKSPACE_ID,
-      }).success,
-    ).toBe(true);
-  });
-
   it("rejects a payload without either work source", () => {
     const result = createSessionPayloadSchema.safeParse({
       linearIssueUrl: "  ",

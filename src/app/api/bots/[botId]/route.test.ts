@@ -49,7 +49,6 @@ describe("PATCH /api/bots/<botId>", () => {
     ["a number for a name", params(), { name: 7 }, 400],
     ["a very long name", params(), { name: "n".repeat(321) }, 422],
     ["an empty change", params(), {}, 400],
-    ["only undefined fields", params(), { job: undefined }, 400],
     ["a very long job", params(), { job: "j".repeat(2401) }, 422],
     ["an unknown look", params(), { look: "robot" }, 422],
     ["an unknown colour", params(), { color: "red" }, 422],

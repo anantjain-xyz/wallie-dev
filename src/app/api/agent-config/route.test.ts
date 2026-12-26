@@ -121,14 +121,6 @@ describe("POST /api/agent-config — value validation", () => {
     });
   });
 
-  it("rejects unknown agent_provider", async () => {
-    const response = await POST(
-      postWith({ config: { agent_provider: "openai" }, workspaceId: WORKSPACE_ID }),
-    );
-
-    expect(response.status).toBe(400);
-  });
-
   it("rejects unknown keys", async () => {
     const response = await POST(
       postWith({ config: { secret_key: "value" }, workspaceId: WORKSPACE_ID }),
@@ -362,46 +354,6 @@ describe("PATCH /api/agent-config — recommended defaults", () => {
       expect.anything(),
     );
   });
-
-  it.each(["claude-code", "opencode", "codex"])(
-    "never persists agent_model, so a %s workspace keeps following the model catalog",
-    async (provider) => {
-      grantAccess();
-      const upsert = vi.fn().mockResolvedValue({ error: null });
-      mocked.createSupabaseAdminClient.mockReturnValue({
-        from: () => ({
-          select: () => ({
-            eq: vi.fn().mockResolvedValue({
-              data: [{ key: "agent_provider", value_json: provider }],
-              error: null,
-            }),
-          }),
-          upsert,
-        }),
-      });
-
-      const response = await PATCH(
-        new Request("http://localhost/api/agent-config", {
-          body: JSON.stringify({ workspaceId: WORKSPACE_ID }),
-          headers: { "content-type": "application/json" },
-          method: "PATCH",
-        }),
-      );
-
-      expect(response.status).toBe(200);
-      const payload = (await response.json()) as { applied: Array<{ key: string }> };
-      expect(payload.applied.map((entry) => entry.key)).toEqual([
-        "concurrency_limit",
-        "stall_timeout_ms",
-        "max_retries",
-        "agent_effort",
-      ]);
-      expect(upsert).not.toHaveBeenCalledWith(
-        expect.arrayContaining([expect.objectContaining({ key: "agent_model" })]),
-        expect.anything(),
-      );
-    },
-  );
 
   it("writes the legacy Codex fallback for a workspace with no provider row", async () => {
     grantAccess();

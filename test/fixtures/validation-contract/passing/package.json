@@ -13,7 +13,7 @@
     "check:tla": "fixture",
     "db:types": "fixture",
     "format:check": "prettier --check .",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "eslint . --max-warnings=0 --concurrency=3",
     "test": "vitest run",
     "bench:navigation": "fixture",
     "bench:authenticated": "fixture",

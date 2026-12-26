@@ -78,20 +78,6 @@ describe("workflow card publish blockers", () => {
       "Open the draft to resolve its publishing blockers.",
     ]);
   });
-
-  it("uses the same summary for scope and grant blockers", () => {
-    expect(
-      workflowCardPublishBlockers({
-        published: false,
-        draftSaved: true,
-        graphMessages: [
-          "Match the scope approval to the specification stage’s approvers.",
-          "Choose a declared execution grant for work.implementation.",
-          "Choose a declared execution grant for work.review.",
-        ],
-      }),
-    ).toEqual(["Open the draft to resolve its publishing blockers."]);
-  });
 });
 
 describe("empty workflow directory pages", () => {

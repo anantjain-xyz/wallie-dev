@@ -167,7 +167,7 @@ How to read this: [README](README.md).
 - Fix: [`3c191cc0`](https://github.com/anantjain-xyz/wallie-dev/commit/3c191cc0185b87acfa1127d41199bbaf910ed4cc) ([#314](https://github.com/anantjain-xyz/wallie-dev/pull/314))
 - Invariant: For every set of failing checks, every command of the check:fast script runs in the lint-and-format job, which runs on every pull request into main and fails if any of them failed.
 - Root cause: ci-gate-drift
-- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “required CI gates > every command of check:fast runs in lint-and-format on every pull request into main, whichever other commands fail”
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “required CI gates > every command of check:fast runs in a job that lint-and-format waits for on every pull request into main, whichever other commands fail”
   - With the bug back: `Counterexample: [[]]`
 - Note: The workflow is parsed and played by a small evaluator of the step conditions; an unknown condition fails the test.
 

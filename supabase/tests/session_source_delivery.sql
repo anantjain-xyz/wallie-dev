@@ -69,27 +69,8 @@ alter table public.session_git_heads enable trigger enqueue_session_pr_sync;
 select ok((select d.bundle_base64=encode('private source'::bytea,'base64') and d.head_sha=repeat('b',40)
   from pg_temp.source() d),'adoption keeps the source record and its private fallback');
 
--- The retired per-attempt delivery queue is gone; source_delivery_queue_dropped.sql covers its removal.
-select hasnt_function('internal','source_delivery_is_eligible',array['public.session_source_deliveries'],
-  'per-attempt delivery eligibility is gone');
-select hasnt_function('internal','settle_superseded_source_deliveries',array['integer'],'queue settlement is gone');
-select hasnt_function('internal','finish_session_source_delivery_with_ref',array['uuid','uuid','text'],
-  'the privileged delivery receipt is gone');
-select hasnt_trigger('public','session_source_deliveries','source_delivery_workspace_admission',
-  'the queue admission trigger is gone; preparation asserts admission itself');
-select hasnt_index('public','session_source_deliveries','session_source_deliveries_ready_idx','the queue ready index is gone');
-select hasnt_index('public','session_source_deliveries','session_source_deliveries_claim_idx','the queue claim index is gone');
-select hasnt_index('public','session_source_deliveries','session_source_deliveries_delivered_ref_idx','the receipt index is gone');
-select ok(pg_get_functiondef('public.finish_workspace_deletion(uuid)'::regprocedure) !~ 'session_source_deliveries',
-  'workspace deletion no longer waits for source delivery leases');
-select ok(pg_get_functiondef('internal.claim_session_pr_sync_before_release(uuid)'::regprocedure) !~ 'session_source_deliveries',
-  'canonical PR claims no longer consult source delivery leases or attempts');
 select ok(pg_get_functiondef('internal.checkpoint_cleanup_ref_is_protected(uuid,text,text,uuid)'::regprocedure) !~ 'delivered_ref',
   'checkpoint cleanup no longer protects legacy delivered refs');
-select ok(pg_get_functiondef('internal.checkpoint_execution_input(uuid,uuid,uuid)'::regprocedure) !~ 'session_source_deliveries',
-  'checkpoint execution input is fetched only from its verified publication');
-select ok(pg_get_functiondef('internal.guard_accepted_git_delivery()'::regprocedure) !~ 'status',
-  'the accepted source guard no longer reads delivery status');
 
 -- An accepted source keeps its private fallback: only matching bytes may be re-supplied.
 select throws_ok($$update public.session_source_deliveries set bundle_base64=null where run_id=(select run_id from source_fixture)$$,

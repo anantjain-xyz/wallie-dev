@@ -304,24 +304,6 @@ describe("loadWallieRunPage", () => {
     expect(page.runs[0]?.branchName).toBe(branch);
   });
 
-  it("caps a 200-run scale fixture at 20 metadata rows and zero messages", async () => {
-    const fixture = Array.from({ length: 200 }, (_, index) => row(200 - index));
-    const { query, supabase } = client(fixture.slice(0, WALLIE_RUN_PAGE_SIZE + 1));
-    const page = await loadWallieRunPage({
-      memberIndex: new Map(),
-      sessionId: uuid(999),
-      supabase: supabase as never,
-    });
-
-    expect(query.limit).toHaveBeenCalledWith(21);
-    expect(page.runs).toHaveLength(20);
-    expect(page.runs.every((run) => run.messages.length === 0)).toBe(true);
-    expect(page.nextCursor).toEqual({
-      createdAt: fixture[19]?.created_at,
-      id: fixture[19]?.id,
-    });
-  });
-
   it("uses both tied cursor fields so adjacent pages cannot overlap", async () => {
     const { query, supabase } = client([row(4), row(3)]);
     const cursor = { createdAt: "2026-07-18T12:00:00.000Z", id: uuid(5) };

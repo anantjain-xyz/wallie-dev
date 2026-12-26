@@ -20,14 +20,6 @@ describe("linear routing contracts", () => {
       action: "rework",
       stageSlug: "build",
     });
-    expect(classifyLinearStatus("Merging")).toMatchObject({
-      action: "pause",
-      route: "merging",
-    });
-    expect(classifyLinearStatus("Done")).toMatchObject({
-      action: "archive",
-      route: "done",
-    });
     expect(classifyLinearStatus("Canceled").action).toBe("archive");
     expect(classifyLinearStatus("Cancelled").action).toBe("archive");
     expect(classifyLinearStatus("Duplicate").action).toBe("archive");

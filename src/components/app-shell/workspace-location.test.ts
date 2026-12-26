@@ -152,11 +152,6 @@ describe("workspace location contract", () => {
     expect(matchWorkspaceLocation(`/w/tandem-old/workspace`, slug)).toBeUndefined();
   });
 
-  it("does not resolve retired Activity routes as scoped views", () => {
-    expect(matchWorkspaceLocation(`/w/${slug}/activity`, slug)).toBeUndefined();
-    expect(matchWorkspaceLocation(`/w/${slug}/activity/actors`, slug)).toBeUndefined();
-  });
-
   it("does not interpret neighboring workspaces, onboarding, or prefix collisions as scoped views", () => {
     expect(matchWorkspaceLocation("/w/tandem-old/sessions", slug)).toBeUndefined();
     expect(matchWorkspaceLocation("/w/tandem/onboarding", slug)).toBeUndefined();

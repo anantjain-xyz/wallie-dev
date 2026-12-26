@@ -14,6 +14,7 @@ describe("page realtime recovery", () => {
   afterEach(() => {
     cleanups.splice(0).forEach((cleanup) => cleanup());
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   function setup() {
@@ -167,6 +168,31 @@ describe("page realtime recovery", () => {
     expect(run.refresh).toHaveBeenCalledTimes(3);
   });
 
+  it("starts the first read at once, and reads once more for a join during it", async () => {
+    const { recovery, source } = setup();
+    const run = source("run");
+    let finish!: () => void;
+    run.refresh.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
+    recovery.readFirst();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+
+    run.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
+    expect(recovery.getSnapshot().connection).toBe("live");
+
+    // Later bursts still wait one second and share one read.
+    for (let event = 0; event < 5; event++) recovery.invalidate();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.refresh).toHaveBeenCalledTimes(3);
+  });
+
   it("re-reads only the invalidated source and keeps the page's outage poll on schedule", async () => {
     const { recovery, source } = setup();
     const session = source("session");
@@ -197,6 +223,88 @@ describe("page realtime recovery", () => {
     expect(session.refresh).toHaveBeenCalledTimes(3);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(session.refresh).toHaveBeenCalledTimes(4);
+  });
+
+  it("reads each source once after its own join, whenever it joins, then stops", async () => {
+    const { recovery, source } = setup();
+    const session = source("session");
+    const run = source("run");
+    const evidence = source("evidence", false);
+    const reads = () =>
+      [session, run, evidence].map(({ refresh }) => vi.mocked(refresh).mock.calls.length);
+    let finish!: () => void;
+    session.refresh.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
+    session.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reads()).toEqual([1, 0, 0]);
+    // Joining while another source is read neither skips nor widens the catch-up.
+    run.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(reads()).toEqual([1, 0, 0]);
+    finish();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reads()).toEqual([1, 1, 0]);
+    expect(recovery.getSnapshot().connection).toBe("live");
+    await vi.advanceTimersByTimeAsync(3_000);
+    evidence.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reads()).toEqual([1, 1, 1]);
+    expect(recovery.getSnapshot().sources).toEqual({
+      session: "live",
+      run: "live",
+      evidence: "live",
+    });
+    // The poll armed while the others were joining must not re-read the page.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads()).toEqual([1, 1, 1]);
+  });
+
+  it("re-reads a source again when its own channel joins during its read", async () => {
+    const { recovery, source } = setup();
+    const run = source("run");
+    let finish!: () => void;
+    run.refresh.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
+    recovery.invalidate("run");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+    run.status("SUBSCRIBED");
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(recovery.getSnapshot().connection).toBe("connecting");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
+    expect(recovery.getSnapshot().connection).toBe("live");
+  });
+
+  it("keeps re-reading a source that never joins every 10 seconds while others are live", async () => {
+    const { source } = setup();
+    const session = source("session");
+    const silent = source("silent", false);
+    session.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(silent.refresh).not.toHaveBeenCalled();
+    for (let poll = 1; poll <= 2; poll++) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(silent.refresh).toHaveBeenCalledTimes(poll);
+    }
+  });
+
+  it("still retries a live source's deferred read when another source is read meanwhile", async () => {
+    const { recovery, source } = setup();
+    const session = source("session");
+    const transcript = source("transcript");
+    session.status("SUBSCRIBED");
+    transcript.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    session.refresh.mockRejectedValueOnce(new RecoveryDeferredError());
+    recovery.invalidate("session");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(session.refresh).toHaveBeenCalledTimes(2);
+    transcript.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(transcript.refresh).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(session.refresh).toHaveBeenCalledTimes(3);
   });
 
   it("recreates only unexpectedly closed sources using capped backoff", async () => {
@@ -265,6 +373,30 @@ describe("page realtime recovery", () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(run.refresh).toHaveBeenCalledTimes(2);
     expect(run.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not read when the tab is hidden, and catches up when it is shown", async () => {
+    const { recovery, source } = setup();
+    // Always available, like the layout subscriptions that keep updating in a hidden tab.
+    const run = source("run");
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    run.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+
+    recovery.invalidate();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
+
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(3);
   });
 
   it("requires a fresh subscription after offline even without an SDK failure", async () => {

@@ -94,7 +94,6 @@ it("keeps the current step and its references until the new ID is unique", () =>
       }}
     />,
   );
-  expect(screen.queryByText("Advanced step settings")).toBeNull();
   const id = screen.getByRole("textbox", { name: "Step ID" });
   expect(screen.getByRole("textbox", { name: "Transition ID" })).toBeVisible();
   const target = screen.getByRole("combobox", { name: "To step" });

@@ -556,9 +556,3 @@ describe("parseOpenCodeProviderId", () => {
     });
   });
 });
-
-describe("Claude turn limit", () => {
-  it("is not an agent configuration key", () => {
-    expect(isAgentConfigKey("max_turns")).toBe(false);
-  });
-});

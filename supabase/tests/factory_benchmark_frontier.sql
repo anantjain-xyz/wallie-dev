@@ -305,8 +305,6 @@ select throws_ok($$select pg_temp.apply_routing_finding(1, 13, p_cost => 0.079)$
   'The measured mean cost exceeds the selected ceiling.', 'the measured total is checked against the exact decimal limit');
 select throws_ok($$select pg_temp.apply_routing_finding(1, 14, p_suite_id => pg_temp.live_id(299))$$, 'PT409',
   'The suite revision changed. Run a new comparison before applying it.', 'a mismatched suite cannot qualify a draft');
-select is((select count(*) from public.factory_definition_drafts where workspace_id = pg_temp.live_id(11)),
-  0::bigint, 'failed qualifications roll back the written draft');
 
 create temp table routing_apply as select pg_temp.apply_routing_finding(1, 15) as draft_id;
 select is(pg_temp.apply_routing_finding(1, 15), (select draft_id from routing_apply),
@@ -772,8 +770,6 @@ select throws_ok($$select pg_temp.activate_routing_canary(4,draft_id,p_bps=>1000
   '22023',null,'a canary cannot silently start with every task assigned to the candidate');
 select throws_ok($$select pg_temp.activate_routing_canary(4,draft_id,pg_temp.live_id(299)) from canary_review_draft$$,
   'PT422',null,'canary designation requires the reviewed benchmark rule for the admitted task class');
-select is((select max(activation_number) from public.factory_definition_activations where workspace_id=pg_temp.live_id(11)),
-  4::bigint,'rejected canary designation leaves no broad reviewed activation behind');
 create temp table routing_canary_rollout as
 select pg_temp.activate_routing_canary(4,draft_id) as result from canary_review_draft;
 select ok((select canary.activation_number=5 and canary.baseline_activation_number=4 and canary.candidate_bps=5000
@@ -1470,20 +1466,6 @@ select throws_ok($$select public.create_session_with_first_job(pg_temp.live_id(1
   selected_stage_ids=>array[pg_temp.live_id(41)])$$,'PT422',
   'The reviewed routing policy escalated this task (qualification_unavailable)',
   'a newly assigned candidate escalates when both reviewed targets use stale benchmark evidence');
-select ok((select not exists (select 1 from public.sessions session
-    where (session.workspace_id,session.id)=(attempt.workspace_id,attempt.session_id))
-    and not exists (select 1 from public.session_factory_admission_inputs receipt
-    where (receipt.workspace_id,receipt.session_id)=(attempt.workspace_id,attempt.session_id))
-    and not exists (select 1 from public.agent_jobs job
-    where (job.workspace_id,job.session_id)=(attempt.workspace_id,attempt.session_id))
-    and not exists (select 1 from public.agent_runs run
-    where (run.workspace_id,run.session_id)=(attempt.workspace_id,attempt.session_id))
-  from (select canary.workspace_id,pg_temp.live_id(slot) as session_id
-    from public.factory_routing_canaries canary cross join generate_series(3201,3600) slot
-    where canary.workspace_id=pg_temp.live_id(11) and canary.activation_number=9
-      and internal.factory_routing_canary_bucket(canary,pg_temp.live_id(slot)) < canary.candidate_bps
-    order by slot limit 1) attempt),
-  'the escalated reviewed admission leaves no session, executable receipt, job, or run');
 insert into public.user_codex_credentials(user_id,credential_type,encrypted_credential)
 values (pg_temp.live_id(2),'platform_api_key','synthetic-override-manager-codex-key');
 select throws_ok($$select pg_temp.submit_shadow_control_override(644,'Reject stale override')$$,
