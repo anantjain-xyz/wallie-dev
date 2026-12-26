@@ -12,6 +12,7 @@ import {
   reviewEvidenceResponseSchema,
   type ReviewEvidenceDelivery,
 } from "./review-evidence-contracts";
+import { createReviewReadReuse } from "./review-read-reuse";
 
 export function useReviewEvidence(sessionId: string | undefined) {
   const config = useSupabasePublicConfig();
@@ -22,10 +23,12 @@ export function useReviewEvidence(sessionId: string | undefined) {
     loading: boolean;
   }>({ value: null, error: null, loading: Boolean(sessionId) });
   const sequence = useRef(0);
+  const [reads] = useState(createReviewReadReuse);
 
   const load = useCallback(async () => {
     if (!sessionId) return null;
     const request = ++sequence.current;
+    reads.started();
     setState((current) => ({ ...current, error: null, loading: true }));
     try {
       const response = await fetch(`/api/sessions/${sessionId}/review-evidence`, {
@@ -45,17 +48,17 @@ export function useReviewEvidence(sessionId: string | undefined) {
         }));
       return null;
     }
-  }, [sessionId]);
+  }, [reads, sessionId]);
 
   useEffect(() => {
     void load();
-    const onFocus = () => void load();
+    const onFocus = () => reads.focused(load());
     window.addEventListener("focus", onFocus);
     return () => {
       sequence.current += 1;
       window.removeEventListener("focus", onFocus);
     };
-  }, [load]);
+  }, [load, reads]);
 
   // Re-read when the observation ages out of the configured freshness window.
   // Expired evidence must stop presenting as current without waiting for focus.
@@ -79,10 +82,11 @@ export function useReviewEvidence(sessionId: string | undefined) {
       role: "session",
       required: false,
       refresh: async () => {
-        await load();
+        await (reads.recoveryRead() ?? load());
       },
-      subscribe: (onStatus, isCurrent) =>
-        subscribeDeferredAuthenticatedChannel(
+      subscribe: (onStatus, isCurrent) => {
+        reads.channel("CONNECTING");
+        return subscribeDeferredAuthenticatedChannel(
           () => loadSupabaseBrowserClient(config),
           (supabase) =>
             supabase
@@ -95,8 +99,8 @@ export function useReviewEvidence(sessionId: string | undefined) {
                   table: "artifact_review_threads",
                   filter: `session_id=eq.${sessionId}`,
                 },
-                () => {
-                  if (isCurrent()) void load();
+                (payload) => {
+                  if (isCurrent() && !reads.alreadyRead(payload)) void load();
                 },
               )
               .on(
@@ -107,8 +111,8 @@ export function useReviewEvidence(sessionId: string | undefined) {
                   table: "session_pr_refresh_queue",
                   filter: `session_id=eq.${sessionId}`,
                 },
-                () => {
-                  if (isCurrent()) void load();
+                (payload) => {
+                  if (isCurrent() && !reads.alreadyRead(payload)) void load();
                 },
               )
               .on(
@@ -119,8 +123,8 @@ export function useReviewEvidence(sessionId: string | undefined) {
                   table: "session_pr_verification_observations",
                   filter: `session_id=eq.${sessionId}`,
                 },
-                () => {
-                  if (isCurrent()) void load();
+                (payload) => {
+                  if (isCurrent() && !reads.alreadyRead(payload)) void load();
                 },
               )
               .on(
@@ -131,16 +135,20 @@ export function useReviewEvidence(sessionId: string | undefined) {
                   table: "session_pr_sync",
                   filter: `session_id=eq.${sessionId}`,
                 },
-                () => {
+                (payload) => {
                   // A review-ready hold starts, settles, or releases here.
-                  if (isCurrent()) void load();
+                  if (isCurrent() && !reads.alreadyRead(payload)) void load();
                 },
               ),
-          onStatus,
+          (status, error) => {
+            reads.channel(status);
+            onStatus(status, error);
+          },
           isCurrent,
-        ),
+        );
+      },
     });
-  }, [config, load, recovery, sessionId]);
+  }, [config, load, reads, recovery, sessionId]);
 
   return {
     value: state.value,
