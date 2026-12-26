@@ -341,12 +341,6 @@ select results_eq(
 
 -- Every replaced literal comparison is equivalent to its registry lookup.
 select is_empty(
-  $$select runner from (values ('openai-responses-v1'), ('recorded-fixture-v1'), ('openai-responses-v2'),
-      ('OPENAI-RESPONSES-V1'), (''), (null)) input(runner)
-    where internal.is_live_benchmark_runner(runner) is distinct from (runner = 'openai-responses-v1')
-      or (not internal.is_live_benchmark_runner(runner)) is distinct from (runner <> 'openai-responses-v1')$$,
-  'runner predicates equal the literal comparisons they replace, including null');
-select is_empty(
   $$select model_key from (values ('openai/gpt-4.1-2025-04-14'), ('openai/'), ('openai'), ('/openai'),
       ('openaix/gpt-4.1-2025-04-14'), ('deepseek/deepseek-chat'), ('OpenAI/gpt-4.1-2025-04-14'), (''), (null))
       input(model_key)

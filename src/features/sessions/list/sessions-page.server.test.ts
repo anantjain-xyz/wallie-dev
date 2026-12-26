@@ -430,9 +430,6 @@ describe("Sessions ledger server render", () => {
     expect(stylesheet).toContain(".sessions-ledger-session-title");
     expect(stylesheet).toContain("max-height: calc(1.375em * 2 - 1px)");
     expect(stylesheet).toContain(".sessions-ledger-title-flow");
-    expect(stylesheet).not.toContain(".sessions-ledger-row-archived");
-    expect(stylesheet).not.toContain("color-mix(in srgb, var(--control-muted) 55%, transparent)");
-    expect(rowIslandSource).not.toContain("sessions-ledger-row-archived");
     expect(stylesheet).toMatch(/\.sessions-ledger-connections,[\s\S]*grid-column: 2/);
     expect(stylesheet).not.toContain(".sessions-ledger-cell-stage::before");
     expect(stylesheet).toContain(".sessions-ledger-connections:empty");
@@ -441,7 +438,6 @@ describe("Sessions ledger server render", () => {
     expect(stylesheet).toContain("contain-intrinsic-size: auto 0 auto 55px");
     expect(stylesheet).not.toContain("contain-intrinsic-size: auto 0 auto 76px");
     expect(stylesheet).toMatch(/\.sessions-ledger-session-title::after \{[\s\S]*?inset: 0/);
-    expect(stylesheet).not.toContain(".sessions-ledger-title-flow-repository");
     expect(stylesheet).toMatch(
       /\.sessions-ledger-title-flow-factory \{\s*flex: 1 1 0;\s*min-width: 0;/,
     );

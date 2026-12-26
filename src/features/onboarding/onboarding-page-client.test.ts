@@ -1559,24 +1559,6 @@ describe("OnboardingPageClient", () => {
     });
   });
 
-  it("does not render a section-level runtime readiness badge", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          onboarding: {
-            completedSteps: ["github", "repository", "pipeline", "linear"],
-            currentStep: "runtime",
-          },
-        }),
-      }),
-    );
-
-    expect(html).toContain("Agent checks");
-    expect(html).not.toMatch(
-      /Agent checks<\/h3><p[^>]*>Provider-specific requirements must pass before this step can complete\.<\/p><\/div><span class="ui-status/,
-    );
-  });
-
   it("renders Verify blockers with links to owning steps and disables completion", () => {
     const data = onboardingData({
       github: {

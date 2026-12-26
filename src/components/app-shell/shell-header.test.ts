@@ -266,6 +266,8 @@ describe("ShellHeader", () => {
       status: "active",
     } satisfies FactorySelectionOption;
 
+    // Warming starts once the dialog's code has loaded, which can outlast waitFor on a busy machine.
+    await import("@/features/sessions/create-session-dialog");
     mountShell({ factories: [factory], viewerId: "preload-viewer-all" });
 
     expect(screen.getByRole("button", { name: "New session" })).toBeEnabled();
@@ -280,6 +282,8 @@ describe("ShellHeader", () => {
   it("does not warm session options when creation is unavailable or the factory is unchosen", async () => {
     clientMocks.loadSessionRepositoryOptionsFromClient.mockClear();
     mockScopedSessionOptions();
+    // With the dialog's code already loaded, an unwanted warm-up would show within the wait below.
+    await import("@/features/sessions/create-session-dialog");
     mountShell({
       onboarding: { currentStep: "repository", status: "in_progress" },
       viewerId: "preload-viewer-setup",

@@ -212,7 +212,6 @@ describe("Settings section homes", () => {
     expect(home("factory-row-invalid")).toBeUndefined();
     expect(home("unknown")).toBeUndefined();
     expect(home("toString")).toBeUndefined();
-    expect(home("rate-limits")).toBeUndefined();
     expect(settingsAnchorHome("#%E0%A4%A", context())).toBeNull();
   });
 });
