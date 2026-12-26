@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseStreamJsonLine } from "@/lib/agent-runner/claude-code";
 import { parseCodexStreamLine } from "@/lib/agent-runner/codex";
@@ -9,7 +9,7 @@ import { ToolEventTracker } from "@/lib/agent-runner/tool-event-tracker";
 import type { AgentEvent, AgentRunner } from "@/lib/agent-runner/types";
 import type { Database } from "@/lib/supabase/database.types";
 
-import { RunEventCapture } from "./run-events";
+import { ExecutionOwnershipLostError, RunEventCapture } from "./run-events";
 
 const runId = "21111111-1111-4111-8111-111111111111";
 const path = `/tmp/wallie-memory-proposal-${runId}.md`;
@@ -217,5 +217,96 @@ describe("private factory memory proposal tool activity", () => {
     const normalCapture = capture("cursor", false);
     await normalCapture.record(unmatched);
     expect(encode(normalCapture.recorded)).toContain(note);
+  });
+});
+
+describe("consecutive unsupported provider events", () => {
+  // The parser does not know this line type, so it becomes an unsupported gap.
+  const [gap] = parseCursorStreamJsonLine(encode({ type: "fixture_unknown" })).events;
+  const text: AgentEvent = { type: "text", text: "Working" };
+
+  function setup() {
+    const rows: Array<Record<string, unknown>> = [];
+    const state = { owned: true };
+    const admin = createClient<Database>("https://supabase.example.test", "fixture", {
+      global: {
+        fetch: async (_url, request) => {
+          if (state.owned) rows.push(JSON.parse(String(request?.body)));
+          return Response.json(state.owned);
+        },
+      },
+    });
+    const events = new RunEventCapture(admin, {
+      jobId: "21111111-1111-4111-8111-111111111112",
+      runId,
+      attemptCount: 1,
+    });
+    events.start("cursor");
+    return { events, rows, state };
+  }
+
+  const coverageOf = (rows: Array<Record<string, unknown>>) => rows.at(-1)?.p_payload;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("stores a burst once and still counts every event", async () => {
+    const { events, rows } = setup();
+    for (let i = 0; i < 500; i++) await events.record(gap);
+    expect(rows).toHaveLength(1);
+    await events.finish("complete");
+    expect(rows.map((row) => [row.p_sequence, row.p_kind])).toEqual([
+      [1, "capture_gap"],
+      [2, "capture_end"],
+    ]);
+    expect(coverageOf(rows)).toMatchObject({ coverage: { unsupportedEvents: 500 } });
+  });
+
+  it("writes again every 10 seconds so run activity stays fresh", async () => {
+    const { events, rows } = setup();
+    for (let second = 0; second <= 30; second++) {
+      await events.record(gap);
+      vi.advanceTimersByTime(1_000);
+    }
+    expect(rows.map((row) => row.p_sequence)).toEqual([1, 2, 3, 4]);
+    await events.finish("complete");
+    expect(coverageOf(rows)).toMatchObject({ coverage: { unsupportedEvents: 31 } });
+  });
+
+  it("keeps gaps on both sides of a real event, in order", async () => {
+    const { events, rows } = setup();
+    for (const event of [gap, gap, text, gap, gap]) await events.record(event);
+    expect(rows.map((row) => [row.p_sequence, row.p_kind])).toEqual([
+      [1, "capture_gap"],
+      [2, "text"],
+      [3, "capture_gap"],
+    ]);
+  });
+
+  it("stores every gap that has another reason or names a call", async () => {
+    const { events, rows } = setup();
+    const others: AgentEvent[] = [
+      { type: "capture_gap", reason: "missing_tool_call" },
+      { type: "capture_gap", reason: "missing_tool_call" },
+      { type: "capture_gap", reason: "missing_tool_result" },
+      { type: "capture_gap", reason: "unsupported_event", callId },
+      { type: "capture_gap", reason: "unsupported_event", callId },
+    ];
+    for (const event of [gap, ...others]) await events.record(event);
+    expect(rows).toHaveLength(6);
+  });
+
+  it("detects lost ownership at the next write and an abort at once", async () => {
+    const { events, state } = setup();
+    await events.record(gap);
+    state.owned = false;
+    await events.record(gap);
+    await expect(events.record(gap, AbortSignal.abort())).rejects.toThrow();
+    vi.advanceTimersByTime(10_000);
+    await expect(events.record(gap)).rejects.toBeInstanceOf(ExecutionOwnershipLostError);
   });
 });

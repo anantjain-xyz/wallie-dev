@@ -74,6 +74,8 @@ export type RunEventBody =
 
 type Projection = RunEventBody & { truncated?: boolean };
 type AttemptIdentity = { jobId: string; runId: string; attemptCount: number };
+// Far below the 30 s minimum stall timeout, so coalescing cannot look like a stall.
+const UNSUPPORTED_GAP_INTERVAL_MS = 10_000;
 const MAX_TEXT_BYTES = 7_500;
 const MAX_LABEL_BYTES = 512;
 const PRIVATE_PROPOSAL_TOOL = "Private memory proposal";
@@ -97,6 +99,8 @@ export class RunEventCapture {
   private readonly privateToolCalls = new Set<string>();
   private privateFileName: string | undefined;
   private coverage: AdapterCoverage | undefined;
+  /** When the last stored event was an unsupported-event gap, the time its write finished. */
+  private unsupportedGapStoredAt: number | undefined;
 
   constructor(
     private readonly admin: SupabaseClient<Database>,
@@ -138,6 +142,21 @@ export class RunEventCapture {
       const { data, error } = await (signal ? request.abortSignal(signal) : request);
       if (error) throw error;
       if (!data) throw new ExecutionOwnershipLostError();
+      return;
+    }
+
+    // A provider can stream many unsupported lines in a row. Count each one, but
+    // store the run of them once per interval: that write also refreshes the
+    // run's activity and checks that this attempt still owns it.
+    if (
+      event.type === "capture_gap" &&
+      event.reason === "unsupported_event" &&
+      !event.callId &&
+      this.unsupportedGapStoredAt !== undefined &&
+      performance.now() - this.unsupportedGapStoredAt < UNSUPPORTED_GAP_INTERVAL_MS
+    ) {
+      signal?.throwIfAborted();
+      if (this.coverage) this.coverage.unsupportedEvents++;
       return;
     }
 
@@ -252,6 +271,10 @@ export class RunEventCapture {
     const { data, error } = await (signal ? request.abortSignal(signal) : request);
     if (error) throw error;
     if (!data) throw new ExecutionOwnershipLostError();
+    this.unsupportedGapStoredAt =
+      event.kind === "capture_gap" && event.payload.reason === "unsupported_event"
+        ? performance.now()
+        : undefined;
     return sequence;
   }
 }

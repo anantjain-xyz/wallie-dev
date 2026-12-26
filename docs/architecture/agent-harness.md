@@ -285,8 +285,9 @@ MCP configuration.
   results. Cursor captures identified tool calls and outcomes from its headless
   stream. OpenCode captures tool state and output from JSON snapshots. Pi
   captures tool execution start/end pairs and each assistant `message_end`. The
-  adapters record gaps for unsupported content and missing pairs. Provider
-  identifiers stay in memory.
+  adapters record gaps for unsupported content and missing pairs. Consecutive
+  unsupported events share one stored gap for up to 10 seconds; the end marker
+  still counts every one. Provider identifiers stay in memory.
 - A Codex top-level `error` such as `Reconnecting... 1/5` fails the run unless a
   later `turn.completed` follows and the process exits 0. `turn.failed` always
   fails the run.
