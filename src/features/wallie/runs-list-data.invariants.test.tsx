@@ -10,8 +10,8 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ push() {}, refresh() {} }),
 }));
-vi.mock("@/features/workspaces/workspace-layout-data", () => ({
-  loadWorkspaceLayoutContext: io.layout,
+vi.mock("@/features/workspaces/authenticated-context", () => ({
+  loadAuthenticatedWorkspaceContext: io.layout,
 }));
 vi.mock("@/features/wallie/run-catalog", () => ({
   loadWorkspaceRunCatalogPage: io.page,
