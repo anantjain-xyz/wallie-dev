@@ -19,12 +19,20 @@ vi.mock("@/lib/bots/events", () => ({
 type Result = { data: unknown; error: { message: string } | null };
 const EMPTY: Result = { data: [], error: null };
 
-/** An admin client whose reads and RPCs are answered by table or function name. */
-function stubAdmin(answer: (name: string) => Result | Promise<Result>) {
+/**
+ * An admin client whose reads and RPCs are answered by table or function name;
+ * `due` marks the read that looks only for due queued jobs.
+ */
+function stubAdmin(answer: (name: string, due?: boolean) => Result | Promise<Result>) {
   const from = (table: string) => {
+    let due = false;
     const query = {
       select: () => query,
       eq: () => query,
+      or: () => {
+        due = true;
+        return query;
+      },
       is: () => query,
       in: () => query,
       lte: () => query,
@@ -32,7 +40,7 @@ function stubAdmin(answer: (name: string) => Result | Promise<Result>) {
       limit: () => query,
       then: (resolve: (value: Result) => unknown, reject?: (error: unknown) => unknown) =>
         Promise.resolve()
-          .then(() => answer(table))
+          .then(() => answer(table, due))
           .then(resolve, reject),
     };
     return query;
@@ -73,7 +81,10 @@ beforeEach(() => {
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 // Fix: 465f5607 (#790)
 it("however the dispatch batch ends, the first dispatch-enabled alarm of a minute schedules maintenance once, before a slow batch finishes, unless an earlier pass is still running", async () => {
@@ -160,4 +171,169 @@ it("every subset of the dispatcher's wake-up reads that fails is logged, each re
     ),
     { numRuns: 40, examples: [[READS, "statement timeout", true]] },
   );
+});
+
+type Job = { status: "queued" | "running"; at: number; dueAt: number; blocked: boolean };
+
+/**
+ * Fires the dispatcher's alarms on a simulated clock for `forMs`, each database
+ * call taking `latencyMs`. A job appears at `at`, unannounced; a claim starts the
+ * first due queued job unless it is blocked.
+ */
+async function simulate(options: {
+  jobs: Job[];
+  forMs: number;
+  latencyMs: number;
+  undelivered?: boolean;
+  kickAt?: number;
+  kickDuringPass?: boolean;
+}) {
+  const start = Date.UTC(2026, 0, 1);
+  let now = start;
+  let calls = 0;
+  let kick: (() => Promise<void>) | undefined;
+  const claims: number[] = [];
+  const started = new Map<Job, number>();
+  const jobs = options.jobs.map((job) => ({ ...job }));
+  const setNow = (value: number) => vi.setSystemTime((now = value));
+  vi.useFakeTimers({ toFake: ["Date"] });
+  setNow(start);
+  stubAdmin(async (name, due) => {
+    calls += 1;
+    setNow(now + options.latencyMs);
+    const elapsed = now - start;
+    const present = jobs.filter((job) => job.at <= elapsed);
+    const ready = present.filter((job) => job.status === "queued" && job.dueAt <= elapsed);
+    if (name === "agent_jobs") return { data: due ? ready : present, error: null };
+    if (name === "worker_dispatches" && options.undelivered)
+      return { data: null, error: { message: "unavailable" } };
+    if (name === "claim_next_worker_dispatch") {
+      claims.push(elapsed);
+      const job = ready.find(({ blocked }) => !blocked);
+      if (job) {
+        job.status = "running";
+        started.set(job, elapsed);
+      }
+    }
+    if (name === "cursor_auth_flows" && options.kickDuringPass) {
+      const during = kick;
+      kick = undefined;
+      await during?.();
+    }
+    return EMPTY;
+  });
+  await withDispatcher({ dispatch: true, previous: "running" }, async (dispatcher, storage) => {
+    let alarm: number | null = start;
+    vi.spyOn(storage, "getAlarm").mockImplementation(async () => alarm);
+    vi.spyOn(storage, "setAlarm").mockImplementation(async (at) => {
+      alarm = Number(at);
+    });
+    kick = () => dispatcher.kick();
+    let kickAt = options.kickAt;
+    while (alarm !== null) {
+      if (kickAt !== undefined && start + kickAt <= Math.max(now, alarm)) {
+        setNow(Math.max(now, start + kickAt));
+        kickAt = undefined;
+        await dispatcher.kick();
+      }
+      if (alarm - start > options.forMs) break;
+      setNow(Math.max(now, alarm));
+      alarm = null;
+      await dispatcher.alarm();
+    }
+  });
+  return { calls, claims, jobs, started };
+}
+
+const running: Job = { status: "running", at: 0, dueAt: 0, blocked: false };
+
+it("a job that becomes due while others run is claimed within seconds, whatever the job mix and with no wake", async () => {
+  const job = fc.record({
+    status: fc.constantFrom("queued" as const, "running" as const),
+    at: fc.integer({ min: 0, max: 40_000 }),
+    dueAt: fc.integer({ min: 0, max: 90_000 }),
+    blocked: fc.boolean(),
+  });
+  await fc.assert(
+    fc.asyncProperty(fc.array(job, { maxLength: 5 }), async (mix) => {
+      const { jobs, started } = await simulate({
+        jobs: [running, ...mix],
+        forMs: 120_000,
+        latencyMs: 10,
+      });
+      for (const queued of jobs.filter(({ blocked }) => !blocked)) {
+        // Every unblocked job was claimed, so none is left waiting.
+        expect(queued.status).toBe("running");
+        const startedAt = started.get(queued);
+        // Two seconds to notice, plus this mix's passes when several fall due together.
+        if (startedAt !== undefined)
+          expect(startedAt - Math.max(queued.at, queued.dueAt)).toBeLessThanOrEqual(
+            2_500 + 2_200 * mix.length,
+          );
+      }
+    }),
+    {
+      numRuns: 60,
+      examples: [
+        [[{ status: "queued", at: 5_000, dueAt: 0, blocked: false }]],
+        [[{ status: "queued", at: 0, dueAt: 33_000, blocked: false }]],
+      ],
+    },
+  );
+}, 30_000);
+
+it("runs a full pass about every 10 seconds, not every 2, while jobs only run", async () => {
+  // 160 ms a call reproduces the 17 passes a minute seen in production before.
+  const { calls, claims } = await simulate({
+    jobs: [running],
+    forMs: 600_000,
+    latencyMs: 160,
+  });
+  const gaps = claims.slice(1).map((at, index) => at - claims[index]!);
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(10_000);
+  expect(Math.max(...gaps)).toBeLessThanOrEqual(13_000);
+  expect(calls / 10).toBeLessThan(90);
+});
+
+it("keeps full passes 2 seconds apart while a due job cannot be claimed yet", async () => {
+  const { claims } = await simulate({
+    jobs: [running, { status: "queued", at: 0, dueAt: 0, blocked: true }],
+    forMs: 20_000,
+    latencyMs: 10,
+  });
+  expect(claims.length).toBeGreaterThanOrEqual(9);
+});
+
+it("retries an undelivered attempt after 2 seconds, not 10", async () => {
+  const { calls } = await simulate({
+    jobs: [running],
+    forMs: 20_000,
+    latencyMs: 0,
+    undelivered: true,
+  });
+  const onePass = await simulate({
+    jobs: [running],
+    forMs: 0,
+    latencyMs: 0,
+    undelivered: true,
+  });
+  expect(calls).toBeGreaterThanOrEqual(10 * onePass.calls);
+});
+
+it("a kick runs a full pass at once, between passes or during one", async () => {
+  const between = await simulate({
+    jobs: [running],
+    forMs: 9_000,
+    latencyMs: 0,
+    kickAt: 4_500,
+  });
+  expect(between.claims).toHaveLength(2);
+  expect(between.claims[1]).toBeLessThanOrEqual(4_501);
+  const during = await simulate({
+    jobs: [running],
+    forMs: 9_000,
+    latencyMs: 0,
+    kickDuringPass: true,
+  });
+  expect(during.claims).toEqual([0, 1]);
 });

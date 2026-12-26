@@ -1218,9 +1218,11 @@ path}, ...}` plus the event's identity (`stage`, `artifact`,
   row.
 - **Scheduling.** The Node worker drains on its poll interval (2 seconds),
   single-flight, up to 4 calls of 50 events. The Cloudflare dispatcher drains
-  on every dispatch when `WALLIE_WORKER_DISPATCH_ENABLED` is `true`, and
-  re-arms its alarm in 2 seconds while events remain; with no other activity
-  a notice can wait for the per-minute cron, about 60 seconds.
+  on every full dispatch when `WALLIE_WORKER_DISPATCH_ENABLED` is `true`, and
+  re-arms its alarm in 2 seconds while events remain. While jobs only run, a
+  full dispatch happens about every 10 seconds (the alarms between look only
+  for a due queued job), so a notice about their progress can be that late;
+  with no other activity it can wait for the per-minute cron, about 60 seconds.
 
 ### Unread
 
