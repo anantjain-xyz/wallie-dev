@@ -2635,6 +2635,14 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   panel is open) opens the panel, and closes it again when it is docked,
   through the panel's own close (`closeRef`), so a field in progress still
   saves and unsaved instructions still ask first.
+- **Row renders.** `BotChatView` holds the draft and the thread state, so it
+  renders on every key and every piece of a streamed reply. Its rows don't:
+  `BotThreadItemView` is memoized on the data it shows (`sameBotThreadData`),
+  handlers passed to rows go through `useLatestCallback`, and what cards,
+  notices and outcomes show beside their own row comes from `BotRowContext`.
+  Give a new row value one of those routes: a value or handler created on
+  each render makes the whole loaded thread render again.
+  `bot-chat-view.renders.test.tsx` counts the renders.
 - **Details.** The header's Details button opens the Details panel
   (`bot-details-panel.tsx`, loaded on first open through
   `bot-details-panel-lazy.tsx`). From `md` up it docks beside the
