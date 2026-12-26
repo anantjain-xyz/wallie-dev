@@ -10,7 +10,7 @@ import { renderTemplate, type TemplateVariables } from "./render";
 
 export { type TemplateVariables } from "./render";
 
-export const STAGE_PROMPT_RENDERER_VERSION = 13;
+export const STAGE_PROMPT_RENDERER_VERSION = 14;
 
 const ARTIFACT_EVIDENCE_POLICY = trustedPromptValue(
   "wallie.artifactEvidencePolicy",

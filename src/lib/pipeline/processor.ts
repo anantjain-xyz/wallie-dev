@@ -153,6 +153,7 @@ import { ExecutionOwnershipLostError, RunEventCapture } from "./run-events";
 import {
   captureSourceCheckpoint,
   readSourceBase,
+  ReservedPathCheckpointError,
   SourceCaptureError,
   type SourceCheckpoint,
   UnsupportedLfsCheckpointError,
@@ -1802,13 +1803,15 @@ async function runStage(input: {
       const reason =
         error instanceof UnsafeRuntimeCheckpointError
           ? "unsafe-runtime"
-          : error instanceof UnsupportedLfsCheckpointError
-            ? "lfs"
-            : error instanceof UnsupportedSubmoduleCheckpointError
-              ? "gitlink"
-              : error instanceof UnsupportedSourceTransformError
-                ? "content-transform"
-                : undefined;
+          : error instanceof ReservedPathCheckpointError
+            ? "reserved-path"
+            : error instanceof UnsupportedLfsCheckpointError
+              ? "lfs"
+              : error instanceof UnsupportedSubmoduleCheckpointError
+                ? "gitlink"
+                : error instanceof UnsupportedSourceTransformError
+                  ? "content-transform"
+                  : undefined;
       // Typed reasons already explain themselves. Otherwise name where it
       // failed with fixed codes only; the original error may echo payloads.
       throw new SourcePreservationError(

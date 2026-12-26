@@ -15,6 +15,7 @@ import {
   captureSourceCheckpoint,
   MAX_SOURCE_CHECKPOINT_BYTES,
   readSourceBase,
+  ReservedPathCheckpointError,
   SOURCE_CHECKPOINT_REF,
   UnsafeRuntimeCheckpointError,
   UnsupportedSourceTransformError,
@@ -118,7 +119,9 @@ it.each(["known credential", "reserved runtime path"])(
           headSha,
           sensitiveValues: [credential],
         }),
-      ).rejects.toBeInstanceOf(UnsafeRuntimeCheckpointError);
+      ).rejects.toBeInstanceOf(
+        kind === "known credential" ? UnsafeRuntimeCheckpointError : ReservedPathCheckpointError,
+      );
       expect(git(sandbox, "for-each-ref", SOURCE_CHECKPOINT_REF)).toBe("");
     } finally {
       await sandbox.stop();
@@ -461,7 +464,7 @@ it.each([
     await sandbox.writeFile(`${sandbox.repoPath}/${path}`, "synthetic runtime material");
     await sandbox.writeFile(`${sandbox.repoPath}/safe.ts`, "safe source");
     await expect(captureSourceCheckpoint({ sandbox, baseSha })).rejects.toBeInstanceOf(
-      UnsafeRuntimeCheckpointError,
+      ReservedPathCheckpointError,
     );
     expect(git(sandbox, "rev-parse", "HEAD")).toBe(baseSha);
     expect(git(sandbox, "diff", "--cached", "--name-only")).toBe("");
@@ -492,9 +495,51 @@ it.each(["committed", "intermediate", "edited base"])(
         commit(sandbox);
       }
       await expect(captureSourceCheckpoint({ sandbox, baseSha })).rejects.toBeInstanceOf(
-        UnsafeRuntimeCheckpointError,
+        ReservedPathCheckpointError,
       );
       expect(git(sandbox, "for-each-ref", SOURCE_CHECKPOINT_REF)).toBe("");
+    } finally {
+      await sandbox.stop();
+    }
+  },
+);
+
+it.each(["unstaged", "staged", "committed", "merged", "reverted"])(
+  "refuses %s edits to agent files the base already tracks, without naming them",
+  async (placement) => {
+    const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
+    try {
+      const paths = [
+        ".claude/skills/example/run.mjs",
+        ".codex/config.toml",
+        "apps/web/.cursor/rules/style.md",
+      ];
+      for (const path of paths) await sandbox.writeFile(`${sandbox.repoPath}/${path}`, "tracked");
+      commit(sandbox);
+      const baseSha = await readSourceBase(sandbox);
+      const branch = git(sandbox, "rev-parse", "--abbrev-ref", "HEAD");
+      for (const path of paths) {
+        git(sandbox, "reset", "-q", "--hard", baseSha);
+        if (placement === "merged") git(sandbox, "checkout", "-q", "-B", "upstream", baseSha);
+        await sandbox.writeFile(`${sandbox.repoPath}/${path}`, "edited");
+        if (placement === "staged") git(sandbox, "add", "--", path);
+        if (["committed", "merged", "reverted"].includes(placement)) commit(sandbox);
+        if (placement === "reverted") git(sandbox, "revert", "--no-edit", "HEAD");
+        if (placement === "merged") {
+          git(sandbox, "checkout", "-q", branch);
+          await sandbox.writeFile(`${sandbox.repoPath}/source.ts`, "safe source");
+          commit(sandbox);
+          git(sandbox, "merge", "-q", "--no-edit", "upstream");
+        }
+        const error = await captureSourceCheckpoint({
+          sandbox,
+          baseSha,
+          sensitiveValues: ["unrelated-sensitive-fixture"],
+        }).catch((caught: unknown) => caught);
+        expect(error, path).toBeInstanceOf(ReservedPathCheckpointError);
+        expect(String(error)).not.toContain(path);
+        expect(git(sandbox, "for-each-ref", SOURCE_CHECKPOINT_REF)).toBe("");
+      }
     } finally {
       await sandbox.stop();
     }

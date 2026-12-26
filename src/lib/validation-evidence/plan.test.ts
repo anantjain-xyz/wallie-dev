@@ -78,6 +78,15 @@ describe("validation plan instructions", () => {
     );
   });
 
+  it("tells the agent which repository directories a checkpoint refuses", () => {
+    const rule = validationPlanInstructions("run-1")
+      .split("\n")
+      .find((line) => line.startsWith("- Do not add or edit files under any"));
+    for (const directory of [".claude/", ".codex/", ".cursor/"])
+      expect(rule).toContain(`\`${directory}\``);
+    expect(rule).toContain("merging the base branch");
+  });
+
   it("omits the budget without a deadline and never promises time that is not reserved", () => {
     expect(validationPlanInstructions("run-1")).not.toContain("guaranteed");
     const exhausted = validationPlanInstructions("run-1", -5_000);

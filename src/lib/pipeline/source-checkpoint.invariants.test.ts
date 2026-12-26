@@ -128,7 +128,7 @@ describe("runtime material in a source checkpoint", () => {
             if (placement === "committed" || placement === "reverted") repo.commit();
             if (placement === "reverted") repo.git("revert", "--no-edit", "HEAD");
             expect(await outcome(repo.capture(baseSha)), `${placement} ${path}`).toBe(
-              "UnsafeRuntimeCheckpointError",
+              "ReservedPathCheckpointError",
             );
           }
           const baseSha = repo.reset();

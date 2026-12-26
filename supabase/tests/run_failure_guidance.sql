@@ -30,6 +30,7 @@ from (values
   ('Checkpoint publication ref changed.','publication','publication'),
   ('Source checkpoint could not be recorded. No artifact was published.','publication','source preservation'),
   ('Source checkpoint could not be recorded. No artifact was published. The sandbox is retained until its provider expiry for recovery. Diagnostic: stage=capture failure=script step=index-refresh exit=128.','publication','source preservation with diagnostic'),
+  ('Source checkpoint could not be recorded. The branch adds or edits a file at a path Wallie reserves: anything under a .claude/, .codex/ or .cursor/ directory.','publication','reserved path in the branch'),
   ('Tests failed; api_key=private-value','unknown','unclassified payload without inferred test cause'),
   (null,'unknown','missing payload')
 ) as cases(failure,code,label);
