@@ -45,11 +45,21 @@ function formatDiagnostic(diagnostic: SourcePreservationDiagnostic): string {
   return ` Diagnostic: ${fields.join(" ")}.`;
 }
 
+/**
+ * Fixed text: the refused path is never named. internal.terminal_run_failure
+ * classifies stored errors by their opening words, so keep the first sentence.
+ */
+const RESERVED_PATH_REASON =
+  "Source checkpoint could not be recorded. " +
+  "The branch adds or edits a file at a path Wallie reserves: anything under a .claude/, .codex/ or .cursor/ directory, a local environment or credential file such as .env, or another agent runtime file. " +
+  "This includes files brought in by a merge and commits that were later reverted. " +
+  "Leave those files unchanged when retrying, or change them outside Wallie. ";
+
 /** No raw source or transport error is safe to include in logs or run history. */
 export class SourcePreservationError extends Error {
   constructor(
     durable = false,
-    reason?: "lfs" | "gitlink" | "unsafe-runtime" | "content-transform",
+    reason?: "lfs" | "gitlink" | "unsafe-runtime" | "reserved-path" | "content-transform",
     readonly diagnostic?: SourcePreservationDiagnostic,
   ) {
     super(
@@ -61,7 +71,9 @@ export class SourcePreservationError extends Error {
             ? "Changed Git submodules require separate object storage and cannot be checkpointed. "
             : reason === "content-transform"
               ? "Git content filters or normalization attributes cannot be included in a verified checkpoint. Remove those transformations before retrying. "
-              : "Source checkpoint could not be recorded. ") +
+              : reason === "reserved-path"
+                ? RESERVED_PATH_REASON
+                : "Source checkpoint could not be recorded. ") +
         "No artifact was published. " +
         (durable
           ? "The durable checkpoint is retained for recovery."

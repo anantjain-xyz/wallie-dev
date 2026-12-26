@@ -171,7 +171,7 @@ vi.mock("@/lib/prompt-templates", async (importOriginal) => ({
   ciRepairInstructions: (await importOriginal<typeof import("@/lib/prompt-templates")>())
     .ciRepairInstructions,
   renderStagePrompt: mocked.renderStagePrompt,
-  STAGE_PROMPT_RENDERER_VERSION: 13,
+  STAGE_PROMPT_RENDERER_VERSION: 14,
 }));
 
 vi.mock("@/lib/factory-agents/runtime", () => ({
@@ -4302,7 +4302,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       p_attempt_count: 1,
       p_prompt_sha256: createHash("sha256").update("rendered prompt", "utf8").digest("hex"),
       p_prompt_utf8_bytes: Buffer.byteLength("rendered prompt", "utf8"),
-      p_renderer_version: 13,
+      p_renderer_version: 14,
       p_checkout_sha: "a".repeat(40),
       p_predecessors: [predecessor],
       p_worker_runtime: "node",
@@ -7107,6 +7107,36 @@ describe("processPipelineJob (generic stage runner)", () => {
       expect.objectContaining({
         kind: "worker_error",
         message_md: expect.stringContaining("Remove it before retrying"),
+      }),
+    );
+    expect((await mocked.createSessionSandbox.mock.results[0].value).stop).not.toHaveBeenCalled();
+  });
+
+  it("retains source with a reserved path and reports that reason without publishing or retrying", async () => {
+    const { ReservedPathCheckpointError } = await import("./source-checkpoint");
+    mocked.captureSourceCheckpoint.mockRejectedValueOnce(new ReservedPathCheckpointError());
+    const { admin, insertedArtifacts, insertedMessages, runRows, rpc } = buildAdminMock({
+      session: baseSession(),
+    });
+    expect((await processPipelineJob({ admin, job: baseJob() })).result).toBe("error");
+    expect(runRows[0].source_recovery_required).toBe(true);
+    expect(insertedArtifacts).toEqual([]);
+    expect(mocked.prepareSourceDelivery).not.toHaveBeenCalled();
+    expect(mocked.publishSessionCheckpoint).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledWith(
+      "fail_stalled_session_job_attempt",
+      expect.objectContaining({
+        p_retry: false,
+        p_error: expect.stringMatching(
+          // The opening sentence is what the database classifies on.
+          /^Source checkpoint could not be recorded\. The branch adds or edits a file at a path Wallie reserves/,
+        ),
+      }),
+    );
+    expect(insertedMessages).toContainEqual(
+      expect.objectContaining({
+        kind: "worker_error",
+        message_md: expect.stringContaining("Leave those files unchanged when retrying"),
       }),
     );
     expect((await mocked.createSessionSandbox.mock.results[0].value).stop).not.toHaveBeenCalled();
