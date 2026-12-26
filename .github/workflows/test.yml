@@ -11,10 +11,12 @@ on:
 permissions:
   contents: read
 
-# Superseded pull-request runs are cancelled. Every other run gets its own
-# group, so main pushes are never cancelled or replaced while queued.
+# Superseded pull-request runs are cancelled. Main pushes share one group: the
+# running run always finishes, and a newer push replaces the one still waiting,
+# so a burst of merges tests only the newest commit next. Any other event gets
+# its own group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

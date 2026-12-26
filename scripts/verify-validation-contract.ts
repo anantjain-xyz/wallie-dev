@@ -70,12 +70,13 @@ const triggers = {
   pull_request: { branches: ["main"] },
 };
 
-// Pull-request runs share one group per ref and cancel superseded runs. Every
-// other run (main pushes) gets a unique group, so it is never cancelled or
-// replaced while queued.
+// Pull-request runs share one group per ref and cancel superseded runs. Main
+// pushes also share a group but never cancel the running run: GitHub keeps one
+// run waiting and replaces it with the newest push. Any other event gets a
+// unique group.
 const concurrency = {
   group:
-    "${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}",
   "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
 };
 
