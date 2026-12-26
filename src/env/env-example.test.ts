@@ -4,13 +4,22 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import * as authCaptchaEnv from "@/env/auth-captcha";
+import * as buildEnv from "@/env/build";
 import * as clientEnv from "@/env/client";
 import * as cloudflareEnv from "@/env/cloudflare";
 import * as deployEnv from "@/env/deploy";
 import * as serverEnv from "@/env/server";
 import * as workerEnv from "@/env/worker";
 
-const envModules = { authCaptchaEnv, clientEnv, cloudflareEnv, deployEnv, serverEnv, workerEnv };
+const envModules = {
+  authCaptchaEnv,
+  buildEnv,
+  clientEnv,
+  cloudflareEnv,
+  deployEnv,
+  serverEnv,
+  workerEnv,
+};
 const ENV_KEY_PATTERN = /^[A-Z][A-Z0-9_]+$/;
 
 function objectShape(value: unknown): z.ZodRawShape | undefined {

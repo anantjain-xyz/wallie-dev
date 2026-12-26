@@ -76,10 +76,11 @@ jobs:
             exit 1
           }
 
-      # lint-and-format and route-budgets type-check the same commit.
+      # On a pull request lint-and-format and route-budgets type-check the same
+      # commit. A manual run has no such jobs, so its build checks types itself.
       - name: Verify signed-in runtime responses
         env:
-          WALLIE_SKIP_BUILD_TYPECHECK: "1"
+          WALLIE_SKIP_BUILD_TYPECHECK: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: pnpm bench:authenticated
 
       - name: Upload timing and budget results
