@@ -67,7 +67,13 @@ import {
   selectSummaryInput,
   type BotThreadSummaryLimits,
 } from "./summary";
-import { botToolDefinitions, runBotTool, type BotTurnFence } from "./tools";
+import {
+  botToolDefinitions,
+  resumeNewSessionStart,
+  runBotTool,
+  type BotToolOutcome,
+  type BotTurnFence,
+} from "./tools";
 
 type Admin = SupabaseClient<Database>;
 export type BotWorkerRuntime = "node" | "workerd";
@@ -305,7 +311,7 @@ export async function runClaimedBotTurn(
   const readOwnMessages = async () => {
     const own = await admin
       .from("bot_messages")
-      .select("sequence, author, kind, body_md, payload, turn_id")
+      .select("id, sequence, author, kind, body_md, payload, turn_id")
       .eq("bot_id", claim.bot_id)
       .eq("turn_id", claim.turn_id)
       .in("author", ["bot", "system"])
@@ -314,6 +320,15 @@ export async function runClaimedBotTurn(
       .abortSignal(rpcSignal());
     if (own.error) throw new Error("Could not read the bot turn's messages.");
     return own.data.map((row) => botLogMessageSchema.parse(row));
+  };
+
+  /** Ends the attempt the way a write tool that could not go on asks for. */
+  const stopForTool = async (reason: Extract<BotToolOutcome, { kind: "stop" }>["reason"]) => {
+    if (reason === "message_conflict") throw new MessageConflict();
+    // Heartbeat cancels a revoked turn; a lost lease needs nothing more.
+    if (reason === "authorization_revoked") await heartbeat();
+    lost.abort();
+    return "lost" as const;
   };
 
   /** Finishes the turn the way its stored final message says it ended. */
@@ -598,6 +613,25 @@ export async function runClaimedBotTurn(
     const terminal = storedTerminal(stored);
     if (terminal) return await finishAsStored(terminal);
 
+    // An earlier attempt may have stored a new-session card and stopped before
+    // starting its session: start it now, or learn how its start ended.
+    const starts = new Map<number, string>();
+    for (const message of stored) {
+      assertLease();
+      const start = await resumeNewSessionStart(
+        admin,
+        fence,
+        message,
+        lost.signal,
+        context.data.workspace_id,
+      );
+      if (start?.kind === "stop") return await stopForTool(start.reason);
+      if (start) {
+        starts.set(message.sequence, start.content);
+        log("new_session_start_resumed", claim, { status: start.status, runtime });
+      }
+    }
+
     // A brief reads no conversation and no thread summary: it is about one
     // session (see brief.ts).
     const summaryState = brief ? null : await readThreadSummary();
@@ -629,7 +663,7 @@ export async function runClaimedBotTurn(
     const tools = botToolDefinitions(writesAllowed);
     const messages: BotChatMessage[] = conversation
       ? buildBotMessages(context.data, conversation.messages, new Date(), {
-          proposals: turnProposals(stored),
+          proposals: turnProposals(stored, starts),
           earlier: conversation.earlier,
           recordGroups: conversation.recordGroups,
           summary: summaryState?.summary
@@ -743,13 +777,10 @@ export async function runClaimedBotTurn(
           writesAllowed,
           step,
           messageRequestId: botTurnRequestId(fence.turnId, step),
+          workspaceId: context.data.workspace_id,
         });
         if (result.kind === "stop") {
-          if (result.reason === "message_conflict") throw new MessageConflict();
-          // Heartbeat cancels a revoked turn; a lost lease needs nothing more.
-          if (result.reason === "authorization_revoked") await heartbeat();
-          lost.abort();
-          return "lost";
+          return await stopForTool(result.reason);
         }
         if (result.stored) {
           // The card is this step's message (or may be): never reuse its id.

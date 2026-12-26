@@ -173,18 +173,29 @@ export type BotThreadAction =
       bot: Partial<Pick<BotSummary, "name" | "status" | "job" | "look" | "color">>;
     };
 
+function createdSessionsFrom(messages: readonly BotThreadMessage[]): Record<string, string> {
+  const created: Record<string, string> = {};
+  for (const message of messages) {
+    if (message.view === "card_resolution" && message.resolution.sessionPath) {
+      created[message.resolution.cardMessageId] = message.resolution.sessionPath;
+    }
+  }
+  return created;
+}
+
 export function initialBotThreadState(page: BotThreadPage): BotThreadState {
+  const messages = mergeMessages([], page.messages);
   return {
     bot: page.bot,
     botRevision: 0,
-    messages: mergeMessages([], page.messages),
+    messages,
     turns: mergeTurns({}, page.turns),
     pending: [],
     syncFloor: Math.max(0, (page.messages[0]?.sequence ?? 1) - 1),
     hasOlder: page.hasOlder,
     unavailable: false,
     cards: {},
-    createdSessions: {},
+    createdSessions: createdSessionsFrom(messages),
     cardBoundaries: {},
     retries: {},
     notes: {},
@@ -256,6 +267,7 @@ function applyPage(
     pending: settlePending(state.pending, page.messages),
     hasOlder: older ? page.hasOlder : state.hasOlder,
     sessionStates: mergeSessionStates(state.sessionStates, page.sessionStates),
+    createdSessions: { ...createdSessionsFrom(messages), ...state.createdSessions },
   };
 }
 
@@ -332,7 +344,13 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
     case "card-recorded": {
       const cards = { ...state.cards };
       delete cards[action.messageId];
-      return { ...state, cards, messages: mergeMessages(state.messages, [action.message]) };
+      const messages = mergeMessages(state.messages, [action.message]);
+      return {
+        ...state,
+        cards,
+        messages,
+        createdSessions: { ...createdSessionsFrom(messages), ...state.createdSessions },
+      };
     }
     case "retry-started":
       return {

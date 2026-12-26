@@ -224,6 +224,50 @@ describe("thread records", () => {
     expect(record!.text_start).toMatch(/^Export as CSV\.\n\nx+… \(336 more characters\)$/u);
   });
 
+  it("records the started session number and path on a confirmed new-session card", () => {
+    const payload: BotNewSessionCardPayload = {
+      card: "new_session",
+      version: 1,
+      action: "create_session",
+      step: 0,
+      request_id: uuid(500),
+      resolution_request_id: uuid(501),
+      expires_at: future,
+      workspace: { id: uuid(401), slug: "acme" },
+      factory: { id: uuid(502), slug: "platform", name: "Platform", is_default: false },
+      expected: { scope: "factory", definition_digest: "a".repeat(64) },
+      input: { title: "CSV export", prompt: "Export as CSV." },
+    };
+    const card = row(3, {
+      author: "bot",
+      kind: "card",
+      turn_id: uuid(2),
+      body_md: 'Start a new session in Platform: "CSV export".',
+      payload,
+    });
+    const [record] = records(
+      [card],
+      [
+        row(4, {
+          author: "system",
+          kind: "notice",
+          payload: {
+            code: "card_resolved",
+            card_message_id: card.id,
+            outcome: "confirmed",
+            result_code: null,
+            session_number: 41,
+            session_path: "/w/acme/sessions/41",
+          },
+        }),
+      ],
+    );
+    expect(record).toMatchObject({
+      outcome: "confirmed",
+      session: { number: 41, path: "/w/acme/sessions/41" },
+    });
+  });
+
   it("shows the text the member sent when they edited the draft, not the draft alone", () => {
     const textCard = (sequence: number) =>
       sessionCard(

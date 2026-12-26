@@ -171,6 +171,14 @@ function cardRecord(row: BotLogMessage, resolution: BotCardResolution | undefine
       text_start: clipRecordText(card.input.prompt, limits.maxDraftedTextChars),
       ...cardOutcome(resolution, card.expiresAt, now),
       ...sentTextFields(resolution, true),
+      ...(resolution?.sessionNumber != null
+        ? {
+            session: {
+              number: resolution.sessionNumber,
+              ...(resolution.sessionPath ? { path: resolution.sessionPath } : {}),
+            },
+          }
+        : {}),
     };
   }
   const action = row.payload.action;
