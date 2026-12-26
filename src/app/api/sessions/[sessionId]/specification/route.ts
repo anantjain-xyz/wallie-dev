@@ -10,6 +10,7 @@ import { answerSpecificationSchema } from "@/lib/sessions/specification-contract
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { wakeWorkerAfterResponse } from "@/lib/worker/wake-after-response";
 
 type Context = { params: Promise<{ sessionId: string }> };
 
@@ -79,6 +80,7 @@ export async function POST(request: Request, context: Context) {
       session,
       actorMemberId: member.data.id,
       answer: parsed.data,
+      wake: wakeWorkerAfterResponse,
     });
     return json(receipt);
   } catch (error) {

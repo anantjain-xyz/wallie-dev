@@ -1175,8 +1175,9 @@ the rolling 24 hours, or null) and `settings: "workspace_bot_spend"`.
   wake a turn can wait about 60 seconds. While a turn ran or was claimed in the
   last 30 seconds and more are queued, the alarm re-arms in 2 seconds. The
   route that posts a member's message (`POST /api/bots/<botId>/messages`)
-  calls `wakeWorker()` after `post_bot_message` to start the turn within a
-  second or two; a failed wake does not fail the post.
+  calls `wakeWorkerAfterResponse()` after `post_bot_message` to start the turn
+  within a second or two. The response does not wait for the wake, and a failed
+  wake does not fail the post.
 
 ## Session-event notices
 
@@ -2586,7 +2587,7 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   Wallie not working. It mirrors the RPC's rules; the RPC decides.
   `POST /api/bots/<botId>/turns/<turnId>/retry` `{requestId}` calls
   `retry_bot_turn`, answers a refusal as 409 with the reason as `code`, and
-  calls `wakeWorker()` for a new turn. It shares `RATE_LIMITS.botMessages`
+  calls `wakeWorkerAfterResponse()` for a new turn. It shares `RATE_LIMITS.botMessages`
   with posting, because both queue paid model turns. The button shows
   "Trying again…" while pending. A request that failed for a passing reason
   (network, server, rate limit) keeps its request id, so pressing again
