@@ -9,7 +9,7 @@
 -- - `factory_flow_delivery_samples` starts from the merge commits of each
 --   session in the period instead of linking every deployment of the factory.
 -- - `factory_cost_contributions` probes its merges by key or by hash instead of
---   scanning all of them once per run.
+--   scanning all of them once per run, and skips runs of unmerged sessions.
 --
 -- Results, columns, options and grants are unchanged.
 
@@ -186,7 +186,12 @@ CREATE OR REPLACE FUNCTION internal.factory_cost_contributions(p_workspace_id uu
     select id, session_id from verified_merges where merged_at >= p_from and merged_at < p_to
   ), attempts as materialized (
     select run.id, run.session_id, run.attempt_count, run.status, run.started_at, run.finished_at,
-      run.cost_provenance, run.total_cost_usd, run.usage_recorded_at, run.usage_finalized_at, run.usage_estimation_revision
+      run.cost_provenance, run.total_cost_usd, run.usage_recorded_at, run.usage_finalized_at, run.usage_estimation_revision,
+      -- Most runs belong to sessions without a merge; they skip both lookups.
+      run.session_id in (
+        select merge.session_id from internal.factory_canonical_pull_request_merges merge
+        where (merge.workspace_id, merge.factory_id) = (p_workspace_id, p_factory_id)
+      ) as has_merge
     from public.agent_runs run join public.sessions session
       on (session.workspace_id, session.id) = (run.workspace_id, run.session_id)
     where (session.workspace_id, session.factory_id) = (p_workspace_id, p_factory_id)
@@ -223,7 +228,7 @@ CREATE OR REPLACE FUNCTION internal.factory_cost_contributions(p_workspace_id uu
       select merge.id, merge.observation_id
       from internal.factory_canonical_pull_request_merge_runs source
       join verified_merges merge on merge.observation_id = source.observation_id
-      where (source.run_id, source.attempt_count, merge.session_id) =
+      where attempt.has_merge and (source.run_id, source.attempt_count, merge.session_id) =
         (attempt.id, attempt.attempt_count, attempt.session_id)
       order by merge.epoch_number
       limit 1
@@ -232,7 +237,7 @@ CREATE OR REPLACE FUNCTION internal.factory_cost_contributions(p_workspace_id uu
       -- A failed or detached attempt may still belong to the next delivery.
       -- Choose its candidate before filtering the requested period.
       select merge.* from verified_merges merge
-      where exact.id is null and merge.session_id = attempt.session_id and merge.merged_at >= attempt.started_at
+      where attempt.has_merge and exact.id is null and merge.session_id = attempt.session_id and merge.merged_at >= attempt.started_at
         and not exists (
           select 1 from public.session_pr_epochs successor
           where (successor.workspace_id, successor.session_id) = (p_workspace_id, attempt.session_id)
