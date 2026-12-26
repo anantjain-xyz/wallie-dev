@@ -47,7 +47,8 @@ where c.contype = 'f' and c.connamespace = 'public'::regnamespace
 select set_eq('select key from pg_temp.unserved', array[
   -- One row per finished benchmark trial, so the table stays small.
   'factory_benchmark_trial_results(inference_receipt_id)',
-  -- One lookup per stage, which reads sessions_workspace_current_stage_idx instead of the table.
+  -- One scan of sessions per stage. A workspace has few stages, so the cost does not grow with its sessions,
+  -- and with few stages in the database the planner scans even when an index exists.
   'sessions(current_stage_id)'
 ], 'every public foreign key the deletion cascade walks in bulk has a usable index');
 
