@@ -14,6 +14,22 @@ type SessionPin = Pick<
   "workspace_id" | "factory_definition_revision_id" | "execute_pinned_definition"
 >;
 
+type FactoryExecution = Awaited<ReturnType<typeof loadExecutionRevision>>;
+
+// A published revision never changes (preserve_factory_definition_revisions
+// rejects updates), so one action need not download the same row repeatedly.
+const PINNED_EXECUTION_CACHE_LIMIT = 50;
+const pinnedExecutions = new Map<string, FactoryExecution>();
+
+export function resetPinnedFactoryExecutionCacheForTests() {
+  pinnedExecutions.clear();
+}
+
+/**
+ * Load the revision a session is pinned to. A cached revision is returned
+ * without a query, so `session` must be a row the caller has already read
+ * under its own access rules, never ids taken from a request.
+ */
 export async function loadPinnedFactoryExecution(
   client: DefinitionClient,
   session: SessionPin,
@@ -21,12 +37,20 @@ export async function loadPinnedFactoryExecution(
 ) {
   if (!session.execute_pinned_definition) return null;
   if (!session.factory_definition_revision_id) throw new Error("Session has no factory revision.");
-  return loadExecutionRevision(
-    client,
-    session.workspace_id,
-    session.factory_definition_revision_id,
-    signal,
-  );
+  signal?.throwIfAborted();
+  const { workspace_id: workspaceId, factory_definition_revision_id: revisionId } = session;
+  const key = `${workspaceId}:${revisionId}`;
+  let execution = pinnedExecutions.get(key);
+  if (!execution) {
+    execution = await loadExecutionRevision(client, workspaceId, revisionId, signal);
+    if (!pinnedExecutions.has(key) && pinnedExecutions.size >= PINNED_EXECUTION_CACHE_LIMIT) {
+      const [oldest] = pinnedExecutions.keys();
+      pinnedExecutions.delete(oldest);
+    }
+    pinnedExecutions.set(key, execution);
+  }
+  // Each caller gets its own copy: one caller's changes must not reach another.
+  return structuredClone(execution);
 }
 
 export async function loadActiveFactoryExecution(

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
+import { resetPinnedFactoryExecutionCacheForTests } from "@/lib/factory-definitions/runtime-definition";
 import type { Tables } from "@/lib/supabase/database.types";
 import { BROWSER_CAPTURE_POLICY } from "@/lib/validation-evidence/browser-contract";
 import { NO_RETAINED_VISUAL_PROOFS } from "@/lib/validation-evidence/evaluate";
@@ -135,6 +136,8 @@ function evaluatorInput(
     ...overrides,
   };
 }
+
+beforeEach(resetPinnedFactoryExecutionCacheForTests);
 
 describe("PR readiness truth table", () => {
   it("treats a missing authoritative GitHub observation as unknown, never success", () => {
