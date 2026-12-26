@@ -394,6 +394,13 @@ export function createRealtimeRecovery(
       };
     },
     /**
+     * Read every source at once when a page starts, without the wait that
+     * merges bursts. A join during this read still gets its own catch-up read.
+     */
+    readFirst() {
+      requestRefresh(0);
+    },
+    /**
      * Coalesce projection invalidations, including changes during an active read.
      * With a key, only that source re-reads; a page-wide read still covers it.
      */

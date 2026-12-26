@@ -275,7 +275,7 @@ export function createSessionSidebarSubscription(
     }
     window.addEventListener("offline", offline);
     if (!online()) offline();
-    recovery.invalidate();
+    recovery.readFirst();
     return () => {
       window.removeEventListener("offline", offline);
       stopLoadingMore();

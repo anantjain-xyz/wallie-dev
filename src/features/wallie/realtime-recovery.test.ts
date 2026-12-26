@@ -168,6 +168,31 @@ describe("page realtime recovery", () => {
     expect(run.refresh).toHaveBeenCalledTimes(3);
   });
 
+  it("starts the first read at once, and reads once more for a join during it", async () => {
+    const { recovery, source } = setup();
+    const run = source("run");
+    let finish!: () => void;
+    run.refresh.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
+    recovery.readFirst();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+
+    run.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
+    expect(recovery.getSnapshot().connection).toBe("live");
+
+    // Later bursts still wait one second and share one read.
+    for (let event = 0; event < 5; event++) recovery.invalidate();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.refresh).toHaveBeenCalledTimes(3);
+  });
+
   it("re-reads only the invalidated source and keeps the page's outage poll on schedule", async () => {
     const { recovery, source } = setup();
     const session = source("session");
