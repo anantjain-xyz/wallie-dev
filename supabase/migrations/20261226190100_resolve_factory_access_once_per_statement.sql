@@ -7,6 +7,12 @@
 -- the row with that set, which Postgres resolves once per statement.
 --
 -- Visible rows do not change.
+--
+-- Both policy changes need an exclusive lock, held until commit. While one waits
+-- for running queries, new reads of that table wait too, and once sessions is
+-- locked its reads also wait for agent_runs. Apply this at a quiet time. Sessions
+-- goes first because the session RPCs lock a session before its runs; the
+-- reverse order could deadlock with them.
 
 set lock_timeout = '5s';
 
