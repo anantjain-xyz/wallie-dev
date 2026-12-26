@@ -115,8 +115,8 @@ describe("validation contract verifier", () => {
 
   it("gates the required test check on every unit test shard", () => {
     const { jobs } = readLiveWorkflow("test.yml");
-    expect(jobs["test-shard"].strategy.matrix.shard).toEqual([1, 2, 3, 4]);
-    expect(jobs["test-shard"].steps.at(-1).run).toBe("pnpm test --shard=${{ matrix.shard }}/4");
+    expect(jobs["test-shard"].strategy.matrix.shard).toEqual([1, 2, 3, 4, 5]);
+    expect(jobs["test-shard"].steps.at(-1).run).toBe("pnpm test --shard=${{ matrix.shard }}/5");
     expect(jobs.test).toMatchObject({ needs: "test-shard", if: "always()" });
     expect(jobs.test.steps[0].env.SHARD_RESULT).toBe("${{ needs.test-shard.result }}");
   });
@@ -125,7 +125,7 @@ describe("validation contract verifier", () => {
     ["skipping the aggregate on cancellation", (jobs) => (jobs.test.if = "${{ !cancelled() }}")],
     ["dropping the shard dependency", (jobs) => delete jobs.test.needs],
     ["tolerating shard failure", (jobs) => (jobs["test-shard"]["continue-on-error"] = true)],
-    ["dropping a shard", (jobs) => (jobs["test-shard"].strategy.matrix.shard = [1, 2, 3])],
+    ["dropping a shard", (jobs) => (jobs["test-shard"].strategy.matrix.shard = [1, 2, 3, 4])],
   ])("rejects a unit test gate bypass by %s", (_description, mutate) => {
     expect(mutatedFixtureErrors("test.yml", mutate)).toContain(
       '.github/workflows/test.yml drifted from its approved exact shape. Restore the direct "pnpm test" delegation and approved trigger, permissions, job, and step controls; update the explicit contract only when that required check intentionally changes.',

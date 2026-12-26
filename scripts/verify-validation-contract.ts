@@ -79,7 +79,7 @@ const concurrency = {
   "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
 };
 
-const unitTestShardCount = 4;
+const unitTestShardCount = 5;
 const databaseTestShardCount = 5;
 
 const setupSteps = [
