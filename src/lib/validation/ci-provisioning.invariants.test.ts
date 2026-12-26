@@ -241,12 +241,12 @@ describe("CI provisioning time limits", () => {
     expect(result.attempts).toHaveLength(1);
   });
 
-  it("downloads the browser packages and refills the cache when it is empty or unusable", () => {
+  it("downloads the browser packages when the cache is empty or unusable, and fills only an empty one", () => {
     const queue = Array.from({ length: 8 }, () => done);
     const empty = cacheRun([], queue);
     expect(empty).toMatchObject({ status: 0, stored: ["fonts.deb"] });
     const unusable = cacheRun(["old.deb"], [{ ...done, exit: 100 }, ...queue]);
-    expect(unusable).toMatchObject({ status: 0, stored: ["fonts.deb"] });
+    expect(unusable).toMatchObject({ status: 0, stored: ["old.deb"] });
     expect(unusable.attempts).toHaveLength(empty.attempts.length + 1);
   });
 });

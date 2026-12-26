@@ -182,6 +182,9 @@ main pushes:
     that workflow, not only the commit it ran on. To test a replaced commit by
     itself, re-run its workflow once no newer main run is waiting; a re-run joins
     the same group and would replace that newer run.
+- `browser-screenshot-runtime` and `e2e-fixtures` install the system packages
+  Chromium needs from a cache for each runner image and Playwright version. They
+  contact the Ubuntu mirror only when that cache is missing or fails to install.
 
 - Deployment target: Vercel web, hosted Supabase, and native Cloudflare orchestration configured in `wrangler.jsonc`. Native qualification and live provider checks are described in [Cloudflare worker](../deployment/cloudflare-worker.md).
 - Local Supabase tests protect application database behavior used by hosted Supabase; keep them in CI.
