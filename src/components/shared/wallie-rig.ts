@@ -116,6 +116,8 @@ export type WallieSim = {
   mood: WallieMood;
   /** Seconds since the last sign of life; set it to 0 to make Wallie lively again. */
   quiet: number;
+  /** 1 while lively, easing to 0 as it settles and back when it wakes; scales breath and drift. */
+  life: number;
   x: WalliePose;
   v: WalliePose;
   t: number;
@@ -146,6 +148,7 @@ export function createWallieSim(mood: WallieMood, random: () => number = Math.ra
   return {
     mood,
     quiet: 0,
+    life: 1,
     x: poseFor(mood),
     v,
     t: 0,
@@ -223,9 +226,12 @@ export function stepWallie(sim: WallieSim, dt: number) {
   dt = Math.min(1 / 30, elapsed);
   sim.t += dt;
   const { t, mood } = sim;
-  // Fidgeting ends on the wall clock; settling follows the simulation, so slow frames finish it.
+  // Fidgeting ends on the wall clock; settling follows the simulation, so slow frames finish it and
+  // one long stall cannot skip it.
   if (mood === "working" || mood === "thinking") sim.quiet = 0;
-  else sim.quiet += sim.quiet < LIVELY_FOR ? elapsed : dt;
+  else if (sim.quiet < LIVELY_FOR) sim.quiet = Math.min(LIVELY_FOR, sim.quiet + elapsed);
+  else sim.quiet += dt;
+  sim.life = Math.max(0, Math.min(1, sim.life + (sim.quiet < LIVELY_FOR ? dt : -dt)));
   const target = targets(sim);
   CHANNELS.forEach((channel, index) => {
     // Everything from `ew` on (eyes, lids, mouth) is quick; head and body are slow.
@@ -300,7 +306,7 @@ export function wallieGeometry(sim: WallieSim, still = false) {
   const { x, t, mood } = sim;
   const sleeping = mood === "sleeping";
   // Breathing, shivering and the review ping fade out while Wallie settles.
-  const life = still ? 0 : Math.max(0, Math.min(1, LIVELY_FOR + 1 - sim.quiet));
+  const life = still ? 0 : sim.life;
   const breath = life * Math.sin(t * (sleeping ? 1.3 : 2.4)) * (sleeping ? 1 : 0.5);
   const sq = x.sq + breath * 0.012;
   const bodyHeight = 78 * sq;
@@ -396,12 +402,16 @@ export function wallieGeometry(sim: WallieSim, still = false) {
           : round(0.25 + 0.75 * Math.max(0, Math.sin(t * 5 - index * 0.9))),
   }));
   const sleepZs = [0, 1, 2].map((index) => {
-    const p = still ? 0.25 + index * 0.25 : (t * 0.33 + index / 3) % 1;
+    // The drifting trail fades out, then the resting trail fades in where every nap ends.
+    const drifts = life > 0.5;
+    const p = drifts ? (t * 0.33 + index / 3) % 1 : 0.25 + index * 0.25;
     return {
       x: round(headX + 92 + p * 40),
       y: round(headY - 50 - p * 76),
       size: round(14 + p * 16),
-      opacity: sleeping ? round(still ? 0.9 : Math.sin(p * Math.PI)) : 0,
+      opacity: sleeping
+        ? round(Math.abs(2 * life - 1) * (drifts ? Math.sin(p * Math.PI) : 0.9))
+        : 0,
     };
   });
   const closed = Math.max(0, Math.min(1, (Math.min(x.lidTL, x.lidTR) - 0.82) / 0.15));

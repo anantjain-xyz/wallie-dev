@@ -112,6 +112,42 @@ describe("wallie at rest", () => {
     expect(seconds).toBeLessThan(10);
   });
 
+  it("still settles into its pose after the browser stalls mid-hop", () => {
+    const sim = createWallieSim("happy", seeded());
+    while (sim.jump > -20) stepWallie(sim, 1 / 60);
+    stepWallie(sim, 8);
+    expect(wallieRests(sim)).toBe(false);
+    settle(sim);
+    expect(sim.jump).toBeCloseTo(0);
+    expect(Math.abs(wallieGeometry(sim).body.y - settledWallie("happy").body.y)).toBeLessThan(0.5);
+  });
+
+  it("rests on the same sleep trail whenever it falls asleep, and fades back when woken", () => {
+    for (const awake of [0, 0.7, 1.4, 2.1]) {
+      const sim = createWallieSim("sleeping", seeded());
+      for (let t = 0; t < awake; t += 1 / 60) {
+        stepWallie(sim, 1 / 60);
+        sim.quiet = 0;
+      }
+      settle(sim);
+      const trail = wallieGeometry(sim).sleepZs;
+      settledWallie("sleeping").sleepZs.forEach((z, index) => {
+        expect(trail[index].opacity).toBeCloseTo(z.opacity);
+        expect(Math.abs(trail[index].x - z.x)).toBeLessThan(1);
+        expect(Math.abs(trail[index].y - z.y)).toBeLessThan(1);
+      });
+      sim.quiet = 0;
+      for (let frame = 0, before = trail; frame < 90; frame++) {
+        stepWallie(sim, 1 / 60);
+        const now = wallieGeometry(sim).sleepZs;
+        now.forEach((z, index) => {
+          expect(Math.abs(z.opacity - before[index].opacity)).toBeLessThan(0.1);
+        });
+        before = now;
+      }
+    }
+  });
+
   it("blinks from rest in a handful of frames and wakes for a new mood", () => {
     const sim = createWallieSim("idle", seeded());
     settle(sim);
