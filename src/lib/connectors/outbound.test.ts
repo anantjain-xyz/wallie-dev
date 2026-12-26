@@ -237,3 +237,37 @@ it.each([
     }
   },
 );
+
+it("delivers every ready receipt in one drain, not a fixed number per timer tick", async () => {
+  const { admin, calls } = fixture(
+    Array.from({ length: 25 }, (_, index) => permit("sending", 10 + index)),
+  );
+  const provider = adapter();
+
+  await expect(drainConnectorOutboundDeliveries(admin, provider)).resolves.toBe(25);
+  expect(provider.send).toHaveBeenCalledTimes(25);
+  // One extra claim finds nothing ready and ends the drain.
+  expect(calls("claim_connector_outbound_delivery")).toHaveLength(26);
+});
+
+it("settles the delivery already held when its time budget ends without claiming another", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const { admin, calls } = fixture(
+      Array.from({ length: 5 }, (_, index) => permit("sending", 10 + index)),
+    );
+    const provider = adapter();
+    provider.send.mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + 4_000);
+      return { kind: "sent", providerReplyId: "reply" };
+    });
+
+    await expect(
+      drainConnectorOutboundDeliveries(admin, provider, { budgetMs: 10_000 }),
+    ).resolves.toBe(3);
+    expect(calls("claim_connector_outbound_delivery")).toHaveLength(3);
+    expect(calls("settle_connector_outbound_delivery")).toHaveLength(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});

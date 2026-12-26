@@ -45,6 +45,13 @@ retry limits within the original 24-hour deadline. Diagnostics retain the
 attempt kind, generation, revision, and a closed result code. They omit provider
 response bodies and secrets.
 
+The Node worker polls each provider's receipts every two seconds, next to the
+Slack mention and review action inboxes (`src/worker/connector-drains.ts`). Each
+queue runs one drain at a time and continues until nothing is ready. Shutdown
+settles the receipt already held and claims no more. Cloudflare maintenance
+drains each provider once a minute for up to 10 seconds, so a notice there can
+still wait about a minute.
+
 Provider integrations supply a `ConnectorOutboundAdapter` with `send` and
 `observe` functions and invoke `drainConnectorOutboundDeliveries` in their
 maintenance entry point. Adapters use the exact credential reference and

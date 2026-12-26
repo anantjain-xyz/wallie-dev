@@ -100,14 +100,25 @@ async function runAttempt(
 
 const claimResponse = z.union([z.tuple([]), z.tuple([claim])]);
 
+export type ConnectorOutboundDrainOptions = {
+  isShuttingDown?: () => boolean;
+  /** Stop claiming after this long, for a caller with other work waiting. */
+  budgetMs?: number;
+};
+
+/**
+ * Delivers one provider's ready receipts, one at a time, until none is ready.
+ * Every claimed receipt leaves the ready set: it settles, or waits for its
+ * backoff, cooldown or lease. Permits and cooldowns are enforced by the claim.
+ */
 export async function drainConnectorOutboundDeliveries(
   admin: Admin,
   adapter: ConnectorOutboundAdapter,
-  options: { isShuttingDown?: () => boolean } = {},
+  { isShuttingDown = () => false, budgetMs = Infinity }: ConnectorOutboundDrainOptions = {},
 ) {
   let settled = 0;
-  for (let index = 0; index < 4; index++) {
-    if (options.isShuttingDown?.()) break;
+  const stopAt = Date.now() + budgetMs;
+  while (!isShuttingDown() && Date.now() < stopAt) {
     const { data, error } = await admin
       .rpc("claim_connector_outbound_delivery", { p_provider: adapter.provider })
       .abortSignal(AbortSignal.timeout(rpcTimeoutMs));

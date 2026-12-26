@@ -605,6 +605,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ],
       ["factory monitoring incidents", () => drainFactoryMonitoringIncidents(admin)],
     ];
+    // One cycle a minute: drain a backlog, but let the rest of the cycle run soon.
+    const outboundOptions = { budgetMs: 10_000 };
     const connectors: MaintenanceTask[] = [
       ["GitHub deferred comments", () => drainGitHubConnectorCommentRetries(admin)],
       [
@@ -626,14 +628,24 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ],
       [
         "Slack connector outbox",
-        () => drainConnectorOutboundDeliveries(admin, createSlackConnectorOutboundAdapter(admin)),
+        () =>
+          drainConnectorOutboundDeliveries(
+            admin,
+            createSlackConnectorOutboundAdapter(admin),
+            outboundOptions,
+          ),
       ],
       [
         "GitHub connector outbound",
-        () => drainConnectorOutboundDeliveries(admin, createGitHubConnectorOutboundAdapter(admin)),
+        () =>
+          drainConnectorOutboundDeliveries(
+            admin,
+            createGitHubConnectorOutboundAdapter(admin),
+            outboundOptions,
+          ),
       ],
       ["Linear issue discovery", () => reconcileLinearIssueDiscovery(admin)],
-      ["Linear linked outcomes", () => reconcileLinearLinkedOutcomes(admin)],
+      ["Linear linked outcomes", () => reconcileLinearLinkedOutcomes(admin, outboundOptions)],
       [
         "runtime invariant monitor",
         async () => {

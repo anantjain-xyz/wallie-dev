@@ -44,6 +44,9 @@ type MembershipResult =
       method: z.output<typeof verificationMethod>;
     };
 const defaultRetryAfterSeconds = 15;
+// A request gets six attempts. Spacing them almost a minute apart keeps a mention
+// alive through a few minutes of Slack trouble, whatever the drain's own cadence.
+const outageRetryAfterSeconds = 55;
 
 class SlackMembershipCooldownError extends Error {
   constructor(readonly deferred: boolean) {
@@ -124,7 +127,7 @@ async function verifyClaimChannel(
       return {
         result: "retry",
         retryAfterSeconds:
-          error.reason === "rate_limited" ? retryAfterSeconds : defaultRetryAfterSeconds,
+          error.reason === "rate_limited" ? retryAfterSeconds : outageRetryAfterSeconds,
       };
     }
     return { result: "unavailable" };

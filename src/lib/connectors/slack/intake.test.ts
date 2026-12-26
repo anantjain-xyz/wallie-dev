@@ -122,7 +122,7 @@ describe("Slack intake membership retry", () => {
     await expectRetry([Response.json({}, { status: 429 })], 15, "auth.test");
   });
 
-  it("preserves the default retry when the bot's channel inventory is incomplete", async () => {
+  it("waits out the outage delay when the bot's channel inventory is incomplete", async () => {
     await expectRetry(
       [
         verifiedBot(),
@@ -135,8 +135,12 @@ describe("Slack intake membership retry", () => {
           }),
         ),
       ],
-      15,
+      55,
     );
+  });
+
+  it("spaces retries of a Slack outage out, so six attempts outlast a few minutes of it", async () => {
+    await expectRetry([Response.json({}, { status: 503 })], 55);
   });
 
   it("records a real membership fallback throttle against its own method", async () => {
