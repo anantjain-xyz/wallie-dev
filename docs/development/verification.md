@@ -169,9 +169,19 @@ main pushes:
 - The database jobs follow the same pattern: five `database-test-shard` jobs
   and `database-checks`, each on its own disposable Supabase, gated by the
   required `database-tests` job.
-- Both workflows use concurrency groups. A new push to a pull request cancels
-  that pull request's superseded run. Main pushes each get their own group, so
-  they are never cancelled or replaced while queued.
+- Both workflows, and `E2E`, use concurrency groups. A new push to a pull
+  request cancels that pull request's superseded run. Main pushes share one
+  group per workflow: the running run always finishes, and only the newest
+  waiting commit runs next. After a burst of merges, some main commits therefore
+  have no result of their own.
+  - A cancelled check on a main commit normally means a newer commit replaced it
+    while it waited, not that the commit failed. The newer run tests the merged
+    code of both. GitHub does not guarantee the order of pushes made seconds
+    apart, so after a burst check that the newest commit has a result.
+  - When a main run is red, look through every commit since the last green run of
+    that workflow, not only the commit it ran on. To test a replaced commit by
+    itself, re-run its workflow once no newer main run is waiting; a re-run joins
+    the same group and would replace that newer run.
 
 - Deployment target: Vercel web, hosted Supabase, and native Cloudflare orchestration configured in `wrangler.jsonc`. Native qualification and live provider checks are described in [Cloudflare worker](../deployment/cloudflare-worker.md).
 - Local Supabase tests protect application database behavior used by hosted Supabase; keep them in CI.
