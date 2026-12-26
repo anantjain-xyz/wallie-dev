@@ -47,18 +47,6 @@ test("keyboard users can focus the selection action after the native selection c
   await expect(page.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused();
 });
 
-test("whole paragraphs with rendered source spans offer a selection action", async ({ page }) => {
-  await page.route("**/api/sessions/preview/reviews?*", (route) =>
-    route.fulfill({ json: reviewSnapshot("editable") }),
-  );
-  await page.goto("/dev/interaction-motion?reviewState=editable");
-  await selectPassage(page, "pointerup");
-  const action = page.getByRole("button", { name: "Add comment on selected text" });
-  await expect(action).toBeEnabled();
-  await action.click();
-  await expect(page.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused();
-});
-
 function reviewSnapshot(state: SessionState) {
   return {
     reviewRevision: 0,

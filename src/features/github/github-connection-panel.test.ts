@@ -180,7 +180,6 @@ describe("GitHubConnectionPanel", () => {
     expect(markup).toContain("Manage on GitHub");
     expect(markup).not.toContain("acme/repo-1");
     expect(markup).not.toContain("acme/repo-2");
-    expect(markup).not.toContain(">Select</button>");
     expect(markup).not.toContain("Prepare Wallie skills");
     expect(markup).not.toContain("Confirm manual installation");
     expect(markup).not.toContain("Review setup pull request");

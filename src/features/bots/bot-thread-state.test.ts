@@ -208,13 +208,6 @@ describe("bot thread state", () => {
     expect(state.bot).toEqual(elsewhere);
   });
 
-  it("marks the bot archived when a send is refused for that reason", () => {
-    let state = initialBotThreadState(page([]));
-    state = botThreadReducer(state, { type: "send-started", requestId: "req-1", text: "hi" });
-    state = botThreadReducer(state, { type: "send-failed", requestId: "req-1", error: "archived" });
-    expect(state.bot.status).toBe("archived");
-  });
-
   it("catches up from the last gapless sequence, not from a confirmed send that skipped ahead", () => {
     expect(botThreadSyncedThrough(initialBotThreadState(page([])))).toBe(0);
     let state = initialBotThreadState(page([user(41), reply(42)]));
@@ -385,6 +378,8 @@ describe("action cards in the thread", () => {
       outcome: "failed" as const,
       resultCode: "stale",
       sentText: null,
+      sessionPath: null,
+      sessionNumber: null,
     };
     expect(
       botCardStatus({
@@ -490,6 +485,15 @@ describe("action cards in the thread", () => {
       message: testResolution(card.id, "confirmed", 5),
     });
     expect(state.cards).toEqual({});
+    expect(state.createdSessions).toEqual({ [card.id]: "/w/acme/sessions/41" });
+  });
+
+  it("seeds the started session path from the resolution after a reload", () => {
+    const card = testCardMessage(testNewSessionCard(), 4);
+    const notice = testResolution(card.id, "confirmed", 5);
+    notice.resolution.sessionPath = "/w/acme/sessions/41";
+    notice.resolution.sessionNumber = 41;
+    const state = initialBotThreadState(page([user(1), card, notice]));
     expect(state.createdSessions).toEqual({ [card.id]: "/w/acme/sessions/41" });
   });
 

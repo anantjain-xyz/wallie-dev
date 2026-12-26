@@ -52,14 +52,3 @@ export const ARTIFACT_FIXTURE_HOSTILE = [
 export const ARTIFACT_FIXTURE_EMPTY = "";
 
 export const ARTIFACT_FIXTURE_PLAIN_TEXT = "Just a plain-text artifact with no Markdown structure.";
-
-export const ARTIFACT_FIXTURE_RAW_JSON = {
-  status: "ok",
-  steps: ["clone", "build", "test"],
-  meta: { attempt: 2 },
-} as const;
-
-export const ARTIFACT_FIXTURE_FAILED = {
-  error: "Agent run failed before an artifact was produced.",
-  code: "agent_failed",
-} as const;

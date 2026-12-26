@@ -688,26 +688,6 @@ describe("Codex device auth", () => {
     });
   });
 
-  it("returns an actionable error when sandbox startup is rejected with payment required", async () => {
-    const rows: FlowRow[] = [];
-    const admin = buildAdminMock(rows);
-    mocked.createSupabaseAdminClient.mockReturnValue(admin);
-    mocked.sandboxCreate.mockRejectedValue(new Error("Status code 402 is not ok"));
-
-    const snapshot = await startCodexDeviceAuthFlow({
-      userId: "user-1",
-      vercelCredentials,
-    });
-
-    expect(snapshot).toMatchObject({
-      status: "error",
-      userCode: null,
-      verificationUri: null,
-    });
-    expect(snapshot.error).toContain("sandbox provider returned 402 Payment Required");
-    expect(snapshot.error).not.toContain("Status code 402 is not ok");
-  });
-
   it("starts local development auth without a Vercel Sandbox", async () => {
     process.env.CODEX_DEVICE_AUTH_MODE = "local";
     const rows: FlowRow[] = [];

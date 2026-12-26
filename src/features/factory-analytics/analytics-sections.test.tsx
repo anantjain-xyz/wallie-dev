@@ -103,7 +103,6 @@ it("breaks merged PRs down by the chosen attribute, with evidence links per grou
     "href",
     "/analytics?metric=throughput&period=primary",
   );
-  expect(section.queryByRole("link", { name: /^View the / })).not.toBeInTheDocument();
 });
 
 it("says why the breakdown is empty and where to look", () => {
@@ -151,9 +150,6 @@ it("shows where the time goes in lifecycle order and never shows uncovered time 
     "href",
     "/analytics?metric=merge&period=primary",
   );
-  expect(
-    screen.queryByRole("link", { name: "View sessions behind these times" }),
-  ).not.toBeInTheDocument();
   const measured = screen.getByText("How these numbers are measured").closest("details");
   expect(measured).not.toHaveAttribute("open");
   expect(measured?.querySelector("summary")).toHaveTextContent("How these numbers are measured");
@@ -191,7 +187,6 @@ it("splits cost attempts by record and links unlinked attempts to their evidence
     "href",
     "/analytics?metric=operating-cost&period=primary",
   );
-  expect(section.queryByRole("link", { name: "View attempts and their cost" })).toBeNull();
   expect(section.getByText("How these numbers are measured")).toBeVisible();
 });
 

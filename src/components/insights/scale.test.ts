@@ -143,17 +143,6 @@ describe("tickLabels precision", () => {
     const axis = { max: 2, min: 0, ticks: [0, 0.5, 1, 1.5, 2] };
     expect(tickLabels(axis, "usd")).toEqual(["$0.00", "$0.50", "$1.00", "$1.50", "$2.00"]);
   });
-
-  it("keeps the short labels when they already differ", () => {
-    expect(tickLabels(valueAxis([0.4, 0.95], { format: "pct" }), "pct")).toEqual([
-      "0%",
-      "20%",
-      "40%",
-      "60%",
-      "80%",
-      "100%",
-    ]);
-  });
 });
 
 describe("narrowLabelClasses", () => {

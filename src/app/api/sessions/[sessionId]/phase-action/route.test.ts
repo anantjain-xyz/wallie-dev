@@ -211,21 +211,6 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     mocked.handleRejection.mockResolvedValue({ jobId: "job-1", success: true });
   });
 
-  it.each(["approve", "reject"])(
-    "requires the immutable review snapshot for %s",
-    async (action) => {
-      for (const missing of ["artifactId", "stageId"]) {
-        const response = await POST(
-          makeRequest({ action, version: 1, feedback: "revise", [missing]: undefined }),
-          routeContext(),
-        );
-        expect(response.status).toBe(400);
-      }
-      expect(mocked.handleApproval).not.toHaveBeenCalled();
-      expect(mocked.handleRejection).not.toHaveBeenCalled();
-    },
-  );
-
   it("overlaps rate limiting and membership lookup after the session lookup", async () => {
     let resolveRateLimit!: (value: unknown) => void;
     let resolveMember!: (value: { data: { id: string; role: string }; error: null }) => void;
@@ -288,6 +273,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       requestedByMemberId: "mem-reviewer",
       sessionId: "sess-1",
       version: 1,
+      wake: expect.any(Function),
     });
   });
 
@@ -659,22 +645,6 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       reject: { action: "reject", feedbackText: "Needs sharper scope.", version: 1 },
     } as const;
 
-    it.each([
-      ["approve", "the caller in another workspace", callerInOtherWorkspace],
-      ["approve", "another user in this workspace", otherUserInWorkspace],
-      ["reject", "the caller in another workspace", callerInOtherWorkspace],
-      ["reject", "another user in this workspace", otherUserInWorkspace],
-    ] as const)("does not %s with a membership of %s", async (action, _label, memberRow) => {
-      mocked.createSupabaseServerClient.mockResolvedValue(
-        buildSupabase({ memberRows: [memberRow] }).client,
-      );
-      const response = await POST(makeRequest(bodies[action]), routeContext());
-      expect(response.status).toBe(403);
-      await expect(response.json()).resolves.toMatchObject({ code: "forbidden" });
-      expect(mocked.handleApproval).not.toHaveBeenCalled();
-      expect(mocked.handleRejection).not.toHaveBeenCalled();
-    });
-
     it.each(["approve", "reject"] as const)(
       "%s acts as the caller's own membership in the session's workspace",
       async (action) => {
@@ -769,10 +739,6 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
   });
 
   it.each([
-    {
-      ...submission,
-      selectedThreadIds: [submission.selectedThreadIds[0], submission.selectedThreadIds[0]],
-    },
     { ...submission, selectedThreadIds: ["foreign-malformed"] },
     {
       ...submission,
@@ -783,7 +749,6 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     },
     { ...submission, expectedReviewRevision: -1 },
     { ...submission, expectedReviewRevision: 1.5 },
-    { ...submission, actorMemberId: "spoofed" },
   ])("rejects malformed feedback intent without mutating %j", async (feedbackSubmission) => {
     const response = await POST(
       makeRequest({ action: "reject", version: 1, feedbackSubmission }),

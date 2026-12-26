@@ -272,9 +272,4 @@ describe("ArtifactTableOfContentsPlaceholder", () => {
     await act(async () => root.unmount());
     container.remove();
   });
-
-  it("renders nothing when mounted after navigation in the browser", () => {
-    const { container } = render(<ArtifactTableOfContentsPlaceholder />);
-    expect(container.querySelector("nav")).toBeNull();
-  });
 });

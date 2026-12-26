@@ -11,10 +11,12 @@ on:
 permissions:
   contents: read
 
-# Superseded pull-request runs are cancelled. Every other run gets its own
-# group, so main pushes are never cancelled or replaced while queued.
+# Superseded pull-request runs are cancelled. Main pushes share one group: the
+# running run always finishes, and a newer push replaces the one still waiting,
+# so a burst of merges tests only the newest commit next. Any other event gets
+# its own group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -26,8 +28,8 @@ jobs:
   # out of this job; those that guard on a local stack skip here.
   e2e-fixtures:
     runs-on: ubuntu-latest
-    # Build (~5 min), browser provisioning (bounded to 11 min by
-    # bounded-retry.sh) and the suite (~4 min).
+    # Build (~1 min), browser provisioning (bounded to 11 min by
+    # bounded-retry.sh) and the suite (~2 min).
     timeout-minutes: 30
 
     steps:
@@ -76,20 +78,39 @@ jobs:
       - name: Install Chromium
         run: bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright install chromium
 
+      # The system packages depend on the runner image and the browser version. With
+      # them cached, a slow Ubuntu mirror cannot fail this job. No restore-keys: a cache
+      # started from an older, partial set would stay incomplete.
+      - name: Name the browser package cache
+        id: browser-packages
+        run: echo "key=browser-packages-chromium-$ImageOS-$ImageVersion-$(pnpm exec playwright-core --version | tr -dc 0-9.)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache browser packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/browser-packages
+          key: ${{ steps.browser-packages.outputs.key }}-${{ hashFiles('scripts/ci/install-browser-runtime-packages.sh') }}
+
       - name: Install Chromium system dependencies
+        env:
+          BROWSER_DEB_CACHE: ${{ runner.temp }}/browser-packages
         run: bash scripts/ci/install-browser-runtime-packages.sh --without-ffmpeg
 
+      # lint-and-format and route-budgets type-check the same commit.
       - name: Build production app
+        env:
+          WALLIE_SKIP_BUILD_TYPECHECK: "1"
         run: pnpm build
 
       # The specs of `pnpm test:e2e:fixtures`, on the build above. Traces and
-      # screenshots are kept only for failed tests.
+      # screenshots are kept only for failed tests. These specs share no state, so
+      # spec files run side by side; suites that use a database keep one worker.
       - name: Run fixture suite
         env:
           PLAYWRIGHT_HTML_OPEN: never
           # Beside --output, not inside it: Playwright clears that folder first.
           PLAYWRIGHT_HTML_OUTPUT_DIR: test-results/e2e-fixtures-report
-        run: pnpm test:e2e:fixtures:run --output=test-results/e2e-fixtures --reporter=list,html
+        run: pnpm test:e2e:fixtures:run --workers=3 --output=test-results/e2e-fixtures --reporter=list,html
 
       - name: Upload Playwright report and test results
         if: failure()

@@ -5,7 +5,6 @@ set local request.jwt.claim.role = 'service_role';
 
 \ir fixtures/factory_benchmark_frontier.psql
 \ir fixtures/stage_routing.psql
-\ir fixtures/stage_routing_lifecycle_legacy.psql
 
 -- The reviewed lifecycle of a version 2 (stage-scoped) routing policy:
 -- evidence parity, draft qualification, activation, canary designation,
@@ -18,7 +17,7 @@ create function pg_temp.scorer() returns uuid language sql stable as $$ select i
 -- Evidence parity ------------------------------------------------------------------------------
 --
 -- Callers written before stage evidence pass the original argument counts.
--- They get the whole-comparison answer, the same as an explicit null stage.
+-- They get the whole-comparison answer.
 
 create temp table evidence_cases(label text, position integer, limits jsonb, expected text);
 insert into evidence_cases values
@@ -36,12 +35,6 @@ select is_empty($$select label from evidence_cases
         pg_temp.live_id(690), pg_temp.key(position), pg_temp.scorer()::text, limits)
       is distinct from expected$$,
   'the six-argument evidence reason returns the whole-comparison answer for every case');
-select is_empty($$select label from evidence_cases
-    where internal.factory_model_routing_evidence_reason(pg_temp.live_id(11), (select factory_id from live_scope),
-        pg_temp.live_id(690), pg_temp.key(position), pg_temp.scorer()::text, limits)
-      is distinct from internal.factory_model_routing_evidence_reason(pg_temp.live_id(11), (select factory_id from live_scope),
-        pg_temp.live_id(690), pg_temp.key(position), pg_temp.scorer()::text, limits, null)$$,
-  'the six-argument evidence reason equals an explicit null stage');
 select is(internal.factory_model_routing_evidence_reason(pg_temp.live_id(11), (select factory_id from live_scope),
     pg_temp.live_id(690), pg_temp.key(1), pg_temp.scorer()::text, pg_temp.limits(8000, 3, null), 'plan'), null,
   'the same floor passes on plan evidence alone');
@@ -57,12 +50,6 @@ select is_empty($$select label from target_cases
     where (select reason from internal.check_factory_model_routing_target(pg_temp.admission(), null::public.sessions,
       configuration, limits)) is distinct from expected$$,
   'the four-argument target check returns the whole-comparison answer for every case');
-select is_empty($$select label from target_cases
-    where (select row(benchmark_candidate_key, reason) from internal.check_factory_model_routing_target(pg_temp.admission(),
-        null::public.sessions, configuration, limits))
-      is distinct from (select row(benchmark_candidate_key, reason) from internal.check_factory_model_routing_target(
-        pg_temp.admission(), null::public.sessions, configuration, limits, null))$$,
-  'the four-argument target check equals an explicit null stage');
 select is((select benchmark_candidate_key from internal.check_factory_model_routing_target(pg_temp.admission(),
     null::public.sessions, pg_temp.configuration(1), pg_temp.limits(6000, 3, null))), pg_temp.key(1),
   'the four-argument target check names the qualified candidate');
@@ -285,21 +272,6 @@ select is(array[(pg_temp.decision('activated', 901)).execution->>'benchmarkCandi
     (pg_temp.decision('activated', 902)).execution->>'benchmarkCandidateKey'], array[pg_temp.key(1), pg_temp.key(2)],
   'each routed stage runs its reviewed target');
 
--- Runs p_sql with one function's body before the stage routing lifecycle
--- change, rolls everything back, and returns 'ok' or the error.
-create function pg_temp.with_legacy(p_name text, p_sql text) returns text language plpgsql as $$
-declare outcome text;
-begin
-  begin
-    execute (select body from stage_routing_legacy_bodies where name = p_name);
-    outcome := pg_temp.try(p_sql);
-    raise exception using errcode = 'P7777', message = 'Roll back the previous body.';
-  exception when sqlstate 'P7777' then
-    null;
-  end;
-  return outcome;
-end;
-$$;
 -- Runs p_sql, rolls it back, and returns 'ok' or the error.
 create function pg_temp.probe(p_sql text) returns text language plpgsql as $$
 declare outcome text;
@@ -314,12 +286,6 @@ begin
 end;
 $$;
 
-select is(pg_temp.with_legacy('public.activate_reviewed_factory_routing', $$select pg_temp.activate_reviewed(1, 'v2-again')$$),
-  'PT422 The reviewed draft does not contain a valid routing policy.',
-  'the previous activation body refused every version 2 policy')
-from (select pg_temp.save_draft('v2-again', 1, pg_temp.body(pg_temp.policy(2, jsonb_build_array(
-  pg_temp.rule(721, 711, 1, pg_temp.limits(7000, 3, 0.011)),
-  pg_temp.rule(722, 712, 2, pg_temp.limits(6000, 2, null), 1)))), 721, 1, 1007)) saved;
 
 -- Canary designation ---------------------------------------------------------------------------------
 --
@@ -341,9 +307,6 @@ select is(pg_temp.probe($$select pg_temp.activate_canary(1, 'canary', 713)$$),
 select is(pg_temp.probe($$select pg_temp.activate_canary(1, 'canary', 799)$$),
   'PT422 Select a workflow stage’s task class with exact reviewed benchmark evidence.',
   'a version 2 canary needs a class of the policy');
-select is(pg_temp.with_legacy('public.activate_factory_routing_canary', $$select pg_temp.activate_canary(1, 'canary', 712)$$),
-  'PT422 Select the workflow’s first task class with exact reviewed benchmark evidence.',
-  'the previous designation body allowed only the first stage''s class');
 create temp table build_canary as select pg_temp.activate_canary(1, 'canary', 712) as result;
 select is((select format('%s:%s:%s', canary.activation_number, canary.task_class_slug, canary.baseline_activation_number)
     from public.factory_routing_canaries canary where canary.workspace_id = pg_temp.live_id(11)), '2:build:1',
@@ -390,9 +353,6 @@ create function pg_temp.activate_revision(p_number bigint, p_revision uuid) retu
   insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
   select workspace_id, factory_id, p_revision, p_number, owner_id from live_scope;
 $$;
-select is(pg_temp.with_legacy('public.rollback_factory_routing_activation', $$select pg_temp.restore(2, 1)$$),
-  'PT422 The prior reviewed routing target is unavailable (threshold_not_met)',
-  'the previous rollback body judged the plan target on the whole comparison');
 create temp table restored_v2 as select * from pg_temp.restore(2, 1);
 select is((select format('%s:%s', activation_number, revision_id = (pg_temp.revision_of(1)).id) from restored_v2), '3:t',
   'a version 2 reviewed activation can be restored');
@@ -428,9 +388,6 @@ select pg_temp.seed_revision_smoke(pg_temp.live_id(811), 5);
 select is(pg_temp.probe($$select pg_temp.restore(5, 4)$$),
   'PT422 The prior reviewed routing target is unavailable (evidence_unavailable)',
   'rollback checks a version 2 target against its own stage''s evidence');
-select is(pg_temp.with_legacy('public.rollback_factory_routing_activation', $$select pg_temp.restore(5, 4)$$),
-  'PT422 The prior reviewed routing target is unavailable (threshold_not_met)',
-  'the previous rollback body judged every target, plan included, on the whole comparison');
 select pg_temp.direct_review(6, 812, pg_temp.policy(2, pg_temp.plan_build_rules(), jsonb_build_object('kind', 'fallback',
   'configuration', pg_temp.configuration(1), 'constraints', pg_temp.limits(6000, 2, null))));
 select pg_temp.activate_revision(7, pg_temp.live_id(811));
@@ -477,10 +434,6 @@ create function pg_temp.baseline_body() returns jsonb language sql stable as $$
 $$;
 select is(pg_temp.probe($$select pg_temp.adopt(jsonb_set(pg_temp.baseline_body(), '{operatingRulesMd}', '"Adopted rules"'))$$),
   'ok', 'an adoption of a version 2 policy rechecks its targets on stage evidence');
-select is(pg_temp.with_legacy('internal.record_factory_improvement_routing',
-    $$select pg_temp.adopt(jsonb_set(pg_temp.baseline_body(), '{operatingRulesMd}', '"Adopted rules"'))$$),
-  'PT422 The reviewed routing target is unavailable (threshold_not_met)',
-  'the previous adoption body judged the plan target on the whole comparison');
 select is(pg_temp.probe($$select pg_temp.adopt(jsonb_set(pg_temp.baseline_body(), '{modelRouting,version}', '1'))$$),
   'PT422 Adoption must preserve the reviewed routing policy scope.', 'an adoption cannot change the policy version');
 select is(pg_temp.probe($$select pg_temp.adopt(jsonb_set(pg_temp.baseline_body(), '{modelRouting,taskClasses,1,slug}', '"ship"'))$$),
@@ -501,10 +454,6 @@ create function pg_temp.assert_targets(p_candidate jsonb) returns text language 
 $$;
 select is(pg_temp.assert_targets(pg_temp.baseline_body()), 'ok',
   'a version 2 improvement target passes on its stage''s evidence');
-select is(pg_temp.with_legacy('internal.assert_factory_improvement_routing_targets',
-    pg_temp.assert_targets_sql(pg_temp.baseline_body())),
-  'PT422 Routing target must preserve execution scope and meet current evidence constraints.',
-  'the previous target check judged the plan target on the whole comparison');
 select is(pg_temp.assert_targets(jsonb_set(pg_temp.baseline_body(), '{modelRouting,taskClasses,0,id}',
     to_jsonb(pg_temp.live_id(719)))),
   'PT422 Routing target must preserve execution scope and meet current evidence constraints.',

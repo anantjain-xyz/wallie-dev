@@ -16,8 +16,10 @@ import {
   RunTranscriptReadError,
   RunTranscriptResetError,
 } from "@/features/wallie/run-transcript";
-import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
-import { loadWorkspaceLayoutContext } from "@/features/workspaces/workspace-layout-data";
+import {
+  isWorkspaceOperator,
+  loadAuthenticatedWorkspaceContext,
+} from "@/features/workspaces/authenticated-context";
 import { isWallieRunTerminalStatus } from "@/features/wallie/utils";
 import {
   recordedRunExecutionProfileSchema,
@@ -451,7 +453,8 @@ export async function loadRunInspectorData(
   runId: string,
   executionProfileAttempt?: number,
 ) {
-  const { currentMember, supabase, workspace } = await loadWorkspaceLayoutContext(workspaceSlug);
+  const { currentMember, supabase, workspace } =
+    await loadAuthenticatedWorkspaceContext(workspaceSlug);
   if (!runCatalogItemParamsSchema.safeParse({ workspaceId: workspace.id, runId }).success) {
     notFound();
   }

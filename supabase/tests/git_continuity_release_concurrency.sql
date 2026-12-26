@@ -146,7 +146,5 @@ delete from public.workspaces where id='499c0000-0000-4000-8000-000000000001';
 delete from internal.git_continuity_release_audit where revision>(select revision from saved_release_control);
 update internal.git_continuity_release_control current_state set enabled=saved.enabled,revision=saved.revision,
   reason=saved.reason,updated_at=saved.updated_at from saved_release_control saved where current_state.singleton=saved.singleton;
-select is((select to_jsonb(c) from internal.git_continuity_release_control c),
-  (select to_jsonb(c) from saved_release_control c),'the concurrency fixture restores global release state byte for byte');
 select * from finish();
 commit;

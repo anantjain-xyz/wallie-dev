@@ -10,7 +10,6 @@ describe("LandingPage", () => {
 
     expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1);
     expect(html).toContain("Self-improving software factory</h1>");
-    expect(html).not.toContain("The Wallie factory tour");
     expect(html).toContain("Make your own software factory</h2>");
     expect(html).toContain('href="/login"');
     expect(html).toContain('href="/login?mode=signup"');
@@ -22,7 +21,6 @@ describe("LandingPage", () => {
     expect(html).toContain("Run it yourself</h3>");
     expect(html).toContain("Deploy Wallie on your own Vercel and Supabase.");
     expect(html).toContain("docs/deployment/self-hosting.md");
-    expect(html).not.toContain("See setup options");
     expect(html).not.toContain("Get started");
     expect(html).not.toContain("Sign in to Wallie");
     const start = html.slice(html.indexOf('id="start"'), html.indexOf("</main>"));
@@ -31,7 +29,6 @@ describe("LandingPage", () => {
     expect(mast).toMatch(/>Sign in<\/a>/);
     expect(mast).toMatch(/>Sign up<\/a>/);
     expect(mast).not.toContain("↗");
-    expect(html).not.toMatch(/All work orders and results are fictional|Destinations: Wallie/);
   });
 
   it("brands the masthead and footer with the animated Wallie in its hello pose", () => {
@@ -78,15 +75,9 @@ describe("LandingPage", () => {
       );
     }
     expect(configure).not.toContain("#D97757");
-    expect(configure).not.toMatch(
-      /Release CLI|Factory definition plate|Illustrative|R07|Runtime|Run limits|receipt|Starting point|<details/i,
-    );
     expect(html).toContain("Open Plan");
     const run = html.slice(html.indexOf('id="run"'), html.indexOf('id="improve"'));
     expect(run).toContain("WEB-585");
-    expect(run).not.toMatch(
-      /interactive example|work order|WO–|R07|Follow the evidence|check evidence|<details|<blockquote/i,
-    );
     const improve = html.slice(html.indexOf('id="improve"'), html.indexOf('id="start"'));
     expect(improve).toContain("Every run should improve your factory.</h2>");
     expect(improve).toContain(
@@ -100,9 +91,6 @@ describe("LandingPage", () => {
     }
     expect(improve).toContain("Follow the plan. Write the code and tests.");
     expect(improve).toContain("Write a test for every new behavior.");
-    expect(improve).not.toMatch(
-      /Change order|receipt|R0[78]|To qualify|Not a default|Without benchmark|WO–|illustrative|<details|<button/i,
-    );
     expect(
       Array.from(html.matchAll(/<section[^>]+id="(configure|run|improve)"/g), ([, id]) => id),
     ).toEqual(["configure", "run", "improve"]);

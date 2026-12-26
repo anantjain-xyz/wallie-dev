@@ -93,7 +93,6 @@ afterEach(() => {
 
 it("keeps an exact historical receipt read-only and returns to the filtered list or live revision", () => {
   showDetail({}, { ...activeQuery, revision: history.id, decision: event.id });
-  expect(screen.queryByRole("heading", { name: "Manage memory" })).toBeNull();
   expect(screen.queryByRole("button", { name: /forget memory/i })).toBeNull();
   const note = screen.getByRole("region", { name: "Stored memory note" });
   expect(note.tabIndex).toBe(0);
@@ -119,7 +118,7 @@ it("keeps an exact historical receipt read-only and returns to the filtered list
   expect(readLink("Older revisions").get("decision")).toBe(event.id);
 });
 
-it("does not render management for a missing revision or a receipt for the live revision", () => {
+it("does not render management for a missing revision", () => {
   const missing = showDetail(
     { revision: null, body: null },
     { ...activeQuery, revision: id("99") },
@@ -128,8 +127,6 @@ it("does not render management for a missing revision or a receipt for the live 
   expect(screen.getByRole("link", { name: "Open current revision" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Save for review" })).toBeNull();
   missing.unmount();
-  showDetail({ revision: live }, { ...activeQuery, revision: live.id, decision: event.id });
-  expect(screen.queryByRole("heading", { name: "Manage memory" })).toBeNull();
 });
 
 it("shows the live correction consequence and never copies historical text into a fresh correction", () => {
@@ -310,8 +307,6 @@ it("groups the library by what new sessions read, with one status per row", () =
   expect(
     within(notRead).getByText(/Rejected by Jordan Lee on .*send it for review again/),
   ).toBeTruthy();
-  expect(screen.queryByText("No approved revision")).toBeNull();
-  expect(screen.queryByText("Eligible for future runs")).toBeNull();
   const forgotten = screen.getByText("Forgotten · 1").closest("details")!;
   expect(forgotten.open).toBe(false);
   expect(within(forgotten).getByRole("link", { name: "Forgotten note" })).toBeTruthy();

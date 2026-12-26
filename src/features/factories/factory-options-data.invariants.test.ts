@@ -7,10 +7,13 @@ import { loadWorkspaceFactoryOptions } from "./factory-options-data";
 const ROW_LIMIT = 1000;
 const mocks = vi.hoisted(() => ({ rows: vi.fn() }));
 
-/** A factories query over `rows` that honours `range` and the row limit. */
+/** The workspace's embedded factories, honouring `range` and the row limit. */
 function factoriesQuery(rows: readonly unknown[]) {
   const answer = (from = 0, to = Infinity) =>
-    Promise.resolve({ data: rows.slice(from, Math.min(to + 1, from + ROW_LIMIT)), error: null });
+    Promise.resolve({
+      data: [{ factories: rows.slice(from, Math.min(to + 1, from + ROW_LIMIT)) }],
+      error: null,
+    });
   const query = {
     eq: () => query,
     is: () => query,
@@ -23,12 +26,13 @@ function factoriesQuery(rows: readonly unknown[]) {
   return query;
 }
 
+vi.mock("@/lib/supabase/server", () => ({
+  createSupabaseServerClient: async () => ({ from: () => factoriesQuery(mocks.rows()) }),
+}));
 vi.mock("@/features/workspaces/authenticated-context", () => ({
   isWorkspaceOperator: () => false,
   loadAuthenticatedWorkspaceContext: async () => ({
     currentMember: { id: "member", is_active: true, kind: "human" },
-    supabase: { from: () => factoriesQuery(mocks.rows()) },
-    workspace: { id: "workspace" },
   }),
 }));
 
@@ -51,7 +55,7 @@ describe("workspace factory options invariants", () => {
         ),
         async (count, statuses) => {
           const rows = Array.from({ length: count }, (_, index) => ({
-            factory_members: index % 2 ? [{ role: "manager" }] : [],
+            factory_members: index % 2 ? [{ member_id: "member" }] : [],
             id: `factory-${index}`,
             is_default: index === 0,
             name: `Factory ${index}`,

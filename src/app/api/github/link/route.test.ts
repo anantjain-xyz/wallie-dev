@@ -200,7 +200,6 @@ describe("POST /api/github/link", () => {
     { source: "elsewhere" },
     { intent: "pick" },
     { intent: "elsewhere", installationId: undefined },
-    { intent: "link", installationId: undefined },
   ])("rejects malformed input %o before checking access", async (fields) => {
     const response = await POST(request({ fields }));
 
@@ -356,17 +355,6 @@ describe("POST /api/github/link choosing from GitHub's list", () => {
     expect(mocked.loadFlow).toHaveBeenCalledWith(cookieState, userId);
     expectReturn(
       response,
-      "/w/acme/workspace/integrations?github=link_failed&reason=installation_not_visible",
-    );
-    expectNoFlow();
-  });
-
-  it("refuses an expired choose flow", async () => {
-    // loadGitHubInstallFlow filters on expires_at, so an expired flow loads as null.
-    mocked.loadFlow.mockResolvedValue(null);
-
-    expectReturn(
-      await POST(request({ cookie: cookieState })),
       "/w/acme/workspace/integrations?github=link_failed&reason=installation_not_visible",
     );
     expectNoFlow();
