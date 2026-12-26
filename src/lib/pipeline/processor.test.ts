@@ -1245,10 +1245,11 @@ function makeRunner(
 
 // ---- tests --------------------------------------------------------------
 
+beforeEach(resetPinnedFactoryExecutionCacheForTests);
+
 describe("processPipelineJob (generic stage runner)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resetPinnedFactoryExecutionCacheForTests();
     mocked.loadValidationProfile.mockResolvedValue({ requiredEvidence: [] });
     mocked.loadRunAgentPrompt.mockResolvedValue({
       agentId: "77900000-0000-4000-8000-000000000005",
