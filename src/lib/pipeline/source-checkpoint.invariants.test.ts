@@ -495,7 +495,7 @@ describe("a capture that fails without a typed reason", () => {
     const canary = fc.stringMatching(/^[a-z]{4}[0-9]{8}$/).map((text) => `secret ${text}`);
     const errorClass = fc.constantFrom("TypeError", "SandboxApiError", "TimeoutError");
     const part = fc.constantFrom("directory", "refused directory", "runtime-values", "transport");
-    const untypedExit = fc.integer({ min: 1, max: 255 }).filter((code) => code < 43 || code > 47);
+    const untypedExit = fc.integer({ min: 1, max: 255 }).filter((code) => code < 43 || code > 48);
     await fc.assert(
       fc.asyncProperty(
         canary,
@@ -572,7 +572,7 @@ describe("a capture that fails without a typed reason", () => {
       "update-ref": "bundle",
       bundle: "bundle",
     };
-    const untypedExit = fc.integer({ min: 1, max: 255 }).filter((code) => code < 43 || code > 47);
+    const untypedExit = fc.integer({ min: 1, max: 255 }).filter((code) => code < 43 || code > 48);
     await fc.assert(
       fc.asyncProperty(
         untypedExit,
