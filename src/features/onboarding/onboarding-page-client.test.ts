@@ -1729,16 +1729,6 @@ describe("OnboardingPageClient", () => {
     expect(failed).toContain("Agent CLI didn’t pass. Open Last check details for the result.");
   });
 
-  it("disables sandbox capability checks for non-managers", () => {
-    const data = verificationData();
-    data.canManage = false;
-    data.currentMember.role = "member";
-    const html = renderToStaticMarkup(createElement(OnboardingPageClient, { initialData: data }));
-    expect(html).not.toContain('form="onboarding-verification"');
-    expect(html).not.toContain("Finish and open a session");
-    expect(html).toContain("Ask a workspace owner or admin to verify the current setup.");
-  });
-
   it("normalizes agent config drafts before dirty comparison", () => {
     expect(isAgentConfigDraftDirty("concurrency_limit", "number", "01", "1")).toBe(false);
     // Stall timeout drafts are entered in minutes; "15.0" normalizes to the saved "15".

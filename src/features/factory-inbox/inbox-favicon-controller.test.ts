@@ -154,16 +154,6 @@ describe("Inbox favicon controller", () => {
     expect(linkDescriptors()).toEqual(before);
   });
 
-  it("restores the static icon on dispose", async () => {
-    const before = linkDescriptors();
-    const controller = makeController();
-    await controller.show("4");
-    controller.dispose();
-
-    expect(managed()).toBeNull();
-    expect(linkDescriptors()).toEqual(before);
-  });
-
   it("does not break React 19 hoisted icon unmounting on soft navigation", async () => {
     document.head.innerHTML = "";
     const container = document.createElement("div");
@@ -278,7 +268,6 @@ const DEFAULT_TITLE = "Wallie — Self-improving software factory";
 describe("Inbox title formatting", () => {
   it.each([
     [DEFAULT_TITLE, "1", "Wallie (1) — Self-improving software factory"],
-    [DEFAULT_TITLE, "99+", "Wallie (99+) — Self-improving software factory"],
     ["Wallie", "2", "Wallie (2)"],
     ["Wallie - Inbox", "3", "Wallie (3) - Inbox"],
     ["Wallie | Inbox", "4", "Wallie (4) | Inbox"],

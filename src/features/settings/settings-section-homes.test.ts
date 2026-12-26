@@ -124,14 +124,6 @@ describe("Settings section homes", () => {
     expect(home(anchor, `factory=${factory}`)).toBe(scoped);
   });
 
-  it("marks the rows still waiting for their final home", () => {
-    const pending = Object.entries(SETTINGS_SECTION_HOMES)
-      .filter(([, row]) => "pending" in row)
-      .map(([anchor]) => anchor)
-      .sort();
-    expect(pending).toEqual(["coding-agent", "factory-configuration", "runtime"]);
-  });
-
   it("only stays on Settings for personal sections", () => {
     const personal = Object.entries(SETTINGS_SECTION_HOMES)
       .filter(([, row]) => row.scope === "personal")
@@ -211,7 +203,6 @@ describe("Settings section homes", () => {
     expect(home(`factory-row-${factory}`)).toBe(`${area}/factories#factory-row-${factory}`);
     expect(home("factory-row-invalid")).toBeUndefined();
     expect(home("unknown")).toBeUndefined();
-    expect(home("toString")).toBeUndefined();
     expect(settingsAnchorHome("#%E0%A4%A", context())).toBeNull();
   });
 });

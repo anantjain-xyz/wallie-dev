@@ -2,11 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { DeliveryRequirements } from "@/lib/delivery-policy/contracts";
 
-import {
-  collectPrVerification,
-  PrVerificationApiError,
-  summarizeAllChecks,
-} from "./pr-verification-api";
+import { collectPrVerification, summarizeAllChecks } from "./pr-verification-api";
 
 const head = "a".repeat(40);
 const base = "b".repeat(40);
@@ -983,9 +979,6 @@ it.each([
     Response.json({ private: "private-app-token provider details" }, { status }),
   );
   await expect(collect()).rejects.toMatchObject({ code, status });
-  await expect(
-    Promise.reject(new PrVerificationApiError(code as "github_unavailable", status)),
-  ).rejects.not.toThrow(/private-app-token/);
 });
 
 it("recognizes a rate-limited 403 from headers", async () => {

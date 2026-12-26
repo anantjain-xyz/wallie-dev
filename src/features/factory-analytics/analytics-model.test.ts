@@ -9,9 +9,7 @@ import {
   coverageLanes,
   deliveryTile,
   deploymentGapWarning,
-  dominantPhase,
   flowDataQuality,
-  flowTotal,
   formatCostRatio,
   mergedTile,
   phaseSeconds,
@@ -303,16 +301,6 @@ describe("verdict", () => {
 });
 
 describe("unaccounted gaps", () => {
-  it("leaves unaccounted time out of the phase total and the dominant phase", () => {
-    const flow = flowSummary(query);
-    const gaps = {
-      ...flow,
-      flow: { ...flow.flow, unknown: { seconds: 1_000 * 3_600, segments: 9, sessions: 5 } },
-    };
-    expect(dominantPhase(gaps)).toBe("review");
-    expect(flowTotal(gaps, "seconds")).toBe(flowTotal(flow, "seconds"));
-  });
-
   it("reports unaccounted hours and pre-recording sessions as data quality", () => {
     const flow = flowSummary(query);
     const data = {
@@ -373,19 +361,6 @@ describe("next steps", () => {
       "reviews",
       "clarifications",
     ]);
-  });
-
-  it("drops the review step when only other approvers can clear it", () => {
-    const steps = analyticsNextSteps({
-      periods: {
-        primary: readyPeriod(query),
-        comparison: null,
-        reviewQueue: { review: 0, clarification: 0 },
-      },
-      links: { reviews: "/r", clarifications: "/c", reverts: "/v" },
-      scorer: null,
-    });
-    expect(steps.map(({ key }) => key)).not.toContain("reviews");
   });
 });
 

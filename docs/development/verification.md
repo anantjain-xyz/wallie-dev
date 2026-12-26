@@ -222,7 +222,7 @@ The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a
   fire-and-forget cleanup with a preceding `// best-effort: <reason>` comment.
 - `wallie-discipline/no-direct-env-access`: read environment variables through
   the Zod schemas in `src/env/` and list them in `.env.example`;
-  `src/env/env-example.test.ts` checks the list.
+  `src/env/env-example.invariants.test.ts` checks the list.
 - `wallie-discipline/intentional-bare-catch` (`src/worker`, `src/lib/pipeline`,
   `cloudflare`): a `catch {` that drops the error needs an
   `// intentional: <reason>` comment.

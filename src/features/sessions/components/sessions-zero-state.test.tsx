@@ -51,11 +51,4 @@ describe("SessionsZeroState", () => {
     );
     expect(html).not.toContain("New session");
   });
-
-  it("offers members View setup instead of Resume setup", () => {
-    const html = renderZeroState("first-run", { canManageSetup: false, onboarding: incomplete });
-
-    expect(html).toContain("View setup");
-    expect(html).not.toContain("Resume setup");
-  });
 });

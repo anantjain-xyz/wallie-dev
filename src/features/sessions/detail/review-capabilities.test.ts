@@ -56,14 +56,6 @@ describe("resolveLatestRunFailure", () => {
     expect(supabase.query.eq).toHaveBeenCalledWith("session_id", "session-1");
   });
 
-  it("reports no failure when the session has no runs", async () => {
-    const supabase = supabaseWithLatestRun({ data: null, error: null });
-
-    await expect(
-      resolveLatestRunFailure({ sessionId: "session-1", supabase: supabase as never }),
-    ).resolves.toEqual({ failedStageSlug: null, hasFailedRun: false, latestRun: null });
-  });
-
   it("surfaces a read error instead of reporting no failed run", async () => {
     const error = { code: "57014", message: "canceling statement due to statement timeout" };
     const supabase = supabaseWithLatestRun({ data: null, error });

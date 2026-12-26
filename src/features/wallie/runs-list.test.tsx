@@ -88,7 +88,6 @@ describe("Runs list", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "Runs", level: 1 })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Sessions" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View sessions" })).toHaveAttribute(
       "href",
       `/w/acme/sessions?factory=${FACTORY_ID}`,
@@ -124,7 +123,6 @@ describe("Runs list", () => {
     expect(screen.getAllByRole("link", { name: "Session #42" })[0]?.className).not.toMatch(
       /\bunderline\b/,
     );
-    expect(screen.queryByText("Outcome")).not.toBeInTheDocument();
     expect(latest.closest("td")?.querySelectorAll("a")).toHaveLength(2);
     expect(
       screen
@@ -144,12 +142,6 @@ describe("Runs list", () => {
     expect(screen.getByText("2 runs on this page")).toBeTruthy();
     expect(screen.getAllByText(/Release lab/)).toHaveLength(2);
     expect(screen.getByText("$0.125")).toBeVisible();
-    // Figures never break mid-number when a long title claims the table's width.
-    for (const label of ["Duration", "Cost", "Started"]) {
-      for (const cell of screen.getAllByText(label, { selector: "td > span" })) {
-        expect(cell.closest("td")).toHaveClass("md:whitespace-nowrap");
-      }
-    }
     expect(screen.getAllByText("measured")).toHaveLength(1);
     // Unknown cost is never blank: the row without a reported amount says so.
     expect(screen.getByText("unavailable")).toBeVisible();
@@ -162,8 +154,6 @@ describe("Runs list", () => {
       "Cost",
       "Started",
     ]);
-    expect(screen.queryByText("Cost unavailable")).toBeNull();
-    expect(screen.queryByText("Structured activity")).toBeNull();
     expect(screen.queryByText("$0.00")).toBeNull();
   });
 

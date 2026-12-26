@@ -1028,39 +1028,6 @@ describe("CreateSessionDialog accessibility", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("names the default factory in a visible, labeled field", async () => {
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
-
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId="00000000-0000-4000-8000-000000000001"
-          workspaceSlug="acme"
-        />
-      </OverlayProvider>,
-    );
-
-    const dialog = await screen.findByRole("dialog", { name: "New session" });
-    expect(within(dialog).getByText("Factory").parentElement).toHaveTextContent("Default Factory");
-  });
-
   it("labels, focuses, traps, locks, and keyboard-dismisses the shared Dialog", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

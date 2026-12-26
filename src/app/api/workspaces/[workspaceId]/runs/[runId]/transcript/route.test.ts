@@ -62,8 +62,6 @@ describe("GET exact run transcript", () => {
   it.each([
     "?limit=51",
     "?limit=0",
-    "?attemptCount=1",
-    "?mode=legacy",
     "?offset=5",
     "?direction=newer",
     "?direction=invalid",

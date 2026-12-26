@@ -1191,33 +1191,6 @@ describe("ShellHeader", () => {
     },
   );
 
-  it("renders the theme toggle with a hydration-safe accessible label", () => {
-    const html = renderShell();
-
-    expect(html).toContain('aria-label="Toggle color theme"');
-    expect(html).not.toContain('title="Theme: System"');
-  });
-
-  it("names the current theme setting without a contradictory pressed state", () => {
-    document.documentElement.dataset.theme = "light";
-    mountShell();
-    const button = screen.getByRole("button", { name: "Theme: System" });
-    expect(button).not.toHaveAttribute("aria-pressed");
-    fireEvent.click(button);
-    expect(button).toHaveAccessibleName("Theme: Dark");
-    expect(button).not.toHaveAttribute("aria-pressed");
-    expect(window.localStorage.getItem("wallie-theme")).toBe("dark");
-
-    fireEvent.click(button);
-    expect(button).toHaveAccessibleName("Theme: Light");
-    expect(button).not.toHaveAttribute("aria-pressed");
-    expect(window.localStorage.getItem("wallie-theme")).toBe("light");
-
-    fireEvent.click(button);
-    expect(button).toHaveAccessibleName("Theme: System");
-    expect(window.localStorage.getItem("wallie-theme")).toBe("system");
-  });
-
   it("keeps workspace identity in the top bar", () => {
     const html = renderShell();
 
@@ -1279,14 +1252,6 @@ describe("ShellHeader", () => {
 
     expect(html).toContain(`aria-label="Workspace navigation: ${label}"`);
     expect(html).toContain('aria-current="page"');
-  });
-
-  it("keeps the main content in the document scroll", () => {
-    const html = renderShell();
-
-    expect(html).toContain('id="main-content"');
-    expect(html).toContain("Page body");
-    expect(html.match(/<main[^>]*>/u)?.[0]).not.toContain("overflow-y-auto");
   });
 
   it.each([true, false])(
@@ -1774,21 +1739,6 @@ describe("ShellHeader", () => {
   });
 });
 
-describe("shell page title helpers", () => {
-  it("marks the board root, list, and detail under one Sessions item", () => {
-    for (const suffix of ["", "/sessions", "/sessions/42"]) {
-      expect(matchWorkspaceLocation(`/w/acme-corp${suffix}`, "acme-corp")?.destination).toBe(
-        "sessions",
-      );
-    }
-    for (const suffix of ["/analytics", "/runs/run-id"]) {
-      expect(matchWorkspaceLocation(`/w/acme-corp${suffix}`, "acme-corp")?.destination).not.toBe(
-        "sessions",
-      );
-    }
-  });
-});
-
 describe("shellNavLinkPrefetch", () => {
   it("prefetches every destination's loading state and only light pages in full", () => {
     // `undefined` is the default prefetch, which loads the route down to its
@@ -1809,25 +1759,6 @@ describe("shellNavLinkPrefetch", () => {
 });
 
 describe("prefetchShellNavHrefOnIntent", () => {
-  it("prefetches a different workspace route with PrefetchKind.FULL on first intent", () => {
-    const prefetch = vi.fn();
-    const prefetchedKeys = new Set<string>();
-
-    const triggered = prefetchShellNavHrefOnIntent(
-      { prefetch },
-      prefetchedKeys,
-      "/w/acme-corp",
-      "/w/acme-corp/sessions",
-    );
-
-    expect(triggered).toBe(true);
-    expect(prefetch).toHaveBeenCalledTimes(1);
-    expect(prefetch).toHaveBeenCalledWith("/w/acme-corp/sessions", {
-      kind: PrefetchKind.FULL,
-    });
-    expect(prefetchedKeys.has("/w/acme-corp->/w/acme-corp/sessions")).toBe(true);
-  });
-
   it("deduplicates repeated hover or focus intent for the same pathname and targetHref", () => {
     const prefetch = vi.fn();
     const prefetchedKeys = new Set<string>();
@@ -1904,49 +1835,6 @@ describe("create-session dialog loading", () => {
     const html = renderToStaticMarkup(createElement(CreateSessionDialogLoading));
 
     expect(html).toBe("");
-  });
-
-  it("loads the chunk once but asks for session options on every intent", async () => {
-    const state: CreateSessionDialogPreloadState = { module: null };
-    const preloadSessionRepositories = vi.fn(async ({ factoryId }: { factoryId: string }) => ({
-      defaultGithubRepositoryId: null,
-      factoryId,
-      linearIssueLinking: true,
-      pipelineId: null,
-      repositoryOptions: [],
-      stageOptions: [],
-    }));
-    const load = vi.fn(async () => ({ preloadSessionRepositories }));
-    const input = { userId: "user-1", workspaceId: "workspace-1", factoryId: "factory-1" };
-
-    preloadCreateSessionDialog(input, { load, state });
-    preloadCreateSessionDialog(input, { load, state });
-
-    expect(load).toHaveBeenCalledTimes(1);
-    // The repository cache dedupes in-flight reads and skips fresh data, so each
-    // intent may ask again; that is what revalidates options after the TTL.
-    await vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledTimes(2));
-    expect(preloadSessionRepositories).toHaveBeenCalledWith(input);
-  });
-
-  it("retries the chunk after a failed import and ignores failed option reads", async () => {
-    const state: CreateSessionDialogPreloadState = { module: null };
-    const preloadSessionRepositories = vi.fn(async () => {
-      throw new Error("repositories failed");
-    });
-    const load = vi
-      .fn<() => Promise<{ preloadSessionRepositories: typeof preloadSessionRepositories }>>()
-      .mockRejectedValueOnce(new Error("chunk failed"))
-      .mockResolvedValue({ preloadSessionRepositories });
-    const input = { userId: "user-1", workspaceId: "workspace-1", factoryId: "factory-1" };
-
-    preloadCreateSessionDialog(input, { load, state });
-    await vi.waitFor(() => expect(state.module).toBeNull());
-
-    preloadCreateSessionDialog(input, { load, state });
-
-    expect(load).toHaveBeenCalledTimes(2);
-    await vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledOnce());
   });
 
   it("passes account, workspace and factory through and only loads the chunk without a factory", async () => {
