@@ -2,10 +2,15 @@
 
 import { act, cleanup, render } from "@testing-library/react";
 import { Profiler } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Wallie } from "@/components/shared/wallie";
-import { flashWallie, WALLIE_POKE_HOST } from "@/components/shared/wallie-attention";
+import {
+  flashWallie,
+  pokeWallie,
+  WALLIE_POKE_HOST,
+  wallieLookAt,
+} from "@/components/shared/wallie-attention";
 import { WallieAvatar } from "@/components/shared/wallie-avatar";
 
 let queued: FrameRequestCallback[] = [];
@@ -93,6 +98,100 @@ describe("Wallie frame loop", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(queued).toHaveLength(0);
     expect(strip(svg)).toBe(resting);
+  });
+});
+
+describe("Wallie at rest", () => {
+  /** Runs the loop for `seconds` of virtual time; returns how many frames it asked for. */
+  function framesIn(seconds: number, each?: () => void) {
+    let ran = 0;
+    for (let index = 0; index < seconds * 60; index++) {
+      if (queued.length) ran += 1;
+      frames(1, each);
+      vi.advanceTimersByTime(1000 / 60);
+    }
+    return ran;
+  }
+
+  /** Runs whatever is left of a blink; the loop must then be asleep. */
+  function finishBlink() {
+    for (let index = 0; index < 20 && queued.length; index++) frames(1);
+    expect(queued).toHaveLength(0);
+  }
+
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("sleeps between blinks instead of running every frame", () => {
+    const { container } = render(
+      <>
+        <WallieAvatar motionKey="rest-a" />
+        <WallieAvatar motionKey="rest-b" mood="sleeping" />
+        <Wallie mood="concerned" />
+      </>,
+    );
+    framesIn(8);
+    let writes = 0;
+    const setAttribute = vi.spyOn(Element.prototype, "setAttribute").mockImplementation(() => {
+      writes += 1;
+    });
+    // A minute was 3,600 frames; now it is a blink of about 13 frames every 4 to 8 seconds.
+    const ran = framesIn(60);
+    setAttribute.mockRestore();
+    expect(ran).toBeGreaterThan(0);
+    expect(ran).toBeLessThan(60 * 60 * 0.08);
+    expect(writes).toBeGreaterThan(0);
+    expect(container.querySelectorAll("svg")).toHaveLength(3);
+  });
+
+  it("keeps moving while a Wallie works, and leaves the resting ones alone", () => {
+    const { container } = render(
+      <>
+        <Wallie mood="working" />
+        <WallieAvatar motionKey="rest-c" mood="sleeping" />
+      </>,
+    );
+    framesIn(8);
+    const asleep = container.querySelectorAll("svg")[1]!;
+    const still = strip(asleep);
+    expect(framesIn(5, () => expect(strip(asleep)).toBe(still))).toBe(300);
+  });
+
+  it.each([
+    [
+      "the pointer",
+      () => window.dispatchEvent(new MouseEvent("pointermove", { clientX: 600, clientY: 0 })),
+    ],
+    ["the caret", () => wallieLookAt(600, 0)],
+    ["a poke", () => pokeWallie("wake")],
+    ["a flashed mood", () => flashWallie("wake", "happy")],
+  ])("wakes for %s", (_, wake) => {
+    const { container } = render(<WallieAvatar motionKey="wake" />);
+    framesIn(8);
+    finishBlink();
+    const svg = container.querySelector("svg")!;
+    const resting = strip(svg);
+    wake();
+    expect(queued).toHaveLength(1);
+    frames(20);
+    expect(strip(svg)).not.toBe(resting);
+  });
+
+  it("wakes for a new mood and when the tab comes back", () => {
+    const { rerender } = render(<WallieAvatar motionKey="mood" />);
+    framesIn(8);
+    finishBlink();
+    rerender(<WallieAvatar motionKey="mood" mood="happy" />);
+    expect(framesIn(3)).toBe(180);
+
+    framesIn(8);
+    finishBlink();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(framesIn(20)).toBe(0);
+    visibility.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(framesIn(3)).toBe(180);
   });
 });
 

@@ -3,16 +3,22 @@
  * once and writes the SVG attributes that changed straight to the DOM, so no React component
  * re-renders while Wallie moves. Off-screen Wallies and hidden tabs are skipped; under reduced
  * motion every Wallie holds its mood's resting pose.
+ *
+ * Every frame costs a style, layout and paint pass of the whole page, so the loop stops once every
+ * visible Wallie rests. A new mood or `wakeWallies` (the pointer, the caret, a poke) starts it
+ * again, and every few seconds one resting Wallie stirs.
  */
 
 import { allowsMotion, subscribeToMotionPreference } from "@/components/ui/motion";
 import {
   setWallieMood,
   stepWallie,
+  stirWallie,
   type WallieGeometry,
   type WallieMood,
   type WallieSim,
   wallieGeometry,
+  wallieRests,
 } from "./wallie-rig";
 
 type Attributes = Record<string, string | number>;
@@ -40,6 +46,7 @@ export const wallieHooks: { frame?: (dt: number, now: number) => void } = {};
 
 let raf = 0;
 let last = 0;
+let stirTimer: ReturnType<typeof setTimeout> | undefined;
 let motion = true;
 let observer: IntersectionObserver | undefined;
 
@@ -73,11 +80,18 @@ function paint(view: WallieView, g: WallieGeometry) {
 
 /**
  * Call after React renders a view. React rewrote some attributes, so the next frame writes them
- * all; without motion the view takes its mood's resting pose now.
+ * all and picks up a new mood; without motion the view takes its mood's resting pose now.
  */
 export function refreshWallie(view: WallieView) {
   view.painted = null;
-  if (!motion) paint(view, view.rest());
+  if (motion) schedule();
+  else paint(view, view.rest());
+}
+
+/** Make these simulations lively and start the loop if it was asleep. */
+export function wakeWallies(sims: Iterable<WallieSim>) {
+  for (const sim of sims) sim.quiet = 0;
+  schedule();
 }
 
 function tick(now: number) {
@@ -85,32 +99,51 @@ function tick(now: number) {
   const dt = last ? (now - last) / 1000 : 0;
   last = now;
   wallieHooks.frame?.(dt, now);
-  const stepped = new Set<WallieSim>();
+  const stepped = new Map<WallieSim, boolean>();
   for (const view of wallieViews) {
     if (!view.on) continue;
-    if (!stepped.has(view.sim)) {
-      stepped.add(view.sim);
+    let moves = stepped.get(view.sim);
+    if (moves === undefined) {
       setWallieMood(view.sim, view.override ?? view.mood);
-      stepWallie(view.sim, dt);
+      moves = !wallieRests(view.sim);
+      stepped.set(view.sim, moves);
+      if (moves) stepWallie(view.sim, dt);
     }
-    paint(view, wallieGeometry(view.sim));
+    if (moves || !view.painted) paint(view, wallieGeometry(view.sim));
   }
   schedule();
 }
 
 function schedule() {
-  const run =
-    motion && document.visibilityState === "visible" && [...wallieViews].some((view) => view.on);
-  if (!run) {
+  const visible =
+    motion && document.visibilityState === "visible"
+      ? [...wallieViews].filter((view) => view.on)
+      : [];
+  if (!visible.some((view) => !view.painted || !wallieRests(view.sim))) {
     cancelAnimationFrame(raf);
     raf = last = 0;
   } else if (!raf) raf = requestAnimationFrame(tick);
+  if (!visible.length) {
+    clearTimeout(stirTimer);
+    stirTimer = undefined;
+  } else stirTimer ??= setTimeout(stir, 4000 + Math.random() * 4000);
+}
+
+/** One resting Wallie blinks or hops, so a still page keeps a sign of life for a few frames. */
+function stir() {
+  stirTimer = undefined;
+  const resting = [...wallieViews].filter(
+    (view) => view.on && view.sim.mood !== "sleeping" && wallieRests(view.sim),
+  );
+  const view = resting[Math.floor(Math.random() * resting.length)];
+  if (view) stirWallie(view.sim);
+  schedule();
 }
 
 function sync() {
   motion = allowsMotion();
   wallieViews.forEach(refreshWallie);
-  schedule();
+  wakeWallies([...wallieViews].map((view) => view.sim));
 }
 
 /** Start animating a mounted Wallie; returns the cleanup. Needs IntersectionObserver. */
@@ -119,7 +152,10 @@ export function addWallieView(view: WallieView) {
     observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         for (const view of wallieViews) {
-          if (view.el === entry.target) view.on = entry.isIntersecting;
+          if (view.el !== entry.target) continue;
+          // Another view may have moved the shared simulation meanwhile.
+          if (!view.on) view.painted = null;
+          view.on = entry.isIntersecting;
         }
       }
       schedule();
