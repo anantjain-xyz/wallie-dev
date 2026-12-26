@@ -50,6 +50,7 @@ describe("supabase server helpers", () => {
       "https://example.supabase.co",
       "publishable-key",
       {
+        cookieOptions: { secure: false },
         cookies: {
           getAll: expect.any(Function),
           setAll: expect.any(Function),

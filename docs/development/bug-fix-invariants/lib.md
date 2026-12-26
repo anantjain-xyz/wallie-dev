@@ -611,7 +611,7 @@ How to read this: [README](README.md).
 - Fix: [`5cb4f7de`](https://github.com/anantjain-xyz/wallie-dev/commit/5cb4f7de22f2b9fa68eedfefaadd8fd8e4e7e7d6) ([#927](https://github.com/anantjain-xyz/wallie-dev/pull/927))
 - Invariant: For every flow status, login result (waiting, signed in, finished without credentials, failed), and other request that ends or removes the flow before any one database or sandbox call, cancel returns true exactly when the stored flow is canceled.
 - Root cause: wrong-success-result
-- Test: `src/lib/codex/device-auth.invariants.test.ts`, “canceling a device sign-in flow > returns true exactly when the stored flow ends up canceled”
+- Test: `src/lib/codex/device-auth.invariants.test.ts`, “canceling a device sign-in flow > returns true exactly when the stored flow ends up canceled, and never leaves it waiting”
   - With the bug back: `AssertionError: expected [ …(208) ] to deeply equal []`
 - Note: All combinations and call positions are enumerated.
 

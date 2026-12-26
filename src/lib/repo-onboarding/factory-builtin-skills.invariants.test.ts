@@ -4,25 +4,32 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_WALLIE_SKILLS, RETIRED_WALLIE_SKILL_FILES, WALLIE_SKILL_VERSION } from "./skills";
+import {
+  DEFAULT_WALLIE_SKILLS,
+  RETIRED_WALLIE_SKILL_FILES,
+  UPGRADABLE_WALLIE_LEGACY_FILES,
+  WALLIE_SKILL_VERSION,
+} from "./skills";
 
 const migrations = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
 
-/** Rows of internal.provision_factory_builtin_skills in the last migration that defines it. */
+/** The rows of internal.provision_factory_builtin_skills in every migration that defines it, oldest first. */
 function provisionedSkills() {
   const definition =
     /create (?:or replace )?function internal\.provision_factory_builtin_skills\([^)]*\)[\s\S]*?\bas (\$\w*\$)([\s\S]*?)\1;/gi;
-  const body = readdirSync(migrations)
+  return readdirSync(migrations)
     .filter((file) => file.endsWith(".sql"))
     .sort()
     .flatMap((file) => [...readFileSync(join(migrations, file), "utf8").matchAll(definition)])
-    .at(-1)?.[2];
-  return [...(body ?? "").matchAll(/\('([^']+)', '([^']+)', \$skill\$([\s\S]*?)\$skill\$\)/g)].map(
-    ([, slug, sourceRef, content]) => ({ slug, sourceRef, content }),
-  );
+    .map(([, , body]) =>
+      [...body!.matchAll(/\('([^']+)', '([^']+)', \$skill\$([\s\S]*?)\$skill\$\)/g)].map(
+        ([, slug, sourceRef, content]) => ({ slug, sourceRef, content }),
+      ),
+    );
 }
 
-const provisioned = provisionedSkills();
+const history = provisionedSkills();
+const provisioned = history.at(-1) ?? [];
 const retiredSlugs = RETIRED_WALLIE_SKILL_FILES.map(({ path }) => path.split("/").at(-2)!);
 const everySlug = [
   ...new Set([
@@ -49,5 +56,19 @@ describe("skills the database gives a new factory", () => {
         })),
       );
     }
+  });
+});
+
+describe("the text of a skill Wallie shipped before", () => {
+  it("is known to setup, which updates or removes it instead of reporting a conflict", () => {
+    const known = [
+      ...DEFAULT_WALLIE_SKILLS,
+      ...UPGRADABLE_WALLIE_LEGACY_FILES,
+      ...RETIRED_WALLIE_SKILL_FILES,
+    ].map(({ content, path }) => `${path}\n${content}`);
+    const shipped = history.flat();
+    expect(shipped.length).toBeGreaterThan(0);
+    for (const { slug, content } of shipped)
+      expect(known, slug).toContain(`.agents/skills/${slug}/SKILL.md\n${content}`);
   });
 });

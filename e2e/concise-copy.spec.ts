@@ -281,7 +281,7 @@ for (const width of [1440, 390]) {
     const name = page.getByRole("textbox", { name: "Workspace name", exact: true });
     await name.fill("");
     await name.press("Enter");
-    await expect(page.locator("main [role=alert]")).toContainText("Workspace name is required.");
+    await expect(page.locator("main [role=alert]")).toContainText("Enter a workspace name.");
     await name.fill("Copy review");
     await name.press("Enter");
     await expect(page.getByText("Request failed.", { exact: true }).first()).toBeVisible();
@@ -295,7 +295,7 @@ for (const width of [1440, 390]) {
     ).toBeVisible();
     const invite = page.getByRole("button", { name: "Invite member", exact: true });
     await invite.click();
-    await expect(page.getByRole("dialog", { name: "Invite a workspace member" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Invite member", exact: true })).toBeVisible();
     await capture(page, info, "invite-dialog");
     await page.keyboard.press("Escape");
     await expect(invite).toBeFocused();

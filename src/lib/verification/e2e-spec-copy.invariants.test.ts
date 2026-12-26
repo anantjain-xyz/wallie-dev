@@ -19,7 +19,6 @@ const TEXT_METHODS = new Set([
 const ADJACENT = "the text of adjacent elements read as one string";
 const COMPOSED = "part of a template the app fills with a name or number at run time";
 const SCRIPTED = "text a fixture script or a test command writes at run time";
-const STALE = "stale today: the app no longer renders this copy";
 /** Expected texts with no single source string, as "<spec> › <text>". */
 const UNRESOLVED: Record<string, string> = {
   "connector-settings.spec.ts › Linear statuses Choose statuses": ADJACENT,
@@ -46,12 +45,6 @@ const UNRESOLVED: Record<string, string> = {
     SCRIPTED,
   "session-sdk-deferral.spec.ts › The checkout path waits on inventory, tax, and shipping before it can show a total.":
     SCRIPTED,
-  "durable-run-history.spec.ts › This attempt has no accepted artifact.": STALE,
-  "factory-benchmark-frontier.spec.ts › Measured cost is unavailable for one or more trials": STALE,
-  "setup-outcomes.spec.ts › Saved 1 of 2 variables. Review the remaining rows and try again.":
-    STALE,
-  "setup-outcomes.spec.ts › Use each variable name once. Review the duplicate names before saving.":
-    STALE,
   "connector-settings.spec.ts › Linear statuses 1 selected": ADJACENT,
   "factory-qualification.spec.ts › Pipeline Completed": ADJACENT,
   "onboarding-mutation-requests.spec.ts › Pipeline Not finished": ADJACENT,
@@ -67,14 +60,6 @@ const UNRESOLVED: Record<string, string> = {
   "session-optimistic-mutations.spec.ts › Review Plan v1": COMPOSED,
   "session-review-evidence.spec.ts › Review Land v1": COMPOSED,
   "session-sdk-deferral.spec.ts › Review Plan v1": COMPOSED,
-  "concise-copy.spec.ts › Invite a workspace member": STALE,
-  "session-specification.spec.ts › Stop failed.": STALE,
-  "setup-outcomes.spec.ts › New variable name": STALE,
-  "setup-outcomes.spec.ts › New variable value": STALE,
-  "setup-outcomes.spec.ts › Remove variable row": STALE,
-  "setup-outcomes.spec.ts › Repository environment variables": STALE,
-  "setup-outcomes.spec.ts › Save variables": STALE,
-  "setup-outcomes.spec.ts › Saved 1 environment variable.": STALE,
 };
 
 const ENTITIES: Record<string, string> = {

@@ -366,6 +366,50 @@ describe("session repositories route", () => {
     },
   );
 
+  it.each([
+    ["github_repositories", true],
+    ["factory_routing_activations", true],
+    ["workspace_onboarding", false],
+  ])("answers a failed %s read without the database's message", async (failing, pinned) => {
+    const message = `permission denied for table ${failing}`;
+    const supabase = grantAccess("repo-pinned", "admin");
+    supabase.from.mockImplementation((table) => {
+      const read = async () =>
+        table === failing
+          ? { data: null, error: { code: "42501", message } }
+          : { data: table === "github_repositories" ? [] : null, error: null };
+      const query = {
+        eq: () => query,
+        in: () => query,
+        maybeSingle: read,
+        order: read,
+        select: () => query,
+      };
+      return query;
+    });
+    mocked.loadSessionRepositoryOptionsWithPrimary.mockResolvedValue({
+      primaryGithubRepositoryId: null,
+      repositoryOptions: [],
+    });
+    if (pinned) {
+      mocked.loadActiveFactoryExecution.mockResolvedValueOnce({
+        activationNumber: 7,
+        factoryId: "factory-1",
+        modelRouting: { rules: [], taskClasses: [] },
+        pipelineId: "compiled-pipeline",
+        repositoryId: "repo-pinned",
+        stages: [],
+      });
+    }
+
+    const response = await GET(new Request("http://localhost"), routeContext());
+
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      error: "Couldn’t load the session options. Try again.",
+    });
+  });
+
   it("returns the authorized empty option set", async () => {
     grantAccess(null);
     mocked.loadSessionRepositoryOptionsWithPrimary.mockResolvedValue({

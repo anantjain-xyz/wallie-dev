@@ -591,6 +591,8 @@ export function AgentPromptForm({
                   </p>
                   {latest.prompt ? (
                     <pre
+                      aria-label="Latest saved prompt"
+                      role="group"
                       className="max-h-56 overflow-auto whitespace-pre-wrap font-mono text-[13px] [overflow-wrap:anywhere]"
                       tabIndex={0}
                     >

@@ -47,6 +47,7 @@ vi.mock("../../../e2e/helpers/auth", () => ({ signIn: async () => undefined }));
 vi.mock("next/navigation", async () => (await import("./e2e-next.fixtures")).navigationModule);
 vi.mock("next/link", async () => (await import("./e2e-next.fixtures")).linkModule);
 vi.mock("@/components/app-shell/workspace-scope.server", () => ({
+  loadWorkspaceRouteForward: async () => null,
   loadWorkspaceRouteScope: async () => unavailable,
 }));
 vi.mock("@/features/wallie/runs-list-data", () => ({ loadRunsListData: vi.fn() }));

@@ -107,7 +107,7 @@ export function BotLookPicker({
               className={cn(
                 "grid min-w-0 place-items-center rounded-content border bg-sheet px-0 pt-2 pb-1.5 transition-[border-color,background-color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-60",
                 checked
-                  ? "border-accent bg-accent-soft shadow-[inset_0_0_0_1px_var(--accent)]"
+                  ? "border-accent bg-accent-soft shadow-[inset_0_0_0_1px_var(--accent)] forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
                   : "border-border hover:border-border-control",
                 FOCUS,
               )}

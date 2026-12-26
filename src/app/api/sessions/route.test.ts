@@ -973,11 +973,12 @@ describe("POST /api/sessions", () => {
     expect(mocked.generateSessionTitle).not.toHaveBeenCalled();
   });
 
-  it("saves a generated title with the first job after readiness checks", async () => {
+  it("saves a title generated while the readiness checks run", async () => {
     const promptMd =
       "On the onboarding setup, clarify the left sidebar main headers.\nMore details.";
-    mocked.generateSessionTitle.mockResolvedValue("Clarify onboarding sidebar step headings");
-    const response = await POST(
+    const title = Promise.withResolvers<string | null>();
+    mocked.generateSessionTitle.mockReturnValue(title.promise);
+    const pending = POST(
       makeRequest({
         promptMd,
         attachmentIds: [ATTACHMENT_ID],
@@ -985,14 +986,22 @@ describe("POST /api/sessions", () => {
         workspaceId: WORKSPACE_ID,
       }),
     );
+    await vi.waitFor(() =>
+      expect(mocked.assertSessionSandboxCapabilityReady).toHaveBeenCalledTimes(1),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
+    title.resolve("Clarify onboarding sidebar step headings");
+    const response = await pending;
 
     expect(response.status).toBe(201);
     expect(mocked.generateSessionTitle).toHaveBeenCalledExactlyOnceWith(promptMd);
-    expect(mocked.assertSessionSandboxCapabilityReady.mock.invocationCallOrder[0]).toBeLessThan(
-      mocked.generateSessionTitle.mock.invocationCallOrder[0]!,
+    const titleStarted = mocked.generateSessionTitle.mock.invocationCallOrder[0]!;
+    expect(mocked.loadBrowserSessionFactories.mock.invocationCallOrder[0]).toBeLessThan(
+      titleStarted,
     );
-    expect(mocked.generateSessionTitle.mock.invocationCallOrder[0]).toBeLessThan(
-      mocked.createSessionWithFirstJob.mock.invocationCallOrder[0]!,
+    expect(titleStarted).toBeLessThan(
+      mocked.loadActiveFactoryExecution.mock.invocationCallOrder[0]!,
     );
     expect(mocked.createSessionWithFirstJob).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -1036,6 +1045,45 @@ describe("POST /api/sessions", () => {
     expect(response.status).toBe(403);
     expect(mocked.generateSessionTitle).not.toHaveBeenCalled();
     expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "not accessible", factories: [], status: 404 },
+    {
+      name: "archived",
+      factories: [
+        { id: FACTORY_ID, isDefault: true, name: "Default factory", status: "archived" as const },
+      ],
+      status: 409,
+    },
+  ])("never sends the prompt for a title when the factory is $name", async (scenario) => {
+    mocked.loadBrowserSessionFactories.mockResolvedValue(scenario.factories);
+    const response = await POST(makeRequest({ promptMd: "Add SSO", workspaceId: WORKSPACE_ID }));
+    expect(response.status).toBe(scenario.status);
+    expect(mocked.generateSessionTitle).not.toHaveBeenCalled();
+    expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
+  });
+
+  it("refuses without waiting for the title, and ignores its later failure", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const title = Promise.withResolvers<string | null>();
+      mocked.generateSessionTitle.mockReturnValue(title.promise);
+      setupAccess({ selected_github_repository_id: null, status: "in_progress" });
+
+      // The title is still pending here, so awaiting it would hang this test.
+      const response = await POST(makeRequest({ promptMd: "Add SSO", workspaceId: WORKSPACE_ID }));
+      expect(response.status).toBe(409);
+      expect(mocked.generateSessionTitle).toHaveBeenCalledTimes(1);
+
+      title.reject(new Error("title failed"));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 
   it("uses the Linear issue description when no prompt is provided", async () => {
@@ -1190,7 +1238,6 @@ describe("POST /api/sessions", () => {
       code: "repository_archived",
       error: "Wallie cannot start a run against an archived repository.",
     });
-    expect(mocked.generateSessionTitle).not.toHaveBeenCalled();
     expect(mocked.assertSessionFirstRunReady).toHaveBeenCalledWith(
       expect.objectContaining({
         repository: expect.objectContaining({
@@ -1220,7 +1267,6 @@ describe("POST /api/sessions", () => {
       error: "Run a successful E2B capability check before starting Wallie.",
       provider: "e2b",
     });
-    expect(mocked.generateSessionTitle).not.toHaveBeenCalled();
     expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
   });
 
@@ -1230,7 +1276,6 @@ describe("POST /api/sessions", () => {
     const response = await POST(makeRequest({ promptMd: "Add SSO", workspaceId: WORKSPACE_ID }));
 
     expect(response.status).toBe(409);
-    expect(mocked.generateSessionTitle).not.toHaveBeenCalled();
     expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
   });
 

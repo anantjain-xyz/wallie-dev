@@ -167,7 +167,7 @@ How to read this: [README](README.md).
 - Root cause: dangling-anchor-target
 - Test: `src/app/oauth/authorize/layout.invariants.test.tsx`, “skip link target > exists on every product route: the page or one of its layouts composes a main-content element”
   - With the bug back: `AssertionError: expected [ 'oauth/authorize/page.tsx', …(1) ] to deeply equal []`
-- Note: Checks at module level that a target is composed, not that every conditional branch of a page shows it, nor that it is focusable or unique: HEAD violates focusability on workspace onboarding (see elsewhere).
+- Note: Checks at module level that a target is composed, not that every conditional branch of a page shows it, nor that it is unique.
 
 ### 37dd02fc-1: Skip link on the landing page did not skip the header
 
@@ -357,11 +357,11 @@ How to read this: [README](README.md).
 ### 6ad52846-3: Malformed but signed GitHub webhooks returned 500
 
 - Fix: [`6ad52846`](https://github.com/anantjain-xyz/wallie-dev/commit/6ad528462f1ea95e19acae6eae256d8eb0495645) ([#561](https://github.com/anantjain-xyz/wallie-dev/pull/561))
-- Invariant: Every correctly signed, non-empty webhook body that is not JSON, and every signed installation, installation_repositories or pull_request event whose required field is missing or has the wrong JSON type, is answered 400 without an exception and without any database call.
+- Invariant: Every correctly signed webhook body that is not JSON, an empty one included, and every signed installation, installation_repositories or pull_request event whose required field is missing or has the wrong JSON type, is answered 400 without an exception and without any database call.
 - Root cause: missing-input-validation
 - Test: `src/app/api/github/webhooks/route.invariants.test.ts`, “POST /api/github/webhooks > answers 400 without touching the database for a signed installation or pull_request event with a required field missing or of the wrong type”
   - With the bug back: `Counterexample: [{"event":"installation","rawBody":"{\"installation\":{\"id\":123}}"}]`
-- Test: `src/app/api/github/webhooks/route.invariants.test.ts`, “POST /api/github/webhooks > answers 400 without touching the database for every signed non-empty body that is not JSON”
+- Test: `src/app/api/github/webhooks/route.invariants.test.ts`, “POST /api/github/webhooks > answers 400 without touching the database for every signed body that is not JSON, empty included”
   - With the bug back: `Counterexample: [{"event":"installation","rawBody":" "}]`
 
 ### 6c6b7883-1: Theme colour pairs failed WCAG AA contrast
@@ -535,9 +535,9 @@ How to read this: [README](README.md).
 ### 86fbaf5d-1: Trial page back link loses the comparison's settings
 
 - Fix: [`86fbaf5d`](https://github.com/anantjain-xyz/wallie-dev/commit/86fbaf5d572eff814c46dd4b625aa93f81832099) ([#992](https://github.com/anantjain-xyz/wallie-dev/pull/992))
-- Invariant: A trial's back link restores the comparison it was opened from: factory, scorer, plain-decimal quality floor and minimum, and cursors.
+- Invariant: A trial's back link restores the comparison it was opened from: factory, scorer, quality floor and minimum, and cursors.
 - Root cause: navigation-state-lost
-- Test: `src/app/w/[workspaceSlug]/(app)/benchmarks/[suiteId]/comparisons/[experimentId]/trials/[trialId]/page.invariants.test.tsx`, “Benchmark trial page > returns to the comparison it was opened from: same scorer, plain-decimal floor, minimum, cursors”
+- Test: `src/app/w/[workspaceSlug]/(app)/benchmarks/[suiteId]/comparisons/[experimentId]/trials/[trialId]/page.invariants.test.tsx`, “Benchmark trial page > returns to the comparison it was opened from: same scorer, floor, minimum, cursors”
   - With the bug back: `Counterexample: [{"afterFrontierCandidateKey":undefined,"afterTrialId":"00000000-0000-1000-8000-000000000000","minResolvedTrials":"2","qualityFloorPercent":"0","scorerRevisionId":undefined},"00000000-0000-1000-8000-0000…`
 
 ### 86fbaf5d-2: Configuration table and frontier page out of step
@@ -595,7 +595,7 @@ How to read this: [README](README.md).
 ### a18822a7-2: Selected navigation items were invisible in forced colors
 
 - Fix: [`a18822a7`](https://github.com/anantjain-xyz/wallie-dev/commit/a18822a77eb44cf1e5e119b7318e65f1e6d4543d) ([#1027](https://github.com/anantjain-xyz/wallie-dev/pull/1027))
-- Invariant: In forced colors, every selected nav link, segment, view tab, filter chip, stage timeline item and control styled by an aria-\* selected-state variant has a system-colour ring, apart from the named files and classes, two of which are known gaps.
+- Invariant: In forced colors, every selected nav link, segment, view tab, filter chip, stage timeline item and control styled by an aria-\* selected-state variant has a system-colour ring, apart from the named files and classes, some of which are known gaps.
 - Root cause: state-shown-only-by-discarded-style
 - Test: `src/app/globals.selection.invariants.test.tsx`, “globals.css selection, border and motion invariants > rings every shared selected control and every selected-state variant, named exceptions apart, in forced colors”
   - With the bug back: `AssertionError: globals.css .ui-shell-nav-link: "" beside ""`
@@ -684,9 +684,9 @@ How to read this: [README](README.md).
 ### be10bc34-1: A full code pasted into a later box is truncated
 
 - Fix: [`be10bc34`](https://github.com/anantjain-xyz/wallie-dev/commit/be10bc340604984923ad6de2ab8a36b79d06f028) ([#187](https://github.com/anantjain-xyz/wallie-dev/pull/187))
-- Invariant: Pasting a six-digit code made only of digits, whitespace and hyphens fills all six boxes, whichever box has focus.
+- Invariant: Pasting any text that holds exactly six digits fills all six boxes, whichever box has focus.
 - Root cause: offset-truncation
-- Test: `src/components/auth/email-code-inputs.invariants.test.tsx`, “EmailCodeInputs invariants > fills all six boxes with a pasted code of digits, spaces and hyphens, whichever box has focus”
+- Test: `src/components/auth/email-code-inputs.invariants.test.tsx`, “EmailCodeInputs invariants > fills all six boxes with a pasted text that holds six digits, whichever box has focus”
   - With the bug back: `Counterexample: [1,{"digits":"000000","text":"000000"},[]]`
 
 ### c199b68c-3: Malformed failure-group revision filter dead-ended and lost the other filters

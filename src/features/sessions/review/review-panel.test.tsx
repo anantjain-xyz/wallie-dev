@@ -18,6 +18,8 @@ const realtime = vi.hoisted(() => ({
   status: undefined as ((status: string) => void) | undefined,
   remove: vi.fn(),
   filter: "",
+  getSession: vi.fn(),
+  setAuth: vi.fn(),
 }));
 vi.mock("@/lib/supabase/public-config-provider", () => ({
   useSupabasePublicConfig: () => (realtime.enabled ? publicConfig : null),
@@ -36,7 +38,12 @@ vi.mock("@/lib/supabase/browser", () => ({
         return channel;
       },
     };
-    return { channel: () => channel, removeChannel: realtime.remove };
+    return {
+      auth: { getSession: realtime.getSession },
+      channel: () => channel,
+      realtime: { setAuth: realtime.setAuth },
+      removeChannel: realtime.remove,
+    };
   },
 }));
 
@@ -114,6 +121,10 @@ beforeEach(() => {
   realtime.event = undefined;
   realtime.status = undefined;
   realtime.remove.mockReset();
+  realtime.setAuth.mockReset();
+  realtime.getSession
+    .mockReset()
+    .mockResolvedValue({ data: { session: { access_token: "token" } }, error: null });
   clearAnchor.mockReset();
   snapshot = {
     reviewRevision: 7,
@@ -854,6 +865,23 @@ describe("artifact threaded review", () => {
     expect(reply).toHaveValue("Draft stays here");
     view.unmount();
     expect(realtime.remove).toHaveBeenCalledOnce();
+  });
+
+  it("joins realtime only once the refreshed session token reached it", async () => {
+    realtime.enabled = true;
+    let refreshed: (token: string) => void = () => {};
+    realtime.getSession.mockReturnValue(
+      new Promise((resolve) => {
+        refreshed = (token) => resolve({ data: { session: { access_token: token } }, error: null });
+      }),
+    );
+    render(panel());
+    await act(async () => {});
+    // A join without a token hides every thread change that row-level security filters.
+    expect(realtime.status).toBeUndefined();
+    await act(async () => refreshed("fresh-token"));
+    expect(realtime.setAuth).toHaveBeenCalledExactlyOnceWith("fresh-token");
+    expect(realtime.status).toBeDefined();
   });
 
   it("restores focus to the opener when comments close", async () => {

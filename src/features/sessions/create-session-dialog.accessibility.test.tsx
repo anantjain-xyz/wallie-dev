@@ -2401,6 +2401,65 @@ describe("CreateSessionDialog accessibility", () => {
     }
   });
 
+  it.each([false, true])(
+    "keeps the Workflow field and its choice while the session options are stale (a workflow is chosen: %s)",
+    async (chosen) => {
+      const user = userEvent.setup();
+      const options = { ...draftOptions(), factoryDefinitionDigest: "d".repeat(64) };
+      clientMocks.loadSessionRepositoryOptionsFromClient
+        .mockResolvedValueOnce(options)
+        .mockRejectedValueOnce(new Error("Session options are unavailable."))
+        .mockResolvedValue(options);
+      const published = {
+        workflowId: "00000000-0000-4000-8000-000000000011",
+        activationId: "00000000-0000-4000-8000-000000000012",
+        label: "Published workflow",
+      };
+      const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+        Response.json({
+          definitionDigest: options.factoryDefinitionDigest,
+          options: [published],
+        }),
+      );
+      try {
+        render(
+          <OverlayProvider>
+            <CreateSessionDialog
+              creationScope={pinnedScope}
+              onClose={vi.fn()}
+              open
+              userId="user-1"
+              workspaceId="workspace-1"
+              workspaceSlug="acme"
+            />
+          </OverlayProvider>,
+        );
+        await user.type(screen.getByLabelText("Prompt"), "Build it");
+        const field = await screen.findByRole("combobox", { name: "Workflow" });
+        if (chosen) {
+          await user.click(field);
+          await user.click(await screen.findByRole("option", { name: published.label }));
+        }
+        const shown = field.textContent;
+
+        await act(async () => invalidateSessionRepositoryCache("workspace-1"));
+        expect(screen.getByRole("combobox", { name: "Workflow" })).toHaveTextContent(shown!);
+        if (!chosen) expect(screen.getByRole("combobox", { name: "Workflow" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
+        expect(screen.queryByText(/The selected workflow changed/)).toBeNull();
+
+        await act(async () => invalidateSessionRepositoryCache("workspace-1"));
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled(),
+        );
+        expect(screen.getByRole("combobox", { name: "Workflow" })).toHaveTextContent(shown!);
+        expect(screen.getByRole("combobox", { name: "Workflow" })).toBeEnabled();
+      } finally {
+        fetch.mockRestore();
+      }
+    },
+  );
+
   it("keeps the workflow catalog hidden until it matches the refreshed definition", async () => {
     const user = userEvent.setup();
     const oldDefinition = "d".repeat(64);

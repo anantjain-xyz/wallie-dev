@@ -1,12 +1,24 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import fc from "fast-check";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
 import { SessionInspector } from "@/features/sessions/detail/session-inspector";
+import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspection-contracts";
 
-afterEach(cleanup);
+import { openPage } from "./session-detail-page.fixtures";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/w/acme/sessions/1",
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const session: SessionReviewSession = {
   archivedAt: null,
@@ -85,3 +97,42 @@ describe("SessionInspector", () => {
     );
   });
 });
+
+const states = ["running", "paused", "canceled"] as const;
+it.each(states.flatMap((state) => [true, false].map((archived) => ({ state, archived }))))(
+  "offers workflow controls and settings on a session page only outside an archived factory ($state, archived: $archived)",
+  async ({ archived, state }) => {
+    const { id } = session;
+    const header: WorkflowInspectionHeader = {
+      root: {
+        sessionId: id,
+        sessionNumber: 1,
+        workspaceId: id,
+        factoryId: id,
+        workflowId: id,
+        graphRevisionId: id,
+        workflowDigest: "a".repeat(64),
+        generation: 1,
+        lifecycleStatus: state,
+        canManage: true,
+      },
+      subject: { sessionId: id, sessionNumber: 1, runId: null },
+    };
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.includes("workflow-inspection")
+        ? Response.json({ ...header, events: [], budget: null, nextCursor: null })
+        : Response.json({}, { status: 503 }),
+    );
+    await openPage(session, { archivedFactory: archived, workflowInspection: header });
+    fireEvent.click(screen.getByRole("button", { name: "Workflow" }));
+    await screen.findByText("Workflow root · Session #1");
+    expect({
+      controls: screen.queryAllByRole("button", { name: /^(Pause|Resume|Cancel) workflow$/ })
+        .length,
+      settings: screen.queryAllByRole("link", { name: "Open workflow settings" }).length,
+    }).toEqual({
+      controls: archived || state === "canceled" ? 0 : 2,
+      settings: archived ? 0 : 1,
+    });
+  },
+);

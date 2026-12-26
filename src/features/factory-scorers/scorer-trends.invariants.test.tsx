@@ -27,12 +27,13 @@ afterEach(cleanup);
 
 describe("scorer trends invariants", () => {
   // Fix: 524ecf6e (#767)
-  it("names and submits the charted cohort when the page of cohorts lists it, and otherwise one the page does list", async () => {
+  it("names and submits the charted cohort when the page of cohorts lists it, or when it is only too large for the dates, and otherwise one the page does list", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.uniqueArray(fc.nat(6), { minLength: 1, maxLength: 5 }),
         fc.option(fc.nat(6)),
-        async (listed, requested) => {
+        fc.boolean(),
+        async (listed, requested, tooLarge) => {
           await act(async () => {
             render(
               <ScorerTrends
@@ -44,6 +45,7 @@ describe("scorer trends invariants", () => {
                   revisionId: id(0),
                   revisions: [],
                   trend: null,
+                  ...(tooLarge ? { limitExceeded: true } : {}),
                 }}
                 path="/w/acme/scorers"
                 preserved={{}}
@@ -61,6 +63,12 @@ describe("scorer trends invariants", () => {
               name: "Apply scorer filters",
             });
             const submitted = new FormData(form!).get("cohort");
+            if (tooLarge && requested !== null && !listed.includes(requested)) {
+              // Its policy is not known, but a shorter range must chart the same cohort.
+              expect(submitted).toBe(id(100 + requested));
+              expect(picker.textContent).toContain("Selected cohort");
+              return;
+            }
             const shown = listed.find((n) => id(100 + n) === submitted);
             expect(listed).toContain(shown);
             if (requested !== null && listed.includes(requested)) expect(shown).toBe(requested);
@@ -70,7 +78,7 @@ describe("scorer trends invariants", () => {
           }
         },
       ),
-      { numRuns: 30 },
+      { examples: [[[1], 0, true]], numRuns: 30 },
     );
   });
 });

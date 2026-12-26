@@ -483,6 +483,7 @@ export function ScorerTrends({
   const unavailable = !query || !data;
   const trend = data?.trend;
   const cohorts = data?.cohorts ?? [];
+  const isCharted = ({ value }: { value: string }) => value === data?.policyId;
   const fields = query ? { ...preserved, from: query.from, to: query.to } : preserved;
   const revisionPage = {
     beforeRevisionAt: query?.beforeRevisionAt,
@@ -514,9 +515,16 @@ export function ScorerTrends({
     );
   const dayHref = (day: string) =>
     withFields(path, { ...frozenFields, evaluationDay: day }, "scorer-cohort-results");
-  const showCohortOptions = cohorts.length > 0 || Boolean(query?.beforeCohortPolicy);
-  const hasCohortOption = cohorts.some(({ policy_id }) => policy_id === data?.policyId);
-  const defaultCohort = hasCohortOption ? (data?.policyId ?? "") : (cohorts[0]?.policy_id ?? "");
+  const cohortOptions = cohorts.map((cohort) => ({
+    label: cohortLabel(cohort),
+    value: cohort.policy_id,
+  }));
+  // A cohort too large for the dates did not load its policy. Keep it selected,
+  // so that a shorter range charts the same one.
+  if (data?.limitExceeded && data.policyId && !cohortOptions.some(isCharted))
+    cohortOptions.unshift({ label: "Selected cohort", value: data.policyId });
+  const showCohortOptions = cohortOptions.length > 0 || Boolean(query?.beforeCohortPolicy);
+  const defaultCohort = (cohortOptions.find(isCharted) ?? cohortOptions[0])?.value ?? "";
   return (
     <ContentSection
       description={description}
@@ -539,7 +547,7 @@ export function ScorerTrends({
         ) : null}
         {query && data && showCohortOptions ? (
           <div className="space-y-3 px-4 py-4 sm:px-5">
-            {cohorts.length ? (
+            {cohortOptions.length ? (
               <form
                 action={`${path}#scorer-trends`}
                 className="flex flex-wrap items-end gap-3"
@@ -559,10 +567,7 @@ export function ScorerTrends({
                   label="Sampling cohort"
                   labelClassName="type-label"
                   name="cohort"
-                  options={cohorts.map((cohort) => ({
-                    label: cohortLabel(cohort),
-                    value: cohort.policy_id,
-                  }))}
+                  options={cohortOptions}
                   wrap
                 />
                 <label className="type-label flex flex-col gap-1.5">

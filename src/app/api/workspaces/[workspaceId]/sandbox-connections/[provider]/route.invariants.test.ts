@@ -151,7 +151,7 @@ const cases = STATUSES.flatMap((vercel) =>
 );
 
 beforeEach(() => {
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "a synthetic encryption key");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
   vi.stubEnv("WALLIE_ENABLED_SANDBOX_PROVIDERS", "");
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });

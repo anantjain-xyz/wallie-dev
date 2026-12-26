@@ -1,6 +1,9 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   chmodSync,
+  cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import fc from "fast-check";
@@ -171,5 +175,121 @@ describe("cloud session start", () => {
       ),
       { numRuns: 6 },
     );
+  }, 30_000);
+});
+
+/**
+ * A checkout with a change to check, and a `pnpm check:changed` that starts a
+ * child, as the real one does. The child reports when it sees the lock free.
+ */
+function changedCheckout(directory: string) {
+  const checkout = join(directory, "checkout");
+  const bin = join(directory, "bin");
+  const hooks = join(directory, "hooks");
+  const lock = join(checkout, ".git/wallie-check-changed.lock");
+  const started = join(directory, "started");
+  const overlap = join(directory, "overlap");
+  mkdirSync(bin);
+  mkdirSync(join(checkout, "node_modules/.bin"), { recursive: true });
+  writeFileSync(join(checkout, "node_modules/.bin/tsx"), "");
+  writeFileSync(join(checkout, "README.md"), "changed\n");
+  git(checkout, "init", "--quiet", "--initial-branch=main");
+  git(checkout, "commit", "--quiet", "--allow-empty", "--message", "base");
+  writeFileSync(
+    join(directory, "child"),
+    `#!/bin/sh\ni=0\nwhile [ $i -lt 400 ]; do\n  [ -e "${lock}" ] || echo free >> "${overlap}"\n  echo $i > "${started}"\n  i=$((i+1))\n  sleep 0.02\ndone\n`,
+  );
+  writeFileSync(
+    join(bin, "pnpm"),
+    `#!/bin/sh\n[ "$1" = --version ] && exit 0\n[ -z "$CHECK_STATUS" ] || { echo "check output"; exit "$CHECK_STATUS"; }\nsh "${join(directory, "child")}" &\nwait\n`,
+  );
+  chmodSync(join(bin, "pnpm"), 0o755);
+
+  return {
+    lock,
+    overlap,
+    started,
+    /** Starts the hook with a check that exits with `status`, or hangs without one. */
+    stop({ status, timeoutMs = 60_000 }: { status?: number; timeoutMs?: number }) {
+      cpSync(join(root, ".claude/hooks"), hooks, { recursive: true });
+      const source = readFileSync(join(hooks, "stop.mjs"), "utf8");
+      const limit = /CHECK_TIMEOUT_MS = [\d_]+;/;
+      expect(source).toMatch(limit);
+      writeFileSync(
+        join(hooks, "stop.mjs"),
+        source.replace(limit, `CHECK_TIMEOUT_MS = ${timeoutMs};`),
+      );
+      const hook = spawn(process.execPath, [join(hooks, "stop.mjs")], {
+        env: {
+          ...gitEnv,
+          CHECK_STATUS: status === undefined ? "" : String(status),
+          MIGRATIONS_BASE_REF: "main",
+          PATH: `${bin}${delimiter}${process.env.PATH}`,
+          WALLIE_AGENT_HOOKS: "1",
+          WALLIE_AGENT_STOP_CHECK: "1",
+        },
+        stdio: ["pipe", "pipe", "ignore"],
+      });
+      let output = "";
+      hook.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+      hook.stdin.end(JSON.stringify({ cwd: checkout, hook_event_name: "Stop" }));
+      return { hook, ended: once(hook, "close").then(() => output) };
+    },
+  };
+}
+
+describe("stop check", () => {
+  async function withCheckout(
+    use: (checkout: ReturnType<typeof changedCheckout>) => Promise<void>,
+  ) {
+    const directory = mkdtempSync(join(tmpdir(), "wallie-stop-check-"));
+    try {
+      await use(changedCheckout(directory));
+    } finally {
+      // Retry: when this fails, the check's child is still writing there.
+      rmSync(directory, { force: true, maxRetries: 10, recursive: true, retryDelay: 100 });
+    }
+  }
+
+  it.each(["reaches its time limit", "SIGTERM", "SIGINT", "SIGHUP"])(
+    "ends the check with every process it started, and only those, before it frees the lock when it is stopped: %s",
+    async (reason) => {
+      await withCheckout(async (checkout) => {
+        const bystander = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+        try {
+          const timesOut = !reason.startsWith("SIG");
+          const { hook, ended } = checkout.stop(timesOut ? { timeoutMs: 2_000 } : {});
+          if (!timesOut) {
+            await expect.poll(() => existsSync(checkout.started), { timeout: 10_000 }).toBe(true);
+            hook.kill(reason as NodeJS.Signals);
+          }
+          expect(await ended).toBe("");
+          expect(existsSync(checkout.started)).toBe(true);
+          expect(existsSync(checkout.lock)).toBe(false);
+          // Long enough for a child that is still running to see the free lock.
+          await sleep(300);
+          expect(existsSync(checkout.overlap)).toBe(false);
+          expect([bystander.exitCode, bystander.signalCode]).toEqual([null, null]);
+        } finally {
+          bystander.kill();
+        }
+      });
+    },
+    30_000,
+  );
+
+  it("sends back exactly the checks that fail with status 1, and frees the lock whatever the status", async () => {
+    for (const status of [0, 1, 2, 127]) {
+      await withCheckout(async (checkout) => {
+        const output = await checkout.stop({ status }).ended;
+        if (status === 1) {
+          expect(JSON.parse(output)).toMatchObject({
+            decision: "block",
+            reason: expect.stringContaining("check output"),
+          });
+        } else expect(output, `status ${status}`).toBe("");
+        expect(existsSync(checkout.lock)).toBe(false);
+      });
+    }
   }, 30_000);
 });

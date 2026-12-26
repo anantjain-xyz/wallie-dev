@@ -118,25 +118,25 @@ function SessionRow({
       data-actions-visible={forceActions ? "" : undefined}
       data-session-row={session.id}
     >
-      <Link
-        aria-current={current ? "page" : undefined}
-        className={cn(
-          "ui-shell-nav-link ui-session-link w-full min-w-0",
-          current && "ui-shell-nav-link-active",
-        )}
-        href={href}
-        prefetch={false}
-        title={sessionRowTitle(session)}
-      >
-        <LinkPendingHint />
-        {pinned ? <PinIcon className="ui-session-pinned size-3.5 shrink-0" filled /> : null}
-        <span className="truncate">{sessionRowTitle(session)}</span>
-      </Link>
+      <Tooltip content={sessionRowTitle(session)}>
+        <Link
+          aria-current={current ? "page" : undefined}
+          className={cn(
+            "ui-shell-nav-link ui-session-link w-full min-w-0",
+            current && "ui-shell-nav-link-active",
+          )}
+          href={href}
+          prefetch={false}
+        >
+          <LinkPendingHint />
+          {pinned ? <PinIcon className="ui-session-pinned size-3.5 shrink-0" filled /> : null}
+          <span className="truncate">{sessionRowTitle(session)}</span>
+        </Link>
+      </Tooltip>
       <span className="ui-session-actions">
         <Tooltip content={pinned ? "Unpin" : "Pin"}>
           <button
             aria-label={pinLabel}
-            aria-pressed={pinned}
             className="ui-session-action"
             data-session-pin=""
             onClick={() => onTogglePin(session)}

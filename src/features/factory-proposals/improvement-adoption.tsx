@@ -40,6 +40,7 @@ export type AdoptionSectionProps = {
   sectionId?: string;
   canManage: boolean;
   workspaceOperator: boolean;
+  workspaceId: string;
   workspaceSlug: string;
   factoryId: string;
   baseActivationNumber: number;
@@ -316,7 +317,11 @@ export function ImprovementAdoption(props: AdoptionSectionProps) {
                 Adopting creates a new release for new sessions. Sessions already running keep
                 release #{base}.
               </span>
-              <ImprovementAdoptionAction command={command} endpoint={props.endpoint} />
+              <ImprovementAdoptionAction
+                command={command}
+                endpoint={props.endpoint}
+                workspaceId={props.workspaceId}
+              />
             </>
           ) : (
             <span>

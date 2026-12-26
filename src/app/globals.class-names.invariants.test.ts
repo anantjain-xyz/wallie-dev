@@ -11,7 +11,6 @@ const withoutStyles: Record<string, string> = {
   "empty-state-graphic": "a hook, styled by utilities",
   neutral: "a toast tone compared with, not a class",
   "sessions-ledger-cell-value": "a hook, styled by utilities",
-  "type-title": "undefined: dev fixture headings only",
   "ui-multi-select-backdrop": "a hook for tests, beside the styled ui-popup-sheet-backdrop",
   "ui-status-icon": "a hook for tests, styled by utilities",
   "ui-toast-": "the prefix of a composed tone class",

@@ -103,7 +103,7 @@ beforeEach(() => {
   adminClient.mockReturnValue({ rpc });
   readEnv.mockReturnValue({ SLACK_APP_ID: appId, SLACK_SIGNING_SECRET: signingSecret });
   vi.stubGlobal("fetch", fetcher);
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "fixture-token-encryption-secret");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
 });
 
 afterEach(() => {

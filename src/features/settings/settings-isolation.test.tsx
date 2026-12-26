@@ -13,6 +13,7 @@ import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contract
 const renders = vi.hoisted(() => ({ github: 0, runtime: 0, vercel: 0 }));
 const useFactorySettings = vi.hoisted(() => vi.fn());
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/features/settings/agent-config-section", () => ({
   AgentConfigSection: ({ extraContent }: { extraContent: ReactNode }) => {
     renders.runtime += 1;

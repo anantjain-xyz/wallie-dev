@@ -2,7 +2,7 @@
 
 import { useChangeMotion } from "@/components/ui/use-change-motion";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import { useListKeyboardNavigation } from "@/components/app-shell/list-keyboard-navigation";
@@ -493,6 +493,7 @@ export function SessionRowIsland({
     void saveTitle();
   }
 
+  const titleErrorId = useId();
   const motionRef = useChangeMotion<HTMLDivElement>(hiddenFromCurrentScope ? "hidden" : "visible");
 
   if (hiddenFromCurrentScope) {
@@ -519,6 +520,8 @@ export function SessionRowIsland({
               <input
                 ref={editInputRef}
                 aria-label={`Session #${session.number} title`}
+                aria-describedby={error ? titleErrorId : undefined}
+                aria-invalid={error && !draftTitle.trim() ? true : undefined}
                 className="ui-input h-8 min-w-0 flex-1 px-2 py-1 text-[14px] font-medium"
                 disabled={isSaving}
                 value={draftTitle}
@@ -596,7 +599,7 @@ export function SessionRowIsland({
             {connections ? <div className="sessions-ledger-connections">{connections}</div> : null}
             <div aria-hidden="true" className="sessions-ledger-title-flow">
               <span className="font-mono">#{session.number}</span>
-              {/* Archived state comes before optional metadata so it is never clipped. */}
+              {/* Archived state comes before optional metadata; its icon always stays visible. */}
               {isArchived ? <Status aria-label={undefined} compact value="archived" /> : null}
               <span className="sessions-ledger-title-flow-shrink text-foreground">{stageName}</span>
               {displayStatus === "awaiting_review" ? (
@@ -620,7 +623,7 @@ export function SessionRowIsland({
           </div>
         )}
         {error ? (
-          <p className="mt-1 text-xs leading-4 text-danger" role="alert">
+          <p className="mt-1 text-xs leading-4 text-danger" id={titleErrorId} role="alert">
             {error}
           </p>
         ) : null}

@@ -34,7 +34,7 @@ function RunIdentity({ run, label }: { run: ReviewRun; label: string }) {
       </p>
       <p>
         {[run.model_provider, run.model_name].filter(Boolean).join(" · ") || "Model unavailable"}
-        {" · "}Attempt {run.attempt_count ?? "unknown"}
+        {" · "}Job attempt {run.attempt_count ?? "unknown"}
       </p>
       <RunActivityLink
         className="mt-2 inline-flex min-h-11 items-center text-accent underline"
@@ -383,6 +383,8 @@ export function RevisionReviewPanel({
                         {thread.artifact_id !== artifactId ? " · Carried forward" : ""}
                       </p>
                       <blockquote
+                        aria-label="Commented text"
+                        role="group"
                         className={`mt-2 max-h-28 overflow-auto text-xs ${textClass}`}
                         tabIndex={0}
                       >
@@ -534,7 +536,12 @@ export function RevisionReviewPanel({
                   {thread.kind} · Original version {thread.sourceVersion} · Thread revision{" "}
                   {thread.thread_revision}
                 </p>
-                <blockquote tabIndex={0} className={`max-h-32 overflow-auto text-xs ${textClass}`}>
+                <blockquote
+                  aria-label="Commented text"
+                  role="group"
+                  tabIndex={0}
+                  className={`max-h-32 overflow-auto text-xs ${textClass}`}
+                >
                   {thread.anchor &&
                   typeof thread.anchor === "object" &&
                   !Array.isArray(thread.anchor)
@@ -566,7 +573,12 @@ export function RevisionReviewPanel({
               <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium">
                 Exact agent input
               </summary>
-              <pre tabIndex={0} className={`max-h-72 overflow-auto text-xs ${textClass}`}>
+              <pre
+                aria-label="Exact agent input"
+                role="group"
+                tabIndex={0}
+                className={`max-h-72 overflow-auto text-xs ${textClass}`}
+              >
                 {detail.batch.rendered_feedback_text}
               </pre>
             </details>

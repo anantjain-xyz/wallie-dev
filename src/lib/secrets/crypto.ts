@@ -2,6 +2,8 @@ import "server-only";
 
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
 
+import { encryptionKeyShapeMessage, isEncryptionKey } from "@/env/encryption-key";
+
 const algorithm = "aes-256-gcm";
 const ivByteLength = 12;
 const authTagByteLength = 16;
@@ -66,7 +68,11 @@ export function encryptSecretValue(
   plaintext: string,
   input: Record<string, string | undefined> = process.env,
 ) {
-  const key = deriveKeyForVersion(currentVersion, getEncryptionSecret(input));
+  const secret = getEncryptionSecret(input);
+  // Most callers never parse the server environment, so check the key here too.
+  // Only here: secrets already stored under a weaker key must stay readable.
+  if (!isEncryptionKey(secret)) throw new Error(encryptionKeyShapeMessage);
+  const key = deriveKeyForVersion(currentVersion, secret);
   const iv = randomBytes(ivByteLength);
   const cipher = createCipheriv(algorithm, key, iv, { authTagLength: authTagByteLength });
   const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);

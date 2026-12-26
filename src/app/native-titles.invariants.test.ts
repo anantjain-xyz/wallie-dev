@@ -6,8 +6,8 @@ import { jsxSites } from "./stylesheet.fixtures";
 const TITLED = ["input", "iframe"];
 
 // Fix: 8a2d574e (#1183)
-it("no HTML element or Button in the shipped interface carries a native title, except input and iframe", () => {
-  const sites = jsxSites().filter(({ tag }) => /^[a-z]/.test(tag) || tag === "Button");
+it("no HTML element, Button or Link in the shipped interface carries a native title, except input and iframe", () => {
+  const sites = jsxSites().filter(({ tag }) => /^[a-z]/.test(tag) || /^(?:Button|Link)$/.test(tag));
   expect(sites.length).toBeGreaterThan(5000);
   expect(
     sites

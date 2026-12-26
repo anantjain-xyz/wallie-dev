@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { z } from "zod";
 
 import {
   compareNewestBrowseKeys,
@@ -13,9 +14,13 @@ import {
   shouldRestoreSessionListPreferences,
 } from "@/features/sessions/list/sessions-list-preferences";
 import type { WorkspaceSummary } from "@/lib/auth";
+import { mapOnboardingResumeState } from "@/features/onboarding/flow";
 import type { OnboardingResumeState } from "@/features/onboarding/resume";
-import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
-import { loadWorkspaceLayoutContext } from "@/features/workspaces/workspace-layout-data";
+import {
+  isWorkspaceOperator,
+  loadAuthenticatedWorkspaceContext,
+} from "@/features/workspaces/authenticated-context";
+import { loadWorkspaceOnboardingRow } from "@/features/workspaces/workspace-layout-data";
 import {
   parseSessionListQueryState,
   parseSessionListSort,
@@ -78,27 +83,30 @@ function normalizeScopeFacets(facets: Partial<SessionScopeFacets> | undefined): 
   };
 }
 
+// The database reads these as uuid, timestamptz and integer and refuses anything else.
+const cursorSchema = z.object({
+  id: z.string().uuid(),
+  number: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(2 ** 31 - 1)
+    .optional(),
+  sort: z.string().catch("updated"),
+  updatedAt: z.string().datetime({ offset: true }),
+});
+
 function decodeCursor(raw: string | null, sort: SessionListSortKey): Cursor | null {
   if (!raw) return null;
 
   try {
-    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Partial<Cursor>;
-    if (typeof parsed.id !== "string" || typeof parsed.updatedAt !== "string") {
-      return null;
-    }
-    const cursorSort = parseSessionListSort(
-      typeof parsed.sort === "string" ? parsed.sort : "updated",
-    );
+    const parsed = cursorSchema.parse(JSON.parse(Buffer.from(raw, "base64url").toString("utf8")));
+    const cursorSort = parseSessionListSort(parsed.sort);
     // Drop cursors from a different sort so pagination never skips or loops.
     if (cursorSort !== sort) {
       return null;
     }
-    return {
-      id: parsed.id,
-      number: typeof parsed.number === "number" ? parsed.number : undefined,
-      sort: cursorSort,
-      updatedAt: parsed.updatedAt,
-    };
+    return { ...parsed, sort: cursorSort };
   } catch {
     return null;
   }
@@ -157,45 +165,51 @@ export async function loadSessionListPageData(
     },
     async (timing) => {
       const context = await timing.segment(
-        "workspace-layout-context",
-        () => loadWorkspaceLayoutContext(workspaceSlug),
+        "auth-workspace-context",
+        () => loadAuthenticatedWorkspaceContext(workspaceSlug),
         (resolvedContext) => ({
           payloadBytes: approximatePayloadSizeBytes({
-            onboarding: resolvedContext.onboarding,
             workspace: resolvedContext.workspace,
           }),
           rows: 1,
         }),
       );
 
-      const pages = await timing.segment(
-        "sessions.list-rpc",
-        () =>
-          readFactoryPages(
-            factories.map(({ id }) => id),
-            async (factoryId) => {
-              const { data, error } = await context.supabase.rpc("get_session_list_page", {
-                cursor_id: cursor?.id,
-                cursor_number: cursor?.number,
-                cursor_updated_at: cursor?.updatedAt,
-                page_limit: SESSION_LIST_PAGE_SIZE,
-                search_query: queryState.query.trim() || undefined,
-                session_scope: queryState.scope,
-                sort_key: queryState.sort,
-                stage_filter_slug: queryState.stageSlug ?? undefined,
-                ...(queryState.status ? { status_filter: queryState.status } : {}),
-                target_workspace_slug: workspaceSlug,
-                target_factory_id: factoryId,
-              });
-              if (error) throw error;
-              return (data ?? {}) as SessionListRpcPayload;
-            },
-          ),
-        (results) => ({
-          payloadBytes: approximatePayloadSizeBytes(results),
-          rows: results.reduce((total, page) => total + (page.sessions?.length ?? 0), 0),
-        }),
-      );
+      const [onboardingRow, pages] = await Promise.all([
+        timing.segment(
+          "workspace-onboarding",
+          () => loadWorkspaceOnboardingRow(workspaceSlug),
+          (row) => ({ payloadBytes: approximatePayloadSizeBytes(row), rows: row ? 1 : 0 }),
+        ),
+        timing.segment(
+          "sessions.list-rpc",
+          () =>
+            readFactoryPages(
+              factories.map(({ id }) => id),
+              async (factoryId) => {
+                const { data, error } = await context.supabase.rpc("get_session_list_page", {
+                  cursor_id: cursor?.id,
+                  cursor_number: cursor?.number,
+                  cursor_updated_at: cursor?.updatedAt,
+                  page_limit: SESSION_LIST_PAGE_SIZE,
+                  search_query: queryState.query.trim() || undefined,
+                  session_scope: queryState.scope,
+                  sort_key: queryState.sort,
+                  stage_filter_slug: queryState.stageSlug ?? undefined,
+                  ...(queryState.status ? { status_filter: queryState.status } : {}),
+                  target_workspace_slug: workspaceSlug,
+                  target_factory_id: factoryId,
+                });
+                if (error) throw error;
+                return (data ?? {}) as SessionListRpcPayload;
+              },
+            ),
+          (results) => ({
+            payloadBytes: approximatePayloadSizeBytes(results),
+            rows: results.reduce((total, page) => total + (page.sessions?.length ?? 0), 0),
+          }),
+        ),
+      ]);
 
       const stageBySlug = new Map<string, SessionStageFacet>();
       const scopeFacets = normalizeScopeFacets(undefined);
@@ -267,7 +281,7 @@ export async function loadSessionListPageData(
         hasMore,
         nextCursor,
         canManageSetup: isWorkspaceOperator(context.currentMember),
-        onboarding: context.onboarding,
+        onboarding: mapOnboardingResumeState(onboardingRow),
         queryState,
         scopeFacets,
         sessions,

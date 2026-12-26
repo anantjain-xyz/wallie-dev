@@ -75,7 +75,7 @@ async function signIn({ defaultProvider, enabled, states }: (typeof WORKSPACES)[
 }
 
 beforeEach(() => {
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "codex-route-invariants-key");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
   vi.stubEnv("CODEX_DEVICE_AUTH_MODE", "vercel");
 });
 

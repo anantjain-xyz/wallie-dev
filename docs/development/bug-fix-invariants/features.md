@@ -205,11 +205,11 @@ How to read this: [README](README.md).
 ### 10fb5c50-1: Other non-destructive confirmations still used the danger tone
 
 - Fix: [`10fb5c50`](https://github.com/anantjain-xyz/wallie-dev/commit/10fb5c503f538a8bea1d40980448571ea46eb923) ([#971](https://github.com/anantjain-xyz/wallie-dev/pull/971))
-- Invariant: For every DestructiveConfirmationDialog call site except the Mark ready and Roll back confirmations, and every label its source can produce, the confirm button is primary when the action puts something into service and danger when it ends, withdraws or overwrites something.
+- Invariant: For every DestructiveConfirmationDialog call site except the Roll back confirmation, and every label its source can produce, the confirm button is primary when the action puts something into service and danger when it ends, withdraws or overwrites something.
 - Root cause: wrong-severity-signal
-- Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “confirmation tone invariants > signals danger at every call site exactly when its action takes something away, except Mark ready and Roll back”
+- Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “confirmation tone invariants > signals danger at every call site exactly when its action takes something away, except Roll back”
   - With the bug back: `AssertionError: expected [ …(2) ] to deeply equal []`
-- Note: Uses the committed test of d8d64df8-1. Each of the four dialogs this fix changed has its own proof. The two exceptions are named in that test, and Mark ready is already recorded as a live violation there.
+- Note: Uses the committed test of d8d64df8-1. Each of the four dialogs this fix changed has its own proof. The exception is named in that test.
 
 ### 11f758cc-1: A live update cut an expanded sidebar list to 100 sessions
 
@@ -1098,9 +1098,9 @@ How to read this: [README](README.md).
 ### 45a7760f-1: Encryption key accepted any 32-character phrase
 
 - Fix: [`45a7760f`](https://github.com/anantjain-xyz/wallie-dev/commit/45a7760f4499793c83a87d62da78666b699c105d) ([#45](https://github.com/anantjain-xyz/wallie-dev/pull/45))
-- Invariant: For every string, the server environment accepts it as WALLIE_ENCRYPTION_KEY exactly when it is at least 43 characters of the hex, base64 or base64url alphabets followed by at most two equals signs.
+- Invariant: For every string, the server environment accepts it as WALLIE_ENCRYPTION_KEY exactly when it is at least 64 characters of hex, or at least 43 characters of base64 or base64url followed by at most two equals signs.
 - Root cause: weak-input-validation
-- Test: `src/env/server.invariants.test.ts`, “server environment > accepts an encryption key exactly when it is 43 or more characters of hex, base64 or base64url with at most two trailing equals signs”
+- Test: `src/env/server.invariants.test.ts`, “server environment > accepts an encryption key exactly when it is 64 or more characters of hex, or 43 or more of base64 or base64url with at most two trailing equals signs”
   - With the bug back: `Counterexample: ["correct correct correct correct correct",Buffer.from([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]),"hex"]`
 
 ### 46518f72-1: Shared review links carried a stale review decision target
@@ -1346,9 +1346,9 @@ How to read this: [README](README.md).
 ### 50b65470-5: Repository profile response was applied to another repository
 
 - Fix: [`50b65470`](https://github.com/anantjain-xyz/wallie-dev/commit/50b654709f47f7a408e8dd50fe1a4e4a8e4b694b) ([#929](https://github.com/anantjain-xyz/wallie-dev/pull/929))
-- Invariant: For every order of analysis requests, answers (for the asked or for another repository) and selection changes made outside the step, the setup commands shown belong to the selected repository, and an answer for another repository is reported as a failure; an answer to a save is accepted only when it is for the repository that was saved.
+- Invariant: For every order of analysis requests, answers (for the asked or for another repository) and selection changes made outside the step, the setup commands shown belong to the selected repository, and a failed analysis or an answer for another repository is reported only under the repository that was asked for; an answer to a save is accepted only when it is for the repository that was saved.
 - Root cause: missing-response-identity-check
-- Test: `src/features/onboarding/steps/repository-step.invariants.test.tsx`, “the Repository step while analyses and selections interleave > shows setup commands only under the repository they came from, and reports an answer for another repository”
+- Test: `src/features/onboarding/steps/repository-step.invariants.test.tsx`, “the Repository step while analyses and selections interleave > shows setup commands only under the repository they came from, and a failed analysis or an answer for another repository only under the one that was asked for”
   - With the bug back: `Counterexample: ["other","repo-b",[]]`
 - Test: `src/features/onboarding/steps/repository-step.invariants.test.tsx`, “the Repository step while analyses and selections interleave > accepts a save of the setup commands only when the answer is for the repository that was saved”
   - With the bug back: `Counterexample: ["repo-a","another","not_set_up"]`
@@ -1413,9 +1413,9 @@ How to read this: [README](README.md).
 ### 524ecf6e-1: Scorer trends picker showed another revision when the current one was not on the page
 
 - Fix: [`524ecf6e`](https://github.com/anantjain-xyz/wallie-dev/commit/524ecf6eec46279562e26cf924c2942c8e2512e3) ([#767](https://github.com/anantjain-xyz/wallie-dev/pull/767))
-- Invariant: For every selected cohort and every page of cohorts, the cohort picker names and submits that cohort when the page lists it, and otherwise names and submits one the page does list.
+- Invariant: For every selected cohort and every page of cohorts, the cohort picker names and submits that cohort when the page lists it or when it is too large to chart for the selected dates, and otherwise names and submits one the page does list.
 - Root cause: stale-derived-state
-- Test: `src/features/factory-scorers/scorer-trends.invariants.test.tsx`, “scorer trends invariants > names and submits the charted cohort when the page of cohorts lists it, and otherwise one the page does list”
+- Test: `src/features/factory-scorers/scorer-trends.invariants.test.tsx`, “scorer trends invariants > names and submits the charted cohort when the page of cohorts lists it, or when it is only too large for the dates, and otherwise one the page does list”
   - With the bug back: `Counterexample: [[0],null]`
 - Note: The revision picker this fix was about was removed in #1349. The test holds the cohort picker, which the same fix changed in the same way.
 
@@ -2109,11 +2109,11 @@ How to read this: [README](README.md).
 ### 7bad3bff-1: Hidden table headers made phone pages pan sideways
 
 - Fix: [`7bad3bff`](https://github.com/anantjain-xyz/wallie-dev/commit/7bad3bff19deafa465b208b3599c3c7aaf2a4305) ([#1067](https://github.com/anantjain-xyz/wallie-dev/pull/1067))
-- Invariant: At 390, 700 and 1280px, every shipped element that scrolls sideways is positioned if visually hidden text is written inside it in the same component's markup with no positioned element between them, except two named ones.
+- Invariant: At 390, 700 and 1280px, every shipped element that scrolls sideways is positioned if visually hidden text is written inside it in the same component's markup with no positioned element between them, except a named one.
 - Root cause: hidden-text-escapes-scroller
-- Test: `src/app/globals.scrollers.invariants.test.ts`, “sideways scrollers > are positioned wherever visually hidden text is written inside them, except two known ones, so the text cannot widen the page from outside the scroller”
+- Test: `src/app/globals.scrollers.invariants.test.ts`, “sideways scrollers > are positioned wherever visually hidden text is written inside them, except one known one, so the text cannot widen the page from outside the scroller”
   - With the bug back: `AssertionError: features/factory-benchmarks/benchmark-catalog-view.tsx <div>`
-- Note: Reads every JSX element and evaluates the compiled stylesheet. One of the two exceptions measured no widening in Chromium; the other is the live bug in elsewhere. Hidden text rendered by a child component is not seen.
+- Note: Reads every JSX element and evaluates the compiled stylesheet. The exception measured no widening in Chromium. Hidden text rendered by a child component is not seen.
 
 ### 7bad3bff-3: Back links were too small to tap
 
@@ -2126,9 +2126,9 @@ How to read this: [README](README.md).
 ### 7bad3bff-4: Export panel opened off the screen
 
 - Fix: [`7bad3bff`](https://github.com/anantjain-xyz/wallie-dev/commit/7bad3bff19deafa465b208b3599c3c7aaf2a4305) ([#1067](https://github.com/anantjain-xyz/wallie-dev/pull/1067))
-- Invariant: For every viewport from 320 to 2560 px and every position of the Export button, the export panel opens horizontally between the 16 px margins, and it is not moved when it already lies there. Its vertical position and a resize while it is open are not covered.
+- Invariant: For every viewport from 320 to 2560 px and every position of the Export button, the export panel lies horizontally between the 16 px margins when it opens and after each resize while it is open, and it is not moved when it already lies there. Its vertical position is not covered.
 - Root cause: popover-not-clamped-to-viewport
-- Test: `src/features/factory-analytics/analytics-export-controls.invariants.test.tsx`, “the export panel > opens between the left and right screen margins wherever its button is, and moves only if it must”
+- Test: `src/features/factory-analytics/analytics-export-controls.invariants.test.tsx`, “the export panel > stays between the left and right screen margins wherever its button is and whenever the window changes size, and moves only if it must”
   - With the bug back: `Counterexample: [{"viewport":320,"buttonRight":40}]`
 
 ### 7bad3bff-5: A shortened session title could not be read on touch screens
@@ -2355,9 +2355,9 @@ How to read this: [README](README.md).
 ### 8a2d574e-2: Native title tooltips hid information from keyboard and touch users
 
 - Fix: [`8a2d574e`](https://github.com/anantjain-xyz/wallie-dev/commit/8a2d574eeb0a192fee0576983e895c29d5ea4a77) ([#1183](https://github.com/anantjain-xyz/wallie-dev/pull/1183))
-- Invariant: No element written in the shipped TSX with a lowercase tag, or as Button, has a title attribute, except input and iframe.
+- Invariant: No element written in the shipped TSX with a lowercase tag, or as Button or Link, has a title attribute, except input and iframe.
 - Root cause: native-title-inaccessible
-- Test: `src/app/native-titles.invariants.test.ts`, “no HTML element or Button in the shipped interface carries a native title, except input and iframe”
+- Test: `src/app/native-titles.invariants.test.ts`, “no HTML element, Button or Link in the shipped interface carries a native title, except input and iframe”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
 
 ### 8a4493ab-1: An outdated run reconcile can show an error
@@ -2710,9 +2710,9 @@ How to read this: [README](README.md).
 ### a340c739-1: Artifact Markdown rendered sandbox file paths as live links
 
 - Fix: [`a340c739`](https://github.com/anantjain-xyz/wallie-dev/commit/a340c739432abca4445f110814f1418625525d72) ([#611](https://github.com/anantjain-xyz/wallie-dev/pull/611))
-- Invariant: For every sandbox path or file URL, in every generated spelling with valid percent-encoding, artifact Markdown renders no anchor, and an evidence asset is served and linked for an artifact exactly when it belongs to the run and commit that produced the artifact.
+- Invariant: For every sandbox path or file URL, in every generated spelling, with valid or broken percent-encoding, artifact Markdown renders no anchor, and an evidence asset is served and linked for an artifact exactly when it belongs to the run and commit that produced the artifact.
 - Root cause: untrusted-link-rendered-live
-- Test: `src/components/shared/markdown-content.invariants.test.tsx`, “renderMarkdown > renders no link to a sandbox file, however its path, host or valid percent-encoding is spelled, and keeps ordinary links”
+- Test: `src/components/shared/markdown-content.invariants.test.tsx`, “renderMarkdown > renders no link to a sandbox file, however its path, host or percent-encoding is spelled, and keeps ordinary links”
   - With the bug back: `Counterexample: ["/vercel/sandbox","https://example.com/tmp/a",(destination) => write(destination.replaceAll("\\", "\\\\"))]`
 - Test: `src/app/api/sessions/[sessionId]/validation-evidence/assets/[assetId]/route.artifact-run.invariants.test.ts`, “evidence of an artifact > is served and linked for an artifact exactly when it belongs to the run and commit that produced that artifact”
   - With the bug back: `Counterexample: [[{"artifact":false,"assets":1,"receipt":"same commit"},{"artifact":false,"assets":1,"receipt":"same commit"}]]`
@@ -2779,11 +2779,10 @@ How to read this: [README](README.md).
 ### ad11305b-2: A link to a missing screenshot said no screenshots were recorded or nothing
 
 - Fix: [`ad11305b`](https://github.com/anantjain-xyz/wallie-dev/commit/ad11305b39d957be20b67737208b171d897db217) ([#836](https://github.com/anantjain-xyz/wallie-dev/pull/836))
-- Invariant: For every set of screenshot records of a benchmark trial and every linked screenshot ID, the trial evidence says the linked screenshot is unavailable exactly when no captured record has that ID, and never says instead that no screenshots were recorded.
+- Invariant: For every set of screenshot records and every linked screenshot ID, a session, run or trial page says the linked screenshot is unavailable exactly when no captured record has that ID, and never says instead that no screenshots were recorded.
 - Root cause: dangling-reference-hidden
-- Test: `src/features/wallie/browser-screenshot-evidence.invariants.test.tsx`, “benchmark trial screenshot links > say the linked screenshot is unavailable exactly when the trial captured none with that ID”
+- Test: `src/features/wallie/browser-screenshot-evidence.invariants.test.tsx`, “screenshot links > say the linked screenshot is unavailable exactly when none was captured with that ID, on a session, run or trial page”
   - With the bug back: `Counterexample: [[],0,"original"]`
-- Note: Covers trial evidence, the scope the fix added the message for.
 
 ### ad78cc9e-1: Archived status badge text failed contrast
 
@@ -3508,13 +3507,13 @@ How to read this: [README](README.md).
 ### d8d64df8-1: Publishing a draft is styled as a destructive action
 
 - Fix: [`d8d64df8`](https://github.com/anantjain-xyz/wallie-dev/commit/d8d64df89b5d0cab59e686c058394dce7b24abf7) ([#970](https://github.com/anantjain-xyz/wallie-dev/pull/970))
-- Invariant: For every DestructiveConfirmationDialog call site except the Mark ready and Roll back confirmations, and every label its source can produce, the confirm button is primary when the action puts something into service and danger when it ends, withdraws or overwrites something.
+- Invariant: For every DestructiveConfirmationDialog call site except the Roll back confirmation, and every label its source can produce, the confirm button is primary when the action puts something into service and danger when it ends, withdraws or overwrites something.
 - Root cause: wrong-severity-signal
-- Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “confirmation tone invariants > signals danger at every call site exactly when its action takes something away, except Mark ready and Roll back”
+- Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “confirmation tone invariants > signals danger at every call site exactly when its action takes something away, except Roll back”
   - With the bug back: `AssertionError: expected [ …(2) ] to deeply equal []`
 - Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “confirmation tone invariants > styles the confirm button by the tone it was given, whatever its label and state”
   - With the bug back: `Counterexample: ["primary","Aaa",false,false]`
-- Note: Labels are resolved through constants, conditionals, lookup tables and template heads, and the test fails on any label it cannot resolve or classify. Two are named exceptions: Mark ready breaks the rule on main (see elsewhere), and #970 deliberately kept Roll back red.
+- Note: Labels are resolved through constants, conditionals, lookup tables and template heads, and the test fails on any label it cannot resolve or classify. One is a named exception: #970 deliberately kept Roll back red.
 
 ### d8e7bc13-1: Board cards painted over sticky lane headers
 
@@ -3609,9 +3608,9 @@ How to read this: [README](README.md).
 ### dce4c09f-1: Blank optional env placeholders failed validation
 
 - Fix: [`dce4c09f`](https://github.com/anantjain-xyz/wallie-dev/commit/dce4c09fce374a498398f194e34a0741f3e10647) ([#1](https://github.com/anantjain-xyz/wallie-dev/pull/1))
-- Invariant: For every optional variable of the server environment schema except WALLIE_ORDERED_RUN_CAPTURE_ENABLED, an empty value parses exactly like an unset one, and so does a whitespace-only value except in WORKER_JOB_TIMEOUT_MS and the four worker wake and event relay settings.
+- Invariant: For every optional variable of the server environment schema, an empty or whitespace-only value parses exactly like an unset one.
 - Root cause: empty-string-treated-as-value
-- Test: `src/env/server.invariants.test.ts`, “server environment > reads every blank optional variable as unset, except the run capture switch and spaces in the job timeout, worker wake and event relay settings”
+- Test: `src/env/server.invariants.test.ts`, “server environment > reads every blank optional variable as unset”
   - With the bug back: `AssertionError: OPENROUTER_API_KEY="": expected [Function] to not throw an error but '[\n {\n "code": "too_small",\n …' was thrown`
 
 ### dce4c09f-2: Admin client needed the full server env

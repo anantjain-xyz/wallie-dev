@@ -9,8 +9,9 @@ type ProviderSandbox = { id: string; name?: string; operationId?: string; state?
 /** The provider's side: which account a credential opens, and the sandboxes of each account. */
 const remote = vi.hoisted(() => ({
   accounts: {} as Record<string, string>,
-  /** A credential whose requests fail with a 5xx. */
+  /** A credential whose requests fail with `outageStatus`. */
   outageFor: null as string | null,
+  outageStatus: 503,
   sandboxes: {} as Record<string, ProviderSandbox[]>,
   stopped: [] as string[],
 }));
@@ -35,7 +36,8 @@ vi.mock("e2b", async (original) => {
   const { AuthenticationError, SandboxError, SandboxNotFoundError } =
     await original<typeof import("e2b")>();
   const open = (apiKey: string) => {
-    if (remote.outageFor === apiKey) throw new SandboxError("503: upstream unavailable");
+    if (remote.outageFor === apiKey)
+      throw new SandboxError(`${remote.outageStatus}: upstream unavailable`);
     const account = remote.accounts[apiKey];
     if (!account) throw new AuthenticationError("Unauthorized, please check your credentials.");
     return (remote.sandboxes[account] ??= []);
@@ -82,7 +84,7 @@ vi.mock("@daytona/sdk", async (original) => {
       constructor(private readonly options: { apiKey: string }) {}
       private open() {
         if (remote.outageFor === this.options.apiKey)
-          throw new DaytonaError("upstream unavailable", 503);
+          throw new DaytonaError("upstream unavailable", remote.outageStatus);
         const account = remote.accounts[this.options.apiKey];
         if (!account) throw new DaytonaAuthenticationError("Invalid credentials", 401);
         return (remote.sandboxes[account] ??= []);
@@ -352,11 +354,38 @@ const disconnect = (provider: Provider) =>
 beforeEach(() => {
   remote.accounts = { "new-key": "account-a" };
   remote.outageFor = null;
+  remote.outageStatus = 503;
   remote.sandboxes = {};
   remote.stopped = [];
   mocked.requireWorkspaceAccessById.mockResolvedValue({
     ok: true,
     context: { currentMember: { id: "member-1", role: "owner" }, workspace: { id: WORKSPACE } },
+  });
+});
+
+describe.each([
+  ["e2b", "E2B rejected the API key.", "E2B connection check could not finish."],
+  ["daytona", "Daytona rejected the connection.", "Daytona connection check could not finish."],
+] as const)("checking a new %s key", (provider, rejected, unfinished) => {
+  it("separates a refused key from a check that could not finish, in fixed text", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const f = fixture(provider);
+    for (const status of [400, 403, 429, 500, 502, 503, 504]) {
+      remote.outageFor = "new-key";
+      remote.outageStatus = status;
+      warn.mockClear();
+      expect({ answer: await save(provider), status }).toEqual({
+        answer: { body: { error: status === 403 ? rejected : unfinished }, status: 400 },
+        status,
+      });
+      // The provider's own text is only for the log.
+      expect(warn).toHaveBeenCalledTimes(status === 403 ? 0 : 1);
+    }
+    remote.outageFor = null;
+    remote.accounts = {};
+    expect(await save(provider)).toEqual({ body: { error: rejected }, status: 400 });
+    expect(f.savedKey()).toBe("stored-key");
+    warn.mockRestore();
   });
 });
 

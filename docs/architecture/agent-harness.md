@@ -198,7 +198,8 @@ database URL or a test API key.
 
 - **Names.** `src/lib/secrets/run-environment-policy.ts` reserves `LINEAR_API_KEY`,
   shell and process variables (`PATH`, `HOME`, `TMPDIR`, `BASH_ENV`, `IFS`, `CI`,
-  `NODE_OPTIONS`, ...), proxy and TLS-trust variables, and prefixes for Wallie,
+  `NODE_OPTIONS`, ...), names bash sets itself (`UID`, `RANDOM`, `SECONDS`, ...),
+  proxy and TLS-trust variables, and prefixes for Wallie,
   the dynamic loader, Git, GitHub, SSH, agent CLI homes and model-provider
   credentials (`WALLIE_`, `LD_`, `GIT_`, `GH_`, `GITHUB_`, `XDG_`, `CODEX_`,
   `CLAUDE_`, `OPENCODE_`, `CURSOR_`, `PI_`, `ANTHROPIC_`, `OPENAI_`,
@@ -252,7 +253,8 @@ when the file holds the exact bytes of an earlier Wallie version
 (`UPGRADABLE_WALLIE_LEGACY_FILES`). Version 7 retired the `push`,
 `pr-feedback`, and `land` skills: setup deletes those files only when they hold
 the exact bytes of a version Wallie wrote (`RETIRED_WALLIE_SKILL_FILES`), and
-an edited copy stays in place without blocking setup. A repository recorded at
+an edited copy stays in place without blocking setup. Version 8 makes the
+`screenshot` skill install Playwright outside the checkout. A repository recorded at
 an older `CURRENT_WALLIE_SKILL_VERSION` shows the setup action again, and
 running it opens one setup PR with those writes and deletions. When setup
 requests overlap, the first to save its PR keeps it; the others close their own

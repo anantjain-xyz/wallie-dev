@@ -14,6 +14,7 @@ import ErrorPage from "./error";
 import NotFoundPage from "./not-found";
 import AuthorizeLayout from "./oauth/authorize/layout";
 import RecoveryPage from "./recovery/page";
+import { jsxSites } from "./stylesheet.fixtures";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
@@ -40,6 +41,17 @@ const signedInShells = [
   "src/features/onboarding/onboarding-loading.tsx",
   "src/features/onboarding/onboarding-page-client.tsx",
 ];
+
+// Fix: 37dd02fc (#813)
+it("can take focus on every page, signed in or out", () => {
+  const targets = jsxSites().filter(
+    ({ file, literal }) => literal("id") === "main-content" && !file.endsWith("-showcase.tsx"),
+  );
+  expect(targets).toHaveLength(Object.keys(publicPages).length + signedInShells.length);
+  expect(
+    targets.filter(({ expression }) => expression("tabIndex") !== "-1").map(({ file }) => file),
+  ).toEqual([]);
+});
 
 describe("skip link target on signed-out pages", () => {
   it("covers every signed-out page that sets the target", () => {

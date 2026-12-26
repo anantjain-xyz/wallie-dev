@@ -133,7 +133,8 @@ function openList(first: SessionFilterKey) {
       return true;
     },
     /** Renames a session from its menu, up to the moment the reader saves or gives up. */
-    async rename(number: number, title: string) {
+    async rename(number: number, title: string, result: Outcome = "done") {
+      next = result;
       await openMenu(screen.getByLabelText(`Actions for session #${number}`));
       await click(screen.getByText("Rename"));
       const input = screen.getByLabelText(`Session #${number} title`);
@@ -251,5 +252,26 @@ describe("a session in the Sessions list", () => {
         );
         cleanup();
       }
+  });
+
+  it("marks the title field invalid and links it to the message exactly when the title is what was refused", async () => {
+    for (const [title, outcome, invalid] of [
+      ["", "done", true],
+      ["  ", "done", true],
+      ["Another title", "refused", false],
+    ] as const) {
+      const list = openList("all");
+      const input = await list.rename(1, title, outcome);
+      expect(input.getAttribute("aria-invalid")).toBeNull();
+      await act(async () => void fireEvent.submit(input));
+      const field = screen.getByLabelText("Session #1 title");
+      const alert = screen.getAllByRole("alert").find(({ textContent }) => textContent)!;
+      expect(field.getAttribute("aria-invalid"), title).toBe(invalid ? "true" : null);
+      expect(field.getAttribute("aria-describedby"), title).toBe(alert.id);
+      await act(async () => void fireEvent.change(field, { target: { value: "New title" } }));
+      expect(field.getAttribute("aria-invalid")).toBeNull();
+      expect(field.getAttribute("aria-describedby")).toBeNull();
+      cleanup();
+    }
   });
 });

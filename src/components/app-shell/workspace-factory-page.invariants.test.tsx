@@ -3,7 +3,11 @@ import { cleanup, render } from "@testing-library/react";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
+import BoardPage from "@/app/w/[workspaceSlug]/(app)/(pipeline)/page";
 import AutomationsPage from "@/app/w/[workspaceSlug]/(app)/automations/page";
+import InboxPage from "@/app/w/[workspaceSlug]/(app)/inbox/page";
+import RunsPage from "@/app/w/[workspaceSlug]/(app)/runs/page";
+import SessionsPage from "@/app/w/[workspaceSlug]/(app)/sessions/page";
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import {
   WORKSPACE_SCOPE_HINT,
@@ -36,12 +40,22 @@ vi.mock("@/features/workspaces/authenticated-context", () => ({
   }),
 }));
 
-/** Every page that needs one factory, and whether its viewer must manage that factory. */
+/** Pages that resolve the scope themselves instead of through `scopeFactoryIndex`. */
+const ownPages: Partial<Record<WorkspaceRoute, typeof RunsPage>> = {
+  automations: AutomationsPage,
+  board: BoardPage,
+  inbox: InboxPage,
+  runs: RunsPage,
+  sessions: SessionsPage,
+};
+
+/** Every page the factory menu scopes, and whether its viewer must manage that factory. */
 const pages: Partial<Record<WorkspaceRoute, boolean>> = {
   agents: false,
   analytics: false,
   automations: true,
   benchmarks: false,
+  board: false,
   connectors: false,
   context: true,
   definition: false,
@@ -49,9 +63,12 @@ const pages: Partial<Record<WorkspaceRoute, boolean>> = {
   failures: false,
   governance: true,
   improvements: false,
+  inbox: false,
   memory: true,
   policies: false,
+  runs: false,
   scorers: false,
+  sessions: false,
   workflows: true,
 };
 
@@ -90,13 +107,12 @@ describe("factory page opened with a remembered factory", () => {
             mocked.redirect.mockClear();
             const Page = vi.fn(() => <p>The page</p>);
             const Index =
-              route === "automations"
-                ? AutomationsPage
-                : scopeFactoryIndex(Page, {
-                    loading: ownLoading ? () => <div role="status">Own loading</div> : undefined,
-                    route,
-                    title: "Reports",
-                  });
+              ownPages[route] ??
+              scopeFactoryIndex(Page, {
+                loading: ownLoading ? () => <div role="status">Own loading</div> : undefined,
+                route,
+                title: "Reports",
+              });
             const view = render(
               await Index({
                 params: Promise.resolve({ workspaceSlug: "acme" }),

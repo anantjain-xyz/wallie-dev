@@ -13,6 +13,7 @@ import {
 } from "@/features/settings/islands/setup-usage-islands";
 import {
   dispatchSettingsDataChanged,
+  latestSettingsDataChange,
   registerSettingsDataReplayConsumer,
   replaySettingsDataChanges,
 } from "@/features/settings/settings-island-events";
@@ -223,10 +224,14 @@ describe("VerifySetupIsland", () => {
     const unregisterRepository = registerSettingsDataReplayConsumer(
       "workspace-consumed",
       "repository",
+      latestSettingsDataChange(),
+      vi.fn(),
     );
     const unregisterVerifySetup = registerSettingsDataReplayConsumer(
       "workspace-consumed",
       "verify-setup",
+      latestSettingsDataChange(),
+      vi.fn(),
     );
     unregisterRepository();
     unregisterVerifySetup();

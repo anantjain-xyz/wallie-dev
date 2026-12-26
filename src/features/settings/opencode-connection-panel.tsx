@@ -1,17 +1,20 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { EmptyState } from "@/components/ui/page-sections";
+import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
+  type CredentialDraftState,
   ProviderAccessStatusFeedback,
   providerActionError,
   readProviderJson,
   useProviderAccessStatus,
+  useReportCredentialDraft,
 } from "@/features/settings/provider-access-status";
 import {
   ProviderKeyTestButton,
@@ -55,12 +58,6 @@ export interface OpenCodeConnectionStatus {
   updatedAt?: string | null;
 }
 
-export type OpenCodeDraftState = {
-  dirty: boolean;
-  pending: boolean;
-  unsavedCredential: boolean;
-};
-
 interface OpenCodeConnectionPanelProps {
   initialStatus?: OpenCodeConnectionStatus;
   selectedModel?: string;
@@ -68,7 +65,7 @@ interface OpenCodeConnectionPanelProps {
    * `dirty` covers any edit, a changed provider ID included; `unsavedCredential` only a typed
    * key that hasn't been saved, which is what a caller must not drop.
    */
-  onDraftStateChange?: (state: OpenCodeDraftState) => void;
+  onDraftStateChange?: (state: CredentialDraftState) => void;
   /** Called whenever the panel learns a new connection status (refresh, save, disconnect). */
   onStatusChange?: (status: OpenCodeConnectionStatus) => void;
 }
@@ -119,9 +116,7 @@ export function OpenCodeConnectionPanel({
   const unsavedCredential = Boolean(credential.trim() || providerCredential.trim());
   const dirty = Boolean(credential || providerCredential) || providerOverride !== null;
 
-  useEffect(() => {
-    onDraftStateChange?.({ dirty, pending: isBusy, unsavedCredential });
-  }, [dirty, isBusy, onDraftStateChange, unsavedCredential]);
+  useReportCredentialDraft(onDraftStateChange, { dirty, pending: isBusy, unsavedCredential });
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -132,12 +127,16 @@ export function OpenCodeConnectionPanel({
     setNotice(null);
     keyTest.setNotice(null);
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credential }),
-      });
-      const data = await readProviderJson<OpenCodeConnectionStatus>(response);
+      const data = await withAccessDeadline(async (signal) =>
+        readProviderJson<OpenCodeConnectionStatus>(
+          await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ credential }),
+            signal,
+          }),
+        ),
+      );
       if (data.connected !== true || typeof data.checkedAt !== "string") throw new Error();
       applyStatus({ ...data, providers: data.providers ?? status.providers });
       setCredential("");
@@ -177,17 +176,21 @@ export function OpenCodeConnectionPanel({
     saveInFlight.current = true;
     setSaving("provider");
     try {
-      const response = await fetch(`/api/opencode/providers/${encodeURIComponent(id.value)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credential: providerCredential }),
-      });
-      const data = await readProviderJson<{
-        checkedAt: string;
-        providerId: string;
-        providers: OpenCodeProviderCredentialStatus[];
-        verification?: unknown;
-      }>(response);
+      const data = await withAccessDeadline(async (signal) =>
+        readProviderJson<{
+          checkedAt: string;
+          providerId: string;
+          providers: OpenCodeProviderCredentialStatus[];
+          verification?: unknown;
+        }>(
+          await fetch(`/api/opencode/providers/${encodeURIComponent(id.value)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ credential: providerCredential }),
+            signal,
+          }),
+        ),
+      );
       if (
         data.providerId !== id.value ||
         typeof data.checkedAt !== "string" ||

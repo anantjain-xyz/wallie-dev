@@ -187,7 +187,8 @@ export function AnalyticsReportingFilters({
           <p className="type-secondary text-muted">
             Could not load deployment environments.{" "}
             <button
-              className="cursor-pointer rounded-content text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
+              // The 44px touch target overhangs the line instead of growing it.
+              className="cursor-pointer rounded-content max-md:-my-3 pointer-coarse:-my-3 text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
               disabled={pending}
               onClick={() => startTransition(() => router.refresh())}
               type="button"

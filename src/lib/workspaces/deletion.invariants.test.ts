@@ -402,12 +402,12 @@ describe("workspace deletion", () => {
 
           for (const [id, running] of world.releasedReservations)
             expect(running.filter((sandbox) => sandbox.startsWith(`${String(id)}/`))).toEqual([]);
-          // Cleanup goes in ID order and pauses at the first provider failure.
+          // One reservation that cannot be cleaned up holds back no other, but the workspace stays.
           const actionable = plan.filter(({ releasable }) => releasable);
-          const firstFailure = actionable.findIndex(({ fails }) => fails);
           expect(world.releasedReservations.map(([id]) => id)).toEqual(
-            actionable.slice(0, firstFailure === -1 ? undefined : firstFailure).map(({ id }) => id),
+            actionable.filter(({ fails }) => !fails).map(({ id }) => id),
           );
+          if (actionable.some(({ fails }) => fails)) expect(world.deletions).toEqual([]);
         },
       ),
       { numRuns: 200 },

@@ -117,6 +117,20 @@ const place = fc
 setUpOverlayDom();
 
 describe("Context paging", () => {
+  it("keeps the place in the repository choices on the link to more sources", () => {
+    fc.assert(
+      fc.property(fc.uuid(), place, fc.uuid(), (factory, query, next) => {
+        try {
+          show({ data: { ...nothing, items: [source], nextSource: next }, factory, query });
+          expect(link("More sources")).toEqual({ factory, ...query, after: next });
+        } finally {
+          cleanup();
+        }
+      }),
+      { numRuns: 40 },
+    );
+  });
+
   // Fix: 1dc0e119 (#931)
   it("keeps the factory and the sources page on every link that pages the repository choices", () => {
     fc.assert(

@@ -251,11 +251,16 @@ export default async function ImprovementPage({
       })}#candidate-tests`
     : null;
 
+  const { workspaceId } = scope;
   function renderAction(action: LifecycleAction | undefined): ReactNode {
     switch (action?.kind) {
       case "adopt":
         return command ? (
-          <ImprovementAdoptionAction command={command} endpoint={`${revisionApi}/adoption`} />
+          <ImprovementAdoptionAction
+            command={command}
+            endpoint={`${revisionApi}/adoption`}
+            workspaceId={workspaceId}
+          />
         ) : null;
       case "publish":
         return (
@@ -425,6 +430,7 @@ export default async function ImprovementPage({
       revisionBlocker={revisionBlocker}
       sectionId={sectionId}
       suites={receipts.suites}
+      workspaceId={scope.workspaceId}
       workspaceOperator={scope.workspaceOperator}
       workspaceSlug={workspaceSlug}
     />

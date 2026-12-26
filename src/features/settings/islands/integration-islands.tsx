@@ -1,6 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -37,15 +39,29 @@ import {
 import {
   dispatchSettingsDataChanged,
   dispatchSettingsEvent,
+  latestSettingsDataChange,
   registerSettingsDataReplayConsumer,
   replaySettingsDataChanges,
   SETTINGS_GITHUB_CHANGED,
   SETTINGS_SECRETS_CHANGED,
   type GithubChangedDetail,
   type SecretsChangedDetail,
+  type SettingsDataUpdate,
 } from "@/features/settings/settings-island-events";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { workspaceFactoryDefinitionPath } from "@/lib/routes";
+
+/** Tells the other sections about a saved change, and the router that its kept pages are old. */
+function useSavedSettingsChange(workspaceId: string) {
+  const router = useRouter();
+  return useCallback(
+    (update: SettingsDataUpdate) => {
+      dispatchSettingsDataChanged(workspaceId, update);
+      router.refresh();
+    },
+    [router, workspaceId],
+  );
+}
 
 export function GithubIntegrationIsland({
   canManage,
@@ -67,6 +83,7 @@ export function GithubIntegrationIsland({
 }) {
   const [github, setGithub] = useState(initialGithub);
   const { feedback, setMessage } = useIslandFeedback(initialFeedback);
+  const saved = useSavedSettingsChange(workspaceId);
 
   return (
     <GitHubInstallSection
@@ -77,10 +94,9 @@ export function GithubIntegrationIsland({
       linkExistingForm={linkExistingForm}
       onGithubChange={(nextGithub) => {
         setGithub(nextGithub);
-        dispatchSettingsEvent(SETTINGS_GITHUB_CHANGED, nextGithub);
-        dispatchSettingsDataChanged(workspaceId, (current: SettingsPageData) =>
-          updateGithubInSettingsData(current, nextGithub),
-        );
+        const detail: GithubChangedDetail = { github: nextGithub, workspaceId };
+        dispatchSettingsEvent(SETTINGS_GITHUB_CHANGED, detail);
+        saved((current) => updateGithubInSettingsData(current, nextGithub));
       }}
       setFlashMessage={setMessage}
       workspaceId={workspaceId}
@@ -89,23 +105,27 @@ export function GithubIntegrationIsland({
 }
 
 export function RepositoryIntegrationIsland({ initialData }: { initialData: SettingsPageData }) {
+  const workspaceId = initialData.workspace.id;
+  const [replayedThrough] = useState(latestSettingsDataChange);
   const [data, setData] = useState(() => replaySettingsDataChanges(initialData, "repository"));
   const { feedback, setMessage } = useIslandFeedback();
+  const saved = useSavedSettingsChange(workspaceId);
   const updateData: Dispatch<SetStateAction<SettingsPageData>> = (update) => {
     setData(update);
-    dispatchSettingsDataChanged(initialData.workspace.id, update);
+    saved(update);
   };
   useEffect(() => {
-    return registerSettingsDataReplayConsumer(initialData.workspace.id, "repository");
-  }, [initialData.workspace.id]);
+    return registerSettingsDataReplayConsumer(workspaceId, "repository", replayedThrough, setData);
+  }, [replayedThrough, workspaceId]);
   useEffect(() => {
     const handleGithubChange = (event: Event) => {
-      const github = (event as CustomEvent<GithubChangedDetail>).detail;
-      setData((current) => updateGithubInSettingsData(current, github));
+      const { detail } = event as CustomEvent<GithubChangedDetail>;
+      if (detail.workspaceId !== workspaceId) return;
+      setData((current) => updateGithubInSettingsData(current, detail.github));
     };
     window.addEventListener(SETTINGS_GITHUB_CHANGED, handleGithubChange);
     return () => window.removeEventListener(SETTINGS_GITHUB_CHANGED, handleGithubChange);
-  }, []);
+  }, [workspaceId]);
   return (
     <>
       {feedback}
@@ -118,6 +138,7 @@ export function VercelIntegrationIsland({ initialData }: { initialData: Settings
   const [data, setData] = useState(initialData);
   const workspaceId = data.workspace.id;
   const { feedback, setMessage } = useIslandFeedback();
+  const saved = useSavedSettingsChange(workspaceId);
   return (
     <>
       {feedback}
@@ -134,9 +155,7 @@ export function VercelIntegrationIsland({ initialData }: { initialData: Settings
         )}
         onSettingsChange={(settings) => {
           setData((current) => applySandboxSettingsToData(current, settings));
-          dispatchSettingsDataChanged(workspaceId, (current: SettingsPageData) =>
-            applySandboxSettingsToData(current, settings),
-          );
+          saved((current) => applySandboxSettingsToData(current, settings));
         }}
         setFlashMessage={setMessage}
         settings={data.sandboxSettings}
@@ -157,9 +176,13 @@ export function LinearIntegrationIsland({
   const [routing, setRouting] = useState(initialData.linearRouting);
   const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
   const broadcastSecrets = useRef(false);
+  const router = useRouter();
+  const saved = useSavedSettingsChange(initialData.workspace.id);
   const updateSecrets: Dispatch<SetStateAction<SecretsChangedDetail>> = (update) => {
     broadcastSecrets.current = true;
     setSecrets(update);
+    // Not in the effect below, which doesn’t run for an answer that arrives after leaving.
+    router.refresh();
   };
   useEffect(() => {
     const handleSecretsChange = (event: Event) =>
@@ -183,9 +206,7 @@ export function LinearIntegrationIsland({
       linearSecret={linearSecret}
       onRoutingSaved={(nextRouting) => {
         setRouting(nextRouting);
-        dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
-          updateLinearRoutingInSettingsData(current, nextRouting),
-        );
+        saved((current) => updateLinearRoutingInSettingsData(current, nextRouting));
       }}
       routing={routing}
       setSecrets={updateSecrets}
@@ -202,9 +223,12 @@ export function WorkspaceSecretsIntegrationIsland({
 }) {
   const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
   const broadcastSecrets = useRef(false);
+  const router = useRouter();
   const updateSecrets: Dispatch<SetStateAction<SecretsChangedDetail>> = (update) => {
     broadcastSecrets.current = true;
     setSecrets(update);
+    // Not in the effect below, which doesn’t run for an answer that arrives after leaving.
+    router.refresh();
   };
   const { feedback, setMessage } = useIslandFeedback();
   useEffect(() => {
@@ -257,6 +281,7 @@ export function RuntimeIntegrationIsland({
 }) {
   const factory = useFactorySettings();
   const workspaceSlug = initialData.workspace.slug;
+  const saved = useSavedSettingsChange(initialData.workspace.id);
   const { feedback, setMessage } = useIslandFeedback();
 
   return (
@@ -324,9 +349,7 @@ export function RuntimeIntegrationIsland({
             : undefined
         }
         onAgentConfigSaved={(entries) =>
-          dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
-            updateAgentConfigInSettingsData(current, entries),
-          )
+          saved((current) => updateAgentConfigInSettingsData(current, entries))
         }
         onCursorStatusChange={(status) =>
           dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>

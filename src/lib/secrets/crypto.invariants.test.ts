@@ -1,7 +1,9 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
 
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+
+import { isEncryptionKey } from "@/env/encryption-key";
 
 import { buildSecretPreview, decryptSecretValue, encryptSecretValue } from "./crypto";
 
@@ -9,16 +11,27 @@ const env = (key: string) => ({ WALLIE_ENCRYPTION_KEY: key });
 const sha256 = (key: string) => createHash("sha256").update(key).digest();
 const bytes = (part: string) => Buffer.from(part, "base64url");
 
-/** What Wallie wrote before v2: AES-256-GCM under the plain SHA-256 of the configured key. */
-function encryptV1(plaintext: string, key: string) {
+function payloadUnder(version: string, derivedKey: Buffer, plaintext: string) {
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", sha256(key), iv);
+  const cipher = createCipheriv("aes-256-gcm", derivedKey, iv);
   const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const parts = [iv, ciphertext, cipher.getAuthTag()].map((part) => part.toString("base64url"));
-  return ["v1", ...parts].join(".");
+  return [version, ...parts].join(".");
 }
+/** What Wallie wrote before v2: AES-256-GCM under the plain SHA-256 of the configured key. */
+const encryptV1 = (plaintext: string, key: string) => payloadUnder("v1", sha256(key), plaintext);
+/** What Wallie writes, also under keys it no longer accepts for new secrets. */
+const encryptV2 = (plaintext: string, key: string) => {
+  const salt = "wallie/secret-encryption/v2/salt";
+  const info = "wallie/secret-encryption/aes-256-gcm/v2";
+  return payloadUnder("v2", Buffer.from(hkdfSync("sha256", key, salt, info, 32)), plaintext);
+};
 
-const encryptionKey = fc.stringMatching(/^[!-~]{1,40}$/);
+/** Any key a deployment may have stored secrets under before the shape was checked here. */
+const storedKey = fc.stringMatching(/^[!-~]{1,63}$/);
+const encryptionKey = fc
+  .tuple(fc.uint8Array({ maxLength: 32, minLength: 32 }), fc.constantFrom("hex", "base64"))
+  .map(([value, encoding]) => Buffer.from(value).toString(encoding as BufferEncoding));
 const plaintext = fc.string({ maxLength: 60, minLength: 1, unit: "grapheme" });
 /** A payload of either version this module still reads. */
 const payload = fc
@@ -30,6 +43,26 @@ const payload = fc
   }));
 
 describe("stored secrets", () => {
+  it("are encrypted exactly when the configured key has the shape the server environment asks for, and decrypt under any key", () => {
+    fc.assert(
+      fc.property(fc.oneof(storedKey, encryptionKey), plaintext, (key, text) => {
+        if (isEncryptionKey(key)) {
+          expect(decryptSecretValue(encryptSecretValue(text, env(key)), env(key))).toBe(text);
+        } else {
+          expect(() => encryptSecretValue(text, env(key))).toThrow("WALLIE_ENCRYPTION_KEY must be");
+        }
+        expect(decryptSecretValue(encryptV2(text, key), env(key))).toBe(text);
+        expect(decryptSecretValue(encryptV1(text, key), env(key))).toBe(text);
+      }),
+      {
+        examples: [
+          ["password", "x"],
+          ["a".repeat(48), "x"],
+        ],
+      },
+    );
+  });
+
   // Fix: 45a7760f (#45)
   it("are encrypted under a key other than the plain SHA-256 of the configured one, and every non-empty secret decrypts, legacy v1 payloads included", () => {
     fc.assert(

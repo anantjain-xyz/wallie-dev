@@ -9378,7 +9378,7 @@ export type Database = {
           artifact_id: string
           hold_started_at: string
           id: string
-          member_id: string
+          member_id: string | null
           released_at: string
           session_id: string
           workspace_id: string
@@ -9387,7 +9387,7 @@ export type Database = {
           artifact_id: string
           hold_started_at: string
           id?: string
-          member_id: string
+          member_id?: string | null
           released_at?: string
           session_id: string
           workspace_id: string
@@ -9396,7 +9396,7 @@ export type Database = {
           artifact_id?: string
           hold_started_at?: string
           id?: string
-          member_id?: string
+          member_id?: string | null
           released_at?: string
           session_id?: string
           workspace_id?: string

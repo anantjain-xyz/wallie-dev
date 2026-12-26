@@ -130,7 +130,7 @@ function ModelChoice({
         className={cn(
           "grid w-full min-w-0 gap-0.5 rounded-content border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring) disabled:opacity-60",
           selected
-            ? "border-accent bg-accent-soft"
+            ? "border-accent bg-accent-soft forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
             : "border-border bg-sheet hover:border-border-strong",
         )}
       >

@@ -111,7 +111,7 @@ export async function loadRunEvaluationGovernance({
     (factory) => factory.id === scope.factoryId && factory.status === "active" && factory.canManage,
   );
   const targets =
-    canManage && !pause?.paused && receipt.evidence_availability !== "withheld"
+    canManage && pause && !pause.paused && receipt.evidence_availability !== "withheld"
       ? await listFactoryScorerRevisions(supabase, {
           workspaceId: scope.workspaceId,
           factoryId: scope.factoryId,
@@ -130,11 +130,12 @@ export async function loadRunEvaluationGovernance({
     reevaluations,
     page,
     canManage,
-    paused: pause?.paused ?? false,
+    // `null` when the pause state or the revisions could not be read.
+    paused: pause ? pause.paused : null,
     targets:
       targets?.revisions.filter(
         ({ revision_number }) => revision_number > score.scorer_revision_number,
-      ) ?? [],
+      ) ?? null,
     nextTarget:
       targets?.nextBeforeRevisionNumber &&
       targets.nextBeforeRevisionNumber > score.scorer_revision_number
@@ -376,10 +377,16 @@ export function RunEvaluationControls({
             <p className="type-secondary text-muted">
               Resume this scorer to admit a re-evaluation.
             </p>
+          ) : data.paused === null ? (
+            <p className="type-secondary text-muted">
+              Can’t re-evaluate: the scorer’s pause state is unavailable.
+            </p>
           ) : receipt.evidence_availability === "withheld" ? (
             <p className="type-secondary text-muted">
               Can’t re-evaluate: source evidence is withheld.
             </p>
+          ) : !data.targets ? (
+            <p className="type-secondary text-muted">Newer rubric revisions are unavailable.</p>
           ) : data.targets.length ? (
             <ReevaluationForm endpoint={endpoint} revisions={data.targets} />
           ) : (

@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { lazy, Suspense, useEffect, useId, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -55,7 +56,11 @@ const sandboxActionMessages: Readonly<Record<string, string>> = {
     "Vercel rejected the token or team access. Check both, then try again.",
   "Vercel project not found for that team.":
     "Vercel couldn’t find the project for that team. Check the IDs.",
-  // The save route's code for a check that couldn't finish (network, Vercel 5xx, deadline).
+  // The save route's codes for a check that couldn't finish (network, provider 5xx, deadline).
+  "Daytona connection check could not finish.":
+    "Wallie couldn’t reach Daytona to check the connection. Try again.",
+  "E2B connection check could not finish.":
+    "Wallie couldn’t reach E2B to check the connection. Try again.",
   "Vercel connection check could not finish.":
     "Wallie couldn’t reach Vercel to check the connection. Try again.",
 };
@@ -897,7 +902,8 @@ function TextInput({
             rel="noreferrer"
             target="_blank"
           >
-            Get an API key<span aria-hidden="true"> ↗</span>
+            Get an API key
+            <ArrowUpRightIcon className="-me-0.5 ms-0.5 inline-block size-3.5 align-[-0.2em]" />
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         </p>

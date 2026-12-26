@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 import type { Database } from "@/lib/supabase/database.types";
-import { resolveSupabasePublicConfig } from "@/lib/supabase/config";
+import { resolveSupabasePublicConfig, supabaseCookieOptions } from "@/lib/supabase/config";
 
 type CookieStore =
   | Awaited<ReturnType<typeof cookies>>
@@ -53,6 +53,7 @@ export async function createSupabaseServerClient(
   const { publishableKey, url } = resolveSupabasePublicConfig(input);
 
   return createServerClient<Database>(url, publishableKey, {
+    cookieOptions: supabaseCookieOptions(input),
     cookies: {
       getAll() {
         return resolvedCookieStore.getAll();

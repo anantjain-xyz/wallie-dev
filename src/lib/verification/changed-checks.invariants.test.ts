@@ -34,7 +34,7 @@ const otherFile = fc.constantFrom(
   "src/lib/utils.ts",
   "src/app/page.tsx",
   "cloudflare/index.ts",
-  "docs/tsconfig.json",
+  "docs/package.json",
   "supabase/tests/a.sql",
 );
 const lintArguments = (changed: string[], deleted: string[]) =>
@@ -44,8 +44,15 @@ const lintArguments = (changed: string[], deleted: string[]) =>
 
 describe("changed-file lint plan", () => {
   // Fix: 75c66ee7 (#1156)
-  it("lints the whole repository when any file that the ESLint configuration reads changes or is deleted, whatever else changed", () => {
-    const files = eslintConfigurationFiles();
+  it("lints the whole repository when any file that the ESLint configuration reads, a dependency manifest or a tsconfig.json changes or is deleted, whatever else changed", () => {
+    const files = [
+      ...eslintConfigurationFiles(),
+      // ESLint and its plugins, and the tsconfig.json that eslint-rules/ finds nearest to a file.
+      "package.json",
+      "pnpm-lock.yaml",
+      "cloudflare/tsconfig.json",
+      "e2e/helpers/tsconfig.json",
+    ];
     expect(files).toEqual(expect.arrayContaining(["eslint.config.mjs", "tsconfig.json"]));
     for (const file of files) {
       fc.assert(

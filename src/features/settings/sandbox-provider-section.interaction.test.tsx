@@ -475,6 +475,25 @@ describe("SandboxProviderSection saves", () => {
       expect(input).toHaveValue(value);
     }
   });
+
+  it.each(["E2B", "Daytona"])("offers a retry when the save couldn't reach %s", async (label) => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ error: `${label} connection check could not finish.` }, { status: 400 }),
+    );
+    const { setFlashMessage } = renderSection({ variant: "onboarding" });
+
+    await user.click(screen.getByRole("radio", { name: new RegExp(label) }));
+    await user.type(screen.getByLabelText("API key"), "synthetic-key");
+    await user.click(screen.getByRole("button", { name: "Save connection" }));
+
+    await waitFor(() =>
+      expect(setFlashMessage).toHaveBeenCalledWith({
+        kind: "error",
+        text: `Wallie couldn’t reach ${label} to check the connection. Try again.`,
+      }),
+    );
+  });
 });
 
 describe("Vercel target discovery", () => {

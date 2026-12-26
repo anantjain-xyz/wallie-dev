@@ -148,7 +148,7 @@ describe("E2B sandbox template", () => {
   }
 
   it("carries a saved template into the runtime connection and its preview", async () => {
-    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "sandbox-connection-template-test-key");
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
     const { admin, select } = adminWithE2BRow("wallie-8gb");
 
     await expect(
@@ -165,7 +165,7 @@ describe("E2B sandbox template", () => {
   });
 
   it("uses the E2B base template when none is saved", async () => {
-    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "sandbox-connection-template-test-key");
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
     const { admin } = adminWithE2BRow(null);
 
     const record = await loadWorkspaceSandboxConnection(admin as never, "workspace-1", "e2b");

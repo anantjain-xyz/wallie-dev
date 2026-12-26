@@ -9,7 +9,7 @@ import {
 import { SandboxLogBuffer, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels } from "./acquisition-identity";
 import { FileBackedDetachedCommand, fileBackedCommandLauncher } from "./detached-command";
-import { finalizeSandboxAcquisition } from "./lifecycle";
+import { confirmKill, deferred, finalizeSandboxAcquisition } from "./lifecycle";
 import type {
   CreateDetachedSandboxInput,
   CreateSessionSandboxInput,
@@ -17,6 +17,7 @@ import type {
   DetachedSandboxHandle,
   RunningSandboxSummary,
   SandboxAcquisitionIdentity,
+  SandboxCommandResult,
   SandboxConnection,
   SandboxExecHandle,
   SandboxExecOptions,
@@ -56,9 +57,10 @@ class E2BSandboxHandle implements SandboxHandle {
       timeoutMs: 0,
     });
 
-    let killed = false;
-    const result = command
-      .wait()
+    // The answer to a kill ends the wait even when the command's stream stays open.
+    const stopped = deferred<SandboxCommandResult>();
+    let killing = false;
+    const result = Promise.race([command.wait(), stopped.promise])
       .catch((error: unknown) => {
         if (error instanceof CommandExitError) {
           return {
@@ -67,16 +69,22 @@ class E2BSandboxHandle implements SandboxHandle {
             stdout: error.stdout,
           };
         }
-        if (killed) {
-          return { exitCode: 137, stderr: command.stderr, stdout: command.stdout };
-        }
+        // A kill can end the stream before the provider answers it.
+        if (killing) return stopped.promise;
         throw error;
       })
       .finally(() => logs.close());
 
     const kill = async () => {
-      killed = true;
-      await command.kill();
+      killing = true;
+      try {
+        await confirmKill(() => command.kill());
+      } catch (error) {
+        logs.close(error as Error);
+        stopped.reject(error);
+        throw error;
+      }
+      stopped.resolve({ exitCode: 137, stderr: command.stderr, stdout: command.stdout });
     };
     const abort = () => void kill().catch(() => undefined);
     if (opts.signal?.aborted) abort();
@@ -178,8 +186,12 @@ export async function validateE2BConnection(connection: E2BConnection) {
     return { ok: true as const };
   } catch (error) {
     return {
-      error: error instanceof Error ? error.message : "E2B rejected the API key.",
+      error: error instanceof Error ? error.message : String(error),
       ok: false as const,
+      // The SDK reports a 403 (a blocked team) only as the start of the message.
+      rejected:
+        e2bSandboxDriver.isCredentialRefusal(error) ||
+        (error instanceof Error && error.message.startsWith("403: ")),
     };
   }
 }

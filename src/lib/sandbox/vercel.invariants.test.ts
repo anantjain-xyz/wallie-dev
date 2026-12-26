@@ -144,6 +144,46 @@ describe("Vercel sandbox listing", () => {
   });
 });
 
+describe("a Vercel sandbox lookup answered with an error page", () => {
+  it("reports the status of the failed request, for every driver call that lists", async () => {
+    const identity = { operationId: "operation-1", workspaceId: "workspace-1" };
+    const calls = {
+      findAcquisition: () => vercelSandboxDriver.findAcquisition(identity, connection),
+      hasRecoverableSource: () => vercelSandboxDriver.hasRecoverableSource("sandbox-1", connection),
+      listRunning: () => vercelSandboxDriver.listRunning(connection),
+      validate: async () => {
+        const result = await vercelSandboxDriver.validate(connection);
+        if (!result.ok) throw new Error(result.error);
+      },
+    };
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...Object.values(calls)),
+        fc.constantFrom(401, 402, 403, 429, 500, 502, 504),
+        async (call, status) => {
+          provider.list = () => {
+            throw new APIError(
+              new Response("<!DOCTYPE html><title>Error</title>", {
+                headers: { "content-type": "text/html" },
+                status,
+              }),
+              { message: "Can't parse JSON: SyntaxError: Unexpected token '<'" },
+            );
+          };
+          const error = await call().then(
+            () => undefined,
+            (reason: Error) => reason,
+          );
+          expect(error?.message).toMatch(
+            new RegExp(`^Vercel Sandbox request failed \\(${status}\\b`),
+          );
+        },
+      ),
+      { numRuns: 40 },
+    );
+  });
+});
+
 describe("Vercel sandbox stop", () => {
   // Fix: cef80b59 (#569)
   it("resolves when lookup or stop answers 404 or 410 and rejects on every other error status", async () => {

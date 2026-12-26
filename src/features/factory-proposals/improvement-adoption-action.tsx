@@ -5,14 +5,17 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
+import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import type { FactoryImprovementAdoptionCommand } from "@/lib/factory-proposals/adoption-contracts";
 
 export function ImprovementAdoptionAction({
   endpoint,
   command,
+  workspaceId,
 }: {
   endpoint: string;
   command: FactoryImprovementAdoptionCommand;
+  workspaceId: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -35,6 +38,8 @@ export function ImprovementAdoptionAction({
         throw new Error(typeof message === "string" ? message : "The adoption request failed.");
       }
       setComplete(true);
+      // New session keeps the factory's options for a while; they now have a new definition.
+      notifySessionRepositoriesChanged(workspaceId);
       setOpen(false);
       router.refresh();
     } catch (error) {

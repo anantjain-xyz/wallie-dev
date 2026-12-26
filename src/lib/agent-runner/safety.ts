@@ -23,6 +23,21 @@ export async function prepareRunnerDirectory(
   return directory;
 }
 
+function joinedText(events: AgentEvent[], type: "text" | "progress"): string {
+  return events.flatMap((event) => (event.type === type ? [event.text] : [])).join("");
+}
+
+/** The event of this type that holds the character at `position`, or the end of the events. */
+function eventIndexAt(events: AgentEvent[], type: "text" | "progress", position: number): number {
+  let offset = 0;
+  for (const [index, event] of events.entries()) {
+    if (event.type !== type) continue;
+    offset += event.text.length;
+    if (offset > position) return index;
+  }
+  return events.length;
+}
+
 /** Each invocation owns its current secrets; runners register only authorized credentials. */
 export class AgentOutputSafety {
   private readonly secrets: string[] = [];
@@ -70,16 +85,15 @@ export class AgentOutputSafety {
         // credentials split between semantic text deltas, including when tool
         // or progress events arrive between them. Preserve original event order
         // and boundaries so artifact assembly does not introduce new line breaks.
-        pending = this.redactTextEvents(pending, "text");
-        pending = this.redactTextEvents(pending, "progress");
-        const retainFrom = Math.min(
-          this.pendingPrefixEventIndex(pending, "text"),
-          this.pendingPrefixEventIndex(pending, "progress"),
-        );
-        for (const safe of pending.splice(0, retainFrom)) yield safe;
+        // Retained events stay unredacted: a whole secret can be the start of a
+        // longer one, which only its original text can still match.
+        const retainFrom = this.pendingSecretEventIndex(pending);
+        const released = this.redactPending(pending).slice(0, retainFrom);
+        pending = pending.slice(retainFrom);
+        yield* released;
       }
       signal?.throwIfAborted();
-      yield* pending;
+      yield* this.redactPending(pending);
     } catch (error) {
       // SDK/setup failures can embed command environment or credential JSON.
       // Never retain an unsanitized cause/stack on the error crossing this edge.
@@ -112,8 +126,12 @@ export class AgentOutputSafety {
     }
   }
 
-  private redactTextEvents(events: AgentEvent[], type: "text" | "progress"): AgentEvent[] {
-    const text = events.flatMap((event) => (event.type === type ? [event.text] : [])).join("");
+  private redactPending(events: AgentEvent[]): AgentEvent[] {
+    return this.redactTextEvents(this.redactTextEvents(events, "text"), "progress");
+  }
+
+  /** Every secret in the text, in order, with overlapping ones merged. */
+  private secretRanges(text: string): Array<{ start: number; end: number }> {
     const ranges: Array<{ start: number; end: number }> = [];
     for (const secret of this.secretVariants()) {
       for (
@@ -124,7 +142,6 @@ export class AgentOutputSafety {
         ranges.push({ start, end: start + secret.length });
       }
     }
-    if (!ranges.length) return events;
     ranges.sort((left, right) => left.start - right.start || right.end - left.end);
     const merged: typeof ranges = [];
     for (const range of ranges) {
@@ -132,6 +149,13 @@ export class AgentOutputSafety {
       if (previous && range.start < previous.end) previous.end = Math.max(previous.end, range.end);
       else merged.push({ ...range });
     }
+    return merged;
+  }
+
+  private redactTextEvents(events: AgentEvent[], type: "text" | "progress"): AgentEvent[] {
+    const text = joinedText(events, type);
+    const ranges = this.secretRanges(text);
+    if (!ranges.length) return events;
     let offset = 0;
     return events.map((event) => {
       if (event.type !== type) return event;
@@ -140,7 +164,7 @@ export class AgentOutputSafety {
       offset = end;
       let cursor = start;
       let safeText = "";
-      for (const match of merged) {
+      for (const match of ranges) {
         if (match.end <= start || match.start >= end) continue;
         safeText += text.slice(cursor, Math.max(cursor, match.start));
         if (match.start >= start) safeText += "[REDACTED]";
@@ -151,8 +175,35 @@ export class AgentOutputSafety {
     });
   }
 
-  private pendingPrefixEventIndex(events: AgentEvent[], type: "text" | "progress"): number {
-    const text = events.flatMap((event) => (event.type === type ? [event.text] : [])).join("");
+  /** The first event to retain: from there on, text can still be part of a secret. */
+  private pendingSecretEventIndex(events: AgentEvent[]): number {
+    const channels = (["text", "progress"] as const).map((type) => {
+      const text = joinedText(events, type);
+      return {
+        type,
+        unfinished: this.unfinishedSecretStart(text),
+        ranges: this.secretRanges(text),
+      };
+    });
+    let index = Math.min(
+      ...channels.map(({ type, unfinished }) => eventIndexAt(events, type, unfinished)),
+    );
+    // Do not release the first part of a secret whose rest is retained.
+    for (let settled = false; !settled; ) {
+      settled = true;
+      for (const { type, ranges } of channels) {
+        const cut = joinedText(events.slice(0, index), type).length;
+        const split = ranges.find((range) => range.start < cut && range.end > cut);
+        if (!split) continue;
+        index = eventIndexAt(events, type, split.start);
+        settled = false;
+      }
+    }
+    return index;
+  }
+
+  /** Where the longest end of the text that a secret starts with begins. */
+  private unfinishedSecretStart(text: string): number {
     let suffixLength = 0;
     for (const candidate of this.secretVariants()) {
       for (
@@ -166,15 +217,7 @@ export class AgentOutputSafety {
         }
       }
     }
-    if (!suffixLength) return events.length;
-    const prefixStart = text.length - suffixLength;
-    let offset = 0;
-    for (const [index, event] of events.entries()) {
-      if (event.type !== type) continue;
-      offset += event.text.length;
-      if (offset > prefixStart) return index;
-    }
-    return events.length;
+    return text.length - suffixLength;
   }
 
   private secretVariants(): string[] {

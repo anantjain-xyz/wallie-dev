@@ -25,7 +25,7 @@ export default function BotSidebarFixturePage() {
       <FixtureSidebar />
       <main className="grid min-w-0 flex-1 content-start gap-8 px-4 py-6 sm:px-8">
         <header className="grid gap-1">
-          <h1 className="type-title">Sidebar fixtures</h1>
+          <h1 className="type-page-title">Sidebar fixtures</h1>
           <p className="text-sm text-muted">
             The member&rsquo;s active bots in the sidebar: one working, some unread, a long name and
             a long preview. Archived bots are in Settings (/dev/bots/archived). Under Sessions, the

@@ -60,7 +60,6 @@ export function BrowserScreenshotInspector(scope: BrowserEvidenceInspectorProps)
   const evidence = Array.isArray(result) ? result[0] : undefined;
   const screenshots = evidence?.records.filter(isScreenshot) ?? [];
   const linkedScreenshotMissing =
-    side &&
     anchorOpen &&
     Array.isArray(result) &&
     !screenshots.some(

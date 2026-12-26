@@ -66,17 +66,26 @@ export async function POST(request: Request, context: RouteContext) {
   const started = await startSandboxCapabilityCheck({
     admin,
     repositoryId: parsed.data.repositoryId,
+    reuseRunning: true,
     workspaceId: access.context.workspace.id,
   }).catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.includes("Sandbox connection update")) {
-      return NextResponse.json({ error: message }, { status: 409 });
+    // supabase-js returns database errors as plain objects, not as Error instances.
+    const message = (error as { message?: unknown } | null)?.message;
+    if (typeof message === "string" && message.includes("Sandbox connection update")) {
+      // `sandbox-capability-section.tsx` allowlists this text.
+      return NextResponse.json(
+        { error: "Sandbox connection update is already in progress. Try again shortly." },
+        { status: 409 },
+      );
     }
     throw error;
   });
 
   if (started instanceof NextResponse) {
     return started;
+  }
+  if (started.reused) {
+    return NextResponse.json({ check: started.check }, { status: 202 });
   }
 
   after(async () => {

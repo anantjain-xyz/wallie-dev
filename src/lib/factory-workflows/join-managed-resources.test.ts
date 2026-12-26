@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
 import type { SandboxHandle, CreateUtilitySandboxInput } from "@/lib/sandbox/types";
+import { fetchWithStorageUploadSignal } from "@/lib/supabase/storage-upload-signal";
 import { conflictBucket, retainJoinConflict } from "./join-conflict";
 import { joinManagedResources } from "./join-managed-resources";
 import type { Context } from "./join-worker-runtime";
@@ -293,5 +294,36 @@ describe("managed join workspaces", () => {
     controller.abort(new Error("join deadline reached"));
     await rejection;
     expect(observedAbort).toHaveBeenCalledOnce();
+  });
+
+  it("forwards the join deadline to an in-flight Storage upload", async () => {
+    const controller = new AbortController();
+    const observedAbort = vi.fn();
+    const pending = vi.fn<typeof fetch>(async (_resource, request) => {
+      const signal = request?.signal;
+      if (!signal) return new Response("missing signal", { status: 500 });
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener("abort", () => {
+          observedAbort();
+          reject(signal.reason);
+        });
+      });
+    });
+    vi.stubGlobal("fetch", pending);
+    try {
+      // The admin client sends every request through this fetch.
+      const exact = context(fetchWithStorageUploadSignal);
+      const path = `${[ids.workspaceId, ids.rootSessionId, ids.joinId, ids.runId].join("/")}/${"a".repeat(64)}.json`;
+      const upload = joinManagedResources
+        .conflicts(exact)
+        .upload(path, Buffer.from([1]), controller.signal);
+      const rejection = expect(upload).rejects.toThrow("upload is uncertain");
+      await vi.waitFor(() => expect(pending).toHaveBeenCalledOnce());
+      controller.abort(new Error("join deadline reached"));
+      await rejection;
+      expect(observedAbort).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

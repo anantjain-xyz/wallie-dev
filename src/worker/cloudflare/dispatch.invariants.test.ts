@@ -2,8 +2,9 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WorkerAttemptDeadlineError } from "@/lib/pipeline/worker-attempt-deadline";
+import { redactedLogError } from "@/lib/worker/log-error";
 
-import { dispatchWork, recoverAttempt } from "./dispatch";
+import { dispatchWork, ensureWorkflow, recoverAttempt } from "./dispatch";
 
 type Admin = Parameters<typeof dispatchWork>[0];
 type Bindings = Parameters<typeof dispatchWork>[1];
@@ -177,6 +178,36 @@ describe("Cloudflare dispatch failures", () => {
         }
       }),
       { numRuns: 10 },
+    );
+  });
+
+  it("reports why a Workflow could not be created and why it could not be looked up, without their credentials", async () => {
+    await fc.assert(
+      fc.asyncProperty(reason, reason, token, async (create, lookup, secret) => {
+        for (const found of ["no instance", "no status"]) {
+          const failLookup = async () => {
+            throw new Error(`lookup: ${lookup}; token ${secret}`);
+          };
+          const failure = await ensureWorkflow(
+            {
+              create: async () => {
+                throw new Error(`create: ${create}; token ${secret}`);
+              },
+              get: found === "no instance" ? failLookup : async () => ({ status: failLookup }),
+            },
+            "job-2",
+            {},
+          ).then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+          const logged = redactedLogError(failure);
+          expect(logged).toContain(`create: ${create}`);
+          expect(logged).toContain(`lookup: ${lookup}`);
+          expect(logged).not.toContain(secret);
+        }
+      }),
+      { numRuns: 20 },
     );
   });
 

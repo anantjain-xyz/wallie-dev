@@ -174,8 +174,10 @@ async function captureAvailability(input: {
     request.kind === "screenshot"
       ? admin.rpc("authorize_session_browser_screenshot", args)
       : admin.rpc("authorize_session_browser_video", args);
-  const { data } = await (signal ? authorization.abortSignal(signal) : authorization);
+  const { data, error } = await (signal ? authorization.abortSignal(signal) : authorization);
   signal?.throwIfAborted();
+  // The answer is unknown, which says nothing about the approval.
+  if (error) return "runtime_unavailable";
   return data === true ? null : "tool_not_approved";
 }
 

@@ -11,7 +11,17 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { baseRef, bin, emit, hooksDisabled, readInput, repoRoot, run, tail } from "./lib.mjs";
+import {
+  baseRef,
+  bin,
+  emit,
+  hooksDisabled,
+  readInput,
+  repoRoot,
+  run,
+  runGroup,
+  tail,
+} from "./lib.mjs";
 
 const CHECK_TIMEOUT_MS = 300_000;
 
@@ -61,7 +71,7 @@ function acquireLock(root) {
   return null;
 }
 
-function main() {
+async function main() {
   const input = readInput();
   if (!input || hooksDisabled() || process.env.WALLIE_AGENT_STOP_CHECK === "0") return;
   if (input.stop_hook_active) return;
@@ -93,12 +103,14 @@ function main() {
     );
     return;
   }
+  let signal;
   try {
-    const result = run("pnpm", ["--silent", "check:changed"], {
+    const result = await runGroup("pnpm", ["--silent", "check:changed"], {
       cwd: root,
       env: { ...process.env, FORCE_COLOR: "0" },
       timeout: CHECK_TIMEOUT_MS,
     });
+    signal = result.signal;
     if (result.ok) {
       mkdirSync(cacheDirectory, { recursive: true });
       writeFileSync(cachePath, `${JSON.stringify({ tree, base: mergeBase.stdout })}\n`);
@@ -112,6 +124,7 @@ function main() {
   } finally {
     release();
   }
+  if (signal) process.kill(process.pid, signal); // End as the signal asked.
 }
 
-main();
+await main();

@@ -198,7 +198,7 @@ function withNewerLiveCards(
       board = removePipelineCard(board, id);
       continue;
     }
-    const live = current.cardsById[id] ?? current.offPageCards[id];
+    const live = knownPipelineCard(current, id);
     if (
       !live ||
       invalidatedCardIds.has(id) ||
@@ -313,8 +313,12 @@ function reconcilePipelineBoard(
   return { cardsById, lanes, liveRelatedFields: {}, offPageCardLaneKeys, offPageCards };
 }
 
-function loadedTitle(state: PipelineBoardState, cardId: string) {
-  return (state.cardsById[cardId] ?? state.offPageCards[cardId])?.title;
+/** The last live version of a card, whether or not its lane has room to show it. */
+export function knownPipelineCard(
+  state: PipelineBoardState,
+  cardId: string,
+): PipelineDashboardCard | undefined {
+  return state.cardsById[cardId] ?? state.offPageCards[cardId];
 }
 
 function hasTitle(card: LivePipelineCard): card is PipelineDashboardCard {
@@ -362,18 +366,19 @@ function upsertPipelineCard(
     return { ...state, cardsById, lanes, offPageCardLaneKeys, offPageCards };
   }
 
+  const currentCard = knownPipelineCard(state, card.id);
+  const nextCard =
+    currentCard && card.pullRequests !== currentCard.pullRequests
+      ? { ...card, pullRequests: currentCard.pullRequests }
+      : card;
+
   if (sourceLaneIndex === targetLaneIndex && existingLaneIndex < 0) {
-    return { ...state, offPageCards: { ...state.offPageCards, [card.id]: card } };
+    return { ...state, offPageCards: { ...state.offPageCards, [card.id]: nextCard } };
   }
 
   const targetHasRoom =
     sourceLaneIndex === targetLaneIndex ||
     state.lanes[targetLaneIndex]!.cardIds.length < PIPELINE_DASHBOARD_PAGE_SIZE;
-  const currentCard = state.cardsById[card.id];
-  const nextCard =
-    currentCard && card.pullRequests !== currentCard.pullRequests
-      ? { ...card, pullRequests: currentCard.pullRequests }
-      : card;
   const cardsById = { ...state.cardsById };
   const offPageCardLaneKeys = { ...state.offPageCardLaneKeys };
   const offPageCards = { ...state.offPageCards };
@@ -477,13 +482,14 @@ function updatePipelineCardPullRequests(
   sessionId: string,
   pullRequests: PipelineDashboardPullRequest[],
 ): PipelineBoardState {
-  const card = state.cardsById[sessionId];
-  const laneIndex = state.lanes.findIndex((lane) => lane.cardIds.includes(sessionId));
-  if (!card || laneIndex < 0 || samePullRequests(card.pullRequests, pullRequests)) return state;
+  const card = knownPipelineCard(state, sessionId);
+  if (!card || samePullRequests(card.pullRequests, pullRequests)) return state;
 
+  const laneIndex = state.lanes.findIndex((lane) => lane.cardIds.includes(sessionId));
+  const cardsKey = laneIndex >= 0 ? "cardsById" : "offPageCards";
   return {
     ...state,
-    cardsById: { ...state.cardsById, [sessionId]: { ...card, pullRequests } },
+    [cardsKey]: { ...state[cardsKey], [sessionId]: { ...card, pullRequests } },
     lanes: state.lanes.map((lane, index) => (index === laneIndex ? { ...lane } : lane)),
     liveRelatedFields: {
       ...state.liveRelatedFields,
@@ -501,14 +507,15 @@ function updatePipelineCardRun(
     sessionId: string;
   },
 ): PipelineBoardState {
-  const card = state.cardsById[input.sessionId];
+  const card = knownPipelineCard(state, input.sessionId);
   if (!card || (!input.isInsert && card.latestRunId !== input.runId)) return state;
   if (card.latestRunId === input.runId && card.latestRunStatus === input.runStatus) return state;
 
+  const cardsKey = state.cardsById[input.sessionId] ? "cardsById" : "offPageCards";
   return {
     ...state,
-    cardsById: {
-      ...state.cardsById,
+    [cardsKey]: {
+      ...state[cardsKey],
       [input.sessionId]: {
         ...card,
         latestRunId: input.runId,
@@ -553,7 +560,7 @@ function recoverPipelineBoard(
     }
     const fresh = recovered.cardsById[id];
     if (fresh && fresh.updatedAt > live.updatedAt) continue;
-    const title = live.title ?? fresh?.title ?? loadedTitle(current, id);
+    const title = live.title ?? fresh?.title ?? knownPipelineCard(current, id)?.title;
     // Neither the event nor either board names this card; the follow-up snapshot loads it.
     if (title === undefined) continue;
     const target = recovered.lanes.find(
@@ -615,7 +622,7 @@ export function pipelineBoardReducer(
     case "upsert": {
       const card = hasTitle(action.card)
         ? action.card
-        : { ...action.card, title: loadedTitle(state, action.card.id) };
+        : { ...action.card, title: knownPipelineCard(state, action.card.id)?.title };
       return hasTitle(card) ? upsertPipelineCard(state, card, action.isInsert) : state;
     }
   }

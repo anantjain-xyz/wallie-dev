@@ -51,6 +51,8 @@ it("keeps one anchor per cited entry and puts each receipt link beside its run",
       workspaceSlug: "test",
     }),
   );
+  // The number counts within one job; the Runs pages count the stage's attempts instead.
+  expect(html).toContain("build · job attempt 1");
   expect(html.match(new RegExp(`id="evidence-${id(11)}"`, "g"))).toHaveLength(1);
   expect(html).toContain(`id="evidence-${id(12)}"`);
   // Each receipt link sits in the same list item as the run it belongs to.

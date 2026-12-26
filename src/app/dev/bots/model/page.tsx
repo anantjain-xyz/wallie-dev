@@ -19,7 +19,7 @@ export default function BotModelFixturePage() {
   return (
     <main className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-10 px-4 py-8">
       <header className="grid gap-1">
-        <h1 className="type-title">Bot model fixtures</h1>
+        <h1 className="type-page-title">Bot model fixtures</h1>
         <p className="text-sm text-muted">
           The Model section of a bot’s settings with a fixture model catalog. No sign-in or
           database.

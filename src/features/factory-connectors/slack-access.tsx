@@ -78,6 +78,11 @@ export function oauthReturnMessage(result: string | null): FlashMessage | null {
         kind: "error",
         text: "Another Wallie workspace already uses this Slack workspace. A Slack workspace admin or owner must install Wallie to connect it here too.",
       };
+    case "already_linked":
+      return {
+        kind: "error",
+        text: "That Slack account belongs to another Wallie member, or you already linked a different Slack account. Unlink the existing account before linking this one.",
+      };
     case "error":
       return { kind: "error", text: "Slack authorization could not be completed. Try again." };
     default:

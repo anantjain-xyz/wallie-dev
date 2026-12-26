@@ -32,7 +32,7 @@ vi.mock("@/lib/sandbox", () => ({
 import { GET } from "./route";
 
 beforeEach(() => {
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "codex-redirect-invariants-key");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
   vi.stubEnv("CODEX_DEVICE_AUTH_MODE", "vercel");
 });
 

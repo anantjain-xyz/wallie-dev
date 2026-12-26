@@ -274,12 +274,17 @@ export async function drainCanonicalPullRequests(
       if (sweepSignal.aborted) abort();
     });
     try {
-      await Promise.race([
+      const { error } = await Promise.race([
         admin.rpc("release_expired_pending_pr_reviews").abortSignal(sweepSignal),
         sweepAborted,
       ]);
-    } catch {
+      if (error) throw error;
+    } catch (error) {
       // The sweep is best-effort; a failure must not block the drain batch.
+      console.warn("[canonical-pr] pending review sweep deferred", {
+        rpc: "release_expired_pending_pr_reviews",
+        error: redactedLogError(error),
+      });
     } finally {
       clearTimeout(sweepTimeout);
     }
@@ -366,7 +371,7 @@ export async function drainCanonicalPullRequests(
           (error instanceof CanonicalPrApiError &&
             ["pr_identity_conflict", "pr_multiple_matches"].includes(error.code));
         const bound = creationSafe && release ? release : { signal, aborted };
-        await Promise.race([
+        const recorded = await Promise.race([
           admin
             .rpc("fail_session_pr_sync", {
               p_operation_id: currentOperation.id,
@@ -383,7 +388,14 @@ export async function drainCanonicalPullRequests(
             })
             .abortSignal(bound.signal),
           bound.aborted,
-        ]).catch(() => undefined);
+        ]).catch((recordError: unknown) => ({ error: recordError }));
+        // The operation then stays claimed until its lease expires.
+        if (recorded.error)
+          console.warn("[canonical-pr] failure not recorded", {
+            rpc: "fail_session_pr_sync",
+            operationId: currentOperation.id,
+            error: redactedLogError(recorded.error),
+          });
       }
       release?.clear();
       // Transport errors may contain authorization material: log identities only.

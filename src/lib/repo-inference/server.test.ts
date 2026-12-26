@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -7,6 +8,7 @@ import {
   RepositoryProfileError,
   saveWorkspaceRepositoryProfile,
 } from "@/lib/repo-inference/server";
+import { REPOSITORY_INFERENCE_FILE_CANDIDATES } from "@/lib/repo-inference/infer";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -191,5 +193,57 @@ describe("inferRepositoryProfileForRepository", () => {
     });
     expect(result.inferenceSources.map((source) => source.path)).toContain("package.json");
     expect(result.inferenceSources.map((source) => source.path)).not.toContain("README.md");
+  });
+
+  it("reports a failure, never a profile without the file, when a file that decides the commands cannot be read", async () => {
+    const commandFiles = [
+      "package.json",
+      "pnpm-lock.yaml",
+      "yarn.lock",
+      "package-lock.json",
+      "bun.lock",
+      "bun.lockb",
+      "pyproject.toml",
+      "requirements.txt",
+      "requirements-dev.txt",
+      "uv.lock",
+      "poetry.lock",
+      "go.mod",
+      "Cargo.toml",
+    ];
+    // undefined: the request never got an answer.
+    const failure = fc.constantFrom(undefined, 401, 403, 429, 500, 502, 503);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.dictionary(fc.constantFrom(...REPOSITORY_INFERENCE_FILE_CANDIDATES), failure, {
+          maxKeys: 3,
+        }),
+        async (failures) => {
+          const { admin } = createAdminMock({ data: null, error: null });
+          const request = async (_route: string, params?: Record<string, unknown>) => {
+            const path = String(params?.path);
+            const status = path in failures ? failures[path] : 404;
+            throw Object.assign(new Error("GitHub request failed"), status ? { status } : {});
+          };
+          const profile = inferRepositoryProfileForRepository({
+            admin,
+            githubAppFactory: () => ({
+              getInstallationOctokit: async () => ({ request: request as InstallationRequest }),
+            }),
+            repositoryId: REPOSITORY_ID,
+            workspaceId: WORKSPACE_ID,
+          });
+          if (Object.keys(failures).some((path) => commandFiles.includes(path))) {
+            await expect(profile).rejects.toMatchObject({
+              name: "RepositoryProfileError",
+              status: 502,
+            });
+          } else {
+            await expect(profile).resolves.toMatchObject({ inferenceSources: [] });
+          }
+        },
+      ),
+      { examples: [[{ "package.json": 502 }], [{ "README.md": 500 }], [{ "go.mod": undefined }]] },
+    );
   });
 });

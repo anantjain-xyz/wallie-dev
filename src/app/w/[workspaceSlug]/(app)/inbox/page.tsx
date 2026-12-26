@@ -1,13 +1,21 @@
 import { notFound } from "next/navigation";
 
-import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
-import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import {
+  WorkspaceScopeForward,
+  WorkspaceScopeHandoff,
+} from "@/components/app-shell/workspace-scope-context";
+import {
+  loadWorkspaceRouteForward,
+  loadWorkspaceRouteScope,
+} from "@/components/app-shell/workspace-scope.server";
 import { browseFactoryScopeKey } from "@/lib/factories/browse";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryInboxPage, FactoryInboxUnavailable } from "@/features/factory-inbox/inbox-page";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 import { FactoryInboxCursorError, loadFactoryInbox } from "@/lib/factories/inbox";
 import { factoryInboxKindSchema } from "@/lib/factories/inbox-schema";
+
+import InboxLoading from "./loading";
 
 // Reuse this page's payload for a minute when switching back to the tab. The inbox
 // re-verifies itself through realtime recovery as soon as it mounts, so a cached
@@ -22,6 +30,14 @@ export default async function InboxPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ workspaceSlug }, search] = await Promise.all([params, searchParams]);
+  const forward = await loadWorkspaceRouteForward({ route: "inbox", search, workspaceSlug });
+  if (forward) {
+    return (
+      <WorkspaceScopeForward href={forward}>
+        <InboxLoading />
+      </WorkspaceScopeForward>
+    );
+  }
   const kind = factoryInboxKindSchema.safeParse(search.kind).data;
   const [{ currentMember, supabase, workspace }, snapshot] = await Promise.all([
     loadAuthenticatedWorkspaceContext(workspaceSlug),

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import fc from "fast-check";
 import { type ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -8,11 +9,15 @@ import {
   ChatGptSubscriptionControls,
   CodexConnectionPanel,
 } from "@/features/settings/codex-connection-panel";
+import { codexCredentialTypeLabel, type CodexCredentialType } from "@/lib/codex/contracts";
 import { listSandboxProviders, providerLabel } from "@/lib/sandbox/provider-contract";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 type DeviceFlow = NonNullable<ComponentProps<typeof ChatGptSubscriptionControls>["deviceFlow"]>;
 
@@ -90,5 +95,73 @@ describe("Codex access panel", () => {
     }
     expect(guidance.length).toBeGreaterThan(0);
     expect(guidance.filter((text) => names.some((name) => text.includes(name)))).toEqual([]);
+  });
+
+  it("sends a typed credential only as the type it was typed for, however the method is switched", async () => {
+    const saved = ["codex_access_token", "platform_api_key"] as const;
+    const method = fc.constantFrom<CodexCredentialType>("chatgpt_auth_json", ...saved);
+    const step = fc.oneof(
+      { weight: 2, arbitrary: fc.record({ choose: method }) },
+      { weight: 2, arbitrary: fc.constant({ type: true as const }) },
+    );
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(step, { maxLength: 6 }),
+        fc.constantFrom(...saved),
+        async (steps, last) => {
+          const sent: { credential: string; credentialType: string; expiresAt: string | null }[] =
+            [];
+          vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+            sent.push(JSON.parse(String(init.body)));
+            return Response.json({ error: "refused" }, { status: 400 });
+          });
+          cleanup();
+          render(
+            <CodexConnectionPanel
+              initialStatus={{ checkedAt: new Date().toISOString(), connected: false }}
+            />,
+          );
+          const choose = (type: CodexCredentialType) => {
+            fireEvent.click(screen.getByRole("button", { name: codexCredentialTypeLabel(type) }));
+            selected = type;
+          };
+          let selected: CodexCredentialType = "chatgpt_auth_json";
+          for (const next of steps) {
+            if ("choose" in next) choose(next.choose);
+            else if (selected !== "chatgpt_auth_json") {
+              fireEvent.change(screen.getByLabelText(codexCredentialTypeLabel(selected)), {
+                target: { value: `typed as ${selected}` },
+              });
+              const expires = screen.queryByLabelText("Expiration date (optional)");
+              if (expires) fireEvent.change(expires, { target: { value: "2099-01-01" } });
+            }
+          }
+          choose(last);
+          const input = screen.getByLabelText<HTMLInputElement>(codexCredentialTypeLabel(last));
+          await act(async () => void fireEvent.submit(input.form!));
+          for (const { credential, credentialType, expiresAt } of sent) {
+            expect(credential).toBe(`typed as ${credentialType}`);
+            expect(expiresAt !== null).toBe(credentialType === "codex_access_token");
+          }
+        },
+      ),
+      {
+        examples: [[[{ choose: "platform_api_key" }, { type: true }], "codex_access_token"]],
+        numRuns: 40,
+      },
+    );
+  });
+
+  it("keeps what was typed when the selected method is chosen again", () => {
+    render(
+      <CodexConnectionPanel
+        initialStatus={{ checkedAt: new Date().toISOString(), connected: false }}
+      />,
+    );
+    const choose = () => fireEvent.click(screen.getByRole("button", { name: "OpenAI API key" }));
+    choose();
+    fireEvent.change(screen.getByLabelText("OpenAI API key"), { target: { value: "sk-typed" } });
+    choose();
+    expect(screen.getByLabelText<HTMLInputElement>("OpenAI API key").value).toBe("sk-typed");
   });
 });

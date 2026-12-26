@@ -45,7 +45,10 @@ it("deletes an unpublished workflow and refreshes the directory", async () => {
   );
 
   await user.click(screen.getByRole("button", { name: "Delete draft: Product delivery workflow" }));
-  await user.click(screen.getByRole("button", { name: "Delete draft" }));
+  const confirm = screen.getByRole("button", { name: "Delete draft" });
+  // Like every other confirmation that takes something away.
+  expect(confirm).toHaveClass("ui-button-danger");
+  await user.click(confirm);
 
   expect(fetch).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: "POST" }));
   expect(refresh).toHaveBeenCalledOnce();

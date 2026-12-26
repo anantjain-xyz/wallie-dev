@@ -18,7 +18,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/worker/wake", () => ({ wakeWorker: mocked.wakeWorker }));
 
-import { DELETE, POST } from "./route";
+import { DELETE, GET, POST } from "./route";
 
 const owner = "11111111-1111-4111-8111-111111111111";
 const generation = "22222222-2222-4222-8222-222222222222";
@@ -26,6 +26,32 @@ const generation = "22222222-2222-4222-8222-222222222222";
 beforeEach(() => {
   vi.resetAllMocks();
   mocked.getSupabaseUserOrNull.mockResolvedValue({ id: owner });
+});
+
+describe("GET /api/cursor/connection", () => {
+  it.each([
+    ["the saved connection", "", "Couldn’t load the Cursor connection. Try again."],
+    [
+      "a sign-in",
+      "?flowId=33333333-3333-4333-8333-333333333333",
+      "Couldn’t check the Cursor sign-in. Try again.",
+    ],
+  ])("answers a failed read of %s without the database's message", async (_, search, error) => {
+    const query = {
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: "57014", message: "canceling statement due to statement timeout" },
+      }),
+      select: vi.fn().mockReturnThis(),
+    };
+    mocked.from.mockReturnValue(query);
+
+    const response = await GET(new Request(`http://localhost/api/cursor/connection${search}`));
+
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({ error });
+  });
 });
 
 describe("DELETE /api/cursor/connection", () => {

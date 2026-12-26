@@ -1,16 +1,28 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from "@testing-library/react";
 import fc from "fast-check";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Verdict } from "@/components/insights/verdict";
 import { MarkdownContent } from "@/components/shared/markdown-content";
 import { renderMarkdown } from "@/components/shared/markdown-content.server";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { Status } from "@/components/ui/status";
 import { ToastProvider, useToast, type ToastInput } from "@/components/ui/toast";
+import {
+  credentialChip,
+  credentialLink,
+  StatusWithLink,
+} from "@/features/factories/effective-credentials-status";
+import { SessionDetailsSheet } from "@/features/sessions/detail/session-details-sheet";
 import { SessionLedgerRow } from "@/features/sessions/list/session-ledger-row";
 import { SessionSidebarView } from "@/features/sessions/sidebar/session-sidebar-list";
 import type { SessionListItem } from "@/features/sessions/types";
+import { TranscriptRow } from "@/features/wallie/run-transcript-row";
+import { AGENT_PROVIDERS } from "@/lib/agent-config/contracts";
 
 import {
   jsxSites,
@@ -298,6 +310,93 @@ describe("globals.css layout invariants", () => {
     );
   });
 
+  // The rule of the dialog and sheet, for the docked drawer.
+  it("ends a docked drawer above the on-screen keyboard, however tall that is", () => {
+    const root = document.documentElement;
+    fc.assert(
+      fc
+        .property(
+          screens.filter(({ width }) => width >= 768),
+          fc.integer({ max: 700, min: 0 }),
+          (screen, keyboard) => {
+            root.style.setProperty("--wallie-visual-viewport-bottom-offset", `${keyboard}px`);
+            const drawer = mount("ui-drawer-content");
+            const found = styles.winner(
+              drawer,
+              ["bottom", "inset-block", "inset-block-end"],
+              screen,
+            )!;
+            const parts = splitTopLevel(styles.substitute(found.value, drawer, screen), /\s/);
+            expect(toPixels(parts.at(-1)!, screen)).toBe(keyboard);
+          },
+        )
+        .afterEach(() => root.removeAttribute("style")),
+      { includeErrorInReport: true, numRuns: 50 },
+    );
+  });
+
+  it("breaks a long unbroken name in a dialog title or description, the session details and a transcript label instead of letting it widen them", () => {
+    const name = fc.stringMatching(/^[a-z_]{40,90}@[a-z]{5,20}\.com$/);
+    const dialog = (variant?: "drawer" | "sheet") =>
+      function openDialog(text: string) {
+        return (
+          <Dialog open>
+            <DialogContent
+              description={`Remove ${text}`}
+              title={`Remove ${text}?`}
+              variant={variant}
+            />
+          </Dialog>
+        );
+      };
+    const places: ((name: string) => ReactElement)[] = [
+      dialog(),
+      dialog("sheet"),
+      dialog("drawer"),
+      (text) => (
+        <SessionDetailsSheet
+          creatorDisplayName={text}
+          initialNow="2026-06-07T12:00:00.000Z"
+          onOpenChange={() => {}}
+          open
+          repository={null}
+          restoreFocusRef={{ current: null }}
+          session={{
+            attachments: [],
+            createdAt: "2026-06-07T10:00:00.000Z",
+            id: "11111111-1111-4111-8111-111111111111",
+            linearIssueId: null,
+            linearIssueUrl: null,
+            promptMd: "",
+            pullRequests: [],
+          }}
+        />
+      ),
+      (text) => <TranscriptRow createdAt="2026-06-07T10:00:00.000Z" label={text} />,
+    ];
+    fc.assert(
+      fc.property(name, fc.integer({ max: 1400, min: 320 }), (text, width) => {
+        for (const place of places) {
+          render(<OverlayProvider>{place(text)}</OverlayProvider>);
+          const shown = [...document.body.querySelectorAll("*")].filter((element) =>
+            [...element.childNodes].some(
+              (node) => node.nodeType === Node.TEXT_NODE && node.textContent!.includes(text),
+            ),
+          );
+          expect(shown.length).toBeGreaterThan(0);
+          for (const element of shown) {
+            let wrap: string | null = null;
+            for (let box: Element | null = element; box && !wrap; box = box.parentElement)
+              wrap = styles.value(box, "overflow-wrap", { width });
+            expect(wrap, element.outerHTML).toBe("anywhere");
+          }
+          cleanup();
+        }
+      }),
+      { includeErrorInReport: true, numRuns: 10 },
+    );
+  });
+
   // Fix: 397aa2c3 (#1341)
   it("never scrolls the sidebar rail sideways, however long its session names are", () => {
     const overflow = (element: Element, axis: "x" | "y", screen: Screen) =>
@@ -543,5 +642,72 @@ describe("globals.css layout invariants", () => {
       }),
       { includeErrorInReport: true, numRuns: 20 },
     );
+  });
+
+  it("leaves the headline of a verdict at least half of the row on every screen, however long its action is", () => {
+    fc.assert(
+      fc.property(
+        fc.string({ maxLength: 120 }),
+        fc.integer({ max: 1400, min: 320 }),
+        (name, width) => {
+          const { container } = render(
+            <Verdict action={<a href="#group">Open {name}</a>} headline="3 groups are ready" />,
+          );
+          const tracks = splitTopLevel(
+            styles.value(container.querySelector("section")!, "grid-template-columns", { width })!,
+            /[\s_]/,
+          );
+          // The glyph, the headline and, from 640px, the action, which only takes what it needs.
+          expect(tracks.slice(0, 2)).toEqual(["auto", "minmax(0,1fr)"]);
+          const share = tracks[2]?.match(/^fit-content\((\d+)%\)$/)?.[1];
+          expect(tracks).toHaveLength(width < 640 ? 2 : 3);
+          if (width >= 640) expect(Number(share), tracks[2]).toBeLessThanOrEqual(50);
+          cleanup();
+        },
+      ),
+      { includeErrorInReport: true, numRuns: 30 },
+    );
+  });
+
+  it("wraps the link beside a credential status, wherever it leads", () => {
+    for (const provider of AGENT_PROVIDERS)
+      for (const status of ["ready", "credential_reconnect", "credential_not_connected"] as const)
+        for (const href of ["/settings/access", "#service-credentials"]) {
+          const { container } = render(
+            <StatusWithLink
+              chip={credentialChip("member", status, provider)}
+              link={credentialLink("member", status, provider, { providerAccess: () => href })}
+            />,
+          );
+          const link = container.querySelector("a")!;
+          expect(styles.value(link, ["white-space", "text-wrap"], { width: 320 })).toBeNull();
+          cleanup();
+        }
+  });
+
+  it("lets the archived marker of a phone session row give way to its icon, so the status after it is not cut off", () => {
+    const row = mount("sessions-ledger-title-flow");
+    row.innerHTML = renderToStaticMarkup(
+      <>
+        <Status compact value="archived" />
+        <span className="sessions-ledger-title-flow-shrink">Build</span>
+        <span className="sessions-ledger-title-flow-review">Awaiting review</span>
+      </>,
+    );
+    const [archived, stage, review] = row.children;
+    for (const ledgerWidth of [280, 320, 360, 400, 600]) {
+      const screen: Screen = { containers: { "sessions-ledger": ledgerWidth }, width: ledgerWidth };
+      const shrink = (element: Element) => {
+        const parts = styles.value(element, "flex", screen)!.split(" ");
+        return parts[0] === "none" ? 0 : Number(parts[1]);
+      };
+      expect(shrink(review!)).toBe(0);
+      expect(shrink(archived!)).toBeGreaterThan(0);
+      // The stage gives way first, so the marker keeps its word wherever there is room.
+      expect(shrink(stage!)).toBeGreaterThan(10 * shrink(archived!));
+      const icon = pixels(archived!.querySelector("svg")!, "width", screen);
+      expect(pixels(archived!, "min-width", screen)).toBeGreaterThanOrEqual(icon);
+      expect(styles.value(archived!, ["overflow-x", "overflow"], screen)).toBe("hidden");
+    }
   });
 });

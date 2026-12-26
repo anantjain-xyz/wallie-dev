@@ -90,7 +90,7 @@ const unparsableArbitrary = fc.record({
   // An unreadable body is refused before the event name matters.
   event: fc.constantFrom(...EVENT_NAMES, "issues", "issue_comment", "push", "ping"),
   rawBody: fc.oneof(
-    fc.constantFrom(" ", "{", "undefined", '{"action":"deleted"', "payload=%7B%7D"),
+    fc.constantFrom("", " ", "{", "undefined", '{"action":"deleted"', "payload=%7B%7D"),
     fc.string().map((text) => `{${text}`),
   ),
 });
@@ -183,7 +183,7 @@ describe("POST /api/github/webhooks", () => {
   });
 
   // Fix: 6ad52846 (#561)
-  it("answers 400 without touching the database for every signed non-empty body that is not JSON", async () => {
+  it("answers 400 without touching the database for every signed body that is not JSON, empty included", async () => {
     await fc.assert(
       fc.asyncProperty(
         unparsableArbitrary.filter(({ rawBody }) => !isJson(rawBody)),
@@ -194,6 +194,25 @@ describe("POST /api/github/webhooks", () => {
           expect(databaseCalls()).toEqual([]);
         },
       ),
+      { examples: EVENT_NAMES.map((event) => [{ event, rawBody: "" }]) },
+    );
+  });
+
+  it("answers 400 for a signed pull_request event whose URL is any text that is not an https URL", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc
+          .oneof(fc.string(), fc.webUrl({ validSchemes: ["http", "ftp"] }))
+          .filter((url) => URL.parse(url)?.protocol !== "https:"),
+        async (url) => {
+          const rawBody = JSON.stringify(
+            damage(EVENTS.pull_request.body, "pull_request.html_url", url),
+          );
+          expect(await deliver("pull_request", rawBody)).toBe(400);
+          expect(databaseCalls()).toEqual([]);
+        },
+      ),
+      { examples: [["not a url"]] },
     );
   });
 });

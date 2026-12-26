@@ -83,12 +83,15 @@ export async function PUT(request: Request, { params }: RouteContext) {
   );
   if (error || data === null) {
     return Response.json(
-      {
-        error:
-          error?.code === "PT422"
-            ? "Publish a service-backed factory definition before enabling Linear discovery."
-            : "Could not save Linear discovery configuration.",
-      },
+      error?.code === "PT422"
+        ? {
+            code: "definition_required",
+            error: "Publish a service-backed factory definition before enabling Linear discovery.",
+          }
+        : {
+            code: error?.code === "PT409" ? "policy_changed" : undefined,
+            error: "Could not save Linear discovery configuration.",
+          },
       { status: error ? factoryErrorStatus(error.code) : 500, headers },
     );
   }

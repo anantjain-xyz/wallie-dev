@@ -67,6 +67,36 @@ describe("a command the local fake sandbox has no script for", () => {
     }
   });
 
+  it("returns every character of its output whole, wherever the pipe splits the bytes", async () => {
+    const sandbox = await createLocalSandbox();
+    const characters = fc.string({
+      maxLength: 6,
+      minLength: 1,
+      unit: fc.constantFrom("é", "→", "😀", "a"),
+    });
+    // Each byte is written alone, with a pause that keeps the reads apart.
+    const script = `const out = process[process.argv[1]];
+      const bytes = Buffer.from(process.argv[2]);
+      let sent = 0;
+      const next = () => sent < bytes.length && out.write(bytes.subarray(sent, ++sent), () => setTimeout(next, 3));
+      next();`;
+    try {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.constantFrom("stdout" as const, "stderr" as const),
+          characters,
+          async (stream, text) => {
+            const process = await sandbox.exec("node", ["-e", script, stream, text]);
+            expect(await process.output()).toEqual({ stderr: "", stdout: "", [stream]: text });
+          },
+        ),
+        { examples: [["stdout", "é→😀"]], numRuns: 8 },
+      );
+    } finally {
+      await sandbox.stop();
+    }
+  });
+
   // Fix: ab8c5f8e (#572)
   it("gets a home directory that only its sandbox uses, outside the checkout, and that stop deletes", async () => {
     const directories = fc.constantFrom("default", "checkout", "subdirectory", "shared temp");

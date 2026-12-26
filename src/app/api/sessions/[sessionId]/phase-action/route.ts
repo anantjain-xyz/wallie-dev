@@ -69,6 +69,16 @@ function errorResponse(
   return NextResponse.json<SessionMutationErrorResponse>({ code, error, reason }, { status });
 }
 
+/** Backend text stays in the server log; the caller gets a fixed sentence. */
+function logFailure(step: string, error: { code?: string; message?: string }) {
+  console.error(`[phase-action] ${step} failed`, { code: error.code, message: error.message });
+}
+
+function readFailure(step: string, error: { code?: string; message?: string }) {
+  logFailure(step, error);
+  return errorResponse("mutation_failed", "Couldn’t load this session. Try again.", 500);
+}
+
 export async function POST(request: Request, { params }: Params) {
   const { sessionId } = await params;
   return withServerTiming("session.phase-action", { sessionId }, async (timing) => {
@@ -114,9 +124,7 @@ export async function POST(request: Request, { params }: Params) {
         .maybeSingle(),
     );
 
-    if (sessionError) {
-      return errorResponse("mutation_failed", sessionError.message, 500);
-    }
+    if (sessionError) return readFailure("session lookup", sessionError);
     if (!sessionRow) {
       return errorResponse("not_found", "Session not found", 404);
     }
@@ -132,7 +140,7 @@ export async function POST(request: Request, { params }: Params) {
       return errorResponse("invalid_state", "Session is not awaiting review.", 409);
     }
 
-    const [gated, { data: memberRow }] = await Promise.all([
+    const [gated, { data: memberRow, error: memberError }] = await Promise.all([
       timing.segment("rate-limit", () =>
         enforceRateLimit("phaseAction", `${sessionRow.workspace_id}:${user.id}`),
       ),
@@ -159,6 +167,7 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
 
+    if (memberError) return readFailure("membership lookup", memberError);
     if (!memberRow) {
       return errorResponse("forbidden", "Not a member of this workspace.", 403);
     }
@@ -167,12 +176,10 @@ export async function POST(request: Request, { params }: Params) {
       // Belt-and-suspenders authz check: the RPC enforces this too, but doing it
       // here gives a clearer 403 ("not in approver list") instead of the RPC's
       // generic CAS-miss "stale or already reviewed" message.
-      const authError = await timing.segment("authorization.approver", () =>
+      const refusal = await timing.segment("authorization.approver", () =>
         checkApproverAuthorization(sessionRow, memberRow.id, memberRow.role),
       );
-      if (authError) {
-        return errorResponse("forbidden", authError, 403);
-      }
+      if (refusal) return refusal;
 
       const result = await timing.segment("mutation", () =>
         handleApproval({
@@ -273,8 +280,7 @@ export async function POST(request: Request, { params }: Params) {
         const scopeError = feedbackScopeError(result.errorCode);
         if (scopeError) return scopeError;
         if (body.feedbackSubmission) return feedbackSubmissionError(result.errorCode, result.error);
-        const code = isStaleVersionError(result.error) ? "stale_version" : "mutation_conflict";
-        return errorResponse(code, result.error ?? "Rejection failed", 409);
+        return rejectionError(result.errorCode, result.error);
       }
       return loadMutationResult(supabase, timing, sessionRow.id, feedbackReceipt(result));
     }
@@ -328,6 +334,33 @@ function feedbackSubmissionError(code: string | undefined, message: string | und
     "Could not submit feedback. Your draft is retained; retry with the same request.",
     500,
   );
+}
+
+function rejectionError(code: string | undefined, message: string | undefined) {
+  if (code === "40001" || code === "PT412" || isStaleVersionError(message))
+    return errorResponse(
+      "stale_version",
+      "This review changed. Refresh the review before requesting changes.",
+      409,
+    );
+  // A specification needs `feedbackSubmission`; without it the RPC refuses every retry.
+  if (code === "22023")
+    return errorResponse(
+      "invalid_input",
+      "Send this feedback with the review it answers. Refresh the review before requesting changes.",
+      400,
+    );
+  if (code === "55000")
+    return errorResponse(
+      "mutation_conflict",
+      "This session no longer accepts changes to this stage. Refresh the session.",
+      409,
+    );
+  logFailure("rejection", { code, message });
+  // Without a code, the rerun's configuration could not be resolved and nothing was written.
+  if (code === undefined)
+    return errorResponse("mutation_failed", "Couldn’t prepare the stage to run again.", 422);
+  return errorResponse("mutation_failed", "Couldn’t confirm the request for changes.", 500);
 }
 
 function isStaleVersionError(error: string | undefined) {
@@ -391,7 +424,8 @@ async function checkApproverAuthorization(
   session: Parameters<typeof loadPinnedFactoryExecution>[1] & { current_stage_id: string },
   memberId: string,
   memberRole: string,
-): Promise<string | null> {
+): Promise<Response | null> {
+  const refuse = (reason: string) => errorResponse("forbidden", reason, 403);
   // Use the admin client to read the stage's approver list. RLS would also
   // allow this read for the current user, but using admin keeps a single code
   // path regardless of who the caller is.
@@ -416,22 +450,24 @@ async function checkApproverAuthorization(
         .eq("workspace_id", session.workspace_id)
         .maybeSingle();
 
-  if (error) return error.message;
-  if (!stage) return "Stage not found.";
+  if (error) return readFailure("approver lookup", error);
+  if (!stage) return refuse("Stage not found.");
 
   if (stage.anyone_can_approve) return null;
 
   const approvers = stage.approver_member_ids ?? [];
   if (approvers.length > 0) {
     if (!approvers.includes(memberId)) {
-      return `You are not authorized to approve the ${stage.name} stage.`;
+      return refuse(`You are not authorized to approve the ${stage.name} stage.`);
     }
     return null;
   }
 
   // Nobody listed, or nobody listed is still a member: fall back to workspace owners/admins.
   if (memberRole !== "owner" && memberRole !== "admin") {
-    return `Only workspace owners and admins can approve the ${stage.name} stage (no active approver is listed).`;
+    return refuse(
+      `Only workspace owners and admins can approve the ${stage.name} stage (no active approver is listed).`,
+    );
   }
   return null;
 }

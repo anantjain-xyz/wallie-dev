@@ -496,6 +496,8 @@ export type JsxSite = {
   attributes: string[];
   /** The class lists `className` can produce, one per combination of its conditions. */
   classVariants: string[];
+  /** The source of an attribute's value, or null when it is absent. */
+  expression: (attribute: string) => string | null;
   file: string;
   line: number;
   /** The literal value of an attribute, or null when it is absent or computed. */
@@ -577,6 +579,12 @@ export function jsxSites(): JsxSite[] {
       sites.push({
         attributes: attributes.map((attribute) => attribute.name.getText(file)),
         classVariants: [...new Set(className ? variants(className) : [""])],
+        expression: (name) => {
+          const initializer = named(name);
+          const value =
+            initializer && ts.isJsxExpression(initializer) ? initializer.expression : initializer;
+          return value?.getText(file) ?? null;
+        },
         file: relative(sourceRoot, path),
         line: file.getLineAndCharacterOfPosition(element.getStart(file)).line + 1,
         literal: (name) => {
@@ -588,4 +596,34 @@ export function jsxSites(): JsxSite[] {
     }
   }
   return sites;
+}
+
+export type NestedJsxSite = JsxSite & { parent: NestedJsxSite | null };
+
+/** Every JSX element in the shipped files, each with the element it is written inside. */
+export function nestedJsxSites(): NestedJsxSite[] {
+  const files = new Map<string, JsxSite[]>();
+  for (const site of jsxSites()) files.set(site.file, [...(files.get(site.file) ?? []), site]);
+  return [...files].flatMap(([file, sites]) => {
+    const text = readFileSync(join(sourceRoot, file), "utf8");
+    const elements: NestedJsxSite[] = [];
+    const visit = (node: ts.Node, parent: NestedJsxSite | null) => {
+      if (ts.isJsxElement(node)) {
+        const index = elements.length;
+        visit(node.openingElement, parent);
+        node.children.forEach((child) => visit(child, elements[index]!));
+        return;
+      }
+      let inside = parent;
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const site = sites[elements.length];
+        if (site?.tag !== node.tagName.getText()) throw new Error(`${file}: elements out of step`);
+        inside = { ...site, parent };
+        elements.push(inside);
+      }
+      ts.forEachChild(node, (child) => visit(child, inside));
+    };
+    visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX), null);
+    return elements;
+  });
 }

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import fc from "fast-check";
@@ -14,11 +14,19 @@ const routes = {
 };
 const layout = "[project]/src/app/w/[workspaceSlug]/(app)/layout";
 
+/** The element ids that the create-session dialog has today, as a build writes them. */
+const formElements = [
+  ...readFileSync(
+    resolve(import.meta.dirname, "../../features/sessions/create-session-dialog.tsx"),
+    "utf8",
+  ).matchAll(/\bid="([\w-]+)"/g),
+].map(([, id]) => `e("div",{id:"${id}"})`);
+
 /** What a chunk holds: the create-session form, one of its two markers, its loading skeleton, or none. */
 const contents = {
-  form: '"Start a new session";e("input",{id:"session-title"});e("div",{id:"session-stages"})',
+  form: ['"Start a new session"', ...formElements].join(";"),
   other: 'e("section",{id:"session-stage-list"})',
-  oneMarker: 'e("label",{htmlFor:"session-title"})',
+  oneMarker: 'e("label",{htmlFor:"session-prompt"})',
   otherMarker: 'e("div",{id:"session-stages"})',
   skeleton: 'e("p",{children:"Start a new session"});e("div",{className:"animate-pulse"})',
 };

@@ -34,11 +34,6 @@ export function SessionLedgerRow({
   const updatedMs = timestampMs(session.updatedAt);
   const nowMs = timestampMs(initialNow);
   const showDate = updatedMs !== null && nowMs !== null && nowMs - updatedMs >= 7 * DAY_MS;
-  const linearIssueId =
-    session.linearIssueId &&
-    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(session.linearIssueId)
-      ? "Open Linear issue"
-      : session.linearIssueId;
   const repositoryLabel =
     session.repositoryFullName ??
     session.pullRequests.find((pullRequest) => pullRequest.repositoryFullName)
@@ -50,7 +45,7 @@ export function SessionLedgerRow({
       connections={
         <SessionConnections
           compact
-          linearIssueId={linearIssueId}
+          linearIssueId={session.linearIssueId}
           linearIssueUrl={session.linearIssueUrl}
           pullRequests={session.pullRequests}
         />

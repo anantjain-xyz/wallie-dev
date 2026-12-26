@@ -23,6 +23,7 @@ import {
   captureValidationEvidence,
   MAX_EVIDENCE_LOG_BYTES,
   redactValidationCommand,
+  redactValidationOutput,
   redactValidationText,
 } from "./capture";
 import { validationPlanSchema, type ValidationPlan } from "./contracts";
@@ -62,6 +63,19 @@ function sandboxWith(run: Exec): Sandbox {
     },
   };
 }
+
+/** A validation command that prints `text` and writes it to its report, both read back whole. */
+const outputSandbox = (text: string): Sandbox =>
+  sandboxWith(async () => {
+    const bytes = Buffer.from(text).toString("base64");
+    const stdout = JSON.stringify({
+      exitCode: 0,
+      log: bytes,
+      reports: [{ bytes, key: "result" }],
+      truncated: false,
+    });
+    return handle(Promise.resolve({ code: 0, stdout }));
+  });
 
 const planOf = (commands: unknown[]): ValidationPlan =>
   validationPlanSchema.parse({ commands, version: 1 });
@@ -279,6 +293,58 @@ describe("redaction of validation output", () => {
     );
   }, 60_000);
 
+  /** Credentials that Wallie was never told about, in the shapes tools print them. */
+  const unknownCredential = fc.constantFrom<(value: string) => string>(
+    (value) => `deploy --token ${value}`,
+    (value) => `mysql -u root -p${value} app`,
+    (value) => `postgres://app:${value}@db.test/app`,
+    (value) => `GET /callback?code=${value}&page=2`,
+    (value) => `curl -H "Authorization: Basic ${value}" https://example.test`,
+    (value) => `{"Authorization":"Basic ${value}","page":2}`,
+    (value) => `{"Authorization":"Bearer ${value}","page":2}`,
+    (value) => `body: {\\"password\\":\\"${value}\\"}`,
+    (value) => JSON.stringify({ password: `a,${value}` }),
+    (value) => `sent Bearer ${value}`,
+    (value) => `session eyJ${value}.${value}.${value}`,
+    (value) => `slack xoxb-${value}-${value}`,
+    (value) => `key sb_${value}`,
+  );
+  const line = fc.oneof(
+    { weight: 3, arbitrary: fc.array(fragment, { maxLength: 6 }).map((parts) => parts.join("")) },
+    { weight: 1, arbitrary: fc.constantFrom("PASS src/a.test.ts", '{"tests": 3}', "it's done") },
+  );
+
+  it("removes an unknown credential in every shape from a log and a report, whatever is printed around it", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        unknownCredential,
+        literal,
+        fc.array(line, { maxLength: 3 }),
+        fc.array(line, { maxLength: 3 }),
+        async (shape, value, before, after) => {
+          const output = [...before, shape(value), ...after].join("\n");
+          const plan = planOf([
+            {
+              command: "pnpm test",
+              key: "test",
+              reports: [{ key: "result", kind: "report", path: "result.txt", required: true }],
+              timeoutSeconds: 5,
+            },
+          ]);
+          const result = await captureValidationEvidence({
+            commitSha,
+            plan,
+            sandbox: outputSandbox(output),
+          });
+          const stored = result.assets.map(({ bytes }) => Buffer.from(bytes).toString());
+          expect(stored).toHaveLength(2);
+          for (const text of stored) expect(text).not.toContain(value);
+        },
+      ),
+      { numRuns: 400 },
+    );
+  });
+
   // CPU time, not wall time, so that other processes on the machine do not count. A linear
   // pass needs milliseconds at the longest length. Each length doubles the one before, so a
   // superlinear pattern goes over the budget at a length it can still finish.
@@ -289,7 +355,8 @@ describe("redaction of validation output", () => {
     for (let length = 1024; length <= LONGEST; length *= 2) {
       const text = prefix + unit.repeat(Math.ceil(length / unit.length)) + suffix;
       const before = process.cpuUsage();
-      redactValidationText(text);
+      // It ends with `redactValidationText`.
+      redactValidationOutput(text, []);
       const { system, user } = process.cpuUsage(before);
       const overBudget = (system + user) / 1_000 > CPU_BUDGET_MS;
       expect({ length, overBudget, unit }).toEqual({ length, overBudget: false, unit });

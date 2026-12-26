@@ -127,9 +127,10 @@ it("says repositories were refreshed exactly when the refresh succeeds and the i
   );
 });
 
+const guide = readFileSync("docs/deployment/self-hosting.md", "utf8");
+
 /** Repository permissions the self-hosting guide tells an operator to grant, by required level. */
 function documentedPermissions() {
-  const guide = readFileSync("docs/deployment/self-hosting.md", "utf8");
   const list = guide.match(/- \*\*Repository permissions:\*\*\n((?: {2}- .*\n)+)/)?.[1] ?? "";
   return list
     .trimEnd()
@@ -157,4 +158,15 @@ it("names as write access every repository permission the setup guide requires w
     .map((permission) => permission.name.toLowerCase())
     .filter((name) => !writeClauses.some((clause) => clause.toLowerCase().includes(name)));
   expect(understated).toEqual([]);
+});
+
+it("names every repository and organization permission the setup guide requires", () => {
+  const organization = guide.match(/- \*\*Organization permissions:\*\* \*\*(\w+)\*\*/)?.[1];
+  expect(organization).toBe("Members");
+  render(<GitHubConnectionPanel canManage github={github(null)} workspaceId={workspaceId} />);
+  const notice = screen.getByText(/GitHub App asks/).textContent ?? "";
+  const missing = [...documentedPermissions().map(({ name }) => name), "organization members"]
+    .map((name) => name.toLowerCase())
+    .filter((name) => !notice.includes(name));
+  expect(missing).toEqual([]);
 });

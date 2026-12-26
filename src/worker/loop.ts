@@ -9,6 +9,7 @@ import type { Database, Tables } from "@/lib/supabase/database.types";
 import { AttemptFailureUnrecordedError } from "@/lib/pipeline/attempt-failure-unrecorded";
 import type { AttemptWorkerRuntime } from "@/lib/pipeline/attempt-manifest";
 import { ExecutionBudgetExhaustedError } from "@/lib/pipeline/execution-budget";
+import { storableText } from "@/lib/pipeline/failure-diagnostic";
 import { processPipelineJob } from "@/lib/pipeline/processor";
 import { joinManagedResources } from "@/lib/factory-workflows/join-managed-resources";
 import { processFactoryWorkflowJoinJob } from "@/lib/factory-workflows/join-worker-runtime";
@@ -138,12 +139,15 @@ export async function runClaimedJob(
       return;
     }
     const deadlineElapsed = error instanceof WorkerAttemptDeadlineError;
-    const message = error instanceof Error ? error.message : "Worker job processing failed";
+    const message = error instanceof Error ? error.message : redactedLogError(error);
     const historyMessage =
       deadlineElapsed || error instanceof ExecutionBudgetExhaustedError
         ? message
         : "Worker job processing failed.";
-    console.error("[worker] job processing error", { error: message, jobId: job.id });
+    console.error("[worker] job processing error", {
+      error: redactedLogError(error),
+      jobId: job.id,
+    });
     const recovery = new AbortController();
     let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -215,7 +219,7 @@ async function retireAttempt(
       p_job_id: input.jobId,
       p_attempt_count: input.attemptCount,
       p_run_id: run?.id,
-      p_error: input.message,
+      p_error: storableText(input.message),
     };
     const failure = input.deadlineElapsed
       ? admin.rpc("fail_deadline_session_job_attempt", identity)

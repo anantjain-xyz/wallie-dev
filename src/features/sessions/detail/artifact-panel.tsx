@@ -1394,7 +1394,7 @@ function ArtifactPanelStage({
                       className={cn(
                         "w-full px-3 py-2.5 text-left transition-colors focus-visible:outline-accent focus-visible:outline-offset-[-2px] motion-reduce:transition-none",
                         isSelected
-                          ? "bg-control-muted shadow-[inset_3px_0_var(--accent)]"
+                          ? "bg-control-muted shadow-[inset_3px_0_var(--accent)] forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
                           : "enabled:hover:bg-control-hover",
                       )}
                       onClick={() => selectVersion(artifact)}

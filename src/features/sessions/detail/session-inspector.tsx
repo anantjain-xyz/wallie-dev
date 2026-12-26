@@ -32,7 +32,11 @@ type SessionInspectorProps = {
   returnTo?: string;
   session: SessionReviewSession;
   workspaceSlug?: string;
-  workflowInspection?: { header: WorkflowInspectionHeader; workspaceSlug: string };
+  workflowInspection?: {
+    header: WorkflowInspectionHeader;
+    readOnly: boolean;
+    workspaceSlug: string;
+  };
 };
 
 export function SessionInspector({

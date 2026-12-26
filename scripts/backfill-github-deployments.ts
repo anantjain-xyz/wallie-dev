@@ -124,7 +124,7 @@ async function main() {
     );
     const recent = batch.filter((deployment) => Date.parse(deployment.created_at) >= cutoff);
     deployments.push(...recent);
-    if (deployments.length >= args.maxDeployments) {
+    if (deployments.length > args.maxDeployments) {
       truncated = true;
       deployments.length = args.maxDeployments;
       break;

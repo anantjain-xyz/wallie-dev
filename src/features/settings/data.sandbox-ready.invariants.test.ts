@@ -26,7 +26,7 @@ const ENABLED_SETS = Array.from({ length: 2 ** PROVIDERS.length - 1 }, (_, index
 );
 
 beforeEach(() => {
-  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "settings-sandbox-ready-key");
+  vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
   vi.spyOn(console, "info").mockImplementation(() => undefined);
 });
 

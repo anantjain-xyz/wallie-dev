@@ -1,3 +1,7 @@
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
+
 import {
   ARTIFACT_ID_PARAM,
   ARTIFACT_STAGE_PARAM,
@@ -161,55 +165,69 @@ const HTML_BLOCKS: ReadonlyArray<{ start: RegExp; end: (match: RegExpExecArray) 
   { start: /^ {0,3}<![A-Za-z]/, end: () => ">" },
 ];
 
+/** What the browser reads as text or as comments, where a details tag is not an element. */
+const HTML_WITHOUT_ELEMENTS =
+  /<!--[\s\S]*?(?:-->|$)|<\?[\s\S]*?(?:\?>|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<(pre|script|style|textarea)(?=[\s>])[\s\S]*?(?:<\/\1>|$)/gi;
+
+const markdownParser = unified().use(remarkParse).use(remarkGfm);
+type MarkdownRoot = ReturnType<typeof markdownParser.parse>;
+
 /**
  * Close Markdown and HTML structures left open by agent output or by a cut,
  * so sections rendered after it are never swallowed into a code block, a raw
- * HTML block, or a collapsed `<details>` element.
+ * HTML block, or a collapsed `<details>` element. Output nested too deeply to
+ * parse is left out.
  */
 export function closeOpenMarkdown(markdown: string): string {
-  let fence: { character: string; length: number; indent: string } | null = null;
-  let htmlEnd: string | null = null;
-  let openDetails = 0;
-  for (const line of markdown.split("\n")) {
-    if (fence) {
-      const escaped = fence.character === "`" ? "`" : "~";
-      if (new RegExp(`^\\s{0,3}${escaped}{${fence.length},}\\s*$`).test(line)) fence = null;
-      continue;
-    }
-    let rest = line;
-    if (htmlEnd) {
-      const close = rest.toLowerCase().indexOf(htmlEnd);
-      if (close === -1) continue;
-      rest = rest.slice(close + htmlEnd.length);
-      htmlEnd = null;
-    } else {
-      // A backtick fence's info string cannot contain a backtick; such a
-      // line is inline code, and treating it as a fence would add an opener.
-      const opening = /^( {0,3})(?:(`{3,})[^`]*|(~{3,}).*)$/.exec(line);
-      if (opening) {
-        const run = opening[2] ?? opening[3]!;
-        fence = { character: run[0]!, length: run.length, indent: opening[1]! };
-        continue;
-      }
-      for (const block of HTML_BLOCKS) {
-        const match = block.start.exec(line);
-        if (!match) continue;
-        const end = block.end(match);
-        const close = line.toLowerCase().indexOf(end, match[0].length);
-        if (close === -1) htmlEnd = end;
-        else rest = line.slice(close + end.length);
-        break;
-      }
-      if (htmlEnd) continue;
-    }
-    const withoutCode = rest.replace(/(`+)[\s\S]*?\1/g, "");
-    openDetails += (withoutCode.match(/<details(?=[\s>])/gi) ?? []).length;
-    openDetails = Math.max(0, openDetails - (withoutCode.match(/<\/details\s*>/gi) ?? []).length);
+  let root: MarkdownRoot;
+  const html: string[] = [];
+  const collectHtml = (node: MarkdownRoot | MarkdownRoot["children"][number]) => {
+    if (node.type === "html") html.push(node.value);
+    else if ("children" in node) node.children.forEach(collectHtml);
+  };
+  try {
+    root = markdownParser.parse(markdown);
+    collectHtml(root);
+  } catch (error) {
+    // The parser recurses into thousands of nested quotes until the stack ends.
+    if (error instanceof RangeError) return "";
+    throw error;
   }
   let closed = markdown;
-  // Reuse the opener's indent so a fence inside a list item closes in place.
-  if (fence) closed += `\n${fence.indent}${fence.character.repeat(fence.length)}`;
-  else if (htmlEnd) closed += `\n${htmlEnd}`;
+  // Unindented text ends every list item and quote, and the blocks inside them,
+  // so only a block at the top level can still be open at the end.
+  const last = root.children.at(-1);
+  if (last?.type === "code") {
+    const lines = markdown.split(/\r\n?|\n/).slice(last.position!.start.line - 1);
+    const [, indent, run] = /^( {0,3})(`{3,}|~{3,})/.exec(lines[0]!) ?? [];
+    if (run) {
+      const closing = new RegExp(`^ {0,3}${run[0]}{${run.length},}[ \\t]*$`);
+      if (!lines.slice(1).some((line) => closing.test(line))) closed += `\n${indent}${run}`;
+    }
+  } else if (last?.type === "html") {
+    for (const block of HTML_BLOCKS) {
+      const match = block.start.exec(last.value);
+      if (!match) continue;
+      const end = block.end(match);
+      if (!last.value.toLowerCase().includes(end, match[0].length)) {
+        closed += `\n${end}`;
+        html.push(end);
+      }
+      break;
+    }
+  }
+  // Markdown ends other raw HTML at a blank line, but the browser keeps a comment or
+  // a `<pre>` inside it open. Any comment's end also ends an open comment.
+  let unclosed = "";
+  const elements = html.join("\n").replace(HTML_WITHOUT_ELEMENTS, (text, tag?: string) => {
+    const end = tag ? `</${tag.toLowerCase()}>` : text.startsWith("<!--") ? "-->" : ">";
+    unclosed = text.toLowerCase().endsWith(end) ? "" : tag ? end : "<!-- -->";
+    return "";
+  });
+  if (unclosed) closed += `\n\n${unclosed}`;
+  let openDetails = 0;
+  for (const [tag] of elements.matchAll(/<details(?=[\s>])|<\/details\s*>/gi))
+    openDetails = Math.max(0, openDetails + (tag.startsWith("</") ? -1 : 1));
   if (openDetails) closed += `\n\n${"</details>\n".repeat(openDetails).trimEnd()}`;
   return closed;
 }

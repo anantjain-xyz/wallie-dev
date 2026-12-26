@@ -217,6 +217,8 @@ function describeReviewRejection(error: unknown, action: "approve" | "reject") {
 
 type SessionDetailPageClientProps = {
   activity: ReactNode;
+  /** The server refuses workflow changes in an archived factory. */
+  archivedFactory?: boolean;
   browseReturn?: ReturnType<typeof parseSessionBrowseReturn>;
   canReview?: boolean;
   failedStageSlug?: string | null;
@@ -343,6 +345,7 @@ export function SessionDetailPageClient(props: SessionDetailPageClientProps) {
 
 function SessionDetailContent({
   activity,
+  archivedFactory = false,
   browseReturn,
   canReview = true,
   failedStageSlug: initialFailedStageSlug = null,
@@ -2038,7 +2041,11 @@ function SessionDetailContent({
               session={session}
               workflowInspection={
                 workflowInspection
-                  ? { header: workflowInspection, workspaceSlug: initialData.workspaceSlug }
+                  ? {
+                      header: workflowInspection,
+                      readOnly: archivedFactory,
+                      workspaceSlug: initialData.workspaceSlug,
+                    }
                   : undefined
               }
               workspaceSlug={initialData.workspaceSlug}

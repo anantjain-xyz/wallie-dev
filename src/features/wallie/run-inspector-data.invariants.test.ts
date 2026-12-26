@@ -9,8 +9,9 @@ vi.mock("next/navigation", () => ({
     throw new Error("NOT_FOUND");
   },
 }));
-vi.mock("@/features/workspaces/workspace-layout-data", () => ({
-  loadWorkspaceLayoutContext: mocks.context,
+vi.mock("@/features/workspaces/authenticated-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/workspaces/authenticated-context")>()),
+  loadAuthenticatedWorkspaceContext: mocks.context,
 }));
 vi.mock("@/features/factories/factory-options-data", () => ({
   loadWorkspaceFactoryOptions: mocks.factories,

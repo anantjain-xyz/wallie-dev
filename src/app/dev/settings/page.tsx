@@ -167,6 +167,7 @@ export default async function SettingsPreviewPage({
       id: workspaceId,
       avatarPath: null,
       avatarUrl: null,
+      deletionRequested: state === "deleting",
     },
     workspaceMembers: [...workspaceMembers],
     workspaceInvitations: [

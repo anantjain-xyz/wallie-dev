@@ -965,7 +965,8 @@ function CreateSessionDialogBody({
   const currentWorkflowCatalog =
     workflowCatalog?.factoryId === targetFactoryId &&
     workflowCatalog?.definitionDigest === factoryDefinitionDigest &&
-    !repositorySnapshot.isStale
+    // Stale options keep the loaded workflows in place; starting waits for fresh ones.
+    (!repositorySnapshot.isStale || workflowCatalog?.options)
       ? workflowCatalog
       : null;
   const workflowOptions = currentWorkflowCatalog?.options ?? [];

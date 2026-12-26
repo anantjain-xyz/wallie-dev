@@ -1,5 +1,8 @@
 import { fileURLToPath } from "node:url";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+
+import { isEncryptionKey } from "@/env/encryption-key";
 
 // AWS responses here are deliberately minimal; no secret value is ever read back.
 const script = fileURLToPath(
@@ -73,7 +76,7 @@ describe("hosted Supabase web-only secret write", () => {
     expect(
       hostedPutRequest(config, {
         supabaseSecretKey: "sb_secret_hosted-project",
-        wallieEncryptionKey: "A".repeat(43),
+        wallieEncryptionKey: "Z".repeat(43),
       }).SecretId,
     ).toBe(arn);
     expect(() =>
@@ -82,6 +85,32 @@ describe("hosted Supabase web-only secret write", () => {
         wallieEncryptionKey: "A".repeat(64),
       }),
     ).toThrow();
+  });
+
+  it("accepts exactly the keys that the server environment accepts", () => {
+    const config = hostedConfig(versionId, origin, existingOrigin);
+    const key = fc
+      .tuple(
+        fc.uint8Array({ maxLength: 48, minLength: 1 }),
+        fc.constantFrom<BufferEncoding>("hex", "base64", "base64url", "latin1"),
+        fc.nat({ max: 64 }),
+      )
+      .map(([bytes, encoding, cut]) => {
+        const text = Buffer.from(bytes).toString(encoding);
+        return text.slice(0, Math.max(1, text.length - cut));
+      });
+    fc.assert(
+      fc.property(key, (wallieEncryptionKey) => {
+        const put = () =>
+          hostedPutRequest(config, {
+            supabaseSecretKey: "sb_secret_hosted-project",
+            wallieEncryptionKey,
+          });
+        if (isEncryptionKey(wallieEncryptionKey)) expect(put().SecretId).toBe(arn);
+        else expect(put).toThrow("reviewed contract");
+      }),
+      { examples: [["a".repeat(43)], ["a".repeat(63)], ["a".repeat(64)], ["Z".repeat(43)]] },
+    );
   });
 
   it("refuses existing versions and writes only the exact web ARN via stdin", async () => {

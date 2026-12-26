@@ -35,6 +35,14 @@ function pullRequestLabel(pullRequest: LinkedPullRequest, index: number, total: 
   return total === 1 ? "PR" : `PR ${index + 1}`;
 }
 
+/** Sessions linked before issue keys were stored hold the issue's UUID, which names nothing. */
+export function linearIssueLabel(linearIssueId: string | null): string {
+  if (!linearIssueId) return "Linear";
+  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(linearIssueId)
+    ? "Open Linear issue"
+    : linearIssueId;
+}
+
 export function SessionConnections({
   compact = false,
   linearIssueId,
@@ -57,7 +65,7 @@ export function SessionConnections({
         <ConnectionBadge
           href={linearIssueUrl}
           icon={<LinearGlyph />}
-          label={linearIssueId ?? "Linear"}
+          label={linearIssueLabel(linearIssueId)}
           quiet={quiet}
         />
       ) : null}

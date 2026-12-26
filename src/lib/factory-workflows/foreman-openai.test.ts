@@ -23,7 +23,7 @@ const pin: WorkflowOccurrencePin = {
   nodeId: "route",
   workflowDigest: "a".repeat(64),
 };
-const environment = { WALLIE_ENCRYPTION_KEY: "fixture-only-local-encryption-key" };
+const environment = { WALLIE_ENCRYPTION_KEY: "0123456789abcdef".repeat(4) };
 const apiKey = "sk-proj-foreman_minted_key_fixture_only";
 const providerReceiptId = "resp_native_foreman";
 const plan = JSON.stringify({

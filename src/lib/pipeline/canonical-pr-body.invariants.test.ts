@@ -75,6 +75,37 @@ const openOutput = fc
       "\n\n",
     ),
   );
+/**
+ * Agent output whose lines need the Markdown grammar to tell what is open: fences and details that
+ * start, end or nest inside list items, quotes and raw HTML, with or without blank lines.
+ */
+const nestedOutput = fc
+  .array(
+    fc.tuple(
+      fc.constantFrom("", "", "- ", "  ", "1. ", "> "),
+      fc.constantFrom(
+        "Step done.",
+        "",
+        "```",
+        "```sh",
+        "~~~",
+        "<details>",
+        "<details open><summary>More</summary>",
+        "</details>",
+        "`<details>`",
+        "</pre>",
+        "| `a` | <b>b</b> |",
+        "<div>",
+        "<!-- note",
+        "<!-- note -->",
+      ),
+      // A progress line may end in a lone carriage return, which is a line ending too.
+      fc.constantFrom("\n", "\n", "\n", "\r"),
+    ),
+    { minLength: 1, maxLength: 10 },
+  )
+  .map((lines) => lines.map(([container, line, end]) => container + line + end).join(""));
+
 /** Closed blocks inside a details element, placed so the cut near `limit` falls among them. */
 const cutOutput = (limit: number) =>
   fc
@@ -125,6 +156,31 @@ describe("canonical pull request body", () => {
     fc.assert(
       fc.property(openOutput, (output) => expectVisibleSections(output, "Reviewer notes")),
       { numRuns: 100 },
+    );
+  });
+
+  it("keeps the managed sections visible after fences and details left open in or next to lists, quotes and raw HTML", () => {
+    fc.assert(
+      fc.property(nestedOutput, (output) => expectVisibleSections(output, "Reviewer notes")),
+      {
+        numRuns: 400,
+        examples: [
+          ["- step\n\n  ```sh\n  pnpm test\nDone."],
+          ["1. step\n   ```\nDone."],
+          ["> ```\nDone."],
+          ["<details>\n```\n<details open>"],
+          ["<details>\n<!-- note"],
+          ["<div>\n<pre>"],
+          ["50%\r100%\n```sh\npnpm test"],
+        ],
+      },
+    );
+  });
+
+  it("keeps the managed sections when the stage output nests too deeply to parse", () => {
+    const body = fitManagedPrBody("Reviewer notes", { ...input, stageOutput: ">".repeat(32_000) });
+    expect(topLevelText(body!)).toEqual(
+      expect.arrayContaining(["Reviewer notes", "Visual Proofs", "Validation"]),
     );
   });
 

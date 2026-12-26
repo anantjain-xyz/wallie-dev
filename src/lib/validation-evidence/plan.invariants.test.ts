@@ -124,6 +124,66 @@ describe("the validation plan file", () => {
       { numRuns: 200 },
     );
   });
+
+  /** The text Postgres makes of a `jsonb` value, whose bytes `pin_session_validation_plan` limits. */
+  const jsonbText = (value: unknown): string => {
+    if (Array.isArray(value)) return `[${value.map(jsonbText).join(", ")}]`;
+    if (typeof value === "object" && value)
+      return `{${Object.entries(value)
+        .map(([key, field]) => `${JSON.stringify(key)}: ${jsonbText(field)}`)
+        .join(", ")}}`;
+    return JSON.stringify(value);
+  };
+
+  it("is accepted exactly when the database would store it, however close to the limit it is", async () => {
+    const LIMIT = 65_536;
+    const reports = fc.nat({ max: 3 }).map((count) =>
+      Array.from({ length: count }, (_, index) => ({
+        key: `r${index}`,
+        kind: "report" as const,
+        path: `r${index}.json`,
+        required: true,
+      })),
+    );
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(reports, { maxLength: 20, minLength: 18 }),
+        // Characters that take one, two or more bytes in the stored text.
+        fc.constantFrom("x", "\u00e9", '"', "\t"),
+        // From well under the limit to just past it. The unstored spaces are in between.
+        fc.integer({ max: 20, min: -1_200 }),
+        async (reportLists, character, distance) => {
+          const commands = reportLists.map((list, index) => ({
+            command: character,
+            key: `check-${index}`,
+            reports: list,
+            timeoutSeconds: 60,
+          }));
+          const plan = { commands, version: 1 as const };
+          let missing = LIMIT + distance - Buffer.byteLength(jsonbText(plan));
+          for (const command of commands) {
+            const added = Math.min(4_000, Math.max(0, missing));
+            const wide = Math.min(50, Math.floor(added / 6));
+            const text = character.repeat(wide);
+            const wideBytes = Buffer.byteLength(JSON.stringify(text)) - 2;
+            command.command += text + "x".repeat(added - wideBytes);
+            missing -= added;
+          }
+          const storedBytes = Buffer.byteLength(jsonbText(plan));
+          expect(storedBytes).toBe(LIMIT + distance);
+          const { sandbox } = sandboxAt("/repo");
+          await prepareValidationPlan(sandbox, "run-1", plan);
+          const read = readValidationPlan({ runId: "run-1", sandbox, secrets: [] });
+          if (storedBytes > LIMIT)
+            await expect(read).rejects.toMatchObject({
+              diagnostic: { failure: "plan_unreadable" },
+            });
+          else await expect(read).resolves.toEqual(plan);
+        },
+      ),
+      { numRuns: 200 },
+    );
+  });
 });
 
 describe("the validation plan instructions", () => {

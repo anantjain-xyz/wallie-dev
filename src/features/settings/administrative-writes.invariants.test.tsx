@@ -12,14 +12,18 @@ import {
   RevokeOAuthAccess,
 } from "@/features/factory-governance/governance-oauth-actions";
 
+import { ArchivedRetentionActions } from "@/features/sessions/detail/archived-retention-actions";
+
 import { DangerZoneSection } from "./danger-zone-section";
 import { LeaveWorkspaceSection } from "./leave-workspace-section";
 import { MaintenancePanel } from "./maintenance-panel";
+import { WorkspaceAvatarSection } from "./workspace-avatar-section";
 import {
   FactoryDetailsPanel,
   FactoryMembersPanel,
   WorkspaceFactoryManagementPanel,
 } from "./workspace-factory-management-panel";
+import { WorkspaceMembersSection } from "./workspace-members-section";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -73,8 +77,6 @@ type Write = {
   wrongReceipts: unknown[];
   /** The form takes no second try until it is reloaded. */
   locks?: true;
-  /** This form shows a 5xx answer's own text, so those answers are left out. */
-  showsServerErrors?: true;
 };
 const writes: Record<string, Write> = {
   "OAuth client registration": {
@@ -163,7 +165,50 @@ const writes: Record<string, Write> = {
     ),
     send: confirmed("Remove factory access for Sam Lee", "Remove factory access"),
     wrongReceipts: [{ membership: { factory_id: id(1), member_id: id(5), revoked_at: null } }],
-    showsServerErrors: true,
+  },
+  "workspace rename": {
+    ui: (
+      <WorkspaceAvatarSection
+        canManage
+        setFlashMessage={() => undefined}
+        workspace={{ avatarPath: null, avatarUrl: null, id: id(2), name: "Acme", slug: "acme" }}
+      />
+    ),
+    send: async () => {
+      if (!screen.queryByRole("textbox")) await press("Edit workspace name");
+      type("Workspace name", "Ledger");
+      await press("Save workspace name");
+    },
+    wrongReceipts: [{ id: id(2), name: null }],
+  },
+  "workspace member removal": {
+    ui: (
+      <WorkspaceMembersSection
+        canManage
+        currentMemberId={id(6)}
+        workspaceId={id(2)}
+        workspaceMembers={[
+          { avatarUrl: null, email: null, fullName: "Sam Lee", id: id(5), role: "member" },
+        ]}
+      />
+    ),
+    send: async () => {
+      if (!screen.queryByRole("alertdialog")) await press("Actions for Sam Lee");
+      await confirmed("Remove Sam Lee from the workspace", "Remove member")();
+    },
+    wrongReceipts: [{ member: null }],
+  },
+  "retained content erasure": {
+    ui: (
+      <ArchivedRetentionActions
+        initialStatus={{ archivedAt: "2026-11-19T17:00:00Z", canErase: true, erasedAt: null }}
+        sessionId={id(7)}
+      >
+        {null}
+      </ArchivedRetentionActions>
+    ),
+    send: confirmed("Erase retained content"),
+    wrongReceipts: [{ archivedAt: null, canErase: false }],
   },
   maintenance: {
     ui: <MaintenancePanel {...scopes} />,
@@ -206,18 +251,14 @@ describe("administrative writes", () => {
   it.each(Object.keys(writes))(
     "say the outcome of %s is unconfirmed after a lost or malformed answer, but not after a 401, 403 or 404",
     async (name) => {
-      const { locks, send, showsServerErrors, ui, wrongReceipts } = writes[name];
+      const { locks, send, ui, wrongReceipts } = writes[name];
       const lost = fc.oneof(
         fc.constant(null),
         // A proxy or a crashed route: an error page or the route's own text.
-        ...(showsServerErrors
-          ? []
-          : [
-              fc.record({
-                status: fc.constantFrom(500, 502, 503, 504),
-                body: fc.constantFrom("<h1>Bad gateway</h1>", "", '{"error":"Could not save."}'),
-              }),
-            ]),
+        fc.record({
+          status: fc.constantFrom(500, 502, 503, 504),
+          body: fc.constantFrom("<h1>Bad gateway</h1>", "", '{"error":"Could not save."}'),
+        }),
         fc.record({
           status: fc.constant(200),
           body: fc.constantFrom(
@@ -261,9 +302,7 @@ describe("administrative writes", () => {
             [null],
             [refusal(403)],
             [{ status: 200, body: "{}" }],
-            ...(showsServerErrors
-              ? []
-              : [[{ status: 503, body: '{"error":"Could not save."}' }] as [never]]),
+            [{ status: 503, body: '{"error":"Could not save."}' }],
           ] as [{ status: number; body: string } | null][],
         },
       );

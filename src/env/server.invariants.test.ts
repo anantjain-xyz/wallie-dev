@@ -1,7 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { cloudflareEnvSchema } from "@/env/cloudflare";
 import { parseServerEnv, serverEnvSchema } from "@/env/server";
+import { workerControlEnvSchema } from "@/env/worker";
 
 const requiredEnv = {
   NEXT_PUBLIC_APP_URL: "http://localhost:3000",
@@ -12,30 +14,19 @@ const requiredEnv = {
 };
 const optionalKeys = Object.keys(serverEnvSchema.shape).filter((key) => !(key in requiredEnv));
 
-/** Not covered: this switch must be spelled out, and .env.example ships it as `true`. */
-const REJECTS_BLANK = ["WALLIE_ORDERED_RUN_CAPTURE_ENABLED"];
-/** Not covered with spaces: these five are unset only by an empty value. */
-const REJECTS_SPACES = [
-  "WORKER_JOB_TIMEOUT_MS",
-  "WALLIE_WORKER_WAKE_URL",
-  "WALLIE_WORKER_WAKE_SECRET",
-  "WALLIE_FACTORY_EVENT_DISPATCH_RELAY_URL",
-  "WALLIE_FACTORY_EVENT_DISPATCH_RELAY_SECRET",
-];
+const BLANKS = ["", " ", "   ", "\t", "\n", " \r\n "];
 
 const encryptionKey = (value: string) =>
   serverEnvSchema.shape.WALLIE_ENCRYPTION_KEY.safeParse(value).success;
 
 describe("server environment", () => {
   // Fix: dce4c09f (#1)
-  it("reads every blank optional variable as unset, except the run capture switch and spaces in the job timeout, worker wake and event relay settings", () => {
+  it("reads every blank optional variable as unset", () => {
     expect(optionalKeys.length).toBeGreaterThan(20);
     // The schema validates more variables than parseServerEnv hands to it, so ask both.
     const parsers = [parseServerEnv, (env: Record<string, string>) => serverEnvSchema.parse(env)];
     for (const key of optionalKeys) {
-      if (REJECTS_BLANK.includes(key)) continue;
-      const blanks = REJECTS_SPACES.includes(key) ? [""] : ["", " ", "   ", "\t", "\n", " \r\n "];
-      for (const blank of blanks) {
+      for (const blank of BLANKS) {
         const label = `${key}=${JSON.stringify(blank)}`;
         for (const parse of parsers) {
           const env = { ...requiredEnv, [key]: blank };
@@ -46,13 +37,26 @@ describe("server environment", () => {
     }
   });
 
+  it("reads every blank variable of the Node worker and the Cloudflare worker as unset", () => {
+    for (const schema of [workerControlEnvSchema, cloudflareEnvSchema]) {
+      for (const key of Object.keys(schema.shape)) {
+        for (const blank of BLANKS) {
+          const label = `${key}=${JSON.stringify(blank)}`;
+          expect(() => schema.parse({ [key]: blank }), label).not.toThrow();
+          expect(schema.parse({ [key]: blank }), label).toEqual(schema.parse({}));
+        }
+      }
+    }
+  });
+
   // Fix: 45a7760f (#45)
-  it("accepts an encryption key exactly when it is 43 or more characters of hex, base64 or base64url with at most two trailing equals signs", () => {
+  it("accepts an encryption key exactly when it is 64 or more characters of hex, or 43 or more of base64 or base64url with at most two trailing equals signs", () => {
     const alphabet = new Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_");
     const isEncoded = (value: string) => {
       const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
       const body = [...value.slice(0, value.length - padding)];
-      return body.length >= 43 && body.every((character) => alphabet.has(character));
+      const hex = padding === 0 && body.every((character) => /[0-9a-fA-F]/.test(character));
+      return body.length >= (hex ? 64 : 43) && body.every((character) => alphabet.has(character));
     };
     const bytes = (min: number, max: number) =>
       fc.uint8Array({ maxLength: max, minLength: min }).map((value) => Buffer.from(value));
@@ -74,13 +78,26 @@ describe("server environment", () => {
           return text.slice(0, index) + odd + text.slice(index);
         }),
       fc.string({ maxLength: 80, minLength: 32 }),
+      // A hex key that was cut short.
+      fc.stringMatching(/^(?:[0-9a-f]{43,63}|[0-9A-F]{43,63})$/),
     );
     fc.assert(
       fc.property(candidate, bytes(32, 64), encoding, (value, secret, name) => {
         expect(encryptionKey(value), JSON.stringify(value)).toBe(isEncoded(value));
-        expect(encryptionKey(secret.toString(name))).toBe(true);
+        expect(encryptionKey(secret.toString(name))).toBe(isEncoded(secret.toString(name)));
+        // What `openssl rand -hex 32` and `openssl rand -base64 32` print.
+        for (const documented of ["hex", "base64"] as const) {
+          expect(encryptionKey(secret.subarray(0, 32).toString(documented))).toBe(true);
+        }
       }),
-      { numRuns: 500 },
+      {
+        examples: [43, 63, 64].map((length) => [
+          "0123456789abcdef".repeat(4).slice(0, length),
+          Buffer.alloc(32),
+          "hex",
+        ]),
+        numRuns: 500,
+      },
     );
   });
 });

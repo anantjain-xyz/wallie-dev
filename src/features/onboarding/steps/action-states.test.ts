@@ -250,7 +250,7 @@ describe("runtimeStepActionState", () => {
     ).toBe("Fix the highlighted agent settings to continue.");
     expect(
       reason(runtimeStepActionState(runtimeData(), { ...ready, hasUnsavedCredential: true })),
-    ).toBe("Save or clear the API key to continue.");
+    ).toBe("Save or clear the credential to continue.");
     expect(reason(runtimeStepActionState(runtimeData(), { ...ready, canComplete: false }))).toBe(
       "Connect your agent to continue.",
     );
@@ -304,7 +304,7 @@ describe("runtimeStepActionState", () => {
       ),
     ).toBe("Fix the highlighted agent settings to continue.");
     expect(reason(runtimeStepActionState(skipped, { ...ready, hasUnsavedCredential: true }))).toBe(
-      "Save or clear the API key to continue.",
+      "Save or clear the credential to continue.",
     );
   });
 });

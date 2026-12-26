@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { CalibrationForm } from "./scorer-governance-controls";
+import { PortalRootProvider } from "@/components/ui/portal-root";
+
+import { CalibrationForm, ScorerPauseControl } from "./scorer-governance-controls";
 import {
   ScorerCalibrationSection,
   scorerGovernanceEndpoint,
@@ -491,4 +493,55 @@ it("names the last pause change from the current pause revision", () => {
   );
   expect(screen.getByText("Last change")).toBeVisible();
   expect(screen.getByText(/^Paused by Scorer Manager/)).toBeVisible();
+});
+
+it("keeps the pause confirmation open while saving and reports a failure in it", async () => {
+  const pause = { paused: false, revision: 3, updated_at: null };
+  const replies = [
+    () => Promise.reject(new TypeError("Failed to fetch")),
+    () => Response.json({ error: "Managers only." }, { status: 403 }),
+    () => Response.json({ action: "pause", pause: { paused: true, revision: 4, updated_at: at } }),
+  ];
+  const response = [0, 1, 2].map(() => Promise.withResolvers<Response>());
+  const submit = vi.fn(() => response[submit.mock.calls.length - 1]!.promise);
+  vi.stubGlobal("fetch", submit);
+  render(<ScorerPauseControl endpoint="/governance" pause={pause} />, {
+    wrapper: PortalRootProvider,
+  });
+  const trigger = screen.getByRole("button", { name: "Pause sampled evaluations" });
+  fireEvent.click(trigger);
+  for (const [index, message] of ["Failed to fetch", "Managers only."].entries()) {
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pause evaluations" }));
+    expect(within(dialog).getByRole("button", { name: "Saving…" })).toBeDisabled();
+    response[index]!.resolve(replies[index]!() as Promise<Response>);
+    expect(await within(dialog).findByText(message)).toBeVisible();
+    // Reported once, in the dialog.
+    expect(screen.getAllByText(message)).toHaveLength(1);
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Pause evaluations" }));
+  response[2]!.resolve(replies[2]!() as Response);
+  const resume = await screen.findByRole("button", { name: "Resume sampled evaluations" });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.getByText("Scorer admission updated.")).toBeVisible();
+  await waitFor(() => expect(resume).toHaveFocus());
+});
+
+it("leads from a pause confirmation refused by a conflict to reloading the controls", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ error: "Changed." }, { status: 409 }));
+  render(
+    <ScorerPauseControl
+      endpoint="/governance"
+      pause={{ paused: false, revision: 3, updated_at: null }}
+    />,
+    { wrapper: PortalRootProvider },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Pause sampled evaluations" }));
+  const dialog = screen.getByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Pause evaluations" }));
+  expect(await within(dialog).findByText("Changed.")).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Pause evaluations" })).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep evaluating" }));
+  expect(screen.getByText("Changed.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Reload controls" })).toBeEnabled();
 });

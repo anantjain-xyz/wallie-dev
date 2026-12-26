@@ -111,7 +111,7 @@ export async function getWorkspaceBySlugForUser(
   const { data, error } = await supabase
     .from("workspaces")
     .select(
-      "id, name, slug, avatar_path, current_member:workspace_members!inner(id, role, is_active, kind)",
+      "id, name, slug, avatar_path, deletion_requested_at, current_member:workspace_members!inner(id, role, is_active, kind)",
     )
     .eq("slug", workspaceSlug)
     .eq("current_member.user_id", userId)
@@ -130,6 +130,7 @@ export async function getWorkspaceBySlugForUser(
     currentMember,
     workspace: {
       avatar_path: data.avatar_path,
+      deletion_requested_at: data.deletion_requested_at,
       id: data.id,
       name: data.name,
       slug: data.slug,
@@ -139,7 +140,10 @@ export async function getWorkspaceBySlugForUser(
       Database["public"]["Tables"]["workspace_members"]["Row"],
       "id" | "is_active" | "kind" | "role"
     >;
-    workspace: WorkspaceSummary & { avatar_path: string | null };
+    workspace: WorkspaceSummary & {
+      avatar_path: string | null;
+      deletion_requested_at: string | null;
+    };
   };
 }
 

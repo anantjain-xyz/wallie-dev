@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import Image from "next/image";
 import { useEffect, useRef, type ReactNode } from "react";
 
@@ -137,7 +138,9 @@ export function PendingSessionCreation({
             target="_blank"
             rel="noreferrer"
           >
-            Open linked Linear issue ↗
+            Open linked Linear issue
+            <ArrowUpRightIcon className="-me-0.5 ms-0.5 inline-block size-3.5 align-[-0.2em]" />
+            <span className="sr-only"> (opens in a new tab)</span>
           </a>
         ) : null}
       </section>

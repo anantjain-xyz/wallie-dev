@@ -66,6 +66,7 @@ function deferred<T>() {
 const user = { id: "user-1" };
 const workspace = {
   avatar_path: "workspace/avatar.png",
+  deletion_requested_at: null,
   id: "workspace-1",
   name: "Northwind",
   slug: "northwind",
@@ -358,6 +359,7 @@ describe("loadSettingsPageData", () => {
       workspace: {
         avatarPath: workspace.avatar_path,
         avatarUrl: "https://cdn.example.com/workspace/avatar.png",
+        deletionRequested: false,
         id: workspace.id,
         name: workspace.name,
         slug: workspace.slug,
@@ -382,6 +384,28 @@ describe("loadSettingsPageData", () => {
       totalRuns: 4,
     });
   });
+
+  it.each([null, "2026-12-21T00:00:00Z"])(
+    "tells the workspace page whether deletion was requested (%s)",
+    async (deletionRequestedAt) => {
+      const { currentMember, supabase } = buildSupabase({
+        member: { id: "member-1", is_active: true, kind: "human", role: "owner" },
+        usageResult: Promise.resolve({ data: null, error: null }),
+      });
+      mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
+        currentMember,
+        supabase,
+        user,
+        workspace: { ...workspace, deletion_requested_at: deletionRequestedAt },
+      });
+
+      const loader = await loadSettingsPageData("acme", "personal");
+
+      expect((await loader.initialData).workspace.deletionRequested).toBe(
+        deletionRequestedAt !== null,
+      );
+    },
+  );
 
   it("loads the workspace roster without personal data or the onboarding snapshot", async () => {
     const {
@@ -443,6 +467,7 @@ describe("loadSettingsPageData", () => {
       workspace: {
         avatarPath: workspace.avatar_path,
         avatarUrl: "https://cdn.example.com/workspace/avatar.png",
+        deletionRequested: false,
         id: workspace.id,
         name: workspace.name,
         slug: workspace.slug,

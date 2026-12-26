@@ -286,11 +286,12 @@ function execLocalCommand(call: FakeExecCall): SandboxExecHandle {
     signal: call.opts.signal,
   });
 
-  proc.stdout.on("data", (chunk: Buffer) => {
-    append({ data: chunk.toString("utf8"), stream: "stdout" });
+  // Decode the whole stream, not each read: a read can end inside a character.
+  proc.stdout.setEncoding("utf8").on("data", (data: string) => {
+    append({ data, stream: "stdout" });
   });
-  proc.stderr.on("data", (chunk: Buffer) => {
-    append({ data: chunk.toString("utf8"), stream: "stderr" });
+  proc.stderr.setEncoding("utf8").on("data", (data: string) => {
+    append({ data, stream: "stderr" });
   });
   proc.on("error", (error) => {
     append({ data: `${error.message}\n`, stream: "stderr" });

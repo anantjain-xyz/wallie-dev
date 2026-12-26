@@ -1001,13 +1001,14 @@ declare
 begin
   begin
     request_id := (pg_temp.begin_request(false)->>'requestId')::uuid;
-    saved := jsonb_build_object(
-      'settled',public.finish_factory_benchmark_inference_request(request_id,'completed','gpt-4.1-2025-04-14',
-        40,12,null,null,'fp_openai'),
-      'untouched',(select status = 'started' and observed_model is null and observed_fingerprint is null
-        from internal.factory_benchmark_inference_requests where id = request_id),
-      'withoutFingerprint',public.finish_factory_benchmark_inference_request(request_id,'completed',
-        'gpt-4.1-2025-04-14',40,12));
+    saved := jsonb_build_object('settled',public.finish_factory_benchmark_inference_request(request_id,
+      'completed','gpt-4.1-2025-04-14',40,12,null,null,'fp_openai'));
+    -- A statement of its own: a query beside the call would still read the row from before it.
+    saved := saved || jsonb_build_object('untouched',
+      (select status = 'started' and observed_model is null and observed_fingerprint is null
+        from internal.factory_benchmark_inference_requests where id = request_id));
+    saved := saved || jsonb_build_object('withoutFingerprint',
+      public.finish_factory_benchmark_inference_request(request_id,'completed','gpt-4.1-2025-04-14',40,12));
     raise exception using errcode = 'QR001', message = 'Roll back.';
   exception when sqlstate 'QR001' then
     return saved;

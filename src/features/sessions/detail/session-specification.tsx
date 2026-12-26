@@ -175,6 +175,8 @@ function SessionClarificationAnswer({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{
     message: string;
+    /** The answer itself was refused, not sending it. */
+    invalid?: boolean;
     needsRefresh?: boolean;
     unconfirmed?: boolean;
   } | null>(null);
@@ -201,7 +203,10 @@ function SessionClarificationAnswer({
       answer: trimmed,
     });
     if (!parsed.success) {
-      setError({ message: parsed.error.issues[0]?.message ?? "Enter an answer." });
+      setError({
+        message: parsed.error.issues[0]?.message ?? "Enter an answer.",
+        invalid: true,
+      });
       return;
     }
     requestIds.current.set(fingerprint, requestId);
@@ -295,8 +300,9 @@ function SessionClarificationAnswer({
               disabled={pending || !canAnswer}
               onChange={(event) => {
                 setAnswer(event.target.value);
-                if (error?.unconfirmed) setError(null);
+                if (error?.unconfirmed || error?.invalid) setError(null);
               }}
+              aria-invalid={error?.invalid || undefined}
               aria-describedby={error ? `${fieldId}-error` : undefined}
             />
           </div>

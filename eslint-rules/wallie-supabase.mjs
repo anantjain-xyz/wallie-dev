@@ -341,7 +341,7 @@ function staticPropertyName(node) {
     return property.name;
   }
 
-  if (node.computed && property.type === "Literal") {
+  if (property.type === "Literal") {
     return property.value;
   }
 
@@ -374,6 +374,11 @@ function objectPatternSource(pattern) {
 function isDeclarationFromSupabaseJs(declaration) {
   const fileName = declaration.getSourceFile().fileName.replaceAll("\\", "/");
   return fileName.includes("/node_modules/@supabase/supabase-js/");
+}
+
+function typeHasSupabaseRpc(checker, type) {
+  const rpc = checker.getPropertyOfType(type, "rpc");
+  return rpc?.declarations?.some(isDeclarationFromSupabaseJs) ?? false;
 }
 
 function findVariableInScope(scope, name) {
@@ -590,10 +595,7 @@ function createNoUnboundSupabaseClientMethods(context) {
     while (current) {
       const tsNode = getTsNode(current);
       if (tsNode) {
-        const type = checker.getTypeAtLocation(tsNode);
-        const rpc = checker.getPropertyOfType(type, "rpc");
-
-        if (rpc?.declarations?.some(isDeclarationFromSupabaseJs)) {
+        if (typeHasSupabaseRpc(checker, checker.getTypeAtLocation(tsNode))) {
           return true;
         }
       }
@@ -606,6 +608,19 @@ function createNoUnboundSupabaseClientMethods(context) {
     }
 
     return false;
+  }
+
+  /**
+   * `for ({ rpc } of clients)`: TypeScript types an assigned pattern by its
+   * targets, so read the element type of the looped array instead.
+   */
+  function loopsOverSupabaseClients(pattern) {
+    const loop = pattern.parent;
+    if (loop?.type !== "ForOfStatement" || loop.left !== pattern) return false;
+    const { checker, getTsNode } = getTypeServices();
+    const tsNode = getTsNode(loop.right);
+    const element = tsNode && checker.getTypeAtLocation(tsNode).getNumberIndexType();
+    return element !== undefined && typeHasSupabaseRpc(checker, element);
   }
 
   function sameReceiver(left, right) {
@@ -684,7 +699,7 @@ function createNoUnboundSupabaseClientMethods(context) {
       if (
         node.parent.type === "ObjectPattern" &&
         staticPropertyName(node) === "rpc" &&
-        hasSupabaseRpc(objectPatternSource(node.parent))
+        (hasSupabaseRpc(objectPatternSource(node.parent)) || loopsOverSupabaseClients(node.parent))
       ) {
         report(node);
       }
