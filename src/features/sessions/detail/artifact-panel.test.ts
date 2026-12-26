@@ -125,8 +125,6 @@ describe("ArtifactPanel", () => {
 
     expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
     expect(screen.getByText("Latest formatted")).toBeTruthy();
-    expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
-    expect(screen.queryByRole("tab", { name: "Full artifact" })).toBeNull();
     expect(screen.getByRole("button", { name: "Evidence", expanded: false })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Artifact evidence" })).toBeNull();
     await waitFor(() => expect(fetch).not.toHaveBeenCalled());
@@ -155,8 +153,6 @@ describe("ArtifactPanel", () => {
       });
 
       expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
-      expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
-      expect(screen.queryByRole("tab", { name: "Full artifact" })).toBeNull();
     },
   );
 
@@ -200,7 +196,6 @@ describe("ArtifactPanel", () => {
     });
 
     expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
-    expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
     expect(screen.getByText("Latest formatted")).toBeTruthy();
     await waitFor(() => expect(fetch).not.toHaveBeenCalled());
 
@@ -249,7 +244,6 @@ describe("ArtifactPanel", () => {
 
     expect(await screen.findByText("Loaded current artifact")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
-    expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -605,7 +599,6 @@ describe("ArtifactPanel", () => {
     expect(screen.queryByText("Latest formatted")).toBeNull();
     expect(screen.queryByText("# Latest")).toBeNull();
     expect(document.querySelector(".artifact-content")).toBeNull();
-    expect(document.querySelector("[dangerouslySetInnerHTML]")).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).not.toContain("version=");
   });

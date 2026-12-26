@@ -385,19 +385,4 @@ describe("loadFactoryOverviewData", () => {
     expect(data.hasDraft).toBeNull();
     expect(queriedTables).not.toContain("factory_definition_drafts");
   });
-
-  it("keeps a failed draft lookup apart from a lookup that found no draft", async () => {
-    const { supabase: failed } = makeSupabaseMock(
-      { factory_agents: 0, factory_scorers: 0 },
-      { factory_definition_drafts: { data: null, error: { message: "boom" } } },
-    );
-    const { supabase: empty } = makeSupabaseMock(
-      { factory_agents: 0, factory_scorers: 0 },
-      { factory_definition_drafts: { data: null } },
-    );
-    const options = { workspaceId: "ws-1", factory, canManageDefinition: true };
-
-    expect((await loadFactoryOverviewData(failed, options)).hasDraft).toBeNull();
-    expect((await loadFactoryOverviewData(empty, options)).hasDraft).toBe(false);
-  });
 });

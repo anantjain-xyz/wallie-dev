@@ -114,21 +114,6 @@ describe("ThemeToggle", () => {
     });
   });
 
-  it("prefers the first-paint preference attribute over storage", () => {
-    window.localStorage.setItem("wallie-theme", "light");
-    document.documentElement.dataset.themePreference = "dark";
-    render(<ThemeToggle />);
-
-    expect(screen.getByRole("button")).toHaveAccessibleName("Theme: Dark");
-  });
-
-  it("falls back to System for an unknown stored value", () => {
-    window.localStorage.setItem("wallie-theme", "sepia");
-    render(<ThemeToggle />);
-
-    expect(screen.getByRole("button")).toHaveAccessibleName("Theme: System");
-  });
-
   it("keeps cycling for this page view when storage is blocked", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("blocked");

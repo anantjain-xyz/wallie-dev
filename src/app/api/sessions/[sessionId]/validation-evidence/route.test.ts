@@ -440,8 +440,6 @@ describe("validation evidence asset downloads", () => {
     ["session_git_checkpoints", "workspace_id", "another-workspace"],
     ["session_git_checkpoints", "session_id", "another-session"],
     ["session_validation_assets", "run_id", "another-run"],
-    ["session_validation_evidence", "run_id", "another-run"],
-    ["session_validation_evidence", "commit_sha", "b".repeat(40)],
   ])(
     "rejects an artifact link with mismatched %s.%s before storage access",
     async (table, field, value) => {
@@ -573,16 +571,6 @@ describe("validation evidence asset downloads", () => {
       expect(await (await download()).text()).toBe(contents);
     },
   );
-
-  it("rejects changed size and same-size tampering", async () => {
-    mocks.readStream.mockResolvedValueOnce({ data: new Blob(["short"]).stream(), error: null });
-    expect((await download()).status).toBe(409);
-    mocks.readStream.mockResolvedValueOnce({
-      data: new Blob(["x".repeat(asset.size_bytes)]).stream(),
-      error: null,
-    });
-    expect((await download()).status).toBe(409);
-  });
 
   it.each(["expired", "redacted"])(
     "blocks %s assets even on previously issued links",

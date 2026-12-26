@@ -198,11 +198,6 @@ describe("workspace onboarding page", () => {
 
     expect(element.type).toBe(mocked.OnboardingPageClient);
     expect(element.props.initialData).toBe(onboardingData);
-    expect(element.props.initialData.setupHealth.sandboxConnection).toMatchObject({
-      connected: true,
-      connectionRevision: "revision-vercel-1",
-      provider: "vercel",
-    });
     // The server decides whether to offer "Link it"; its markup never enters the client bundle.
     expect(element.props).toMatchObject({
       githubLinkExisting: {

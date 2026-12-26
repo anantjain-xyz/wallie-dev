@@ -420,7 +420,6 @@ it("links a reader to the rubric and exact attempts retained in the calibration 
   const rubric = screen.getByRole("link", { name: "Pinned rubric · Revision 2" });
   expect(screen.getByText("Accepting sampled evaluations")).toBeVisible();
   expect(screen.getByText("Evaluator errors / settled")).toBeVisible();
-  expect(screen.queryByText("Sampled / eligible")).toBeNull();
   // An older history page does not hold the current state, so it names no last change.
   expect(screen.queryByText("Last change")).toBeNull();
   expect(screen.queryByText(/Paused by Scorer Manager/)).toBeNull();

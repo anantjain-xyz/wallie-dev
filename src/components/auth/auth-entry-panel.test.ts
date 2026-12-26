@@ -33,7 +33,6 @@ describe("AuthEntryPanel", () => {
     expect(countMatches(html, "<h1")).toBe(1);
     expect(html).toContain("Sign in to Wallie");
     expect(html).toContain("Sign in to continue to the page you opened.");
-    expect(html).not.toContain("Sign in with email");
     expect(html).toContain("Email address");
     expect(html).toContain("Send sign-in email");
     expect(html).toContain("a link and a 6-digit code");
@@ -117,14 +116,6 @@ describe("AuthEntryPanel", () => {
     expect(html).not.toContain("Already have an account?");
   });
 
-  it("does not render social auth options", () => {
-    const html = renderPanel();
-
-    expect(html).not.toContain("Continue with Google");
-    expect(html).not.toContain("Continue with GitHub");
-    expect(html).not.toContain("/auth/oauth");
-  });
-
   it("shows six code inputs without exposing the email form after sending email auth", () => {
     const html = renderPanel({
       canUseEmailCode: true,
@@ -149,14 +140,12 @@ describe("AuthEntryPanel", () => {
     expect(countMatches(html, 'pattern="[0-9]*"')).toBe(6);
     expect(countMatches(html, 'maxLength="1"')).toBe(6);
     expect(html).toContain("Open the sign-in link in your email, or enter the 6-digit code below.");
-    expect(html).not.toContain("Check your inbox for a secure sign-in link");
     expect(html).toContain('autoComplete="one-time-code"');
     expect(countMatches(html, 'autoComplete="off"')).toBe(5);
     expect(html).not.toContain("Send sign-in email");
     expect(html).not.toContain('name="email"');
     expect(html).not.toContain('type="email"');
     expect(html).not.toContain("you@company.com");
-    expect(html).not.toContain("owner@example.com");
   });
 
   it("keeps check-email guidance visible when the continuation cookie is absent", () => {

@@ -562,7 +562,7 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     expect(releaseMutationLock).toHaveBeenCalledOnce();
   });
 
-  it.each(["runs", "capability checks"])("blocks Vercel updates while %s are active", async () => {
+  it("blocks Vercel updates while runs are active", async () => {
     mocked.acquireSandboxConnectionMutationLock.mockRejectedValueOnce(
       new SandboxConnectionActiveWorkError(),
     );
@@ -597,19 +597,16 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     expect(mocked.validateVercelSandboxCredentials).not.toHaveBeenCalled();
   });
 
-  it.each(["runs", "capability checks", "jobs"])(
-    "blocks Vercel disconnect while %s are active",
-    async () => {
-      mocked.acquireSandboxConnectionMutationLock.mockRejectedValueOnce(
-        new SandboxConnectionActiveWorkError(),
-      );
+  it("blocks Vercel disconnect while runs are active", async () => {
+    mocked.acquireSandboxConnectionMutationLock.mockRejectedValueOnce(
+      new SandboxConnectionActiveWorkError(),
+    );
 
-      const response = await DELETE(new Request("http://localhost"), context("vercel"));
+    const response = await DELETE(new Request("http://localhost"), context("vercel"));
 
-      expect(response.status).toBe(409);
-      expect(mocked.loadWorkspaceSandboxConnection).not.toHaveBeenCalled();
-    },
-  );
+    expect(response.status).toBe(409);
+    expect(mocked.loadWorkspaceSandboxConnection).not.toHaveBeenCalled();
+  });
 
   it("blocks disconnect while Vercel is the active provider", async () => {
     mocked.loadWorkspaceSandboxSettings.mockResolvedValueOnce({

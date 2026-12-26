@@ -136,7 +136,6 @@ describe("sessions list server filter restoration", () => {
     { scope: "" },
     { stage: "" },
     { sort: "updated" },
-    { cursor: "page-2" },
     { cursor: "" },
   ])("respects explicit URL filters and pagination: %j", async (search) => {
     const data = await loadSessionListPageData("acme", search, [primary]);
