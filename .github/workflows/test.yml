@@ -19,14 +19,14 @@ concurrency:
 
 jobs:
   test-shard:
-    name: test-shard (${{ matrix.shard }}/3)
+    name: test-shard (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       # Let every shard finish so one CI round reports all failing tests.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
 
     steps:
       - name: Check out repository
@@ -47,7 +47,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run unit test shard
-        run: pnpm test --shard=${{ matrix.shard }}/3
+        run: pnpm test --shard=${{ matrix.shard }}/4
 
   # Required status check. It always runs and succeeds only when every shard
   # succeeded, so failed, cancelled, or skipped shards cannot report success.
@@ -145,7 +145,8 @@ jobs:
 
   # The pgTAP suite is split across jobs, each with its own isolated local
   # Supabase, balanced by scripts/db-test-timings.json. See
-  # src/lib/verification/db-test-shards.ts.
+  # src/lib/verification/db-test-shards.ts. The runner is discarded with the
+  # job, so nothing stops Supabase afterwards.
   database-test-shard:
     name: database-test-shard (${{ matrix.shard }}/5)
     runs-on: ubuntu-latest
@@ -204,10 +205,6 @@ jobs:
           else
             echo "Container supabase_db_wallie-dev does not exist; see the Supabase start output above."
           fi
-
-      - name: Stop local Supabase
-        if: always()
-        run: supabase stop --no-backup
 
   # Schema drift, the TLA+ fence and the continuity fixtures, beside the shards.
   database-checks:
@@ -299,10 +296,6 @@ jobs:
           else
             echo "Container supabase_db_wallie-dev does not exist; see the Supabase start output above."
           fi
-
-      - name: Stop local Supabase
-        if: always()
-        run: supabase stop --no-backup
 
   # Required status check. It always runs and succeeds only when every pgTAP
   # shard and the database checks succeeded, so failed, cancelled, or skipped

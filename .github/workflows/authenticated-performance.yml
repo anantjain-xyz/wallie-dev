@@ -76,7 +76,10 @@ jobs:
             exit 1
           }
 
+      # lint-and-format and route-budgets type-check the same commit.
       - name: Verify signed-in runtime responses
+        env:
+          WALLIE_SKIP_BUILD_TYPECHECK: "1"
         run: pnpm bench:authenticated
 
       - name: Upload timing and budget results
@@ -87,7 +90,3 @@ jobs:
           path: bench-results/authenticated-runtime.json
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Stop local Supabase
-        if: always()
-        run: supabase stop --no-backup >/dev/null 2>&1

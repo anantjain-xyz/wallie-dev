@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
   },
   serverExternalPackages: ["@cursor/sdk"],
   typescript: {
+    // Only for CI jobs that build to run a browser suite: the required
+    // lint-and-format and route-budgets jobs type-check the same commit.
+    ignoreBuildErrors: process.env.WALLIE_SKIP_BUILD_TYPECHECK === "1",
     // Test files are checked by `pnpm typecheck`; including them here exhausts the build's heap.
     tsconfigPath: process.env.NODE_ENV === "production" ? "tsconfig.build.json" : "tsconfig.json",
   },
