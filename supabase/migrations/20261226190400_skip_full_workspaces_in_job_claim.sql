@@ -4,8 +4,8 @@
 -- job of a workspace already at its concurrency limit it repeated the row locks,
 -- the settings lookup and a count of running jobs that reads the workspace's whole
 -- active queue, so a backlog of N jobs in one full workspace cost about N x N
--- reads. With several thousand queued jobs the claim reached the 8 s statement
--- timeout on every poll, and no job queued behind that backlog could start.
+-- reads. With several thousand queued jobs a claim took seconds and could reach
+-- the 8 s statement timeout, and then no job queued behind that backlog started.
 --
 -- The claim now remembers a workspace it found full and skips that workspace's
 -- remaining jobs in the same call, without locking them. The call already holds
