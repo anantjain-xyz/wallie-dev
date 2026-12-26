@@ -161,6 +161,7 @@ export function WorkspaceProfileSection({
             <ProfileAvatar
               className="h-16 w-16 text-xl"
               name={profileDraft}
+              size={64}
               url={
                 profileAvatarAction === "remove"
                   ? null

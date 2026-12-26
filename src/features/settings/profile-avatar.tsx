@@ -1,28 +1,77 @@
 "use client";
 
-import { useState } from "react";
+import Image from "next/image";
+import { useCallback, useState } from "react";
 
+import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { cn } from "@/lib/utils";
 
-function ProfileAvatarContent({ initial, url }: { initial: string; url: string | null }) {
-  const [failed, setFailed] = useState(false);
+const uploadPath = "/storage/v1/object/public/profile-avatars/";
 
-  if (!url || failed) return initial;
+/**
+ * Whether the URL is a photo uploaded to this installation: `<user id>/<object id>.<extension>` in
+ * the public bucket. Only these may go to the image optimizer (`buildImageOptimizerConfig`), and
+ * `next dev` throws on any other remote URL.
+ */
+function isUploadedPhoto(url: string, supabaseUrl: string) {
+  const prefix = new URL(uploadPath, supabaseUrl).href;
+  return url.startsWith(prefix) && /^[\w-]+\/[\w-]+\.\w+$/.test(url.slice(prefix.length));
+}
+
+function ProfileAvatarContent({
+  initial,
+  size,
+  url,
+}: {
+  initial: string;
+  size: number;
+  url: string | null;
+}) {
+  const config = useSupabasePublicConfig();
+  const [failures, setFailures] = useState(0);
+  // next/image reloads the image whenever this callback changes.
+  const handleError = useCallback(() => setFailures((count) => count + 1), []);
+
+  if (!url) return initial;
+
+  const canResize = config !== null && isUploadedPhoto(url, config.url);
+
+  if (canResize && failures === 0) {
+    return (
+      <Image
+        alt=""
+        className="h-full w-full object-cover"
+        height={size}
+        onError={handleError}
+        src={url}
+        width={size}
+      />
+    );
+  }
+
+  // The original also covers an optimizer that refuses the image, such as one over its quota.
+  if (failures > (canResize ? 1 : 0)) return initial;
 
   return (
     // Provider metadata can contain remote hosts that are not known at build time.
     // eslint-disable-next-line @next/next/no-img-element
-    <img alt="" className="h-full w-full object-cover" onError={() => setFailed(true)} src={url} />
+    <img alt="" className="h-full w-full object-cover" onError={handleError} src={url} />
   );
 }
 
 export function ProfileAvatar({
   className,
   name,
+  size = 40,
   url,
 }: {
   className?: string;
   name: string;
+  /**
+   * The largest width it is drawn at, in pixels. Everything up to the default shares one pair of
+   * resized files (1x and 2x), because each distinct size is a billed transformation on Vercel.
+   */
+  size?: number;
   url: string | null;
 }) {
   const initial = name.trim().charAt(0).toUpperCase() || "?";
@@ -35,7 +84,7 @@ export function ProfileAvatar({
         className,
       )}
     >
-      <ProfileAvatarContent key={url ?? "initials"} initial={initial} url={url} />
+      <ProfileAvatarContent key={url ?? "initials"} initial={initial} size={size} url={url} />
     </span>
   );
 }

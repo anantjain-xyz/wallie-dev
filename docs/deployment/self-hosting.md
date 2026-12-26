@@ -44,6 +44,7 @@ container deployments.
 - The server passes only the public Supabase URL/key to React clients. Private keys stay on the server.
 - Pages render at request time so HTML, hydration, metadata, and telemetry use the current deployment configuration. Public pages no longer use build-time prerendering.
 - Image optimization retains the exact configured origin and avatar buckets; redirects and arbitrary remote hosts remain blocked.
+- Uploaded workspace and profile avatars load through `/_next/image` at 1x and 2x of their drawn size. Next.js caches each result for at least 4 hours. Vercel bills image transformations and cache use; under `next start` the web server does the resizing and caches on its own disk.
 - **Supported runtime:** `next start`. Standalone output embeds Next.js configuration and needs a separate solution before cross-installation promotion.
 - On Vercel, keep the existing environment settings. No variable renaming is required.
 
