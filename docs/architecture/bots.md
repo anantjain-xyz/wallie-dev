@@ -392,7 +392,8 @@ it with `runClaimedBotTurn()`. One attempt:
    proposal appends a `tool_step` like any tool error. The answer is a
    `message` by `bot` with `payload = {final: true, model, step}`. Each call
    streams and its text is broadcast while it is written; see
-   [Reply stream](#reply-stream).
+   [Reply stream](#reply-stream). Calls to an Anthropic model are cached; see
+   [Prompt caching](#prompt-caching).
 7. Finishes the turn with this attempt's usage.
 
 On a failure the runner appends a `system` `notice` with `payload = {code,
@@ -529,6 +530,32 @@ the model to apply them to this answer: without it a small model copied the
 length of earlier answers in the thread (seen in a live run). The instructions name each tool and when to use it,
 and ask for session and run links as the relative `path` a tool returned
 (never with a scheme or host), with an exact example.
+
+### Prompt caching
+
+Every call of the tool loop resends the whole prompt. An Anthropic model
+(`anthropic/…`) caches a prompt only where the request marks it, so
+`requestBotCompletion` (`src/lib/bots/openrouter.ts`) sets three
+`cache_control` breakpoints. A cache write costs 1.25 times the input price, a
+read a tenth or less, and an entry lasts 5 minutes from its last use.
+
+1. After the trusted rules, which come first in the system message and are the
+   same on every turn: with the tool definitions, they are read by later turns.
+   Anything that changes per turn (the current time is in
+   `bot.workspaceContext`) stays after them.
+2. At the end of the system message, read by later calls of the same turn.
+3. On the newest member or tool message, so the next call reads everything
+   before its own tool results. Left out of a call that may not use tools:
+   none follows it.
+
+Marking splits a message into text parts that join to the same text; the model
+reads the same prompt, and the strings were already past
+`verifyPromptBoundary()`. The bot's id goes along as OpenRouter's `session_id`,
+which keeps the bot's calls on the provider that holds the cache. Requests to
+other models, and the summary call (one call, nothing to reuse), carry none of
+this. The `model_call` log line has `cachedInputTokens` and
+`cacheWriteTokens` when OpenRouter reports them; input tokens in the ledger
+include both, and the recorded cost is the provider's own.
 
 ### What the model sees
 

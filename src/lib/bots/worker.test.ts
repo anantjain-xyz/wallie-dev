@@ -475,18 +475,42 @@ const toolCall = (name: string, args: unknown, callId = "call_1") => ({
   ],
 });
 
+type SentPart = { type: string; text?: string; cache_control?: unknown };
+
+/** The body as the model reads it: a message split only to be cached is one text again. */
+function withoutCacheMarks(body: Record<string, unknown>) {
+  const messages = body.messages as Array<{ content: string | SentPart[] | null }>;
+  return {
+    ...body,
+    messages: messages.map((message) => {
+      if (!Array.isArray(message.content)) return message;
+      const parts = message.content;
+      return {
+        ...message,
+        content: parts.every((part) => part.cache_control)
+          ? parts.map((part) => part.text).join("")
+          : parts.map((part) => ({ ...part, cache_control: undefined })),
+      };
+    }),
+  };
+}
+
 function provider(...responses: Array<Response | (() => Promise<Response>)>) {
   const bodies: Array<Record<string, unknown>> = [];
+  /** The bodies exactly as sent. */
+  const rawBodies: Array<Record<string, unknown>> = [];
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const request = new Request(input, init);
     expect(request.url).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect(request.headers.get("Authorization")).toBe(`Bearer ${apiKey}`);
-    bodies.push((await request.json()) as Record<string, unknown>);
+    const body = (await request.json()) as Record<string, unknown>;
+    rawBodies.push(body);
+    bodies.push(withoutCacheMarks(body));
     const next = responses.shift();
     if (!next) throw new Error("No more provider responses.");
     return typeof next === "function" ? next() : next;
   });
-  return { fetcher, bodies };
+  return { fetcher, bodies, rawBodies };
 }
 
 const decrypt = (): string => apiKey;
@@ -610,6 +634,57 @@ describe("runClaimedBotTurn", () => {
     );
     expect(fetcher).toHaveBeenCalledOnce();
     expect(db.calls.map(({ name }) => name)).not.toContain("finish_bot_turn");
+  });
+
+  it("marks each call so the next one reads its whole prompt from the cache, and logs what was cached", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const db = fakeDatabase({
+      tools: { list_bot_owner_sessions: () => Response.json({ sessions: [], has_more: false }) },
+    });
+    const { fetcher, rawBodies } = provider(
+      completion(toolCall("list_sessions", {})),
+      completion({ content: "Nothing." }, {
+        prompt_tokens: 300,
+        completion_tokens: 30,
+        cost: 0.002,
+        prompt_tokens_details: { cached_tokens: 250, cache_write_tokens: 40 },
+      } as Usage),
+    );
+    await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt });
+
+    type Raw = {
+      messages: Array<{ role: string; content: string | SentPart[] }>;
+      session_id: string;
+    };
+    const [first, second] = rawBodies as unknown as [Raw, Raw];
+    const marked = ({ messages }: Raw) =>
+      messages.flatMap(({ role, content }) =>
+        Array.isArray(content)
+          ? content.filter((part) => part.cache_control).map((part) => [role, part.text!] as const)
+          : [],
+      );
+    expect(marked(first).map(([role]) => role)).toEqual(["system", "system", "user"]);
+    expect(marked(second).map(([role]) => role)).toEqual(["system", "system", "tool"]);
+    // The rules are cached alone; what changes every turn comes after them.
+    expect(marked(first)[0]![1]).toMatch(
+      /^You are a private assistant.*Answer in concise Markdown\.$/s,
+    );
+    expect(marked(first)[0]![1]).not.toContain("current_time");
+    expect(marked(first)[1]![1]).toContain('"current_time"');
+    // The second call repeats the first one's prompt unchanged.
+    const read = (body: Raw) => withoutCacheMarks(body).messages;
+    expect(read(second).slice(0, first.messages.length)).toEqual(read(first));
+    expect(first.session_id).toBe(db.claim.bot_id);
+    expect(second.session_id).toBe(first.session_id);
+
+    expect(info).toHaveBeenCalledWith(
+      "[bot-turn]",
+      expect.objectContaining({
+        event: "model_call",
+        cachedInputTokens: 250,
+        cacheWriteTokens: 40,
+      }),
+    );
   });
 
   it("lets a model call in flight answer when heartbeat reports the lease lost (a Stop), records its usage, and writes nothing more", async () => {

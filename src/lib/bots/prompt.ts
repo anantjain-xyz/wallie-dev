@@ -459,10 +459,12 @@ export function buildBotMessages(
     summary?: BotThreadSummaryView | null;
   } = {},
 ): BotChatMessage[] {
-  const system = [
-    verifyPromptBoundary(context.writes_allowed ? botProposeInstructions : botReadOnlyInstructions),
-    verifyPromptBoundary(turnFacts(context, now)),
-  ];
+  const rules = verifyPromptBoundary(
+    context.writes_allowed ? botProposeInstructions : botReadOnlyInstructions,
+  );
+  // The rules stay first and alone: they are the part later turns read from
+  // the prompt cache, and the turn facts after them change every turn.
+  const system = [rules, verifyPromptBoundary(turnFacts(context, now))];
   const instructions = context.instructions_md.trim();
   if (instructions)
     system.push(verifyPromptBoundary(untrustedPromptValue("bot.ownerInstructions", instructions)));
@@ -504,5 +506,9 @@ export function buildBotMessages(
   const reminder: BotChatMessage[] = reminders.length
     ? [{ role: "system", content: reminders.join(" ") }]
     : [];
-  return [{ role: "system", content: system.join("\n\n") }, ...conversation, ...reminder];
+  return [
+    { role: "system", content: system.join("\n\n"), fixedChars: rules.length },
+    ...conversation,
+    ...reminder,
+  ];
 }

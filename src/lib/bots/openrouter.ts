@@ -27,7 +27,15 @@ export type BotUserContentPart =
   | { type: "image_url"; image_url: { url: string } };
 
 export type BotChatMessage =
-  | { role: "system"; content: string }
+  | {
+      role: "system";
+      content: string;
+      /**
+       * How many leading characters of `content` are the same on every turn.
+       * Never sent: a prompt-cached request splits the message there.
+       */
+      fixedChars?: number;
+    }
   | { role: "user"; content: string | BotUserContentPart[] }
   | { role: "assistant"; content: string | null; tool_calls?: BotToolCall[] }
   | { role: "tool"; tool_call_id: string; content: string };
@@ -69,6 +77,9 @@ export function addBotUsage(total: BotUsage, next: BotUsage): BotUsage {
   };
 }
 
+/** Of a call's input tokens, how many were read from and written to the prompt cache. */
+export type BotPromptCacheUsage = { readTokens: number | null; writeTokens: number | null };
+
 export type BotCompletionOutcome =
   | {
       status: "completed";
@@ -76,6 +87,8 @@ export type BotCompletionOutcome =
       toolCalls: BotToolCall[];
       truncated: boolean;
       usage: BotUsage;
+      /** Absent when the provider reported no prompt token details. */
+      promptCache?: BotPromptCacheUsage;
     }
   | {
       status: "unauthorized" | "payment_required" | "unavailable" | "invalid_response" | "timeout";
@@ -119,6 +132,73 @@ function readUsage(value: unknown): BotUsage {
   };
 }
 
+function readPromptCacheUsage(value: unknown): BotPromptCacheUsage | undefined {
+  const usage = z
+    .object({
+      prompt_tokens_details: z
+        .object({ cached_tokens: z.unknown(), cache_write_tokens: z.unknown() })
+        .partial(),
+    })
+    .safeParse(value);
+  if (!usage.success) return undefined;
+  const details = usage.data.prompt_tokens_details;
+  return {
+    readTokens: tokenCount.safeParse(details.cached_tokens).data ?? null,
+    writeTokens: tokenCount.safeParse(details.cache_write_tokens).data ?? null,
+  };
+}
+
+/** Anthropic models cache a prompt only up to the text parts a request marks. */
+const cacheControl = { type: "ephemeral" } as const;
+const cachedText = (text: string) => ({ type: "text" as const, text, cache_control: cacheControl });
+
+/**
+ * The messages with cache breakpoints (the provider allows four; this sets at
+ * most three). Only the split into parts changes: joined, the text parts are
+ * the original strings.
+ *
+ * - After the fixed start of the first system message: tools and rules are
+ *   reused by later turns.
+ * - At the end of the first system message: reused by later calls of the turn,
+ *   also by one that changes `tool_choice`, which drops the cached messages.
+ * - With `conversation`, on the newest member or tool message: the next call of
+ *   the turn repeats everything up to it.
+ */
+function withCacheBreakpoints(messages: readonly BotChatMessage[], conversation: boolean) {
+  const newest = conversation
+    ? messages.findLastIndex(({ role }) => role === "user" || role === "tool")
+    : -1;
+  return messages.map((message, index) => {
+    if (message.role === "system") {
+      const { role, content, fixedChars = 0 } = message;
+      if (index !== 0 || !content.trim()) return { role, content };
+      const parts = [content.slice(0, fixedChars), content.slice(fixedChars)];
+      // The provider refuses a breakpoint on blank text.
+      return parts.every((part) => part.trim())
+        ? { role, content: parts.map(cachedText) }
+        : { role, content: [cachedText(content)] };
+    }
+    if (index !== newest || (message.role !== "user" && message.role !== "tool")) return message;
+    if (typeof message.content === "string")
+      return message.content.trim()
+        ? { ...message, content: [cachedText(message.content)] }
+        : message;
+    const last = message.content.findLastIndex((part) => part.type === "text" && part.text.trim());
+    return {
+      ...message,
+      content: message.content.map((part, at) =>
+        at === last && part.type === "text" ? cachedText(part.text) : part,
+      ),
+    };
+  });
+}
+
+/** The messages as sent without caching: `fixedChars` is ours, not the provider's. */
+const withoutCacheHints = (messages: readonly BotChatMessage[]) =>
+  messages.map((message) =>
+    message.role === "system" ? { role: message.role, content: message.content } : message,
+  );
+
 /**
  * One chat completion with tools through OpenRouter, billed to the workspace's
  * own key. Never throws: transport, status and shape failures map to an
@@ -129,6 +209,11 @@ function readUsage(value: unknown): BotUsage {
  * the same as the non-streaming call's for the same answer, within the same
  * bounds (the raw event stream within `maxStreamBytes`, the assembled answer
  * within `maxResponseBytes`). Without it, the call does not stream.
+ *
+ * With `cacheKey`, an Anthropic model's request marks the prompt for caching:
+ * a write costs 1.25 times the input price and lasts 5 minutes, a read costs a
+ * tenth or less. Leave it out of a one-off call, which would only pay for the
+ * write. Requests to other models are the same with or without it.
  */
 export async function requestBotCompletion({
   apiKey,
@@ -142,6 +227,7 @@ export async function requestBotCompletion({
   fetcher = fetch,
   onContent,
   maxStreamBytes = maxResponseBytes,
+  cacheKey,
 }: {
   apiKey: string;
   model: string;
@@ -156,12 +242,21 @@ export async function requestBotCompletion({
   onContent?: (delta: string) => void;
   /** Bound of the raw event stream when streaming. */
   maxStreamBytes?: number;
+  /**
+   * Opaque id shared by the calls that repeat a prompt. OpenRouter sends them
+   * to the same provider, where the cache is.
+   */
+  cacheKey?: string;
 }): Promise<BotCompletionOutcome> {
   if (signal.aborted)
     return { status: "timeout", usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } };
+  const caches = cacheKey !== undefined && model.startsWith("anthropic/");
   const body = JSON.stringify({
     model,
-    messages,
+    messages: caches
+      ? // No call follows one that may not use tools, so nothing would read its conversation.
+        withCacheBreakpoints(messages, tools.length > 0 && toolChoice === "auto")
+      : withoutCacheHints(messages),
     // A call without tools (the thread summary) sends neither field: some
     // providers refuse an empty tool list.
     ...(tools.length ? { tools, tool_choice: toolChoice } : {}),
@@ -169,6 +264,7 @@ export async function requestBotCompletion({
     stream: Boolean(onContent),
     usage: { include: true },
     provider: { require_parameters: true, data_collection: "deny" },
+    ...(caches ? { session_id: cacheKey } : {}),
   });
   let response: Response;
   try {
@@ -212,7 +308,10 @@ export async function requestBotCompletion({
     const usage = readUsage(streamed.usage);
     if (streamed.kind === "unavailable") return { status: "unavailable", usage };
     if (streamed.kind === "invalid") return { status: "invalid_response", usage };
-    return completedOutcome(streamed.content, streamed.toolCalls, streamed.finishReason, usage);
+    return completedOutcome(streamed.content, streamed.toolCalls, streamed.finishReason, {
+      usage,
+      promptCache: readPromptCacheUsage(streamed.usage),
+    });
   }
   // A non-streaming answer (also accepted when streaming was asked for).
   let reply: unknown;
@@ -222,7 +321,8 @@ export async function requestBotCompletion({
     return { status: signal.aborted ? "timeout" : "unavailable", usage: unavailableBotUsage };
   }
   if (signal.aborted) return { status: "timeout", usage: unavailableBotUsage };
-  const usage = readUsage((reply as { usage?: unknown } | null)?.usage);
+  const rawUsage = (reply as { usage?: unknown } | null)?.usage;
+  const usage = readUsage(rawUsage);
   const parsed = completionSchema.safeParse(reply);
   if (!parsed.success) return { status: "invalid_response", usage };
   const [choice] = parsed.data.choices;
@@ -231,16 +331,26 @@ export async function requestBotCompletion({
     type: "function" as const,
     function: { name: call.function.name, arguments: call.function.arguments },
   }));
-  return completedOutcome(choice!.message.content, toolCalls, choice!.finish_reason, usage);
+  return completedOutcome(choice!.message.content, toolCalls, choice!.finish_reason, {
+    usage,
+    promptCache: readPromptCacheUsage(rawUsage),
+  });
 }
 
 function completedOutcome(
   rawContent: string | null | undefined,
   toolCalls: BotToolCall[],
   finishReason: string | null,
-  usage: BotUsage,
+  { usage, promptCache }: { usage: BotUsage; promptCache: BotPromptCacheUsage | undefined },
 ): BotCompletionOutcome {
   const content = rawContent?.trim() ? rawContent : null;
   if (toolCalls.length === 0 && content === null) return { status: "invalid_response", usage };
-  return { status: "completed", content, toolCalls, truncated: finishReason === "length", usage };
+  return {
+    status: "completed",
+    content,
+    toolCalls,
+    truncated: finishReason === "length",
+    usage,
+    ...(promptCache ? { promptCache } : {}),
+  };
 }
