@@ -3,6 +3,7 @@ import { runInDurableObject } from "cloudflare:test";
 import fc from "fast-check";
 import { afterEach, beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { CURRENT_DISPATCHER, RETIRED_DISPATCHERS } from "@/worker/cloudflare/dispatch";
 import { Dispatcher, type Env } from "../index";
 
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
@@ -43,11 +44,16 @@ function stubAdmin(answer: (name: string) => Result | Promise<Result>) {
 
 /** Runs `work` against a dispatcher with its own storage and a stub maintenance binding. */
 async function withDispatcher<T>(
-  options: { dispatch: boolean; previous?: string; onSchedule?: (id: string) => void },
+  options: {
+    dispatch: boolean;
+    name?: string;
+    previous?: string;
+    onSchedule?: (id: string) => void;
+  },
   work: (dispatcher: Dispatcher, storage: DurableObjectStorage) => Promise<T>,
 ) {
   const bindings = env as unknown as Env;
-  const stub = bindings.DISPATCHER.getByName(`dispatcher-${crypto.randomUUID()}`);
+  const stub = bindings.DISPATCHER.getByName(options.name ?? `dispatcher-${crypto.randomUUID()}`);
   return runInDurableObject(stub, async (_instance, state) => {
     if (options.previous) await state.storage.put("maintenance", "maintenance-1");
     const maintenance = {
@@ -160,4 +166,42 @@ it("every subset of the dispatcher's wake-up reads that fails is logged, each re
     ),
     { numRuns: 40, examples: [[READS, "statement timeout", true]] },
   );
+});
+
+it("a retired dispatcher ends its alarm chain without dispatching, while the current one keeps its recovery alarm", async () => {
+  const reads: string[] = [];
+  const scheduled: string[] = [];
+  stubAdmin((name) => {
+    reads.push(name);
+    return EMPTY;
+  });
+  const visit = (name: string) =>
+    withDispatcher(
+      { dispatch: true, name, onSchedule: (id) => scheduled.push(id) },
+      async (dispatcher, storage) => {
+        await dispatcher.kick();
+        const kicked = await storage.getAlarm();
+        // Drop the kick's alarm: what is left is what the alarm handler arms.
+        await storage.deleteAlarm();
+        await dispatcher.alarm();
+        return { kicked, armed: await storage.getAlarm() };
+      },
+    );
+
+  // Each name production ever used is either current or retired, never both or neither.
+  expect([CURRENT_DISPATCHER, ...RETIRED_DISPATCHERS].sort()).toEqual([
+    "production",
+    "production-wnam",
+  ]);
+  for (const name of RETIRED_DISPATCHERS)
+    expect(await visit(name)).toEqual({ kicked: null, armed: null });
+  expect(reads).toEqual([]);
+  expect(scheduled).toEqual([]);
+
+  const before = Date.now();
+  const current = await visit(CURRENT_DISPATCHER);
+  expect(current.kicked).not.toBeNull();
+  expect(current.armed).toBeGreaterThanOrEqual(before + 60_000);
+  expect(reads).toContain("claim_next_worker_dispatch");
+  expect(scheduled).toHaveLength(1);
 });
