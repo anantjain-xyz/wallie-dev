@@ -300,6 +300,13 @@ describe("consecutive unsupported provider events", () => {
     expect(rows).toHaveLength(6);
   });
 
+  it("does not merge a plain gap into one that names a call", async () => {
+    const { events, rows } = setup();
+    await events.record({ type: "capture_gap", reason: "unsupported_event", callId });
+    for (const event of [gap, gap]) await events.record(event);
+    expect(rows.map((row) => row.p_sequence)).toEqual([1, 2]);
+  });
+
   it("detects lost ownership at the next write and an abort at once", async () => {
     const { events, state } = setup();
     await events.record(gap);

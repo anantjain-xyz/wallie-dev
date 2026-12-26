@@ -99,7 +99,7 @@ export class RunEventCapture {
   private readonly privateToolCalls = new Set<string>();
   private privateFileName: string | undefined;
   private coverage: AdapterCoverage | undefined;
-  /** When the last stored event was an unsupported-event gap, the time its write finished. */
+  /** When the last stored event was an unsupported gap without a call ID, the time it was stored. */
   private unsupportedGapStoredAt: number | undefined;
 
   constructor(
@@ -148,10 +148,10 @@ export class RunEventCapture {
     // A provider can stream many unsupported lines in a row. Count each one, but
     // store the run of them once per interval: that write also refreshes the
     // run's activity and checks that this attempt still owns it.
+    const mergeableGap =
+      event.type === "capture_gap" && event.reason === "unsupported_event" && !event.callId;
     if (
-      event.type === "capture_gap" &&
-      event.reason === "unsupported_event" &&
-      !event.callId &&
+      mergeableGap &&
       this.unsupportedGapStoredAt !== undefined &&
       performance.now() - this.unsupportedGapStoredAt < UNSUPPORTED_GAP_INTERVAL_MS
     ) {
@@ -167,6 +167,7 @@ export class RunEventCapture {
         ? this.toolCallSequences.get(event.callId)
         : undefined;
     const sequence = await this.append(projected, { causationSequence, signal });
+    if (mergeableGap) this.unsupportedGapStoredAt = performance.now();
     if (event.type === "tool_use" && event.callId && !this.earlyToolResults.delete(event.callId)) {
       this.toolCallSequences.set(event.callId, sequence);
     }
@@ -271,10 +272,7 @@ export class RunEventCapture {
     const { data, error } = await (signal ? request.abortSignal(signal) : request);
     if (error) throw error;
     if (!data) throw new ExecutionOwnershipLostError();
-    this.unsupportedGapStoredAt =
-      event.kind === "capture_gap" && event.payload.reason === "unsupported_event"
-        ? performance.now()
-        : undefined;
+    this.unsupportedGapStoredAt = undefined;
     return sequence;
   }
 }
