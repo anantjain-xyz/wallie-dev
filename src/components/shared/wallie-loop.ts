@@ -94,6 +94,9 @@ export function wakeWallies(sims: Iterable<WallieSim>) {
   schedule();
 }
 
+/** The mood a view shows now. */
+const moodOf = (view: WallieView) => view.override ?? view.mood;
+
 function tick(now: number) {
   raf = 0;
   const dt = last ? (now - last) / 1000 : 0;
@@ -104,7 +107,7 @@ function tick(now: number) {
     if (!view.on) continue;
     let moves = stepped.get(view.sim);
     if (moves === undefined) {
-      setWallieMood(view.sim, view.override ?? view.mood);
+      setWallieMood(view.sim, moodOf(view));
       moves = !wallieRests(view.sim);
       stepped.set(view.sim, moves);
       if (moves) stepWallie(view.sim, dt);
@@ -119,7 +122,15 @@ function schedule() {
     motion && document.visibilityState === "visible"
       ? [...wallieViews].filter((view) => view.on)
       : [];
-  if (!visible.some((view) => !view.painted || !wallieRests(view.sim))) {
+  // The first visible view of a simulation sets its mood, so when that view goes away the next one
+  // may bring a different mood to a simulation that rests.
+  const driven = new Set<WallieSim>();
+  const busy = visible.some((view) => {
+    const newMood = !driven.has(view.sim) && moodOf(view) !== view.sim.mood;
+    driven.add(view.sim);
+    return newMood || !view.painted || !wallieRests(view.sim);
+  });
+  if (!busy) {
     cancelAnimationFrame(raf);
     raf = last = 0;
   } else if (!raf) raf = requestAnimationFrame(tick);

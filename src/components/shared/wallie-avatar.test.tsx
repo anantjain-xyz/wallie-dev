@@ -193,6 +193,26 @@ describe("Wallie at rest", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     expect(framesIn(3)).toBe(180);
   });
+
+  it.each([
+    ["idle", "working"],
+    ["sleeping", "idle"],
+    ["sleeping", "working"],
+  ] as const)("wakes when a shared simulation passes from %s to %s", (first, next) => {
+    const key = `shared-${first}-${next}`;
+    const { container } = render(
+      <>
+        <WallieAvatar motionKey={key} mood={first} />
+        <WallieAvatar motionKey={key} mood={next} />
+      </>,
+    );
+    // While both show, the first one sets the mood and the disagreement must not keep it awake.
+    framesIn(8);
+    finishBlink();
+    reportVisibility(container.querySelector("svg")!, false);
+    expect(queued).toHaveLength(1);
+    expect(framesIn(3)).toBe(180);
+  });
 });
 
 describe("WallieAvatar", () => {
