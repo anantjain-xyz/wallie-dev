@@ -31,12 +31,7 @@ vi.mock("@/features/workspaces/authenticated-context", async (original) => ({
   }),
 }));
 vi.mock("@/features/workspaces/workspace-layout-data", () => ({
-  loadWorkspaceLayoutContext: async () => ({
-    currentMember: member,
-    onboarding: null,
-    supabase: session.supabase,
-    workspace,
-  }),
+  loadWorkspaceOnboardingRow: async () => null,
 }));
 vi.mock("@/features/wallie/run-catalog-recovery", () => ({
   loadRunCatalogRecovery: async () => new Map(),

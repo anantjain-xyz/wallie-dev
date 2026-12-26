@@ -1,18 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocked = vi.hoisted(() => ({ getCookie: vi.fn(), rpc: vi.fn() }));
+const mocked = vi.hoisted(() => ({
+  context: vi.fn(),
+  from: vi.fn(),
+  getCookie: vi.fn(),
+  readOnboarding: vi.fn(),
+  rpc: vi.fn(),
+}));
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: mocked.getCookie }),
 }));
 
-vi.mock("@/features/workspaces/workspace-layout-data", () => ({
-  loadWorkspaceLayoutContext: async (slug: string) => ({
-    currentMember: { id: "member-1", is_active: true, kind: "human", role: "member" },
-    workspace: { slug },
-    onboarding: null,
-    supabase: { rpc: mocked.rpc },
-  }),
+vi.mock("@/features/workspaces/authenticated-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/workspaces/authenticated-context")>()),
+  loadAuthenticatedWorkspaceContext: mocked.context,
 }));
 
 import { loadSessionListPageData } from "@/features/sessions/list/data";
@@ -21,9 +23,82 @@ import { sessionListPreferencesCookieName } from "@/features/sessions/list/sessi
 const primary = { id: "main-factory", name: "Main factory" };
 const secondary = { id: "second-factory", name: "Second factory" };
 
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocked.readOnboarding.mockResolvedValue({ data: null, error: null });
+  mocked.from.mockReturnValue({
+    select: () => ({ eq: () => ({ maybeSingle: mocked.readOnboarding }) }),
+  });
+  mocked.context.mockImplementation(async (slug: string) => ({
+    currentMember: { id: "member-1", is_active: true, kind: "human", role: "member" },
+    user: { id: "user-1" },
+    workspace: { id: "workspace-1", slug },
+    supabase: { from: mocked.from, rpc: mocked.rpc },
+  }));
+});
+
+describe("sessions list reads", () => {
+  beforeEach(() => mocked.rpc.mockResolvedValue({ data: { sessions: [] }, error: null }));
+
+  it("asks for the sessions while the onboarding read is pending, and never reads the profile", async () => {
+    let answer!: (result: unknown) => void;
+    mocked.readOnboarding.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    const loading = loadSessionListPageData("acme", {}, [primary]);
+    await vi.waitFor(() => expect(mocked.rpc).toHaveBeenCalledOnce());
+    answer({ data: { current_step: "repository", status: "in_progress" }, error: null });
+
+    expect((await loading).onboarding).toEqual({
+      currentStep: "repository",
+      status: "in_progress",
+    });
+    expect(mocked.from.mock.calls).toEqual([["workspace_onboarding"]]);
+  });
+
+  it("shares one onboarding read with the layout on a full page load", async () => {
+    // React's cache() only memoizes inside a server render, so stand in for one request.
+    vi.resetModules();
+    vi.doMock("react", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("react")>()),
+      cache: (load: (key: string) => unknown) => {
+        const loaded = new Map<string, unknown>();
+        return (key: string) => {
+          if (!loaded.has(key)) loaded.set(key, load(key));
+          return loaded.get(key);
+        };
+      },
+    }));
+    try {
+      const { loadWorkspaceLayoutContext } =
+        await import("@/features/workspaces/workspace-layout-data");
+      const { loadSessionListPageData: loadPage } = await import("@/features/sessions/list/data");
+      await Promise.all([loadWorkspaceLayoutContext("acme"), loadPage("acme", {}, [primary])]);
+    } finally {
+      vi.doUnmock("react");
+      vi.resetModules();
+    }
+    expect(mocked.from.mock.calls.map(([table]) => table).sort()).toEqual([
+      "profiles",
+      "workspace_onboarding",
+    ]);
+  });
+
+  it("still fails when the onboarding read fails", async () => {
+    const error = new Error("onboarding unavailable");
+    mocked.readOnboarding.mockResolvedValue({ data: null, error });
+    await expect(loadSessionListPageData("acme", {}, [primary])).rejects.toBe(error);
+  });
+
+  it("reads nothing when the workspace is not accessible", async () => {
+    mocked.context.mockRejectedValue(new Error("NOT_FOUND"));
+    await expect(loadSessionListPageData("acme", {}, [primary])).rejects.toThrow("NOT_FOUND");
+    expect(mocked.from).not.toHaveBeenCalled();
+    expect(mocked.rpc).not.toHaveBeenCalled();
+  });
+});
+
 describe("sessions list server filter restoration", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mocked.getCookie.mockReturnValue({
       value: encodeURIComponent(
         JSON.stringify({ scope: "all", sort: "oldest", stageSlug: "build" }),
@@ -89,7 +164,6 @@ describe("sessions list server filter restoration", () => {
 
 describe("list run-status payload compatibility", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mocked.getCookie.mockReturnValue(undefined);
   });
 
@@ -158,8 +232,6 @@ describe("list run-status payload compatibility", () => {
 });
 
 describe("active factory Session List", () => {
-  beforeEach(() => vi.clearAllMocks());
-
   it("merges scoped rows in database order before taking a page and sums both session slices", async () => {
     const factories = [primary, secondary];
     const rows = Array.from({ length: 52 }, (_, index) => ({

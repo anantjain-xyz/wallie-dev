@@ -26,13 +26,16 @@ vi.mock("next/navigation", () => ({
     replace: mocked.navigate,
   }),
 }));
-vi.mock("@/features/workspaces/workspace-layout-data", () => ({
-  loadWorkspaceLayoutContext: async (slug: string) => ({
+vi.mock("@/features/workspaces/authenticated-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/workspaces/authenticated-context")>()),
+  loadAuthenticatedWorkspaceContext: async (slug: string) => ({
     currentMember: { id: "member", is_active: true, kind: "human", role: "member" },
-    onboarding: null,
     supabase: { rpc: mocked.rpc },
     workspace: { id: "workspace", name: slug, slug },
   }),
+}));
+vi.mock("@/features/workspaces/workspace-layout-data", () => ({
+  loadWorkspaceOnboardingRow: async () => null,
 }));
 
 const factories = [{ id: "factory", name: "Factory" }];
