@@ -6,12 +6,15 @@
 -- 1,300 merges read 1.8 million snapshots and hit the 8 s statement timeout.
 --
 -- - The view now finds merges by commit, through a new index.
--- - `factory_flow_delivery_samples` starts from the merge commits of each
---   session in the period instead of linking every deployment of the factory.
+-- - `factory_flow_delivery_samples` links only the deployments that shipped a
+--   merge commit of the period's sessions, each once, instead of every
+--   deployment of the factory.
 -- - `factory_cost_contributions` probes its merges by key or by hash instead of
 --   scanning all of them once per run, and skips runs of unmerged sessions.
 --
--- Results, columns, options and grants are unchanged.
+-- Columns, options and grants are unchanged, and so are results, except that a
+-- deployment which ships two merges of one session now always names the first of
+-- them. The choice was arbitrary before.
 
 set lock_timeout = '5s';
 
@@ -98,6 +101,43 @@ as $$
       max(live_from) filter (where source = 'pull_requests') as pull_requests_from,
       internal.factory_deployment_coverage_from(p_workspace_id, p_factory_id, p_environment) as deployments_from
     from internal.factory_outcome_capture_coverage
+  ), shipped as materialized (
+    -- Deployments with a revision that named a merge commit of the cohort. The
+    -- view decides whether they link, once per deployment: a release that ships
+    -- many sessions is not linked again for each of them.
+    select revision.deployment_id
+    from cohort request
+    join internal.factory_canonical_pull_request_merges own on own.session_id = request.session_id
+    join internal.factory_canonical_pull_request_merge_observations fact on fact.merge_id = own.id
+    join internal.factory_deployment_observation_revisions revision on
+      (revision.workspace_id, revision.factory_id, revision.source_sha) =
+      (p_workspace_id, p_factory_id, fact.merge_commit_sha)
+    union
+    select revision.deployment_id
+    from cohort request
+    join internal.factory_canonical_pull_request_merges own on own.session_id = request.session_id
+    join internal.factory_canonical_pull_request_merge_observations fact on fact.merge_id = own.id
+    join internal.factory_deployment_included_commits included on
+      (included.workspace_id, included.factory_id, included.sha) =
+      (p_workspace_id, p_factory_id, fact.merge_commit_sha)
+    join internal.factory_deployment_observation_revisions revision on revision.id = included.observation_id
+  ), linked as materialized (
+    select source.*
+    from internal.current_factory_linked_deployment_deliveries source
+    where (source.workspace_id, source.factory_id) = (p_workspace_id, p_factory_id)
+      and (p_environment is null or source.environment = p_environment)
+      and source.deployment_id in (select shipped.deployment_id from shipped)
+  ), delivery_ends as (
+    select distinct on (request.session_id) request.session_id,
+      source.deployment_id, source.deployment_observation_id, source.environment,
+      source.deployed_at, source.canonical_merge_id, source.merge_observation_id,
+      (source.merged_at >= request.requested_at and source.merged_at <= source.merge_observed_at
+        and source.deployed_at <= source.deployment_observed_at) as eligible
+    from linked source
+    join cohort request on request.session_id = source.session_id
+    -- One deployment can ship two merges of a session: name the first.
+    order by request.session_id, eligible desc, source.deployed_at, source.deployment_id,
+      source.merged_at, source.canonical_merge_id
   )
   select request.session_id, request.requested_at, request.request_observation_id,
     case when merge.eligible then 'measured'
@@ -138,38 +178,7 @@ as $$
       and epoch.pr_state = 'merged'
     limit 1
   ) terminal_epoch on true
-  left join lateral (
-    -- Starts from the session's own merge commits. Any revision that named one
-    -- is a candidate; the view then decides whether its deployment links.
-    select source.deployment_id, source.deployment_observation_id, source.environment,
-      source.deployed_at, source.canonical_merge_id, source.merge_observation_id,
-      (source.merged_at >= request.requested_at and source.merged_at <= source.merge_observed_at
-        and source.deployed_at <= source.deployment_observed_at) as eligible
-    from (
-      select revision.deployment_id
-      from internal.factory_canonical_pull_request_merges own
-      join internal.factory_canonical_pull_request_merge_observations fact on fact.merge_id = own.id
-      join internal.factory_deployment_observation_revisions revision on
-        (revision.workspace_id, revision.factory_id, revision.source_sha) =
-        (p_workspace_id, p_factory_id, fact.merge_commit_sha)
-      where own.session_id = request.session_id
-      union
-      select revision.deployment_id
-      from internal.factory_canonical_pull_request_merges own
-      join internal.factory_canonical_pull_request_merge_observations fact on fact.merge_id = own.id
-      join internal.factory_deployment_included_commits included on
-        (included.workspace_id, included.factory_id, included.sha) =
-        (p_workspace_id, p_factory_id, fact.merge_commit_sha)
-      join internal.factory_deployment_observation_revisions revision on revision.id = included.observation_id
-      where own.session_id = request.session_id
-    ) shipped
-    join internal.current_factory_linked_deployment_deliveries source
-      on source.deployment_id = shipped.deployment_id and source.session_id = request.session_id
-    where (source.workspace_id, source.factory_id) = (p_workspace_id, p_factory_id)
-      and (p_environment is null or source.environment = p_environment)
-    order by eligible desc, source.deployed_at, source.deployment_id
-    limit 1
-  ) deployment on true
+  left join delivery_ends deployment on deployment.session_id = request.session_id
 $$;
 
 CREATE OR REPLACE FUNCTION internal.factory_cost_contributions(p_workspace_id uuid, p_factory_id uuid, p_from timestamp with time zone, p_to timestamp with time zone, p_basis text) RETURNS TABLE(run_id uuid, session_id uuid, attempt_count integer, run_status text, started_at timestamp with time zone, finished_at timestamp with time zone, merge_id uuid, merge_observation_id uuid, candidate_merge_id uuid, attribution text, cost_state text, cost_usd numeric, usage_recorded_at timestamp with time zone, usage_finalized_at timestamp with time zone, usage_estimation_revision text)

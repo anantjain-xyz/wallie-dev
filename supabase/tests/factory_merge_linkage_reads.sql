@@ -3,7 +3,7 @@
 -- times the page out at about 1,000 merges. Counts rows read, never time.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(8);
+select plan(10);
 
 create function pg_temp.link_id(kind integer, slot integer) returns uuid language sql immutable as $$
   select format('5a%s00000-0000-4000-8000-%s', kind, lpad(slot::text, 12, '0'))::uuid
@@ -152,6 +152,49 @@ select cmp_ok(pg_temp.link_cost_cte_rows('delivery'), '<', 300::numeric * 20,
   'delivery cost reads its merges a fixed number of times for each run');
 select cmp_ok(pg_temp.link_cost_cte_rows('operating'), '<', 300::numeric * 20,
   'operating cost reads its merges a fixed number of times for each run');
+
+-- One release ships everything: deployment 300 now names all 300 commits, and
+-- sessions 1 to 100 each gain a second pull request, merged later and shipped by
+-- that release only. Their first merge no longer has a deployment of its own.
+set local session_replication_role = replica;
+insert into public.session_pr_epochs(id, session_id, workspace_id, epoch_number, repository_id, repository_full_name,
+  github_repository_id, base_branch, branch_name, fence_branch, pr_number, pr_url, pr_state, is_draft, pr_head_sha, created_at)
+select pg_temp.link_id(2, n + 300), pg_temp.link_id(1, n), pg_temp.link_id(0, 1), 2, pg_temp.link_id(0, 5), 'merge-linkage/web',
+  590001, 'main', 'wallie/' || n + 300, 'refs/wallie/fences/' || pg_temp.link_id(2, n + 300), n + 300,
+  'https://github.test/merge-linkage/web/pull/' || n + 300, 'merged', false, pg_temp.link_sha(n + 300), '2026-01-01T02:05:00Z'
+from generate_series(1, 100) n;
+-- The later merge has the lower id, so id order alone would name it.
+insert into internal.factory_canonical_pull_request_merges(id, workspace_id, factory_id, repository_id,
+  github_repository_id, pull_request_number, session_id, epoch_id)
+select pg_temp.link_id(0, n + 300), pg_temp.link_id(0, 1), pg_temp.link_factory(), pg_temp.link_id(0, 5), 590001, n + 300,
+  pg_temp.link_id(1, n), pg_temp.link_id(2, n + 300)
+from generate_series(1, 100) n;
+insert into internal.factory_canonical_pull_request_merge_observations(id, merge_id, provider_updated_at, merged_at,
+  merge_commit_sha, merge_source_head_sha, observed_at, source)
+select pg_temp.link_id(4, n + 300), pg_temp.link_id(0, n + 300), '2026-01-01T02:10:00Z', '2026-01-01T02:10:00Z',
+  pg_temp.link_sha(n + 300), pg_temp.link_sha(n + 300), '2026-01-01T02:11:00Z', 'webhook'
+from generate_series(1, 100) n;
+insert into internal.factory_deployment_included_commits(observation_id, workspace_id, factory_id, sha)
+select pg_temp.link_id(6, 300), pg_temp.link_id(0, 1), pg_temp.link_factory(), pg_temp.link_sha(n)
+from generate_series(2, 400) n where n <> 300;
+delete from internal.factory_deployment_observation_revisions where id <> pg_temp.link_id(6, 300);
+set local session_replication_role = origin;
+analyze internal.factory_canonical_pull_request_merges, internal.factory_canonical_pull_request_merge_observations,
+  internal.factory_deployment_observation_revisions, internal.factory_deployment_included_commits;
+
+insert into link_reads values ('release start', pg_temp.link_snapshot_reads());
+create temp table link_release as
+  select * from internal.factory_flow_delivery_samples(pg_temp.link_id(0, 1), pg_temp.link_factory(),
+    '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', 'production');
+insert into link_reads values ('release', pg_temp.link_snapshot_reads());
+
+select is((select count(*) from link_release where deployment_status = 'measured'
+    and deployment_id = pg_temp.link_id(5, 300) and deployment_merge_id = canonical_merge_id
+    and deployment_merge_observation_id = merge_observation_id), 300::bigint,
+  'a release that ships two merges of a session is credited to the first of them');
+select cmp_ok((select max(rows_read) filter (where step = 'release') - max(rows_read) filter (where step = 'release start')
+  from link_reads), '<', 400::bigint * 20,
+  'a release that ships 400 merges is linked once, not once for each session it shipped');
 
 select * from finish();
 rollback;
