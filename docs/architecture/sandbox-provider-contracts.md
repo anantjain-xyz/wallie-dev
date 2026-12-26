@@ -77,18 +77,46 @@ workspace's API key and save its name on the connection (**Workspace -> Integrat
 Sandbox provider -> E2B -> Template**):
 
 ```bash
-E2B_API_KEY=e2b_... pnpm exec tsx scripts/build-e2b-template.ts wallie-8gb 8192 2
+E2B_API_KEY=e2b_... pnpm exec tsx scripts/build-e2b-template.ts <new-name> 8192 2
 ```
 
 The script extends E2B's base image—which already provides `apt`, `sudo`,
-`npm`, and the `user` home directory—and pre-installs Node 22 with Corepack's
-`pnpm` shim enabled so runs start with `pnpm` already on `PATH` (sandbox setup
-also enables `pnpm` via Corepack for existing templates that do not bake it in).
-A template built another way must provide the same base tools. Session sandboxes
-and the repository capability check both start from the saved template, so the
-check exercises the size real runs get. Wallie does not verify the name when the
-connection is saved; a missing or inaccessible template fails sandbox creation
-with E2B's error.
+`npm`, and the `user` home directory—and pre-installs:
+
+- Node 22 with Corepack's `pnpm` shim enabled, and `gh`;
+- the global `playwright@^1.56.0` package, Chromium's system libraries and
+  Chromium itself. The package and browser are installed as `user`, the account
+  that runs sandbox setup, so setup can still replace them.
+
+Sandbox setup installs whatever a template lacks, so templates built before a
+tool was added to this list, and the base template, keep working; they only
+start slower. For the browser, setup skips its installs only when the global
+package is in range and Chromium launches headless and closes within 20 seconds.
+Any other result runs the full install. The agent CLI is installed on every run.
+A template built another way must provide the same base tools.
+
+What is baked in stays at its build-time version, including the `apt` package
+lists: a run on a template that has everything may need `sudo apt-get update`
+before installing a system package. Rebuild every month or two, when the
+Playwright range in `src/lib/sandbox/setup.ts` changes, or when runs on the
+template start slowly again.
+
+Building under a name that is in use replaces that template for every new run at
+once, so roll out each rebuild under a new name:
+
+1. Build under a new name, such as `wallie-8gb-browser`. The build fails if
+   Chromium does not launch.
+2. Save the new name on the connection of a workspace you can test with, run the
+   repository capability check, then one plan run. The check also passes when
+   setup had to install the browser itself, so compare the run's time before the
+   agent starts with earlier runs.
+3. Switch the remaining connections. Keep the previous template (for example
+   `wallie-8gb`): to roll back, save its name on the connection again.
+
+Session sandboxes and the repository capability check both start from the saved
+template, so the check exercises the size real runs get. Wallie does not verify
+the name when the connection is saved; a missing or inaccessible template fails
+sandbox creation with E2B's error.
 
 ## Common creation sequence
 
@@ -102,7 +130,8 @@ After the provider allocates a resource:
 5. Write GitHub credentials with owner-only permissions and configure the
    Wallie commit identity.
 6. Install the selected agent CLI.
-7. Install Playwright and Chromium support.
+7. Install Playwright and Chromium support, unless the image already has a
+   working copy (never skipped on Vercel).
 8. Return the handle only after setup succeeds.
 
 On an ordinary ownership-callback or later setup failure, the provider must stop
