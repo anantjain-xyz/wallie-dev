@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { resetPinnedFactoryExecutionCacheForTests } from "@/lib/factory-definitions/runtime-definition";
 
 import { observeWorkflowCheckpoint, observeWorkflowHumanApproval } from "./observe-evidence";
 
@@ -172,6 +174,8 @@ function fixtureAdmin(overrides: Record<string, unknown> = {}) {
   const rpc = vi.fn();
   return { admin: { from, rpc } as never, from, rpc };
 }
+
+beforeEach(resetPinnedFactoryExecutionCacheForTests);
 
 describe("workflow checkpoint evidence", () => {
   it("observes the adopted exact publication without issuing a remote write", async () => {

@@ -22,6 +22,7 @@ import {
   type AgentProvider,
 } from "@/lib/agent-config/contracts";
 import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
+import { resetPinnedFactoryExecutionCacheForTests } from "@/lib/factory-definitions/runtime-definition";
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
 import { AttemptHandoffError } from "./attempt-handoff";
 
@@ -1247,6 +1248,7 @@ function makeRunner(
 describe("processPipelineJob (generic stage runner)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetPinnedFactoryExecutionCacheForTests();
     mocked.loadValidationProfile.mockResolvedValue({ requiredEvidence: [] });
     mocked.loadRunAgentPrompt.mockResolvedValue({
       agentId: "77900000-0000-4000-8000-000000000005",
