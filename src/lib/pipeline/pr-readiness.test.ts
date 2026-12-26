@@ -1091,6 +1091,95 @@ function serviceTables(overrides: Record<string, unknown> = {}) {
   };
 }
 
+const pinnedPolicyId = "10000000-0000-4000-8000-000000000013";
+
+/** A session on the last stage of its immutable factory definition. */
+function pinnedTables(overrides: Record<string, unknown> = {}) {
+  const pipelineId = "10000000-0000-4000-8000-000000000010";
+  const firstStage = "10000000-0000-4000-8000-000000000011";
+  const lastStage = "10000000-0000-4000-8000-000000000012";
+  const factoryRevision = "10000000-0000-4000-8000-000000000014";
+  const definitionJson = JSON.stringify({
+    schemaVersion: 1,
+    kind: "serial",
+    pipelineId,
+    repositoryId: "10000000-0000-4000-8000-000000000015",
+    sandboxProvider: "e2b",
+    agent: {
+      provider: "codex",
+      model: "gpt-5.5",
+      effort: "high",
+      concurrencyLimit: 1,
+      stallTimeoutMs: 300000,
+      maxRetries: 2,
+      maxTurns: 5,
+    },
+    executionPolicyRevisionId: null,
+    deliveryPolicyRevisionId: pinnedPolicyId,
+    skillIds: [],
+    toolIds: [],
+    operatingRuleStageIds: [],
+    stages: [
+      { id: firstStage, slug: "plan", name: "Plan", previousStageIds: [] },
+      { id: lastStage, slug: "build", name: "Build", previousStageIds: [] },
+    ],
+  });
+  return serviceTables({
+    sessions: queryableTable({
+      id: "sess-1",
+      workspace_id: workspaceId,
+      pipeline_id: pipelineId,
+      current_stage_id: lastStage,
+      artifact_review_revision: 3,
+      execute_pinned_definition: true,
+      pinned_delivery_policy_revision_id: pinnedPolicyId,
+      factory_definition_revision_id: factoryRevision,
+    }),
+    delivery_policy_revisions: queryableTable({
+      ...policyRevisionRow,
+      id: pinnedPolicyId,
+      pipeline_id: pipelineId,
+    }),
+    factory_definition_revisions: queryableTable({
+      definition_json: definitionJson,
+      canonical_digest: createHash("sha256").update(definitionJson).digest("hex"),
+    }),
+    session_pr_verification_observations: queryableTable({
+      ...githubObservationRow,
+      policy_revision_id: pinnedPolicyId,
+    }),
+    ...overrides,
+  });
+}
+
+/** Answers every read one macrotask later and lists the tables read in each round trip. */
+function roundTripClient(tables: Record<string, unknown>) {
+  const rounds: string[][] = [];
+  let open: string[] | null = null;
+  const read = async (table: string) => {
+    if (!open) {
+      const round: string[] = [];
+      rounds.push((open = round));
+      setImmediate(() => (open = null));
+    }
+    open.push(table);
+    await new Promise((resolve) => setImmediate(resolve));
+    const source = (tables[table] ?? queryableTable(null)) as ReturnType<typeof queryableTable>;
+    return source.select().limit();
+  };
+  const from = (table: string) => {
+    const builder: Record<string, unknown> = {
+      then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) =>
+        read(table).then(resolve, reject),
+    };
+    for (const method of ["select", "eq", "in", "order", "limit", "abortSignal", "maybeSingle"])
+      builder[method] = () => builder;
+    return builder;
+  };
+  const admin = { from, rpc: vi.fn(), storage: privateStorage().storage };
+  return { admin: admin as never, rounds };
+}
+
 describe("exact run validation evidence", () => {
   const source = {
     ...exactAttempt,
@@ -1283,67 +1372,21 @@ describe("session readiness service", () => {
   });
 
   it("uses the admitted delivery revision and final stage despite different live settings", async () => {
-    const pipelineId = "10000000-0000-4000-8000-000000000010";
-    const firstStage = "10000000-0000-4000-8000-000000000011";
-    const lastStage = "10000000-0000-4000-8000-000000000012";
-    const policyId = "10000000-0000-4000-8000-000000000013";
-    const factoryRevision = "10000000-0000-4000-8000-000000000014";
-    const definitionJson = JSON.stringify({
-      schemaVersion: 1,
-      kind: "serial",
-      pipelineId,
-      repositoryId: "10000000-0000-4000-8000-000000000015",
-      sandboxProvider: "e2b",
-      agent: {
-        provider: "codex",
-        model: "gpt-5.5",
-        effort: "high",
-        concurrencyLimit: 1,
-        stallTimeoutMs: 300000,
-        maxRetries: 2,
-        maxTurns: 5,
-      },
-      executionPolicyRevisionId: null,
-      deliveryPolicyRevisionId: policyId,
-      skillIds: [],
-      toolIds: [],
-      operatingRuleStageIds: [],
-      stages: [
-        { id: firstStage, slug: "plan", name: "Plan", previousStageIds: [] },
-        { id: lastStage, slug: "build", name: "Build", previousStageIds: [] },
-      ],
-    });
     const forbiddenLiveRead = {
       select: vi.fn(() => {
         throw new Error("Unexpected live read");
       }),
     };
-    const tables = serviceTables({
-      sessions: queryableTable({
-        id: "sess-1",
-        workspace_id: workspaceId,
-        pipeline_id: pipelineId,
-        current_stage_id: lastStage,
-        artifact_review_revision: 3,
-        execute_pinned_definition: true,
-        pinned_delivery_policy_revision_id: policyId,
-        factory_definition_revision_id: factoryRevision,
-      }),
+    const tables = pinnedTables({
       delivery_policies: forbiddenLiveRead,
       pipeline_stages: forbiddenLiveRead,
-      delivery_policy_revisions: queryableTable({
-        ...policyRevisionRow,
-        id: policyId,
-        pipeline_id: pipelineId,
-      }),
-      factory_definition_revisions: queryableTable({
-        definition_json: definitionJson,
-        canonical_digest: createHash("sha256").update(definitionJson).digest("hex"),
-      }),
     });
     const admin = buildServiceAdminClient(tables, vi.fn());
     const result = await evaluateSessionPrReadiness(admin as never, "sess-1", { record: false });
-    expect(result).toMatchObject({ finalStage: true, policy: { policy_revision_id: policyId } });
+    expect(result).toMatchObject({
+      finalStage: true,
+      policy: { policy_revision_id: pinnedPolicyId },
+    });
     expect(forbiddenLiveRead.select).not.toHaveBeenCalled();
   });
 
@@ -1509,6 +1552,112 @@ describe("session readiness service", () => {
     const outcome = await evaluateSessionPrReadiness(admin as never, "sess-1", { record: true });
     expect(outcome?.evaluation.state).toBe("unknown");
     expect(outcome?.evaluation.blockers).toContainEqual({ code: "github_repository_archived" });
+  });
+});
+
+describe("readiness round trips", () => {
+  const evaluate = (tables: Record<string, unknown>) => {
+    const client = roundTripClient(tables);
+    return {
+      rounds: client.rounds,
+      outcome: evaluateSessionPrReadiness(client.admin, "sess-1", { record: false }),
+    };
+  };
+
+  it("reads the session once, first, and loads the rest together", async () => {
+    const { outcome, rounds } = evaluate(pinnedTables());
+    expect(await outcome).toMatchObject({ evaluation: { state: "ready" }, finalStage: true });
+    expect(rounds.map((round) => round.toSorted())).toEqual([
+      ["sessions"],
+      [
+        "artifact_review_threads",
+        "delivery_policy_revisions",
+        "session_git_heads",
+        "session_pr_refresh_queue",
+        "session_pr_sync",
+      ],
+      [
+        "factory_definition_revisions",
+        "session_git_checkpoints",
+        "session_pr_epochs",
+        "session_pr_verification_observations",
+      ],
+      [
+        "github_repositories",
+        "session_validation_assets",
+        "session_validation_evidence",
+        "session_validation_plans",
+      ],
+      ["github_installations", "session_validation_asset_withholdings"],
+      // The withholding check repeats once the required report's bytes are read.
+      ["session_validation_asset_withholdings"],
+    ]);
+  });
+
+  it("reads nothing past the policy lookup when the session or its policy is missing", async () => {
+    const missing = evaluate(serviceTables({ sessions: queryableTable(null) }));
+    expect(await missing.outcome).toBeNull();
+    expect(missing.rounds).toEqual([["sessions"]]);
+    const ungated = evaluate(serviceTables({ delivery_policies: queryableTable(null) }));
+    expect(await ungated.outcome).toBeNull();
+    expect(ungated.rounds).toEqual([["sessions"], ["delivery_policies"]]);
+  });
+
+  it("never looks up the final stage for analysis delivery", async () => {
+    const { outcome, rounds } = evaluate(
+      serviceTables({
+        delivery_policy_revisions: queryableTable({
+          ...policyRevisionRow,
+          requirements: { ...requirements, deliveryMode: "analysis" },
+        }),
+        pipeline_stages: failingTable(),
+        session_selected_stages: failingTable(),
+      }),
+    );
+    expect((await outcome)?.finalStage).toBe(false);
+    expect(rounds.flat()).not.toContain("session_selected_stages");
+  });
+
+  it("names the first failed step even when every later read fails too", async () => {
+    const steps: Array<[table: string, message: string]> = [
+      ["sessions", "Delivery session is unavailable."],
+      ["delivery_policies", "Delivery policy is unavailable."],
+      ["delivery_policy_revisions", "Delivery policy is unsupported."],
+      ["session_pr_sync", "PR delivery state is unavailable."],
+      ["session_git_heads", "PR delivery state is unavailable."],
+      ["session_pr_refresh_queue", "PR delivery state is unavailable."],
+      ["artifact_review_threads", "PR delivery state is unavailable."],
+      ["session_pr_epochs", "PR delivery identity is unavailable."],
+      ["session_git_checkpoints", "PR delivery identity is unavailable."],
+      ["session_pr_verification_observations", "PR delivery identity is unavailable."],
+      ["session_validation_evidence", "Validation evidence is unavailable."],
+      ["session_validation_plans", "Validation evidence is unavailable."],
+      ["session_validation_assets", "Validation evidence assets are unavailable."],
+      ["github_repositories", "PR delivery repository is unavailable."],
+      ["github_installations", "PR delivery installation is unavailable."],
+      ["session_selected_stages", "The session's selected stages are unavailable."],
+      ["pipeline_stages", "The session's pipeline stages are unavailable."],
+    ];
+    for (const [index, [table, message]] of steps.entries()) {
+      const later = steps.slice(index).map(([name]) => [name, failingTable()]);
+      for (const failing of [{ [table]: failingTable() }, Object.fromEntries(later)])
+        await expect(evaluate(serviceTables(failing)).outcome, table).rejects.toThrow(message);
+    }
+  });
+
+  it("ignores a failed asset read when the run has no usable receipt", async () => {
+    for (const receipt of [null, { ...validationReceipt, job_id: "job-2" }]) {
+      const { outcome } = evaluate(
+        serviceTables({
+          session_validation_assets: failingTable(),
+          session_validation_evidence: queryableTable(receipt),
+        }),
+      );
+      expect((await outcome)?.evaluation.blockers).toContainEqual({
+        code: "evidence_missing",
+        requirement: "tests",
+      });
+    }
   });
 });
 
