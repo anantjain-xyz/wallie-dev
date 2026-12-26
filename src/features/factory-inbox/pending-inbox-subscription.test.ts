@@ -133,6 +133,13 @@ describe("pending Inbox subscription", () => {
     });
   });
 
+  it("reads the first count without waiting for the burst delay", async () => {
+    const { fetchCounts, subscription } = setup();
+    await settle(0);
+    expect(fetchCounts).toHaveBeenCalledOnce();
+    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", total: 0 });
+  });
+
   it("refreshes from realtime sessions changes while the tab is hidden", async () => {
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     const fetchCounts = vi

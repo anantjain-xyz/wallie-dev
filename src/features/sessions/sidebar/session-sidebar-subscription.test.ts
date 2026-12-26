@@ -89,6 +89,14 @@ describe("createSessionSidebarSubscription", () => {
     expect(fetchPage.mock.calls[1]![0].cursor?.id).toBe(all[29]!.id);
   });
 
+  it("reads the first page without waiting for the burst delay", async () => {
+    const { fetchPage, subscription } = pagedServer(3, 100);
+    stop = subscription.start();
+    await settle(0);
+    expect(fetchPage).toHaveBeenCalledOnce();
+    expect(subscription.getSnapshot().status).toBe("ready");
+  });
+
   it("keeps every session through a re-read, and reads one page again after Show less", async () => {
     const { subscription } = pagedServer(250, 100);
     stop = subscription.start();
