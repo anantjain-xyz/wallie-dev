@@ -122,12 +122,14 @@ One migration introducing a tenant-owned table should include:
 - Cross-workspace consistency enforcement for every tenant-owned reference.
 - Domain constraints and indexes.
 - An index for every foreign key to a row that workspace deletion removes in
-  bulk (sessions, jobs, runs, artifacts, checkpoints, pull request epochs). The
-  cascade looks up children by that column once per deleted parent, so without
-  an index each lookup scans the table for all workspaces and the delete runs
-  past the statement timeout. A partial index does not count unless its
-  predicate is only that the key is set.
-  `supabase/tests/workspace_deletion_cascade_indexes.sql` fails on a missing one.
+  bulk (sessions, jobs, runs, bot turns and messages, and everything that
+  cascades from them), and for every key from sessions, jobs or runs to a
+  member or stage. The cascade looks up children by that column once per
+  deleted parent, so without an index each lookup scans the table for all
+  workspaces and the delete runs past the statement timeout. A partial index
+  does not count unless its predicate is only that the key is set.
+  `supabase/tests/workspace_deletion_cascade_indexes.sql` fails on a missing
+  one in the `public` schema; it does not check child tables in `internal`.
 - `ALTER TABLE … ENABLE ROW LEVEL SECURITY`.
 - Initial `REVOKE ALL`, followed by narrow role and column grants.
 - Named policies for each authenticated operation that is actually granted.

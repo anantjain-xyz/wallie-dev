@@ -1,31 +1,42 @@
--- Deleting a workspace deletes its sessions, jobs and runs through foreign keys, and each deleted row
+-- Deleting a workspace deletes its sessions, jobs, runs and members through foreign keys, and each deleted row
 -- looks up its children by the foreign-key column. Without a usable index every lookup scans the child
 -- table of all workspaces, and the delete never fits in the statement timeout.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(3);
 
-create temp table cascade_parent(relid regclass) on commit drop;
-insert into cascade_parent values
-  ('public.sessions'), ('public.agent_jobs'), ('public.agent_runs'), ('public.session_artifacts'),
-  ('public.session_git_checkpoints'), ('public.session_pr_epochs');
+-- The tables that hold many rows per workspace (sessions, jobs, runs, bot turns and messages) and every
+-- table the cascade reaches from them.
+create temp table cascade_parent on commit drop as
+with recursive reached(relid) as (
+  select unnest(array['public.sessions', 'public.agent_jobs', 'public.agent_runs', 'public.bot_turns',
+    'public.bot_messages']::regclass[])::oid
+  union
+  select c.conrelid from reached join pg_constraint c on c.confrelid = reached.relid
+  where c.contype = 'f' and c.confdeltype = 'c')
+select relid from reached;
 
 -- The foreign keys from public tables to those parents that no index serves. An index serves the lookup
 -- when it is complete, or partial only on a key column being set, and its first column that is not a
--- workspace_id or factory_id of the key is another column of the key.
+-- scope of the key (workspace_id, factory_id, bot_id) is another column of the key. Child tables in the
+-- internal schema (factory workflows, delivery, monitoring, connectors) are not checked, and
+-- some of their keys have no usable index. A workspace has few members and stages, so their keys count only
+-- on the three tables that are large in every database; other settings tables are not checked.
 create view pg_temp.unserved as
 select c.conrelid, c.conname, c.conrelid::regclass || '(' || (
     select string_agg(a.attname, ', ' order by k.n) from unnest(c.conkey) with ordinality k(attnum, n)
     join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum) || ')' as key
 from pg_constraint c
-join cascade_parent p on p.relid = c.confrelid
 cross join lateral (
-  select array_agg(a.attnum) filter (where a.attname in ('workspace_id', 'factory_id')) scope,
-    array_agg(a.attnum) filter (where a.attname not in ('workspace_id', 'factory_id')) own,
+  select array_agg(a.attnum) filter (where a.attname in ('workspace_id', 'factory_id', 'bot_id')) scope,
+    array_agg(a.attnum) filter (where a.attname not in ('workspace_id', 'factory_id', 'bot_id')) own,
     array_agg(format('(%I IS NOT NULL)', a.attname)) implied
   from pg_attribute a where a.attrelid = c.conrelid and a.attnum = any(c.conkey)
 ) k
 where c.contype = 'f' and c.connamespace = 'public'::regnamespace
+  and (c.confrelid in (select relid from cascade_parent)
+    or c.confrelid in ('public.workspace_members'::regclass, 'public.pipeline_stages'::regclass)
+      and c.conrelid in ('public.sessions'::regclass, 'public.agent_jobs'::regclass, 'public.agent_runs'::regclass))
   and not exists (
     select 1 from pg_index i
     where i.indrelid = c.conrelid and i.indisvalid
@@ -34,9 +45,11 @@ where c.contype = 'f' and c.connamespace = 'public'::regnamespace
         where x.attnum <> all(coalesce(k.scope, '{}')) order by x.n limit 1) = any(k.own));
 
 select set_eq('select key from pg_temp.unserved', array[
-  -- One row per released review hold, so the table stays small.
-  'session_review_hold_releases(artifact_id)'
-], 'every foreign key the deletion cascade walks per session, job or run has a usable index');
+  -- One row per finished benchmark trial, so the table stays small.
+  'factory_benchmark_trial_results(inference_receipt_id)',
+  -- One lookup per stage, which reads sessions_workspace_current_stage_idx instead of the table.
+  'sessions(current_stage_id)'
+], 'every public foreign key the deletion cascade walks in bulk has a usable index');
 
 -- The same property as the planner sees it, for the lookup that stopped deletions first.
 create function pg_temp.plan_of(statement text) returns text language plpgsql as $$
