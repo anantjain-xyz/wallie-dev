@@ -166,7 +166,7 @@ const cachedText = (text: string) => ({ type: "text" as const, text, cache_contr
  */
 function withCacheBreakpoints(messages: readonly BotChatMessage[], conversation: boolean) {
   const newest = conversation
-    ? messages.findLastIndex(({ role }) => role === "user" || role === "tool")
+    ? messages.map(({ role }) => role === "user" || role === "tool").lastIndexOf(true)
     : -1;
   return messages.map((message, index) => {
     if (message.role === "system") {
@@ -183,7 +183,9 @@ function withCacheBreakpoints(messages: readonly BotChatMessage[], conversation:
       return message.content.trim()
         ? { ...message, content: [cachedText(message.content)] }
         : message;
-    const last = message.content.findLastIndex((part) => part.type === "text" && part.text.trim());
+    const last = message.content
+      .map((part) => part.type === "text" && part.text.trim() !== "")
+      .lastIndexOf(true);
     return {
       ...message,
       content: message.content.map((part, at) =>
