@@ -347,6 +347,11 @@ export function createRealtimeRecovery(
     schedule();
   }
 
+  /** Showing the tab catches up; hiding it misses nothing, so it must not read. */
+  function visibilityChanged() {
+    if (document.visibilityState !== "hidden") resume();
+  }
+
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -389,6 +394,13 @@ export function createRealtimeRecovery(
       };
     },
     /**
+     * Read every source at once when a page starts, without the wait that
+     * merges bursts. A join during this read still gets its own catch-up read.
+     */
+    readFirst() {
+      requestRefresh(0);
+    },
+    /**
      * Coalesce projection invalidations, including changes during an active read.
      * With a key, only that source re-reads; a page-wide read still covers it.
      */
@@ -403,13 +415,13 @@ export function createRealtimeRecovery(
     attach() {
       window.addEventListener("online", resume);
       window.addEventListener("offline", resume);
-      document.addEventListener("visibilitychange", resume);
+      document.addEventListener("visibilitychange", visibilityChanged);
       publish();
       schedule();
       return () => {
         window.removeEventListener("online", resume);
         window.removeEventListener("offline", resume);
-        document.removeEventListener("visibilitychange", resume);
+        document.removeEventListener("visibilitychange", visibilityChanged);
         clearTimeout(timer);
         clearTimeout(refreshTimer);
         refreshTimer = undefined;

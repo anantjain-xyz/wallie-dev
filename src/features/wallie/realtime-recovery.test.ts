@@ -14,6 +14,7 @@ describe("page realtime recovery", () => {
   afterEach(() => {
     cleanups.splice(0).forEach((cleanup) => cleanup());
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   function setup() {
@@ -163,6 +164,31 @@ describe("page realtime recovery", () => {
     resolve();
     await vi.advanceTimersByTimeAsync(200);
     expect(run.refresh).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it("starts the first read at once, and reads once more for a join during it", async () => {
+    const { recovery, source } = setup();
+    const run = source("run");
+    let finish!: () => void;
+    run.refresh.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
+    recovery.readFirst();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+
+    run.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
+    expect(recovery.getSnapshot().connection).toBe("live");
+
+    // Later bursts still wait one second and share one read.
+    for (let event = 0; event < 5; event++) recovery.invalidate();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(run.refresh).toHaveBeenCalledTimes(3);
   });
@@ -347,6 +373,30 @@ describe("page realtime recovery", () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(run.refresh).toHaveBeenCalledTimes(2);
     expect(run.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not read when the tab is hidden, and catches up when it is shown", async () => {
+    const { recovery, source } = setup();
+    // Always available, like the layout subscriptions that keep updating in a hidden tab.
+    const run = source("run");
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    run.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+
+    recovery.invalidate();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
+
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(3);
   });
 
   it("requires a fresh subscription after offline even without an SDK failure", async () => {

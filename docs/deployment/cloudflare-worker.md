@@ -112,7 +112,7 @@ remains available through `pnpm worker`.
 
 ## Delivery and recovery
 
-- Vercel wakes the dispatcher after successful creation, approval, rejection, retry, and Cursor sign-in commits. The request has no job payload and times out after two seconds; a failed wake does not undo accepted work.
+- Vercel wakes the dispatcher after successful creation, approval, rejection, retry, and Cursor sign-in commits. The request has no job payload and times out after two seconds; a failed wake does not undo accepted work. Browser routes for session creation, approval, rejection, clarification answers and retry, and for bot messages and turn retries, start the wake at once but respond without waiting for it.
 - The dispatcher drains due canonical pull request work in the background and looks again two seconds after a drain that processed or failed a row. A due row that nothing can claim, such as an archived session's, waits for the next pass, at most about a minute away.
 - Database claims enforce workspace and global capacity. Each claim and its dispatch record commit in one transaction.
 - Dispatch retries reuse the same Workflow ID. Execution has a separate one-shot database fence; a replay cannot launch a duplicate agent.

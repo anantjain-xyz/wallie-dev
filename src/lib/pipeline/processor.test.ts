@@ -22,6 +22,7 @@ import {
   type AgentProvider,
 } from "@/lib/agent-config/contracts";
 import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
+import { resetPinnedFactoryExecutionCacheForTests } from "@/lib/factory-definitions/runtime-definition";
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
 import { AttemptHandoffError } from "./attempt-handoff";
 
@@ -1243,6 +1244,8 @@ function makeRunner(
 }
 
 // ---- tests --------------------------------------------------------------
+
+beforeEach(resetPinnedFactoryExecutionCacheForTests);
 
 describe("processPipelineJob (generic stage runner)", () => {
   beforeEach(() => {
