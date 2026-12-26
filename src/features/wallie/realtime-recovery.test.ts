@@ -199,6 +199,88 @@ describe("page realtime recovery", () => {
     expect(session.refresh).toHaveBeenCalledTimes(4);
   });
 
+  it("reads each source once after its own join, whenever it joins, then stops", async () => {
+    const { recovery, source } = setup();
+    const session = source("session");
+    const run = source("run");
+    const evidence = source("evidence", false);
+    const reads = () =>
+      [session, run, evidence].map(({ refresh }) => vi.mocked(refresh).mock.calls.length);
+    let finish!: () => void;
+    session.refresh.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
+    session.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reads()).toEqual([1, 0, 0]);
+    // Joining while another source is read neither skips nor widens the catch-up.
+    run.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(reads()).toEqual([1, 0, 0]);
+    finish();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reads()).toEqual([1, 1, 0]);
+    expect(recovery.getSnapshot().connection).toBe("live");
+    await vi.advanceTimersByTimeAsync(3_000);
+    evidence.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reads()).toEqual([1, 1, 1]);
+    expect(recovery.getSnapshot().sources).toEqual({
+      session: "live",
+      run: "live",
+      evidence: "live",
+    });
+    // The poll armed while the others were joining must not re-read the page.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads()).toEqual([1, 1, 1]);
+  });
+
+  it("re-reads a source again when its own channel joins during its read", async () => {
+    const { recovery, source } = setup();
+    const run = source("run");
+    let finish!: () => void;
+    run.refresh.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
+    recovery.invalidate("run");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+    run.status("SUBSCRIBED");
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(recovery.getSnapshot().connection).toBe("connecting");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
+    expect(recovery.getSnapshot().connection).toBe("live");
+  });
+
+  it("keeps re-reading a source that never joins every 10 seconds while others are live", async () => {
+    const { source } = setup();
+    const session = source("session");
+    const silent = source("silent", false);
+    session.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(silent.refresh).not.toHaveBeenCalled();
+    for (let poll = 1; poll <= 2; poll++) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(silent.refresh).toHaveBeenCalledTimes(poll);
+    }
+  });
+
+  it("still retries a live source's deferred read when another source is read meanwhile", async () => {
+    const { recovery, source } = setup();
+    const session = source("session");
+    const transcript = source("transcript");
+    session.status("SUBSCRIBED");
+    transcript.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    session.refresh.mockRejectedValueOnce(new RecoveryDeferredError());
+    recovery.invalidate("session");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(session.refresh).toHaveBeenCalledTimes(2);
+    transcript.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(transcript.refresh).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(session.refresh).toHaveBeenCalledTimes(3);
+  });
+
   it("recreates only unexpectedly closed sources using capped backoff", async () => {
     const { source } = setup();
     const run = source("run");
