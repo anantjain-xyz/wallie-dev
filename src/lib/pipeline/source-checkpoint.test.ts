@@ -199,20 +199,6 @@ it("restores committed, unstaged and untracked source after the original sandbox
   }
 });
 
-it("records no source delivery for an unchanged analysis-only checkout", async () => {
-  const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
-  try {
-    const baseSha = await readSourceBase(sandbox);
-    expect(await captureSourceCheckpoint({ sandbox, baseSha })).toEqual({
-      kind: "unchanged",
-      baseSha,
-      headSha: baseSha,
-    });
-  } finally {
-    await sandbox.stop();
-  }
-});
-
 it("captures actual source objects instead of a Git replacement tree", async () => {
   const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
   try {

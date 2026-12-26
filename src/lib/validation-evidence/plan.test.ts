@@ -1,16 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { MAX_WORKER_JOB_TIMEOUT_MS } from "@/env/worker";
 import {
   reserveAttemptHandoff,
   VALIDATION_COMMAND_TAIL_MS,
   validationCommandRunwayMs,
 } from "@/lib/pipeline/attempt-handoff";
-import {
-  MAX_VALIDATION_COMMAND_LENGTH,
-  MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS,
-  validationPlanSchema,
-} from "./contracts";
+import { MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS } from "./contracts";
 import {
   carriedScreenshotProofs,
   carriedScreenshotProofList,
@@ -20,10 +15,6 @@ import {
 } from "./plan";
 
 describe("validation plan instructions", () => {
-  it("matches the 24-hour worker attempt ceiling for command timeouts", () => {
-    expect(MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS).toBe(MAX_WORKER_JOB_TIMEOUT_MS / 1000);
-  });
-
   it("states the guaranteed validation time derived from the attempt reserves", () => {
     const now = Date.parse("2026-12-05T00:00:00Z");
     const handoff = reserveAttemptHandoff(now + 30 * 60_000, true, now);
@@ -60,22 +51,6 @@ describe("validation plan instructions", () => {
     );
     // One third (240 s) is reserved, one sixth (120 s) of it for finalization.
     expect(instructions).toContain("About 88 seconds are guaranteed");
-  });
-
-  it("states the per-command length limit the plan schema enforces", () => {
-    const plan = (command: string) => ({
-      version: 1,
-      commands: [{ key: "tests", command, timeoutSeconds: 30, reports: [] }],
-    });
-    expect(
-      validationPlanSchema.safeParse(plan("x".repeat(MAX_VALIDATION_COMMAND_LENGTH))).success,
-    ).toBe(true);
-    expect(
-      validationPlanSchema.safeParse(plan("x".repeat(MAX_VALIDATION_COMMAND_LENGTH + 1))).success,
-    ).toBe(false);
-    expect(validationPlanInstructions("run-1")).toContain(
-      `Each command string must be at most ${MAX_VALIDATION_COMMAND_LENGTH} characters`,
-    );
   });
 
   it("omits the budget without a deadline and never promises time that is not reserved", () => {

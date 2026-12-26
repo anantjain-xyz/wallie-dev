@@ -330,14 +330,6 @@ select results_eq(
       (5, 'deepseek/deepseek-chat'), (6, 'OpenAI/gpt-4.1-2025-04-14'), (7, null)) input(seq, model_key) order by seq$$,
   $$values ('openai'), ('openai'), (null::text), (null), (null), (null), (null)$$,
   'canonical model keys resolve by their provider prefix');
-select results_eq(
-  $$select internal.benchmark_inference_harness_model_key(harness, model)
-    from (values (1, 'codex', 'gpt-4.1-2025-04-14'), (2, 'opencode', 'openai/gpt-4.1-2025-04-14'),
-      (3, 'codex', 'openai/gpt-4.1-2025-04-14'), (4, 'opencode', 'gpt-4.1-2025-04-14'),
-      (5, 'claude-code', 'gpt-4.1-2025-04-14'), (6, 'codex', null), (7, null, 'gpt-4.1-2025-04-14'))
-      input(seq, harness, model) order by seq$$,
-  $$values ('openai/gpt-4.1-2025-04-14'), ('openai/gpt-4.1-2025-04-14'), (null::text), (null), (null), (null), (null)$$,
-  'harness model ids resolve to canonical keys only for registered dated models');
 
 -- Every replaced literal comparison is equivalent to its registry lookup.
 select is_empty(

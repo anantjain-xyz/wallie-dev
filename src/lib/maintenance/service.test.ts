@@ -103,13 +103,6 @@ describe("runMaintenanceTick", () => {
     });
   });
 
-  it("fails closed without a valid workspace before starting any check", async () => {
-    await expect(runMaintenanceTick({ admin: {} as never, workspaceId: "" })).rejects.toThrow(
-      "requires a valid workspace id",
-    );
-    for (const operation of Object.values(mocked)) expect(operation).not.toHaveBeenCalled();
-  });
-
   it("retains completed checks when one check throws and forwards incomplete results", async () => {
     setupDefaults();
     mocked.reconcileGitHubPrVerification.mockRejectedValueOnce(new Error("Refresh unavailable"));

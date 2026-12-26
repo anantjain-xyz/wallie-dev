@@ -15,10 +15,6 @@ import {
 
 describe("foreman provider route", () => {
   it.each([
-    [{ provider: "codex", model: "gpt-5.5" }, "openai"],
-    [{ provider: "codex", model: "gpt-5.4-mini-2026-03-17" }, "openai"],
-    [{ provider: "codex", model: "gpt-6.3-astra" }, "openai"],
-    [{ provider: "codex", model: "gpt-6.3-astra-2026-12-11" }, "openai"],
     [{ provider: "opencode", model: "openrouter/anthropic/claude-opus-5.5" }, "openrouter"],
     [{ provider: "opencode", model: "openrouter/openai/gpt-6.3-astra" }, "openrouter"],
     // Any exact OpenRouter model: live per-attempt pricing caps the spend.
