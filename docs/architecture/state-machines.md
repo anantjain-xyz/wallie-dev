@@ -3020,6 +3020,8 @@ In the list the override is keyed to the authoritative title and drops as soon a
 | `polling`   | refresh is `error`                                                 | `idle`                                                           | none                                                   |
 | `polling`   | tenth read                                                         | `timed out`                                                      | Realtime still updates the value                       |
 
+Returning to the tab reads evidence and approval state once: the recovery read reuses the focus read if it is under 1 s old and the channel stayed live. Realtime events of one transaction share a read, which starts at the first of them (`review-read-reuse.ts`).
+
 ### Create session dialog
 
 **State lives in** `src/features/sessions/create-session-dialog.tsx` (outer manager: `activePreviewRef`, `inFlightRef`, `failedRef`, `initialDraft`, `revision`; form: fields, `attemptRef`, `unconfirmedAttempt`). Drafts are held in memory for the life of the mounted dialog, not in `localStorage`.

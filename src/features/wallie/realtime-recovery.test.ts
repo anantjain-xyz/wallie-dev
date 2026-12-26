@@ -14,6 +14,7 @@ describe("page realtime recovery", () => {
   afterEach(() => {
     cleanups.splice(0).forEach((cleanup) => cleanup());
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   function setup() {
@@ -347,6 +348,30 @@ describe("page realtime recovery", () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(run.refresh).toHaveBeenCalledTimes(2);
     expect(run.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not read when the tab is hidden, and catches up when it is shown", async () => {
+    const { recovery, source } = setup();
+    // Always available, like the layout subscriptions that keep updating in a hidden tab.
+    const run = source("run");
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    run.status("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.refresh).toHaveBeenCalledTimes(1);
+
+    recovery.invalidate();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(run.refresh).toHaveBeenCalledTimes(2);
+
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(run.refresh).toHaveBeenCalledTimes(3);
   });
 
   it("requires a fresh subscription after offline even without an SDK failure", async () => {

@@ -1192,7 +1192,7 @@ function BotThreadRowView(props: RowProps) {
         <BotCardView
           botName={props.botName}
           closed={props.cardsClosed}
-          createdPath={props.createdSessions[row.message.id] ?? null}
+          createdPath={props.createdSessions[row.message.id] ?? row.resolution?.sessionPath ?? null}
           edit={props.cardEdits[row.message.id]}
           local={props.cardStates[row.message.id]}
           message={row.message}
