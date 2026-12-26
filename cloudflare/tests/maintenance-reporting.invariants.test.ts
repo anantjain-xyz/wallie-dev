@@ -10,6 +10,7 @@ import type { RecoveryEvent } from "@/lib/worker/recovery-events";
 import { reapOrphanSandboxes, type SandboxReapResult } from "@/worker/sandbox-reaper";
 import { sweepStalledRuns, type StallSweepResult } from "@/worker/stall-detector";
 import { Dispatcher, MaintenanceWorkflow, type Env } from "../index";
+import type { runMaintenanceStep } from "../maintenance-steps";
 
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
 vi.mock("@/lib/pipeline/canonical-pr-publisher", () => ({ drainCanonicalPullRequests: vi.fn() }));
@@ -20,6 +21,22 @@ vi.mock("@/lib/bots/events", () => ({
   drainBotSessionEvents: vi.fn(),
   createBotSessionEventDrainer: () => ({ run: () => false, hasMore: () => false }),
 }));
+
+type Perform = (name: string, task: () => Promise<unknown>) => Promise<unknown>;
+const pass = vi.hoisted(() => ({ perform: undefined as Perform | undefined }));
+/** Runs each grouped step for real, with every task inside it carried out by `perform`. */
+vi.mock("../maintenance-steps", async (importOriginal) => {
+  const actual = await importOriginal<{ runMaintenanceStep: typeof runMaintenanceStep }>();
+  const inline = { do: (...args: unknown[]) => (args.at(-1) as () => Promise<unknown>)() };
+  return {
+    runMaintenanceStep: ((_step, name, tasks) =>
+      actual.runMaintenanceStep(
+        inline as unknown as Parameters<typeof runMaintenanceStep>[0],
+        name,
+        tasks.map(([task, run]) => [task, () => pass.perform!(task, async () => run())]),
+      )) satisfies typeof runMaintenanceStep,
+  };
+});
 
 const bindings = env as unknown as Env;
 let output: { message: unknown; error: unknown; task: unknown }[];
@@ -35,8 +52,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-/** Runs one maintenance cycle whose durable steps are carried out by `perform`. */
-async function maintain(perform: (name: string, task: () => Promise<unknown>) => Promise<unknown>) {
+/** Runs one maintenance cycle whose tasks and ungrouped steps are carried out by `perform`. */
+async function maintain(perform: Perform) {
+  pass.perform = perform;
   const step = {
     do: (name: string, ...rest: unknown[]) => perform(name, rest.at(-1) as () => Promise<unknown>),
   };
@@ -63,7 +81,7 @@ describe("Cloudflare maintenance reporting", () => {
     await maintain(async (name) => void names.push(name));
     // Waking the dispatcher is not a task: its failure fails the Workflow itself.
     const tasks = names.filter((name) => name !== "wake dispatcher");
-    expect(tasks.length).toBeGreaterThan(20);
+    expect(tasks.length).toBeGreaterThan(50);
 
     await fc.assert(
       fc.asyncProperty(

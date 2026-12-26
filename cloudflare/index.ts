@@ -89,6 +89,7 @@ import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
 import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/review-repair";
 import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
+import { runMaintenanceStep, type MaintenanceTask } from "./maintenance-steps";
 
 export interface Env {
   [key: string]: unknown;
@@ -463,7 +464,8 @@ export class CursorAuthWorkflow extends WorkflowEntrypoint<Env, AuthParams> {
 export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number }> {
   override async run(event: WorkflowEvent<{ tick: number }>, step: WorkflowStep) {
     const admin = createSupabaseAdminClient();
-    const tasks = [
+    // Cloudflare bills each step, so tasks share a few. Recovery comes before cleanup and connectors.
+    const checkpoints: MaintenanceTask[] = [
       [
         "queue health",
         async () => {
@@ -490,6 +492,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
           emitRecoveryEvents(result.events, { origin: "cloudflare-maintenance" });
         },
       ],
+    ];
+    const workflows: MaintenanceTask[] = [
       ["accepted triage route", () => drainAcceptedTriageRoute(admin)],
       ["authored workflow entry", () => drainAuthoredFactoryWorkflowBatch(admin)],
       ["workflow branches", () => drainFactoryWorkflowBranches(admin)],
@@ -497,6 +501,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ["exact workflow review", () => drainExactFactoryWorkflowReview(admin)],
       ["exact workflow review repair", () => drainExactFactoryWorkflowReviewRepair(admin)],
       ["expired workflow review", () => expireExactFactoryWorkflowReview(admin)],
+    ];
+    const pullRequests: MaintenanceTask[] = [
       ["canonical PR", () => drainCanonicalPullRequests(admin)],
       ["plan auto-approval", () => drainAutoApprovedPlanStages(admin)],
       [
@@ -537,6 +543,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
           console.log("[cloudflare-maintenance] review-ready holds", result);
         },
       ],
+    ];
+    const recovery: MaintenanceTask[] = [
       [
         "stall recovery",
         async () => {
@@ -566,6 +574,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
           emitRecoveryEvents(result.events, { origin: "cloudflare-maintenance" });
         },
       ],
+    ];
+    const upkeep: MaintenanceTask[] = [
       ["attachment cleanup", () => cleanupExpiredSessionAttachments(admin)],
       ["bot image cleanup", () => cleanupExpiredBotMessageImages(admin)],
       ["run retention", () => drainRunRetention(admin)],
@@ -594,6 +604,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
         },
       ],
       ["factory monitoring incidents", () => drainFactoryMonitoringIncidents(admin)],
+    ];
+    const connectors: MaintenanceTask[] = [
       ["GitHub deferred comments", () => drainGitHubConnectorCommentRetries(admin)],
       [
         "Slack connector inbox",
@@ -629,23 +641,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
           await monitorRuntimeInvariants(admin);
         },
       ],
-    ] as const;
-    for (const [name, task] of tasks) {
-      try {
-        await step.do(
-          name,
-          { timeout: "5 minutes", retries: { limit: 0, delay: "1 second" } },
-          withFailureReason(async () => {
-            await task();
-          }),
-        );
-      } catch (error) {
-        console.warn("[cloudflare-maintenance] task will retry next cycle", {
-          task: name,
-          error: redactedLogError(error),
-        });
-      }
-    }
+    ];
+    await runMaintenanceStep(step, "publish checkpoints", checkpoints);
+    await runMaintenanceStep(step, "advance workflows", workflows);
+    await runMaintenanceStep(step, "advance pull requests", pullRequests);
+    await runMaintenanceStep(step, "recover runs and sandboxes", recovery);
+    await runMaintenanceStep(step, "clean up and run factory work", upkeep);
+    await runMaintenanceStep(step, "run connectors", connectors);
     await step.do("wake dispatcher", () => dispatcher(this.env).kick());
     try {
       await step.do(
