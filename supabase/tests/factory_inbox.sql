@@ -120,8 +120,10 @@ select is((pg_temp.inbox_snapshot(p_before=> (select snapshot->'next' from first
 
 set local request.jwt.claim.sub='57300000-0000-4000-8000-000000000004';
 select is(pg_temp.inbox_snapshot(),null::jsonb,'inactive workspace members have no Inbox');
+select is(pg_temp.inbox_counts(),null::jsonb,'inactive workspace members have no light counts');
 set local request.jwt.claim.sub='57300000-0000-4000-8000-000000000005';
 select is(pg_temp.inbox_snapshot(),null::jsonb,'ownership in a different workspace grants no Inbox access');
+select is(pg_temp.inbox_counts(),null::jsonb,'ownership in a different workspace grants no light counts');
 
 reset role;
 set local request.jwt.claim.role='service_role';
@@ -166,6 +168,15 @@ select is((pg_temp.inbox_counts()->>'review')::int,
   ((select all_counts->>'review' from counts_before_archive)::int
     - (select restricted_counts->>'review' from counts_before_archive)::int),
   'archived factories drop out of the workspace-wide counts');
+
+-- The badge reads the counts straight from the browser, so the function alone
+-- has to refuse a workspace that is being deleted.
+reset role;
+set local request.jwt.claim.role='service_role';
+update public.workspaces set deletion_requested_at=now() where id=pg_temp.inbox_id(10);
+set local role authenticated;
+set local request.jwt.claim.role='authenticated';
+select is(pg_temp.inbox_counts(),null::jsonb,'a workspace being deleted has no light counts');
 
 select * from finish();
 rollback;

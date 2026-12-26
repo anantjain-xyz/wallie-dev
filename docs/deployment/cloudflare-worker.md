@@ -123,6 +123,27 @@ remains available through `pnpm worker`.
 - During credential reconnection, enable only `WALLIE_WORKER_AUTH_ENABLED`. Agent claims and maintenance remain paused until `WALLIE_WORKER_DISPATCH_ENABLED` is enabled. Normal processing also enables sign-in dispatch.
 - Cloudflare-specific HTTP pooling and WebSocket adapters keep Node socket implementations out of provider request paths. Native tests exercise every provider's HTTP validation path and all twelve runner/setup combinations.
 
+## Dispatcher location
+
+The database is in Oregon, so the dispatcher and the Workflows it creates ask
+Cloudflare for western North America (`wnam`). The hint is best effort. Check
+`request.cf.colo` and `response.origin_time` in the Supabase edge logs to see
+where worker calls really come from.
+
+A Durable Object never moves: the hint counts only when a name is first used. The
+dispatcher therefore got a new name, `CURRENT_DISPATCHER` in
+`src/worker/cloudflare/dispatch.ts`. The object it replaced, `production`, is in
+`RETIRED_DISPATCHERS`: its pending alarm fires once more, does nothing, and arms
+no other. Keep every former name in that list.
+
+After a deployment that changes the name, both objects can dispatch for up to
+about five minutes, because Cloudflare lets an active object finish on its old
+code. Database claims keep a job, bot turn, or delivery from running twice, but
+two maintenance Workflows can overlap. Bot turns still running in the old object
+when it resets recover through their leases.
+
+To move back, follow [Undo a dispatcher move](#undo-a-dispatcher-move).
+
 ## Qualification and cutover
 
 Offline checks establish packaging and simulated behavior. **They do not establish
@@ -164,6 +185,33 @@ ordered capture.
 ## Rollback
 
 - Set `WALLIE_WORKER_DISPATCH_ENABLED=false` through the controlled deployment configuration to stop claims and maintenance scheduling from subsequent dispatcher batches. Keep that setting effective on automatic builds. An already running batch can claim up to `WORKER_MAX_CONCURRENT_JOBS` jobs and schedule maintenance. Wait for it to return and account for its claims before rolling back. Existing attempts finish or recover through their captured ownership guards.
-- Select the previous Cloudflare revision for subsequent attempts and coordinate the automatic deployment source so the next build does not immediately reintroduce the bad revision. Preserve the dispatcher binding, Workflow classes, database records, checkpoints, and delivery outbox.
+- Select the previous Cloudflare revision for subsequent attempts and coordinate the automatic deployment source so the next build does not immediately reintroduce the bad revision. Preserve the dispatcher binding, Workflow classes, database records, checkpoints, and delivery outbox. A revision from before a dispatcher move needs [extra steps](#undo-a-dispatcher-move), or two dispatchers run.
 - For schema changes, retain compatibility with in-flight Workflow versions. Never delete Workflow definitions or Durable Object namespaces as part of rollback.
 - Railway is retired. Generic Node/container operations remain documented in [Worker operations](worker-operations.md) and [Worker container](worker-container.md).
+
+### Undo a dispatcher move
+
+Do not simply select a Cloudflare revision, or revert to a commit, from before the
+move. That code does not know the new object is retired, so the new object keeps
+re-arming its alarm and two dispatchers run until someone stops one.
+
+**Preferred: deploy forward.** In `src/worker/cloudflare/dispatch.ts`, set
+`CURRENT_DISPATCHER` to `production` and `RETIRED_DISPATCHERS` to
+`["production-wnam"]`, then deploy. The original object resumes where it was first
+created and the new one retires. To also stop placing Workflows, drop
+`locationHint` from `ensureWorkflow`. Existing attempts continue.
+
+**If an older revision is unavoidable**, stop both alarm chains first:
+
+1. Deploy the current code with `WALLIE_WORKER_DISPATCH_ENABLED=false` and
+   `WALLIE_WORKER_AUTH_ENABLED=false`. Both must be off: either one keeps the
+   alarm armed. Attempts that already started continue; new jobs and bot replies
+   wait until step 3.
+2. Wait at least seven minutes: up to five for an active object to take the new
+   configuration and one for its last alarm. Confirm that
+   `claim_next_worker_dispatch` calls have stopped in the Supabase edge logs.
+3. Select the older revision with its previous flag values. Cron and web wake-ups
+   then start only the dispatcher that revision names.
+
+If an older revision is already live and two dispatchers run, redeploy the current
+code, or do steps 1 to 3.

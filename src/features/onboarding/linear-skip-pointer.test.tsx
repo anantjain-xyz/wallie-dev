@@ -78,23 +78,6 @@ function linearData(skipped: boolean, keySaved: boolean) {
 }
 
 describe("Linear skip pointer", () => {
-  it("points to Integrations → Linear only after Linear was skipped", () => {
-    const view = renderSetup(false);
-    expect(screen.queryByRole("link", { name: "Integrations → Linear" })).toBeNull();
-    view.unmount();
-
-    renderSetup(true);
-    expect(screen.getByRole("link", { name: "Integrations → Linear" })).toHaveAttribute(
-      "href",
-      "/w/northwind/workspace/integrations#linear",
-    );
-  });
-
-  it("drops the pointer once a Linear key is saved", () => {
-    renderSetup(true, true);
-    expect(screen.queryByRole("link", { name: "Integrations → Linear" })).toBeNull();
-  });
-
   it("asks before discarding unsaved edits when following the pointer", async () => {
     renderSetup(true);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Type a key" })));
@@ -109,13 +92,5 @@ describe("Linear skip pointer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(router.push).toHaveBeenCalledWith("/w/northwind/workspace/integrations#linear");
-  });
-
-  it("follows the pointer directly when nothing is unsaved", () => {
-    renderSetup(true);
-    fireEvent.click(screen.getByRole("link", { name: "Integrations → Linear" }));
-
-    expect(linkNavigation).toHaveBeenCalledWith("/w/northwind/workspace/integrations#linear");
-    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });

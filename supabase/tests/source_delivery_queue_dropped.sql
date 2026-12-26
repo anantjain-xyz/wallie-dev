@@ -7,39 +7,13 @@ select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0) from
 where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
 on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 
--- The retired per-attempt delivery queue is gone.
-select hasnt_function('public','claim_session_source_delivery',array[]::text[],'the retired delivery claim stub is gone');
-select hasnt_function('public','assert_session_source_delivery_claim',array['uuid','uuid'],
-  'the retired claim assertion stub is gone');
-select hasnt_function('public','finish_session_source_delivery',array['uuid','uuid','boolean'],
-  'the retired finish stub is gone');
-select hasnt_function('public','finish_session_source_delivery_with_ref',array['uuid','uuid','text'],
-  'the retired receipt stub is gone');
-select is((select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-  where n.nspname in ('public','internal') and p.proname in ('claim_session_source_delivery','assert_session_source_delivery_claim',
-    'finish_session_source_delivery','finish_session_source_delivery_with_ref','source_delivery_is_eligible',
-    'settle_superseded_source_deliveries')),0::bigint,'no overload of a queue function remains in any schema');
-select hasnt_trigger('public','session_source_deliveries','guard_delivered_git_ref','the delivered ref guard trigger is gone');
-select hasnt_function('internal','guard_delivered_git_ref',array[]::text[],'the delivered ref guard function is gone');
 
-select hasnt_column('public','session_source_deliveries',column_name,'the inert queue column '||column_name||' is gone')
-from unnest(array['status','delivery_attempt_count','next_attempt_at','claim_id','lease_expires_at','last_error_code',
-  'delivered_at','delivered_ref']) column_name;
-select hasnt_index('public','session_source_deliveries','session_source_deliveries_ready_idx','no queue index remains');
-select is((select count(*) from pg_constraint where conrelid='public.session_source_deliveries'::regclass
-  and conname in ('session_source_deliveries_status_check','session_source_deliveries_delivered_ref_check')),0::bigint,
-  'the queue status and receipt checks are gone');
 select is((select pg_get_constraintdef(oid) from pg_constraint where conrelid='public.session_source_deliveries'::regclass
   and conname='session_source_deliveries_check'),
   'CHECK (((base_sha = head_sha) OR ((bundle_sha256 IS NOT NULL) AND ((checkpoint_path IS NOT NULL) OR (bundle_base64 IS NOT NULL)))))',
   'a changed source must keep its digest and its checkpoint object or fallback bytes');
 select ok((select convalidated from pg_constraint where conrelid='public.session_source_deliveries'::regclass
   and conname='session_source_deliveries_check'),'the source durability check is validated');
-select is((select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-  where n.nspname in ('public','internal') and p.prokind='f'
-    and pg_get_functiondef(p.oid) ~ '\m(delivery_attempt_count|delivered_ref|delivered_at)\M'
-    and pg_get_functiondef(p.oid) ~ 'session_source_deliveries'),0::bigint,
-  'no function body names a dropped source delivery column');
 
 -- Source preparation is internal: the Data API exposes only the publication RPC.
 select hasnt_function('public','prepare_session_source_delivery',

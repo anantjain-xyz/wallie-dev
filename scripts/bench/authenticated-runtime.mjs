@@ -16,7 +16,9 @@ const volumes = [160, 3200];
 const warmups = 2;
 const baseEnv = Object.fromEntries(
   Object.entries(process.env).filter(([key]) =>
-    /^(PATH|HOME|CI|LANG|LC_ALL|TMPDIR|COREPACK_HOME|PNPM_HOME)$/.test(key),
+    /^(PATH|HOME|CI|LANG|LC_ALL|TMPDIR|COREPACK_HOME|PNPM_HOME|WALLIE_SKIP_BUILD_TYPECHECK)$/.test(
+      key,
+    ),
   ),
 );
 

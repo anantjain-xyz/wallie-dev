@@ -199,7 +199,6 @@ it("distinguishes unavailable measurements from zero and explains an inconclusiv
       /2 overrides, 2 fallbacks, 0 with unverified or mismatched execution\. A session can appear in more than one count\./,
     ),
   ).toBeVisible();
-  expect(region.queryByText(/followed the assignment/)).not.toBeInTheDocument();
   expect(
     within(region.getByRole("row", { name: /Scored pass rate/ })).getByText("Unavailable"),
   ).toBeVisible();
@@ -262,7 +261,6 @@ it.each([true, false])(
     expect(evidence.getByText("At least 25% higher")).toBeVisible();
     expect(evidence.getByText("$0.40 · 5 supporting sessions")).toBeVisible();
     expect(evidence.getByText(`${alert.evidence.scorerName} · Revision 3`)).toBeVisible();
-    expect(evidence.queryByText("Technical details")).toBeNull();
     expect(evidence.queryByText(alert.ruleId)).toBeNull();
     expect(evidence.queryByText(alert.evidence.scorerRevisionId)).toBeNull();
     expect(

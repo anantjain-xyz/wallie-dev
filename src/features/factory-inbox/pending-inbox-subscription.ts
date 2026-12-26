@@ -5,7 +5,7 @@ import {
   loadSupabaseBrowserClient,
   subscribeDeferredAuthenticatedChannel,
 } from "@/lib/supabase/deferred-browser";
-import { factoryInboxCountsSchema } from "@/lib/factories/inbox-schema";
+import { factoryInboxCountsRpcSchema } from "@/lib/factories/inbox-schema";
 import { createRealtimeRecovery } from "@/features/wallie/realtime-recovery";
 
 export const PENDING_INBOX_ACCESS_RECHECK_MS = 30_000;
@@ -49,15 +49,23 @@ function defaultVisible() {
   return typeof document === "undefined" || document.visibilityState === "visible";
 }
 
-async function fetchPendingInboxCounts(workspaceId: string, signal: AbortSignal) {
-  const query = new URLSearchParams({ workspaceId });
-  const response = await fetch(`/api/factories/inbox/counts?${query}`, {
-    cache: "no-store",
-    signal,
-  });
-  if (!response.ok) throw new PendingInboxFetchError(response.status);
-  const verified = factoryInboxCountsSchema.parse(await response.json());
-  return verified.counts;
+/**
+ * `get_factory_inbox_counts` through the browser client. The function itself
+ * requires an active human member of a workspace that is not being deleted and
+ * returns null to anyone else.
+ */
+async function fetchPendingInboxCounts(
+  config: SupabasePublicConfig | null,
+  workspaceId: string,
+  signal: AbortSignal,
+): Promise<PendingInboxCounts> {
+  const supabase = await loadSupabaseBrowserClient(config);
+  const { data, error, status } = await supabase
+    .rpc("get_factory_inbox_counts", { p_workspace_id: workspaceId })
+    .abortSignal(signal);
+  if (error) throw new PendingInboxFetchError(status);
+  if (data === null) throw new PendingInboxFetchError(404);
+  return factoryInboxCountsRpcSchema.parse(data);
 }
 
 export type PendingInboxSubscriptionOptions = {
@@ -101,7 +109,8 @@ export function createPendingInboxSubscription(
   const visible = options.visible ?? defaultVisible;
   const now = options.now ?? Date.now;
   const loadCounts =
-    options.fetchCounts ?? ((signal: AbortSignal) => fetchPendingInboxCounts(workspaceId, signal));
+    options.fetchCounts ??
+    ((signal: AbortSignal) => fetchPendingInboxCounts(config, workspaceId, signal));
   const topic = `inbox-pending:${workspaceId}:${memberId}`;
 
   let snapshot: PendingInboxSnapshot = INITIAL_SNAPSHOT;

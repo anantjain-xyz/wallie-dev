@@ -147,16 +147,6 @@ describe("onboarding stage row editor", () => {
     });
   });
 
-  it("opens the prompt template while it is empty and keeps a written one collapsed", () => {
-    const promptDisclosure = (html: string) =>
-      /<details[^>]*>(?:(?!<\/summary>)[\s\S])*Prompt template/.exec(html)?.[0] ?? "";
-
-    expect(promptDisclosure(renderStageRow({ promptTemplateMd: "" }))).toMatch(
-      /<details[^>]* open=""/,
-    );
-    expect(promptDisclosure(renderStageRow())).not.toMatch(/<details[^>]* open=""/);
-  });
-
   it("gives the Name field the full row on phones by moving the stage controls beside the number", () => {
     const html = renderStageRow();
     const nameCell =

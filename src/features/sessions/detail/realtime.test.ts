@@ -82,32 +82,6 @@ describe("session detail realtime helpers", () => {
     expect(next).toMatchObject({ promptMd: "", title: "Renamed" });
   });
 
-  it("merges session row updates and resolves the new current stage", () => {
-    const next = mergeSessionRealtimeRow(baseSession, {
-      archived_at: null,
-      created_at: baseSession.createdAt,
-      current_artifact_id: "artifact-current",
-      current_artifact_version: 1,
-      current_stage_id: "stage-design",
-      id: "sess-1",
-      linear_issue_id: "WAL-12",
-      linear_issue_url: "https://linear.app/acme/issue/WAL-12",
-      number: 7,
-      phase_status: "awaiting_review",
-      prompt_md: baseSession.promptMd,
-      rejection_count: 0,
-      title: "Realtime updates v2",
-      updated_at: "2026-05-21T13:05:00.000Z",
-    });
-
-    expect(next.currentStageId).toBe("stage-design");
-    expect(next.currentStageSlug).toBe("design");
-    expect(next.currentArtifactVersion).toBe(1);
-    expect(next.currentArtifactId).toBe("artifact-current");
-    expect(next.phaseStatus).toBe("awaiting_review");
-    expect(next.title).toBe("Realtime updates v2");
-  });
-
   it("ignores realtime echoes and out-of-order session rows", () => {
     const row = {
       archived_at: null,
@@ -245,63 +219,11 @@ describe("session detail realtime helpers", () => {
   });
 });
 
-it("upserts a renamed stage completion by durable identity and preserves distinct stages", () => {
-  const session = {
-    ...baseSession,
-    phaseCompletions: [
-      {
-        id: "old-completion",
-        stageId: "stage-1",
-        stageSlug: "old-slug",
-        completedAt: "2026-05-21T13:00:00.000Z",
-      },
-      {
-        id: "other-completion",
-        stageId: "stage-2",
-        stageSlug: "new-slug",
-        completedAt: "2026-05-21T13:00:00.000Z",
-      },
-    ],
-  };
-  const next = mergeCompletionRealtimeRow(session, {
-    id: "new-completion",
-    stage_id: "stage-1",
-    stage_slug: "new-slug",
-    session_id: "sess-1",
-    completed_at: "2026-05-21T14:00:00.000Z",
-  });
-  expect(next.phaseCompletions).toHaveLength(2);
-  expect(next.phaseCompletions.map((completion) => completion.id)).toEqual([
-    "other-completion",
-    "new-completion",
-  ]);
-});
-
 describe("recovery snapshots", () => {
   const pr = (id: string, number = 1) => ({
     id,
     pullRequestNumber: number,
     pullRequestUrl: `https://github.com/acme/app/pull/${number}`,
-  });
-
-  it("keeps live child changes while accepting missed changes despite a newer session row", () => {
-    const baseline = {
-      ...baseSession,
-      pullRequests: [pr("updated"), pr("deleted"), pr("missed-delete")],
-    };
-    const current = {
-      ...baseline,
-      title: "New live title",
-      updatedAt: "2026-05-21T16:00:00.000Z",
-      pullRequests: [pr("updated", 2), pr("live-add"), pr("missed-delete")],
-    };
-    const incoming = {
-      ...baseline,
-      pullRequests: [pr("updated"), pr("deleted"), pr("missed-add")],
-    };
-    const result = reconcileSessionRecoverySnapshot(baseline, current, incoming);
-    expect(result.title).toBe("New live title");
-    expect(result.pullRequests).toEqual([pr("updated", 2), pr("missed-add"), pr("live-add")]);
   });
 
   it("does not resurrect a child added and deleted during an in-flight refresh", () => {

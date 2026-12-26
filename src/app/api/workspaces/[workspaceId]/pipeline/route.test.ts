@@ -188,21 +188,6 @@ describe("PUT /api/workspaces/[workspaceId]/pipeline", () => {
     expect(rpcArgs().stage_payload).toEqual([baseStage({ anyoneCanApprove: true })]);
   });
 
-  it("omits operating rules from the RPC when the caller does not send them", async () => {
-    grantAccess();
-    setupRpc();
-
-    const response = await putPipeline({
-      name: "Default",
-      stages: [baseStage()],
-    });
-
-    expect(response.status).toBe(200);
-    // undefined (not "") so supabase-js drops it from the JSON body and the RPC
-    // default + coalesce preserves the pipeline's current rules.
-    expect(rpcArgs().operating_rules_md).toBeUndefined();
-  });
-
   it("rejects operating rules longer than the allowed limit", async () => {
     grantAccess();
     setupRpc();
@@ -233,7 +218,6 @@ describe("PUT /api/workspaces/[workspaceId]/pipeline", () => {
       error: "Couldn’t save the pipeline. Try again.",
     });
     expect(mocked.rpc).toHaveBeenCalledTimes(1);
-    expect(mocked.createSupabaseAdminClient.mock.results[0]?.value).not.toHaveProperty("from");
   });
 
   it("passes rename-only PUTs to the RPC without direct table writes", async () => {

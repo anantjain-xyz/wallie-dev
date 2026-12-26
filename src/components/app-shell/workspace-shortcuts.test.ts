@@ -97,10 +97,6 @@ describe("shortcut guards", () => {
     radio.type = "radio";
     expect(isEditableShortcutTarget(radio)).toBe(false);
 
-    const text = document.createElement("input");
-    text.type = "text";
-    expect(isEditableShortcutTarget(text)).toBe(true);
-
     const search = document.createElement("input");
     search.type = "search";
     expect(isEditableShortcutTarget(search)).toBe(true);

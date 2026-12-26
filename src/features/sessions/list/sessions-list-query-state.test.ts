@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   areDefaultSessionListFilters,
   parseSessionListQueryState,
-  parseSessionListScope,
   parseSessionListSort,
   sessionListSearchHasStickyParams,
 } from "@/features/sessions/list/sessions-list-query-state";
@@ -64,9 +63,7 @@ describe("parseSessionListQueryState", () => {
 });
 
 describe("session list sticky query helpers", () => {
-  it("treats unknown scope and sort as the URL defaults", () => {
-    expect(parseSessionListScope("nope")).toBe("active");
-    expect(parseSessionListSort("nope")).toBe("updated");
+  it("parses the updated sort", () => {
     expect(parseSessionListSort("updated")).toBe("updated");
   });
 

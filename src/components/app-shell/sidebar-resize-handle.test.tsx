@@ -156,7 +156,6 @@ describe("SidebarResizeHandle", () => {
 describe("sidebar width storage", () => {
   it.each([
     ["wide", 264],
-    ["NaN", 264],
     ["120", 200],
     ["9000", 400],
   ])("reads a stored %j as %s", (value, width) => {

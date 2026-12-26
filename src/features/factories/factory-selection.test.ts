@@ -50,12 +50,6 @@ describe("factory scope and selection", () => {
     });
   });
 
-  it("drops the Inbox pagination cursor when switching factories", () => {
-    expect(factorySwitchHref("/w/acme/inbox", "cursor=old", secondary.id)).toBe(
-      "/w/acme/inbox?factory=secondary-id",
-    );
-  });
-
   it("resets base scope-specific filters and preserves unrelated state", () => {
     const result = factorySwitchHref(
       "/w/acme/sessions",

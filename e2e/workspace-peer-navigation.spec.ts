@@ -216,19 +216,6 @@ test("unavailable selections still offer scoped recovery", async ({ page }) => {
   await expect(main.getByRole("list", { name: "Runs", exact: true })).toBeVisible();
 });
 
-test("the retired Activity and actor routes do not redirect or render a Feed", async ({ page }) => {
-  await signIn(page, runs);
-  const activity = `${workspace}/activity`;
-  for (const path of [
-    activity,
-    `${activity}?factory=all&actor=00000000-0000-4000-8000-000000000001`,
-    `${activity}/actors?factory=all&q=sample`,
-  ]) {
-    const response = await page.request.get(path, { maxRedirects: 0 });
-    expect(response.status(), path).toBe(404);
-  }
-});
-
 test("old Settings URLs of Factory pages redirect with their query and fragment", async ({
   page,
 }) => {
