@@ -15,6 +15,9 @@ const member = vi.hoisted(() => ({
 }));
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock("@/lib/supabase/server", () => ({
+  createSupabaseServerClient: async () => session.supabase,
+}));
 vi.mock("@/lib/workspaces/access", () => ({
   requireWorkspaceAccessById: async () => ({
     ok: true,
@@ -55,7 +58,7 @@ const rowIds = (factory: Factory, kind: number) =>
 const at = (rowId: string) =>
   new Date(1_795_000_000_000 + Number(rowId.slice(-4)) * 1_000).toISOString();
 
-/** `factories` rows and the browse RPCs, which answer for one factory, or for every one without it. */
+/** `factories` rows, also embedded in their workspace, and the browse RPCs, which answer for one factory, or for every one without it. */
 function workspaceDatabase(factories: readonly Factory[]) {
   const scoped = (factoryId: unknown) =>
     factories.filter((factory) => factoryId === undefined || factory.id === factoryId);
@@ -136,18 +139,21 @@ function workspaceDatabase(factories: readonly Factory[]) {
           ),
   };
   const from = (table: string) => {
+    const factoryRows = factories.map(({ id: factoryId, name, status }) => ({
+      id: factoryId,
+      name,
+      slug: name.toLowerCase().replace(" ", "-"),
+      status,
+      is_default: false,
+      workspace_id: workspace.id,
+      factory_members: [],
+    }));
     let rows: Array<Record<string, unknown>> =
       table === "factories"
-        ? factories.map(({ id: factoryId, name, status }) => ({
-            id: factoryId,
-            name,
-            slug: name.toLowerCase().replace(" ", "-"),
-            status,
-            is_default: false,
-            workspace_id: workspace.id,
-            factory_members: [],
-          }))
-        : [];
+        ? factoryRows
+        : table === "workspaces"
+          ? [{ ...workspace, factories: factoryRows }]
+          : [];
     const answer = (data: unknown) => Promise.resolve({ data, error: null });
     const query = {
       select: () => query,
@@ -160,7 +166,17 @@ function workspaceDatabase(factories: readonly Factory[]) {
       not: () => query,
       order: () => query,
       limit: () => query,
-      range: (first: number, last: number) => answer(rows.slice(first, last + 1)),
+      range: (first: number, last: number, options?: { referencedTable?: string }) => {
+        const embedded = options?.referencedTable;
+        return answer(
+          embedded
+            ? rows.map((row) => ({
+                ...row,
+                [embedded]: (row[embedded] as unknown[]).slice(first, last + 1),
+              }))
+            : rows.slice(first, last + 1),
+        );
+      },
       maybeSingle: () => answer(rows[0] ?? null),
       then: (resolve: (value: unknown) => unknown) => answer(rows).then(resolve),
     };
