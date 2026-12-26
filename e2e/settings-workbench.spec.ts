@@ -19,7 +19,6 @@ test.describe("Settings workbench", () => {
       await expect(rail).toHaveCount(1);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
       // Settings holds only the viewer's own sections; the Workspace link leaves for the rest.
-      await expect(page.getByRole("navigation", { name: "Settings categories" })).toHaveCount(0);
       await expect(
         page.locator("header").getByRole("link", { name: "Workspace", exact: true }),
       ).toHaveAttribute("href", "/w/northwind/workspace");

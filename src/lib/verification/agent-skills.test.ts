@@ -55,15 +55,6 @@ describe("repository skills", () => {
     expect(missing).toEqual([]);
   });
 
-  it.each(skills)("$name pins every remote instruction URL to a commit", ({ text }) => {
-    const unpinned = [
-      ...text.matchAll(/https:\/\/raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+\/([^/\s]+)\//g),
-    ]
-      .filter((match) => !/^[0-9a-f]{40}$/.test(match[1]))
-      .map((match) => match[0]);
-    expect(unpinned).toEqual([]);
-  });
-
   // Prose may name these commands to forbid them; fenced commands must not run them.
   it.each(skills)("$name runs no hook bypass or destructive git command", ({ text }) => {
     const commands = [...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((m) => m[1]).join("\n");

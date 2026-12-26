@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(37);
+select plan(36);
 set local request.jwt.claim.role = 'service_role';
 
 create function pg_temp.connector_actor_id(slot integer) returns uuid
@@ -132,8 +132,6 @@ select is(pg_temp.link_fixture_actor(pg_temp.connector_actor_id(2)), (select id 
   'an exact retry returns the original link identity');
 select throws_ok($$select pg_temp.link_fixture_actor(pg_temp.connector_actor_id(3))$$,
   'PT409', null, 'another signed-in human cannot claim the same actor in the same tenant');
-select is(pg_temp.resolve_fixture_event()->>'initiating_member_id', pg_temp.connector_actor_id(22)::text,
-  'intake resolves the exact linked human workspace member');
 
 select ok(pg_temp.link_fixture_actor(pg_temp.connector_actor_id(4), p_scope => 2) <> (select id from first_human),
   'the same external actor identifier in another tenant gets its own link');

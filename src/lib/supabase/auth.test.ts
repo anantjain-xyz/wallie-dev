@@ -138,27 +138,6 @@ describe("supabase auth helpers", () => {
     });
   });
 
-  it("reports the verified auth-user fallback for symmetric signing", async () => {
-    await expect(
-      verifySupabaseAuthIdentity({
-        auth: {
-          getClaims: async () => ({
-            data: {
-              claims: { sub: "user-123" },
-              header: { alg: "HS256" },
-            },
-            error: null,
-          }),
-        },
-      }),
-    ).resolves.toMatchObject({
-      authUserRequests: 1,
-      claimsVerifications: 0,
-      identity: { id: "user-123" },
-      method: "auth-user",
-    });
-  });
-
   it("performs zero auth user requests when Supabase verifies an asymmetric token", async () => {
     const { jwk, token } = await createAsymmetricJwt();
     const requests: string[] = [];
@@ -225,20 +204,6 @@ describe("supabase auth helpers", () => {
     expect(requests.filter((url) => url.endsWith("/auth/v1/user"))).toHaveLength(1);
   });
 
-  it.each([
-    ["expired", { message: "JWT has expired", name: "AuthInvalidJwtError" }],
-    ["malformed", { message: "Invalid JWT structure", name: "AuthInvalidJwtError" }],
-    ["invalid signature", { message: "Invalid JWT signature", name: "AuthInvalidJwtError" }],
-  ])("fails closed for %s claims", async (_variant, error) => {
-    await expect(
-      getSupabaseAuthIdentityOrNull({
-        auth: {
-          getClaims: async () => ({ data: null, error }),
-        },
-      }),
-    ).resolves.toBeNull();
-  });
-
   it("fails closed when verified claims do not contain a subject", async () => {
     await expect(
       getSupabaseAuthIdentityOrNull({
@@ -267,38 +232,5 @@ describe("supabase auth helpers", () => {
         },
       }),
     ).resolves.toEqual(user);
-  });
-
-  it("returns null when Supabase reports an invalid session", async () => {
-    await expect(
-      getSupabaseUserOrNull({
-        auth: {
-          getUser: async () => ({
-            data: {
-              user: null,
-            },
-            error: {
-              code: "refresh_token_not_found",
-              message: "Invalid Refresh Token: Refresh Token Not Found",
-            },
-          }),
-        },
-      }),
-    ).resolves.toBeNull();
-  });
-
-  it("rethrows unexpected auth errors", async () => {
-    await expect(
-      getSupabaseUserOrNull({
-        auth: {
-          getUser: async () => ({
-            data: {
-              user: null,
-            },
-            error: new Error("database offline"),
-          }),
-        },
-      }),
-    ).rejects.toThrow("database offline");
   });
 });

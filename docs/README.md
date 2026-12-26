@@ -5,14 +5,15 @@ conventions, then use this page to find the owner of the part of Wallie you are
 changing. Read the narrowest relevant document before following links into the
 implementation.
 
-| If you need to…                   | Start here                                                                                                                         |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Understand how Wallie works       | [Architecture](architecture/architecture.md) and the contracts in [architecture/](architecture/)                                   |
-| Deploy or operate Wallie          | [Self-hosting](deployment/self-hosting.md), [deployment guides](deployment/), or the [AWS runbook index](deployment/aws/README.md) |
-| Validate a change                 | [Verification](development/verification.md)                                                                                        |
-| See what a past bug broke         | [Bug-fix invariants](development/bug-fix-invariants/README.md)                                                                     |
-| Build a UI consistent with Wallie | [Design contracts](design/) and the [design reference suite](development/verification.md#current-design-reference)                 |
-| Measure performance               | [Navigation benchmark](performance/navigation-bench.md) and [performance reports](performance/)                                    |
+| If you need to…                            | Start here                                                                                                                         |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Understand how Wallie works                | [Architecture](architecture/architecture.md) and the contracts in [architecture/](architecture/)                                   |
+| Deploy or operate Wallie                   | [Self-hosting](deployment/self-hosting.md), [deployment guides](deployment/), or the [AWS runbook index](deployment/aws/README.md) |
+| Validate a change                          | [Verification](development/verification.md)                                                                                        |
+| See what a past bug broke                  | [Bug-fix invariants](development/bug-fix-invariants/README.md)                                                                     |
+| See which tests have caught a real mistake | [Good tests](development/good-tests.md)                                                                                            |
+| Build a UI consistent with Wallie          | [Design contracts](design/) and the [design reference suite](development/verification.md#current-design-reference)                 |
+| Measure performance                        | [Navigation benchmark](performance/navigation-bench.md) and [performance reports](performance/)                                    |
 
 ## Task map
 

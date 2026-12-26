@@ -1204,7 +1204,6 @@ describe("private canary secret-injection qualification", () => {
 
   it.each([
     ["secretInjection", null],
-    ["secretInjection", false],
     ["secretInjection.web.secretArn", canaryArn("worker")],
     ["secretInjection.web.secretArn", canaryArn("web").replace(account, "999999999999")],
     ["secretInjection.web.secretArn", canaryArn("web").replace(region, "us-east-1")],

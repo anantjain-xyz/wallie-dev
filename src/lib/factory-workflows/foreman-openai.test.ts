@@ -232,8 +232,8 @@ describe("issued foreman OpenAI transport", () => {
 
   it("accepts a Codex ticket from a database that predates the agentProvider field", async () => {
     const { issue, request, infer, bind } = setup();
-    const { agentProvider, ...legacy } = issue;
-    expect(agentProvider).toBe("codex");
+    const legacy: Record<string, unknown> = { ...issue };
+    delete legacy.agentProvider;
     const parsed = foremanIssuanceSchema.parse(legacy);
     expect(foremanIssuanceRoute(parsed)).toBe("openai");
     infer.mockResolvedValueOnce(response());

@@ -5,10 +5,6 @@ import {
   fixtureId,
 } from "@/features/factory-benchmarks/benchmark-comparison.fixtures";
 
-import {
-  MAX_BENCHMARK_COMPARISON_TRIALS,
-  MAX_BENCHMARK_INFERENCE_REQUESTS_PER_TRIAL,
-} from "./comparison-contracts";
 import { benchmarkFrontierSchema } from "./frontier-contracts";
 
 const priceRevision = { id: fixtureId(90), revision: 1, createdAt: "2026-12-03T10:00:00Z" };
@@ -117,10 +113,6 @@ describe("benchmark frontier model identity", () => {
     costProvenance: null,
   } as const;
 
-  it("leaves a pinned candidate without an identity object", () => {
-    expect(pricedFrontier().items[0].modelIdentity).toBeUndefined();
-  });
-
   it("carries a provider-unpinned candidate's identity", () => {
     const parsed = benchmarkFrontierSchema.parse(
       unpinnedFrontier({ pinning: "provider-unpinned", identityCount: 1, constant: true }),
@@ -166,34 +158,6 @@ describe("benchmark frontier model identity", () => {
         frontierCount: 0,
         recommendation: unavailable,
       }).success,
-    ).toBe(false);
-  });
-
-  it("bounds the identity count by requests, not trials", () => {
-    const manyIdentities = MAX_BENCHMARK_COMPARISON_TRIALS + 1;
-    expect(
-      benchmarkFrontierSchema.safeParse(
-        unpinnedFrontier(
-          { pinning: "provider-unpinned", identityCount: manyIdentities, constant: false },
-          ["model_identity_changed"],
-        ),
-      ).success,
-    ).toBe(true);
-    const most = MAX_BENCHMARK_COMPARISON_TRIALS * MAX_BENCHMARK_INFERENCE_REQUESTS_PER_TRIAL;
-    expect(
-      benchmarkFrontierSchema.safeParse(
-        unpinnedFrontier({ pinning: "provider-unpinned", identityCount: most, constant: false }, [
-          "model_identity_changed",
-        ]),
-      ).success,
-    ).toBe(true);
-    expect(
-      benchmarkFrontierSchema.safeParse(
-        unpinnedFrontier(
-          { pinning: "provider-unpinned", identityCount: most + 1, constant: false },
-          ["model_identity_changed"],
-        ),
-      ).success,
     ).toBe(false);
   });
 

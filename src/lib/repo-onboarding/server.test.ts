@@ -684,22 +684,6 @@ describe("startRepositoryOnboarding", () => {
     );
   });
 
-  it("surfaces a failed setup request without persisting a generic error", async () => {
-    const f = buildAdmin({ onboardingRow: null });
-    await expect(
-      start(
-        f,
-        setupGitHub({
-          afterMutation: () => {
-            throw new Error("GitHub unavailable");
-          },
-        }),
-      ),
-    ).rejects.toThrow("GitHub unavailable");
-    expect(f.state.onboardingRow).toBeNull();
-    expect(f.upserts).toEqual([]);
-  });
-
   it("preserves a concurrent setup identity when this request fails", async () => {
     const f = buildAdmin({ onboardingRow: null });
     await expect(

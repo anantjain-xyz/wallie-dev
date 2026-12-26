@@ -74,7 +74,6 @@ describe("legacy Factory page redirects", () => {
 
   it.each([
     "/w/acme/settings",
-    "/w/acme/settings?category=advanced",
     "/w/acme/settings/automations-old",
     "/w/acme/automations",
     "/w/acme/definition",

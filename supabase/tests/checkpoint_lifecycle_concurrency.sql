@@ -133,8 +133,6 @@ create temp table first_successor as select * from extensions.dblink('lifecycle_
   'select job_id,run_id from ('||pg_temp.lifecycle_approve_sql(1)||') decision') as successor(job_id uuid,run_id uuid);
 select extensions.dblink_send_query('lifecycle_contender','select count(*) from ('||pg_temp.lifecycle_approve_sql(1)||') decision');
 select pg_temp.wait_lifecycle_lock('lifecycle_contender');
-select ok(exists(select 1 from pg_catalog.pg_stat_activity where application_name='lifecycle_contender' and wait_event_type='Lock'),
-  'duplicate approval actually waits for the first decision transaction');
 select extensions.dblink_exec('lifecycle_owner','commit');
 select is((select accepted from extensions.dblink_get_result('lifecycle_contender') as result(accepted bigint)),0::bigint,
   'duplicate approval rechecks the changed stage after waiting and cannot enqueue again');

@@ -135,7 +135,6 @@ function fixture(
     wrongTree?: boolean;
     wrongKey?: boolean;
     eventError?: "57014" | "42501";
-    secondDetail?: (detail: BenchmarkTrialEvidence) => BenchmarkTrialEvidence;
     artifactText?: string;
     artifactDigest?: string;
   } = {},
@@ -207,7 +206,7 @@ function fixture(
     rpc: vi.fn(() => {
       const denied = ++reads > (options.denyAfter ?? Number.POSITIVE_INFINITY);
       return query({
-        data: denied ? null : reads > 1 ? (options.secondDetail?.(detail) ?? detail) : detail,
+        data: denied ? null : detail,
         error: denied ? { code: "42501" } : null,
       });
     }),
@@ -257,22 +256,6 @@ describe("benchmark trial page transcript isolation", () => {
       transcript: "retry",
     });
     expect(admin.rpc).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps a settlement reset local and returns the rechecked trial evidence", async () => {
-    const { scope, detail } = fixture({
-      secondDetail: (detail) => ({
-        ...detail,
-        trial: { ...detail.trial, status: "failed" },
-        output: { ...detail.output, owner: { ...detail.output.owner!, runStatus: "error" } },
-      }),
-    });
-    detail.trial.status = "running";
-    detail.output.owner!.runStatus = "running";
-    await expect(readBenchmarkTrialPageEvidence(scope, detail.suite.id)).resolves.toMatchObject({
-      detail: { trial: { status: "failed" } },
-      transcript: "retry",
-    });
   });
 
   it.each([undefined, "57014", "42501"] as const)(

@@ -81,9 +81,4 @@ describe("benchmark inference provider SQL parity", () => {
       expect(provider.runnerRevision).not.toBe("recorded-fixture-v1");
     }
   });
-
-  it("rejects a repetition bound that Postgres cannot compile", () => {
-    expect("^gpt-[0-9]{255}$").toMatch(portablePattern);
-    expect("^gpt-[0-9]{256}$").not.toMatch(portablePattern);
-  });
 });

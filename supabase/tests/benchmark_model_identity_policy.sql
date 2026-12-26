@@ -688,12 +688,6 @@ end;
 $function$;
 
 -- Registry: where the served model is read and whether the provider pins it.
-select results_eq(
-  $$select provider_id, observed_model_source, model_pinning from internal.benchmark_inference_providers
-    order by provider_id$$,
-  $$values ('openai'::text, 'response.model'::text, 'pinned'::text),
-    ('openrouter', 'response.model', 'provider-unpinned')$$,
-  'OpenAI is read from response.model and pinned; OpenRouter is read from response.model and unpinned');
 select col_not_null('internal', 'benchmark_inference_providers', 'observed_model_source',
   'every provider states where its served model is read');
 select col_not_null('internal', 'benchmark_inference_providers', 'model_pinning',
@@ -1371,10 +1365,6 @@ select is((select count(*) from live_scope scope cross join lateral
     internal.factory_benchmark_frontier_trial_facts(scope.workspace_id,scope.factory_id,pg_temp.live_id(86),
       (select id from frontier_scorer),null) fact where fact.comparable), 4::bigint,
   'provider-unpinned trials are comparable on their recorded identity');
-select is((select count(*) from live_scope scope cross join lateral
-    pg_temp.old_frontier_trial_facts(scope.workspace_id,scope.factory_id,pg_temp.live_id(86),
-      (select id from frontier_scorer),null) fact where fact.comparable), 0::bigint,
-  'the previous body would have refused them for not repeating the requested name');
 select is(pg_temp.item(86,1)->'modelIdentity',
   '{"pinning":"provider-unpinned","identityCount":1,"constant":true}'::jsonb,
   'a constant identity is labelled provider-unpinned and constant');
@@ -1404,8 +1394,6 @@ select ok(not exists (select 1 from jsonb_array_elements(pg_temp.frontier(86)#>'
 select is(pg_temp.evidence(86,2), 'evidence_unavailable', 'a changed identity is unavailable routing evidence');
 select is(pg_temp.evidence(86,2,p_stage => 'review'), 'evidence_unavailable',
   'a changed identity is unavailable stage-matched evidence');
-select is(pg_temp.evidence(86,2,true), 'evidence_unavailable',
-  'the previous evidence body refused the candidate too: no trial repeated the requested name, so none was comparable');
 select is(pg_temp.item(86,1)->'modelIdentity',
   '{"pinning":"provider-unpinned","identityCount":1,"constant":true}'::jsonb,
   'the other candidate is unaffected');

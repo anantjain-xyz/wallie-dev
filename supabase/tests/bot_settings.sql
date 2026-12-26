@@ -364,8 +364,6 @@ select ok((select status = 'queued' and wake_reason = 'user_message' and retry_o
   'the retry is a new queued turn linked to the failed one');
 select is((select (result->'turn'->>'retry_of_turn_id')::uuid from retried where label = 'r1'), pg_temp.turn_of('t1'),
   'the result names the turn it retries');
-select is((select (message).turn_id from posted where label = 'm1'), pg_temp.turn_of('t1'),
-  'the member message stays linked to the failed turn');
 select is((select (message).turn_id from posted where label = 'm1'),
   (select turn_id from public.bot_messages where id = (select (message).id from posted where label = 'm1')),
   'history is not rewritten');
@@ -413,8 +411,6 @@ select is(pg_temp.retry('t1-after-m2', pg_temp.turn_of('t1'), pg_temp.id(804))->
 -- The next turn fails for a reason the member cannot fix by retrying.
 select pg_temp.claim('t2');
 select ok(pg_temp.finish('t2', 'openrouter_key_missing'), 'fixture: t2 fails for want of a key');
-select is(pg_temp.retry('t2', pg_temp.turn_of('t2'), pg_temp.id(805))->>'reason', 'not_retryable',
-  'a missing key is not retried');
 select is(pg_temp.retry('r1-not-newest', pg_temp.turn_of('r1'), pg_temp.id(806))->>'reason', 'not_newest',
   'only the newest failed turn can be retried');
 

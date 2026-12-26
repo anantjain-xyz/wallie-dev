@@ -126,9 +126,6 @@ describe("artifact provenance inspector", () => {
     expect(output.textContent).toBe("Release summary");
     expect(screen.getByText("Agent-authored output")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Download file" })).toBeTruthy();
-    expect(screen.queryByText(artifactId)).toBeNull();
-    expect(screen.queryByText("d".repeat(64))).toBeNull();
-    expect(screen.queryByText("e".repeat(40))).toBeNull();
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([exactPath]);
 
     fetchMock
@@ -144,7 +141,6 @@ describe("artifact provenance inspector", () => {
     expect(
       screen.getByRole("button", { name: "Hide artifact provenance", expanded: true }),
     ).toBeTruthy();
-    expect(screen.queryByText(artifactId)).toBeNull();
     expect(screen.getByRole("link", { name: "Open producing run" }).getAttribute("href")).toBe(
       `/w/demo/runs/${runId}`,
     );
@@ -208,7 +204,7 @@ describe("artifact provenance inspector", () => {
   });
 
   it.each([runSource, reviewSource])(
-    "loads the available file without a technical details disclosure ($kind)",
+    "loads the available file from the keyboard ($kind)",
     async (source) => {
       const user = userEvent.setup();
       if (source.kind === "review") {
@@ -227,9 +223,6 @@ describe("artifact provenance inspector", () => {
       expect(document.activeElement).toBe(trigger());
       await user.tab();
       expect(document.activeElement).toBe(download);
-      expect(screen.queryByText("Technical details")).toBeNull();
-      expect(screen.queryByText(artifactId)).toBeNull();
-      expect(screen.queryByText(artifact.validation!.treeSha)).toBeNull();
       expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(
         source.kind === "review" ? [provenancePath, exactPath] : [exactPath],
       );

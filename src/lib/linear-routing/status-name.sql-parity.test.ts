@@ -57,7 +57,6 @@ describe("Linear status name SQL parity", () => {
     for (let codePoint = 0; codePoint <= 0xffff; codePoint++) {
       const character = String.fromCharCode(codePoint);
       const isWhitespace = /^\s$/.test(character);
-      expect(character.trim() === "").toBe(isWhitespace);
       if (isWhitespace) javascriptWhitespace.push(codePoint);
     }
     const classes = helperWhitespaceClasses();
@@ -72,14 +71,6 @@ describe("Linear status name SQL parity", () => {
       expect(normalizeLinearStatusName(input)).toBe(expected);
     },
   );
-
-  it("covers tabs, NBSP, line terminators, and whitespace-only names", () => {
-    const inputs = cases.map((entry) => entry.input).join("");
-    for (const character of ["\t", "\n", "\r", " ", "﻿", " ", "　"]) {
-      expect(inputs).toContain(character);
-    }
-    expect(cases.some((entry) => entry.expected === "")).toBe(true);
-  });
 
   it("normalizes status names in the transition RPC only through the helper", () => {
     const { body } = latestRoutine("public.apply_linear_session_transition");

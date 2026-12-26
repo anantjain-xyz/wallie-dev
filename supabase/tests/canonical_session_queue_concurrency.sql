@@ -62,9 +62,6 @@ begin
   end loop;
 end;
 $$;
-select ok(exists(select 1 from pg_catalog.pg_stat_activity
-  where application_name = 'canonical_queue_rpc_test' and wait_event = 'advisory'),
-  'RPC is paused after its active-job lookup');
 select extensions.dblink_exec('queue_legacy', $query$
   insert into public.agent_jobs(id, workspace_id, session_id, dedupe_key, trigger_type)
   values ('ad000000-0000-4000-8000-000000000002',

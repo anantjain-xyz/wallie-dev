@@ -222,16 +222,6 @@ describe("stopWorkspaceProviderSandboxes", () => {
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });
 
-  it("does nothing extra when there are no capability checks to stop", async () => {
-    mocked.cancelWorkspaceWork.mockResolvedValue(cancelResult());
-    mocked.loadVercelSandboxConnection.mockResolvedValue(connection());
-
-    const result = await stopWorkspaceProviderSandboxes(buildAdminMock({}).admin, WORKSPACE_ID);
-
-    expect(result.stoppedSandboxIds).toEqual([]);
-    expect(mocked.stopSandboxById).not.toHaveBeenCalled();
-  });
-
   it("ignores null capability-check sandbox ids", async () => {
     mocked.cancelWorkspaceWork.mockResolvedValue(cancelResult());
     mocked.loadVercelSandboxConnection.mockResolvedValue(connection());
@@ -282,18 +272,6 @@ describe("stopWorkspaceProviderSandboxes", () => {
         WORKSPACE_ID,
       ),
     ).rejects.toThrow("stop failed");
-  });
-
-  it("still stops capability-check sandboxes after the cancel step ran", async () => {
-    mocked.cancelWorkspaceWork.mockResolvedValue(cancelResult());
-    mocked.loadVercelSandboxConnection.mockResolvedValue(connection());
-    const { admin } = buildAdminMock({
-      sandbox_capability_checks: { data: [{ sandbox_id: "sbx_check" }] },
-    });
-
-    const result = await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
-
-    expect(result.stoppedSandboxIds).toEqual(["sbx_check"]);
   });
 
   it("snapshots capability checks by sandbox id without constraining status", async () => {

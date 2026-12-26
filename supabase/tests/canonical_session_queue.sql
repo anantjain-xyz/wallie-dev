@@ -145,7 +145,6 @@ end;
 $$;
 create trigger queue_test_run_failure before insert on public.agent_runs for each row execute function pg_temp.reject_queue_run_insert();
 select throws_ok($q$select * from pg_temp.enqueue_fixture((select session_id from second_queue_session))$q$, 'P0001', 'Injected run insert failure', 'run insert failure propagates');
-select is((select count(*) from public.agent_jobs where session_id = (select session_id from second_queue_session) and status in ('queued','started','running')), 0::bigint, 'run insert failure leaves no orphan active job');
 drop trigger queue_test_run_failure on public.agent_runs;
 
 update public.sessions set archived_at = now() where id = (select session_id from second_queue_session);

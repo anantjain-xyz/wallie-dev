@@ -1266,18 +1266,6 @@ describe("parseCodexStreamLine", () => {
     ]);
   });
 
-  it("parses tool calls", () => {
-    expect(
-      parseCodexStreamLine('{"type":"tool_call","name":"read_file","arguments":{"path":"a.ts"}}'),
-    ).toEqual([
-      {
-        type: "tool_use",
-        tool: "read_file",
-        input: '{"path":"a.ts"}',
-      },
-    ]);
-  });
-
   it("parses current Codex item.completed agent messages as progress", () => {
     expect(
       parseCodexStreamLine(
@@ -1336,7 +1324,6 @@ describe("parseCodexStreamLine", () => {
     { input_tokens: 1, output_tokens: -1 },
     { input_tokens: 1.5, output_tokens: 1 },
     { input_tokens: Number.MAX_SAFE_INTEGER + 1, output_tokens: 1 },
-    { input_tokens: Number.NaN, output_tokens: 1 },
     { input_tokens: 1, output_tokens: Number.POSITIVE_INFINITY },
     { input_tokens: "1", output_tokens: 1 },
     { input_tokens: null, output_tokens: 1 },

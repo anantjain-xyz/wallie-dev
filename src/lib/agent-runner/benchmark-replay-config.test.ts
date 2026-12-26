@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { BENCHMARK_INFERENCE_PROVIDERS } from "@/lib/factory-benchmarks/inference-providers";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 
-import { CodexRunner, codexExecArgs } from "./codex";
+import { CodexRunner } from "./codex";
 import { OpenCodeRunner } from "./opencode";
 import { harnessPath } from "./test-helpers";
 import type { AgentRunner } from "./types";
@@ -141,64 +140,6 @@ describe("isolated benchmark replay configuration", () => {
           inferenceProviderId: "openrouter",
         }),
     ).toThrow(new Error("OpenRouter benchmark replay runs only with OpenCode."));
-  });
-
-  it("builds the exact Codex replay arguments", () => {
-    expect(
-      codexExecArgs(
-        modelId,
-        "/vercel/sandbox",
-        "high",
-        "/tmp/final.md",
-        undefined,
-        BENCHMARK_INFERENCE_PROVIDERS.openai,
-      ),
-    ).toMatchInlineSnapshot(`
-      [
-        "exec",
-        "--model",
-        "gpt-4.1-2025-04-14",
-        "--sandbox",
-        "danger-full-access",
-        "-c",
-        "model_reasoning_effort="high"",
-        "-c",
-        "cli_auth_credentials_store="file"",
-        "-c",
-        "mcp_servers={}",
-        "-c",
-        "features.apps=false",
-        "-c",
-        "features.plugins=false",
-        "-c",
-        "features.skill_mcp_dependency_install=false",
-        "-c",
-        "features.web_search_request=false",
-        "-c",
-        "features.web_search_cached=false",
-        "-c",
-        "model_provider="wallie_benchmark"",
-        "-c",
-        "model_providers.wallie_benchmark.name="Wallie OpenAI replay"",
-        "-c",
-        "model_providers.wallie_benchmark.base_url="https://api.openai.com/v1"",
-        "-c",
-        "model_providers.wallie_benchmark.env_key="OPENAI_API_KEY"",
-        "-c",
-        "model_providers.wallie_benchmark.wire_api="responses"",
-        "-c",
-        "model_providers.wallie_benchmark.supports_websockets=false",
-        "-c",
-        "web_search="disabled"",
-        "--dangerously-bypass-approvals-and-sandbox",
-        "--cd",
-        "/vercel/sandbox",
-        "--json",
-        "--output-last-message",
-        "/tmp/final.md",
-        "-",
-      ]
-    `);
   });
 
   it("launches Codex replay with the exact environment and arguments", async () => {

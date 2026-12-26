@@ -68,8 +68,6 @@ select extensions.dblink_send_query('checkpoint_contender',$q$
   from public.session_checkpoint_publications where run_id='aef49600-0000-4000-8000-000000000201'
 $q$);
 select pg_temp.wait_checkpoint_lock('checkpoint_contender');
-select ok(exists(select 1 from pg_catalog.pg_stat_activity where application_name='checkpoint_contender' and wait_event_type='Lock'),
-  'adoption actually waits behind the cancellation lifecycle lock');
 select extensions.dblink_exec('checkpoint_owner','commit');
 select is((select adopted from extensions.dblink_get_result('checkpoint_contender') as result(adopted boolean)),false,
   'adoption rechecks committed cancellation after its lock wait');

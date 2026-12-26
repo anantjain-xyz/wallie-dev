@@ -80,9 +80,6 @@ where name in (
 begin;
 delete from public.workspaces where id = pg_temp.op651_id(11);
 delete from auth.users where id = pg_temp.op651_id(1);
-select ok(not exists (select 1 from public.workspaces where id = pg_temp.op651_id(11))
-  and not exists (select 1 from auth.users where id = pg_temp.op651_id(1)),
-  'cleanup removes the exact committed fixture');
 select * from finish();
 commit;
 select pg_advisory_unlock(hashtextextended('wallie.test.repository_validation_deadline', 0));

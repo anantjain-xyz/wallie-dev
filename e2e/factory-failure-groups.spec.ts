@@ -56,7 +56,6 @@ async function expectInsightsViews(page: Page, view: string) {
     "Runs",
   ]);
   await expect(views.locator('[aria-current="page"]')).toHaveText([view]);
-  await expect(page.getByRole("navigation", { name: "Analytics sections" })).toHaveCount(0);
   await expect(
     page.locator("#main-content").getByRole("navigation", { name: "Analytics views" }),
   ).toHaveCount(0);

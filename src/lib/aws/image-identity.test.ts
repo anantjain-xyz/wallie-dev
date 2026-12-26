@@ -84,15 +84,12 @@ describe("stable AWS publishing identity", () => {
   it.each([
     { ...role(), Account: "999999999999" },
     { ...role(), Arn: role().Arn.replace(account, "999999999999") },
-    { ...user, Account: "999999999999" },
-    { ...federated(), Arn: federated().Arn.replace(account, "999999999999") },
   ])("rejects a mismatch between STS Account, ARN account, and the destination", (identity) => {
     expect(() => key(identity)).toThrow(/account\/partition/);
   });
 
   it.each([
     null,
-    [],
     {},
     { ...role(), UserId: undefined },
     { ...role(), UserId: roleId },

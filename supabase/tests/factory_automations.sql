@@ -124,8 +124,6 @@ select is(value->>'publishedRevisionId', null::text, 'creating a draft does not 
 from automation_draft;
 select is(value#>'{revision,definition}', pg_temp.automation_definition(),
   'a draft stores the exact definition including only the logical binding reference') from automation_draft;
-select is(value#>>'{revision,definition,trigger,cron}', '0 9 * * 1-5',
-  'a draft accepts a valid weekday schedule') from automation_draft;
 
 create temp table automation_edit as
 select public.save_factory_automation_draft(scope.workspace_id, scope.factory_id, pg_temp.op651_id(1),

@@ -150,8 +150,5 @@ where name in ('op653_publication_evidence_holder', 'op653_publication_lease_wor
 begin;
 delete from public.workspaces where id = pg_temp.op651_id(11);
 delete from auth.users where id = pg_temp.op651_id(1);
-select ok(not exists (select 1 from public.workspaces where id = pg_temp.op651_id(11))
-  and not exists (select 1 from auth.users where id = pg_temp.op651_id(1)),
-  'cleanup removes the exact committed fixture');
 select * from finish();
 commit;

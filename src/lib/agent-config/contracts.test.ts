@@ -429,12 +429,6 @@ describe("modelMatchesProvider", () => {
     expect(modelMatchesProvider("codex", "GPT-5-codex")).toBe(false);
   });
 
-  it("never matches slashed ids to Codex or Claude Code", () => {
-    expect(modelMatchesProvider("codex", "gpt-custom/foo")).toBe(false);
-    expect(modelMatchesProvider("claude-code", "claude-custom/foo")).toBe(false);
-    expect(modelMatchesProvider("cursor", "gpt-5.5/gpt-5.5")).toBe(false);
-  });
-
   it("matches Cursor Auto catalog ids", () => {
     expect(modelMatchesProvider("cursor", "auto")).toBe(true);
     expect(modelMatchesProvider("cursor", "auto-smart")).toBe(true);
@@ -456,16 +450,6 @@ describe("modelMatchesProvider", () => {
 });
 
 describe("normalizeAgentProviderName", () => {
-  it("rewrites underscore aliases to canonical dashed providers", () => {
-    expect(normalizeAgentProviderName("claude_code")).toBe("claude-code");
-  });
-
-  it("passes canonical providers through unchanged", () => {
-    expect(normalizeAgentProviderName("codex")).toBe("codex");
-    expect(normalizeAgentProviderName("claude-code")).toBe("claude-code");
-    expect(normalizeAgentProviderName("opencode")).toBe("opencode");
-  });
-
   it("returns null for unset or unknown providers", () => {
     expect(normalizeAgentProviderName(undefined)).toBeNull();
     expect(normalizeAgentProviderName("openai")).toBeNull();

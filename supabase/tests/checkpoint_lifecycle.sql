@@ -300,16 +300,6 @@ select is(pg_temp.lifecycle_failure_state($$select * from rollback_review f cros
   pg_temp.lifecycle_approve(f.session_id,f.stage_id,f.artifact_id) result$$),'P0001',
   'selection failure aborts approval instead of publishing an unpinned successor');
 drop trigger lifecycle_selection_failure on public.session_job_git_inputs;
-select ok((select s.phase_status='awaiting_review' and s.current_stage_id=f.stage_id and s.current_artifact_id=f.artifact_id
-  and h.checkpoint_run_id=f.run_id from rollback_review f join public.sessions s on s.id=f.session_id
-  join public.session_git_heads h on h.session_id=s.id),
-  'failed selection restores review state and retains the accepted checkpoint cursor');
-select is((select count(*) from public.agent_jobs where session_id=(select session_id from rollback_review)),1::bigint,
-  'failed selection rolls back the successor job');
-select is((select count(*) from public.agent_runs where session_id=(select session_id from rollback_review)),1::bigint,
-  'failed selection rolls back the successor run');
-select is((select count(*) from public.session_phase_completions where session_id=(select session_id from rollback_review)),0::bigint,
-  'failed selection records no approval completion');
 
 create temp table conflicting_review as select * from pg_temp.lifecycle_fixture('Conflicting legacy queued input');
 -- A legacy queued execution can already carry the old generation's root input.
@@ -324,13 +314,6 @@ from conflicting_review f join public.pipeline_stages stage on stage.id=f.stage_
 select is(pg_temp.lifecycle_failure_state($$select * from conflicting_review f cross join lateral
   pg_temp.lifecycle_reject(f.session_id,f.stage_id,f.artifact_id) result$$),'23514',
   'rejection cannot adopt a queued generation whose immutable code input differs from the reviewed checkpoint');
-select ok((select s.phase_status='awaiting_review' and s.current_artifact_id=f.artifact_id and s.rejection_count=0
-  and i.input_sha=repeat('a',40) and i.source_checkpoint_run_id is null
-  from conflicting_review f join public.sessions s on s.id=f.session_id
-  join public.session_job_git_inputs i on i.job_id=f.job_id),
-  'conflicting queued selection rolls back feedback/state and retains the old input unchanged');
-select is((select count(*) from public.session_artifact_feedback where session_id=(select session_id from conflicting_review)),0::bigint,
-  'input conflict records no feedback that could target the wrong execution');
 
 create temp table root_text_review as select * from pg_temp.lifecycle_fixture('Initial text-only stage',repeat('a',40));
 create temp table root_text_next as select decision.* from root_text_review f

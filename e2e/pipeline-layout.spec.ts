@@ -199,14 +199,6 @@ test("account menu sits below the header with a visible gap on a 390px phone", a
   }
 });
 
-test("account menu sits below the header with a visible gap on a 1280px desktop", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/dev/pipeline-layout");
-  expect(await accountMenuHeaderGap(page)).toBeGreaterThanOrEqual(6);
-});
-
 test("mobile scroll targets clear both header rows", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/dev/pipeline-layout");

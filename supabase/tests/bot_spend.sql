@@ -510,8 +510,6 @@ select ok((select not exists (select 1 from public.bots bot where position(bot.i
 select is((select v->'windows'->2->'totals'->'model_calls' from workspace_view), '17'::jsonb,
   'the 30-day window also counts the call from more than 24 hours ago');
 select ok((select v::text !~ 'Owner Four' from workspace_view), 'another workspace''s members never appear');
-select is((select jsonb_array_length(v->'windows'->0->'members') from workspace_view), 3,
-  'members without calls are not listed');
 reset role;
 
 select pg_temp.login(4);

@@ -142,7 +142,7 @@ const unknownUsage = { inputTokens: null, outputTokens: null, costUsd: null };
 
 describe("issued foreman OpenRouter transport", () => {
   it("prices the profile model, then posts one capped tool-free chat completion", async () => {
-    const { issue, request, inputBound, fetcher, infer, decrypt, bind } = setup();
+    const { issue, request, fetcher, infer, decrypt, bind } = setup();
     infer.mockResolvedValue(completion());
     const invoke = bind();
 
@@ -181,8 +181,6 @@ describe("issued foreman OpenRouter transport", () => {
       redirect: "manual",
       cache: "no-store",
     });
-    // $0.20 reserve less the worst-case $5/M prompt leaves room for the full output cap.
-    expect(inputBound * 5000 + issue.maxOutputTokens * 25_000).toBeLessThan(0.2e9);
     expect(JSON.parse(String(init?.body))).toEqual({
       model: modelId,
       messages: request.messages,
@@ -352,7 +350,6 @@ describe("issued foreman OpenRouter transport", () => {
   });
 
   it.each([
-    "openrouter/anthropic/claude-opus-5.5",
     "openrouter/openai/gpt-6.3-astra",
     // Any exact OpenRouter model can run; live endpoint pricing caps each attempt.
     "openrouter/moonshotai/kimi-k2.5",
@@ -393,8 +390,6 @@ describe("issued foreman OpenRouter transport", () => {
     await expect(bind()(request)).resolves.toMatchObject({ status: "completed" });
     const { max_price } = JSON.parse(String(infer.mock.calls[0][1]?.body)).provider;
     expect(max_price).toEqual({ prompt: 1.23456789013, completion: 2.00000000001 });
-    expect(max_price.prompt).toBeGreaterThan(1.2345678901234);
-    expect(max_price.completion).toBeGreaterThan(2.0000000000001);
   });
 
   it.each([

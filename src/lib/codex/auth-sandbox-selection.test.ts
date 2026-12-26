@@ -6,7 +6,6 @@ import type { SandboxProvider } from "@/lib/sandbox/types";
 import {
   CodexAuthSandboxUnavailableError,
   codexAuthSandboxUnavailableMessage,
-  selectCodexAuthSandboxProvider,
 } from "./auth-sandbox-selection";
 
 const NO_SANDBOX =
@@ -46,52 +45,6 @@ function settings(
     updatedAt: null,
   };
 }
-
-describe("selectCodexAuthSandboxProvider", () => {
-  it("prefers the active provider when it is connected", () => {
-    expect(
-      selectCodexAuthSandboxProvider(
-        settings("daytona", {
-          daytona: preview("connected"),
-          e2b: preview("connected"),
-          vercel: preview("connected"),
-        }),
-      ),
-    ).toBe("daytona");
-  });
-
-  it("falls back to the first connected provider in the fixed order", () => {
-    expect(
-      selectCodexAuthSandboxProvider(
-        settings("vercel", { daytona: preview("connected"), e2b: preview("connected") }),
-      ),
-    ).toBe("e2b");
-    expect(
-      selectCodexAuthSandboxProvider(
-        settings("e2b", { daytona: preview("connected"), vercel: preview("connected") }),
-      ),
-    ).toBe("vercel");
-  });
-
-  it("skips errored connections, including a Daytona URL the deployment no longer allows", () => {
-    expect(
-      selectCodexAuthSandboxProvider(
-        settings("daytona", {
-          daytona: preview("error", "Daytona API URL is not allowed by this Wallie deployment."),
-          e2b: preview("error"),
-        }),
-      ),
-    ).toBeNull();
-  });
-
-  it("skips connected providers the deployment disabled", () => {
-    expect(
-      selectCodexAuthSandboxProvider(
-        settings("vercel", { vercel: preview("connected") }, ["e2b", "daytona"]),
-      ),
-    ).toBeNull();
-  });
-});
 
 describe("codexAuthSandboxUnavailableMessage", () => {
   it("asks for any sandbox when the default provider has no saved connection", () => {

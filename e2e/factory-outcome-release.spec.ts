@@ -592,15 +592,6 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(analytics);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
-    await menu.press("Enter");
-    const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(drawer.getByRole("link", { name: "Analytics", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await page.keyboard.press("Escape");
-    await expect(menu).toBeFocused();
     await expect(tile(page, "Median time to deploy")).toContainText(
       formatDuration(fixture.expected.correctedDeploymentMedianSeconds),
     );

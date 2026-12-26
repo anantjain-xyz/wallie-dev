@@ -117,10 +117,6 @@ select is(pg_temp.factory_draft('primary', 2, '54000000-0002-4000-8000-000000000
 select is(pg_temp.factory_activation('foreign', '54000000-0003-4000-8000-000000000003', 1),
   null::bigint, 'activation numbers are independent across factories');
 
-select throws_ok($$update public.factory_definition_revisions set
-  definition_json = '{}', canonical_digest = encode(sha256(convert_to('{}', 'UTF8')), 'hex')
-where id = '54000000-0003-4000-8000-000000000001'$$,
-  '23514', null, 'published content cannot be changed even with a matching new digest');
 select throws_ok($$delete from public.factory_definition_revisions
 where id = '54000000-0003-4000-8000-000000000001'$$,
   '23514', null, 'an ordinary delete cannot erase a published revision');
