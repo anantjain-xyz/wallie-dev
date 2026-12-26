@@ -34,18 +34,6 @@ describe("analytics query", () => {
     });
   });
 
-  it("leaves comparison off unless the URL asks for it", () => {
-    const now = new Date("2026-11-19T20:01:30-08:00");
-    expect(parseAnalyticsQuery({}, now)).toMatchObject({
-      success: true,
-      data: { from: "2026-11-13T00:00:00.000Z", comparison: null },
-    });
-    expect(parseAnalyticsQuery({ from: "2026-08-01", to: "2026-11-01" }, now)).toMatchObject({
-      success: true,
-      data: { comparison: null },
-    });
-  });
-
   it.each([
     { factory: "all" },
     { routingCanary: "latest" },

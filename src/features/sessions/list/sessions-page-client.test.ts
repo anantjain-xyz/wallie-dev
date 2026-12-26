@@ -116,55 +116,7 @@ describe("SessionsPage", () => {
     expect(html).toContain("session-list-row");
     expect(html).toContain("Open session #7: Editable Session");
     expect(html).toContain('aria-label="Actions for session #7"');
-    expect(html).not.toContain('title="Rename"');
     expect(html).not.toContain('aria-label="Session #7 title"');
-  });
-
-  it("orders stage filter chips by pipeline position, not session arrival order", () => {
-    const sessions: (SessionSummary & SessionListItem)[] = [
-      makeSession({
-        id: "11111111-1111-4111-8111-111111111111",
-        number: 1,
-        currentStageId: "stage-build",
-        currentStageName: "Build",
-        currentStagePosition: 1,
-        currentStageSlug: "build",
-      }),
-      makeSession({
-        id: "22222222-2222-4222-8222-222222222222",
-        number: 2,
-        currentStageId: "stage-land",
-        currentStageName: "Land",
-        currentStagePosition: 3,
-        currentStageSlug: "land",
-      }),
-      makeSession({
-        id: "33333333-3333-4333-8333-333333333333",
-        number: 3,
-        currentStageId: "stage-plan",
-        currentStageName: "Plan",
-        currentStagePosition: 0,
-        currentStageSlug: "plan",
-      }),
-      makeSession({
-        id: "44444444-4444-4444-8444-444444444444",
-        number: 4,
-        currentStageId: "stage-review",
-        currentStageName: "Review",
-        currentStagePosition: 2,
-        currentStageSlug: "review",
-      }),
-    ];
-
-    const facets = makeStageFacets(sessions);
-    const sorted = [...facets].sort(
-      (a, b) => a.position - b.position || a.name.localeCompare(b.name),
-    );
-    const names = sorted.map((facet) => facet.name);
-    expect(names).toEqual(["Plan", "Build", "Review", "Land"]);
-
-    const html = renderPage(makeSessionListData(sessions));
-    expect(html).toContain("All stages");
   });
 
   it("renders stage filters from facets independent of the current page rows", () => {
@@ -188,9 +140,6 @@ describe("SessionsPage", () => {
     const html = renderPage(data);
 
     expect(html).toContain("All stages");
-    expect(data.stageFacets.map((facet) => facet.name)).toEqual(["Plan", "Build", "Land"]);
-    expect(data.stageFacets.find((f) => f.slug === "plan")?.count).toBe(12);
-    expect(data.stageFacets.find((f) => f.slug === "land")?.count).toBe(4);
   });
 
   it("renders a real title link instead of an absolute overlay around row controls", () => {

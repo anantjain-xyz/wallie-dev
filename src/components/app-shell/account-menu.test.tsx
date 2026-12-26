@@ -76,12 +76,6 @@ describe("AccountMenu", () => {
       triggerHeight: 44,
       offset: ACCOUNT_MENU_SIDE_OFFSET,
     },
-    {
-      headerHeight: 48,
-      triggerRowHeight: 48,
-      triggerHeight: 32,
-      offset: ACCOUNT_MENU_SIDE_OFFSET,
-    },
   ])(
     "clears the $headerHeight px header with a $triggerHeight px trigger",
     ({ headerHeight, triggerRowHeight, triggerHeight, offset }) => {

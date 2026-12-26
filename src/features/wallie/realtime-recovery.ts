@@ -33,6 +33,8 @@ type Entry = RecoverySource & {
   quietUntil: number;
   interrupted: boolean;
   refreshFailed: boolean;
+  /** Its last read was put off by a busy page, so it still needs one even while live. */
+  deferred: boolean;
   retryAt: number | null;
   retries: number;
 };
@@ -185,7 +187,8 @@ export function createRealtimeRecovery(
         entry.subscribed = true;
         entry.synced = false;
         entry.retryAt = null;
-        requestRefresh();
+        // Only this source has a gap to catch up on; the others ask on their own join.
+        requestRefresh(200, entry.key);
       } else if (["CLOSED", "CHANNEL_ERROR", "TIMED_OUT"].includes(status)) {
         const firstFailure = !entry.interrupted || entry.subscribed;
         entry.subscribed = false;
@@ -241,7 +244,10 @@ export function createRealtimeRecovery(
     if (!only) pollAt = null;
     const batch = [...entries.values()]
       .filter((entry) => !only || only.has(entry.key))
-      .map((entry) => ({ entry, generation: entry.generation, revision: entry.revision }));
+      .map((entry) => {
+        entry.deferred = false;
+        return { entry, generation: entry.generation, revision: entry.revision };
+      });
     // Bound hung fetches as well as failed ones; one flight per page.
     const timeout = setTimeout(() => controller.abort(), RECOVERY_POLL_MS);
     let deferred = false;
@@ -289,6 +295,7 @@ export function createRealtimeRecovery(
             return;
           if (error instanceof RecoveryDeferredError) {
             deferred = true;
+            entry.deferred = true;
             return;
           }
           interrupt(entry);
@@ -301,14 +308,16 @@ export function createRealtimeRecovery(
     clearTimeout(timeout);
     if (flight !== controller) return;
     flight = null;
-    const unhealthy = [...entries.values()].some((entry) => !entry.subscribed || !entry.synced);
+    const unsettled = [...entries.values()].some(
+      (entry) => !entry.subscribed || !entry.synced || entry.deferred,
+    );
     const nextPoll = deferred
       ? Date.now() + 1_000
-      : unhealthy
+      : unsettled
         ? Date.now() + RECOVERY_POLL_MS
         : null;
-    if (!only) pollAt = nextPoll;
-    else if (nextPoll !== null) pollAt = Math.min(pollAt ?? nextPoll, nextPoll);
+    // A scoped read keeps an earlier poll, but ends polling once every source is settled.
+    pollAt = only && nextPoll !== null ? Math.min(pollAt ?? nextPoll, nextPoll) : nextPoll;
     publish();
     if (pendingRefresh || pendingKeys.size) armRefresh();
     schedule();
@@ -359,6 +368,7 @@ export function createRealtimeRecovery(
         quietUntil: Date.now() + INITIAL_CONNECT_GRACE_MS,
         interrupted: false,
         refreshFailed: false,
+        deferred: false,
         retryAt: null,
         retries: 0,
       };

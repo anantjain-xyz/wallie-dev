@@ -26,8 +26,8 @@ jobs:
   # out of this job; those that guard on a local stack skip here.
   e2e-fixtures:
     runs-on: ubuntu-latest
-    # Build (~5 min), browser provisioning (bounded to 11 min by
-    # bounded-retry.sh) and the suite (~4 min).
+    # Build (~1 min), browser provisioning (bounded to 11 min by
+    # bounded-retry.sh) and the suite (~2 min).
     timeout-minutes: 30
 
     steps:
@@ -79,17 +79,21 @@ jobs:
       - name: Install Chromium system dependencies
         run: bash scripts/ci/install-browser-runtime-packages.sh --without-ffmpeg
 
+      # lint-and-format and route-budgets type-check the same commit.
       - name: Build production app
+        env:
+          WALLIE_SKIP_BUILD_TYPECHECK: "1"
         run: pnpm build
 
       # The specs of `pnpm test:e2e:fixtures`, on the build above. Traces and
-      # screenshots are kept only for failed tests.
+      # screenshots are kept only for failed tests. These specs share no state, so
+      # spec files run side by side; suites that use a database keep one worker.
       - name: Run fixture suite
         env:
           PLAYWRIGHT_HTML_OPEN: never
           # Beside --output, not inside it: Playwright clears that folder first.
           PLAYWRIGHT_HTML_OUTPUT_DIR: test-results/e2e-fixtures-report
-        run: pnpm test:e2e:fixtures:run --output=test-results/e2e-fixtures --reporter=list,html
+        run: pnpm test:e2e:fixtures:run --workers=3 --output=test-results/e2e-fixtures --reporter=list,html
 
       - name: Upload Playwright report and test results
         if: failure()

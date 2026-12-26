@@ -19,7 +19,7 @@ const expectedScripts = {
   "verify:validation": "tsx scripts/verify-validation-contract.ts",
   "check:migrations": "tsx scripts/check-migrations.ts",
   "format:check": "prettier --check .",
-  lint: "eslint . --max-warnings=0",
+  lint: "eslint . --max-warnings=0 --concurrency=3",
   // The whole project, tests included, needs more than Node's default 4 GB heap.
   typecheck: "node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit",
   "check:privileged-imports": "tsx scripts/verify-privileged-imports.ts",
@@ -79,7 +79,7 @@ const concurrency = {
   "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
 };
 
-const unitTestShardCount = 3;
+const unitTestShardCount = 5;
 const databaseTestShardCount = 5;
 
 const setupSteps = [
@@ -106,7 +106,8 @@ const setupSteps = [
   },
 ];
 
-// Every database job starts its own isolated local Supabase and stops it.
+// Every database job starts its own isolated local Supabase on a runner that is
+// discarded with the job.
 // The ports come first, before any other step opens connections.
 const databaseSetupSteps = [
   {
@@ -146,17 +147,19 @@ const databaseTeardownSteps = [
       "",
     ].join("\n"),
   },
-  { name: "Stop local Supabase", if: "always()", run: "supabase stop --no-backup" },
 ];
 
-// The lint-and-format job runs each `check:fast` command as its own step so
-// one CI round reports every failure. verifyFastValidationSteps() keeps these
-// steps identical to the package script, in order.
-const fastValidationSteps = [
+// Two parallel jobs run each `check:fast` command as its own step, so one CI
+// round reports every failure. verifyFastValidationSteps() keeps the steps of
+// both, taken together, identical to the package script, in order.
+const formattingAndLintSteps = [
   { name: "Verify validation contract", script: "verify:validation" },
   { name: "Check migration hygiene", script: "check:migrations" },
   { name: "Check formatting", script: "format:check" },
   { name: "Lint", script: "lint" },
+] as const;
+
+const typesAndBoundariesSteps = [
   { name: "Typecheck", script: "typecheck" },
   { name: "Check privileged imports", script: "check:privileged-imports" },
   { name: "Check trusted prompt sources", script: "check:trusted-prompts" },
@@ -164,7 +167,17 @@ const fastValidationSteps = [
   { name: "Check unused files, dependencies and exports", script: "check:unused" },
 ] as const;
 
-const afterSuccessfulInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
+const fastValidationSteps = [...formattingAndLintSteps, ...typesAndBoundariesSteps];
+
+const fastValidationSetup = setupSteps.map((step) =>
+  step.name === "Install dependencies" ? { ...step, id: "install" } : step,
+);
+
+const fastValidationStep = ({ name, script }: { name: string; script: string }) => ({
+  name,
+  if: "${{ !cancelled() && steps.install.outcome == 'success' }}",
+  run: `pnpm ${script}`,
+});
 
 const expectedWorkflows: readonly ExpectedWorkflow[] = [
   {
@@ -175,23 +188,46 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
       permissions: { contents: "read" },
       concurrency,
       jobs: {
-        "lint-and-format": {
+        "formatting-and-lint": {
           "runs-on": "ubuntu-latest",
           "timeout-minutes": 10,
           steps: [
-            ...setupSteps.map((step) => {
-              // check:migrations diffs migrations against the base branch, so
-              // it needs history back to the merge-base.
-              if (step.name === "Check out repository") {
-                return { ...step, with: { "fetch-depth": 0 } };
-              }
-              return step.name === "Install dependencies" ? { ...step, id: "install" } : step;
-            }),
-            ...fastValidationSteps.map(({ name, script }) => ({
-              name,
-              if: afterSuccessfulInstall,
-              run: `pnpm ${script}`,
-            })),
+            // check:migrations diffs migrations against the base branch, so it
+            // needs history back to the merge-base.
+            ...fastValidationSetup.map((step) =>
+              step.name === "Check out repository" ? { ...step, with: { "fetch-depth": 0 } } : step,
+            ),
+            ...formattingAndLintSteps.map(fastValidationStep),
+          ],
+        },
+        "types-and-boundaries": {
+          "runs-on": "ubuntu-latest",
+          "timeout-minutes": 10,
+          steps: [...fastValidationSetup, ...typesAndBoundariesSteps.map(fastValidationStep)],
+        },
+        // Required `lint-and-format` status check: always runs and fails unless
+        // both fast validation jobs succeeded.
+        "lint-and-format": {
+          needs: ["formatting-and-lint", "types-and-boundaries"],
+          if: "always()",
+          "runs-on": "ubuntu-latest",
+          "timeout-minutes": 5,
+          steps: [
+            {
+              name: "Require every fast validation job to pass",
+              env: {
+                LINT_RESULT: "${{ needs.formatting-and-lint.result }}",
+                TYPES_RESULT: "${{ needs.types-and-boundaries.result }}",
+              },
+              run: [
+                'if [ "$LINT_RESULT" != "success" ] || [ "$TYPES_RESULT" != "success" ]; then',
+                `  echo "::error::Fast validation finished with formatting and lint '$LINT_RESULT' and types and boundaries '$TYPES_RESULT'; both must succeed."`,
+                "  exit 1",
+                "fi",
+                'echo "All fast validation passed."',
+                "",
+              ].join("\n"),
+            },
           ],
         },
       },

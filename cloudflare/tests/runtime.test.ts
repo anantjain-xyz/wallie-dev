@@ -4,6 +4,7 @@ import { loadSandboxProviderDriver } from "@/lib/sandbox/provider-contract";
 import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
 import { encryptSecretValue, decryptSecretValue } from "@/lib/secrets/crypto";
 import { loginCursor, DEFAULT_LOGIN_API_KEY_TTL_MS } from "@/lib/cursor/login-native";
+import { CURRENT_DISPATCHER } from "@/worker/cloudflare/dispatch";
 import "./sandbox-adapters";
 afterEach(() => vi.unstubAllGlobals());
 
@@ -92,11 +93,12 @@ describe("native worker runtime", () => {
 
   it("authenticates wake-ups and leaves disabled dispatch idle", async () => {
     const kick = vi.fn();
+    const getByName = vi.fn(() => ({ kick }));
     const secret = "synthetic-test-wake-secret-32-characters";
     const env = {
       WALLIE_WORKER_WAKE_SECRET: secret,
       WALLIE_WORKER_DISPATCH_ENABLED: "false",
-      DISPATCHER: { getByName: () => ({ kick }) },
+      DISPATCHER: { getByName },
     } as unknown as Env;
     expect(
       (
@@ -127,5 +129,12 @@ describe("native worker runtime", () => {
       env,
     );
     expect(kick).toHaveBeenCalledOnce();
+    // Cron wakes the same object, placed next to the database.
+    await worker.scheduled({} as ScheduledController, env);
+    expect(kick).toHaveBeenCalledTimes(2);
+    expect(getByName.mock.calls).toEqual([
+      [CURRENT_DISPATCHER, { locationHint: "wnam" }],
+      [CURRENT_DISPATCHER, { locationHint: "wnam" }],
+    ]);
   });
 });

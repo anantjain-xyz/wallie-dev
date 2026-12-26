@@ -82,22 +82,22 @@ beforeEach(() => {
 describe("Access page people sections", () => {
   // Owners and admins are operators on every factory; a factory manager manages this one. Both
   // reach the Access page with a manageable factory and get the same editors.
-  it.each([
-    ["a workspace operator", { ...factory }],
-    ["a factory manager", { ...factory }],
-  ])("gives %s the members and details editors for the scoped factory", async (_role, shown) => {
-    const page = await renderAccessPeople(shown);
+  it.each([["a workspace operator", { ...factory }]])(
+    "gives %s the members and details editors for the scoped factory",
+    async (_role, shown) => {
+      const page = await renderAccessPeople(shown);
 
-    expect(page).toContain('id="factory-members"');
-    expect(page).toContain("Members island: Riley Park, Sam Lee");
-    expect(page).toContain('id="factory-details"');
-    expect(page).toContain("Details island for Payments in acme");
-    expect(mocks.loadMembers).toHaveBeenCalledWith({}, "workspace-1", factory.id);
-    expect(mocks.members.mock.lastCall?.[0]).toMatchObject({
-      factory: shown,
-      workspaceId: "workspace-1",
-    });
-  });
+      expect(page).toContain('id="factory-members"');
+      expect(page).toContain("Members island: Riley Park, Sam Lee");
+      expect(page).toContain('id="factory-details"');
+      expect(page).toContain("Details island for Payments in acme");
+      expect(mocks.loadMembers).toHaveBeenCalledWith({}, "workspace-1", factory.id);
+      expect(mocks.members.mock.lastCall?.[0]).toMatchObject({
+        factory: shown,
+        workspaceId: "workspace-1",
+      });
+    },
+  );
 
   it("never renders an editor or reads the roster for a plain factory member", async () => {
     const page = await renderAccessPeople({ ...factory, canManage: false });

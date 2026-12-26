@@ -188,6 +188,7 @@ describe("durable workflow dispatch", () => {
     expect(f.attempts.create).toHaveBeenNthCalledWith(2, {
       id: "job-job-2",
       params: { jobId: "job", attemptCount: 2, workflowId: "job-job-2" },
+      locationHint: "wnam",
     });
     expect(f.changes).toEqual([
       expect.objectContaining({ table: "worker_dispatches", kind: "update" }),

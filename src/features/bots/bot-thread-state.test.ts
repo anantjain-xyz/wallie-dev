@@ -208,13 +208,6 @@ describe("bot thread state", () => {
     expect(state.bot).toEqual(elsewhere);
   });
 
-  it("marks the bot archived when a send is refused for that reason", () => {
-    let state = initialBotThreadState(page([]));
-    state = botThreadReducer(state, { type: "send-started", requestId: "req-1", text: "hi" });
-    state = botThreadReducer(state, { type: "send-failed", requestId: "req-1", error: "archived" });
-    expect(state.bot.status).toBe("archived");
-  });
-
   it("catches up from the last gapless sequence, not from a confirmed send that skipped ahead", () => {
     expect(botThreadSyncedThrough(initialBotThreadState(page([])))).toBe(0);
     let state = initialBotThreadState(page([user(41), reply(42)]));

@@ -476,13 +476,6 @@ describe("CodexRunner", () => {
     expect(runner.requiresSandbox).toBe(true);
   });
 
-  it("implements the AgentRunner interface", () => {
-    const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "test-token", type: "codex_access_token" },
-    });
-    expect(typeof runner.start).toBe("function");
-  });
-
   it("throws when constructed without a credential", () => {
     expect(
       () =>

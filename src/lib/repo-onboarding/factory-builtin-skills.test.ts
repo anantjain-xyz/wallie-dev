@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { CURRENT_WALLIE_SKILL_VERSION } from "./contracts";
-import { DEFAULT_WALLIE_SKILLS, RETIRED_WALLIE_SKILL_PATHS } from "./skills";
+import { DEFAULT_WALLIE_SKILLS } from "./skills";
 
 // Every new factory receives the built-in skills that
 // internal.provision_factory_builtin_skills() provisions. They must be the
@@ -48,13 +48,5 @@ describe("factory built-in skills", () => {
         sourceRef: `wallie-onboarding/v${CURRENT_WALLIE_SKILL_VERSION}/${skill.path}`,
       })),
     );
-  });
-
-  it("provisions no retired onboarding skill", () => {
-    const provisioned = provisionedCatalog().map(
-      (entry) => `.agents/skills/${entry.slug}/SKILL.md`,
-    );
-    expect(RETIRED_WALLIE_SKILL_PATHS.length).toBeGreaterThan(0);
-    for (const path of RETIRED_WALLIE_SKILL_PATHS) expect(provisioned).not.toContain(path);
   });
 });

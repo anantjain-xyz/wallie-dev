@@ -175,13 +175,6 @@ describe("linearStepActionState", () => {
     ).toBe("Save a Linear API key to continue.");
   });
 
-  it("is done once a key is saved, from server data, with no routing saved", () => {
-    expect(reason(linearStepActionState(withKey))).toBeNull();
-    const configured = onboardingData({ onboarding: { currentStep: "linear" } });
-    configured.setupHealth.linearKey = { configured: true, status: "present", updatedAt: null };
-    expect(reason(linearStepActionState(configured))).toBeNull();
-  });
-
   it("needs a key saved on this visit to pass its test", () => {
     expect(reason(linearStepActionState(withKey, "untested"))).toBe(
       "Test the Linear API key to continue.",

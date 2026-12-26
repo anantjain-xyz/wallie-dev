@@ -6,7 +6,6 @@ select no_plan();
 \set op651_parallel_only true
 \set op652_join_evidence true
 \ir fixtures/factory_workflow_branch.psql
-\ir fixtures/stage_routing_lifecycle_legacy.psql
 
 -- Stage-scoped routing in workflow children and joins. A stage routing
 -- decision is written as the table owner here, as in
@@ -149,24 +148,7 @@ create function pg_temp.child_of(p_edge text) returns public.sessions language s
   join public.sessions session on session.id = child.child_session_id
   where slot.branch_edge_id = p_edge
 $$;
--- Runs p_sql once with the previous child admission body, rolled back.
-create function pg_temp.with_legacy_child(p_sql text) returns text language plpgsql as $$
-declare outcome text;
-begin
-  begin
-    execute (select body from stage_routing_legacy_bodies where name = 'internal.create_factory_workflow_child');
-    outcome := pg_temp.try(p_sql);
-    raise exception using errcode = 'P7777', message = 'Roll back the previous body.';
-  exception when sqlstate 'P7777' then
-    null;
-  end;
-  return outcome;
-end;
-$$;
-
 update child_routing set enabled = true;
-select is(pg_temp.with_legacy_child($$select pg_temp.admit_child('run.required')$$), 'ok',
-  'the previous child admission admitted a child whose later stage was routed');
 select is(pg_temp.admit_child('run.required'),
   'PT422 The admitted child must retain the exact frozen execution profile.',
   'a workflow child is refused when any selected stage would run on a routed execution');

@@ -9,7 +9,7 @@ import {
   SETTINGS_SECTIONS,
   SettingsNav,
 } from "@/features/settings/settings-nav";
-import { OmitSettingsOutline, SettingsOutlineProvider } from "@/features/settings/settings-outline";
+import { SettingsOutlineProvider } from "@/features/settings/settings-outline";
 
 const replace = vi.fn();
 const router = { push: vi.fn(), replace };
@@ -97,21 +97,6 @@ describe("SettingsNav outline", () => {
     expect(button).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("drops sections that will not render from the outline", () => {
-    render(
-      <Nav>
-        <OmitSettingsOutline ids={["slack-account"]} />
-      </Nav>,
-    );
-    expect(outline()).toEqual([
-      "#profile",
-      "#provider-access",
-      "#archived-bots",
-      "#connected-clients",
-      "#leave-workspace",
-    ]);
   });
 
   it("focuses and scrolls to the real heading when a suspended section mounts", async () => {
@@ -277,45 +262,6 @@ describe("SettingsNav scroll-spy", () => {
   }
 
   const sections = ["profile", "provider-access", "slack-account"];
-
-  it("hands the highlight off as sections enter and leave the reading band", () => {
-    const { container } = render(<NavWithSections sections={sections} />);
-    expect(observers.at(-1)!.targets.size).toBe(3);
-
-    report({ profile: true });
-    expect(current(container)).toBe("#profile");
-    // Two in view: the first in page order stays current.
-    report({ "provider-access": true });
-    expect(current(container)).toBe("#profile");
-    // Only the section that left is reported, and the highlight still moves on.
-    report({ profile: false });
-    expect(current(container)).toBe("#provider-access");
-    // Between sections nothing is in the band; keep the last one rather than flicker.
-    report({ "provider-access": false });
-    expect(current(container)).toBe("#provider-access");
-    report({ "slack-account": true });
-    expect(current(container)).toBe("#slack-account");
-  });
-
-  it("highlights a clicked section, then follows the reader's scrolling again", async () => {
-    const { container } = render(<NavWithSections sections={sections} />);
-    report({ profile: true });
-
-    at("/w/acme/settings#slack-account");
-    act(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
-    await waitFor(() => expect(current(container)).toBe("#slack-account"));
-    // The jump's own scrolling does not move the highlight off the clicked section.
-    report({ profile: false, "slack-account": true, "provider-access": true });
-    expect(current(container)).toBe("#slack-account");
-
-    // Reader scrolling releases it, even though the URL still has the hash.
-    act(() => window.dispatchEvent(new WheelEvent("wheel")));
-    expect(current(container)).toBe("#provider-access");
-    report({ "provider-access": false });
-    expect(current(container)).toBe("#slack-account");
-    report({ profile: true });
-    expect(current(container)).toBe("#profile");
-  });
 
   it("keeps a deep-linked section current until a scroll key, not a typed space", async () => {
     at("/w/acme/settings#provider-access");

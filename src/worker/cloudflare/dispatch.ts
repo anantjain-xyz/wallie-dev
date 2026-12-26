@@ -9,8 +9,23 @@ import { emitRecoveryEvents } from "@/lib/worker/recovery-events";
 type AdminClient = SupabaseClient<Database>;
 export type JobDispatch = Tables<"worker_dispatches">;
 export type AuthDispatch = Tables<"worker_auth_dispatches">;
+/** Western North America, next to the Supabase database. A best-effort placement hint. */
+export const WORKER_LOCATION = "wnam";
+/**
+ * A Durable Object never moves, and only its first lookup honors a location hint,
+ * so a new location needs a new name. Every name that was ever current must stay
+ * in RETIRED_DISPATCHERS: a dispatcher re-arms its own alarm, so one left out
+ * keeps dispatching beside the current one. To go back, swap the two values; see
+ * docs/deployment/cloudflare-worker.md#dispatcher-location.
+ */
+export const CURRENT_DISPATCHER = "production-wnam";
+export const RETIRED_DISPATCHERS = ["production"];
 export interface WorkflowBinding<Params> {
-  create(input: { id: string; params: Params }): Promise<unknown>;
+  create(input: {
+    id: string;
+    params: Params;
+    locationHint: typeof WORKER_LOCATION;
+  }): Promise<unknown>;
   get(id: string): Promise<{ status(): Promise<{ status: string }> }>;
 }
 export type AttemptParams = { jobId: string; attemptCount: number; workflowId: string };
@@ -23,7 +38,7 @@ export async function ensureWorkflow<Params>(
   params: Params,
 ) {
   try {
-    await binding.create({ id, params });
+    await binding.create({ id, params, locationHint: WORKER_LOCATION });
   } catch (createError) {
     let status: { status: string };
     try {

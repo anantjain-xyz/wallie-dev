@@ -23,8 +23,8 @@ The full profile runs `check:fast`, the complete Node Vitest suite, and
 `check:cloudflare` (native runtime types, workerd tests, and a Wrangler dry build).
 Before review, run `pnpm check`, the repository-owned full pre-PR gate.
 
-Pull-request CI runs the `pnpm check:fast` commands in the `lint-and-format` job,
-`pnpm test` split across three `test-shard` jobs gated by the `test` job, and
+Pull-request CI runs the `pnpm check:fast` commands in two jobs gated by `lint-and-format`,
+`pnpm test` split across five `test-shard` jobs gated by the `test` job, and
 `pnpm check:cloudflare` in the `cloudflare-worker` job. Together these cover the
 full `pnpm check` profile without repeating fast validation. A separate CI job builds the production
 app and enforces route budgets; production builds and route-budget checks are
@@ -142,8 +142,10 @@ main pushes:
 
 | Job                         | Coverage                                                                 |
 | --------------------------- | ------------------------------------------------------------------------ |
-| `lint-and-format`           | Every `pnpm check:fast` command, each as its own step                    |
-| `test-shard (n/3)`          | One third of the Vitest suite each, via `pnpm test --shard=n/3`          |
+| `formatting-and-lint`       | The `pnpm check:fast` commands up to ESLint, each as its own step        |
+| `types-and-boundaries`      | The rest of `pnpm check:fast`, from the typecheck on, one step each      |
+| `lint-and-format`           | Passes only when both jobs above succeeded; runs no checks itself        |
+| `test-shard (n/5)`          | One fifth of the Vitest suite each, via `pnpm test --shard=n/5`          |
 | `test`                      | Passes only when every `test-shard` job succeeded; runs no tests itself  |
 | `cloudflare-worker`         | Native runtime types, workerd tests, and Wrangler build                  |
 | `route-budgets`             | Production Next.js build and route bundle ceilings                       |
@@ -151,18 +153,19 @@ main pushes:
 | `database-checks`           | Type drift, TLA+ fence, and continuity fixtures on disposable Supabase   |
 | `database-tests`            | Passes only when every database shard and `database-checks` succeeded    |
 
-- `lint-and-format` runs each `check:fast` command as a separate step, in the
-  same order as the package script. Each step runs after a successful install
+- `formatting-and-lint` and `types-and-boundaries` run at the same time. Together
+  they run each `check:fast` command as a separate step, in the same order as the
+  package script. Each step runs after a successful install
   even when an earlier step failed, so one CI round reports every fast-check
   failure. The validation contract keeps these steps identical to `check:fast`.
-  The job checks out full history so `check:migrations` can compare
+  `formatting-and-lint` checks out full history so `check:migrations` can compare
   `supabase/migrations` with the merge-base of the base branch; in CI an
   unresolvable base fails the check instead of skipping it.
-- The unit suite runs as a three-shard matrix with `fail-fast: false`, so every
+- The unit suite runs as a five-shard matrix with `fail-fast: false`, so every
   shard reports its failures. The `test` job uses `if: always()` and fails
   unless `needs.test-shard.result` is `success`; failed, cancelled, or skipped
   shards therefore never produce a passing `test` check. Reproduce one shard
-  locally with `pnpm test --shard=1/3`.
+  locally with `pnpm test --shard=1/5`.
 - The database jobs follow the same pattern: five `database-test-shard` jobs
   and `database-checks`, each on its own disposable Supabase, gated by the
   required `database-tests` job.
@@ -174,7 +177,7 @@ main pushes:
 - Local Supabase tests protect application database behavior used by hosted Supabase; keep them in CI.
 - Retired checks: six AWS infrastructure workflows, AWS web/worker container qualification, and upstream self-hosted Supabase qualification. Their infrastructure, scripts, and local verification commands remain available for an explicitly resumed AWS effort.
 - `Lint and Format` retains fast validation; `Test` runs Vitest directly instead of repeating `check:fast` through `pnpm check`.
-- The `main` ruleset requires `lint-and-format`, `test`, `route-budgets`, `database-tests`, and `cloudflare-worker`. Do not rename these jobs or give them a `name:`. The `test-shard`, `database-test-shard`, and `database-checks` jobs are not required checks themselves, and neither is `browser-screenshot-runtime`, which verifies browser evidence capture with Chromium and FFmpeg.
+- The `main` ruleset requires `lint-and-format`, `test`, `route-budgets`, `database-tests`, and `cloudflare-worker`. Do not rename these jobs or give them a `name:`. The `formatting-and-lint`, `types-and-boundaries`, `test-shard`, `database-test-shard`, and `database-checks` jobs are not required checks themselves, and neither is `browser-screenshot-runtime`, which verifies browser evidence capture with Chromium and FFmpeg.
 
 The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a separate, path-scoped CI job. It uses a production build and disposable Supabase to gate response size and correctness, and records HTTP timing without enforcing latency thresholds.
 
@@ -219,7 +222,7 @@ The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a
   fire-and-forget cleanup with a preceding `// best-effort: <reason>` comment.
 - `wallie-discipline/no-direct-env-access`: read environment variables through
   the Zod schemas in `src/env/` and list them in `.env.example`;
-  `src/env/env-example.test.ts` checks the list.
+  `src/env/env-example.invariants.test.ts` checks the list.
 - `wallie-discipline/intentional-bare-catch` (`src/worker`, `src/lib/pipeline`,
   `cloudflare`): a `catch {` that drops the error needs an
   `// intentional: <reason>` comment.
@@ -256,7 +259,7 @@ succeeded. The jobs use no hosted database or production credentials. Studio, th
 runtime, analytics, and the pooler are excluded because the SQL tests do not need
 them. If `supabase start` fails, the step prints its captured output. Failure
 diagnostics print local container status and, when the database container
-exists, its logs; cleanup runs even when tests fail. The validation contract rejects skipped or
+exists, its logs. No job stops Supabase, because its runner is discarded. The validation contract rejects skipped or
 non-blocking variants of these jobs.
 
 Shards are balanced by the per-file seconds in `scripts/db-test-timings.json`

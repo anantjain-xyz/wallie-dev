@@ -40,7 +40,6 @@
   "GET /api/cursor/connection": "401 {\"error\":\"Unauthorized\"}",
   "GET /api/cursor/models": "401 {\"error\":\"Unauthorized\"}",
   "GET /api/factories/inbox": "400 {\"error\":\"Invalid Inbox request.\"}",
-  "GET /api/factories/inbox/counts": "400 {\"error\":\"Invalid Inbox counts request.\"}",
   "GET /api/github/install": "400 {\"error\":\"Expected string, received null\"}",
   "GET /api/model-catalog": "401 {\"error\":\"Sign in to list models.\"}",
   "GET /api/opencode/connection": "401 {\"error\":\"Unauthorized\"}",

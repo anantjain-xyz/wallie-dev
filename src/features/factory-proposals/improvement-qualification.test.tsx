@@ -153,7 +153,6 @@ it("falls back to plain labels when a suite name could not be read", () => {
 
 it("keeps not run, unavailable and restricted distinct", () => {
   expect(qualification(null)).toContain("Not run yet.");
-  expect(qualification(null)).toContain("Not run");
   expect(qualification(undefined)).toContain("Could not load qualification");
   const restricted = qualification(receipt("qualified"), false);
   expect(restricted).toContain("Factory managers can see qualification results");
