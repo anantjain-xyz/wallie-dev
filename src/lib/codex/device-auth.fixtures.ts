@@ -352,7 +352,7 @@ class Query implements PromiseLike<DbResult> {
     const matched = rows.filter((row) => this.filters.every((filter) => filter(row)));
     if (this.mode === "update") for (const row of matched) Object.assign(row, this.values);
     if (this.mode === "delete") {
-      this.world.tables[this.table] = rows.filter((row) => !matched.includes(row));
+      for (const row of matched) rows.splice(rows.indexOf(row), 1);
     }
     return matched;
   }
