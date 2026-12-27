@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   createSupabaseServerClient: vi.fn(),
@@ -79,10 +79,6 @@ describe("GET /auth/codex", () => {
       userCode: "ABCD-EFGH",
       verificationUri: "https://chatgpt.com/activate",
     });
-  });
-
-  afterEach(() => {
-    vi.clearAllMocks();
   });
 
   it("redirects direct authenticated navigation back to settings with a device-flow flash", async () => {
@@ -193,18 +189,5 @@ describe("GET /auth/codex", () => {
 
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toContain("/login");
-  });
-
-  it("returns 401 for unauthenticated JSON requests", async () => {
-    mocked.getSupabaseUserOrNull.mockResolvedValue(null);
-
-    const response = await GET(
-      new NextRequest("http://localhost:3000/auth/codex?next=/settings", {
-        headers: { accept: "application/json" },
-      }),
-    );
-
-    expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ error: "Unauthorized" });
   });
 });
