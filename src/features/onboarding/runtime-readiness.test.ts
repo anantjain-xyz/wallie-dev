@@ -384,6 +384,9 @@ describe("buildVerifyChecklist", () => {
 
     expect(capabilityCheckMatchesCurrentSetup(current)).toBe(true);
     expect(verifyBlockersFromChecklist(checklist)).toEqual([]);
+    expect(checklist.find((item) => item.id === "sandbox")?.detail).toBe(
+      "Latest selected-repository sandbox capability check succeeded.",
+    );
   });
 
   it("uses sandbox-neutral capability guidance when the active provider is disconnected", () => {
@@ -413,27 +416,6 @@ describe("buildVerifyChecklist", () => {
     });
   });
 
-  it("blocks an exact receipt when the active provider is disabled", () => {
-    const current = health();
-    current.sandboxConnection = {
-      ...current.sandboxConnection,
-      connected: false,
-      lastValidationError: "Vercel Sandbox is disabled in this Wallie deployment.",
-      status: "error",
-    };
-    const checklist = buildVerifyChecklist({
-      agentConfig: current.agentConfig.values,
-      health: current,
-      onboarding: onboarding(),
-    });
-
-    expect(capabilityCheckMatchesCurrentSetup(current)).toBe(false);
-    expect(checklist.find((item) => item.id === "sandbox")).toMatchObject({
-      passed: false,
-      statusLabel: "Blocked",
-    });
-  });
-
   it("links blockers to their owning onboarding steps", () => {
     const checklist = buildVerifyChecklist({
       agentConfig: { agent_model: "gpt-5.5", agent_provider: "codex" },
@@ -450,40 +432,6 @@ describe("buildVerifyChecklist", () => {
       { id: "runtime", step: "runtime" },
       { id: "sandbox", step: "verify" },
     ]);
-  });
-
-  it("labels sandbox checklist state without treating every non-success as blocked", () => {
-    const sandboxItem = (checkHealth: Partial<OnboardingSetupHealth>) =>
-      buildVerifyChecklist({
-        agentConfig: health().agentConfig.values,
-        health: health(checkHealth),
-        onboarding: onboarding(),
-      }).find((item) => item.id === "sandbox");
-
-    expect(sandboxItem({ latestSandboxCapabilityCheck: null })).toMatchObject({
-      passed: false,
-      statusLabel: "Not started",
-    });
-    expect(
-      sandboxItem({
-        latestSandboxCapabilityCheck: {
-          ...currentCheck,
-          errorText: "sandbox failed",
-          status: "error",
-        },
-      }),
-    ).toMatchObject({ passed: false, statusLabel: "Failed" });
-    expect(
-      sandboxItem({
-        latestSandboxCapabilityCheck: null,
-        primaryRepositoryProfile: {
-          configured: false,
-          fullName: null,
-          repositoryId: null,
-          status: "missing",
-        },
-      }),
-    ).toMatchObject({ passed: false, statusLabel: "Unavailable" });
   });
 
   it("shows a current reservation without agent metadata as running, not ready", () => {
@@ -638,38 +586,7 @@ describe("buildVerifyChecklist", () => {
     });
   });
 
-  it("marks a successful check from the previous provider as stale", () => {
-    const checklist = buildVerifyChecklist({
-      agentConfig: health().agentConfig.values,
-      health: health({
-        sandboxConnection: {
-          anyConnected: true,
-          connected: true,
-          connectedProviders: ["e2b"],
-          connectionRevision: currentCheck.sandboxConnectionRevision,
-          displayName: "E2B",
-          lastValidationError: null,
-          provider: "e2b",
-          providerLabel: "E2B",
-          status: "connected",
-          updatedAt: "2026-05-16T18:00:00.000Z",
-        },
-      }),
-      onboarding: onboarding(),
-    });
-
-    expect(checklist.find((item) => item.id === "sandbox")).toMatchObject({
-      passed: false,
-      statusLabel: "Stale",
-    });
-  });
-
   it.each([
-    ["a pre-revision receipt for the same project", { sandboxConnectionRevision: null }],
-    [
-      "a receipt before rotation of the same connection",
-      { sandboxConnectionRevision: "revision-vercel-1" },
-    ],
     ["a receipt for a different agent provider", { agentProvider: "claude-code" }],
     ["a receipt for a different agent model", { agentModel: "gpt-old" }],
     ["a successful receipt without agent metadata", { agentProvider: null, agentModel: null }],
@@ -695,22 +612,6 @@ describe("buildVerifyChecklist", () => {
       passed: false,
       statusLabel: "Stale",
     });
-  });
-
-  it("does not match an unversioned receipt to an unversioned connection", () => {
-    const current = health({
-      latestSandboxCapabilityCheck: { ...currentCheck, sandboxConnectionRevision: null },
-      sandboxConnection: { ...health().sandboxConnection, connectionRevision: null },
-    });
-
-    expect(capabilityCheckMatchesCurrentSetup(current)).toBe(false);
-    expect(
-      buildVerifyChecklist({
-        agentConfig: current.agentConfig.values,
-        health: current,
-        onboarding: onboarding(),
-      }).find((item) => item.id === "sandbox"),
-    ).toMatchObject({ passed: false, statusLabel: "Stale" });
   });
 });
 

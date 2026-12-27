@@ -1,16 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  inReleaseLabel,
-  pinRevisionLabel,
-  releaseLabel,
-} from "@/lib/factory-definitions/release-labels";
+import { inReleaseLabel, pinRevisionLabel } from "@/lib/factory-definitions/release-labels";
 
 describe("release labels", () => {
-  it("names a release by its activation number", () => {
-    expect(releaseLabel(4)).toBe("Release #4");
-  });
-
   it("says In release, with the number when it is known", () => {
     expect(inReleaseLabel(4)).toBe("In release #4");
     expect(inReleaseLabel()).toBe("In release");

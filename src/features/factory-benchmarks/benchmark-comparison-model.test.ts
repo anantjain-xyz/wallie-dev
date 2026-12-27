@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { buildFrontier, finishedSpecs, fixtureKey } from "./benchmark-comparison.fixtures";
 import {
   configurationNames,
-  exclusionLabel,
   modelIdentityNote,
   qualityDifference,
   qualityRangeText,
@@ -109,12 +108,6 @@ describe("model identity labels", () => {
     );
     expect(modelIdentityNote(unpinned(false, 2))).toBe(
       "Provider-unpinned model. The reported model changed, so these trials can’t be compared.",
-    );
-  });
-
-  it("explains the identity exclusion", () => {
-    expect(exclusionLabel("model_identity_changed", 8000)).toBe(
-      "The provider reported a different model across trials",
     );
   });
 });

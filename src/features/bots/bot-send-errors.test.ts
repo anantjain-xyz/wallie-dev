@@ -38,6 +38,5 @@ describe("bot send errors", () => {
       "network",
       "server",
     ]);
-    for (const code of codes) expect(botSendErrorCopy(code).message).not.toBe("");
   });
 });

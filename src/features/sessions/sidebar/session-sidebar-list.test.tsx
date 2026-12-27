@@ -17,8 +17,9 @@ import {
   SessionSidebarView,
 } from "./session-sidebar-list";
 import { SessionSidebarNav } from "./session-sidebar-nav";
-import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order";
+import type { SidebarSessionList } from "./session-sidebar-order";
 import { createSessionSidebarSubscription } from "./session-sidebar-subscription";
+import { sidebarSession } from "./sidebar-session.fixtures";
 
 const navigation = vi.hoisted(() => ({ pathname: "/w/acme/sessions/2", refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -50,28 +51,12 @@ beforeAll(() => {
   );
 });
 
-function session(
-  n: number,
-  updatedAt: string,
-  patch: Partial<SidebarSession> = {},
-): SidebarSession {
-  return {
-    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
-    number: n,
-    phaseStatus: "awaiting_review",
-    pinnedAt: null,
-    title: `Session ${n}`,
-    updatedAt,
-    ...patch,
-  };
-}
-
-const s1 = session(1, "2026-12-23T10:00:00Z");
-const s2 = session(2, "2026-12-23T11:00:00Z", {
+const s1 = sidebarSession(1, "2026-12-23T10:00:00Z");
+const s2 = sidebarSession(2, "2026-12-23T11:00:00Z", {
   title: "Set up Apple TestFlight credentials for the release pipeline",
 });
-const s3 = session(3, "2026-12-23T09:00:00Z", { pinnedAt: "2026-12-22T09:00:00Z" });
-const s4 = session(4, "2026-12-23T08:00:00Z", { phaseStatus: "in_progress" });
+const s3 = sidebarSession(3, "2026-12-23T09:00:00Z", { pinnedAt: "2026-12-22T09:00:00Z" });
+const s4 = sidebarSession(4, "2026-12-23T08:00:00Z", { phaseStatus: "in_progress" });
 
 async function mount(list: SidebarSessionList) {
   const subscription = createSessionSidebarSubscription({
@@ -164,12 +149,9 @@ describe("SessionSidebarList", () => {
     expect(screen.getByRole("link", { name: "Session 1" })).not.toHaveAttribute("aria-current");
   });
 
-  it("labels each row's actions with the session number", async () => {
+  it("keeps a row's buttons outside its link", async () => {
     await mount(LIST);
-    expect(screen.getByRole("button", { name: "Unpin session #3" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pin session #1" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Archive session #1" })).toBeInTheDocument();
-    // The buttons sit beside the link, never inside it, so a click cannot open the session.
+    // A click on a button inside the link would open the session.
     const pin = screen.getByRole("button", { name: "Pin session #1" });
     expect(pin.closest("a")).toBeNull();
   });
@@ -286,7 +268,7 @@ describe("SessionSidebarList", () => {
 
   const manyRecents = (count: number) =>
     Array.from({ length: count }, (_, index) =>
-      session(50 - index, `2026-12-23T07:${String(50 - index).padStart(2, "0")}:00Z`),
+      sidebarSession(50 - index, `2026-12-23T07:${String(50 - index).padStart(2, "0")}:00Z`),
     );
 
   it("previews ten sessions, pins included; Show all reveals the rest and Show less hides them", async () => {

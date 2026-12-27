@@ -2,10 +2,12 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
+import type { RunCatalogRecovery } from "@/features/wallie/run-catalog-recovery";
 import { RunsList } from "@/features/wallie/runs-list";
 import {
   parseRunsListQuery,
@@ -15,7 +17,6 @@ import {
   summarizeRunsInFlight,
   runCatalogRowDetail,
   runListReturn,
-  runsListPageHref,
 } from "@/features/wallie/runs-list-state";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
 
@@ -73,21 +74,45 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Recovery of an attempt that a newer one replaced, with nothing left to do. */
+const supersededRecovery: RunCatalogRecovery = {
+  metadataAvailable: true,
+  queue: { state: "superseded", status: "error", attemptCount: 2, scheduledAt: null },
+  publication: null,
+  sourceRecoveryRequired: false,
+  retryCheckpointAvailable: false,
+  activity: { state: "unknown", observedAt: now, thresholdMs: 900_000 },
+  worker: { state: "unobserved", deadlineAt: null, dispatchedAt: null, executionStartedAt: null },
+};
+
+type RunsListProps = ComponentProps<typeof RunsList>;
+
+/** Renders one page of the unfiltered list, unless `data` or `props` say otherwise. */
+function renderRuns(
+  runs: WorkspaceRunCatalogItem[],
+  data: Partial<RunsListProps["data"]> = {},
+  props: Omit<Partial<RunsListProps>, "data"> = {},
+) {
+  return render(
+    <RunsList
+      initialNow={now}
+      {...props}
+      data={{
+        workspaceId: WORKSPACE_ID,
+        workspaceSlug: "acme",
+        query: {},
+        state: { kind: "ready", page: { runs, nextCursor: null } },
+        ...data,
+      }}
+    />,
+  );
+}
+
 describe("Runs list", () => {
-  it("keeps the scoped Sessions recovery only in the unfiltered empty state", () => {
-    render(
-      <RunsList
-        factoryQuery={FACTORY_ID}
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          state: { kind: "ready", page: { runs: [], nextCursor: null } },
-        }}
-      />,
-    );
+  it("shows a first-run empty state that links to the scoped Sessions page", () => {
+    renderRuns([], {}, { factoryQuery: FACTORY_ID });
     expect(screen.getByRole("heading", { name: "Runs", level: 1 })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "No runs on the board yet" })).toBeVisible();
     expect(screen.getByRole("link", { name: "View sessions" })).toHaveAttribute(
       "href",
       `/w/acme/sessions?factory=${FACTORY_ID}`,
@@ -103,26 +128,11 @@ describe("Runs list", () => {
       status: "error" as const,
       usage: { ...run.usage, totalCostUsd: 0.125, costProvenance: "measured" as const },
     };
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          factoryNames: { [run.factoryId]: "Release lab" },
-          state: { kind: "ready", page: { runs: [run, earlier], nextCursor: null } },
-        }}
-      />,
-    );
+    renderRuns([run, earlier], { factoryNames: { [run.factoryId]: "Release lab" } });
     const latest = screen.getByRole("link", {
       name: "Improve sign-in reliability — Build, attempt 2",
     });
     expect(latest).toHaveAttribute("href", `/w/acme/runs/${RUN_ID}`);
-    expect(latest.className).not.toMatch(/\bunderline\b/);
-    expect(screen.getAllByRole("link", { name: "Session #42" })[0]?.className).not.toMatch(
-      /\bunderline\b/,
-    );
     expect(latest.closest("td")?.querySelectorAll("a")).toHaveLength(2);
     expect(
       screen
@@ -158,23 +168,19 @@ describe("Runs list", () => {
   });
 
   it("preserves filters in older/latest links and pushes a new filtered page without its old cursor", () => {
-    render(
-      <RunsList
-        initialNow={now}
-        factoryQuery="all"
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {
-            cursor: "previous",
-            status: "error",
-            provider: "codex",
-            sessionId: SESSION_ID,
-            stageId: STAGE_ID,
-          },
-          state: { kind: "ready", page: { runs: [run], nextCursor: "next_page" } },
-        }}
-      />,
+    renderRuns(
+      [],
+      {
+        query: {
+          cursor: "previous",
+          status: "error",
+          provider: "codex",
+          sessionId: SESSION_ID,
+          stageId: STAGE_ID,
+        },
+        state: { kind: "ready", page: { runs: [run], nextCursor: "next_page" } },
+      },
+      { factoryQuery: "all" },
     );
     const older = new URL(
       screen.getByRole("link", { name: "Older runs" }).getAttribute("href") ?? "",
@@ -191,20 +197,6 @@ describe("Runs list", () => {
     const latest = screen.getByRole("link", { name: "Latest runs" }).getAttribute("href");
     expect(latest).toContain("status=error");
     expect(latest).not.toContain("cursor=");
-
-    const link = screen.getByRole("link", { name: /Improve sign-in reliability/ });
-    const inspector = new URL(link.getAttribute("href")!, "https://wallie.test");
-    expect(inspector.pathname).toBe(`/w/acme/runs/${RUN_ID}`);
-    const back = runListReturn("acme", inspector.searchParams.get("fromRuns")!);
-    expect(back?.label).toBe("Back to filtered runs");
-    expect(Object.fromEntries(new URL(back!.href, "https://wallie.test").searchParams)).toEqual({
-      cursor: "previous",
-      status: "error",
-      provider: "codex",
-      sessionId: SESSION_ID,
-      stageId: STAGE_ID,
-      factory: "all",
-    });
 
     fireEvent.click(screen.getByRole("combobox", { name: /^Status/ }));
     fireEvent.click(screen.getByRole("option", { name: "Canceled" }));
@@ -224,19 +216,11 @@ describe("Runs list", () => {
   });
 
   it("keeps active session/stage filters even when no rows are available", () => {
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: { sessionId: SESSION_ID, stageId: STAGE_ID },
-          sessionOption: { id: SESSION_ID, label: "#42 Improve sign-in reliability" },
-          stages: [{ id: STAGE_ID, label: "Build (archived) · Release" }],
-          state: { kind: "ready", page: { runs: [], nextCursor: null } },
-        }}
-      />,
-    );
+    renderRuns([], {
+      query: { sessionId: SESSION_ID, stageId: STAGE_ID },
+      sessionOption: { id: SESSION_ID, label: "#42 Improve sign-in reliability" },
+      stages: [{ id: STAGE_ID, label: "Build (archived) · Release" }],
+    });
     expect(screen.getByRole("heading", { name: "No runs match these filters" })).toBeTruthy();
     const sessionFilter = screen.getByRole("combobox", { name: "Session" }) as HTMLInputElement;
     expect(sessionFilter.value).toBe("#42 Improve sign-in reliability");
@@ -259,18 +243,7 @@ describe("Runs list", () => {
         Response.json([{ id: SESSION_ID, label: "#42 Improve sign-in reliability" }]),
       );
       vi.stubGlobal("fetch", fetch);
-      render(
-        <RunsList
-          initialNow={now}
-          factoryQuery={FACTORY_ID}
-          data={{
-            workspaceId: WORKSPACE_ID,
-            workspaceSlug: "acme",
-            query: { status: "error" },
-            state: { kind: "ready", page: { runs: [], nextCursor: null } },
-          }}
-        />,
-      );
+      renderRuns([], { query: { status: "error" } }, { factoryQuery: FACTORY_ID });
       const input = screen.getByRole("combobox", { name: "Session" }) as HTMLInputElement;
       fireEvent.change(input, { target: { value: query } });
       await screen.findByRole("option", { name: "#42 Improve sign-in reliability" });
@@ -298,18 +271,10 @@ describe("Runs list", () => {
         "fetch",
         vi.fn(async () => Response.json(outcome === "matches" ? [selected] : [])),
       );
-      render(
-        <RunsList
-          initialNow={now}
-          factoryQuery={FACTORY_ID}
-          data={{
-            workspaceId: WORKSPACE_ID,
-            workspaceSlug: "acme",
-            query: { status: "error", sessionId: SESSION_ID },
-            sessionOption: selected,
-            state: { kind: "ready", page: { runs: [], nextCursor: null } },
-          }}
-        />,
+      renderRuns(
+        [],
+        { query: { status: "error", sessionId: SESSION_ID }, sessionOption: selected },
+        { factoryQuery: FACTORY_ID },
       );
       const input = screen.getByRole("combobox", { name: "Session" }) as HTMLInputElement;
       fireEvent.change(input, { target: { value: "reliability" } });
@@ -419,17 +384,7 @@ describe("Runs list", () => {
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockReturnValueOnce(new Promise<Response>(() => {}));
     vi.stubGlobal("fetch", fetch);
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: { sessionId: SESSION_ID },
-          state: { kind: "ready", page: { runs: [], nextCursor: null } },
-        }}
-      />,
-    );
+    renderRuns([], { query: { sessionId: SESSION_ID } });
     const input = screen.getByRole("combobox", { name: "Session" });
     expect(input).toHaveValue("Session unavailable");
     fireEvent.change(input, { target: { value: "  first  " } });
@@ -462,23 +417,18 @@ describe("Runs list", () => {
   });
 
   it("labels unavailable choices and clears the filters and cursor without changing factory", () => {
-    render(
-      <RunsList
-        initialNow={now}
-        factoryQuery={FACTORY_ID}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {
-            cursor: "previous",
-            status: "error",
-            sessionId: SESSION_ID,
-            stageId: STAGE_ID,
-            limit: 10,
-          },
-          state: { kind: "ready", page: { runs: [], nextCursor: null } },
-        }}
-      />,
+    renderRuns(
+      [],
+      {
+        query: {
+          cursor: "previous",
+          status: "error",
+          sessionId: SESSION_ID,
+          stageId: STAGE_ID,
+          limit: 10,
+        },
+      },
+      { factoryQuery: FACTORY_ID },
     );
     expect(screen.getByRole("combobox", { name: "Session" })).toHaveValue("Session unavailable");
     expect(screen.getByRole("combobox", { name: /^Stage/ })).toHaveTextContent("Stage unavailable");
@@ -498,36 +448,16 @@ describe("Runs list", () => {
         '{"version":1,"code":"budget","category":"budget","text":"private details"}',
       ),
       recovery: {
-        metadataAvailable: true,
+        ...supersededRecovery,
         queue: {
           state: "retry_scheduled",
           status: "queued",
           attemptCount: 1,
           scheduledAt: retryAt,
         },
-        publication: null,
-        sourceRecoveryRequired: false,
-        retryCheckpointAvailable: false,
-        activity: { state: "unknown", observedAt: now, thresholdMs: 900_000 },
-        worker: {
-          state: "unobserved",
-          deadlineAt: null,
-          dispatchedAt: null,
-          executionStartedAt: null,
-        },
       },
     };
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: { status: "error" },
-          state: { kind: "ready", page: { runs: [failed], nextCursor: null } },
-        }}
-      />,
-    );
+    renderRuns([failed], { query: { status: "error" } });
     expect(screen.getByText("Execution limit")).toBeTruthy();
     // The phone row's one cause line adds the allowlisted sentence, never the raw payload.
     const causeLine = screen.getByText(/execution budget was exhausted/);
@@ -538,75 +468,40 @@ describe("Runs list", () => {
   });
 
   it("keeps one follow-up under the status and leaves capture notes off the row", () => {
-    const recovery = {
-      metadataAvailable: true,
-      queue: {
-        state: "superseded" as const,
-        status: "error" as const,
-        attemptCount: 4,
-        scheduledAt: null,
-      },
-      publication: null,
-      sourceRecoveryRequired: false,
-      retryCheckpointAvailable: false,
-      activity: { state: "unknown" as const, observedAt: now, thresholdMs: 900_000 },
-      worker: {
-        state: "unobserved" as const,
-        deadlineAt: null,
-        dispatchedAt: null,
-        executionStartedAt: null,
-      },
-    };
     const incomplete = { ...run.transcript, captureEnded: false, captureInterrupted: true };
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          state: {
-            kind: "ready",
-            page: {
-              runs: [
-                {
-                  ...run,
-                  id: "d0000000-0000-4000-8000-000000000011",
-                  status: "canceled",
-                  stageOrdinal: 4,
-                  transcript: incomplete,
-                },
-                {
-                  ...run,
-                  id: "d0000000-0000-4000-8000-000000000012",
-                  status: "error",
-                  stageOrdinal: 3,
-                  newerRunId: RUN_ID,
-                  failure: parseRunFailure(
-                    '{"version":1,"code":"unknown","category":"unknown","text":"secret"}',
-                  ),
-                  transcript: incomplete,
-                  recovery,
-                },
-                {
-                  ...run,
-                  id: "d0000000-0000-4000-8000-000000000013",
-                  status: "error",
-                  interrupted: true,
-                  stageOrdinal: 1,
-                  failure: parseRunFailure(
-                    '{"version":1,"code":"timeout","category":"timeout","text":"secret"}',
-                  ),
-                  transcript: incomplete,
-                  recovery: { ...recovery, sourceRecoveryRequired: true },
-                },
-              ],
-              nextCursor: null,
-            },
-          },
-        }}
-      />,
-    );
+    renderRuns([
+      {
+        ...run,
+        id: "d0000000-0000-4000-8000-000000000011",
+        status: "canceled",
+        stageOrdinal: 4,
+        transcript: incomplete,
+      },
+      {
+        ...run,
+        id: "d0000000-0000-4000-8000-000000000012",
+        status: "error",
+        stageOrdinal: 3,
+        newerRunId: RUN_ID,
+        failure: parseRunFailure(
+          '{"version":1,"code":"unknown","category":"unknown","text":"secret"}',
+        ),
+        transcript: incomplete,
+        recovery: supersededRecovery,
+      },
+      {
+        ...run,
+        id: "d0000000-0000-4000-8000-000000000013",
+        status: "error",
+        interrupted: true,
+        stageOrdinal: 1,
+        failure: parseRunFailure(
+          '{"version":1,"code":"timeout","category":"timeout","text":"secret"}',
+        ),
+        transcript: incomplete,
+        recovery: { ...supersededRecovery, sourceRecoveryRequired: true },
+      },
+    ]);
 
     expect(screen.getByText("Run error")).toHaveClass("text-foreground");
     const superseded = screen.getByText("Newer attempt exists");
@@ -629,18 +524,7 @@ describe("Runs list", () => {
       startedAt: null,
       finishedAt: null,
     };
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          factoryNames: { [run.factoryId]: "Release lab" },
-          state: { kind: "ready", page: { runs: [run, queued], nextCursor: null } },
-        }}
-      />,
-    );
+    renderRuns([run, queued], { factoryNames: { [run.factoryId]: "Release lab" } });
     expect(screen.getByText("Every agent attempt, one row each.", { exact: false })).toHaveClass(
       "max-md:hidden",
     );
@@ -685,36 +569,11 @@ describe("Runs list", () => {
     );
   });
 
-  it("shows a useful first-run empty state and a sessions return", () => {
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          state: { kind: "ready", page: { runs: [], nextCursor: null } },
-        }}
-      />,
-    );
-    expect(screen.getByRole("heading", { name: "No runs on the board yet" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "View sessions" }).getAttribute("href")).toBe(
-      "/w/acme/sessions",
-    );
-  });
-
   it("offers a safe restart for an invalid cursor without silently dropping filters", () => {
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: { cursor: "invalid", status: "error" },
-          state: { kind: "invalid-cursor" },
-        }}
-      />,
-    );
+    renderRuns([], {
+      query: { cursor: "invalid", status: "error" },
+      state: { kind: "invalid-cursor" },
+    });
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.getByRole("link", { name: "View latest runs" }).getAttribute("href")).toBe(
       "/w/acme/runs?status=error",
@@ -722,19 +581,9 @@ describe("Runs list", () => {
   });
 
   it("refreshes failed reads and does not present an error as an empty catalog", () => {
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          state: { kind: "error" },
-        }}
-      />,
-    );
+    renderRuns([], { state: { kind: "error" } });
     expect(screen.getByRole("heading", { name: "Runs couldn’t load" })).toBeTruthy();
-    expect(screen.queryByText("No runs yet")).toBeNull();
+    expect(screen.queryByText("No runs on the board yet")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(mocked.refresh).toHaveBeenCalledTimes(1);
   });
@@ -755,13 +604,6 @@ describe("Runs list state", () => {
     expect(runListReturn("acme", "factory=all&factory=elsewhere")).toBeUndefined();
   });
 
-  it("keeps opaque cursors unchanged across navigable URLs", () => {
-    const cursor = "abc_def-123";
-    expect(runsListPageHref("acme", { provider: "cursor", limit: 20 }, cursor)).toBe(
-      `/w/acme/runs?provider=cursor&limit=20&cursor=${cursor}`,
-    );
-  });
-
   it("keeps a single row follow-up and prefers an action over a newer attempt", () => {
     const superseded = {
       ...run,
@@ -770,25 +612,7 @@ describe("Runs list state", () => {
       failure: parseRunFailure(
         '{"version":1,"code":"unknown","category":"unknown","text":"secret"}',
       ),
-      recovery: {
-        metadataAvailable: true,
-        queue: {
-          state: "superseded" as const,
-          status: "error" as const,
-          attemptCount: 2,
-          scheduledAt: null,
-        },
-        publication: null,
-        sourceRecoveryRequired: false,
-        retryCheckpointAvailable: false,
-        activity: { state: "unknown" as const, observedAt: now, thresholdMs: 900_000 },
-        worker: {
-          state: "unobserved" as const,
-          deadlineAt: null,
-          dispatchedAt: null,
-          executionStartedAt: null,
-        },
-      },
+      recovery: supersededRecovery,
     };
     expect(runCatalogRowDetail(superseded)).toMatchObject({
       cause: "Run error",
@@ -803,7 +627,7 @@ describe("Runs list state", () => {
         failure: parseRunFailure(
           '{"version":1,"code":"timeout","category":"timeout","text":"secret"}',
         ),
-        recovery: { ...superseded.recovery, sourceRecoveryRequired: true },
+        recovery: { ...supersededRecovery, sourceRecoveryRequired: true },
       }),
     ).toMatchObject({
       cause: null,
@@ -854,28 +678,15 @@ describe("Runs list state", () => {
   });
 });
 
-const staleRecovery = {
-  metadataAvailable: true,
-  queue: {
-    state: "current" as const,
-    status: "running" as const,
-    attemptCount: 1,
-    scheduledAt: null,
-  },
-  publication: null,
-  sourceRecoveryRequired: false,
-  retryCheckpointAvailable: false,
+const staleRecovery: RunCatalogRecovery = {
+  ...supersededRecovery,
+  queue: { state: "current", status: "running", attemptCount: 1, scheduledAt: null },
   activity: {
-    state: "stale" as const,
+    state: "stale",
     observedAt: "2026-11-14T20:40:00.000Z",
     thresholdMs: 900_000,
   },
-  worker: {
-    state: "execution_started" as const,
-    deadlineAt: null,
-    dispatchedAt: null,
-    executionStartedAt: null,
-  },
+  worker: { ...supersededRecovery.worker, state: "execution_started" },
 };
 const active = (changes: Partial<WorkspaceRunCatalogItem>): WorkspaceRunCatalogItem => ({
   ...run,
@@ -912,21 +723,16 @@ describe("Runs in flight", () => {
   it("uses quarter-hour ticks and stacks metadata under a long linked title", () => {
     const title =
       "Preserve the selected date range and report filters when navigating between pages";
-    render(
-      <RunsList
-        initialNow="2026-11-14T21:06:00.000Z"
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          inFlight: {
-            kind: "ready",
-            runs: [{ ...busy, sessionTitle: title }],
-            truncated: complete,
-          },
-          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
-        }}
-      />,
+    renderRuns(
+      [run],
+      {
+        inFlight: {
+          kind: "ready",
+          runs: [{ ...busy, sessionTitle: title }],
+          truncated: complete,
+        },
+      },
+      { initialNow: "2026-11-14T21:06:00.000Z" },
     );
     const timeline = within(
       screen.getByRole("group", { name: "Runs in flight over the last 60 minutes" }),
@@ -950,18 +756,7 @@ describe("Runs in flight", () => {
       createdAt: "2026-11-14T20:00:00.000Z",
       sessionTitle: "Older verify",
     });
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          inFlight: { kind: "ready", runs: [waiting, older], truncated: complete },
-          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
-        }}
-      />,
-    );
+    renderRuns([run], { inFlight: { kind: "ready", runs: [waiting, older], truncated: complete } });
     const tiles = within(screen.getByRole("list", { name: "In flight now" }));
     expect(tiles.getByRole("link", { name: /Queued/ })).toHaveTextContent("Oldest has waited 1h");
   });
@@ -986,22 +781,17 @@ describe("Runs in flight", () => {
   });
 
   it("leads with the quiet run and its session, and links tiles to the table filters", () => {
-    render(
-      <RunsList
-        factoryQuery={FACTORY_ID}
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: { provider: "codex" },
-          inFlight: {
-            kind: "ready",
-            runs: [quiet, busy, starting, waiting],
-            truncated: { ...complete, queued: true },
-          },
-          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
-        }}
-      />,
+    renderRuns(
+      [run],
+      {
+        query: { provider: "codex" },
+        inFlight: {
+          kind: "ready",
+          runs: [quiet, busy, starting, waiting],
+          truncated: { ...complete, queued: true },
+        },
+      },
+      { factoryQuery: FACTORY_ID },
     );
     expect(
       screen.getByRole("heading", {
@@ -1052,18 +842,9 @@ describe("Runs in flight", () => {
   });
 
   it("says nothing is quiet, or that the summary failed, without inventing counts", () => {
-    const view = render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          inFlight: { kind: "ready", runs: [busy], truncated: complete },
-          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
-        }}
-      />,
-    );
+    const view = renderRuns([run], {
+      inFlight: { kind: "ready", runs: [busy], truncated: complete },
+    });
     const calm = screen.getByRole("heading", {
       name: "1 running and 0 queued; none has gone quiet.",
     });
@@ -1072,18 +853,9 @@ describe("Runs in flight", () => {
     expect(calm.closest("section")).toHaveClass("max-md:hidden");
     view.unmount();
     // A running read that hit its limit cannot rule out a quiet run it did not load.
-    const partial = render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          inFlight: { kind: "ready", runs: [busy], truncated: { ...complete, running: true } },
-          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
-        }}
-      />,
-    );
+    const partial = renderRuns([run], {
+      inFlight: { kind: "ready", runs: [busy], truncated: { ...complete, running: true } },
+    });
     expect(
       screen.getByRole("heading", {
         name: "1+ running and 0 queued; none of the loaded running runs has gone quiet.",
@@ -1097,18 +869,9 @@ describe("Runs in flight", () => {
       recovery: { ...staleRecovery, activity: { ...staleRecovery.activity, state: "unknown" } },
     });
     expect(summarizeRunsInFlight([busy, unread], complete).unassessed).toBe(1);
-    const unknown = render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          inFlight: { kind: "ready", runs: [busy, unread], truncated: complete },
-          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
-        }}
-      />,
-    );
+    const unknown = renderRuns([run], {
+      inFlight: { kind: "ready", runs: [busy, unread], truncated: complete },
+    });
     expect(
       screen.getByRole("heading", {
         name: "2 running and 0 queued; activity could not be checked for 1 running run.",
@@ -1116,18 +879,7 @@ describe("Runs in flight", () => {
     ).toBeVisible();
     expect(screen.queryByText(/none has gone quiet/)).toBeNull();
     unknown.unmount();
-    render(
-      <RunsList
-        initialNow={now}
-        data={{
-          workspaceId: WORKSPACE_ID,
-          workspaceSlug: "acme",
-          query: {},
-          inFlight: { kind: "error" },
-          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
-        }}
-      />,
-    );
+    renderRuns([run], { inFlight: { kind: "error" } });
     expect(screen.getByRole("alert")).toHaveTextContent("In-flight runs couldn’t load.");
     expect(screen.getByText(/In-flight counts couldn’t load/)).toHaveClass("md:hidden");
     expect(screen.queryByRole("list", { name: "In flight now" })).toBeNull();

@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { SessionListPageData } from "@/features/sessions/list/data";
+import { LISTED_AT, listedSession } from "@/features/sessions/list/session-list-item.fixtures";
 import { SessionsPage } from "@/features/sessions/list/sessions-page";
 import type { SessionListItem, SessionListQueryState } from "@/features/sessions/types";
 
@@ -148,21 +149,13 @@ describe("empty sessions list", () => {
 describe("sessions page whose rows are all hidden here", () => {
   setUpOverlayDom();
 
-  const session = (index: number, archived: boolean): SessionListItem => ({
-    archivedAt: archived ? "2026-06-08T10:00:00.000Z" : null,
-    currentStageName: "Plan",
-    id: `session-${index}`,
-    latestRunStatus: null,
-    linearIssueId: null,
-    linearIssueUrl: null,
-    number: index,
-    phaseStatus: "awaiting_review",
-    pipelineId: "pipeline-1",
-    pullRequests: [],
-    repositoryFullName: null,
-    title: `Session ${index}`,
-    updatedAt: "2026-06-07T11:00:00.000Z",
-  });
+  const session = (index: number, archived: boolean) =>
+    listedSession({
+      archivedAt: archived ? LISTED_AT : null,
+      id: `session-${index}`,
+      number: index,
+      title: `Session ${index}`,
+    });
 
   // Fix: e167d053 (#743)
   it("speaks only about this page, and links to the first page or to all sessions, however many rows were archived or restored", async () => {

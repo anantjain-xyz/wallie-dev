@@ -24,7 +24,7 @@ type AccountMenuProps = {
 };
 
 /** Leave a visible gap below the sticky header. */
-export const ACCOUNT_MENU_SIDE_OFFSET = 20;
+const ACCOUNT_MENU_SIDE_OFFSET = 20;
 
 /** A dropdown menu at `sm` and up; below `sm` a bottom sheet: identity, then actions, sign-out last. */
 export function AccountMenu({ avatarUrl = null, email, phoneThemeItem = false }: AccountMenuProps) {

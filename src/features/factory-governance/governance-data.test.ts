@@ -268,7 +268,7 @@ it("reads the factory's machine tokens on the main page and one grant's on the g
         if (url.pathname.endsWith("/factory_machine_tokens") && url.searchParams.has("limit")) {
           tokenRequests.push(url);
         }
-        return url.pathname.endsWith("/maybeSingle") ? Response.json(null) : Response.json([]);
+        return Response.json([]);
       },
     },
   });
@@ -282,14 +282,12 @@ it("reads the factory's machine tokens on the main page and one grant's on the g
 
   tokenRequests.length = 0;
   const grantId = fixtureId(2004);
-  await loadGovernance(governance, { source: { kind: "grant", id: grantId } }).catch(() => null);
+  await loadGovernance(governance, { source: { kind: "grant", id: grantId } });
   expect(tokenRequests).toHaveLength(1);
   expect(tokenRequests[0]?.searchParams.get("execution_grant_id")).toBe(`eq.${grantId}`);
 
   tokenRequests.length = 0;
-  await loadGovernance(governance, { source: { kind: "principal", id: fixtureId(2007) } }).catch(
-    () => null,
-  );
+  await loadGovernance(governance, { source: { kind: "principal", id: fixtureId(2007) } });
   expect(tokenRequests).toHaveLength(0);
 });
 
@@ -363,11 +361,7 @@ it("reads every grant that can issue tokens apart from the grant page, on the ma
   expect(data.issuableGrants.map(({ id }) => id)).toEqual([fixtureId(2201)]);
 
   issuableReads.length = 0;
-  await loadGovernance(governance, { source: { kind: "grant", id: fixtureId(2201) } }).catch(
-    () => null,
-  );
-  await loadGovernance(governance, { source: { kind: "principal", id: fixtureId(25) } }).catch(
-    () => null,
-  );
+  await loadGovernance(governance, { source: { kind: "grant", id: fixtureId(2201) } });
+  await loadGovernance(governance, { source: { kind: "principal", id: fixtureId(25) } });
   expect(issuableReads).toHaveLength(0);
 });

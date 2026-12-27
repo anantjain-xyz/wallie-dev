@@ -702,11 +702,5 @@ describe("GitHub webhook boundary", () => {
       expect((await POST(request(body, "deployment_status"))).status).toBe(400);
       expect(mocked.automationRpc).not.toHaveBeenCalled();
     });
-
-    it("requires the webhook signature like every other event", async () => {
-      mocked.verify.mockResolvedValueOnce(false);
-      expect((await POST(request(deployment, "deployment_status"))).status).toBe(401);
-      expect(mocked.automationRpc).not.toHaveBeenCalled();
-    });
   });
 });

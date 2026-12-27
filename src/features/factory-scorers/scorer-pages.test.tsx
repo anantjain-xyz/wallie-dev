@@ -91,6 +91,11 @@ const current: FactoryScorerDefinition = {
   },
 };
 const latest = { id: latestId, revision_number: 2, definition: current };
+const newer = {
+  id: "9f300000-0000-4000-8000-000000000006",
+  revision_number: 3,
+  definition: current,
+};
 const previous = { id: historicalId, revision_number: 1, definition: historical };
 const factoryOption = { id: factoryId, name: "Release", status: "active", isDefault: true };
 const ownerScope = {
@@ -251,11 +256,6 @@ it("opens a new scorer with nothing in the release and the pin as the one next s
 });
 
 it("keeps a dirty draft and its original revision when history paging discovers a newer revision", async () => {
-  const newer = {
-    id: "9f300000-0000-4000-8000-000000000006",
-    revision_number: 3,
-    definition: current,
-  };
   const originalPage = {
     scorer,
     activePins: [],
@@ -315,11 +315,6 @@ it("resets the rubric editor when its edits are discarded to open another revisi
 });
 
 it("ties the saved notice to the saved revision, whatever is latest or pinned now", async () => {
-  const newer = {
-    id: "9f300000-0000-4000-8000-000000000006",
-    revision_number: 3,
-    definition: current,
-  };
   const page = {
     scorer,
     latest,
@@ -354,11 +349,6 @@ it("ties the saved notice to the saved revision, whatever is latest or pinned no
 });
 
 it("names the saved revision when newer saves have pushed it off the history page", async () => {
-  const newer = {
-    id: "9f300000-0000-4000-8000-000000000006",
-    revision_number: 3,
-    definition: current,
-  };
   mocks.loadScorerDetail.mockResolvedValue({
     scorer,
     latest: newer,

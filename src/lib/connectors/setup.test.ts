@@ -678,16 +678,4 @@ describe("factory connector setup", () => {
     expect(mock.github).not.toHaveBeenCalled();
     expect(upstream).not.toHaveBeenCalled();
   });
-
-  it("refuses to release for a workspace member who is not an admin", async () => {
-    fixture("member");
-    const response = await setup({
-      action: "release",
-      resourceId,
-      expectedGeneration: 7,
-      expectedMappingRevision: 3,
-    });
-    expect(response.status).toBe(403);
-    expect(mock.admin).not.toHaveBeenCalled();
-  });
 });

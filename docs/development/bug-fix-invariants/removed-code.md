@@ -85,7 +85,7 @@ How to read this: [README](README.md).
 - Fix: [`237783e2`](https://github.com/anantjain-xyz/wallie-dev/commit/237783e2a9a7e3a2b7cabda8b2ba06ebcffb90fb) ([#66](https://github.com/anantjain-xyz/wallie-dev/pull/66))
 - Invariant: For every request body, sign-in state, stored credential or load failure and provider verdict, the Test key route answers either a 2xx with a verification the page can read or a failure status with a non-empty error.
 - Root cause: response-contract-mismatch
-- Test: `src/app/api/provider-access/verify/route.answers.invariants.test.ts`, “Test key > answers every request with a verdict the page can read, or with a failure status and a message, never with neither”
+- Test: `src/app/api/provider-access/verify/route.test.ts`, “Test key > answers every request with a verdict the page can read, or with a failure status and a message, never with neither”
   - With the bug back: `Counterexample: ["{\"provider\":\"openai\"}",{"secret":"stored","type":"platform_api_key"},true,"verified"]`
 - Note: agent-config/verify was removed in ed3ef48a0 (#133); provider-access/verify replaced it for provider keys and signals failure by HTTP status.
 
@@ -416,9 +416,9 @@ How to read this: [README](README.md).
 ### a183d38a-1: Pending checks counted as blocked in the summary pill
 
 - Fix: [`a183d38a`](https://github.com/anantjain-xyz/wallie-dev/commit/a183d38aade4f67ed49d7c050c511a1d9d55a2f5) ([#159](https://github.com/anantjain-xyz/wallie-dev/pull/159))
-- Invariant: For every combination of setup states, the Verify setup summary counts as passing exactly the rows shown as Done or Skipped, and any number it calls blocked is the number of rows shown as blocked.
+- Invariant: For every combination of setup states, the Verify setup summary counts as passing exactly the rows shown as Done or Skipped, and every other row as needing attention.
 - Root cause: count-disagrees-with-rows
-- Test: `src/features/settings/verify-setup-section.invariants.test.tsx`, “Verify setup section > counts as passing exactly the checks shown as done or skipped, and as blocked only checks shown as blocked”
+- Test: `src/features/settings/verify-setup-section.invariants.test.tsx`, “Verify setup section > counts as passing exactly the checks shown as done or skipped, and every other check as needing attention”
   - With the bug back: `Counterexample: [{"provider":"codex","credentials":false,"github":true,"profile":false,"repositorySetup":"pr_open","pipeline":true,"linear":"saved","agent":"configured","sandbox":"error","check":"none"}]`
 
 ### a3063915-1: Duplicate enqueue surfaced a unique violation
@@ -460,9 +460,7 @@ How to read this: [README](README.md).
 - Fix: [`ae4acf3a`](https://github.com/anantjain-xyz/wallie-dev/commit/ae4acf3a68701fa8c656a1e96077f6c2b4d1bdf1) ([#416](https://github.com/anantjain-xyz/wallie-dev/pull/416))
 - Invariant: For every setup state in which Linear has no key and was skipped, the Linear row is labelled optional, reads as skipped in a neutral tone in the onboarding checks and as skipped in the Settings checks, no other onboarding row differs from what it shows with Linear connected, and no agent requirement mentions Linear.
 - Root cause: optional-shown-as-required
-- Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “Linear in the setup checks > never warns about or waits for a Linear that was skipped, in the setup checks and the agent requirements”
-  - With the bug back: `Counterexample: [{"agentConfig":{"agent_model":"gpt-5.6-sol","agent_provider":"codex"},"canManage":true,"currentMember":{"id":"member-1","role":"owner"},"github":{"installation":null,"missingAppKeys":[],"missingWebhookK…`
-- Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “Linear in the setup checks > never warns in the Settings checks about a Linear that was skipped”
+- Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “Linear in the setup checks > never warns about or waits for a Linear that was skipped, in the setup checks, the Settings checks and the agent requirements”
   - With the bug back: `Counterexample: [{"agentConfig":{"agent_model":"gpt-5.6-sol","agent_provider":"codex"},"canManage":true,"currentMember":{"id":"member-1","role":"owner"},"github":{"installation":null,"missingAppKeys":[],"missingWebhookK…`
 - Note: fad7b389 (#872) removed the setup overview (setupHealthItems); the setup check table and the Settings readiness table succeed it.
 
@@ -487,7 +485,7 @@ How to read this: [README](README.md).
 - Fix: [`bf495cd9`](https://github.com/anantjain-xyz/wallie-dev/commit/bf495cd904135056497e816f4a7a7007dba96a23) ([#1134](https://github.com/anantjain-xyz/wallie-dev/pull/1134))
 - Invariant: For every set of migration files, the hygiene check reports exactly the files that share a version prefix, and the repository's own migrations have none.
 - Root cause: duplicate-identifier
-- Test: `src/lib/verification/migration-hygiene.invariants.test.ts`, “migration version prefixes > are reported as duplicated for exactly the files that share one, in any set of migration files”
+- Test: `src/lib/verification/migration-hygiene.storage.invariants.test.ts`, “migration version uniqueness > reports every migration whose version another file shares, and no other, in any directory listing”
   - With the bug back: `Counterexample: [["20260101000000_a.sql","20260101000000_second_file.sql"],false]`
 - Note: The renamed file was squashed into the baseline; the committed test of the check that now guards every new migration covers the class.
 
@@ -714,7 +712,7 @@ How to read this: [README](README.md).
 - Fix: [`f789017e`](https://github.com/anantjain-xyz/wallie-dev/commit/f789017e6d17e9ff1ee4fa1675b7bab9bd94db51) ([#871](https://github.com/anantjain-xyz/wallie-dev/pull/871))
 - Invariant: For every sequence of settings changes in two workspaces whose islands share one document, neither Verify setup island ever shows a change made for the other workspace.
 - Root cause: missing-tenant-scope
-- Test: `src/features/settings/islands/setup-usage-islands.invariants.test.tsx`, “Verify setup island > never shows a settings change of another workspace in the same document”
+- Test: `src/features/settings/islands/setup-usage-islands.invariants.test.tsx`, “Verify setup island > shows every settings change of its workspace once and in order, made before or after it mounted”
   - With the bug back: `Counterexample: [[{"do":"mount","side":"a"},{"do":"change","side":"b"},{"do":"mount","side":"a"},{"do":"mount","side":"b"}]]`
 - Note: The sandbox event was removed by 97823440 (#939); its successor, the settings data event, carries the workspace id.
 

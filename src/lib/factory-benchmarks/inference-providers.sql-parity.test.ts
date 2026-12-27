@@ -73,6 +73,12 @@ describe("benchmark inference provider SQL parity", () => {
     expect(sqlRegistryRows()).toEqual(rendered);
   });
 
+  // Postgres compiles repetition bounds up to RE_DUP_MAX, which is 255.
+  it("allows only repetition bounds Postgres can compile", () => {
+    expect("^gpt-[0-9]{255}$").toMatch(portablePattern);
+    expect("^gpt-[0-9]{256}$").not.toMatch(portablePattern);
+  });
+
   it("keeps every model id pattern portable between JavaScript and Postgres", () => {
     for (const provider of Object.values(BENCHMARK_INFERENCE_PROVIDERS)) {
       expect(provider.modelIdPattern.flags).toBe("");

@@ -10,8 +10,8 @@ import { readValidationIdentity } from "@/lib/validation-evidence/capture";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 
 import { renderQualifiedReplayPrompt } from "./qualified-prompt";
-import type { QualifiedTrialClaim } from "./qualified-trial-contracts";
 import { runQualifiedBenchmarkTrial } from "./qualified-trial";
+import { qualifiedTrialClaim, upstreamModel } from "./qualified-trial.fixtures";
 import { replaySha256, type ReplayPlan } from "./replay-contracts";
 import { withQualifiedBenchmarkReplay } from "./replay-sandbox";
 
@@ -37,7 +37,6 @@ const tree = "c".repeat(40);
 const outputTree = "d".repeat(40);
 const prompt = "Work only in the disposable benchmark checkout.";
 const artifact = "Updated the local fixture.";
-const upstreamModel = "gpt-4.1-2025-04-14";
 const checkpoint = Buffer.from("private benchmark fixture");
 const privateDiagnostic = "synthetic sensitive provider and replay context";
 const syntheticToken = "sk-synthetic-secret-value";
@@ -77,40 +76,10 @@ function fixture(
 ) {
   const sandbox = new FakeSandbox();
   const controller = new AbortController();
-  const trial = {
-    runnerRevision: "openai-responses-v1",
-    identity: {
-      trialId: id(1),
-      jobId: id(2),
-      runId: id(3),
-      workspaceId: id(4),
-      factoryId: id(5),
-      sessionId: id(6),
-      actorUserId: id(7),
-      attemptCount: 1,
-    },
+  const trial = qualifiedTrialClaim(id, harness, {
     deadlineAt: new Date(Date.now() + deadlineOffsetMs).toISOString(),
-    taskRevisionId: id(8),
-    policyRevisionId: id(9),
-    policyDigest: "a".repeat(64),
     workerRuntime: problem === "wrong-runtime" ? "node" : "workerd",
-    sandboxConnectionRevision: id(10),
-    inferenceConnectionRevision: id(11),
-    candidate: {
-      definitionRevisionId: id(12),
-      definitionDigest: "b".repeat(64),
-      effectiveExecutionDigest: "c".repeat(64),
-      qualificationId: id(13),
-      harness,
-      upstreamModel,
-      nativeModel: harness === "codex" ? upstreamModel : `openai/${upstreamModel}`,
-      toolchain: {
-        image: `vcr.vercel.com/vercel/sandbox/universal@sha256:${"d".repeat(64)}`,
-        cliVersion: "1.2.3",
-        cliDigest: "e".repeat(64),
-      },
-    },
-  } satisfies QualifiedTrialClaim;
+  });
   const { identity, candidate } = trial;
   const job = {
     id: identity.jobId,

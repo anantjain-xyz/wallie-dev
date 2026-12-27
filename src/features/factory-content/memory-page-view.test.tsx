@@ -502,7 +502,6 @@ it("keeps an archived view read-only and offers retry for active proposal errors
   expect(screen.getByRole("heading", { name: "Archived factory · read-only" })).toBeTruthy();
   expect(screen.queryByRole("searchbox", { name: "Search memory titles" })).toBeNull();
   expect(screen.queryByRole("button", { name: /import/i })).toBeNull();
-  expect(screen.queryByText(/already imported/)).toBeNull();
   fixture.rerender(
     <MemoryPageView
       data={listData({ proposalAvailability: "error" })}
@@ -512,7 +511,6 @@ it("keeps an archived view read-only and offers retry for active proposal errors
   );
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(router.refresh).toHaveBeenCalledOnce();
-  expect(screen.queryByText(/already imported/)).toBeNull();
 });
 
 it("names the importer even when the first revision is on another history page", () => {

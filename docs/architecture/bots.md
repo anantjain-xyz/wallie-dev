@@ -618,8 +618,7 @@ went through), `expired`, or `not_confirmable` (a card this build cannot
 act on, shown without buttons). Tool steps are not records. A
 `card_outcome` is only written for a card that is itself in the window.
 
-**Bounds** (`BOT_CONTEXT_RECORD_LIMITS` in `contracts.ts`, pinned by
-`contracts.test.ts`):
+**Bounds** (`BOT_CONTEXT_RECORD_LIMITS` in `contracts.ts`):
 
 - Drafted text (feedback, answer, prompt) keeps its first 280 code points
   and then says `… (N more characters)`: the model only needs to know what
@@ -757,8 +756,15 @@ one (`internal.bot_owner_session`, the same visibility as `get_session`).
   `changes_requested` by submitted feedback, `answered` by an answered
   clarification, `awaiting_review` for the current artifact in review,
   otherwise `none`), `body_chars`, and `body_md` cut so its JSON encoding is at
-  most 6,500 characters, with `truncated`. `stages` lists up to 10 stages with
-  artifacts (slug, name, version count, latest version) in pipeline order;
+  most 6,500 characters, with `truncated`. Artifacts are grouped by stage, not
+  by the slug recorded with each one, so a renamed stage is listed once, under
+  its current slug and name, with its versions from before and after the
+  rename. A slug names the stage that has it now; a slug from before a rename
+  finds the renamed stage unless another stage has taken it. An artifact
+  without a stage id belongs to the stage whose artifact in the session has the
+  same recorded slug, else to the stage with that slug now. `stages` lists up
+  to 10 stages with artifacts (slug, name, version count, latest version) in
+  pipeline order;
   `versions` up to 10 versions of the returned stage, newest first, with their
   decisions. A visible session without a matching artifact has `artifact`
   null.
@@ -1753,7 +1759,7 @@ of the owner's instructions) also asks it to check its notes and follow any
 that bear on the answer unless the newest message asks otherwise, without
 repeating their text: in the live run a small model saved "summaries in three
 bullet points" and ignored it in the next answer until this line was added. At 30 notes of 300 code points the
-block stays under 11,500 characters (checked in `contracts.test.ts`); it is
+block stays under 11,500 characters (checked in `prompt.test.ts`); it is
 not counted against the 60,000-character window.
 
 Memory notices become `memory` thread records with the note id and whether

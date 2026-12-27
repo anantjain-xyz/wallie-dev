@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { factoryReader } from "@/app/api/workspaces/[workspaceId]/factories/factory-reader.fixtures";
 import type {
   FactoryImprovementValidationCommand,
   FactoryImprovementValidationReceipt,
@@ -132,18 +133,7 @@ const startArgs = {
 
 function gateway(respond: () => Response | Promise<Response>, factoryVisible = true) {
   const calls: Array<{ rpc: string | undefined; actor: string | null; args: unknown }> = [];
-  const user = createClient<Database>("https://fixture.invalid", "signed-user", {
-    auth: { persistSession: false },
-    global: {
-      fetch: async (input) => {
-        const target = new URL(input instanceof Request ? input.url : input);
-        expect(target.pathname).toBe("/rest/v1/factories");
-        expect(target.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
-        expect(target.searchParams.get("id")).toBe(`eq.${factoryId}`);
-        return Response.json(factoryVisible ? { id: factoryId } : null);
-      },
-    },
-  });
+  const user = factoryReader(workspaceId, factoryId, factoryVisible);
   const admin = createClient<Database>("https://fixture.invalid", "service-fixture", {
     auth: { persistSession: false },
     global: {

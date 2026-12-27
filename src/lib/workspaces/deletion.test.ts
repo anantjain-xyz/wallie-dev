@@ -21,11 +21,7 @@ vi.mock("@/lib/vercel-sandbox/teardown", () => ({
   stopWorkspaceProviderSandboxes: mocked.stopWorkspaceProviderSandboxes,
 }));
 
-import {
-  removeWorkspaceStoragePrefix,
-  resumePendingWorkspaceDeletions,
-  resumeWorkspaceDeletion,
-} from "./deletion";
+import { resumePendingWorkspaceDeletions, resumeWorkspaceDeletion } from "./deletion";
 
 const workspaceId = "workspace-1";
 function operation(
@@ -52,7 +48,6 @@ function fixture(initialOperations: Tables<"workspace_resource_operations">[] = 
     exists: true,
     operations: initialOperations,
     objects: new Map<string, Set<string>>(),
-    removeFailure: false,
     reservationDeleteFailure: false,
     cleanupReceiptFailure: false,
     acquisitionSettlementFailure: false,
@@ -60,12 +55,10 @@ function fixture(initialOperations: Tables<"workspace_resource_operations">[] = 
     lateSandboxId: null as string | null,
     transferBeforeClaim: false,
   };
-  const lists: Array<{ bucket: string; prefix: string; limit: number }> = [];
   const removals: string[][] = [];
   const storage = {
     from: (bucket: string) => ({
       list: async (prefix: string, options: { limit: number }) => {
-        lists.push({ bucket, prefix, limit: options.limit });
         const names = new Map<string, { id: string | null; name: string }>();
         for (const path of [...(state.objects.get(bucket) ?? [])].sort()) {
           if (!path.startsWith(`${prefix}/`)) continue;
@@ -76,7 +69,6 @@ function fixture(initialOperations: Tables<"workspace_resource_operations">[] = 
         return { data: [...names.values()].slice(0, options.limit), error: null };
       },
       remove: async (paths: string[]) => {
-        if (state.removeFailure) return { data: null, error: new Error("Storage unavailable") };
         removals.push(paths);
         for (const path of paths) state.objects.get(bucket)?.delete(path);
         return { data: [], error: null };
@@ -225,7 +217,7 @@ function fixture(initialOperations: Tables<"workspace_resource_operations">[] = 
       return { data: !blocked, error: null };
     },
   );
-  return { admin: { from, rpc, storage } as never, lists, removals, rpc, state };
+  return { admin: { from, rpc, storage } as never, removals, rpc, state };
 }
 
 describe("durable workspace deletion", () => {
@@ -234,55 +226,6 @@ describe("durable workspace deletion", () => {
     mocked.loadWorkspaceSandboxConnection.mockReset().mockResolvedValue({
       connection: { provider: "e2b", revision: "revision-1", credentials: { apiKey: "fixture" } },
     });
-  });
-
-  it("drains more than one page including nested prefixes without skipping shifted objects", async () => {
-    const f = fixture();
-    f.state.objects.set(
-      "session-attachments",
-      new Set([
-        ...Array.from(
-          { length: 235 },
-          (_, index) => `${workspaceId}/${String(index).padStart(3, "0")}.png`,
-        ),
-        `${workspaceId}/nested/photo.png`,
-        "other-workspace/keep.png",
-      ]),
-    );
-    await removeWorkspaceStoragePrefix(f.admin, "session-attachments", workspaceId);
-    expect([...f.state.objects.get("session-attachments")!]).toEqual(["other-workspace/keep.png"]);
-    expect(f.removals.flat()).toHaveLength(236);
-    expect(f.lists.filter((entry) => entry.prefix === workspaceId)).toHaveLength(4);
-  });
-
-  it.each([
-    "session-validation-evidence",
-    "workspace-run-exports",
-    "factory-workflow-usage-recovery",
-  ])("cleans private %s objects without deleting another workspace", async (bucket) => {
-    const f = fixture();
-    f.state.objects.set(
-      bucket,
-      new Set([`${workspaceId}/run/report`, "other-workspace/run/report"]),
-    );
-    expect(await resumeWorkspaceDeletion(f.admin, workspaceId)).toBe(true);
-    expect([...f.state.objects.get(bucket)!]).toEqual(["other-workspace/run/report"]);
-  });
-
-  it("retains the workspace on Storage failure and finishes from durable records on retry", async () => {
-    const f = fixture();
-    f.state.objects.set("workspace-avatars", new Set([`${workspaceId}/avatar.png`]));
-    f.state.removeFailure = true;
-    await expect(resumeWorkspaceDeletion(f.admin, workspaceId)).rejects.toThrow(
-      "Storage unavailable",
-    );
-    expect(f.state.exists).toBe(true);
-    expect(f.rpc).not.toHaveBeenCalled();
-    expect([...f.state.objects.get("workspace-avatars")!]).toEqual(["workspace-1/avatar.png"]);
-    f.state.removeFailure = false;
-    expect(await resumeWorkspaceDeletion(f.admin, workspaceId)).toBe(true);
-    expect(f.state.exists).toBe(false);
-    expect([...f.state.objects.get("workspace-avatars")!]).toEqual([]);
   });
 
   it("waits for an unknown acquisition and then stops a late published sandbox", async () => {

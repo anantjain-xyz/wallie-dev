@@ -441,10 +441,10 @@ How to read this: [README](README.md).
 ### 762a13ee-1: Failure-groups error page returned to a different factory
 
 - Fix: [`762a13ee`](https://github.com/anantjain-xyz/wallie-dev/commit/762a13eee987714720e63f2901927fbc0c0b6f4d) ([#886](https://github.com/anantjain-xyz/wallie-dev/pull/886))
-- Invariant: The failure groups error page links back to the failure groups of the exact factory value in the URL, or to the plain list when there is none.
+- Invariant: Each factory page’s error page, the failure groups one included, links back to its page in the exact factory value in the URL, or to the plain page when there is none.
 - Root cause: lost-scope-in-link
-- Test: `src/app/w/[workspaceSlug]/(app)/failure-groups/error.invariants.test.tsx`, “Failure groups error page > returns to the groups of the factory in the URL, whatever that factory value is”
-  - With the bug back: `Counterexample: ["a"," ",{}]`
+- Test: `src/app/w/[workspaceSlug]/(app)/error-factory-return.invariants.test.tsx`, “error pages under a factory > leads back to its page in the factory in the URL, or in none when it has none: %s”
+  - With the bug back: `Counterexample: ["a"," "]`
 
 ### 7781c717-3: Invitation routes returned raw email-provider errors
 
@@ -706,7 +706,7 @@ How to read this: [README](README.md).
 ### ce247676-1: Refreshing during setup reverted the sandbox provider to Vercel
 
 - Fix: [`ce247676`](https://github.com/anantjain-xyz/wallie-dev/commit/ce247676169795dbc8596173887fe9b47b6cbf23) ([#568](https://github.com/anantjain-xyz/wallie-dev/pull/568))
-- Invariant: For every combination of active provider, saved connections and enabled providers, the onboarding GET and PATCH responses carry exactly the sandbox settings of the onboarding data they loaded.
+- Invariant: For every combination of active provider, saved connections and enabled providers, the onboarding GET response carries exactly the sandbox settings of the onboarding data they loaded.
 - Root cause: response-field-dropped
 - Test: `src/app/api/workspaces/[workspaceId]/onboarding/route.invariants.test.ts`, “onboarding responses > return the sandbox settings of the loaded onboarding data unchanged, for every provider and connection”
   - With the bug back: `Counterexample: [{"activeProvider":"vercel","connections":{"daytona":null,"e2b":null,"vercel":null},"enabledProviders":[],"revision":1,"updatedAt":null}]`

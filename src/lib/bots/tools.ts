@@ -648,7 +648,7 @@ function withDisplayStatus(session: unknown, phaseStatus: unknown, latestRunStat
     ...session,
     status: sessionDisplayStatus({
       phaseStatus: phaseStatus as Enums<"pipeline_phase_status">,
-      latestRunStatus: latestRunStatus as Enums<"agent_run_status"> | null | undefined,
+      latestRunStatus: (latestRunStatus ?? null) as Enums<"agent_run_status"> | null,
     }),
   };
 }

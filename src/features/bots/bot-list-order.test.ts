@@ -8,23 +8,7 @@ import {
   isCurrentBot,
   sidebarBots,
 } from "./bot-list-order";
-import type { BotListEntry } from "./bot-management-contracts";
-
-const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
-const entry = (n: number, patch: Partial<BotListEntry> = {}): BotListEntry => ({
-  id: id(n),
-  name: `Bot ${n}`,
-  isDefault: false,
-  status: "active",
-  unread: 0,
-  lastActivityAt: null,
-  job: "",
-  look: "classic",
-  color: "indigo",
-  preview: null,
-  hasActiveTurn: false,
-  ...patch,
-});
+import { testBotEntry as entry, testBotId as id } from "./bot-list.fixtures";
 
 describe("sidebarBots", () => {
   it("lists active bots, the default first, then the most recently active, never-used last", () => {

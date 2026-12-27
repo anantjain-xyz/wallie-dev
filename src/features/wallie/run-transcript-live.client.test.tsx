@@ -166,7 +166,6 @@ describe("exact run transcript", () => {
     expect(mocks.registrations.at(-1)?.active).toBe(false);
     await refresh(registration);
     expect(screen.getByText(incomplete)).toBeTruthy();
-    expect(screen.queryByText("Running")).toBeNull();
     expect(rows()).toEqual([2, 3, 4, 5, 6].map((number) => `Recorded item ${number}`));
     expect(mocks.router.refresh).toHaveBeenCalledTimes(1);
   });

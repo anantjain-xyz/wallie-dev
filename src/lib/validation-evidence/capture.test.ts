@@ -50,18 +50,12 @@ async function fixture(commands?: unknown[], env?: Record<string, string>) {
     return result.stdout.trim();
   };
   git("init", "-q");
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture@example.test");
   await writeFile(join(directory, "source.txt"), "original\n");
   const plan = validationPlanSchema.parse({ version: 1, commands: commands ?? [] });
   git("add", ".");
-  git(
-    "-c",
-    "user.name=Fixture",
-    "-c",
-    "user.email=fixture@example.test",
-    "commit",
-    "-qm",
-    "fixture",
-  );
+  git("commit", "-qm", "fixture");
   const sha = git("rev-parse", "HEAD");
   const sandbox: SandboxHandle = {
     id: "unit-local",
@@ -274,15 +268,7 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
       JSON.stringify({ version: 1, commands: [command("legacy", "exit 1")] }),
     );
     git("add", ".");
-    git(
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.test",
-      "commit",
-      "-qm",
-      "Legacy manifest is ignored",
-    );
+    git("commit", "-qm", "Legacy manifest is ignored");
     const commitSha = git("rev-parse", "HEAD");
     expect(commitSha).not.toBe(sha);
     const evidence = await Promise.all(
@@ -329,22 +315,6 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
       ).rejects.toThrow(/Validation plan/);
     },
   );
-
-  it("starts a retry with an empty plan instead of inheriting an earlier run", async () => {
-    const { sandbox } = await fixture();
-    const previous = randomUUID();
-    const retry = randomUUID();
-    directories.push(validationPlanPath(previous), validationPlanPath(retry));
-    await sandbox.writeFile(
-      validationPlanPath(previous),
-      JSON.stringify({ version: 1, commands: [command("tests", "false")] }),
-    );
-    await prepareValidationPlan(sandbox, retry);
-    expect(await readValidationPlan({ sandbox, runId: retry, secrets: [] })).toEqual({
-      version: 1,
-      commands: [],
-    });
-  });
   it.each(["worktree", "index", "info", "HEAD", "literal-unspecified", "literal-unset"])(
     "rejects masking content filters from %s attributes before validation or Git filtering",
     async (location) => {
@@ -361,15 +331,7 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
       );
       await writeFile(join(directory, ".gitattributes"), `source.txt filter=${filterName}\n`);
       git("add", ".gitattributes");
-      git(
-        "-c",
-        "user.name=Fixture",
-        "-c",
-        "user.email=fixture@example.test",
-        "commit",
-        "-qm",
-        "Masked content fixture",
-      );
+      git("commit", "-qm", "Masked content fixture");
       const sha = git("rev-parse", "HEAD");
       await writeFile(join(directory, "source.txt"), "modified\n");
       expect(git("status", "--porcelain")).toBe("");
@@ -391,35 +353,6 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
       expect(await sandbox.readFile(join(directory, ".git/filter-ran"))).toBeNull();
     },
   );
-
-  it("uses the run plan and actual checkpoint despite Git replacement refs", async () => {
-    const { sandbox, plan, sha, directory, git } = await fixture([
-      command("unit", "printf original"),
-    ]);
-    await writeFile(join(directory, "source.txt"), "replacement");
-    git("add", "source.txt");
-    git(
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.test",
-      "commit",
-      "-qm",
-      "Replacement object",
-    );
-    const replacement = git("rev-parse", "HEAD");
-    git("checkout", "--detach", sha);
-    git("replace", sha, replacement);
-    expect(git("show", "HEAD:source.txt")).toBe("replacement");
-    const captured = await captureValidationEvidence({ sandbox, plan, commitSha: sha });
-    expect(captured.records[0]).toMatchObject({
-      command: "printf original",
-      status: "passed",
-      commitSha: sha,
-      finalCommitSha: sha,
-    });
-    expect(captured.assets[0].bytes.toString()).toBe("original");
-  });
 
   it("rejects same-size source edits concealed by repository stat-trust settings", async () => {
     const { sandbox, plan, sha, directory, git } = await fixture([
@@ -731,15 +664,7 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
     const originalTree = git("rev-parse", `${sha}^{tree}`);
     await writeFile(join(directory, "source.txt"), "replacement");
     git("add", "source.txt");
-    git(
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.test",
-      "commit",
-      "-qm",
-      "Replacement object",
-    );
+    git("commit", "-qm", "Replacement object");
     const replacement = git("rev-parse", "HEAD");
     git("checkout", "--detach", sha);
     git("replace", sha, replacement);

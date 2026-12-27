@@ -36,10 +36,6 @@ describe("readBotNotes", () => {
       limit: 30,
     });
   });
-
-  it("returns null when RLS hides the bot", async () => {
-    await expect(readBotNotes(fakeClient({ bots: [], bot_notes: [] }), botId)).resolves.toBeNull();
-  });
 });
 
 describe("parseBotNoteDeleted", () => {

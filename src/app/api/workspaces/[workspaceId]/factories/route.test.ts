@@ -49,11 +49,11 @@ const scope = {
   role: "manager" as const,
 };
 
-function authorized(role = "owner") {
+function authorized() {
   mocked.requireWorkspaceAccessById.mockResolvedValue({
     ok: true,
     context: {
-      currentMember: { id: "member-id", role },
+      currentMember: { id: "member-id", role: "owner" },
       supabase: { from: vi.fn() },
       user: { id: actorUserId },
       workspace: { id: workspaceId },
@@ -107,8 +107,8 @@ describe("factory scope route", () => {
     expect(response.status).toBe(404);
   });
 
-  it.each(["owner", "admin"])("creates a factory for a workspace %s", async (role) => {
-    authorized(role);
+  it("creates a factory for a workspace manager", async () => {
+    authorized();
     mocked.createFactory.mockResolvedValue(factory);
 
     const response = await post({ name: " Payments ", slug: " payments " });

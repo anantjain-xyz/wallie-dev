@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { factoryReader } from "@/app/api/workspaces/[workspaceId]/factories/factory-reader.fixtures";
 import { QUALIFIED_BENCHMARK_INFERENCE_PROVIDER } from "@/lib/factory-benchmarks/inference-providers";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -44,16 +45,7 @@ const connection = {
 };
 
 function setup(fetchRpc: typeof fetch) {
-  const supabase = createClient<Database>("https://factory.test", "reader", {
-    auth: { persistSession: false },
-    global: {
-      fetch: async (input) => {
-        const url = new URL(input instanceof Request ? input.url : input);
-        expect(url.pathname).toBe("/rest/v1/factories");
-        return Response.json({ id: factoryId });
-      },
-    },
-  });
+  const supabase = factoryReader(workspaceId, factoryId);
   const admin = createClient<Database>("https://factory.test", "writer", {
     auth: { persistSession: false },
     global: { fetch: fetchRpc },
@@ -223,14 +215,6 @@ describe("benchmark inference connection route", () => {
       expect.objectContaining({ method: "POST" }),
     );
     expect(rpcBody(rpc)).toEqual({ ...scope, p_provider_id: "openai" });
-  });
-
-  it("reads no connection as null", async () => {
-    setup(vi.fn<typeof fetch>(async () => Response.json(null)));
-
-    const response = await GET(new Request(endpoint), context);
-
-    await expect(response.json()).resolves.toEqual({ connection: null });
   });
 
   it("revokes an exact revision regardless of provider", async () => {

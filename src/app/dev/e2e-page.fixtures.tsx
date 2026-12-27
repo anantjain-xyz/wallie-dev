@@ -283,7 +283,6 @@ class FakeRoute {
     return {
       headers: () => Object.fromEntries(new Headers(this.init.headers)),
       method: () => (this.init.method ?? "GET").toUpperCase(),
-      postDataJSON: () => JSON.parse(String(this.init.body)) as unknown,
       url: () => this.url.href,
     };
   }
@@ -514,8 +513,6 @@ export class FakePage {
 /** Playwright's web-first matchers, each a check that must eventually pass (or fail for `not`). */
 const MATCHERS = {
   toBeAttached: (target: PageLocator) => target.one().isConnected,
-  toBeChecked: (target: PageLocator, options?: { checked?: boolean }) =>
-    (target.one() as HTMLInputElement).checked === (options?.checked ?? true),
   toBeDisabled: (target: PageLocator) => target.one().matches(":disabled"),
   toBeEnabled: (target: PageLocator) => !target.one().matches(":disabled"),
   toBeFocused: (target: PageLocator) => target.one() === document.activeElement,

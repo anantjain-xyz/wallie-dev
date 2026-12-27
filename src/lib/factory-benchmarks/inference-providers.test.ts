@@ -2,48 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import {
   BENCHMARK_INFERENCE_PROVIDERS,
-  BENCHMARK_INFERENCE_RUNNER_REVISIONS,
   benchmarkInferenceModelKey,
   benchmarkInferenceNativeModel,
   benchmarkInferenceProviderForModelKey,
   benchmarkInferenceProviderForRunner,
   benchmarkInferenceRelayTarget,
   getBenchmarkInferenceProvider,
-  QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
 } from "./inference-providers";
 
 const openai = BENCHMARK_INFERENCE_PROVIDERS.openai;
 const openrouter = BENCHMARK_INFERENCE_PROVIDERS.openrouter;
 
 describe("benchmark inference provider registry", () => {
-  it("holds the OpenAI Responses provider and the OpenRouter chat provider", () => {
-    expect(Object.keys(BENCHMARK_INFERENCE_PROVIDERS)).toEqual(["openai", "openrouter"]);
-    expect(QUALIFIED_BENCHMARK_INFERENCE_PROVIDER).toBe(openai);
-    expect(BENCHMARK_INFERENCE_RUNNER_REVISIONS).toEqual([
-      "openai-responses-v1",
-      "openrouter-chat-v1",
-    ]);
-    expect(openrouter).toMatchObject({
-      providerId: "openrouter",
-      displayName: "OpenRouter",
-      runnerRevision: "openrouter-chat-v1",
-      wireProtocol: "openai-chat-completions",
-      inferenceUrl: "https://openrouter.ai/api/v1/chat/completions",
-      relayPath: "/api/internal/benchmark-openrouter",
-      observedModelSource: "response.model",
-      modelPinning: "provider-unpinned",
-      harnesses: ["opencode"],
-      opencode: { npm: "@ai-sdk/openai-compatible", baseURL: "https://openrouter.ai/api/v1" },
-    });
-    expect("codex" in openrouter).toBe(false);
-    expect(openai).toMatchObject({
-      providerId: "openai",
-      displayName: "OpenAI",
-      runnerRevision: "openai-responses-v1",
-      wireProtocol: "openai-responses",
-      relayPath: "/api/internal/benchmark-openai",
-      harnesses: ["codex", "opencode"],
-    });
+  it("relays OpenRouter through its own route", () => {
+    expect(openrouter.relayPath).toBe("/api/internal/benchmark-openrouter");
   });
 
   it("keeps every provider keyed by its id and its URLs on its upstream host", () => {

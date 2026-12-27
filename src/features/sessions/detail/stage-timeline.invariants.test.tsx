@@ -235,6 +235,8 @@ describe("stage timeline chip invariants", () => {
           const classes = [...button.classList];
           return (
             classes.some((name) => /^forced-colors:outline-\d$/.test(name)) &&
+            // Drawn inside the button, where the scrolling rail cannot clip it.
+            classes.includes("forced-colors:-outline-offset-2") &&
             classes.includes("forced-colors:outline-[Highlight]")
           );
         });

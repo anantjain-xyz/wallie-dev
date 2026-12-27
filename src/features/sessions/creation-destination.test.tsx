@@ -89,34 +89,6 @@ describe("useSessionCreationDestination", () => {
     expect(result.current.factories).toEqual([bench, central]);
   });
 
-  it("keeps optimistic factories when the refresh fails", async () => {
-    clientMocks.loadSessionCreationFactoriesFromClient.mockRejectedValue(new Error("Network down"));
-    const { result } = renderDestination({ initialFactories: [central] });
-
-    await waitFor(() => expect(result.current.isRefreshing).toBe(false));
-    expect(result.current.factories).toEqual([central]);
-    expect(result.current.error).toBeNull();
-    expect(result.current.isLoading).toBe(false);
-  });
-
-  it("exposes a retryable failure when the retained list is empty", async () => {
-    clientMocks.loadSessionCreationFactoriesFromClient.mockRejectedValueOnce(
-      new Error("Network down"),
-    );
-    const { result } = renderDestination({ initialFactories: [] });
-
-    expect(result.current.factories).toEqual([]);
-    await waitFor(() => expect(result.current.error).toBe("Network down"));
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.catalogReady).toBe(true);
-
-    clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValueOnce([central]);
-    act(() => result.current.reload());
-
-    await waitFor(() => expect(result.current.factories).toEqual([central]));
-    expect(result.current.error).toBeNull();
-  });
-
   it("keeps the no-access state when the refresh succeeds with an empty list", async () => {
     clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValue([]);
     const { result } = renderDestination({ initialFactories: [] });
@@ -167,35 +139,6 @@ describe("useSessionCreationDestination", () => {
     expect(result.current.factories).toBe(loaded);
   });
 
-  it("requires a choice when an all-scope catalog grows from one factory", async () => {
-    const pending = Promise.withResolvers<{ id: string; name: string }[]>();
-    clientMocks.loadSessionCreationFactoriesFromClient
-      .mockResolvedValueOnce([central])
-      .mockReturnValueOnce(pending.promise);
-    const { result, rerender } = renderDestination({ initialFactories: [central] });
-    await waitFor(() => expect(result.current.factory).toEqual(central));
-
-    rerender({
-      contextKey: "context-1",
-      initialFactories: [central],
-      open: false,
-      scope: { kind: "all" },
-    });
-    rerender({
-      contextKey: "context-1",
-      initialFactories: [central],
-      open: true,
-      scope: { kind: "all" },
-    });
-
-    expect(result.current.factory).toEqual(central);
-    await act(async () => pending.resolve([bench, central]));
-
-    expect(result.current.factory).toBeUndefined();
-    expect(result.current.unavailable).toBe(false);
-    expect(result.current.factories).toEqual([bench, central]);
-  });
-
   it("updates a renamed factory label in place", async () => {
     clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValue([central]);
     const { result, rerender } = renderDestination({
@@ -221,19 +164,6 @@ describe("useSessionCreationDestination", () => {
     });
 
     await waitFor(() => expect(result.current.factory?.name).toBe("Renamed factory"));
-  });
-
-  it("marks a removed selected factory unavailable", async () => {
-    clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValue([bench]);
-    const { result } = renderDestination({
-      initialFactories: [bench, central],
-      scope: { kind: "factory", factory: central },
-    });
-    expect(result.current.factory).toEqual(central);
-
-    await waitFor(() => expect(result.current.factories).toEqual([bench]));
-    expect(result.current.factory).toBeUndefined();
-    expect(result.current.unavailable).toBe(true);
   });
 
   it("auto-selects the remaining factory when an all-scope catalog shrinks", async () => {

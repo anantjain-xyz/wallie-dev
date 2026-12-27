@@ -2,10 +2,7 @@ import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  resolveGovernanceFactorySelection,
-  type FactorySelectionOption,
-} from "@/features/factories/factory-selection";
+import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import type { FactoryManagementMember } from "@/features/settings/workspace-factory-management";
 
 import { FactoryDetailsSection, FactoryMembersSection } from "./factory-people";
@@ -82,22 +79,19 @@ beforeEach(() => {
 describe("Access page people sections", () => {
   // Owners and admins are operators on every factory; a factory manager manages this one. Both
   // reach the Access page with a manageable factory and get the same editors.
-  it.each([["a workspace operator", { ...factory }]])(
-    "gives %s the members and details editors for the scoped factory",
-    async (_role, shown) => {
-      const page = await renderAccessPeople(shown);
+  it("gives a manager the members and details editors for the scoped factory", async () => {
+    const page = await renderAccessPeople(factory);
 
-      expect(page).toContain('id="factory-members"');
-      expect(page).toContain("Members island: Riley Park, Sam Lee");
-      expect(page).toContain('id="factory-details"');
-      expect(page).toContain("Details island for Payments in acme");
-      expect(mocks.loadMembers).toHaveBeenCalledWith({}, "workspace-1", factory.id);
-      expect(mocks.members.mock.lastCall?.[0]).toMatchObject({
-        factory: shown,
-        workspaceId: "workspace-1",
-      });
-    },
-  );
+    expect(page).toContain('id="factory-members"');
+    expect(page).toContain("Members island: Riley Park, Sam Lee");
+    expect(page).toContain('id="factory-details"');
+    expect(page).toContain("Details island for Payments in acme");
+    expect(mocks.loadMembers).toHaveBeenCalledWith({}, "workspace-1", factory.id);
+    expect(mocks.members.mock.lastCall?.[0]).toMatchObject({
+      factory,
+      workspaceId: "workspace-1",
+    });
+  });
 
   it("never renders an editor or reads the roster for a plain factory member", async () => {
     const page = await renderAccessPeople({ ...factory, canManage: false });
@@ -123,21 +117,5 @@ describe("Access page people sections", () => {
     expect(page).toContain("Could not load factory members.");
     expect(mocks.members).not.toHaveBeenCalled();
     expect(page).toContain("Details island for Payments in acme");
-  });
-});
-
-describe("Access page factory gate", () => {
-  it("resolves only factories the viewer manages", () => {
-    // Operator or factory manager: the factory is manageable.
-    expect(resolveGovernanceFactorySelection([factory], factory.id)).toEqual({
-      factory,
-      kind: "factory",
-    });
-    // Plain member: the factory is visible but not manageable.
-    expect(
-      resolveGovernanceFactorySelection([{ ...factory, canManage: false }], factory.id),
-    ).toEqual({ kind: "unavailable" });
-    // Not a member: the factory is not visible at all.
-    expect(resolveGovernanceFactorySelection([], factory.id)).toEqual({ kind: "unavailable" });
   });
 });

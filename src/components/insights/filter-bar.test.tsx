@@ -31,16 +31,14 @@ describe("FilterBar", () => {
     expect(group).toHaveClass("rounded-panel", "bg-panel");
   });
 
-  it("drops the rules above and below in the plain variant", () => {
+  it("drops the panel in the plain variant", () => {
     render(
       <FilterBar label="Reporting filters" variant="plain">
         <FilterButton>Clear</FilterButton>
       </FilterBar>,
     );
     const group = screen.getByRole("group", { name: "Reporting filters" });
-    expect(group).not.toHaveClass("border-y");
-    expect(group).not.toHaveClass("py-3");
-    expect(group).toHaveClass("mb-6");
+    expect(group).not.toHaveClass("rounded-panel");
   });
 });
 

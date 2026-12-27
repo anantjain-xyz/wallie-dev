@@ -468,21 +468,15 @@ describe("artifact review HTTP APIs", () => {
     expect(response.status).toBe(400);
     expect(mocked.createSupabaseServerClient).not.toHaveBeenCalled();
   });
-  it("derives the workspace, session and stage and forwards a stable retry request id", async () => {
+  it("derives the workspace, session and stage and forwards the retry request id", async () => {
     const { supabase } = client();
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      expect((await POST(request("POST", createBody), context())).status).toBe(200);
-    }
-    expect(mocked.createArtifactReviewThread).toHaveBeenCalledTimes(2);
-    expect(mocked.createArtifactReviewThread).toHaveBeenNthCalledWith(1, supabase, {
+    expect((await POST(request("POST", createBody), context())).status).toBe(200);
+    expect(mocked.createArtifactReviewThread).toHaveBeenCalledExactlyOnceWith(supabase, {
       ...createBody,
       workspaceId: WORKSPACE,
       sessionId: SESSION,
       stageId: STAGE,
     });
-    expect(mocked.createArtifactReviewThread.mock.calls[0]).toEqual(
-      mocked.createArtifactReviewThread.mock.calls[1],
-    );
   });
   it("rejects caller-supplied actor or workspace identity", async () => {
     expect(

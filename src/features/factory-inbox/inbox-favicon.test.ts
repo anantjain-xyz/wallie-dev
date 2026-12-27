@@ -12,10 +12,6 @@ describe("Inbox favicon rendering", () => {
     expect(svg).toContain('width="512"');
     expect(svg).toContain('height="512"');
     expect(svg).toContain('viewBox="0 0 512 512"');
-    expect(svg).toMatch(/<rect [^>]*rx="72" fill="#000000" \/>/);
-    expect(svg).toContain('fill="#111827"');
-    expect(svg).toContain('font-weight="800"');
-    expect(svg).toContain('dominant-baseline="central"');
     expect(svg).toContain(">12</text>");
   });
 

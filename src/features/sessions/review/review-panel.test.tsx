@@ -185,14 +185,42 @@ async function selectThread(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByLabelText("Reply to thread");
 }
 
+/** Serves a first page without own comments and the given comment on the next page. */
+function serveLaterComment(comment: ReturnType<typeof makeComment>, reloaded = comment) {
+  const responder = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+    const url = new URL(input, "https://wallie.test");
+    if (init?.method || !url.pathname.endsWith("/comments")) return responder(input, init);
+    if (url.searchParams.has("commentId"))
+      return Response.json({ comments: [reloaded], nextCursor: null });
+    if (url.searchParams.has("cursorId"))
+      return Response.json({ comments: [comment], nextCursor: null });
+    return Response.json({
+      comments: [makeComment("first-comment", { author_member_id: "member-2" })],
+      nextCursor: { createdAt: "2026-11-05T00:00:00Z", id: "first-comment" },
+    });
+  });
+}
+
+async function editLaterComment(user: ReturnType<typeof userEvent.setup>, text: string) {
+  await selectThread(user);
+  await user.click(screen.getByRole("button", { name: "Load more comments" }));
+  await user.click(await screen.findByRole("button", { name: "Edit comment" }));
+  const editor = screen.getByLabelText("Edit your comment");
+  await user.clear(editor);
+  await user.type(editor, text);
+  return editor;
+}
+
 describe("artifact threaded review", () => {
+  const scope = {
+    sessionId: "11111111-1111-4111-8111-111111111111",
+    artifactId: "22222222-2222-4222-8222-222222222222",
+    batchId: "33333333-3333-4333-8333-333333333333",
+  };
+
   it("refreshes mounted submission labels after an exact accepted receipt without losing drafts or selection", async () => {
     const user = userEvent.setup();
-    const scope = {
-      sessionId: "11111111-1111-4111-8111-111111111111",
-      artifactId: "22222222-2222-4222-8222-222222222222",
-      batchId: "33333333-3333-4333-8333-333333333333",
-    };
     snapshot.threads = [
       makeThread("thread-1", { session_id: scope.sessionId, artifact_id: scope.artifactId }),
     ];
@@ -249,11 +277,6 @@ describe("artifact threaded review", () => {
 
   it("keeps an accepted coverage refresh authoritative when another page is requested", async () => {
     const user = userEvent.setup();
-    const scope = {
-      sessionId: "11111111-1111-4111-8111-111111111111",
-      artifactId: "22222222-2222-4222-8222-222222222222",
-      batchId: "33333333-3333-4333-8333-333333333333",
-    };
     snapshot.threads = [
       makeThread("thread-1", { session_id: scope.sessionId, artifact_id: scope.artifactId }),
     ];
@@ -306,11 +329,6 @@ describe("artifact threaded review", () => {
   });
 
   it("keeps cached submission coverage unknown if the accepted-receipt refresh fails", async () => {
-    const scope = {
-      sessionId: "11111111-1111-4111-8111-111111111111",
-      artifactId: "22222222-2222-4222-8222-222222222222",
-      batchId: "33333333-3333-4333-8333-333333333333",
-    };
     render(panel({ sessionId: scope.sessionId, artifactId: scope.artifactId }));
     const thread = await screen.findByRole("button", { name: /Discussion · open/ });
     expect(within(thread).getByText("Not submitted")).toBeVisible();
@@ -433,38 +451,11 @@ describe("artifact threaded review", () => {
   it("keeps an edit target when realtime refresh drops the comment's later page", async () => {
     const user = userEvent.setup();
     realtime.enabled = true;
-    const responder = fetchMock.getMockImplementation()!;
-    fetchMock.mockImplementation((input: string, init?: RequestInit) => {
-      const url = new URL(input, "https://wallie.test");
-      if (!init?.method && url.pathname.endsWith("/comments")) {
-        return Promise.resolve(
-          Response.json(
-            url.searchParams.has("cursorId")
-              ? {
-                  comments: [
-                    makeComment("later-comment", {
-                      revision: 7,
-                      body: "Comment on the later page",
-                    }),
-                  ],
-                  nextCursor: null,
-                }
-              : {
-                  comments: [makeComment("first-comment", { author_member_id: "member-2" })],
-                  nextCursor: { createdAt: "2026-11-05T00:00:00Z", id: "first-comment" },
-                },
-          ),
-        );
-      }
-      return responder(input, init);
-    });
+    serveLaterComment(
+      makeComment("later-comment", { revision: 7, body: "Comment on the later page" }),
+    );
     render(panel());
-    await selectThread(user);
-    await user.click(screen.getByRole("button", { name: "Load more comments" }));
-    await user.click(await screen.findByRole("button", { name: "Edit comment" }));
-    const editor = screen.getByLabelText("Edit your comment");
-    await user.clear(editor);
-    await user.type(editor, "An edit that must remain an edit");
+    const editor = await editLaterComment(user, "An edit that must remain an edit");
     await act(async () => realtime.event?.());
     await waitFor(() => expect(screen.queryByText("Comment on the later page")).toBeNull());
     expect(editor).toHaveValue("An edit that must remain an edit");
@@ -480,48 +471,12 @@ describe("artifact threaded review", () => {
     const user = userEvent.setup();
     saveFailures = 1;
     failureStatus = 409;
-    const responder = fetchMock.getMockImplementation()!;
-    fetchMock.mockImplementation((input: string, init?: RequestInit) => {
-      const url = new URL(input, "https://wallie.test");
-      if (!init?.method && url.pathname.endsWith("/comments")) {
-        if (url.searchParams.get("commentId") === "later-comment") {
-          return Promise.resolve(
-            Response.json({
-              comments: [
-                makeComment("later-comment", { revision: 8, body: "Concurrent edit on page two" }),
-              ],
-              nextCursor: null,
-            }),
-          );
-        }
-        return Promise.resolve(
-          Response.json(
-            url.searchParams.has("cursorId")
-              ? {
-                  comments: [
-                    makeComment("later-comment", {
-                      revision: 7,
-                      body: "Later page original comment",
-                    }),
-                  ],
-                  nextCursor: null,
-                }
-              : {
-                  comments: [makeComment("first-comment", { author_member_id: "member-2" })],
-                  nextCursor: { createdAt: "2026-11-05T00:00:00Z", id: "first-comment" },
-                },
-          ),
-        );
-      }
-      return responder(input, init);
-    });
+    serveLaterComment(
+      makeComment("later-comment", { revision: 7, body: "Later page original comment" }),
+      makeComment("later-comment", { revision: 8, body: "Concurrent edit on page two" }),
+    );
     render(panel());
-    await selectThread(user);
-    await user.click(screen.getByRole("button", { name: "Load more comments" }));
-    await user.click(await screen.findByRole("button", { name: "Edit comment" }));
-    const editor = screen.getByLabelText("Edit your comment");
-    await user.clear(editor);
-    await user.type(editor, "My preserved page-two edit");
+    const editor = await editLaterComment(user, "My preserved page-two edit");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByRole("alert");
     await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled());

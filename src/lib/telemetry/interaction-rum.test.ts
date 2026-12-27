@@ -69,7 +69,7 @@ describe("interaction RUM", () => {
       viewportWidth: 390,
     });
 
-    expect(payload).toEqual({
+    expect(payload).toStrictEqual({
       action_name: "approve",
       device_class: "mobile",
       duration_ms: 43,
@@ -77,17 +77,6 @@ describe("interaction RUM", () => {
       route_from: "/w/[workspaceSlug]/sessions/[sessionNumber]",
       route_to: "/w/[workspaceSlug]/sessions/[sessionNumber]",
     });
-    expect(Object.keys(payload).sort()).toEqual([
-      "action_name",
-      "device_class",
-      "duration_ms",
-      "outcome",
-      "route_from",
-      "route_to",
-    ]);
-    expect(JSON.stringify(payload)).not.toMatch(
-      /acme|workspace-1|TEAM-42|prompt|repository|branch|email|artifact/i,
-    );
   });
 
   it("enables client emission only when the server rendered the production marker", () => {

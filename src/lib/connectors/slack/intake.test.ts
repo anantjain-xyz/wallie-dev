@@ -84,7 +84,6 @@ async function expectRetry(responses: Response[], delay: number, rateLimitedMeth
   );
   if (!settlement) throw new Error("Expected a Slack event settlement.");
   const request = new Request(...settlement);
-  expect(new URL(request.url).pathname).toBe("/rest/v1/rpc/settle_slack_connector_event");
   expect(await request.json()).toEqual({
     p_queue_id: queueId,
     p_lease_id: leaseId,

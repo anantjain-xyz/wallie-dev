@@ -37,37 +37,6 @@ function enter({ locale, timeZone }: Runtime) {
   );
 }
 
-/** Loads the section inside a runtime, so that formatters made at import belong to it too. */
-async function loadIn(runtime: Runtime) {
-  enter(runtime);
-  vi.resetModules();
-  const { SandboxCapabilitySection } =
-    await import("@/features/settings/sandbox-capability-section");
-  return (checkedAt: string) => {
-    enter(runtime);
-    return renderToStaticMarkup(
-      <SandboxCapabilitySection
-        canManage
-        initialCheck={{
-          capabilities: {},
-          checkedAt,
-          errorText: null,
-          githubRepositoryId: "11111111-1111-4111-8111-111111111111",
-          id: "check-1",
-          sandboxProvider: "vercel",
-          sandboxVercelProjectId: null,
-          sandboxVercelTeamId: null,
-          status: "success",
-        }}
-        repositories={[]}
-        sandboxConnected
-        setFlashMessage={() => {}}
-        workspaceId="00000000-0000-4000-8000-000000000001"
-      />,
-    );
-  };
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
   vi.resetModules();
@@ -159,8 +128,33 @@ describe("saved dates in settings", () => {
         />
       );
     },
+    "sandbox check": async () => {
+      const { SandboxCapabilitySection } =
+        await import("@/features/settings/sandbox-capability-section");
+      return (value) => (
+        <SandboxCapabilitySection
+          canManage
+          initialCheck={{
+            capabilities: {},
+            checkedAt: value,
+            errorText: null,
+            githubRepositoryId: "11111111-1111-4111-8111-111111111111",
+            id: "check-1",
+            sandboxProvider: "vercel",
+            sandboxVercelProjectId: null,
+            sandboxVercelTeamId: null,
+            status: "success",
+          }}
+          repositories={[]}
+          sandboxConnected
+          setFlashMessage={() => {}}
+          workspaceId="workspace"
+        />
+      );
+    },
   };
 
+  // Fix: ca1607fc (#214), for the sandbox check
   it.each(Object.keys(sections))(
     "renders the same first markup for %s on a server and in browsers of other locales and time zones",
     async (name) => {
@@ -189,25 +183,4 @@ describe("saved dates in settings", () => {
       );
     },
   );
-});
-
-describe("sandbox capability check time", () => {
-  // Fix: ca1607fc (#214)
-  it("renders the same first markup for a check on a server and in browsers of other locales and time zones", async () => {
-    const onServer = await loadIn(SERVER);
-    const inBrowsers: ((checkedAt: string) => string)[] = [];
-    for (const browser of BROWSERS) inBrowsers.push(await loadIn(browser));
-
-    fc.assert(
-      fc.property(moment, (checkedAt) => {
-        const value = checkedAt.toISOString();
-        const server = onServer(value);
-        expect(server).toContain(`${checkedAt.getUTCFullYear()}`);
-        inBrowsers.forEach((render, index) =>
-          expect(render(value), JSON.stringify(BROWSERS[index])).toBe(server),
-        );
-      }),
-      { numRuns: 40 },
-    );
-  });
 });

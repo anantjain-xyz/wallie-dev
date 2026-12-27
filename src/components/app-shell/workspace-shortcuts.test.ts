@@ -31,10 +31,6 @@ const chord = shortcut({
 });
 
 describe("shortcut guards", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("normalizes letter keys but preserves symbols and named keys", () => {
     expect(normalizeShortcutKey({ key: "C" })).toBe("c");
     expect(normalizeShortcutKey({ key: "?" })).toBe("?");

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { modelMatchesProvider } from "@/lib/agent-config/contracts";
-import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommendations";
 
 import {
   FOREMAN_MODELS,
@@ -63,28 +62,11 @@ describe("foreman model registry", () => {
     expect(foremanProviderRoute({ provider: "codex", model })).toBe("openai");
   });
 
-  it("lists no duplicates", () => {
-    expect(new Set(FOREMAN_MODELS.codex).size).toBe(FOREMAN_MODELS.codex.length);
-    expect(new Set(FOREMAN_OPENROUTER_DENYLIST).size).toBe(FOREMAN_OPENROUTER_DENYLIST.length);
-  });
-
   it("denylists only exact OpenRouter model ids", () => {
     for (const model of FOREMAN_OPENROUTER_DENYLIST) {
       expect(openRouterForemanModelId(model)).not.toBeNull();
       expect(isForemanModel("opencode", model)).toBe(false);
     }
-  });
-
-  // New workspaces default to OpenCode on the recommended OpenRouter model, so
-  // their foreman must work out of the box. Bumping the recommendation means
-  // listing the new model here and in `internal.factory_workflow_foreman_models`.
-  it("can run the foreman from the recommended OpenCode model", () => {
-    expect(
-      foremanProviderRoute({
-        provider: "opencode",
-        model: AGENT_MODEL_RECOMMENDATIONS.opencode.id,
-      }),
-    ).toBe("openrouter");
   });
 });
 

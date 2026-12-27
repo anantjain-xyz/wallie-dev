@@ -37,7 +37,6 @@ it("serializes suggested and unlisted time zones from the same required field", 
   const form = screen.getByRole("form", { name: "Schedule fixture" });
   if (!(form instanceof HTMLFormElement)) throw new Error("Missing schedule form");
   const timeZone = screen.getByRole("combobox", { name: "Time zone" });
-  expect(timeZone).toHaveAttribute("name", "timeZone");
   expect(timeZone).toHaveAttribute("maxlength", "80");
   expect(timeZone).toBeRequired();
   expect(timeZone).toHaveValue("Etc/UTC");

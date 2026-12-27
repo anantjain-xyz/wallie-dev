@@ -2,146 +2,42 @@
 
 import { cleanup, render } from "@testing-library/react";
 import fc from "fast-check";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { compile } from "tailwindcss";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ prefetch: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => null,
 }));
 
+import {
+  loadStylesheet,
+  toPixels,
+  type Screen as CssScreen,
+  type Stylesheet,
+} from "@/app/stylesheet.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { PipelineLoadingSkeleton } from "@/features/pipeline/loading-skeleton";
+import { boardData, laneOf, newCard, stagesOf } from "@/features/pipeline/pipeline-board.fixtures";
 import { PipelinePageClient } from "@/features/pipeline/pipeline-page-client";
 
-/** Lengths are rem. The shell header covers `3rem + safeTop`, as globals.css defines it. */
-type Screen = { height: number; safeBottom: number; safeTop: number; width: number };
-type Styles = Record<string, string>;
-type Block = { body: Block[]; head: string } | { prop: string; value: string };
+type Screen = CssScreen & Required<Pick<CssScreen, "height" | "safeArea">>;
+type Styles = Record<string, string | null>;
 
-const stylesheetPath = join(process.cwd(), "src/app/globals.css");
-const require = createRequire(import.meta.url);
-let buildCss: (classes: string[]) => string;
-const compiledClasses = new Map<string, Block[]>();
-
-beforeAll(async () => {
-  const compiler = await compile(readFileSync(stylesheetPath, "utf8"), {
-    base: dirname(stylesheetPath),
-    loadStylesheet: async (id) => {
-      const path = require.resolve(id === "tailwindcss" ? "tailwindcss/index.css" : id);
-      return { base: dirname(path), content: readFileSync(path, "utf8"), path };
-    },
-  });
-  buildCss = (classes) => compiler.build(classes);
-});
 afterEach(cleanup);
 
-function parseCss(css: string): Block[] {
-  const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  let position = 0;
-  const body = (): Block[] => {
-    const blocks: Block[] = [];
-    let text = "";
-    let depth = 0;
-    while (position < source.length) {
-      const character = source[position]!;
-      position += 1;
-      if (character === "\\") {
-        text += character + source[position]!;
-        position += 1;
-        continue;
-      }
-      if (character === "(") depth += 1;
-      if (character === ")") depth -= 1;
-      if (depth > 0 || !"{};".includes(character)) {
-        text += character;
-        continue;
-      }
-      const head = text.trim();
-      text = "";
-      if (character === "{") blocks.push({ body: body(), head });
-      else if (head.includes(":") && !head.startsWith("@")) {
-        const colon = head.indexOf(":");
-        blocks.push({ prop: head.slice(0, colon).trim(), value: head.slice(colon + 1).trim() });
-      }
-      if (character === "}") break;
-    }
-    return blocks;
-  };
-  return body();
-}
-
-function mediaApplies(query: string, screen: Screen): boolean {
-  if (query === "print") return false;
-  const negated = query.startsWith("not all and ");
-  const applies = query
-    .replace("not all and ", "")
-    .split(" and ")
-    .every((feature) => {
-      const bound = feature.match(/^\((min-|max-)?(width|height)(:| >=| <) ([\d.]+)(rem|px)\)$/);
-      if (!bound) {
-        if (/^\((hover|pointer|prefers-|forced-colors)/.test(feature)) return false;
-        throw new Error(`Unknown media feature ${feature}`);
-      }
-      const size = bound[2] === "width" ? screen.width : screen.height;
-      const limit = Number(bound[4]) / (bound[5] === "px" ? 16 : 1);
-      return bound[1] === "max-" || bound[3] === " <" ? size < limit : size >= limit;
-    });
-  return negated ? !applies : applies;
-}
+/** Compiled for the classes of the pages rendered last. */
+let css: Stylesheet;
 
 /** What an element's own utilities declare on a screen, through the app's real stylesheet. */
 function stylesOf(element: Element, screen: Screen): Styles {
-  const className = element.className;
-  let blocks = compiledClasses.get(className);
-  if (!blocks) {
-    blocks = parseCss(buildCss(className.split(/\s+/)));
-    compiledClasses.set(className, blocks);
-  }
-  // A later cascade layer wins, and a rule outside every layer beats them all.
-  const layers = ["properties", "theme", "base", "components", "utilities"];
-  const declared: { layer: number; prop: string; value: string }[] = [];
-  const visit = (nodes: Block[], own: boolean, layer: number) => {
-    for (const node of nodes) {
-      if ("prop" in node) {
-        if (own) declared.push({ layer, prop: node.prop, value: node.value });
-      } else if (node.head.startsWith("@media ")) {
-        if (mediaApplies(node.head.slice(7), screen)) visit(node.body, own, layer);
-      } else if (node.head.startsWith("@layer ")) {
-        visit(node.body, own, layers.indexOf(node.head.slice(7)));
-      } else if (!own && /^\.(?:\\.|[\w-])+$/.test(node.head)) {
-        if (element.classList.contains(node.head.slice(1).replace(/\\(.)/g, "$1")))
-          visit(node.body, true, layer);
-      }
-    }
-  };
-  visit(blocks, false, layers.length);
-  const styles: Styles = {};
-  for (const { prop, value } of declared.sort((a, b) => a.layer - b.layer)) styles[prop] = value;
-  return styles;
+  const props = css.rules
+    .filter(({ pseudo, selector }) => !pseudo && selector[0] === "." && element.matches(selector))
+    .flatMap(({ declarations }) => declarations.map(({ prop }) => prop));
+  return Object.fromEntries(props.map((prop) => [prop, css.value(element, prop, screen)]));
 }
 
-/** Resolves a compiled length: a sum of viewport, safe-area and rem terms. */
-function lengthOf(value: string | undefined, screen: Screen): number | null {
-  if (!value || value === "none" || value === "auto") return null;
-  const spacing = value.match(/^calc\(var\(--spacing\) \* ([\d.]+)\)$/);
-  if (spacing) return Number(spacing[1]) / 4;
-  const terms = value
-    .replace(/^calc\((.*)\)$/, "$1")
-    .replaceAll("var(--shell-scroll-padding)", `${3 + screen.safeTop}rem`)
-    .replaceAll("env(safe-area-inset-bottom)", `${screen.safeBottom}rem`)
-    .replaceAll("env(safe-area-inset-top)", `${screen.safeTop}rem`)
-    .replace(/100s?vh/g, `${screen.height}rem`)
-    .split(/ (?=[-+] )/);
-  return terms.reduce((sum, term) => {
-    const parsed = term.match(/^([-+] )?([\d.]+)(rem)?$/);
-    if (!parsed) throw new Error(`Unknown length ${value}`);
-    return sum + (parsed[1] === "- " ? -1 : 1) * Number(parsed[2]);
-  }, 0);
-}
+const lengthOf = (value: string | null | undefined, screen: Screen) =>
+  !value || value === "none" || value === "auto" ? null : toPixels(value, screen);
 
 const boardGrid = (page: Element) => page.querySelector(".pipeline-board")!;
 const isHidden = (element: Element, screen: Screen) => stylesOf(element, screen).display === "none";
@@ -176,7 +72,7 @@ const scrolls = (styles: Styles) =>
 function layOutBoard(page: Element, screen: Screen, chrome: number[], content: number) {
   const heights = new Map(besideBoard(page).map((element, index) => [element, chrome[index] ?? 0]));
   const path = pathToBoard(page);
-  let top = 3 + screen.safeTop;
+  let top = 48 + screen.safeArea.top;
   let height = lengthOf(stylesOf(page, screen).height, screen);
   let clipped = scrolls(stylesOf(page, screen));
   path.slice(1).forEach((element, index) => {
@@ -202,7 +98,7 @@ function layOutBoard(page: Element, screen: Screen, chrome: number[], content: n
 
 const LANES = 6;
 /** The rendered board and its loading fallback for one workspace shape. */
-function renderPages({
+async function renderPages({
   factorySelector,
   sessions,
 }: {
@@ -214,43 +110,24 @@ function renderPages({
       <PipelinePageClient
         enableRealtime={false}
         factorySelector={factorySelector ? <button type="button">Factory</button> : undefined}
-        initialData={{
-          hasAnySession: true,
-          lanes: sessions.map((count, stage) => ({
-            cards: Array.from({ length: count }, (_, index) => ({
-              createdAt: "2026-07-17T00:00:00.000Z",
-              currentStageId: `stage-${stage}`,
-              id: `session-${stage}-${index}`,
-              latestRunId: null,
-              latestRunStatus: null,
-              linearIssueId: null,
-              linearIssueUrl: null,
-              number: index + 1,
-              phaseStatus: "in_progress" as const,
-              pipelineId: "pipeline",
-              pullRequests: [],
-              rejectionCount: 0,
-              title: `Session ${index}`,
-              updatedAt: "2026-07-17T00:00:00.000Z",
-              workspaceId: "workspace",
-            })),
-            cursor: null,
-            description: "",
-            id: `stage-${stage}`,
-            name: `Stage ${stage}`,
-            pipeline: { id: "pipeline", isDefault: true, name: "Default" },
-            position: stage,
-            slug: `stage-${stage}`,
-            totalCount: count,
-          })),
-          onboarding: null,
-          workspace: { id: "workspace", name: "Wallie", slug: "wallie" },
-        }}
+        initialData={boardData(
+          stagesOf(sessions.length).map((stage, position) =>
+            laneOf(
+              stage,
+              Array.from({ length: sessions[position]! }, (_, index) =>
+                newCard(position * 10 + index, stage),
+              ),
+            ),
+          ),
+        )}
       />
     </OverlayProvider>,
   );
   const skeleton = render(
     <PipelineLoadingSkeleton showFactorySelector={factorySelector} stageCount={sessions.length} />,
+  );
+  css = await loadStylesheet(
+    [...document.querySelectorAll("*")].flatMap(({ classList }) => [...classList]),
   );
   return {
     page: board.container.querySelector(".pipeline-board")!.closest("div.flex.flex-col")!,
@@ -265,44 +142,50 @@ const workspaceShape = fc.record({
     .tuple(fc.integer({ max: 2, min: 1 }), fc.array(fc.nat({ max: 2 }), { maxLength: LANES - 1 }))
     .map(([first, rest]) => [first, ...rest]),
 });
-const inset = fc.constantFrom(0, 1.25, 3);
+const inset = fc.constantFrom(0, 20, 48);
 const screens = (size: fc.Arbitrary<{ height: number; width: number }>) =>
   fc.array(
     fc.record({
       // Heights of the header with its filters, always leaving the board some room, and of the
       // stage strip.
-      chrome: fc.tuple(fc.integer({ max: 22, min: 6 }), fc.integer({ max: 6, min: 2 })),
-      content: fc.integer({ max: 400, min: 1 }),
+      chrome: fc.tuple(fc.integer({ max: 352, min: 96 }), fc.integer({ max: 96, min: 32 })),
+      content: fc.integer({ max: 6_400, min: 1 }),
       insets: fc.tuple(inset, inset),
       size,
     }),
     { maxLength: 20, minLength: 10 },
   );
-const quarterRem = (min: number, max: number) =>
-  fc.integer({ max: max * 4, min: min * 4 }).map((quarters) => quarters / 4);
-const wideSize = fc.record({ height: quarterRem(32, 90), width: quarterRem(48, 160) });
+const wideSize = fc.record({
+  height: fc.integer({ max: 1_440, min: 512 }),
+  width: fc.integer({ max: 2_560, min: 768 }),
+});
 const narrowSize = fc.oneof(
-  fc.record({ height: quarterRem(20, 90), width: quarterRem(20, 47.75) }),
-  fc.record({ height: quarterRem(20, 31.75), width: quarterRem(48, 160) }),
+  fc.record({
+    height: fc.integer({ max: 1_440, min: 320 }),
+    width: fc.integer({ max: 767, min: 320 }),
+  }),
+  fc.record({
+    height: fc.integer({ max: 511, min: 320 }),
+    width: fc.integer({ max: 2_560, min: 768 }),
+  }),
 );
-const screenOf = (size: { height: number; width: number }, [safeTop, safeBottom]: number[]) => ({
+const screenOf = (size: { height: number; width: number }, [top, bottom]: number[]) => ({
   ...size,
-  safeBottom: safeBottom!,
-  safeTop: safeTop!,
+  safeArea: { bottom: bottom!, left: 0, right: 0, top: top! },
 });
 
 describe("pipeline layout invariants", () => {
   // Fix: e7e0d915 (#351)
-  it("keeps the stage board's whole scroll area on screen under a header of any height that leaves it room, in the page and its skeleton, on screens at least 48rem by 32rem", () => {
-    fc.assert(
-      fc.property(workspaceShape, screens(wideSize), (shape, cases) => {
-        const pages = renderPages(shape);
+  it("keeps the stage board's whole scroll area on screen under a header of any height that leaves it room, in the page and its skeleton, on screens at least 48rem by 32rem", async () => {
+    await fc.assert(
+      fc.asyncProperty(workspaceShape, screens(wideSize), async (shape, cases) => {
+        const pages = await renderPages(shape);
         try {
           for (const { chrome, content, insets, size } of cases) {
             const screen = screenOf(size, insets);
             for (const page of [pages.page, pages.skeleton]) {
               const board = layOutBoard(page, screen, chrome, content);
-              expect(board.bottom).toBeLessThanOrEqual(screen.height - screen.safeBottom);
+              expect(board.bottom).toBeLessThanOrEqual(screen.height - screen.safeArea.bottom);
               expect(board.scrolls || content <= board.height).toBe(true);
             }
           }
@@ -315,10 +198,10 @@ describe("pipeline layout invariants", () => {
   });
 
   // Fix: 82a9bef3 (#437)
-  it("lets the document scroll the full stage board, in the page and its skeleton, on screens narrower than 48rem or shorter than 32rem", () => {
-    fc.assert(
-      fc.property(workspaceShape, screens(narrowSize), (shape, cases) => {
-        const pages = renderPages(shape);
+  it("lets the document scroll the full stage board, in the page and its skeleton, on screens narrower than 48rem or shorter than 32rem", async () => {
+    await fc.assert(
+      fc.asyncProperty(workspaceShape, screens(narrowSize), async (shape, cases) => {
+        const pages = await renderPages(shape);
         try {
           for (const { chrome, content, insets, size } of cases)
             for (const page of [pages.page, pages.skeleton])
@@ -336,7 +219,7 @@ describe("pipeline layout invariants", () => {
   });
 
   // Fix: 82a9bef3 (#437)
-  it("gives the skeleton's page, controls area, stage tab area, scroll area, grid and lanes the same styles as the loaded stage board on every screen", () => {
+  it("gives the skeleton's page, controls area, stage tab area, scroll area, grid and lanes the same styles as the loaded stage board on every screen", async () => {
     const regions = (page: Element) => {
       const lanes = [...boardGrid(page).children];
       return [
@@ -347,20 +230,24 @@ describe("pipeline layout invariants", () => {
         ...lanes.map((lane) => lane.querySelector("header")!),
       ];
     };
-    fc.assert(
-      fc.property(workspaceShape, screens(fc.oneof(narrowSize, wideSize)), (shape, cases) => {
-        const pages = renderPages(shape);
-        try {
-          for (const { insets, size } of cases) {
-            const screen = screenOf(size, insets);
-            expect(regions(pages.skeleton).map((element) => stylesOf(element, screen))).toEqual(
-              regions(pages.page).map((element) => stylesOf(element, screen)),
-            );
+    await fc.assert(
+      fc.asyncProperty(
+        workspaceShape,
+        screens(fc.oneof(narrowSize, wideSize)),
+        async (shape, cases) => {
+          const pages = await renderPages(shape);
+          try {
+            for (const { insets, size } of cases) {
+              const screen = screenOf(size, insets);
+              expect(regions(pages.skeleton).map((element) => stylesOf(element, screen))).toEqual(
+                regions(pages.page).map((element) => stylesOf(element, screen)),
+              );
+            }
+          } finally {
+            cleanup();
           }
-        } finally {
-          cleanup();
-        }
-      }),
+        },
+      ),
       { numRuns: 12 },
     );
   });

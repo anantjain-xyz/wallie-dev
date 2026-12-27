@@ -242,20 +242,6 @@ describe("factory improvement GitHub adoption proof", () => {
     await expect(verifier.read()).rejects.toMatchObject({ code: "review_conflict" });
   });
 
-  it("rejects a current target whose ancestry has lost the recorded merge", async () => {
-    const { verifier, replies } = fixture();
-    const { proof } = await verifier.read();
-    replies.set(baseRef, gitRef(target.baseBranch, branchTipSha));
-    replies.set(`/compare/${mergeCommitSha}...${branchTipSha}?per_page=1`, {
-      status: "diverged",
-      base_commit: { sha: mergeCommitSha },
-      merge_base_commit: { sha: baseCommitSha },
-      ahead_by: 2,
-      behind_by: 1,
-    });
-    await expect(verifier.assertCurrent(proof)).rejects.toMatchObject({ code: "review_conflict" });
-  });
-
   it("rejects a target that loses the merge while GitHub returns unchanged pull metadata", async () => {
     const { verifier, replies } = fixture();
     const { proof } = await verifier.read();

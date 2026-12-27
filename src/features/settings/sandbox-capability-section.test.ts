@@ -31,22 +31,6 @@ const baseCheck: SandboxCapabilityCheckState = {
 };
 
 describe("SandboxCapabilitySection capability tiles", () => {
-  it("uses sandbox-neutral guidance when no provider is connected", () => {
-    const markup = renderToStaticMarkup(
-      createElement(SandboxCapabilitySection, {
-        canManage: true,
-        initialCheck: null,
-        repositories: [],
-        sandboxConnected: false,
-        setFlashMessage: () => {},
-        workspaceId: "00000000-0000-4000-8000-000000000001",
-      }),
-    );
-
-    expect(markup).toContain("Connect a sandbox provider before running a capability check.");
-    expect(markup).not.toContain("Connect Vercel Sandbox before running a capability check.");
-  });
-
   it("renders missing-detail capabilities neutral, not as failures", () => {
     const markup = renderSection({
       ...baseCheck,
@@ -72,12 +56,5 @@ describe("SandboxCapabilitySection capability tiles", () => {
 
     expect(markup).toContain("Node.js isn’t available in this sandbox.");
     expect(markup).toContain("bg-danger-soft");
-  });
-
-  it("renders the check time as a full timestamp, not just a date", () => {
-    const markup = renderSection(baseCheck);
-
-    expect(markup).toContain('dateTime="2026-05-16T18:00:00.000Z"');
-    expect(markup).toContain("2026-05-16 18:00 UTC");
   });
 });

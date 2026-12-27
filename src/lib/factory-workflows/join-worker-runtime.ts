@@ -275,7 +275,6 @@ async function loadJoinInput({ admin, claim, signal }: Context) {
         ),
       requiredKeys: manifest.required_evidence,
       repositoryId,
-      repositoryName: repoName.parse(input.repository_full_name),
       baseBranch: input.base_branch,
       approvedToolIds: definition.toolIds,
     };
@@ -367,7 +366,6 @@ async function loadJoinInput({ admin, claim, signal }: Context) {
     loadValidation,
     requiredKeys: manifest.required_evidence,
     repositoryId: manifest.repository_id,
-    repositoryName: repoName.parse(input.repository_full_name),
     baseBranch: input.base_branch,
     approvedToolIds: definition.toolIds,
   };
@@ -387,11 +385,11 @@ async function resolveCheckout(
   if (
     repository.error ||
     repository.data.is_archived ||
-    repository.data.full_name.toLowerCase() !== input.repositoryName.toLowerCase() ||
     !Number.isSafeInteger(repository.data.repo_id) ||
     repository.data.repo_id <= 0
   )
     throw new Error("The pinned join repository is unavailable.");
+  const repositoryName = repoName.parse(repository.data.full_name);
   const installation = await admin
     .from("github_installations")
     .select("installation_id")
@@ -405,14 +403,14 @@ async function resolveCheckout(
   const token = await mintSandboxRepositoryToken({
     installationId: installation.data.installation_id,
     repositoryId: repository.data.repo_id,
-    repositoryFullName: input.repositoryName,
+    repositoryFullName: repositoryName,
     purpose: "checkout",
     signal,
   });
   signal.throwIfAborted();
   // Read-only checkout credentials carry the numeric ID. Verify the current
-  // route too, since the same name can be reused and a public clone can succeed.
-  const response = await fetch(`https://api.github.com/repos/${input.repositoryName}`, {
+  // name too, since the same name can be reused and a public clone can succeed.
+  const response = await fetch(`https://api.github.com/repos/${repositoryName}`, {
     signal,
     redirect: "manual",
     headers: {
@@ -430,11 +428,11 @@ async function resolveCheckout(
   if (
     !identity.success ||
     identity.data.id !== repository.data.repo_id ||
-    identity.data.full_name.toLowerCase() !== input.repositoryName.toLowerCase()
+    identity.data.full_name.toLowerCase() !== repositoryName.toLowerCase()
   ) {
     throw new Error("The pinned join repository identity changed.");
   }
-  return { url: `https://github.com/${input.repositoryName}.git`, token };
+  return { url: `https://github.com/${repositoryName}.git`, token };
 }
 
 const gitEnvironment = {

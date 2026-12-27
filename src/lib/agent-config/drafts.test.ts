@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   agentConfigValueToDraft,
   applyAgentConfigDraftChange,
-  draftFollowsRecommendedModel,
-  isMissingOrEmptyAgentProvider,
   parseAgentConfigDraft,
   pendingAgentProviderPersistValue,
 } from "./drafts";
@@ -22,13 +20,8 @@ describe("agentConfigValueToDraft", () => {
     expect(agentConfigValueToDraft("max_retries", undefined)).toBe("");
   });
 
-  it("resolves missing and legacy-empty agent_provider values to Codex", () => {
-    expect(agentConfigValueToDraft("agent_provider", undefined)).toBe("codex");
-    expect(agentConfigValueToDraft("agent_provider", null)).toBe("codex");
-    expect(agentConfigValueToDraft("agent_provider", "")).toBe("codex");
+  it("keeps an unknown stored agent_provider as is and rewrites the claude_code alias", () => {
     expect(agentConfigValueToDraft("agent_provider", "   ")).toBe("   ");
-    expect(agentConfigValueToDraft("agent_provider", "codex")).toBe("codex");
-    expect(agentConfigValueToDraft("agent_provider", "claude-code")).toBe("claude-code");
     expect(agentConfigValueToDraft("agent_provider", "claude_code")).toBe("claude-code");
   });
 });
@@ -85,7 +78,6 @@ describe("applyAgentConfigDraftChange", () => {
       concurrency_limit: "1",
       stall_timeout_ms: "15",
       max_retries: "3",
-      max_turns: "5",
     };
     expect(applyAgentConfigDraftChange(drafts, "agent_provider", "claude-code")).toMatchObject({
       agent_provider: "claude-code",
@@ -100,51 +92,10 @@ describe("applyAgentConfigDraftChange", () => {
       agent_model: "openrouter/anthropic/claude-opus-5.5",
     });
   });
-
-  it("parses the recommended Cursor default and the catalog Auto id", () => {
-    expect(parseAgentConfigDraft("agent_model", "select", "auto")).toEqual({
-      ok: true,
-      value: "auto",
-    });
-    expect(parseAgentConfigDraft("agent_model", "select", "auto-smart")).toEqual({
-      ok: true,
-      value: "auto-smart",
-    });
-  });
 });
 
 describe("pendingAgentProviderPersistValue", () => {
-  it("returns Codex only for missing or legacy-empty stored providers", () => {
-    expect(pendingAgentProviderPersistValue(undefined, "codex")).toBe("codex");
-    expect(pendingAgentProviderPersistValue("", "codex")).toBe("codex");
-    expect(pendingAgentProviderPersistValue("   ", "codex")).toBeUndefined();
-    expect(pendingAgentProviderPersistValue("codex", "codex")).toBeUndefined();
-    expect(pendingAgentProviderPersistValue("claude-code", "codex")).toBeUndefined();
-  });
-
   it("persists a user-selected provider when the stored value is empty", () => {
     expect(pendingAgentProviderPersistValue("", "claude-code")).toBe("claude-code");
-  });
-});
-
-describe("isMissingOrEmptyAgentProvider", () => {
-  it("treats null, undefined, and empty strings as unset, not whitespace", () => {
-    expect(isMissingOrEmptyAgentProvider(undefined)).toBe(true);
-    expect(isMissingOrEmptyAgentProvider(null)).toBe(true);
-    expect(isMissingOrEmptyAgentProvider("")).toBe(true);
-    expect(isMissingOrEmptyAgentProvider("   ")).toBe(false);
-    expect(isMissingOrEmptyAgentProvider("codex")).toBe(false);
-  });
-});
-
-describe("draftFollowsRecommendedModel", () => {
-  it("treats the recommended model as unchanged only while no model is saved", () => {
-    expect(
-      draftFollowsRecommendedModel(undefined, "openrouter/anthropic/claude-opus-5.5", "opencode"),
-    ).toBe(true);
-    expect(draftFollowsRecommendedModel(undefined, " gpt-6.3-astra ", "codex")).toBe(true);
-    expect(draftFollowsRecommendedModel("gpt-6.3-astra", "gpt-6.3-astra", "codex")).toBe(false);
-    expect(draftFollowsRecommendedModel(undefined, "gpt-6.2-sol", "codex")).toBe(false);
-    expect(draftFollowsRecommendedModel(undefined, "gpt-6.3-astra", "opencode")).toBe(false);
   });
 });

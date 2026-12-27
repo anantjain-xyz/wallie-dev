@@ -28,6 +28,10 @@ function mockFetch(response: { body: Record<string, unknown>; ok: boolean; statu
   return fetchMock;
 }
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("createSessionFromClient", () => {
   it("includes the confirmed override alongside the normal creation token", async () => {
     const fetchMock = mockFetch({
@@ -57,16 +61,6 @@ describe("createSessionFromClient", () => {
       routingOverride,
     });
   });
-
-  it.each([400, 401, 403, 409, 429])(
-    "identifies a definitive HTTP %s rejection",
-    async (status) => {
-      mockFetch({ body: { error: "Rejected" }, ok: false, status });
-      await expect(
-        createSessionFromClient({ promptMd: "Create once", workspaceId: WORKSPACE_ID }),
-      ).rejects.toBeInstanceOf(SessionCreationRejectedError);
-    },
-  );
 
   it.each([408, 500, 502])(
     "leaves an uncertain HTTP %i outcome retryable with the original request",
@@ -112,10 +106,6 @@ describe("createSessionFromClient", () => {
       ).toMatchObject({ requestId: SESSION_ID });
     }
   });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it("rejects an empty work source before calling the API", async () => {
     const fetchMock = mockFetch({ body: { number: 7 }, ok: true });
 
@@ -254,10 +244,6 @@ describe("loadSessionRepositoryOptionsFromClient", () => {
   const factoryId = "33333333-3333-4333-8333-333333333333";
   const input = { factoryId, workspaceId: WORKSPACE_ID };
   const scopedOptions = { factoryId, linearIssueLinking: false };
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
 
   it("does not use a successful options response from a different factory", async () => {
     const fetchMock = mockFetch({
@@ -405,10 +391,6 @@ describe("loadSessionRepositoryOptionsFromClient", () => {
 });
 
 describe("updateSessionTitleFromClient", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it("rejects an empty title before calling the API", async () => {
     const fetchMock = mockFetch({
       body: { id: SESSION_ID, title: "Updated title", updatedAt: "2026-06-07T12:00:00.000Z" },

@@ -20,7 +20,7 @@ vi.mock("@/lib/linear-routing/server", () => ({
   saveLinearStatusMappings: mocked.saveLinearStatusMappings,
 }));
 
-import * as linearRoutingRoute from "./route";
+import { workspaceAccess } from "@/app/api/workspace-route.fixtures";
 import { PUT } from "./route";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -38,24 +38,12 @@ function routeContext() {
 }
 
 function grantAccess() {
-  mocked.requireWorkspaceAccessById.mockResolvedValue({
-    context: {
-      currentMember: { id: "member-1", is_active: true, kind: "human", role: "owner" },
-      supabase: {},
-      user: { id: "user-1" },
-      workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
-    },
-    ok: true,
-  });
+  mocked.requireWorkspaceAccessById.mockResolvedValue(workspaceAccess(WORKSPACE_ID));
 }
 
 describe("PUT /api/workspaces/[workspaceId]/linear-routing", () => {
   afterEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("exposes only the PUT mutation handler", () => {
-    expect(Object.keys(linearRoutingRoute).sort()).toEqual(["PUT"]);
   });
 
   it("saves workspace status mappings alone without touching stage routing", async () => {
@@ -69,6 +57,9 @@ describe("PUT /api/workspaces/[workspaceId]/linear-routing", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ statusMappings });
+    expect(mocked.requireWorkspaceAccessById).toHaveBeenCalledWith(WORKSPACE_ID, {
+      requireManager: true,
+    });
     expect(mocked.saveLinearStatusMappings).toHaveBeenCalledWith({
       actorUserId: "user-1",
       admin,

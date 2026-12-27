@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { postgrestClient } from "../../../test/support/postgrest";
+
 const mocks = vi.hoisted(() => ({ user: vi.fn(), server: vi.fn(), upload: vi.fn() }));
 vi.mock("@/lib/supabase/auth", () => ({ getSupabaseUserOrNull: mocks.user }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: mocks.server }));
@@ -74,46 +76,6 @@ function localSandbox(directory: string): SandboxHandle {
   };
 }
 
-type Row = Record<string, unknown>;
-function database(rows: Record<string, Row[]>) {
-  return {
-    from(table: string) {
-      const filters: Array<(row: Row) => boolean> = [];
-      let maximum = Infinity;
-      const result = () => ({
-        data: (rows[table] ?? [])
-          .filter((row) => filters.every((filter) => filter(row)))
-          .slice(0, maximum),
-        error: null,
-      });
-      return {
-        select() {
-          return this;
-        },
-        eq(column: string, value: unknown) {
-          filters.push((row) => row[column] === value);
-          return this;
-        },
-        limit(value: number) {
-          maximum = value;
-          return this;
-        },
-        abortSignal(signal: AbortSignal) {
-          signal.throwIfAborted();
-          return this;
-        },
-        async maybeSingle() {
-          const value = result();
-          return { ...value, data: value.data[0] ?? null };
-        },
-        then(resolve: (value: ReturnType<typeof result>) => unknown) {
-          return Promise.resolve(result()).then(resolve);
-        },
-      };
-    },
-  };
-}
-
 const manifestSchema = z.array(
   z.object({
     id: z.string().uuid(),
@@ -178,7 +140,7 @@ it("opens newly captured private artifact evidence after the entire source check
   expect(report).toBeDefined();
   if (!report) throw new Error("The harness did not capture the required evidence report.");
 
-  const rows: Record<string, Row[]> = {
+  const rows: Record<string, Record<string, unknown>[]> = {
     sessions: [{ id: sessionId, workspace_id: workspaceId, archived_at: null }],
     workspace_members: [
       { id: "member", workspace_id: workspaceId, user_id: userId, kind: "human", is_active: true },
@@ -209,8 +171,9 @@ it("opens newly captured private artifact evidence after the entire source check
       error: null,
     }),
   }));
+  const database = postgrestClient(rows);
   const client = {
-    ...database(rows),
+    from: database.from.bind(database),
     storage: { from: () => ({ download }) },
     rpc: async (
       name: string,
