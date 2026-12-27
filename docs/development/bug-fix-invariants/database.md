@@ -171,14 +171,14 @@ How to read this: [README](README.md).
 - Test: `supabase/tests/session_work_lifecycle_invariants.sql`, “a job that reached a terminal state has no active run left”
   - With the bug back: `(end,"(fail,f,f,t,0)","job error still has an active run") (end,"(fail,f,f,f,0)","job error still has an active run")`
 
-### 0f6089d0-1: Priced benchmark cost lost its last decimals above $10,000
+### 0f6089d0-1: Priced benchmark cost lost its last decimals above about $100 million
 
 - Fix: [`0f6089d0`](https://github.com/anantjain-xyz/wallie-dev/commit/0f6089d027b73376fa5f3049381b4f8be7f45929) ([#1005](https://github.com/anantjain-xyz/wallie-dev/pull/1005))
 - Invariant: For every price with up to six decimals and every input, cached and output token count, the priced cost times 10^12 equals the whole number (uncached input x input rate + cached x cached rate + output x output rate), with rates in millionths of a dollar.
 - Root cause: inexact-numeric-division
 - Test: `supabase/tests/benchmark_invariants.sql`, “a priced cost is the exact sum of tokens times rate, with no decimal lost”
   - With the bug back: `have: 13 costs, such as 16270400000 input (6182752000 cached) and 96497100000 output tokens at 97443991134, 655605 and 89773923674 millionths: 9645908025.88038319 want: NULL`
-- Note: The entry's limit is wrong: on this Postgres version the pre-fix expression loses decimals above about 100 million dollars, not 10,000, so the generated costs reach beyond a billion dollars.
+- Note: On this Postgres version the pre-fix expression loses decimals above about 100 million dollars, so the generated costs reach beyond a billion dollars.
 
 ### 0f6089d0-2: One freeze could pin two different prices for the same model
 
@@ -283,7 +283,6 @@ How to read this: [README](README.md).
   - With the bug back: `(succeeded,"[{""input"": 82463, ""model"": ""a.b-c/deepseek"", ""cached"": 37651, ""output"": 2674, ""status"": ""completed""}, {""input"": 84125, ""model"": ""a.b-c/deepseek"", ""cached"": 49887, ""output"": 1889, ""st…`
 - Test: `src/lib/factory-benchmarks/inference-usage.invariants.test.ts`, “benchmark inference usage > settles exactly the cached and reasoning counts a response reports, and omits an unknown one”
   - With the bug back: `Counterexample: [{"input":0,"output":0,"cached":{"count":0,"known":true},"reasoning":{"count":0,"known":true}},false,"completed"]`
-- Note: Two tests: the SQL one named here for storage and pricing, and src/lib/factory-benchmarks/inference-usage.invariants.test.ts for the relay.
 
 ### 3f517447-4: Recently revised improvements were buried on later pages
 
@@ -364,7 +363,7 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: expected [ 'repository-6', 'repository-14' ] to deeply equal [ 'repository-6' ]`
 - Test: `src/lib/sessions/creation-command.invariants.test.ts`, “creates a session only on an unarchived repository of its workspace and factory whose installation is not suspended”
   - With the bug back: `AssertionError: {"archived":false,"ownFactory":false,"ownInstallation":true,"ownWorkspace":true,"published":true,"suspended":false}: expected { …(2) } to deeply equal { created: [], ok: false }`
-- Note: Correction of the entry: before 45e0bb8d the insert guard on sessions already refused a repository of another factory, so the factory predicate that the fix added to the create RPC changed the error, not the acceptance; it has no proof of its own. The Git input pin and the three TypeScript readers did accept such repositories and each has one.
+- Note: Before 45e0bb8d the insert guard on sessions already refused a repository of another factory, so the factory predicate that the fix added to the create RPC changed the error, not the acceptance; it has no proof of its own. The Git input pin and the three TypeScript readers did accept such repositories and each has one.
 
 ### 4697adca-1: Pipeline save was not atomic
 
@@ -399,7 +398,6 @@ How to read this: [README](README.md).
   - With the bug back: `have: 143 runs, such as run 1 of session 1 on stage 0: attempt 1, not 2 want: NULL`
 - Test: `src/features/wallie/run-attempt-label.invariants.test.tsx`, “run attempt labels > number a run by its place among the stage's runs in the list and on its page, never by its job attempt”
   - With the bug back: `Counterexample: [[{"stageOrdinal":1,"jobAttempt":2,"status":"success"}]]`
-- Note: Second test: src/features/wallie/run-attempt-label.invariants.test.tsx :: run attempt labels > number a run by its place among the stage's runs in the list and on its page, never by its job attempt covers the labels, which the fix also changed.
 
 ### 4fb8bc38-1: Session list and pipeline board SQL expose repositories and pull requests of another factory
 
@@ -549,7 +547,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[{"factory":0,"body":{"action":"restore"}},{"factory":0,"body":{"action":"restore"}},{"factory":0,"body":{"action":"archive"}},{"factory":0,"body":{"action":"restore"}},{"factory":0,"body":{"action":"re…`
 - Test: `supabase/tests/factory_lifecycle_invariants.sql`, “any order of archive and restore commands leaves the workspace default factory active and changes other factories only for their managers”
   - With the bug back: `have: 56 commands, such as archive of a default factory that was active: done and now archived want: NULL`
-- Note: Second test: supabase/tests/factory_lifecycle_invariants.sql :: any order of archive and restore commands leaves the workspace default factory active and changes other factories only for their managers covers the database function the route now calls.
 
 ### 7781c717-1: Concurrent retention edits overwrote each other and could shorten retention unnoticed
 
@@ -1094,7 +1091,7 @@ How to read this: [README](README.md).
 - Root cause: default-public-execute-grant
 - Test: `supabase/tests/tenant_isolation_invariants.sql`, “no function in the public schema is executable by PUBLIC or anon”
   - With the bug back: `(public,"save_workspace_repository_profile(uuid,uuid,text,text[],text[],text,text,text,text[],text,text,jsonb)") (anon,"save_workspace_repository_profile(uuid,uuid,text,text[],text[],text,text,text,text[],text,text,json…`
-- Note: The cluster entry called the function SECURITY DEFINER; it is SECURITY INVOKER, so the rule covers every public function, not only definer ones.
+- Note: The function is SECURITY INVOKER, so the rule covers every public function, not only definer ones.
 
 ### e82faf35-3: Nine service-only internal tables had no row level security
 
@@ -1119,7 +1116,7 @@ How to read this: [README](README.md).
 - Root cause: batch-not-isolated-per-item
 - Test: `supabase/tests/review_repair_settlement_invariants.sql`, “one settle call closes every finished repair in its batch, whichever of the others fail”
   - With the bug back: `("{healthy,broken,healthy,healthy}","{rejected,rejected,rejected,in_progress}",4,"{1,3,4}",{},,"new row for relation ""session_conversation_messages"" violates check constraint ""session_conversation_messages_check""") …`
-- Note: The exclusion of sessions with active jobs predates the fix (it is in 20261217120000_automatic_ci_repair.sql), so only the exception block is put back.
+- Note: The exclusion of sessions with active jobs predates the fix, so only the exception block is put back.
 
 ### f82b8390-1: Privileged functions callable by anonymous clients
 
@@ -1147,7 +1144,7 @@ How to read this: [README](README.md).
 - Root cause: missing-rls-lockdown
 - Test: `supabase/tests/browser_role_exposure_invariants.sql`, “a browser role holds a table privilege only for a command that a row policy filters”
   - With the bug back: `(anon,workspace_agent_config,SELECT) (anon,workspace_agent_config,INSERT)`
-- Note: The invariant recorded for this fix (every service-only table has an explicit deny policy) is not true at HEAD: 49 public tables rely on RLS with no policy, which denies every row just the same. The test asserts the effective rule, which covers the workspace_agent_config broad grant and any grant later added to a service-only table.
+- Note: Not every service-only table has an explicit deny policy: 49 public tables rely on RLS with no policy, which denies every row just the same. The test asserts the effective rule, which covers the workspace_agent_config broad grant and any grant later added to a service-only table.
 
 ### ff0c2ff4-3: Automation history linked to the current revision instead of the one that fired
 

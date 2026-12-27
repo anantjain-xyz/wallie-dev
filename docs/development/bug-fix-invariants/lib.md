@@ -143,7 +143,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[{"launchDelayMs":10,"runMs":505,"timeoutSeconds":86400},{"launchDelayMs":0,"runMs":5,"timeoutSeconds":86400}],1000]`
 - Test: `src/lib/validation-evidence/service.invariants.test.ts`, “validateCheckpoint in an attempt with a handoff deadline > runs every command of a plan that finishes in time, whatever its declared timeouts add up to”
   - With the bug back: `Counterexample: [[1],52000]`
-- Note: Also covered by: src/lib/validation-evidence/service.invariants.test.ts :: validateCheckpoint in an attempt with a handoff deadline > runs every command of a plan that finishes in time, whatever its declared timeouts add up to
 
 ### 0a1dd24e-1: The validation harness leaked GIT_NO_REPLACE_OBJECTS into repository commands
 
@@ -232,7 +231,7 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: expected [ { …(3) }, { …(3) }, { …(3) }, …(27) ] to deeply equal []`
 - Test: `src/app/auth/codex/route.invariants.test.ts`, “starting ChatGPT sign-in for a workspace > only ever uses that workspace's accounts, and no sandbox at all when none is connected”
   - With the bug back: `AssertionError: expected [ { foreign: [ …(2) ], …(2) }, …(566) ] to deeply equal []`
-- Note: Enumerated: two workspaces, each provider or none, and every sequence of up to three polls and cancels; the route adds every default, enabled set and connected, errored or missing connection. The rule that the route requires access to the requested workspace is not part of this invariant; it is covered by the example tests of the two routes. Also proven by: src/app/auth/codex/route.invariants.test.ts :: starting ChatGPT sign-in for a workspace > only ever uses that workspace's accounts, and no sandbox at all when none is connected
+- Note: Enumerated: two workspaces, each provider or none, and every sequence of up to three polls and cancels; the route adds every default, enabled set and connected, errored or missing connection. The rule that the route requires access to the requested workspace is not part of this invariant; it is covered by the example tests of the two routes.
 
 ### 21de1508-2: Agent credentials were authorized before slow sandbox setup
 
@@ -275,7 +274,7 @@ How to read this: [README](README.md).
 - Root cause: failure-reported-as-success
 - Test: `src/lib/agent-runner/codex.invariants.test.ts`, “the Codex event stream > is a completed task only with exit code 0, no failed turn and a final deliverable”
   - With the bug back: `Counterexample: [[],{"error":{"message":"aa"},"type":"turn.failed"},[],0,"aa",[{"cuts":[],"finalNewline":false},"platform_api_key"]]`
-- Note: The invariant leaves out bare error events: Codex also prints them for connection drops that it retries, see elsewhere.
+- Note: The invariant leaves out bare error events: Codex also prints them for connection drops that it retries.
 
 ### 2e83c3e8-3: Cursor error or missing result treated as success
 
@@ -389,7 +388,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [["TOKEN=$A"]]`
 - Test: `src/lib/validation-evidence/plan.invariants.test.ts`, “the validation plan file > is accepted when every credential assignment and Authorization header holds one environment reference, and refused when any holds a literal”
   - With the bug back: `Counterexample: [[{"command":"TOKEN=$A pnpm test","isLiteral":false}],"00000000-0000-1000-8000-000000000000"]`
-- Note: Also covered by: src/lib/validation-evidence/capture.invariants.test.ts :: credentials in a validation command > records such a planned command with only environment references exactly as planned; src/lib/validation-evidence/plan.invariants.test.ts :: the validation plan file > is accepted when every credential assignment and Authorization header holds one environment reference, and refused when any holds a literal
 
 ### 3ff6f36b-1: Active runs are killed as stalled because activity is never recorded
 
@@ -445,7 +443,7 @@ How to read this: [README](README.md).
 ### 43b4c232-1: Agent commits can carry a non-Wallie git identity
 
 - Fix: [`43b4c232`](https://github.com/anantjain-xyz/wallie-dev/commit/43b4c2321012f9575fcc9068b575aa309d156ab7) ([#352](https://github.com/anantjain-xyz/wallie-dev/pull/352))
-- Invariant: For all five agent providers, every credential kind that Codex accepts, and scoped keys, the process that runs the agent CLI has GIT*AUTHOR*_ and GIT*COMMITTER*_ set to one GitHub App bot account, for new and (Claude Code, Cursor, OpenCode) resumed conversations. Launches with MCP servers and sealed benchmark replays are not covered.
+- Invariant: For all five agent providers, every credential kind that Codex accepts, and scoped keys, the process that runs the agent CLI has `GIT_AUTHOR_*` and `GIT_COMMITTER_*` set to one GitHub App bot account, for new and (Claude Code, Cursor, OpenCode) resumed conversations. Launches with MCP servers and sealed benchmark replays are not covered.
 - Root cause: wrong-identity
 - Test: `src/lib/agent-runner/index.invariants.test.ts`, “the environment of an agent process > makes the commits the agent creates itself authored and committed by a GitHub App bot account (codex, API key)”
   - With the bug back: `Counterexample: ["",undefined]`
@@ -519,7 +517,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["above","authenticated"]`
 - Test: `src/lib/codex/device-auth.invariants.test.ts`, “the code read from codex login output > is the same with and without terminal colours around it”
   - With the bug back: `Counterexample: ["BBB0","\u001b[1m","\u001b[1m"]`
-- Note: The invariant is limited to what HEAD guarantees. The wider sentence "no ordinary word is ever a code" is false at HEAD, see elsewhere. Also proven by: src/lib/codex/device-auth.invariants.test.ts :: the code read from codex login output > is not taken from a stored sign-in word; src/lib/codex/device-auth.invariants.test.ts :: the code read from codex login output > is the same with and without terminal colours around it
+- Note: The invariant is limited to what HEAD guarantees. The wider sentence "no ordinary word is ever a code" is false at HEAD.
 
 ### 54a0e99c-1: OpenCode refused any directory outside the checkout and /tmp
 
@@ -528,7 +526,7 @@ How to read this: [README](README.md).
 - Root cause: prompt-in-noninteractive-run
 - Test: `src/lib/agent-runner/opencode.invariants.test.ts`, “OpenCode permissions > decides every directory outside the checkout without asking: allow in a run, deny in a replay”
   - With the bug back: `Counterexample: [null,"opencode",["aa",["/aa"]]]`
-- Note: See f801e1a0-1 for the remaining doom_loop candidate.
+- Note: OpenCode's doom_loop permission is not decided here: `OPENCODE_RUN_PERMISSION` sets only external_directory.
 
 ### 54a0e99c-2: A rejected OpenCode permission looked like a missing artifact
 
@@ -568,7 +566,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["VERIFY-DEPS-BEFORE","[setup] ",""]`
 - Test: `src/lib/codex/device-auth.invariants.test.ts`, “the code read from codex login output > is never a whole line of words without a digit”
   - With the bug back: `Counterexample: ["aaaaaa"]`
-- Note: Digit-free words after a label or prompt are a different path; see the live bugs under 53e0554f-1. Also proven by: src/lib/codex/device-auth.invariants.test.ts :: the code read from codex login output > is never a whole line of words without a digit
+- Note: Digit-free words after a label or prompt are a different path; see the note under 53e0554f-1.
 
 ### 56dc9a32-2: Real one-time code on the line after its prompt is missed
 
@@ -581,7 +579,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [["","Your ","one-time "]," (valid once)",": ","BBBB-BBBB","\n"]`
 - Test: `src/lib/codex/device-auth.invariants.test.ts`, “the code read from codex login output > is the code printed on one of the two lines below an “Enter … code” line”
   - With the bug back: `Counterexample: [["[setup] INSTALL-CODEX-CLI ok\n","Enter ","one-time "],["",""],"\n","","BBBB-BBBB","\n"]`
-- Note: Also proven by: src/lib/codex/device-auth.invariants.test.ts :: the code read from codex login output > is the code printed after a “… code (note):” label; src/lib/codex/device-auth.invariants.test.ts :: the code read from codex login output > is the code printed on one of the two lines below an “Enter … code” line
 
 ### 59503f56-1: Sandbox commits use an author without a GitHub account
 
@@ -664,7 +661,7 @@ How to read this: [README](README.md).
 - Root cause: missing-output-redaction
 - Test: `src/lib/agent-runner/safety.invariants.test.ts`, “runner events > hide every secret however the text is split and interleaved, and keep all other text”
   - With the bug back: `Counterexample: [{"values":["QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","ZAAAAAAAAAAAAAAAAAAAAAAAA"],"registered":["QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","ZAAAAAAAAAAAAAAAAAAAAAAAA"]},{"text":{"piec…`
-- Note: The test generates secrets that are not prefixes of each other, so the live case in elsewhere does not fail it.
+- Note: The test generates secrets that are not prefixes of each other.
 
 ### 65c5734c-1: Manual retry of a failed feedback revision lost its submitted inline feedback
 
@@ -726,7 +723,7 @@ How to read this: [README](README.md).
   - With the bug back: `have: 72 want: 0`
 - Test: `src/features/settings/data.sandbox-ready.invariants.test.ts`, “the personal settings page > reports a sandbox for ChatGPT sign-in exactly when some enabled provider is connected”
   - With the bug back: `AssertionError: expected [ Array(165) ] to deeply equal []`
-- Note: All domains are finite and enumerated: 648 settings for the selector, 567 workspaces each for the route and the settings loader, 24 for the onboarding button (all providers enabled), 324 reservations in SQL. Also proven by: src/app/auth/codex/route.invariants.test.ts :: starting ChatGPT sign-in for a workspace > works for every mix of connections with an enabled connected one, on the default or else the first; src/features/settings/data.sandbox-ready.invariants.test.ts :: the personal settings page > reports a sandbox for ChatGPT sign-in exactly when some enabled provider is connected; src/features/onboarding/steps/runtime-step.invariants.test.tsx :: the onboarding Agent step > offers ChatGPT sign-in exactly when some provider is connected, whichever is the default; supabase/tests/codex_device_auth_invariants.sql :: device sign-in can reserve every connected provider and no other, whatever the workspace default is; supabase/tests/codex_device_auth_invariants.sql :: exactly the connected providers get a provisioning flow row of their own
+- Note: All domains are finite and enumerated: 648 settings for the selector, 567 workspaces each for the route and the settings loader, 24 for the onboarding button (all providers enabled), 324 reservations in SQL.
 
 ### 709a7ddf-2: A sign-in flow could not be cancelled once its sandbox connection stopped loading
 
@@ -739,7 +736,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [{"defaultProvider":"vercel","provider":"vercel","states":{"daytona":"connected","e2b":"connected","vercel":"undecryptable"},"status":"starting"}]`
 - Test: `src/app/auth/callback/codex/route.invariants.test.ts`, “an open ChatGPT sign-in whose workspace connections changed > can always be polled: it is still waiting, or its own connection is gone and it failed”
   - With the bug back: `Counterexample: [{"defaultProvider":"daytona","provider":"vercel","states":{"daytona":"undecryptable","e2b":"connected","vercel":"connected"},"status":"starting"}]`
-- Note: Also proven by: src/app/auth/callback/codex/route.invariants.test.ts :: an open ChatGPT sign-in whose workspace connections changed > can always be canceled, whatever state the saved connections are in; src/app/auth/callback/codex/route.invariants.test.ts :: an open ChatGPT sign-in whose workspace connections changed > can always be polled: it is still waiting, or its own connection is gone and it failed
 
 ### 75133791-1: GitHub CLI cannot be installed in Vercel sandboxes
 
@@ -823,7 +819,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [{"error":new Error("provider-internal-detail"),"payment":true},"sandbox:attach","vercel"]`
 - Test: `src/lib/codex/device-auth.invariants.test.ts`, “a payment-required failure of device sign-in > is explained when codex login itself exits with it”
   - With the bug back: `Counterexample: ["Status code 402 is not ok","",1]`
-- Note: Also proven by: src/lib/codex/device-auth.invariants.test.ts :: a payment-required failure of device sign-in > is explained when polling cannot reach the sandbox, and only then; src/lib/codex/device-auth.invariants.test.ts :: a payment-required failure of device sign-in > is explained when codex login itself exits with it
 
 ### 8707ce9b-6: The dedupe lookup misses started jobs
 
@@ -842,7 +837,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [301,0]`
 - Test: `supabase/tests/validation_plan_invariants.sql`, “a plan pins if and only if every command timeout is a whole number of seconds from 1 to 86400”
   - With the bug back: `have: {"301 in command 0: 23514","301 in command 1: 23514","301 in command 2: 23514","301 in command 3: 23514","302 in command 0: 23514","302 in command 1: 23514","302 in command 2: 23514","302 in command 3: 23514","324…`
-- Note: Also covered by: supabase/tests/validation_plan_invariants.sql :: a plan pins if and only if every command timeout is a whole number of seconds from 1 to 86400
 
 ### 8a36b309-2: Validation failures were reported without a reason
 
@@ -1278,7 +1272,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [["prompt.txt","auth.json","codex/auth.json","data/opencode/auth.json","p71fj/.git-credentials",".env",".env.local",".env.production.local","ecm/ux/.wallie-runner-copy/izona","da06io/wallie-codex-x/izona…`
 - Test: `src/lib/pipeline/source-checkpoint.invariants.test.ts`, “runtime material in a source checkpoint > a registered value of 8 or more characters is refused raw, URL-encoded or JSON-escaped, in any new file, name or commit”
   - With the bug back: `Counterexample: ["kéarguments7Z","arguments","raw",[Uint8Array.from([150,242,204,92,75,233,92,203,209]),Uint8Array.from([250,43,250])]]`
-- Note: Two tests, one per guard; test_name lists both. An ignored file is not captured at all, so it is not refused.
+- Note: Two tests, one per guard. An ignored file is not captured at all, so it is not refused.
 
 ### f163957d-2: Chromium failed for missing system libraries
 

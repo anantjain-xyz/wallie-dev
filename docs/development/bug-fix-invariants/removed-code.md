@@ -344,7 +344,7 @@ How to read this: [README](README.md).
 ### 8f0dc9f7-1: Browser bundle had no Supabase env
 
 - Fix: [`8f0dc9f7`](https://github.com/anantjain-xyz/wallie-dev/commit/8f0dc9f73d3c92f5fdb27e7ec57cff7148e20669)
-- Invariant: Every module loaded at runtime by a "use client" module (outside the dev gallery) touches process.env only as a literal process.env.NEXT*PUBLIC*\* or process.env.NODE_ENV property access.
+- Invariant: Every module loaded at runtime by a "use client" module (outside the dev gallery) touches process.env only as a literal `process.env.NEXT_PUBLIC_*` or `process.env.NODE_ENV` property access.
 - Root cause: env-not-inlined-in-client
 - Test: `src/env/client-bundle.invariants.test.ts`, “environment variables in browser code > are read as a literal process.env.NAME that Next.js inlines, or not at all, in every module a client component loads”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
@@ -366,7 +366,7 @@ How to read this: [README](README.md).
 - Root cause: skeleton-layout-drift
 - Test: `src/features/pipeline/layout.first-card.invariants.test.tsx`, “the first card of a stage > starts at the same height in its lane on the loaded board as in the loading skeleton, whatever the lane's status counts say, on every screen showing one stage”
   - With the bug back: `Counterexample: [[{"cards":[{"createdAt":"2026-07-17T00:00:00.000Z","currentStageId":"stage-0","id":"session-0-0","latestRunId":null,"latestRunStatus":null,"linearIssueId":null,"linearIssueUrl":null,"number":1,"phaseSta…`
-- Note: 5d075f920 (#941) removed the reserved second line; fc8c37c43 (#1068) then hid the lane header on these screens, so the summary cannot shift the cards. Desktop lanes show the header and are outside this claim (see elsewhere).
+- Note: 5d075f920 (#941) removed the reserved second line; fc8c37c43 (#1068) then hid the lane header on these screens, so the summary cannot shift the cards. Desktop lanes show the header and are outside this claim.
 
 ### 940aef5d-1: Shell navigation pages unreachable at compact widths
 
@@ -696,7 +696,7 @@ How to read this: [README](README.md).
 ### f789017e-2: Sandbox change made before the runtime panel subscribed was lost
 
 - Fix: [`f789017e`](https://github.com/anantjain-xyz/wallie-dev/commit/f789017e6d17e9ff1ee4fa1675b7bab9bd94db51) ([#871](https://github.com/anantjain-xyz/wallie-dev/pull/871))
-- Invariant: For every sequence of settings changes in two workspaces, the Verify setup island shows each change of its own workspace exactly once and in order, whether the change was dispatched before the island first rendered or after its effects ran. (A change between the two is still lost; see elsewhere.)
+- Invariant: For every sequence of settings changes in two workspaces, the Verify setup island shows each change of its own workspace exactly once and in order, whether the change was dispatched before the island first rendered or after its effects ran.
 - Root cause: event-lost-before-subscribe
 - Test: `src/features/settings/islands/setup-usage-islands.invariants.test.tsx`, “Verify setup island > shows every settings change of its workspace once and in order, made before or after it mounted”
   - With the bug back: `Counterexample: [[{"do":"change","side":"a"},{"do":"mount","side":"a"},{"do":"mount","side":"b"}]]`

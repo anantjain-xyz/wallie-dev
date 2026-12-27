@@ -143,7 +143,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapM…`
 - Test: `src/lib/rate-limit.invariants.test.ts`, “rate limited routes stage rejection starts work for at most its cap (30) of one member's requests in any minute, and none for a refused one”
   - With the bug back: `Counterexample: [[{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapMs":0},{"caller":0,"gapM…`
-- Note: The limiter counts in memory, so the cap holds per server instance; that is what is asserted. Of the other routes in the fix, POST /api/agent-runs was removed by 1555ef0a8 (#338); its successor POST /api/sessions got its own limiter in a separate fix (7ab0e438, #1298). a265929a2 (#67) removed the Slack route and its limits, and the connector route added in a7936509c (#808) has no request limiter to test. Routes without a limit that were read are under elsewhere.
+- Note: The limiter counts in memory, so the cap holds per server instance; that is what is asserted. Of the other routes in the fix, POST /api/agent-runs was removed by 1555ef0a8 (#338); its successor POST /api/sessions got its own limiter in a separate fix (7ab0e438, #1298). a265929a2 (#67) removed the Slack route and its limits, and the connector route added in a7936509c (#808) has no request limiter to test.
 
 ### 24febae2-1: Deleting a workspace orphans its running sandboxes
 
@@ -172,7 +172,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [["model catalog refresh"],[{"reasons":["reason aaaa aaaa","reason aaaa aaaa"],"token":"ghs_a0aaA000aaaa0AAaAAa000AA00AaaA00AAAa","error":new Error("reason aaaa aaaa")}]]`
 - Test: `cloudflare/tests/maintenance-reporting.invariants.test.ts`, “Cloudflare maintenance reporting > logs the redacted error and cause when starting maintenance, a dispatch batch or a pull request drain fails”
   - With the bug back: `Counterexample: [["maintenance"],{"reasons":["reason aaaa aaaa","reason aaaa aaaa"],"token":"ghs_AaAa00a00aA0AaAAAAa0aA0A0A00a00aaA00","error":new Error("reason aaaa aaaa")}]`
-- Note: Three tests: dispatch.ts (every call that dispatchWork and recoverAttempt make) and two for the catch blocks in cloudflare/index.ts. The Workflow attempt and sign-in steps are outside the claim; see elsewhere.
+- Note: Three tests: dispatch.ts (every call that dispatchWork and recoverAttempt make) and two for the catch blocks in cloudflare/index.ts. The Workflow attempt and sign-in steps are outside the claim.
 
 ### 2f9e0d55-7: Exact review rule list bypassed the prompt trust boundary
 
@@ -694,7 +694,7 @@ How to read this: [README](README.md).
 - Root cause: limit-checked-only-downstream
 - Test: `src/lib/pipeline/processor-context-budget.invariants.test.ts`, “a pinned stage whose artifact a later stage carries > publishes its artifact exactly when the title, prompt, other approved artifacts and it still pack into one run context”
   - With the bug back: `Counterexample: [{"artifactBytes":131068,"state":{"artifactIsWide":false,"earlierDraft":undefined,"promptMd":"Do ","sizes":[],"stagesAfter":1,"title":"a"}}]`
-- Note: Runs the real processor; the oracle is the real packing of the next stage's required inputs. Read-context repositories, delegated scope, feedback and clarifications are outside the invariant (see elsewhere).
+- Note: Runs the real processor; the oracle is the real packing of the next stage's required inputs. Read-context repositories, delegated scope, feedback and clarifications are outside the invariant.
 
 ### ad11305b-1: A transcript failure hid all benchmark trial evidence
 
