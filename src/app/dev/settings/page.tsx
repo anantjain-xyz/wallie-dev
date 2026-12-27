@@ -235,7 +235,7 @@ export default async function SettingsPreviewPage({
     // setup counts Linear as connected, as onboarding's Verify step does.
     data.workspaceSecrets = [
       ...data.workspaceSecrets,
-      workspaceSecret("LINEAR_API_KEY", { valuePreview: "lin_api_...a1b2", workspaceId }),
+      workspaceSecret("LINEAR_API_KEY", { valuePreview: "lin_api_...a1b2" }),
     ];
     data.setupHealth.linearKey = {
       configured: true,
