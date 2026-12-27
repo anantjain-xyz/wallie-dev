@@ -200,6 +200,12 @@ function describeReviewRejection(error: unknown, action: "approve" | "reject") {
         return "The workflow is still starting. Refresh this review after it starts, then approve.";
       case "workflow_started":
         return "This preparation is already part of the workflow. To revise it, start a new session.";
+      case "workflow_paused":
+        return `The workflow is paused. A factory manager must resume it before you can ${
+          action === "approve" ? "approve" : "request changes"
+        }.`;
+      case "workflow_canceled":
+        return "The workflow was canceled, so no more stages can run. Start a new session to continue.";
       case "archived":
         return "This archived session is read-only.";
       case "invalid_input":

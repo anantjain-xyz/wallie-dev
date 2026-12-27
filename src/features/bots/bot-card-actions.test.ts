@@ -11,7 +11,7 @@ import {
   performBotCardAction,
   recordBotCardResolution,
 } from "./bot-card-actions";
-import { botCardDone, botCardDoneLine } from "./bot-card-copy";
+import { botCardDone, botCardDoneLine, botCardFailureCopy } from "./bot-card-copy";
 import {
   TEST_ANSWER,
   TEST_FEEDBACK,
@@ -490,6 +490,18 @@ describe("text cards", () => {
     await expect(performBotCardAction(testCard("request_changes"), deps)).resolves.toMatchObject({
       resultCode: "mutation_conflict",
     });
+  });
+
+  it.each([
+    ["approve", "workflow_paused", "The workflow is paused."],
+    ["request_changes", "workflow_paused", "The workflow is paused."],
+    ["approve", "workflow_canceled", "The workflow was canceled"],
+    ["request_changes", "workflow_canceled", "The workflow was canceled"],
+  ] as const)("explains a %s refused as %s", async (action, reason, copy) => {
+    fetchMock.mockReturnValueOnce(json(409, { code: "invalid_state", reason }));
+    const result = await performBotCardAction(testCard(action), deps);
+    expect(result).toEqual({ outcome: "failed", resultCode: reason });
+    expect(botCardFailureCopy(result.resultCode)).toContain(copy);
   });
 
   it("answers the clarification with the exact answer and the card's identities", async () => {

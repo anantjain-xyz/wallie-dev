@@ -196,6 +196,8 @@ export async function POST(request: Request, { params }: Params) {
         }),
       );
       if (!result.success) {
+        const stopped = stoppedWorkflowError(result, "approve");
+        if (stopped) return stopped;
         if (result.errorCode === "42501") {
           return errorResponse("forbidden", "You do not have access to approve this stage.", 403);
         }
@@ -269,6 +271,8 @@ export async function POST(request: Request, { params }: Params) {
         }),
       );
       if (!result.success) {
+        const stopped = stoppedWorkflowError(result, "request changes");
+        if (stopped) return stopped;
         if (
           result.errorCode === "PT409" &&
           result.error ===
@@ -291,6 +295,29 @@ export async function POST(request: Request, { params }: Params) {
 
     return errorResponse("invalid_input", "Unknown action", 400);
   });
+}
+
+/** A stopped workflow refuses every new job; the refusal's detail says how it stopped. */
+function stoppedWorkflowError(
+  { errorCode, errorDetail }: { errorCode?: string; errorDetail?: string },
+  decision: "approve" | "request changes",
+) {
+  if (errorCode !== "PT409") return null;
+  if (errorDetail === "workflow_paused")
+    return errorResponse(
+      "invalid_state",
+      `The workflow is paused. A factory manager must resume it before you can ${decision}.`,
+      409,
+      "workflow_paused",
+    );
+  if (errorDetail === "workflow_canceled")
+    return errorResponse(
+      "invalid_state",
+      "The workflow was canceled, so no more stages can run. Start a new session to continue.",
+      409,
+      "workflow_canceled",
+    );
+  return null;
 }
 
 function feedbackScopeError(code: string | undefined) {

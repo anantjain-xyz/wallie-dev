@@ -30,7 +30,7 @@ vi.mock("@/lib/supabase/server", () => ({
 import { POST } from "./route";
 
 type Row = Record<string, unknown>;
-type DbError = { code?: string; message: string };
+type DbError = { code?: string; details?: string; message: string };
 type RpcCall = { args: Row; name: string };
 
 const LIVE_ARTIFACT = "a0000000-0000-4000-8000-000000000001";
@@ -488,6 +488,54 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
         numRuns: 100,
       },
     );
+  });
+
+  // The job guard refuses with one code and sentence; only its detail says which way the workflow stopped.
+  it("names the paused or canceled workflow that refused a decision, and only for that refusal", async () => {
+    for (const action of ACTIONS)
+      for (const keyed of action === "reject" ? [false, true] : [false]) {
+        const submission = {
+          requestId: "e1b2c3d4-0001-4000-8000-000000000001",
+          expectedReviewRevision: 7,
+          selectedThreadIds: [],
+        };
+        const text = JSON.stringify(
+          reviewBody(action, {
+            ...(action === "reject" ? { expectedReviewRevision: undefined } : {}),
+            ...(keyed ? { feedbackSubmission: submission } : {}),
+          }),
+        );
+        const refuse = (details?: string) =>
+          post(text, {
+            rpcError: {
+              code: "PT409",
+              details,
+              message: "Workflow execution is paused or canceled.",
+            },
+          });
+        const paused = await refuse("workflow_paused");
+        expect({ status: paused.status, ...JSON.parse(paused.json) }).toEqual({
+          code: "invalid_state",
+          error: `The workflow is paused. A factory manager must resume it before you can ${
+            action === "approve" ? "approve" : "request changes"
+          }.`,
+          reason: "workflow_paused",
+          status: 409,
+        });
+        const stopped = await refuse("workflow_canceled");
+        expect({ status: stopped.status, ...JSON.parse(stopped.json) }).toEqual({
+          code: "invalid_state",
+          error:
+            "The workflow was canceled, so no more stages can run. Start a new session to continue.",
+          reason: "workflow_canceled",
+          status: 409,
+        });
+        const other = await refuse();
+        expect(JSON.parse(other.json)).not.toHaveProperty("reason");
+        expect(codeOf(other.json)).toBe(
+          action === "approve" ? "blocking_review" : "mutation_conflict",
+        );
+      }
   });
 
   it("answers 500 without a write or the database's message when a read before the decision fails", async () => {

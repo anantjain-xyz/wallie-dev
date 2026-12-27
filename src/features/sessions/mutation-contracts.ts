@@ -18,7 +18,13 @@ export type SessionMutationErrorCode =
 export type SessionMutationErrorResponse = {
   code: SessionMutationErrorCode;
   error: string;
-  reason?: "scope_revision" | "unanswered_clarification" | "workflow_starting" | "workflow_started";
+  reason?:
+    | "scope_revision"
+    | "unanswered_clarification"
+    | "workflow_starting"
+    | "workflow_started"
+    | "workflow_paused"
+    | "workflow_canceled";
 };
 
 export type SessionTitleMutationResult = {
