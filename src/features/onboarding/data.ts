@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 
 import { loadWorkspaceGitHubData, type WorkspaceGitHubData } from "@/features/github/data";
+import { canSkipOnboardingStep } from "@/features/onboarding/flow";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import {
   agentConfigEntriesToMap,
@@ -1249,10 +1250,12 @@ export async function completeWorkspaceOnboarding(
     };
   }
 
+  // A skipped step stays skipped: Settings → Verify setup accepts a missing Linear key only then.
+  const skippedSteps = currentData.onboarding.skippedSteps.filter(canSkipOnboardingStep);
   const updatePayload = buildWorkspaceOnboardingUpdatePayload({
-    completedSteps: [...WORKSPACE_ONBOARDING_STEPS],
+    completedSteps: WORKSPACE_ONBOARDING_STEPS.filter((step) => !skippedSteps.includes(step)),
     currentStep: "verify",
-    skippedSteps: [],
+    skippedSteps,
     status: "completed",
   });
 
