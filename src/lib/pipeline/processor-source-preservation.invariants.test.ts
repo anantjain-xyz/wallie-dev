@@ -1,16 +1,14 @@
-import { createHash } from "node:crypto";
-
 import type { SupabaseClient } from "@supabase/supabase-js";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentEvent } from "@/lib/agent-runner/types";
 import type { SandboxHandle } from "@/lib/sandbox/types";
-import type { Database, Tables } from "@/lib/supabase/database.types";
+import type { Database } from "@/lib/supabase/database.types";
 
 import { processPipelineJob } from "./processor";
+import { PipelineWorld, type Row } from "./processor-world.fixtures";
 
-type Row = Record<string, unknown>;
 type Fault = "refused" | "lost response";
 /** A provider or database call; `fault` may refuse it, or lose its response after it took effect. */
 type Call = <T>(name: string, work: () => T) => Promise<T>;
@@ -59,108 +57,6 @@ vi.mock("./checkpoint-publication", async (importOriginal) => ({
 const RECORD = "select prepare_run_source_and_checkpoint_publication";
 const baseSha = "a".repeat(40);
 const headSha = "b".repeat(40);
-const workspace = { workspace_id: "workspace" };
-const agentPrompt = "Follow the house style.";
-const agentId = "00000000-0000-4000-8000-000000000001";
-const promptId = "00000000-0000-4000-8000-000000000002";
-
-const job: Tables<"agent_jobs"> = {
-  ...workspace,
-  attempt_count: 1,
-  claimed_worker_runtime: null,
-  created_at: "2026-12-10T10:00:00.000Z",
-  dedupe_key: "pipeline:session:active",
-  finished_at: null,
-  git_continuity_release_revision: null,
-  id: "job",
-  is_repair: false,
-  last_error: null,
-  requested_by_member_id: null,
-  scheduled_at: null,
-  session_id: "session",
-  stage_id: "stage",
-  stage_name: "Build",
-  stage_slug: "build",
-  started_at: null,
-  status: "running",
-  trigger_type: "manual_run",
-  updated_at: "2026-12-10T10:00:00.000Z",
-};
-
-function tables(): Record<string, Row[]> {
-  return {
-    factory_agent_prompt_revisions: [
-      {
-        ...workspace,
-        agent_id: agentId,
-        factory_id: "factory",
-        id: promptId,
-        prompt_md: agentPrompt,
-        prompt_sha256: createHash("sha256").update(agentPrompt).digest("hex"),
-      },
-    ],
-    github_installations: [
-      { ...workspace, id: "installation", installation_id: 42, suspended: false },
-    ],
-    github_repositories: [
-      {
-        ...workspace,
-        default_branch: "main",
-        default_programming_language: null,
-        factory_id: "factory",
-        full_name: "acme/app",
-        github_installation_id: "installation",
-        github_installations: { suspended: false, ...workspace },
-        html_url: "https://github.com/acme/app",
-        id: "repository",
-        is_archived: false,
-        private: true,
-      },
-    ],
-    pipeline_stages: [
-      {
-        ...workspace,
-        anyone_can_approve: true,
-        approver_member_ids: [],
-        archived_at: null,
-        description: "",
-        id: "stage",
-        name: "Build",
-        pipeline_id: "pipeline",
-        position: 1,
-        prompt_template_md: "Build {{session.title}}",
-        slug: "build",
-      },
-    ],
-    pipelines: [{ ...workspace, id: "pipeline", operating_rules_md: "" }],
-    sessions: [
-      {
-        ...workspace,
-        archived_at: null,
-        creator_member_id: "member",
-        current_artifact_version: 0,
-        current_stage_id: "stage",
-        execute_pinned_definition: false,
-        execution_purpose: "production",
-        factory_definition_revision_id: null,
-        factory_id: "factory",
-        github_repository_id: "repository",
-        id: "session",
-        phase_status: "in_progress",
-        pipeline_id: "pipeline",
-        prompt_md: "Add single sign-on",
-        rejection_count: 0,
-        specification_stage_id: null,
-        title: "Sign-on",
-      },
-    ],
-    workspace_agent_config: [
-      { ...workspace, key: "agent_provider", value_json: "claude-code" },
-      { ...workspace, key: "max_retries", value_json: 3 },
-    ],
-  };
-}
-
 type Response = { data: unknown; error: { code?: string; message: string } | null };
 
 /** A lazily run PostgREST request over in-memory rows; every faulted call resolves to an error. */
@@ -241,18 +137,19 @@ async function runAttempt(attempt: Attempt) {
     if (name === RECORD) seen.durable = true;
     return result;
   };
-  const store = tables();
+  const { database, job } = new PipelineWorld();
+  const [prompt] = database.rows("factory_agent_prompt_revisions");
   const run: Row = {
-    ...workspace,
-    agent_id: agentId,
-    agent_prompt_revision_id: promptId,
+    agent_id: prompt.agent_id,
+    agent_prompt_revision_id: prompt.id,
     attempt_count: 1,
-    id: "run",
+    id: "run-1",
     sandbox_id: null,
-    session_id: "session",
+    session_id: "sess-1",
     status: "running",
+    workspace_id: "ws-1",
   };
-  store.agent_runs = [run];
+  database.rows("agent_runs").push(run);
   const fail = (args: Row) => {
     seen.failures.push(String(args.p_error));
     return "error";
@@ -268,12 +165,12 @@ async function runAttempt(attempt: Attempt) {
         base_branch: "main",
         input_ref: null,
         input_sha: baseSha,
-        repository_full_name: "acme/app",
-        repository_id: "repository",
+        repository_full_name: "acme/widgets",
+        repository_id: "repo-1",
       },
     ],
     record_session_run_usage: () => [{ accepted: true, exhaustion_code: null }],
-    start_session_job_attempt: () => "run",
+    start_session_job_attempt: () => run.id,
   };
   const admin = {
     from: (table: string) =>
@@ -281,7 +178,7 @@ async function runAttempt(attempt: Attempt) {
         call,
         () => table,
         (rows) => rows.map((row) => ({ ...row })),
-        (store[table] ??= []),
+        database.rows(table),
       ),
     rpc: (name: string, args: Row = {}) =>
       request(
