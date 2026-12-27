@@ -14,9 +14,18 @@ import {
   type BenchmarkAxisRequest,
 } from "./experiment-axes-contracts";
 import { matchesBenchmarkEvaluationPlan } from "./experiment-evaluation-contracts";
-import { BenchmarkExperimentError } from "./experiment";
 
 type Client = SupabaseClient<Database>;
+
+export class BenchmarkExperimentError extends Error {
+  constructor(
+    readonly status: 403 | 409 | 422,
+    message: string,
+  ) {
+    super(message);
+    this.name = "BenchmarkExperimentError";
+  }
+}
 
 export async function loadBenchmarkDefinitionChoices({
   supabase,

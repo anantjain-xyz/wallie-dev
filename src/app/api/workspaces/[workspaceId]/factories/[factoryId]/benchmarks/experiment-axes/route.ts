@@ -1,5 +1,7 @@
-import { BenchmarkExperimentError } from "@/lib/factory-benchmarks/experiment";
-import { freezeBenchmarkExperimentAxes } from "@/lib/factory-benchmarks/experiment-axes";
+import {
+  BenchmarkExperimentError,
+  freezeBenchmarkExperimentAxes,
+} from "@/lib/factory-benchmarks/experiment-axes";
 import { freezeBenchmarkAxesRequestSchema } from "@/lib/factory-benchmarks/experiment-axes-contracts";
 import {
   factoryResponseHeaders as headers,

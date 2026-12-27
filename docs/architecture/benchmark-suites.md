@@ -275,7 +275,7 @@ admission, held reserves, and unavailable costs.
 
 - Choose published scorer revisions and an evaluation budget when freezing the
   comparison. The saved revision IDs and ceiling stay fixed when an operator
-  publishes a new rubric. Both freeze commands accept an optional
+  publishes a new rubric. The freeze command accepts an optional
   `evaluation` object with `scorerRevisionIds` and `budgetLimitUsd`.
 - The evaluation queue checks retained output and reserves each judge attempt
   against both the evaluation ceiling and the experiment budget. A zero
