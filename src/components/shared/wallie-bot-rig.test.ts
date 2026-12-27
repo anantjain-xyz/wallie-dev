@@ -114,6 +114,7 @@ describe("wallie bot rig", () => {
     const hops: number[] = [];
     let last = sim.hopAt;
     for (let frame = 0; frame < 40 * 60; frame++) {
+      sim.quiet = 0; // Someone is around, so it does not rest.
       stepWallie(sim, 1 / 60);
       if (sim.hopAt !== last) hops.push((last = sim.hopAt) - start);
     }

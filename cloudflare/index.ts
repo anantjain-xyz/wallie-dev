@@ -646,7 +646,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ["factory failure cohorts", () => processFactoryFailureCohorts(admin)],
       ["routing canary alerts", () => processFactoryRoutingCanaryAlerts(admin)],
       ["analytics export cleanup", () => pruneFactoryAnalyticsExports(admin)],
-      ["run exports", () => drainRunExports(admin)],
+      // Later tasks and the next cycle wait for this one, so it gets a shorter slice than on Node.
+      ["run exports", () => drainRunExports(admin, { sliceMs: 20_000 })],
       ["run export cleanup", () => cleanupRunExports(admin)],
       ["factory automation schedules", () => reconcileFactoryAutomationSchedules(admin)],
       ["factory automation occurrences", () => drainFactoryAutomationOccurrences(admin)],
@@ -661,6 +662,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ],
       ["factory monitoring incidents", () => drainFactoryMonitoringIncidents(admin)],
     ];
+    // One cycle a minute: drain a backlog, but let the rest of the cycle run soon.
+    const outboundOptions = { budgetMs: 10_000 };
     const connectors: MaintenanceTask[] = [
       ["GitHub deferred comments", () => drainGitHubConnectorCommentRetries(admin)],
       [
@@ -682,14 +685,24 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ],
       [
         "Slack connector outbox",
-        () => drainConnectorOutboundDeliveries(admin, createSlackConnectorOutboundAdapter(admin)),
+        () =>
+          drainConnectorOutboundDeliveries(
+            admin,
+            createSlackConnectorOutboundAdapter(admin),
+            outboundOptions,
+          ),
       ],
       [
         "GitHub connector outbound",
-        () => drainConnectorOutboundDeliveries(admin, createGitHubConnectorOutboundAdapter(admin)),
+        () =>
+          drainConnectorOutboundDeliveries(
+            admin,
+            createGitHubConnectorOutboundAdapter(admin),
+            outboundOptions,
+          ),
       ],
       ["Linear issue discovery", () => reconcileLinearIssueDiscovery(admin)],
-      ["Linear linked outcomes", () => reconcileLinearLinkedOutcomes(admin)],
+      ["Linear linked outcomes", () => reconcileLinearLinkedOutcomes(admin, outboundOptions)],
       [
         "runtime invariant monitor",
         async () => {

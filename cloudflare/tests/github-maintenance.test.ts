@@ -705,7 +705,9 @@ it.each([
         p_provider: "github",
       });
       expect(rpc).toHaveBeenCalledWith("claim_linear_issue_discovery", {});
-      expect(reconcileLinearLinkedOutcomes).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(reconcileLinearLinkedOutcomes).toHaveBeenCalledExactlyOnceWith(admin, {
+        budgetMs: 10_000,
+      });
       if (linearOutcomesFailure) {
         expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
           task: "Linear linked outcomes",
@@ -748,7 +750,7 @@ it.each([
       expect(vi.mocked(sweepStalledRuns).mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(cleanupExpiredSessionAttachments).mock.invocationCallOrder[0],
       );
-      expect(drainRunExports).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(drainRunExports).toHaveBeenCalledExactlyOnceWith(admin, { sliceMs: 20_000 });
       expect(rpc.mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(drainRunExports).mock.invocationCallOrder[0],
       );

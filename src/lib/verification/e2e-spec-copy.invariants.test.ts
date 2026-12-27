@@ -33,9 +33,6 @@ const UNRESOLVED: Record<string, string> = {
   "factory-scorer-governance.spec.ts › Uses rubric revision 3 · Existing sets keep their original rubric pin.":
     ADJACENT,
   "navigation-continuity.spec.ts › Select Search or press Enter. Results for “SSO”": ADJACENT,
-  "onboarding-step-navigation.spec.ts › Sandbox Not finished": ADJACENT,
-  "onboarding-step-navigation.spec.ts › Vercel Sandbox connected": ADJACENT,
-  "onboarding-step-navigation.spec.ts › Verify Needs check": ADJACENT,
   "session-creation-preview.spec.ts › Acme Corp Current workspace": ADJACENT,
   "settings-retention.spec.ts › Transcripts 90 days 60 days": ADJACENT,
   "factory-benchmark-trial-evidence.spec.ts › Recorded invoice processing step 1": SCRIPTED,

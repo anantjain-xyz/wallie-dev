@@ -137,6 +137,8 @@ export function WorkspaceProfileSection({
           <ProfileAvatar
             className="h-10 w-10 text-sm"
             name={profile.fullName ?? ""}
+            // Shares its files with the photo in the dialog below.
+            size={64}
             url={profile.avatarUrl}
           />
           {profile.fullName ? (
@@ -161,6 +163,7 @@ export function WorkspaceProfileSection({
             <ProfileAvatar
               className="h-16 w-16 text-xl"
               name={profileDraft}
+              size={64}
               url={
                 profileAvatarAction === "remove"
                   ? null
