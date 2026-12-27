@@ -22,7 +22,12 @@ import {
   selectDbTestShard,
 } from "../src/lib/verification/db-test-shards";
 import { instrumentPgTapFile } from "../src/lib/verification/invariant-oracle";
-import { createDatabaseLanes, MAX_DATABASE_LANES, removeDatabaseLanes } from "./db-test-lanes";
+import {
+  createDatabaseLanes,
+  databaseLaneLog,
+  MAX_DATABASE_LANES,
+  removeDatabaseLanes,
+} from "./db-test-lanes";
 
 const exec = promisify(execFile);
 
@@ -250,6 +255,7 @@ async function main() {
       }
     } else {
       const byKey = new Map(tests.map((file) => [suiteKey(testsRoot, file), file]));
+      if (byKey.size !== tests.length) throw new Error("Two selected pgTAP files share a name.");
       const weights = JSON.parse(readFileSync(TIMINGS_PATH, "utf8")) as Record<string, number>;
       const groups = partitionDbTests([...byKey.keys()], weights, lanes).filter(
         (group) => group.length > 0,
@@ -274,6 +280,10 @@ async function main() {
           console.log(
             `Lane ${index + 1}/${groups.length} finished in ${seconds}s with exit code ${run.code}.\n${run.output}`,
           );
+          if (run.code !== 0) {
+            const log = await databaseLaneLog(index).catch(() => "It is unavailable.");
+            console.error(`Database log of lane ${index + 1}/${groups.length}:\n${log}`);
+          }
           return run;
         }),
       );

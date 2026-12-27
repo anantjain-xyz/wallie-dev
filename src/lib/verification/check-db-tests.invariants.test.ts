@@ -24,6 +24,7 @@ vi.mock("../../../scripts/db-test-lanes", () => ({
   MAX_DATABASE_LANES: 8,
   createDatabaseLanes: async (_url: URL, count: number) =>
     Array.from({ length: count }, (_, index) => `postgresql://127.0.0.1:${index + 3}/postgres`),
+  databaseLaneLog: async () => "",
   removeDatabaseLanes: async () => {},
 }));
 vi.mock("@supabase/supabase-js", () => ({

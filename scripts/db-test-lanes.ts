@@ -40,6 +40,12 @@ async function removeLane(name: string) {
   await docker("network", "rm", name).catch(() => {});
 }
 
+/** The end of a lane's server log, for a failure report; the lane is removed afterwards. */
+export async function databaseLaneLog(index: number): Promise<string> {
+  const { stdout, stderr } = await exec("docker", ["logs", "--tail", "50", laneName(index)]);
+  return `${stdout}${stderr}`;
+}
+
 async function isRunning(name: string): Promise<boolean> {
   return (await docker("inspect", name, "--format", "{{.State.Running}}")) === "true";
 }
