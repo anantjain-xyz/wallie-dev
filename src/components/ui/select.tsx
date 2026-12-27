@@ -20,6 +20,7 @@ import {
 
 import { CheckIcon } from "@/components/shared/icons/check-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { SelectOptionWindow } from "@/components/ui/select-option-window";
 import {
   scrollSelectOptionIntoView,
   SELECT_SHEET_BACKDROP_SELECTOR,
@@ -606,7 +607,34 @@ export function SelectContent({
   );
 }
 
+/** Mounting every row of a longer list delays the opening click. */
+const WINDOW_ABOVE_OPTIONS = 100;
+
+/** The options of a field, all of one row height unless `wrap` is set. */
+function SelectFieldOptions({
+  children,
+  wrap,
+}: {
+  children: ReactElement<SelectItemProps>[];
+  wrap: boolean;
+}) {
+  const { highlightedValue } = useSelectContext();
+  const enabled = !wrap && children.length > WINDOW_ABOVE_OPTIONS;
+  return (
+    <SelectOptionWindow
+      activeIndex={
+        enabled ? children.findIndex((option) => option.props.value === highlightedValue) : -1
+      }
+      enabled={enabled}
+    >
+      {children}
+    </SelectOptionWindow>
+  );
+}
+
 type SelectItemProps = {
+  "aria-posinset"?: number;
+  "aria-setsize"?: number;
   children: ReactNode;
   className?: string;
   description?: ReactNode;
@@ -618,6 +646,8 @@ type SelectItemProps = {
 };
 
 export function SelectItem({
+  "aria-posinset": positionInSet,
+  "aria-setsize": setSize,
   children,
   className,
   description,
@@ -639,7 +669,9 @@ export function SelectItem({
       aria-describedby={description ? descriptionId : undefined}
       aria-disabled={disabled || undefined}
       aria-labelledby={description ? labelId : undefined}
+      aria-posinset={positionInSet}
       aria-selected={selected}
+      aria-setsize={setSize}
       className={cn(
         "ui-select-item",
         wrap && "items-start",
@@ -814,8 +846,12 @@ export function SelectField({
           <SelectFieldTriggerLabel fallbackLabel={resolvedFallbackLabel} options={flatOptions} />
         </SelectTrigger>
         <SelectContent align={align}>
-          {emptyOption ? renderItem(emptyOption, "empty-") : null}
-          {options.map((option) => renderItem(option))}
+          <SelectFieldOptions wrap={wrap}>
+            {[
+              ...(emptyOption ? [renderItem(emptyOption, "empty-")] : []),
+              ...options.map((option) => renderItem(option)),
+            ]}
+          </SelectFieldOptions>
         </SelectContent>
       </Select>
     </div>

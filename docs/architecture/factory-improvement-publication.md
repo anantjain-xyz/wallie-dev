@@ -14,4 +14,4 @@ A factory manager binds a connected GitHub repository and a dedicated definition
 - If GitHub's create response is uncertain, retry the same revision. The publisher searches all PR states in the original authorized repository. A pending response preserves the outstanding request.
 - GitHub review and merge are separate from activation. Wallie records the published identity for a later explicit adoption decision.
 
-The scoped smoke uses the existing `anantjain-xyz/wallie-dev` repository, a unique test base, and synthetic definitions. It drops the successful create response, checks that a retry attaches the same draft, and verifies the exact file diff and untouched default ref.
+The [improvement loop qualification](../development/factory-improvement-loop-qualification.md) publishes a real draft in the existing `anantjain-xyz/wallie-dev` repository against a unique test base.

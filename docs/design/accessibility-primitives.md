@@ -30,6 +30,10 @@ non-modal: their content still portals to `#wallie-overlay-root` (or into an ope
 dialog), but opening a listbox or menu does not `hideOthers` / `inert` the application tree. `Select`
 is a first-party listbox (Radix Select has no `modal` API). `DropdownMenu` defaults to `modal={false}`.
 
+A `SelectField` with more than 100 options mounts only the rows near the visible part of the list and
+the active option, and sets `aria-setsize` and `aria-posinset` for the whole list. This needs rows of
+one height, so `wrap` lists always mount every option.
+
 ### Bottom sheets on phones
 
 Below `sm` (640px), `DialogContent variant="sheet"` and every `AlertDialogContent` dock to the
