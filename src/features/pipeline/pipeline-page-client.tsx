@@ -492,6 +492,8 @@ function PipelinePageContent({
   const refreshInFlight = useRef(false);
   const refreshGeneration = useRef(0);
   const recoveryChanges = useRef<PipelineRecoveryChanges | null>(null);
+  // The last status seen in realtime for each run, by run ID.
+  const liveRunStatuses = useRef(new Map<string, string>());
   const leaveUnavailableWorkspace = useCallback(
     (status: number) => {
       if (accessLostRef.current) return;
@@ -631,6 +633,8 @@ function PipelinePageContent({
         pullRequests: new Map(),
       };
       recoveryChanges.current = changes;
+      // Changes can have been missed before this read, so no status seen earlier is proof of "unchanged".
+      liveRunStatuses.current.clear();
       try {
         const response = await fetch(dashboardHref, { cache: "no-store", signal });
         if (signal.aborted || generation !== refreshGeneration.current) return;
@@ -931,10 +935,11 @@ function PipelinePageContent({
                 },
                 (payload) => {
                   if (!isCurrent()) return;
-                  if (filterHrefRef.current) invalidateFilters();
-                  eventRevision.current += 1;
                   if (payload.eventType === "DELETE") {
+                    if (filterHrefRef.current) invalidateFilters();
+                    eventRevision.current += 1;
                     const deletedRun = payload.old as { id?: string; session_id?: string } | null;
+                    if (deletedRun?.id) liveRunStatuses.current.delete(deletedRun.id);
                     const card = deletedRun?.session_id
                       ? knownPipelineCard(boardRef.current, deletedRun.session_id)
                       : null;
@@ -946,6 +951,15 @@ function PipelinePageContent({
                     Tables<"agent_runs">,
                     "id" | "session_id" | "status"
                   >;
+                  // Each agent event updates its run's activity time. A filtered board matches and
+                  // shows only the run's status, so other updates neither reload it nor drop the
+                  // page it is loading.
+                  const changed =
+                    payload.eventType === "INSERT" ||
+                    liveRunStatuses.current.get(run.id) !== run.status;
+                  liveRunStatuses.current.set(run.id, run.status);
+                  if (filterHrefRef.current && changed) invalidateFilters();
+                  if (!filterHrefRef.current || changed) eventRevision.current += 1;
                   const priorRun = recoveryChanges.current?.runs.get(run.session_id);
                   recoveryChanges.current?.runs.set(run.session_id, {
                     runId: run.id,
