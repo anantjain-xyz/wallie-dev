@@ -46,8 +46,6 @@ describe("connection evidence", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <LinearKeyControls
-        allowDelete={false}
-        allowReplace
         canManage
         linearSecret={{
           createdAt: "2026-11-26T18:40:00.000Z",

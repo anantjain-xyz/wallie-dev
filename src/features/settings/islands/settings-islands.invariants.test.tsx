@@ -89,7 +89,6 @@ const installationOf = (data: SettingsPageData) =>
 const savedIn = (data: Data) => ({
   agentConfig: data.agentConfig.max_retries ?? null,
   github: installationOf(data),
-  linearRouting: data.linearRouting,
   repository: data.workspace.name,
   sandbox: data.sandboxSettings.revision,
   secrets: data.workspaceSecrets.map(({ key }) => key),
@@ -318,9 +317,9 @@ describe("Settings islands", () => {
   });
 
   // Fix: f6c14ea8 (#344)
-  it("Verify setup shows what every other Settings section last saved, whether that was before or after the island mounts", async () => {
+  it("Verify setup shows what every section that affects it last saved, whether that was before or after the island mounts", async () => {
     const sender = fc.constantFrom(
-      ...(["agentConfig", "github", "linearRouting", "linearSecrets"] as const),
+      ...(["agentConfig", "github", "linearSecrets"] as const),
       ...(["repository", "sandbox", "workspaceSecrets"] as const),
     );
     await fc.assert(
@@ -328,15 +327,14 @@ describe("Settings islands", () => {
         // Every section saves at least once, in any order.
         fc
           .tuple(
-            fc.shuffledSubarray(
-              ["agentConfig", "github", "linearRouting", "repository", "sandbox"] as const,
-              { minLength: 5 },
-            ),
+            fc.shuffledSubarray(["agentConfig", "github", "repository", "sandbox"] as const, {
+              minLength: 4,
+            }),
             fc.array(sender, { maxLength: 5 }),
             fc.shuffledSubarray(["linearSecrets", "workspaceSecrets"] as const, { minLength: 1 }),
           )
           .map(([first, more, last]) => [...first, ...more, ...last]),
-        fc.nat({ max: 7 }),
+        fc.nat({ max: 6 }),
         async (senders, verifyAt) => {
           const initialData = freshData();
           const { id } = initialData.workspace;
@@ -362,7 +360,6 @@ describe("Settings islands", () => {
           for (const [index, name] of senders.entries()) {
             const value = 100 + index;
             const secrets = [{ key: `SECRET_${value}` }] as Data["workspaceSecrets"];
-            const routing = { savedAs: value } as unknown as Data["linearRouting"];
             await act(async () => {
               if (name === "agentConfig") {
                 save.agentConfig([{ key: "max_retries", value }]);
@@ -370,9 +367,6 @@ describe("Settings islands", () => {
               } else if (name === "github") {
                 save.github(installation(`org-${value}`));
                 expected.github = `org-${value}`;
-              } else if (name === "linearRouting") {
-                save.linearRouting(routing);
-                expected.linearRouting = routing;
               } else if (name === "repository") {
                 save.repository((current) => ({
                   ...current,

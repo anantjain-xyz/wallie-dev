@@ -32,15 +32,15 @@ describe("SettingsLoadingSkeleton", () => {
       <SettingsOutlineProvider
         items={[
           { id: "usage", label: "Usage" },
-          { id: "run-history", label: "Retention and exports" },
-          { id: "maintenance", label: "Maintenance" },
+          { id: "verify", label: "Verify setup" },
+          { id: "oauth-clients", label: "OAuth clients" },
         ]}
       >
         <SettingsLoadingSkeleton />
       </SettingsOutlineProvider>,
     );
 
-    expect(placeholders(html)).toEqual(["usage", "run-history", "maintenance"]);
+    expect(placeholders(html)).toEqual(["usage", "verify", "oauth-clients"]);
     expect(html).toContain("h-40");
     expect(html).toContain("h-72");
     expect(html).toContain("h-48");

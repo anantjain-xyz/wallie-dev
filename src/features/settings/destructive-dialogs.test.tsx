@@ -170,7 +170,6 @@ function renderSettingsDestructiveFlows() {
       />
       <WorkspaceSecretsPanel
         canManage
-        isLoadingSecrets={false}
         secrets={[
           {
             createdAt: timestamp,

@@ -56,19 +56,7 @@ function settingsData(setup: Setup): SettingsPageData {
   return {
     ...base,
     agentConfig: { ...base.agentConfig, agent_provider: setup.provider },
-    latestSandboxCapabilityCheck: check,
-    usage: {
-      totalCostUsd: null,
-      totalInputTokens: null,
-      totalOutputTokens: null,
-      totalRuns: 0,
-      tokensUnavailable: false,
-      costUnavailable: false,
-      hasEstimatedTokens: false,
-      hasEstimatedCost: false,
-    },
     workspace: { ...base.workspace, avatarPath: null, avatarUrl: null },
-    workspaceInvitations: [],
   };
 }
 

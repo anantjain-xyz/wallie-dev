@@ -41,18 +41,15 @@ function repository(
       updatedAt: null,
     },
     profile: null,
-    repoId: 100,
   };
 }
 
 function github(overrides: Partial<SettingsPageData["github"]> = {}): SettingsPageData["github"] {
   return {
     installation: {
-      appId: 123,
       id: "installation-1",
       installationId: 456,
       installationUrl: "https://github.com/settings/installations/456",
-      permissions: {},
       suspended: false,
       targetName: "acme",
       targetType: "Organization",

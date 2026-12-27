@@ -21,7 +21,7 @@ export type EffectiveSessionRepositorySource =
   | "job_git_input"
   | "session"
   | "session_pull_request"
-  // Temporary compatibility: legacy is_primary profiles still contribute a session default.
+  // The workspace's is_primary repository profile.
   | "workspace_primary_profile"
   | "workspace_onboarding";
 

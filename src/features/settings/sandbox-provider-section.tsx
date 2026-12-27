@@ -1,14 +1,22 @@
 "use client";
 
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
-import { lazy, Suspense, useEffect, useId, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
+import { dateFormatter, Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import type { VercelSaveFailure } from "@/features/settings/vercel-target-picker";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import type {
@@ -30,13 +38,6 @@ const VercelTargetPicker = lazy(() =>
     default: module.VercelTargetPicker,
   })),
 );
-
-const connectionUpdatedAtFormatter = new Intl.DateTimeFormat("en-US", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-  year: "numeric",
-});
 
 const sandboxActionMessages: Readonly<Record<string, string>> = {
   "Cannot change this sandbox connection while related Wallie work is active.":
@@ -129,7 +130,6 @@ export function SandboxProviderSection({
   variant = "settings",
   workspaceId,
 }: Props) {
-  const ProviderHeading = "h3";
   const [apiKeys, setApiKeys] = useState<Record<"daytona" | "e2b", string>>({
     daytona: "",
     e2b: "",
@@ -381,7 +381,7 @@ export function SandboxProviderSection({
         />
       </Suspense>
     ) : provider === "e2b" ? (
-      <ProviderForm>
+      <div className="space-y-3">
         <SecretInput
           apiKeyPage={API_KEY_PAGES.e2b}
           label="API key"
@@ -402,9 +402,9 @@ export function SandboxProviderSection({
             void save("e2b", { apiKey: apiKeys.e2b, template: e2bTemplate.trim() || undefined })
           }
         />
-      </ProviderForm>
+      </div>
     ) : (
-      <ProviderForm>
+      <div className="space-y-3">
         <SecretInput
           apiKeyPage={API_KEY_PAGES.daytona}
           disabled={isPending}
@@ -435,7 +435,7 @@ export function SandboxProviderSection({
             })
           }
         />
-      </ProviderForm>
+      </div>
     );
   }
 
@@ -446,145 +446,142 @@ export function SandboxProviderSection({
 
   return (
     <SandboxSectionShell dirty={dirty} settings={settings} variant={variant}>
-      <div className="space-y-5">
-        <div className="space-y-6">
-          {enabledProviders.length ? (
-            <fieldset>
-              <legend className="text-[13px] font-semibold text-foreground">
-                Choose a provider to configure
-              </legend>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                {enabledProviders.map((provider) => {
-                  const status = connectionStatus(provider.id);
-                  return (
-                    <label
-                      className="block min-w-0 flex-[1_1_11rem] cursor-pointer"
-                      key={provider.id}
-                    >
-                      <input
-                        checked={selectedProvider === provider.id}
-                        className="peer sr-only"
-                        disabled={isPending}
-                        name="sandbox-provider"
-                        onChange={() => selectProvider(provider.id)}
-                        type="radio"
-                        value={provider.id}
-                      />
-                      <span
-                        className={`block h-full rounded-content border p-3 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
-                          selectedProvider === provider.id
-                            ? "border-accent bg-accent-soft"
-                            : "border-border bg-sheet hover:border-border-strong"
-                        }`}
-                      >
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[13px] font-semibold text-foreground">
-                            {provider.label}
-                          </span>
-                          {status.active && status.connected ? (
-                            <ConnectionEvidence label="Workspace default" state="ready" />
-                          ) : status.connected ? (
-                            <ConnectionEvidence label="Connected" state="ready" />
-                          ) : status.connection ? (
-                            <ConnectionEvidence label="Needs attention" state="attention" />
-                          ) : null}
-                        </span>
-                        <span className="mt-1.5 block text-xs leading-5 text-muted">
-                          {provider.description}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          ) : (
-            <p className="type-secondary text-muted" role="status">
-              No sandbox providers are enabled. Ask your deployment admin to enable one.
-            </p>
-          )}
-
-          {selectedProvider && selectedStatus ? (
-            <div className="ui-sheet w-full min-w-0 space-y-3 p-3 sm:p-4">
-              {selectedStatus.connection?.status === "error" ? (
-                <p className="text-xs text-danger">
-                  {selectedStatus.connection.lastValidationError ===
-                  "Vercel rejected the token or team access."
-                    ? "Vercel rejected the token or team access. "
-                    : "Wallie couldn’t validate the saved connection. "}
-                  {canManage
-                    ? "Use Replace connection to update it."
-                    : "Ask a workspace owner or admin to replace it."}
-                </p>
-              ) : null}
-              {selectedConfigured && !selectedReplacing ? (
-                <SavedConnectionSummary
-                  canManage={canManage}
-                  disabled={pending !== null}
-                  disconnectError={disconnectError}
-                  disconnectOpen={disconnectProvider === selectedProvider}
-                  disconnectPending={pending === `delete:${selectedProvider}`}
-                  onActivate={() => void activate(selectedProvider)}
-                  onDisconnect={() => void disconnect(selectedProvider)}
-                  onDisconnectOpenChange={(open) => {
-                    setDisconnectError(null);
-                    setDisconnectProvider(open ? selectedProvider : null);
-                  }}
-                  onReplace={() => startReplace(selectedProvider)}
-                  heading={ProviderHeading}
-                  provider={selectedProvider}
-                  activeProvider={settings.activeProvider}
-                  checks={
-                    variant === "settings" &&
-                    connectionChecks &&
-                    selectedStatus.connected &&
-                    selectedStatus.connection
-                      ? connectionChecks({
-                          active: selectedStatus.active,
-                          connectionRevision: selectedStatus.connection.connectionRevision ?? null,
-                          provider: selectedProvider,
-                          providerLabel: providerLabel(selectedProvider),
-                        })
-                      : null
-                  }
-                  status={selectedStatus}
-                />
-              ) : (
-                <>
-                  <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
-                    <div className="min-w-0">
-                      <ProviderHeading className={settingsSubheadingClass}>
-                        {selectedReplacing
-                          ? `Replace the ${providerLabel(selectedProvider)} connection`
-                          : `Connect ${providerLabel(selectedProvider)}`}
-                      </ProviderHeading>
-                    </div>
-                    <ProviderActions
-                      canManage={canManage}
-                      disabled={pending !== null}
-                      disconnectError={disconnectError}
-                      disconnectOpen={disconnectProvider === selectedProvider}
-                      disconnectPending={pending === `delete:${selectedProvider}`}
-                      onDisconnectOpenChange={(open) => {
-                        setDisconnectError(null);
-                        setDisconnectProvider(open ? selectedProvider : null);
-                      }}
-                      onActivate={() => void activate(selectedProvider)}
-                      onDisconnect={() => void disconnect(selectedProvider)}
-                      provider={selectedProvider}
-                      activeProvider={settings.activeProvider}
-                      status={selectedStatus}
+      <div className="space-y-6">
+        {enabledProviders.length ? (
+          <fieldset>
+            <legend className="text-[13px] font-semibold text-foreground">
+              Choose a provider to configure
+            </legend>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {enabledProviders.map((provider) => {
+                const status = connectionStatus(provider.id);
+                return (
+                  <label
+                    className="block min-w-0 flex-[1_1_11rem] cursor-pointer"
+                    key={provider.id}
+                  >
+                    <input
+                      checked={selectedProvider === provider.id}
+                      className="peer sr-only"
+                      disabled={isPending}
+                      name="sandbox-provider"
+                      onChange={() => selectProvider(provider.id)}
+                      type="radio"
+                      value={provider.id}
                     />
-                  </div>
-                  <ProviderDisconnectGuidance
-                    visible={selectedStatus.active && Boolean(selectedStatus.connection)}
-                  />
-                  {canManage ? providerForm(selectedProvider, selectedReplacing) : null}
-                </>
-              )}
+                    <span
+                      className={`block h-full rounded-content border p-3 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
+                        selectedProvider === provider.id
+                          ? "border-accent bg-accent-soft"
+                          : "border-border bg-sheet hover:border-border-strong"
+                      }`}
+                    >
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[13px] font-semibold text-foreground">
+                          {provider.label}
+                        </span>
+                        {status.active && status.connected ? (
+                          <ConnectionEvidence label="Workspace default" state="ready" />
+                        ) : status.connected ? (
+                          <ConnectionEvidence label="Connected" state="ready" />
+                        ) : status.connection ? (
+                          <ConnectionEvidence label="Needs attention" state="attention" />
+                        ) : null}
+                      </span>
+                      <span className="mt-1.5 block text-xs leading-5 text-muted">
+                        {provider.description}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
             </div>
-          ) : null}
-        </div>
+          </fieldset>
+        ) : (
+          <p className="type-secondary text-muted" role="status">
+            No sandbox providers are enabled. Ask your deployment admin to enable one.
+          </p>
+        )}
+
+        {selectedProvider && selectedStatus ? (
+          <div className="ui-sheet w-full min-w-0 space-y-3 p-3 sm:p-4">
+            {selectedStatus.connection?.status === "error" ? (
+              <p className="text-xs text-danger">
+                {selectedStatus.connection.lastValidationError ===
+                "Vercel rejected the token or team access."
+                  ? "Vercel rejected the token or team access. "
+                  : "Wallie couldn’t validate the saved connection. "}
+                {canManage
+                  ? "Use Replace connection to update it."
+                  : "Ask a workspace owner or admin to replace it."}
+              </p>
+            ) : null}
+            {selectedConfigured && !selectedReplacing ? (
+              <SavedConnectionSummary
+                canManage={canManage}
+                disabled={pending !== null}
+                disconnectError={disconnectError}
+                disconnectOpen={disconnectProvider === selectedProvider}
+                disconnectPending={pending === `delete:${selectedProvider}`}
+                onActivate={() => void activate(selectedProvider)}
+                onDisconnect={() => void disconnect(selectedProvider)}
+                onDisconnectOpenChange={(open) => {
+                  setDisconnectError(null);
+                  setDisconnectProvider(open ? selectedProvider : null);
+                }}
+                onReplace={() => startReplace(selectedProvider)}
+                provider={selectedProvider}
+                activeProvider={settings.activeProvider}
+                checks={
+                  variant === "settings" &&
+                  connectionChecks &&
+                  selectedStatus.connected &&
+                  selectedStatus.connection
+                    ? connectionChecks({
+                        active: selectedStatus.active,
+                        connectionRevision: selectedStatus.connection.connectionRevision ?? null,
+                        provider: selectedProvider,
+                        providerLabel: providerLabel(selectedProvider),
+                      })
+                    : null
+                }
+                status={selectedStatus}
+              />
+            ) : (
+              <>
+                <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
+                  <div className="min-w-0">
+                    <h3 className={settingsSubheadingClass}>
+                      {selectedReplacing
+                        ? `Replace the ${providerLabel(selectedProvider)} connection`
+                        : `Connect ${providerLabel(selectedProvider)}`}
+                    </h3>
+                  </div>
+                  <ProviderActions
+                    canManage={canManage}
+                    disabled={pending !== null}
+                    disconnectError={disconnectError}
+                    disconnectOpen={disconnectProvider === selectedProvider}
+                    disconnectPending={pending === `delete:${selectedProvider}`}
+                    onDisconnectOpenChange={(open) => {
+                      setDisconnectError(null);
+                      setDisconnectProvider(open ? selectedProvider : null);
+                    }}
+                    onActivate={() => void activate(selectedProvider)}
+                    onDisconnect={() => void disconnect(selectedProvider)}
+                    provider={selectedProvider}
+                    activeProvider={settings.activeProvider}
+                    status={selectedStatus}
+                  />
+                </div>
+                <ProviderDisconnectGuidance
+                  visible={selectedStatus.active && Boolean(selectedStatus.connection)}
+                />
+                {canManage ? providerForm(selectedProvider, selectedReplacing) : null}
+              </>
+            )}
+          </div>
+        ) : null}
       </div>
     </SandboxSectionShell>
   );
@@ -641,7 +638,6 @@ function disclosureSummary(settings: SandboxSettingsResponse) {
 }
 
 function SavedConnectionSummary({
-  heading: Heading,
   activeProvider,
   canManage,
   checks,
@@ -655,26 +651,7 @@ function SavedConnectionSummary({
   onReplace,
   provider,
   status,
-}: {
-  heading: "h3";
-  activeProvider: SandboxProvider;
-  canManage: boolean;
-  disabled: boolean;
-  disconnectError: string | null;
-  disconnectOpen: boolean;
-  disconnectPending: boolean;
-  onActivate: () => void;
-  onDisconnect: () => void;
-  onDisconnectOpenChange: (open: boolean) => void;
-  onReplace: () => void;
-  provider: SandboxProvider;
-  checks: ReactNode;
-  status: {
-    active: boolean;
-    connected: boolean;
-    connection: SandboxConnectionPreviews[SandboxProvider];
-  };
-}) {
+}: ComponentProps<typeof ProviderActions> & { checks: ReactNode; onReplace: () => void }) {
   const connection = status.connection;
   if (!connection) return null;
   const vercel = provider === "vercel" ? (connection as VercelSandboxConnectionPreview) : null;
@@ -683,9 +660,9 @@ function SavedConnectionSummary({
     <div className="space-y-3">
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <Heading className={settingsSubheadingClass}>
+          <h3 className={settingsSubheadingClass}>
             {providerLabel(provider)} {status.connected ? "connected" : "saved"}
-          </Heading>
+          </h3>
           {vercel ? (
             <p className="type-secondary break-words text-muted">
               {vercel.projectName
@@ -695,7 +672,7 @@ function SavedConnectionSummary({
           ) : null}
           <p className="font-mono text-xs text-muted">{secretPreview(provider, connection)}</p>
           <p className="text-xs text-muted">
-            Updated {connectionUpdatedAtFormatter.format(new Date(connection.updatedAt))}
+            Updated {dateFormatter.format(new Date(connection.updatedAt))}
           </p>
         </div>
         <ProviderActions
@@ -713,7 +690,7 @@ function SavedConnectionSummary({
           status={status}
         />
       </div>
-      <ProviderDisconnectGuidance visible={status.active && Boolean(status.connection)} />
+      <ProviderDisconnectGuidance visible={status.active} />
       <ConnectionMetadata connection={connection} provider={provider} />
       {checks}
     </div>
@@ -851,10 +828,6 @@ function ProviderDisconnectGuidance({ visible }: { visible: boolean }) {
   );
 }
 
-function ProviderForm({ children }: { children: ReactNode }) {
-  return <div className="space-y-3">{children}</div>;
-}
-
 function TextInput({
   apiKeyPage,
   disabled,
@@ -952,7 +925,7 @@ function secretPreview(
 
 function displaySecretPreview(preview: string | null) {
   if (!preview) return "preview unavailable";
-  // `buildSecretPreview` only returns the complete secret when length <= 6.
+  // Mask anything this short, in case a stored preview holds the complete secret.
   if (preview.length <= 6) return "••••";
   return preview;
 }

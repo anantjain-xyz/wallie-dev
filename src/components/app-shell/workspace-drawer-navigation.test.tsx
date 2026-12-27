@@ -95,9 +95,9 @@ describe("WorkspaceDrawerNavigation", () => {
       // Settings is a single personal page now, so the drawer lists no Settings pages.
       expect(screen.queryByRole("link", { name: "Personal" })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("link", { name: "Settings" }));
-      expect(guard).toHaveBeenLastCalledWith("personal", expect.any(Function));
+      expect(guard).toHaveBeenLastCalledWith(expect.any(Function));
       // A guard that asks first resumes the held navigation once the person confirms.
-      const leave = (guard.mock.lastCall as unknown as [string, () => void])[1];
+      const leave = (guard.mock.lastCall as unknown as [() => void])[0];
       leave();
       expect(push).toHaveBeenCalledWith("/w/acme/settings");
       push.mockClear();
@@ -134,7 +134,7 @@ describe("WorkspaceDrawerNavigation", () => {
       );
       expect(screen.queryByRole("link", { name: "OAuth clients" })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("link", { name: "Members" }));
-      expect(guard).toHaveBeenLastCalledWith("workspace", expect.any(Function));
+      expect(guard).toHaveBeenLastCalledWith(expect.any(Function));
       expect(navigate).not.toHaveBeenCalled();
       guard.mockReturnValue(true);
       fireEvent.click(screen.getByRole("link", { name: "Members" }));

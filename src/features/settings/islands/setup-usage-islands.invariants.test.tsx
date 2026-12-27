@@ -19,19 +19,7 @@ function settingsData(workspaceId: string): SettingsPageData {
   const data = onboardingData({ workspace: { id: workspaceId, name: "" } });
   return {
     ...data,
-    latestSandboxCapabilityCheck: null,
-    usage: {
-      totalCostUsd: null,
-      totalInputTokens: null,
-      totalOutputTokens: null,
-      totalRuns: 0,
-      tokensUnavailable: false,
-      costUnavailable: false,
-      hasEstimatedTokens: false,
-      hasEstimatedCost: false,
-    },
     workspace: { ...data.workspace, avatarPath: null, avatarUrl: null },
-    workspaceInvitations: [],
   };
 }
 

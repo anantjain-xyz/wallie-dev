@@ -7,10 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { onboardingData } from "@/features/onboarding/fixtures";
 import type { SettingsPageData } from "@/features/settings/data";
-import {
-  MaintenanceIsland,
-  VerifySetupIsland,
-} from "@/features/settings/islands/setup-usage-islands";
+import { VerifySetupIsland } from "@/features/settings/islands/setup-usage-islands";
+import { MaintenancePanel } from "@/features/settings/maintenance-panel";
 import {
   dispatchSettingsDataChanged,
   latestSettingsDataChange,
@@ -42,7 +40,7 @@ const maintenanceResult: MaintenanceTickResponse = {
   },
 };
 
-describe("MaintenanceIsland", () => {
+describe("MaintenancePanel", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -50,7 +48,7 @@ describe("MaintenanceIsland", () => {
   it("keeps the maintenance result separated from the usage summary", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(maintenanceResult)));
 
-    render(<MaintenanceIsland canManage workspaceId="workspace-1" workspaceName="Acme Lab" />);
+    render(<MaintenancePanel workspaceId="workspace-1" workspaceName="Acme Lab" />);
 
     expect(screen.getByText("Acme Lab")).toBeInTheDocument();
     expect(screen.getByText(/stop their sandboxes, and archive sessions/)).toBeInTheDocument();
@@ -78,7 +76,7 @@ describe("MaintenanceIsland", () => {
         }),
       ),
     );
-    render(<MaintenanceIsland canManage workspaceId="workspace-1" workspaceName="Acme Lab" />);
+    render(<MaintenancePanel workspaceId="workspace-1" workspaceName="Acme Lab" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Run maintenance" }));
 
@@ -104,7 +102,7 @@ describe("MaintenanceIsland", () => {
         }),
       ),
     );
-    render(<MaintenanceIsland canManage workspaceId="workspace-1" workspaceName="Acme Lab" />);
+    render(<MaintenancePanel workspaceId="workspace-1" workspaceName="Acme Lab" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Run maintenance" }));
 
@@ -124,7 +122,7 @@ describe("MaintenanceIsland", () => {
       }),
     );
     vi.stubGlobal("fetch", request);
-    render(<MaintenanceIsland canManage workspaceId="workspace-1" workspaceName="Acme Lab" />);
+    render(<MaintenancePanel workspaceId="workspace-1" workspaceName="Acme Lab" />);
 
     const run = screen.getByRole("button", { name: "Run maintenance" });
     fireEvent.click(run);
@@ -143,14 +141,6 @@ describe("MaintenanceIsland", () => {
       "Too many requests. Try again in 17 seconds.",
     );
     expect(screen.queryByText("Jobs queued for retry")).not.toBeInTheDocument();
-  });
-
-  it("does not add an empty spacing wrapper for non-managers", () => {
-    const { container } = render(
-      <MaintenanceIsland canManage={false} workspaceId="workspace-1" workspaceName="Acme Lab" />,
-    );
-
-    expect(container).toBeEmptyDOMElement();
   });
 });
 

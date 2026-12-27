@@ -30,7 +30,6 @@ describe("Linear configuration section", () => {
       fc.property(
         fc.record({
           canManage: fc.boolean(),
-          isLoadingSecrets: fc.boolean(),
           routing,
           saved: fc.boolean(),
           stageRoutingHref: fc.option(fc.constant("/w/acme/factory/connectors"), {

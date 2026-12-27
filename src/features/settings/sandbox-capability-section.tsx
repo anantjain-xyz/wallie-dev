@@ -47,11 +47,11 @@ type DefinitionTarget = {
 type SandboxCapabilitySectionProps = {
   definitionTarget?: DefinitionTarget;
   canManage: boolean;
-  initialCheck: SettingsPageData["latestSandboxCapabilityCheck"];
+  initialCheck: SandboxCapabilityCheckState | null;
   matchesCurrentSetup?: (check: SandboxCapabilityCheckState) => boolean;
   /** Whether the shown check passed and still verifies the current setup; `null` while it loads. */
   onCurrentChange?: (current: boolean | null) => void;
-  onCheckChange?: (check: NonNullable<SettingsPageData["latestSandboxCapabilityCheck"]>) => void;
+  onCheckChange?: (check: SandboxCapabilityCheckState) => void;
   preferredRepositoryId?: string | null;
   repositories: readonly CapabilityRepository[];
   sandboxConnected: boolean;
@@ -167,8 +167,6 @@ export function SandboxCapabilitySection({
     onCurrentChange?.(loading ? null : current);
   }, [current, loading, onCurrentChange]);
 
-  const repositoryIdsKey = selectableRepositories.map((repository) => repository.id).join("|");
-
   useEffect(() => {
     setSelectedRepositoryId((currentRepositoryId) =>
       resolveSandboxRepositorySelection({
@@ -177,7 +175,7 @@ export function SandboxCapabilitySection({
         repositories,
       }),
     );
-  }, [preferredRepositoryId, repositories, repositoryIdsKey]);
+  }, [preferredRepositoryId, repositories]);
 
   useEffect(() => {
     if (!targetQuery) return;

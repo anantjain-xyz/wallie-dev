@@ -71,9 +71,8 @@ function firstValue(value: string | string[] | undefined) {
 }
 
 /**
- * One Workspace area page. It loads its sections' data (`loadSettingsPageData`, RLS client),
- * renders the section components that used to be on Settings, and applies the role gates they
- * had there: sections Settings showed only to owners and admins are shown only to them here.
+ * One Workspace area page. It loads its sections' data (`loadSettingsPageData`, RLS client)
+ * and shows owner and admin sections only to them.
  */
 export async function WorkspaceAreaPageView({
   page,

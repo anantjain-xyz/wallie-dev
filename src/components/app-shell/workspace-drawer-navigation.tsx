@@ -50,7 +50,7 @@ function DrawerPageLink({
                 startNavigation(page.href);
                 router.push(page.href);
               };
-              if (allowWorkspacePageLeave("workspace", leave)) return;
+              if (allowWorkspacePageLeave(leave)) return;
               event.preventDefault();
               stopNavigation();
             }
@@ -183,7 +183,7 @@ export function WorkspaceDrawerNavigation({
                           startNavigation(item.href);
                           router.push(item.href);
                         };
-                        if (allowWorkspacePageLeave("personal", leave)) return;
+                        if (allowWorkspacePageLeave(leave)) return;
                         event.preventDefault();
                         stopNavigation();
                       }

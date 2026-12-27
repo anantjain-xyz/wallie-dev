@@ -64,24 +64,12 @@ const data = applySandboxSettingsToData(
   {
     ...onboarding,
     agentConfig: { agent_provider: "cursor" },
-    latestSandboxCapabilityCheck: null,
-    usage: {
-      totalCostUsd: null,
-      totalInputTokens: null,
-      totalOutputTokens: null,
-      totalRuns: 0,
-      tokensUnavailable: false,
-      costUnavailable: false,
-      hasEstimatedTokens: false,
-      hasEstimatedCost: false,
-    },
     workspace: {
       ...onboarding.workspace,
       slug: "fixture-workspace",
       avatarPath: null,
       avatarUrl: null,
     },
-    workspaceInvitations: [],
   } satisfies SettingsPageData,
   {
     ...onboarding.sandboxSettings,

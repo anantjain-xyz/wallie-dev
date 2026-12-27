@@ -15,6 +15,7 @@ import {
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
   type CredentialDraftState,
+  formatStatusDate,
   isUnconfirmedRequest,
   ProviderAccessStatusFeedback,
   providerActionError,
@@ -37,6 +38,7 @@ import {
   SANDBOX_TIMEOUT_MESSAGE,
   type CodexCredentialType,
 } from "@/lib/codex/contracts";
+import type { CodexDeviceAuthSnapshot } from "@/lib/codex/device-auth";
 
 const endpoint = "/api/codex/connection";
 const cancellationUnconfirmed = "Wallie couldn’t confirm that ChatGPT sign-in was canceled.";
@@ -55,19 +57,7 @@ export interface CodexConnectionStatus {
   updatedAt?: string | null;
 }
 
-interface CodexDeviceFlow {
-  error: string | null;
-  expiresAt: string;
-  flowId: string;
-  instructions: string | null;
-  status: "starting" | "prompted" | "authenticated" | "canceled" | "error" | "expired";
-  userCode: string | null;
-  verificationUri: string | null;
-}
-
 interface CodexConnectionPanelProps {
-  /** Preserved for callers that already pass a return target for older OAuth flashes. */
-  returnTo?: string;
   /** Banner to surface when the query string reports codex_connect=... */
   connectFlash?: string | null;
   /** Server-loaded status used immediately and revalidated only after its freshness window. */
@@ -90,7 +80,7 @@ const codexDeviceFlowStatusValues = {
   expired: "failed",
   prompted: "running",
   starting: "running",
-} satisfies Record<CodexDeviceFlow["status"], StatusValue>;
+} satisfies Record<CodexDeviceAuthSnapshot["status"], StatusValue>;
 
 const CREDENTIAL_TYPES: CodexCredentialType[] = [
   "chatgpt_auth_json",
@@ -98,7 +88,7 @@ const CREDENTIAL_TYPES: CodexCredentialType[] = [
   "platform_api_key",
 ];
 
-function deviceFlowMessage(deviceFlow: CodexDeviceFlow) {
+function deviceFlowMessage(deviceFlow: CodexDeviceAuthSnapshot) {
   switch (deviceFlow.status) {
     case "starting":
       return "Waiting for sign-in code…";
@@ -127,7 +117,7 @@ export function ChatGptSubscriptionControls({
   sandboxConnectionUnavailable,
 }: {
   blocked: boolean;
-  deviceFlow: CodexDeviceFlow | null;
+  deviceFlow: CodexDeviceAuthSnapshot | null;
   isBusy: boolean;
   onCancel: () => void;
   onSandboxConnectionSelect?: () => void;
@@ -248,7 +238,6 @@ export function CodexConnectionPanel({
   onDraftStateChange,
   onSandboxConnectionSelect,
   onStatusChange,
-  returnTo,
   sandboxConnectionHref,
   sandboxConnectionReady,
   sandboxConnectionUnavailable,
@@ -263,7 +252,7 @@ export function CodexConnectionPanel({
   const credentialType = methodOverride ?? status?.credentialType ?? "chatgpt_auth_json";
   const [credential, setCredential] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
-  const [deviceFlow, setDeviceFlow] = useState<CodexDeviceFlow | null>(null);
+  const [deviceFlow, setDeviceFlow] = useState<CodexDeviceAuthSnapshot | null>(null);
   const activeFlowRef = useRef<string | null>(null);
   const cancelingFlow = useRef(false);
   const currentPoll = useRef<Promise<void> | null>(null);
@@ -312,7 +301,8 @@ export function CodexConnectionPanel({
       try {
         const data = await withAccessDeadline(async (deadlineSignal) =>
           readProviderJson<
-            (Omit<CodexConnectionStatus, "checkedAt"> & { connected: true }) | CodexDeviceFlow
+            | (Omit<CodexConnectionStatus, "checkedAt"> & { connected: true })
+            | CodexDeviceAuthSnapshot
           >(
             await fetch(deviceFlowCallbackUrl(flowId), {
               cache: "no-store",
@@ -379,12 +369,7 @@ export function CodexConnectionPanel({
     setError(null);
     setDeviceFlow(null);
     try {
-      const next =
-        returnTo ??
-        (typeof window !== "undefined"
-          ? `${window.location.pathname}${window.location.search}`
-          : "");
-      const params = new URLSearchParams({ next });
+      const params = new URLSearchParams();
       if (workspaceId) {
         params.set("workspaceId", workspaceId);
       }
@@ -395,7 +380,7 @@ export function CodexConnectionPanel({
           headers: { Accept: "application/json" },
           signal,
         });
-        const data = (await response.json().catch(() => null)) as CodexDeviceFlow | null;
+        const data = (await response.json().catch(() => null)) as CodexDeviceAuthSnapshot | null;
         return { data, response };
       }, LONGEST_ROUTE_TIMEOUT_MS);
       if (!response.ok || !data?.flowId || data.status === "error") {
@@ -459,18 +444,15 @@ export function CodexConnectionPanel({
     }
   };
 
-  const cancelDeviceFlowQuietly = useCallback(
-    async (flowId: string) => {
-      try {
-        await fetch(deviceFlowCallbackUrl(flowId), {
-          method: "DELETE",
-        });
-      } catch {
-        // Leaving ChatGPT mode should stop local polling even if backend cleanup fails.
-      }
-    },
-    [deviceFlowCallbackUrl],
-  );
+  const cancelDeviceFlowQuietly = async (flowId: string) => {
+    try {
+      await fetch(deviceFlowCallbackUrl(flowId), {
+        method: "DELETE",
+      });
+    } catch {
+      // Leaving ChatGPT mode should stop local polling even if backend cleanup fails.
+    }
+  };
 
   const handleCredentialTypeChange = (type: CodexCredentialType) => {
     if (type !== "chatgpt_auth_json" && deviceFlow) {
@@ -823,11 +805,11 @@ function statusSecondary(status: CodexConnectionStatus) {
       {isChatGPT && status.accountEmail ? <span>Signed in as {status.accountEmail}</span> : null}
       {status.expiresAt ? (
         <time className="block" dateTime={status.expiresAt}>
-          {status.expired ? "Expired" : "Expires"} {formatDate(status.expiresAt)}
+          {status.expired ? "Expired" : "Expires"} {formatStatusDate(status.expiresAt)}
         </time>
       ) : !status.accountEmail && status.updatedAt ? (
         <time dateTime={status.updatedAt}>
-          {isChatGPT ? "Connected" : "Saved"} {formatDate(status.updatedAt)}
+          {isChatGPT ? "Connected" : "Saved"} {formatStatusDate(status.updatedAt)}
         </time>
       ) : null}
       {status.reconnectRequired ? (
@@ -835,16 +817,6 @@ function statusSecondary(status: CodexConnectionStatus) {
       ) : null}
     </>
   );
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }
 
 function codexSignInDetail(message: string | null | undefined) {
@@ -874,8 +846,6 @@ function codexFlashMessage(
       return "Start ChatGPT subscription sign-in from this panel.";
     case "pending":
       return "ChatGPT sign-in isn’t confirmed yet. Check your connection below.";
-    case "oauth_unsupported":
-      return "Use ChatGPT subscription sign-in, a Codex access token, or an OpenAI API key.";
     default:
       return "Couldn’t complete Codex sign-in. Try again from Provider access.";
   }

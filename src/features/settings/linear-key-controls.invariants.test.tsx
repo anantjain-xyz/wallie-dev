@@ -66,12 +66,7 @@ function renderKeyControls(saved: boolean) {
   render(
     <OverlayProvider>
       <div data-testid="controls">
-        <LinearKeyControls
-          allowReplace
-          canManage
-          linearSecret={saved ? secret : null}
-          workspaceId="workspace"
-        />
+        <LinearKeyControls canManage linearSecret={saved ? secret : null} workspaceId="workspace" />
       </div>
     </OverlayProvider>,
   );

@@ -12,7 +12,6 @@ import type { WorkspaceSecretPreview } from "@/lib/secrets/contracts";
 
 type LinearConfigurationSectionProps = {
   canManage: boolean;
-  isLoadingSecrets: boolean;
   linearSecret: WorkspaceSecretPreview | null;
   onRoutingSaved?: (routing: SettingsPageData["linearRouting"]) => void;
   routing: SettingsPageData["linearRouting"];
@@ -24,7 +23,6 @@ type LinearConfigurationSectionProps = {
 
 export function LinearConfigurationSection({
   canManage,
-  isLoadingSecrets,
   linearSecret,
   onRoutingSaved,
   routing,
@@ -57,9 +55,7 @@ export function LinearConfigurationSection({
             </p>
           </div>
           <LinearKeyControls
-            allowReplace
             canManage={canManage}
-            isLoadingSecrets={isLoadingSecrets}
             linearSecret={linearSecret}
             onSecretDeleted={(deletedKey) =>
               setSecrets((current) => current.filter((secret) => secret.key !== deletedKey))

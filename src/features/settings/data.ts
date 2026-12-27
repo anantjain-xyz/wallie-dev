@@ -57,14 +57,12 @@ type WorkspaceUsageRow = {
 
 export type SettingsPageData = {
   agentConfig: AgentConfigMap;
-  usage: WorkspaceUsageData;
   canManage: boolean;
   currentMember: {
     id: string;
     role: "admin" | "agent" | "member" | "owner";
   };
   github: WorkspaceOnboardingData["github"];
-  latestSandboxCapabilityCheck: WorkspaceOnboardingData["setupHealth"]["latestSandboxCapabilityCheck"];
   linearRouting: WorkspaceOnboardingData["linearRouting"];
   linearSecret: WorkspaceOnboardingData["linearSecret"];
   onboarding: WorkspaceOnboardingData["onboarding"];
@@ -79,7 +77,6 @@ export type SettingsPageData = {
     name: string;
     slug: string;
   };
-  workspaceInvitations: WorkspaceInvitation[];
   pipeline: WorkspaceOnboardingData["pipeline"];
   workspaceMembers: WorkspaceOnboardingData["workspaceMembers"];
   workspaceSecrets: WorkspaceOnboardingData["workspaceSecrets"];
@@ -92,7 +89,7 @@ export type SettingsInitialData = Pick<
 
 export type SettingsSetupData = Omit<
   SettingsPageData,
-  "canManage" | "currentMember" | "github" | "usage" | "workspace" | "workspaceInvitations"
+  "canManage" | "currentMember" | "github" | "workspace"
 >;
 
 export type SettingsWorkspaceProfile = { avatarUrl: string | null; fullName: string | null };
@@ -171,7 +168,6 @@ function createEmptySettingsSetupData(
 ): SettingsSetupData {
   return {
     agentConfig: {},
-    latestSandboxCapabilityCheck: null,
     linearRouting: DEFAULT_LINEAR_ROUTING_CONFIG,
     linearSecret: null,
     onboarding: {
@@ -291,7 +287,6 @@ function createEmptySettingsSetupData(
 function mapSettingsSetupData(onboardingData: WorkspaceOnboardingData): SettingsSetupData {
   return {
     agentConfig: onboardingData.agentConfig,
-    latestSandboxCapabilityCheck: onboardingData.setupHealth.latestSandboxCapabilityCheck,
     linearRouting: onboardingData.linearRouting,
     linearSecret: onboardingData.linearSecret,
     onboarding: onboardingData.onboarding,

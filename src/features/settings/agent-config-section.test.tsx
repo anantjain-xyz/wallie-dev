@@ -50,13 +50,13 @@ function renderSection(
   setFlashMessage = vi.fn(),
   withOverlays = false,
   agentConfig: Record<string, unknown> = initialAgentConfig,
-  initialCursorStatus?: { checkedAt: string; connected: boolean },
+  initialCursorConnected?: boolean,
 ) {
   const section = (
     <AgentConfigSection
       canManage
       initialAgentConfig={agentConfig as typeof initialAgentConfig}
-      initialCursorStatus={initialCursorStatus}
+      initialCursorConnected={initialCursorConnected}
       setFlashMessage={setFlashMessage}
       workspaceId="00000000-0000-4000-8000-000000000001"
       workspaceSlug="northwind"
@@ -285,7 +285,7 @@ describe("AgentConfigSection provider options and copy", () => {
         agent_model: "auto",
         agent_provider: "cursor",
       },
-      { checkedAt, connected: true },
+      true,
     );
 
     await waitFor(() =>

@@ -66,7 +66,6 @@ export async function PersonalProviderAccess({
         connectFlash={codexStatus}
         key={provider}
         provider={provider}
-        returnTo={providerHref(provider)}
         sandboxConnectionHref={
           canManageWorkspace ? workspaceIntegrationsPath(workspaceSlug, "sandbox") : undefined
         }

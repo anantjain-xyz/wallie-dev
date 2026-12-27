@@ -76,7 +76,6 @@ const destructiveActions: DestructiveAction[] = [
     element: (
       <WorkspaceSecretsPanel
         canManage
-        isLoadingSecrets={false}
         secrets={[secret("DEPLOY_TOKEN")]}
         setFlashMessage={() => {}}
         setSecrets={() => {}}

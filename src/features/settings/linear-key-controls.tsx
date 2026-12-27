@@ -16,10 +16,7 @@ import type {
 } from "@/lib/secrets/contracts";
 
 type LinearKeyControlsProps = {
-  allowDelete?: boolean;
-  allowReplace?: boolean;
   canManage: boolean;
-  isLoadingSecrets?: boolean;
   linearSecret: WorkspaceSecretPreview | null;
   onSecretDeleted?: (deletedKey: string) => Promise<void> | void;
   onSecretSaved?: (secret: WorkspaceSecretPreview) => Promise<void> | void;
@@ -29,10 +26,7 @@ type LinearKeyControlsProps = {
 const keyAccepted = "Linear accepted the API key.";
 
 export function LinearKeyControls({
-  allowDelete = true,
-  allowReplace = false,
   canManage,
-  isLoadingSecrets = false,
   linearSecret,
   onSecretDeleted,
   onSecretSaved,
@@ -129,11 +123,7 @@ export function LinearKeyControls({
   const isSavingLinearKey = saveLinearKey.isBusy || testLinearConnection.isBusy;
   const busy = isSavingLinearKey || deleteLinearKey.isBusy;
   const dirty = Boolean(linearApiKeyDraft);
-  const saveLinearKeyLabel = testLinearConnection.isBusy
-    ? "Testing…"
-    : saveLinearKey.isBusy
-      ? "Saving…"
-      : "Saving…";
+  const saveLinearKeyLabel = testLinearConnection.isBusy ? "Testing…" : "Saving…";
 
   function handleSaveLinearKey() {
     const value = linearApiKeyDraft.trim();
@@ -163,10 +153,6 @@ export function LinearKeyControls({
         Ask a workspace owner or admin to manage this key.
       </p>
     );
-  }
-
-  if (isLoadingSecrets) {
-    return <ConnectionEvidence announce label="Loading Linear API key…" state="checking" />;
   }
 
   if (savedSecret) {
@@ -203,32 +189,30 @@ export function LinearKeyControls({
                 pendingLabel="Testing…"
               />
             </Button>
-            {allowDelete ? (
-              <DestructiveConfirmationDialog
-                actionLabel="Remove Linear API key"
-                description="Wallie can’t read or sync Linear issues that use this key until you save a working replacement."
-                errorMessage={deleteError}
-                onConfirm={() => void handleDeleteLinearKey()}
-                onOpenChange={(open) => {
-                  setDeleteOpen(open);
-                  setDeleteError(null);
-                }}
-                open={deleteOpen}
-                pending={deleteLinearKey.isBusy}
-                pendingLabel="Removing…"
-                title="Remove Linear API key?"
-                trigger={
-                  <button
-                    aria-label="Remove Linear API key"
-                    className={quietConnectionAction}
-                    disabled={busy}
-                    type="button"
-                  >
-                    Remove
-                  </button>
-                }
-              />
-            ) : null}
+            <DestructiveConfirmationDialog
+              actionLabel="Remove Linear API key"
+              description="Wallie can’t read or sync Linear issues that use this key until you save a working replacement."
+              errorMessage={deleteError}
+              onConfirm={() => void handleDeleteLinearKey()}
+              onOpenChange={(open) => {
+                setDeleteOpen(open);
+                setDeleteError(null);
+              }}
+              open={deleteOpen}
+              pending={deleteLinearKey.isBusy}
+              pendingLabel="Removing…"
+              title="Remove Linear API key?"
+              trigger={
+                <button
+                  aria-label="Remove Linear API key"
+                  className={quietConnectionAction}
+                  disabled={busy}
+                  type="button"
+                >
+                  Remove
+                </button>
+              }
+            />
           </div>
         </div>
         {feedbackMessage?.kind === "success" && feedbackMessage.text === keyAccepted ? (
@@ -243,42 +227,38 @@ export function LinearKeyControls({
           <InlineActionMessage message={feedbackMessage} />
         )}
 
-        {allowReplace ? (
-          <div className="space-y-3 border-t border-border pt-3">
-            <label className="block space-y-1.5">
-              <span className="text-[13px] font-medium text-foreground">
-                Replace Linear API key
-              </span>
-              <input
-                autoComplete="off"
-                className="ui-input font-mono"
-                disabled={busy}
-                name="linearApiKey"
-                onChange={(event) => handleDraftChange(event.target.value)}
-                placeholder="lin_api_…"
-                spellCheck={false}
-                type="password"
-                value={linearApiKeyDraft}
-              />
-            </label>
-            <div className="space-y-2">
-              <div className="flex justify-end">
-                <Button
-                  className="ui-button-primary"
-                  disabled={busy || !linearApiKeyDraft.trim()}
-                  onClick={handleSaveLinearKey}
-                  type="button"
-                >
-                  <ActionButtonLabel
-                    idle="Replace and test key"
-                    pending={isSavingLinearKey}
-                    pendingLabel={saveLinearKeyLabel}
-                  />
-                </Button>
-              </div>
+        <div className="space-y-3 border-t border-border pt-3">
+          <label className="block space-y-1.5">
+            <span className="text-[13px] font-medium text-foreground">Replace Linear API key</span>
+            <input
+              autoComplete="off"
+              className="ui-input font-mono"
+              disabled={busy}
+              name="linearApiKey"
+              onChange={(event) => handleDraftChange(event.target.value)}
+              placeholder="lin_api_…"
+              spellCheck={false}
+              type="password"
+              value={linearApiKeyDraft}
+            />
+          </label>
+          <div className="space-y-2">
+            <div className="flex justify-end">
+              <Button
+                className="ui-button-primary"
+                disabled={busy || !linearApiKeyDraft.trim()}
+                onClick={handleSaveLinearKey}
+                type="button"
+              >
+                <ActionButtonLabel
+                  idle="Replace and test key"
+                  pending={isSavingLinearKey}
+                  pendingLabel={saveLinearKeyLabel}
+                />
+              </Button>
             </div>
           </div>
-        ) : null}
+        </div>
       </div>
     );
   }

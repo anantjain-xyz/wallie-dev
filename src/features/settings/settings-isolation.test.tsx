@@ -151,19 +151,7 @@ function data(workspaceId = "workspace-1"): SettingsPageData {
       ...onboarding.setupHealth,
       sandboxConnection: deriveActiveSandboxConnectionHealth(sandboxSettings),
     },
-    latestSandboxCapabilityCheck: null,
-    usage: {
-      totalInputTokens: null,
-      totalOutputTokens: null,
-      totalCostUsd: null,
-      totalRuns: 0,
-      tokensUnavailable: false,
-      costUnavailable: false,
-      hasEstimatedTokens: false,
-      hasEstimatedCost: false,
-    },
     workspace: { ...onboarding.workspace, avatarPath: null, avatarUrl: null },
-    workspaceInvitations: [],
   };
 }
 

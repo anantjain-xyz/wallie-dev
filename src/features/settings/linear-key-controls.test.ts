@@ -47,8 +47,6 @@ describe("LinearKeyControls", () => {
   it("can expose a replacement input without returning secret material", () => {
     const html = renderToStaticMarkup(
       createElement(LinearKeyControls, {
-        allowDelete: false,
-        allowReplace: true,
         canManage: true,
         linearSecret: {
           createdAt: "2026-05-16T18:00:00.000Z",
@@ -67,7 +65,6 @@ describe("LinearKeyControls", () => {
     expect(html).toContain('placeholder="lin_api_…"');
     expect(html).toContain('type="password"');
     expect(html).toContain("Replace and test key");
-    expect(html).not.toContain("Remove");
     expect(html).not.toContain("lin_api_plaintext");
   });
 });

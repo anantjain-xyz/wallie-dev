@@ -64,11 +64,13 @@ function UsageIslandLoading({ label }: { label: string }) {
 }
 
 export const RunExportsIsland = dynamic(
-  () => import("./setup-usage-islands").then((module) => module.RunExportsIsland),
-  { loading: () => <UsageIslandLoading label="exports" /> },
+  () =>
+    import("@/features/settings/run-exports-controls").then((module) => module.RunExportsControls),
+  // Its dates use the reader's locale, which the server does not know.
+  { ssr: false, loading: () => <UsageIslandLoading label="exports" /> },
 );
 
 export const MaintenanceIsland = dynamic(
-  () => import("./setup-usage-islands").then((module) => module.MaintenanceIsland),
+  () => import("@/features/settings/maintenance-panel").then((module) => module.MaintenancePanel),
   { loading: () => <UsageIslandLoading label="maintenance" /> },
 );
