@@ -14,6 +14,8 @@ type Definition = { revisionId: string; digest: string };
 
 /** Suites offered in the form; each costs one profile read, so keep it bounded. */
 const MAX_SUITES = 12;
+/** Suites considered for the form: one small row each, up to the API's row ceiling. */
+const MAX_SUITE_ROWS = 1000;
 
 const inferenceSchema = z.object({ id: z.string().uuid() }).nullable();
 
@@ -49,12 +51,17 @@ export async function loadQualificationChoices(
       AbortSignal.timeout(10_000),
     ),
     scope.supabase
-      .from("factory_benchmark_suite_revisions")
-      .select("id, suite_id, name, purpose, revision_number")
+      .from("factory_benchmark_suites")
+      .select("factory_benchmark_suite_revisions(id, name, purpose, revision_number, created_at)")
       .eq("workspace_id", scope.workspaceId)
       .eq("factory_id", scope.factoryId)
       .order("created_at", { ascending: false })
-      .limit(200),
+      .order("revision_number", {
+        referencedTable: "factory_benchmark_suite_revisions",
+        ascending: false,
+      })
+      .limit(1, { referencedTable: "factory_benchmark_suite_revisions" })
+      .limit(MAX_SUITE_ROWS),
     scope.supabase
       .from("factory_benchmark_replay_policy_revisions")
       .select("id, revision_number")
@@ -91,12 +98,12 @@ export async function loadQualificationChoices(
     };
   }
 
-  // The newest revision of each suite.
-  const latest = new Map<string, NonNullable<typeof suites.data>[number]>();
-  for (const revision of suites.data ?? []) {
-    if (!latest.has(revision.suite_id)) latest.set(revision.suite_id, revision);
-  }
-  const suiteRevisions = [...latest.values()].slice(0, MAX_SUITES);
+  // The newest revision of each suite, most recently revised first.
+  const suiteRevisions = offeredSuites(
+    (suites.data ?? [])
+      .flatMap(({ factory_benchmark_suite_revisions: revisions }) => revisions)
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
+  );
   if (
     !suiteRevisions.some(({ purpose }) => purpose === "regression") ||
     !suiteRevisions.some(({ purpose }) => purpose === "holdout")
@@ -197,6 +204,22 @@ export async function loadQualificationChoices(
       initial,
     },
   };
+}
+
+/**
+ * At most MAX_SUITES suites, in the given order. Each purpose is sure of half
+ * the places and can take what the other leaves, so many suites of one purpose
+ * never hide the other.
+ */
+function offeredSuites<T extends { purpose: string }>(suites: readonly T[]) {
+  const holdouts = suites.filter(({ purpose }) => purpose === "holdout");
+  const targeted = suites.filter(({ purpose }) => purpose === "regression");
+  const half = MAX_SUITES / 2;
+  const offered = new Set([
+    ...holdouts.slice(0, Math.max(half, MAX_SUITES - targeted.length)),
+    ...targeted.slice(0, Math.max(half, MAX_SUITES - holdouts.length)),
+  ]);
+  return suites.filter((suite) => offered.has(suite));
 }
 
 /**
