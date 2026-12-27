@@ -108,11 +108,5 @@ export async function POST(request: Request, context: WorkspaceAvatarRouteContex
     await admin.storage.from(workspaceAvatarBucket).remove([access.context.workspace.avatar_path]);
   }
 
-  return NextResponse.json(
-    {
-      avatarPath: nextAvatarPath,
-      avatarUrl: getWorkspaceAvatarUrl(nextAvatarPath),
-    },
-    { status: 200 },
-  );
+  return NextResponse.json({ avatarUrl: getWorkspaceAvatarUrl(nextAvatarPath) });
 }

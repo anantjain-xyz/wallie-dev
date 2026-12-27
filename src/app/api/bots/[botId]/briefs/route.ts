@@ -33,7 +33,6 @@ const botSchema = z.object({
 const savedSchema = z.object({
   briefs_enabled: z.boolean(),
   briefs_revision: z.number().int().nonnegative(),
-  canceled_turns: z.number().int().nonnegative(),
 });
 
 /** `set_bot_briefs` SQLSTATEs. A bot the viewer does not own reads as missing. */
@@ -140,7 +139,6 @@ export async function PUT(request: Request, { params }: Params): Promise<Respons
   const body: BotBriefsSaved = {
     enabled: saved.data.briefs_enabled,
     revision: saved.data.briefs_revision,
-    canceledTurns: saved.data.canceled_turns,
   };
   return Response.json(body, { headers });
 }

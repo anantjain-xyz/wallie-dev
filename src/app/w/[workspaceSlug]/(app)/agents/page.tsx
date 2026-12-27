@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { BackLink } from "@/components/ui/back-link";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -9,7 +11,6 @@ import {
   AgentDirectoryFactorySelector,
 } from "@/features/factory-agents/agent-directory-draft";
 import { AgentDirectoryRow } from "@/features/factory-agents/agent-directory-row";
-import { AgentFactoryRecovery } from "@/features/factory-agents/agent-factory-recovery";
 import { agentListQuery } from "@/features/factory-agents/agent-navigation";
 import { loadAgentPageScope, loadAgentsList } from "@/features/factory-agents/agent-pages-data";
 import { AgentPromptForm } from "@/features/factory-agents/agent-prompt-form";
@@ -35,15 +36,8 @@ async function AgentsPage({
   }>;
 }) {
   const [{ workspaceSlug }, query] = await Promise.all([params, searchParams]);
-  const { scope, factories, selection } = await loadAgentPageScope(workspaceSlug, query.factory);
-  if (!scope)
-    return (
-      <AgentFactoryRecovery
-        choose={selection === "choose"}
-        factories={factories}
-        workspaceSlug={workspaceSlug}
-      />
-    );
+  const { scope, factories } = await loadAgentPageScope(workspaceSlug, query.factory);
+  if (!scope) notFound();
 
   const { factory, canEditPrompt, workspaceId } = scope;
   const { q, after } = agentListQuery(query);

@@ -70,12 +70,7 @@ export async function POST(_request: Request, { params }: Params) {
     workspaceId: resolved.row.workspace_id,
   });
 
-  return NextResponse.json({
-    archivedAt: result.archivedAt,
-    id: result.id,
-    phaseStatus: result.phaseStatus,
-    updatedAt: result.updatedAt,
-  });
+  return NextResponse.json(result);
 }
 
 // Unarchive the session, returning it to its prior phase.
@@ -129,10 +124,5 @@ export async function DELETE(request: Request, { params }: Params) {
     throw error;
   }
 
-  return NextResponse.json({
-    archivedAt: result.archivedAt,
-    id: result.id,
-    phaseStatus: result.phaseStatus,
-    updatedAt: result.updatedAt,
-  });
+  return NextResponse.json(result);
 }

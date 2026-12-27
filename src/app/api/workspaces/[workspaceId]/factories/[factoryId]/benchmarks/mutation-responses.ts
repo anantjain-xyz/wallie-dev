@@ -1,5 +1,6 @@
 import type { z } from "zod";
 
+import { errorCode } from "@/lib/error-code";
 import { factoryResponseHeaders as headers } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
@@ -39,10 +40,7 @@ export async function readBenchmarkCommand<T>(
 }
 
 export function benchmarkMutationFailure(resource: "suite" | "task", error: unknown) {
-  const code =
-    error && typeof error === "object" && "code" in error && typeof error.code === "string"
-      ? error.code
-      : undefined;
+  const code = errorCode(error);
   const messages: Record<string, string> = {
     "42501": "Only a factory manager can save benchmark revisions.",
     P0002: `The benchmark ${resource} is unavailable in this factory.`,
@@ -54,6 +52,6 @@ export function benchmarkMutationFailure(resource: "suite" | "task", error: unkn
   const message = code && Object.hasOwn(messages, code) ? messages[code] : undefined;
   return Response.json(
     { error: message ?? `Could not save the benchmark ${resource} revision.` },
-    { status: code === "PT422" ? 422 : factoryErrorStatus(code), headers },
+    { status: factoryErrorStatus(code), headers },
   );
 }

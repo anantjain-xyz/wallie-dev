@@ -63,10 +63,5 @@ export async function DELETE(request: NextRequest, context: SecretRouteContext) 
     );
   }
 
-  return NextResponse.json(
-    {
-      deletedKey: secretKey,
-    },
-    { status: 200 },
-  );
+  return NextResponse.json({ deletedKey: secretKey });
 }

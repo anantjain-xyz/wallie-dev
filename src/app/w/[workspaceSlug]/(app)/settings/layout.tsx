@@ -25,7 +25,7 @@ export default async function SettingsLayout({ children, params }: SettingsLayou
     loadAuthenticatedWorkspaceContext(workspaceSlug),
     loadWorkspaceFactoryOptions(workspaceSlug).catch(() => []),
   ]);
-  if (!currentMember || !currentMember.is_active || currentMember.kind !== "human") {
+  if (!currentMember.is_active || currentMember.kind !== "human") {
     notFound();
   }
   const defaultFactory = factories.find(

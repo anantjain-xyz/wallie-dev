@@ -1,15 +1,5 @@
-import type { ReactNode } from "react";
-
 import { FixtureModel } from "../fixture-model";
-
-function Scenario({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      <h2 className="type-section-title">{title}</h2>
-      {children}
-    </section>
-  );
-}
+import { Scenario } from "../fixture-scenario";
 
 /**
  * The Model section of a bot's settings dialog: Wallie's default, the

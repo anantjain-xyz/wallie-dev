@@ -96,7 +96,6 @@ async function FactoryDefinitionPage({
   if (!isWorkspaceOperator(currentMember)) {
     notFound();
   }
-  const activeFactories = factories.filter(({ status }) => status === "active");
   const {
     factory: factoryQuery,
     implementationAgent,
@@ -105,38 +104,23 @@ async function FactoryDefinitionPage({
     contextRevision,
     ...target
   } = query;
-  const factoryId = idSchema.optional().safeParse(factoryQuery);
-  if (!factoryId.success)
-    return (
-      <FactoryUnavailable
-        actions={
-          <FactorySelector
-            factories={activeFactories}
-            resetParams={FACTORY_DEFINITION_RESET_PARAMS}
-            selectedValue="unavailable"
-          />
-        }
-        title="Runtime & Releases"
-        workspaceSlug={workspaceSlug}
-      />
-    );
+  const factoryId = idSchema.parse(factoryQuery);
   const selection = selectionSchema.safeParse(target);
   const settingsHandoff =
     target.reviewActivation !== undefined || target.capabilityRepository !== undefined;
   if (
-    ((settingsHandoff || target.activation !== undefined || target.restoreFrom !== undefined) &&
-      !selection.success) ||
-    (settingsHandoff && !factoryId.data)
+    (settingsHandoff || target.activation !== undefined || target.restoreFrom !== undefined) &&
+    !selection.success
   )
     notFound();
-  const { data: factory, error } = await selectFactory(supabase, workspace.id, factoryId.data);
+  const { data: factory, error } = await selectFactory(supabase, workspace.id, factoryId);
   if (error) throw error;
   if (!factory)
     return (
       <FactoryUnavailable
         actions={
           <FactorySelector
-            factories={activeFactories}
+            factories={factories}
             resetParams={FACTORY_DEFINITION_RESET_PARAMS}
             selectedValue="unavailable"
           />
@@ -149,9 +133,7 @@ async function FactoryDefinitionPage({
   const prompt = idSchema.safeParse(implementationAgent);
   const requestedScorer = selection.success ? undefined : idSchema.safeParse(scorerRevision).data;
   const requestedContext =
-    !selection.success &&
-    factoryId.data &&
-    (contextSource !== undefined || contextRevision !== undefined)
+    !selection.success && (contextSource !== undefined || contextRevision !== undefined)
       ? parseFactoryContextHandoff({ contextSource, contextRevision })
       : null;
   const [repositories, scorer, { data: agent, error: agentError }] = await Promise.all([
@@ -187,7 +169,7 @@ async function FactoryDefinitionPage({
       factoryId={factory.id}
       factoryName={factory.name}
       factorySelection={{
-        factories: activeFactories,
+        factories,
         resetParams: FACTORY_DEFINITION_RESET_PARAMS,
         selectedValue: factory.id,
       }}

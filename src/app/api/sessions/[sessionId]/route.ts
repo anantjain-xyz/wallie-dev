@@ -71,8 +71,7 @@ export async function PATCH(request: Request, { params }: Params) {
       return errorResponse("mutation_failed", sessionError.message, 500);
     }
 
-    const authorized = await timing.segment("authorization", () => Boolean(sessionRow));
-    if (!authorized || !sessionRow) {
+    if (!sessionRow) {
       return errorResponse("not_found", "Session not found", 404);
     }
 
@@ -86,12 +85,8 @@ export async function PATCH(request: Request, { params }: Params) {
         .single(),
     );
 
-    if (updateError || !updatedRow) {
-      return errorResponse(
-        "mutation_failed",
-        updateError?.message ?? "Wallie could not update that session title.",
-        500,
-      );
+    if (updateError) {
+      return errorResponse("mutation_failed", updateError.message, 500);
     }
 
     return NextResponse.json<SessionTitleMutationResult>({

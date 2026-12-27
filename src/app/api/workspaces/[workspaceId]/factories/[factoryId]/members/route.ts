@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { errorCode } from "@/lib/error-code";
 import {
   factoryErrorStatus,
   grantFactoryMembership,
@@ -37,6 +38,18 @@ async function resolveContext(params: RouteContext["params"]): Promise<ResolvedC
   return { access, factoryId, ok: true, workspaceId };
 }
 
+function membershipFailure(error: unknown, verb: "save" | "remove") {
+  const code = errorCode(error);
+  return errorResponse(
+    code === "P0011"
+      ? "Restore the factory before changing access."
+      : code === "23514"
+        ? "Assign another factory manager before removing or changing this role."
+        : `Couldn’t ${verb} factory access. Reload the page before trying again.`,
+    factoryErrorStatus(code),
+  );
+}
+
 export async function POST(request: Request, { params }: RouteContext): Promise<Response> {
   const context = await resolveContext(params);
   if (!context.ok) return context.response;
@@ -56,15 +69,7 @@ export async function POST(request: Request, { params }: RouteContext): Promise<
     });
     return Response.json({ membership }, { status: 201, headers });
   } catch (error) {
-    const code = (error as { code?: string } | null)?.code;
-    return errorResponse(
-      code === "P0011"
-        ? "Restore the factory before changing access."
-        : code === "23514"
-          ? "Assign another factory manager before removing or changing this role."
-          : "Couldn’t save factory access. Reload the page before trying again.",
-      factoryErrorStatus(code),
-    );
+    return membershipFailure(error, "save");
   }
 }
 
@@ -85,14 +90,6 @@ export async function DELETE(request: Request, { params }: RouteContext): Promis
     });
     return Response.json({ membership }, { headers });
   } catch (error) {
-    const code = (error as { code?: string } | null)?.code;
-    return errorResponse(
-      code === "P0011"
-        ? "Restore the factory before changing access."
-        : code === "23514"
-          ? "Assign another factory manager before removing or changing this role."
-          : "Couldn’t remove factory access. Reload the page before trying again.",
-      factoryErrorStatus(code),
-    );
+    return membershipFailure(error, "remove");
   }
 }

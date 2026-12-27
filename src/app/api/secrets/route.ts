@@ -5,28 +5,9 @@ import {
   upsertWorkspaceSecretSchema,
 } from "@/lib/secrets/contracts";
 import { buildSecretPreview, encryptSecretValue } from "@/lib/secrets/crypto";
+import { mapSecretPreview } from "@/lib/secrets/preview";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
-
-function mapSecretPreview(row: {
-  created_at: string;
-  created_by_member_id: string | null;
-  id: string;
-  key: string;
-  updated_at: string;
-  value_preview: string | null;
-  workspace_id: string;
-}) {
-  return {
-    createdAt: row.created_at,
-    createdByMemberId: row.created_by_member_id,
-    id: row.id,
-    key: row.key,
-    updatedAt: row.updated_at,
-    valuePreview: row.value_preview,
-    workspaceId: row.workspace_id,
-  };
-}
 
 export async function POST(request: Request) {
   const payload = await request.json().catch(() => null);
@@ -83,7 +64,7 @@ export async function POST(request: Request) {
         onConflict: "workspace_id,key",
       },
     )
-    .select("id, key, workspace_id, value_preview, created_by_member_id, created_at, updated_at")
+    .select("id, key, value_preview, updated_at")
     .single();
 
   if (error) {

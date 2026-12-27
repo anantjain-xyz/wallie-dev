@@ -1,11 +1,10 @@
 import { z } from "zod";
 
+import { botManagementFailure as failure } from "@/app/api/bots/failure";
 import {
-  BOT_MANAGEMENT_ERROR_STATUS,
   BOT_NAME_MAX_CHARACTERS,
   botManagementErrorFromDatabase,
   botManagementInputFailure,
-  type BotManagementErrorCode,
   type BotProfile,
 } from "@/features/bots/bot-management-contracts";
 import {
@@ -38,34 +37,6 @@ const patchSchema = z
   })
   .strict()
   .refine((input) => Object.values(input).some((value) => value !== undefined));
-
-const MESSAGES = {
-  not_found: "Bot not found.",
-  invalid_name: "Invalid bot name.",
-  invalid_instructions: "Invalid instructions.",
-  invalid_job: "Invalid job.",
-  invalid_look: "Unknown look.",
-  invalid_color: "Unknown colour.",
-  name_taken: "You already have a bot with this name.",
-  limit_reached: "Too many active bots.",
-  total_limit_reached: "Too many bots.",
-  default_bot: "The default bot keeps its name, look and colour.",
-  archived: "This bot is archived.",
-  request_conflict: "This request id was already used for different input.",
-  workspace_deleting: "This workspace is being deleted.",
-  unauthenticated: "Unauthorized.",
-  invalid_request: "Invalid request.",
-  rate_limited: "Too many requests.",
-  network: "Network error.",
-  server: "Could not change the bot.",
-} as const satisfies Record<BotManagementErrorCode, string>;
-
-function failure(code: BotManagementErrorCode) {
-  return Response.json(
-    { code, error: MESSAGES[code] },
-    { status: BOT_MANAGEMENT_ERROR_STATUS[code], headers },
-  );
-}
 
 /**
  * Changes one of the viewer's bots. `{name}` alone renames it (`rename_bot`)

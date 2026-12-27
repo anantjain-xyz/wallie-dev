@@ -75,11 +75,7 @@ function getEmailCodeToken(formData: FormData) {
     return token;
   }
 
-  return formData
-    .getAll("tokenDigit")
-    .map((value) => String(value))
-    .join("")
-    .replace(/\s+/g, "");
+  return formData.getAll("tokenDigit").join("").replace(/\s+/g, "");
 }
 
 function getEmailCodeAddress(request: NextRequest, formData: FormData) {

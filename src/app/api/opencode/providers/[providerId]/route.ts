@@ -79,12 +79,10 @@ export async function PUT(request: Request, context: RouteContext) {
 
   try {
     const providers = await listOpenCodeProviderCredentialMeta(admin, user.id);
-    const saved = providers.find((item) => item.providerId === providerId.value);
     return NextResponse.json({
       checkedAt: new Date().toISOString(),
       providerId: providerId.value,
       providers,
-      updatedAt: saved?.updatedAt ?? now,
       verification,
     });
   } catch (loadError) {

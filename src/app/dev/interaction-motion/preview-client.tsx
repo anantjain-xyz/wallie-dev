@@ -204,9 +204,7 @@ function InteractionMotionContent({
           }
         />
       ) : (
-        <section>
-          <div>{artifact}</div>
-        </section>
+        artifact
       )}
     </main>
   );

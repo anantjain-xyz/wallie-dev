@@ -25,8 +25,6 @@ flowchart LR
 
 Fargate 1.4.0 sends ECR authentication, image pulls, and logs through the task ENI. Capture the ENI **while RUNNING**: stopping releases it. [AWS networking](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-task-networking.html)
 
-The separate [secret injection smoke](aws-secret-injection-smoke.md) extends this lifecycle with non-sensitive canaries.
-
 ## Prerequisites and access
 
 - Finish and freshly verify both [execution roles](aws-execution-roles.md), [application cluster/log groups](aws-application-foundation.md), and [private connectivity](../foundation/aws-staging-network.md#private-application-connectivity). Empty runtime secrets are not used by this smoke.

@@ -10,6 +10,7 @@ import {
   resolveFactoryRouteContext,
 } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
+import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const maxDuration = 40;
@@ -22,25 +23,6 @@ const sourceColumns =
 
 function failure(error: string, status: number, detail?: { code: string }) {
   return Response.json({ error, ...detail }, { status, headers });
-}
-
-async function readCommandBody(request: Request): Promise<unknown> {
-  if (!request.body) return null;
-
-  let received = 0;
-  const body = request.body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(bytes, stream) {
-        received += bytes.byteLength;
-        if (received > maxCommandBytes) {
-          stream.error(new Error("Context source command exceeded its byte limit."));
-          return;
-        }
-        stream.enqueue(bytes);
-      },
-    }),
-  );
-  return new Response(body).json().catch(() => null);
 }
 
 export async function GET(request: Request, { params }: RouteContext) {
@@ -75,7 +57,8 @@ export async function POST(request: Request, { params }: RouteContext) {
   if (!isFactoryExecutionAuthorityJsonRequest(request)) {
     return failure("Send a JSON request body.", 415);
   }
-  const parsed = contextSourceCommandSchema.safeParse(await readCommandBody(request));
+  const raw = await readBoundedJsonBody(request, maxCommandBytes);
+  const parsed = contextSourceCommandSchema.safeParse(raw.ok ? raw.body : null);
   if (!parsed.success) return failure("Provide a valid context source command.", 400);
 
   const command = parsed.data;

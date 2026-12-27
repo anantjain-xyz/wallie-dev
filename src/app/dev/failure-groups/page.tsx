@@ -6,42 +6,9 @@ import { isProductionDeploy } from "@/env/deploy";
 import { FailureGroupFilters } from "@/features/factory-failures/failure-group-filters";
 import { summarizeFailureGroupList } from "@/features/factory-failures/failure-group-insights";
 import { FailureGroupListView } from "@/features/factory-failures/failure-group-list-view";
-import type { FailureCohortSummary } from "@/lib/factory-failures/cohort-contracts";
+import { cohorts, uuid } from "@/features/factory-failures/failure-group.fixtures";
 
 const workspace = { id: "failure-groups-workspace", name: "Acme Corp", slug: "proof" };
-const uuid = (n: number) => `63400000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-
-function group(n: number, overrides: Partial<FailureCohortSummary> = {}): FailureCohortSummary {
-  return {
-    id: uuid(n),
-    agent_id: uuid(900),
-    task_class_slug: "build",
-    symptom_kind: "validation",
-    symptom_label: `check-${n}`,
-    failure_count: 10 * (5 - n),
-    support_count: 4,
-    minimum_support: 3,
-    version_count: 1,
-    qualification: "qualified",
-    qualification_reasons: [],
-    review: { revision: 0, disposition: "open", label: null, can_review: true },
-    parent_cohort_id: null,
-    partition: null,
-    split_cohort_ids: [],
-    ...overrides,
-  };
-}
-
-// The list view's test fixture: one ready group, one inconclusive, one with a proposal waiting.
-const cohorts = [
-  group(1),
-  group(2, {
-    qualification: "inconclusive",
-    qualification_reasons: ["insufficient_support"],
-    support_count: 2,
-  }),
-  group(3),
-];
 
 type Disposition = "dismissed" | "open" | "split";
 

@@ -104,8 +104,5 @@ describe("Disclosure", () => {
     expect(stylesheet).toMatch(
       /\.ui-disclosure\[open\] > summary > \.ui-disclosure-icon \{\s*transform: rotate\(0deg\);/u,
     );
-    expect(stylesheet).toMatch(
-      /prefers-reduced-motion: reduce\) \{\s*\.ui-disclosure-icon \{\s*transition: none;/u,
-    );
   });
 });

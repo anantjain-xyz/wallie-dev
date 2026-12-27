@@ -5,18 +5,8 @@ import { workspaceOnboardingPath } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getUserMetadataString } from "@/lib/user-metadata";
 import { createWorkspaceInputSchema, normalizeWorkspaceSlug } from "@/lib/workspaces";
-
-function getUserMetadataString(user: { user_metadata?: Record<string, unknown> }, keys: string[]) {
-  for (const key of keys) {
-    const value = user.user_metadata?.[key];
-    if (typeof value === "string" && value.trim()) {
-      return value.trim();
-    }
-  }
-
-  return undefined;
-}
 
 export async function POST(request: Request) {
   const payload = await request.json().catch(() => null);
@@ -45,11 +35,11 @@ export async function POST(request: Request) {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.rpc("create_workspace", {
     actor_avatar_url: getUserMetadataString(user, ["avatar_url", "picture"]),
-    actor_email: user.email ?? undefined,
+    actor_email: user.email,
     actor_full_name: getUserMetadataString(user, ["full_name", "name"]),
     actor_user_id: user.id,
     requested_slug: normalizeWorkspaceSlug(parsed.data.slug),
-    workspace_name: parsed.data.name.trim(),
+    workspace_name: parsed.data.name,
   });
 
   if (error?.code === "23505") {

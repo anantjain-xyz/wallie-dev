@@ -5,8 +5,6 @@ import { BOT_MODEL_ID_MAX_LENGTH, BOT_MODEL_ID_PATTERN } from "@/lib/bots/contra
  * `GET`/`PUT /api/bots/<botId>/model`. Client-safe.
  */
 
-export { BOT_MODEL_ID_MAX_LENGTH, BOT_MODEL_ID_PATTERN };
-
 /**
  * `GET` answers the owner's choice and its revision. `model` is an exact
  * OpenRouter model id (`<author>/<model>`), or null when the bot follows the

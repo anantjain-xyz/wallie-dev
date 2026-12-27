@@ -20,6 +20,8 @@ import {
 } from "@/features/bots/bot-profile-tab";
 import type { BotSummary } from "@/features/bots/bot-thread-contracts";
 
+import { FIXTURE_RESEARCH, FIXTURE_WALLIE } from "./fixture-bot-list";
+
 /** The New bot dialog's body, framed as the dialog shows it at this width. */
 export function FixtureCreate({
   activeCount = 3,
@@ -52,26 +54,6 @@ export function FixtureCreate({
   );
 }
 
-const RESEARCH: BotSummary = {
-  id: "00000000-0000-4000-8000-000000000002",
-  name: "Research",
-  status: "active",
-  isDefault: false,
-  job: "Find prior art for importer issues and summarise it.",
-  look: "scout",
-  color: "teal",
-};
-
-const WALLIE: BotSummary = {
-  id: "00000000-0000-4000-8000-000000000001",
-  name: "Wallie",
-  status: "active",
-  isDefault: true,
-  job: "Keeps an eye on your sessions",
-  look: "classic",
-  color: "indigo",
-};
-
 /**
  * The Details panel's Profile tab in one state, framed as the docked panel
  * shows it. Typing and picking work locally; nothing is saved.
@@ -89,7 +71,9 @@ export function FixtureProfile({
   status?: Partial<Record<"name" | "job" | "appearance", BotProfileFieldStatus>>;
 }) {
   const [summary, setSummary] = useState<BotSummary>(
-    bot === "wallie" ? WALLIE : bot === "archived" ? { ...RESEARCH, status: "archived" } : RESEARCH,
+    bot === "wallie"
+      ? { ...FIXTURE_WALLIE, job: "Keeps an eye on your sessions" }
+      : { ...FIXTURE_RESEARCH, status: bot === "archived" ? "archived" : "active" },
   );
   const [state, dispatch] = useReducer(botProfileReducer, summary, (initial) => {
     const base = initialBotProfileState(initial);
@@ -131,15 +115,4 @@ export function FixtureProfile({
       </div>
     </div>
   );
-}
-
-/** The inline archive question in the Profile tab. */
-export function FixtureArchiveConfirm({
-  error = null,
-  pending = false,
-}: {
-  error?: BotManagementErrorCode | null;
-  pending?: boolean;
-}) {
-  return <FixtureProfile archive={{ confirming: true, error, pending }} />;
 }

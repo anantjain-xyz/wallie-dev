@@ -171,7 +171,7 @@ const writes: Record<string, Write> = {
       <WorkspaceAvatarSection
         canManage
         setFlashMessage={() => undefined}
-        workspace={{ avatarPath: null, avatarUrl: null, id: id(2), name: "Acme", slug: "acme" }}
+        workspace={{ avatarUrl: null, id: id(2), name: "Acme", slug: "acme" }}
       />
     ),
     send: async () => {

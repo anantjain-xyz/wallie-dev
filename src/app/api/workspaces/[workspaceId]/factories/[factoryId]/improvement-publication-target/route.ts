@@ -1,3 +1,4 @@
+import { errorCode } from "@/lib/error-code";
 import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
@@ -52,10 +53,7 @@ export async function POST(request: Request, { params }: Context) {
     );
     return Response.json({ target }, { headers });
   } catch (error) {
-    const code =
-      error && typeof error === "object" && "code" in error && typeof error.code === "string"
-        ? error.code
-        : undefined;
+    const code = errorCode(error);
     if (
       code === "PT502" ||
       (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))

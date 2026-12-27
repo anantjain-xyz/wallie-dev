@@ -129,16 +129,9 @@ export async function POST(request: Request) {
       await handleGitHubInstallationRepositoriesEvent(parsed.data);
       break;
     }
-    default:
-      break;
   }
 
-  return NextResponse.json(
-    {
-      received: true,
-    },
-    { status: 200 },
-  );
+  return NextResponse.json({ received: true });
 }
 
 function invalidPayload() {

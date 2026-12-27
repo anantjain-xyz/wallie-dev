@@ -59,7 +59,6 @@ describe("workspace name editor", () => {
                   canManage
                   setFlashMessage={vi.fn()}
                   workspace={{
-                    avatarPath: null,
                     avatarUrl: null,
                     id: "workspace-1",
                     name: initial,

@@ -11,7 +11,6 @@ export const workspaceAvatarParamsSchema = z.object({
 });
 
 export type WorkspaceAvatarUploadResponse = {
-  avatarPath: string;
   avatarUrl: string;
 };
 

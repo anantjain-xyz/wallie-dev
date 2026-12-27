@@ -11,8 +11,7 @@ import { submittedCommentsSchema } from "@/features/sessions/review/feedback-his
 
 export const preferredRegion = "home";
 type RouteContext = { params: Promise<{ sessionId: string }> };
-const runFields =
-  "id, status, model_provider, model_name, attempt_count, created_at, finished_at" as const;
+const runFields = "id, status, model_provider, model_name, attempt_count, created_at, finished_at";
 
 export async function GET(request: Request, { params }: RouteContext) {
   try {
@@ -128,7 +127,6 @@ export async function GET(request: Request, { params }: RouteContext) {
           return {
             ...row,
             sourceVersion: source.version,
-            sourceStageSlug: source.stage_slug,
             comments: (() => {
               const result = submittedCommentsSchema.safeParse(row.comments);
               if (!result.success) throw new Error("Stored feedback snapshot is invalid.");

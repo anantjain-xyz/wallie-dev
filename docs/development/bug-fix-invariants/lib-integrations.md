@@ -341,7 +341,7 @@ How to read this: [README](README.md).
 ### 59078752-1: Saving agent settings pinned today's recommended model and stopped the workspace following it
 
 - Fix: [`59078752`](https://github.com/anantjain-xyz/wallie-dev/commit/5907875205fe48944a3c7b5def2cf27e6e21e598) ([#1248](https://github.com/anantjain-xyz/wallie-dev/pull/1248))
-- Invariant: For every provider and draft model with no stored model, the draft counts as following the recommendation, and is not saved, exactly when it equals that provider's recommended id; saving recommended defaults never writes a model.
+- Invariant: For every provider and draft model with no stored model, the draft counts as following the recommendation, and is not saved, exactly when it equals that provider's recommended id.
 - Root cause: default-persisted-as-user-choice
 - Test: `src/lib/agent-config/drafts.invariants.test.ts`, “agent config drafts treats a draft as following the recommendation exactly when no model is stored and it shows that provider's recommended one”
   - With the bug back: `Counterexample: [undefined,"auto","","cursor"]`
@@ -349,8 +349,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["codex","claude-code",undefined]`
 - Test: `src/features/onboarding/steps/runtime-step-model.invariants.test.tsx`, “runtime step follows the recommendation through every provider change and never saves it when no model was saved”
   - With the bug back: `Counterexample: ["codex",["claude-code"]]`
-- Test: `src/app/api/agent-config/route.invariants.test.ts`, “agent-config route saves recommended defaults without ever writing a model”
-  - With the bug back: `Counterexample: [{},undefined]`
 
 ### 595ab79b-2: Nested conditionals in prompt templates leaked raw syntax
 

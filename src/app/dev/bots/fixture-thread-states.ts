@@ -19,7 +19,7 @@ import {
 } from "@/lib/bots/contracts";
 import type { Json } from "@/lib/supabase/database.types";
 
-import { FIXTURE_BOT_IDS } from "./fixture-bot-list";
+import { FIXTURE_BOT_IDS, FIXTURE_WALLIE } from "./fixture-bot-list";
 
 /**
  * Threads for `/dev/bots/thread`: one per state of the conversation, through
@@ -84,15 +84,6 @@ export type ThreadFixture = {
   script?: { afterMs: number; action: BotThreadAction }[];
 };
 
-const wallie: BotSummary = {
-  id: FIXTURE_BOT_IDS.wallie,
-  name: "Wallie",
-  status: "active",
-  isDefault: true,
-  job: "",
-  look: "classic",
-  color: "indigo",
-};
 const release: BotSummary = {
   id: FIXTURE_BOT_IDS.research,
   name: "Release watcher",
@@ -208,10 +199,7 @@ function thread(now: number) {
           resolution_request_id: `00000000-0000-4000-b200-${pad(sequence + 1)}`,
           expires_at: at(expiredMinutesAgo ?? minutesAgo - 24 * 60),
           session: {
-            id: sessionId(session.number),
-            number: session.number,
-            title: session.title,
-            path: `/w/acme/sessions/${session.number}`,
+            ...sessionReference(session),
             workspace_id: WORKSPACE_ID,
             factory_id: "00000000-0000-4000-8000-0000000000fa",
           },
@@ -286,12 +274,7 @@ function thread(now: number) {
         payload: {
           code: "session_event",
           event,
-          session: {
-            id: sessionId(session.number),
-            number: session.number,
-            title: session.title,
-            path: `/w/acme/sessions/${session.number}`,
-          },
+          session: sessionReference(session),
           ...extra,
         },
       }),
@@ -315,12 +298,7 @@ function thread(now: number) {
           brief: {
             notice_message_id: notice.id,
             event,
-            session: {
-              id: sessionId(session.number),
-              number: session.number,
-              title: session.title,
-              path: `/w/acme/sessions/${session.number}`,
-            },
+            session: sessionReference(session),
           },
         },
       }),
@@ -330,6 +308,13 @@ function thread(now: number) {
 type FixtureSession = { number: number; title: string };
 const WORKSPACE_ID = "00000000-0000-4000-8000-0000000000aa";
 const sessionId = (number: number) => `00000000-0000-4000-b300-${pad(number)}`;
+/** A session as cards, notices and briefs name it. */
+export const sessionReference = ({ number, title }: { number: number; title: string }) => ({
+  id: sessionId(number),
+  number,
+  title,
+  path: `/w/acme/sessions/${number}`,
+});
 
 const artifactId = (number: number, version: number) =>
   `00000000-0000-4000-8000-${pad(7000 + number * 10 + version)}`;
@@ -346,7 +331,7 @@ const SEARCH = { number: 120, title: "Spike: search indexing" };
 const IMPORTER = { number: 128, title: "Rewrite the importer" };
 const NIGHTLY = { number: 147, title: "Speed up nightly sync" };
 
-const PLAN_REVIEW = {
+export const PLAN_REVIEW = {
   stage_id: "00000000-0000-4000-8000-0000000000b1",
   stage_slug: "plan",
   stage_name: "Plan",
@@ -364,13 +349,13 @@ const SPEC_QUESTION = {
   clarification_id: "00000000-0000-4000-8000-0000000000b8",
   question: "Should the CSV columns follow the report order, or be alphabetical?",
 };
-const FAILED_BUILD = {
+export const FAILED_BUILD = {
   run_id: "00000000-0000-4000-8000-0000000000b3",
   run_status: "error",
   stage_slug: "build",
   stage_name: "Build",
 };
-const RUNNING_BUILD = {
+export const RUNNING_BUILD = {
   run_id: "00000000-0000-4000-8000-0000000000b4",
   cancel_via: "session",
   stage_slug: "build",
@@ -528,7 +513,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
     case "custom":
     case "long-name": {
       const turns = history(t);
-      const bot = state === "custom" ? release : state === "long-name" ? longNamed : wallie;
+      const bot = state === "custom" ? release : state === "long-name" ? longNamed : FIXTURE_WALLIE;
       return {
         page: page(bot, t.messages, turns),
         arrival: null,
@@ -554,8 +539,8 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
         "The Build run of **#139** hit the 30-minute limit while the importer replayed 2.1 million rows. It cost **$0.84** in model calls, about twice a normal run.\n\nSplitting the replay into batches would keep it under the limit.",
       );
       return {
-        page: page(wallie, before, [...turns, running]),
-        arrival: page(wallie, t.messages, [
+        page: page(FIXTURE_WALLIE, before, [...turns, running]),
+        arrival: page(FIXTURE_WALLIE, t.messages, [
           { ...running, status: "succeeded", updatedAt: t.at(0) },
         ]),
         stops: state === "stop-failed" ? { [c]: { phase: "failed", error: "network" } } : undefined,
@@ -573,7 +558,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       const later = (minutesAgo: number) => ({ ...running, updatedAt: t.at(minutesAgo) });
       const play = (afterMs: number, action: BotThreadAction) => ({ afterMs, action });
       return {
-        page: page(wallie, opening, [...turns, running]),
+        page: page(FIXTURE_WALLIE, opening, [...turns, running]),
         arrival: null,
         script: [
           ...streamDeltas(c, 0, STREAM_PREAMBLE, 3).map((action, index) =>
@@ -583,13 +568,13 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
             type: "reply-reset",
             reset: { turnId: c, attemptId: STREAM_ATTEMPT, step: 0 },
           }),
-          play(150, { type: "newer-loaded", page: page(wallie, [tool], [later(0.6)]) }),
+          play(150, { type: "newer-loaded", page: page(FIXTURE_WALLIE, [tool], [later(0.6)]) }),
           ...streamDeltas(c, 2, STREAM_ANSWER).map((action, index) =>
             play(index ? 200 : 1_000, action),
           ),
           play(700, {
             type: "newer-loaded",
-            page: page(wallie, [reply], [{ ...later(0), status: "succeeded" }]),
+            page: page(FIXTURE_WALLIE, [reply], [{ ...later(0), status: "succeeded" }]),
           }),
         ],
       };
@@ -604,8 +589,8 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       t.reply(0, c, STREAM_ANSWER);
       const deltas = streamDeltas(c, 2, STREAM_ANSWER);
       return {
-        page: page(wallie, before, [...turns, running]),
-        arrival: page(wallie, t.messages, [
+        page: page(FIXTURE_WALLIE, before, [...turns, running]),
+        arrival: page(FIXTURE_WALLIE, t.messages, [
           { ...running, status: "succeeded", updatedAt: t.at(0) },
         ]),
         initialActions: deltas.slice(0, Math.ceil(deltas.length * 0.6)),
@@ -616,7 +601,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       t.user(3, c, "Draft a summary of every session that touched billing this quarter.");
       t.tool(2.8, c, "list_sessions", "Listed sessions matching “billing”", { search: "billing" });
       return {
-        page: page(wallie, t.messages, [
+        page: page(FIXTURE_WALLIE, t.messages, [
           ...turns,
           turn(c, "canceled", t.at(3), [BOT_TURN_STOPPED_ERROR_CODE, "You stopped this reply."]),
         ]),
@@ -628,7 +613,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       t.user(2, c, "Summarize what my sessions did today.");
       t.failure(1.5, c, "provider_unavailable");
       return {
-        page: page(wallie, t.messages, [
+        page: page(FIXTURE_WALLIE, t.messages, [
           ...turns,
           turn(c, "failed", t.at(2), [
             "provider_unavailable",
@@ -680,8 +665,8 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
         "Version 2 retries only on gateway timeouts; version 1 retried every failure.",
       );
       return {
-        page: page(wallie, asked, [...turns, running]),
-        arrival: page(wallie, t.messages, [
+        page: page(FIXTURE_WALLIE, asked, [...turns, running]),
+        arrival: page(FIXTURE_WALLIE, t.messages, [
           { ...running, status: "succeeded", updatedAt: t.at(0) },
         ]),
       };
@@ -724,7 +709,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       });
       t.reply(4.5, d, "Two more above.");
       return {
-        page: page(wallie, t.messages, [
+        page: page(FIXTURE_WALLIE, t.messages, [
           ...turns,
           turn(c, "succeeded", t.at(8)),
           turn(d, "succeeded", t.at(5)),
@@ -767,7 +752,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       t.newSessionCard(5.4, c, { title: "Weekly report CSV export", prompt: PROMPT });
       t.reply(5, c, "I drafted three cards above. Nothing is sent until you confirm each one.");
       return {
-        page: page(wallie, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
+        page: page(FIXTURE_WALLIE, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
         arrival: null,
       };
     }
@@ -784,7 +769,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       });
       t.reply(5, c, "Started [#151](/w/acme/sessions/151) in Platform.");
       return {
-        page: page(wallie, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
+        page: page(FIXTURE_WALLIE, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
         arrival: null,
       };
     }
@@ -798,7 +783,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       t.resolved(5.2, start, "failed", "factory_archived");
       t.reply(5, c, "The factory is archived, so no session was started.");
       return {
-        page: page(wallie, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
+        page: page(FIXTURE_WALLIE, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
         arrival: null,
       };
     }
@@ -863,7 +848,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       );
       t.reply(5, d, "Five drafts above. Change any of them before you confirm.");
       return {
-        page: page(wallie, t.messages, [
+        page: page(FIXTURE_WALLIE, t.messages, [
           ...turns,
           turn(c, "succeeded", t.at(9)),
           turn(d, "succeeded", t.at(6)),
@@ -951,7 +936,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       });
       t.reply(5.5, e, "One of these has expired; the other I can’t act on from here.");
       return {
-        page: page(wallie, t.messages, [
+        page: page(FIXTURE_WALLIE, t.messages, [
           ...turns,
           turn(c, "succeeded", t.at(12)),
           turn(d, "succeeded", t.at(9)),
@@ -1039,7 +1024,11 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
         t.reply(11.6, c, "Ready when you are.");
         t.resolved(11, approve, "confirmed");
         return {
-          page: page(wallie, t.messages, [...turns, ...briefTurns, turn(c, "succeeded", t.at(12))]),
+          page: page(FIXTURE_WALLIE, t.messages, [
+            ...turns,
+            ...briefTurns,
+            turn(c, "succeeded", t.at(12)),
+          ]),
           arrival: null,
         };
       }
@@ -1070,7 +1059,11 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       );
       t.reply(5.2, c, "Both are ready below.");
       return {
-        page: page(wallie, t.messages, [...turns, ...briefTurns, turn(c, "succeeded", t.at(6))]),
+        page: page(FIXTURE_WALLIE, t.messages, [
+          ...turns,
+          ...briefTurns,
+          turn(c, "succeeded", t.at(6)),
+        ]),
         arrival: null,
       };
     }
@@ -1112,7 +1105,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       );
       return {
         page: {
-          ...page(wallie, t.messages, turns),
+          ...page(FIXTURE_WALLIE, t.messages, turns),
           sessionStates: [
             // Approved.
             {
@@ -1144,7 +1137,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       };
     }
     case "empty":
-      return { page: page(wallie, [], []), arrival: null };
+      return { page: page(FIXTURE_WALLIE, [], []), arrival: null };
     case "empty-custom":
       return { page: page(release, [], []), arrival: null };
     case "archived":
@@ -1193,7 +1186,7 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
         "The first screenshot shows **Promote failed: environment locked**. The second shows the production environment is locked by the release freeze, so promotion is refused until the freeze ends or an admin lifts it.",
       );
       const fixture: ThreadFixture = {
-        page: page(wallie, t.messages, [...turns, turn(d, "succeeded", t.at(3))]),
+        page: page(FIXTURE_WALLIE, t.messages, [...turns, turn(d, "succeeded", t.at(3))]),
         arrival: null,
       };
       if (state === "images") {

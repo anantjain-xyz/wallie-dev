@@ -2571,8 +2571,7 @@ Fixtures for screenshots, with no sign-in or database:
 - `/dev/bots/details?bot=default|archived|long`, with `tab=`, `open=0` and
   `shell=1`: the Details panel beside a conversation.
 - `/dev/bots/create` (`?cap=1` at the cap), `/dev/bots/management`,
-  `/dev/bots/model`, `/dev/bots/archived`, `/dev/bots/archive-confirm`,
-  `/dev/bots/shell` and `/dev/bots/sidebar` (rows open
+  `/dev/bots/model`, `/dev/bots/archived`, `/dev/bots/shell` and `/dev/bots/sidebar` (rows open
   `/dev/bots/sidebar/<botId>`).
 - `/dev/settings?page=usage&botSpend=1`: Bot spending.
   `/dev/settings?page=general&botModel=1`: the workspace's Bot model.
