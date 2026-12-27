@@ -1,5 +1,5 @@
 /**
- * Directive-conflict check for the product prompt layers (audit item I4).
+ * Directive-conflict check for the product prompt layers.
  *
  * Wallie's platform policy, rendered into every non-specification stage,
  * forbids the agent from pushing, creating or editing pull requests, merging,
@@ -12,9 +12,7 @@
  * allowed when it prohibits the action without an exception, quotes a request
  * that the policy overrides, or describes Wallie doing it.
  *
- * No layer may conflict. Onboarding skill version 7 retired the `push`,
- * `pr-feedback`, and `land` skills, which conflicted throughout, and removed
- * the stale clauses from `pull` and `commit`.
+ * No layer may conflict.
  */
 import { describe, expect, it } from "vitest";
 

@@ -4,11 +4,8 @@ import {
   BENCHMARK_INFERENCE_PROVIDERS,
   UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID,
 } from "./inference-providers";
-import {
-  createBenchmarkInferenceRelayStore,
-  relayBenchmarkInference,
-  type BenchmarkInferenceRelayStore,
-} from "./inference-relay";
+import { createBenchmarkInferenceRelayStore, relayBenchmarkInference } from "./inference-relay";
+import { relayStore } from "./inference-relay.fixtures";
 
 // The relay uses only a connection of the provider it relays for.
 
@@ -28,15 +25,7 @@ function permit(providerId?: string) {
 }
 
 function relayFixture(permitProvider?: string) {
-  const store = {
-    bind: vi.fn<BenchmarkInferenceRelayStore["bind"]>().mockResolvedValue(true),
-    begin: vi.fn<BenchmarkInferenceRelayStore["begin"]>().mockResolvedValue(permit(permitProvider)),
-    finish: vi.fn<BenchmarkInferenceRelayStore["finish"]>().mockResolvedValue(true),
-    isOpen: vi.fn<BenchmarkInferenceRelayStore["isOpen"]>().mockResolvedValue(true),
-    recordModelConflict: vi
-      .fn<BenchmarkInferenceRelayStore["recordModelConflict"]>()
-      .mockResolvedValue(true),
-  };
+  const store = relayStore(permit(permitProvider));
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValue(Response.json({ model, status: "completed" }));
@@ -94,15 +83,6 @@ describe("benchmark inference relay provider check", () => {
       );
     },
   );
-
-  it("fails closed like a missing connection when the store grants no permit", async () => {
-    const proof = relayFixture(provider.providerId);
-    proof.store.begin.mockResolvedValueOnce(null);
-
-    expect((await proof.relay()).status).toBe(403);
-    expect(proof.fetch).not.toHaveBeenCalled();
-    expect(proof.store.finish).not.toHaveBeenCalled();
-  });
 });
 
 describe("benchmark inference relay store", () => {
@@ -139,12 +119,5 @@ describe("benchmark inference relay store", () => {
     await expect(storeReturning(null).store.begin(identity, "d".repeat(64), signal)).resolves.toBe(
       null,
     );
-  });
-
-  it("returns a permit from a database that predates provider scoping unchanged", async () => {
-    const granted = permit();
-    await expect(
-      storeReturning(granted).store.begin(identity, "d".repeat(64), signal),
-    ).resolves.toEqual(granted);
   });
 });

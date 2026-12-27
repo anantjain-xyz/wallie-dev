@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { factoryReader } from "@/app/api/workspaces/[workspaceId]/factories/factory-reader.fixtures";
 import type {
   BenchmarkComparison,
   BenchmarkComparisonTrial,
@@ -312,18 +313,7 @@ const retainedManifest = JSON.stringify({
 
 function setup(serve: (rpcName: string, args: unknown) => Response) {
   const rpc = vi.fn(serve);
-  const supabase = createClient<Database>("https://factory.test", "reader", {
-    auth: { persistSession: false },
-    global: {
-      fetch: async (input) => {
-        const url = new URL(input instanceof Request ? input.url : input);
-        expect(url.pathname).toBe("/rest/v1/factories");
-        expect(url.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
-        expect(url.searchParams.get("id")).toBe(`eq.${factoryId}`);
-        return Response.json({ id: factoryId });
-      },
-    },
-  });
+  const supabase = factoryReader(workspaceId, factoryId);
   const admin = createClient<Database>("https://factory.test", "writer", {
     auth: { persistSession: false },
     global: {
@@ -497,18 +487,16 @@ describe("benchmark comparison endpoints", () => {
           : { experimentId, items: [receipt], nextCursor: null },
       ),
     );
-    for (const method of ["POST", "POST"] as const) {
-      const captured = await postExport(
-        new Request(exportsUrl, {
-          method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ requestId }),
-        }),
-        experimentContext,
-      );
-      expect(captured.status).toBe(201);
-      await expect(captured.json()).resolves.toEqual(receipt);
-    }
+    const captured = await postExport(
+      new Request(exportsUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId }),
+      }),
+      experimentContext,
+    );
+    expect(captured.status).toBe(201);
+    await expect(captured.json()).resolves.toEqual(receipt);
     const response = await getExports(new Request(exportsUrl), experimentContext);
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
@@ -517,10 +505,6 @@ describe("benchmark comparison endpoints", () => {
       nextCursor: null,
     });
     expect(rpc.mock.calls).toEqual([
-      [
-        "create_factory_benchmark_comparison_export",
-        { ...experimentArgs, p_request_id: requestId },
-      ],
       [
         "create_factory_benchmark_comparison_export",
         { ...experimentArgs, p_request_id: requestId },

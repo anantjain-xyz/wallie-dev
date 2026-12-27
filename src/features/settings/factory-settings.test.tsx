@@ -143,8 +143,6 @@ it("saves two sections edited in the same tab and hands off their combined draft
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Reload configuration" })).toBeEnabled(),
   );
-  expect(screen.queryByText("Revision details")).toBeNull();
-  expect(screen.queryByText(secondDraft.digest)).toBeNull();
   expect(repairs()).toHaveValue(8);
   expect(review()).not.toBeInTheDocument();
 

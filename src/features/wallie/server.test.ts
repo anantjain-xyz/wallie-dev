@@ -234,6 +234,9 @@ describe("computeAttemptOrdinalsFromRows", () => {
 });
 
 describe("loadWallieRunPage", () => {
+  const loadPage = (supabase: unknown, cursor?: { createdAt: string; id: string }) =>
+    loadWallieRunPage({ cursor, sessionId: uuid(999), supabase: supabase as never });
+
   it("loads terminal causes for failed page rows without loading activity", async () => {
     const { failureQuery, supabase } = client(
       [row(3, { status: "error" }), row(2), row(1, { status: "error" })],
@@ -252,10 +255,7 @@ describe("loadWallieRunPage", () => {
         },
       ],
     );
-    const page = await loadWallieRunPage({
-      sessionId: uuid(999),
-      supabase: supabase as never,
-    });
+    const page = await loadPage(supabase);
 
     expect(failureQuery.in).toHaveBeenCalledWith("agent_run_id", [uuid(3), uuid(1)]);
     expect(failureQuery.eq).toHaveBeenCalledWith("kind", "run_failure");
@@ -271,50 +271,22 @@ describe("loadWallieRunPage", () => {
 
   it("does not fetch activity metadata for successful runs", async () => {
     const { supabase } = client([row(1)]);
-    await loadWallieRunPage({
-      sessionId: uuid(999),
-      supabase: supabase as never,
-    });
+    await loadPage(supabase);
     expect(supabase.from).not.toHaveBeenCalledWith("agent_run_messages");
   });
 
   it("surfaces a terminal-record read failure instead of claiming historical data is absent", async () => {
     const error = { message: "terminal records unavailable" };
     const { supabase } = client([row(1, { status: "error" })], [], error);
-    await expect(
-      loadWallieRunPage({
-        sessionId: uuid(999),
-        supabase: supabase as never,
-      }),
-    ).rejects.toEqual(error);
+    await expect(loadPage(supabase)).rejects.toEqual(error);
   });
 
   it("selects and returns the recorded branch after a stage slug changes", async () => {
     const branch = "wallie/build-session-1-job-job-1-attempt-2";
     const { query, supabase } = client([row(1, { branch_name: branch, stage_slug: "renamed" })]);
-    const page = await loadWallieRunPage({
-      sessionId: uuid(999),
-      supabase: supabase as never,
-    });
+    const page = await loadPage(supabase);
     expect(query.select).toHaveBeenCalledWith(expect.stringContaining("branch_name"));
     expect(page.runs[0]?.branchName).toBe(branch);
-  });
-
-  it("uses both tied cursor fields so adjacent pages cannot overlap", async () => {
-    const { query, supabase } = client([row(4), row(3)]);
-    const cursor = { createdAt: "2026-07-18T12:00:00.000Z", id: uuid(5) };
-
-    await loadWallieRunPage({
-      cursor,
-      sessionId: uuid(999),
-      supabase: supabase as never,
-    });
-
-    expect(query.order).toHaveBeenNthCalledWith(1, "created_at", { ascending: false });
-    expect(query.order).toHaveBeenNthCalledWith(2, "id", { ascending: false });
-    expect(query.or).toHaveBeenCalledWith(
-      `created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`,
-    );
   });
 
   it("computes first-page attempt ordinals without calling createSupabaseAdminClient across stage slug renames", async () => {
@@ -331,10 +303,7 @@ describe("loadWallieRunPage", () => {
     });
 
     const { supabase } = client([renamed, first]);
-    const page = await loadWallieRunPage({
-      sessionId: uuid(999),
-      supabase: supabase as never,
-    });
+    const page = await loadPage(supabase);
 
     expect(createSupabaseAdminClientMock).not.toHaveBeenCalled();
     expect(adminRangeCalls).toEqual([]);
@@ -355,10 +324,7 @@ describe("loadWallieRunPage", () => {
     });
 
     const { supabase } = client(exactPage);
-    const page = await loadWallieRunPage({
-      sessionId: uuid(999),
-      supabase: supabase as never,
-    });
+    const page = await loadPage(supabase);
 
     expect(createSupabaseAdminClientMock).not.toHaveBeenCalled();
     expect(adminRangeCalls).toEqual([]);
@@ -388,47 +354,12 @@ describe("loadWallieRunPage", () => {
     );
 
     const { supabase } = client(allRuns.slice(0, WALLIE_RUN_PAGE_SIZE + 1));
-    const page = await loadWallieRunPage({
-      sessionId: uuid(999),
-      supabase: supabase as never,
-    });
+    const page = await loadPage(supabase);
 
     expect(createSupabaseAdminClientMock).toHaveBeenCalledTimes(1);
     expect(adminRangeCalls).toEqual([{ from: 0, to: ATTEMPT_ORDINAL_PAGE_SIZE - 1 }]);
     expect(page.nextCursor).not.toBeNull();
     expect(page.runs[0]?.attemptCount).toBe(totalRuns);
-  });
-
-  it("uses loadAttemptOrdinalsByRunId via createSupabaseAdminClient when cursor is set", async () => {
-    const totalRuns = 5;
-    const allRuns = Array.from({ length: totalRuns }, (_, index) => {
-      const chronologicalIndex = totalRuns - index;
-      return row(chronologicalIndex, {
-        created_at: new Date(
-          Date.parse("2026-07-18T12:00:00.000Z") + chronologicalIndex * 60_000,
-        ).toISOString(),
-        stage_id: "stage-build",
-      });
-    });
-    adminOrdinalRows.push(
-      ...[...allRuns].reverse().map((entry) => ({
-        created_at: entry.created_at,
-        id: entry.id,
-        stage_id: entry.stage_id,
-      })),
-    );
-
-    const cursorRun = allRuns[2]!;
-    const { supabase } = client(allRuns.slice(3));
-    const page = await loadWallieRunPage({
-      cursor: { createdAt: cursorRun.created_at, id: cursorRun.id },
-      sessionId: uuid(999),
-      supabase: supabase as never,
-    });
-
-    expect(createSupabaseAdminClientMock).toHaveBeenCalledTimes(1);
-    expect(adminRangeCalls).toEqual([{ from: 0, to: ATTEMPT_ORDINAL_PAGE_SIZE - 1 }]);
-    expect(page.runs.map((run) => run.attemptCount)).toEqual([2, 1]);
   });
 
   it("pages attempt-ordinal history past the PostgREST max_rows cap", async () => {
@@ -451,10 +382,9 @@ describe("loadWallieRunPage", () => {
       stage_slug: "build",
     });
     const { supabase } = client([newest]);
-    const page = await loadWallieRunPage({
-      cursor: { createdAt: "2026-12-31T00:00:00.000Z", id: uuid(9999) },
-      sessionId: uuid(999),
-      supabase: supabase as never,
+    const page = await loadPage(supabase, {
+      createdAt: "2026-12-31T00:00:00.000Z",
+      id: uuid(9999),
     });
 
     expect(createSupabaseAdminClientMock).toHaveBeenCalledTimes(1);

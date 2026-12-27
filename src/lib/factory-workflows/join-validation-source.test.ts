@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,61 +7,10 @@ import { captureCommittedSourceCheckpoint } from "@/lib/pipeline/source-checkpoi
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { readValidationIdentity } from "@/lib/validation-evidence/capture";
 import { exportValidationSource, materializeValidationSource } from "./join-validation-source";
+import { processSandbox } from "./process-sandbox.fixtures";
 
-function useDirectory(repoPath: string): SandboxHandle {
-  return {
-    id: repoPath,
-    repoPath,
-    async exec(cmd, args, options) {
-      const execution = execFile(cmd, args, {
-        cwd: options?.cwd ?? repoPath,
-        env: {
-          NODE_ENV: "test",
-          PATH: process.env.PATH,
-          GIT_CONFIG_NOSYSTEM: "1",
-          GIT_CONFIG_GLOBAL: "/dev/null",
-          GIT_TERMINAL_PROMPT: "0",
-          LC_ALL: "C",
-          ...options?.env,
-        },
-        signal: options?.signal,
-        maxBuffer: 512 * 1024,
-      });
-      let stdout = "",
-        stderr = "";
-      execution.on("error", () => undefined);
-      execution.stdout?.on("data", (chunk: string) => {
-        stdout += chunk;
-      });
-      execution.stderr?.on("data", (chunk: string) => {
-        stderr += chunk;
-      });
-      const exitCode = new Promise<number>((resolve) => {
-        execution.once("close", (code) => resolve(code ?? -1));
-      });
-      return {
-        exitCode,
-        async output() {
-          await exitCode;
-          return { stdout, stderr };
-        },
-        async *logs() {
-          yield* [];
-        },
-        async kill(signal) {
-          execution.kill(signal);
-        },
-      };
-    },
-    async writeFile(path, data, options) {
-      await writeFile(path, data, options);
-    },
-    async readFile(path) {
-      return readFile(path, "utf8").catch(() => null);
-    },
-    async stop() {},
-  };
-}
+const useDirectory = (repoPath: string) =>
+  processSandbox(repoPath, { PATH: process.env.PATH, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" });
 
 async function git(sandbox: SandboxHandle, ...args: string[]) {
   const process = await sandbox.exec("git", args);

@@ -23,7 +23,6 @@ it("retries errors and keeps the workspace return destination", () => {
     <PageFailure reset={reset} returnHref="/w/acme/sessions" returnLabel="Back to sessions" />,
   );
   expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
-  expect(screen.queryByText("Try loading the page again.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(reset).toHaveBeenCalledTimes(1);
   expect(mocked.refresh).toHaveBeenCalledTimes(1);

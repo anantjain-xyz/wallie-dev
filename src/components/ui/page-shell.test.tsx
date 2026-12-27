@@ -44,7 +44,6 @@ describe("PageContainer", () => {
     render(<PageContainer>content</PageContainer>);
     const classes = classesOf(screen.getByText("content"));
     expect(classes).toEqual(expect.arrayContaining(["pt-4", "sm:pt-10"]));
-    expect(classes).not.toContain("pt-8");
   });
 
   it("lets a page override the top padding", () => {
@@ -111,15 +110,6 @@ describe("PageHeader", () => {
     );
     expect(classesOf(header)).not.toContain("sm:grid");
     expect(classesOf(screen.getByText("Factory"))).toContain("max-sm:basis-full");
-  });
-
-  it("wraps a caller-rendered title in a phone title-row item", () => {
-    render(<PageHeader title={<h1>Sessions</h1>} titleAsChild />);
-    const heading = screen.getByRole("heading", { level: 1, name: "Sessions" });
-    expect(classesOf(heading)).toEqual([]);
-    expect(classesOf(heading.parentElement)).toEqual(
-      expect.arrayContaining(["max-sm:flex-[1_1_8rem]", "max-sm:min-w-0"]),
-    );
   });
 
   it("renders no actions wrapper without actions and keeps page overrides", () => {

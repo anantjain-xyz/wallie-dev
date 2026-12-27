@@ -9,22 +9,12 @@ import {
   type SidebarSession,
   type SidebarSessionList,
 } from "./session-sidebar-order";
+import { sidebarSession } from "./sidebar-session.fixtures";
 
-function session(n: number, updatedAt: string, pinnedAt: string | null = null): SidebarSession {
-  return {
-    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
-    number: n,
-    phaseStatus: "awaiting_review",
-    pinnedAt,
-    title: `Session ${n}`,
-    updatedAt,
-  };
-}
-
-const s1 = session(1, "2026-12-23T10:00:00Z");
-const s2 = session(2, "2026-12-23T11:00:00Z");
-const s3 = session(3, "2026-12-23T12:00:00Z");
-const s4 = session(4, "2026-12-23T09:00:00Z", "2026-12-22T09:00:00Z");
+const s1 = sidebarSession(1, "2026-12-23T10:00:00Z");
+const s2 = sidebarSession(2, "2026-12-23T11:00:00Z");
+const s3 = sidebarSession(3, "2026-12-23T12:00:00Z");
+const s4 = sidebarSession(4, "2026-12-23T09:00:00Z", { pinnedAt: "2026-12-22T09:00:00Z" });
 
 const list: SidebarSessionList = { hasMore: false, pinned: [s4], recent: [s3, s2, s1] };
 const numbers = (sessions: readonly SidebarSession[]) => sessions.map(({ number }) => number);

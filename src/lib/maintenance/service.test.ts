@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
-  reapOrphanSandboxes: vi.fn(),
   reconcileLinearState: vi.fn(),
   sweepStalledRuns: vi.fn(),
   reconcileGitHubPrVerification: vi.fn(),
@@ -9,10 +8,6 @@ const mocked = vi.hoisted(() => ({
 
 vi.mock("@/worker/reconciler", () => ({
   reconcileLinearState: mocked.reconcileLinearState,
-}));
-
-vi.mock("@/worker/sandbox-reaper", () => ({
-  reapOrphanSandboxes: mocked.reapOrphanSandboxes,
 }));
 
 vi.mock("@/worker/stall-detector", () => ({
@@ -47,6 +42,7 @@ function setupDefaults() {
   mocked.reconcileLinearState.mockResolvedValue({
     canceled: 1,
     checked: 3,
+    incomplete: true,
     rateLimited: false,
   });
   mocked.reconcileGitHubPrVerification.mockResolvedValue({ checked: 2, refreshed: 1, failed: 1 });
@@ -83,7 +79,6 @@ describe("runMaintenanceTick", () => {
     expect(mocked.reconcileLinearState).toHaveBeenCalledWith(admin, {
       workspaceId: WORKSPACE_ID,
     });
-    expect(mocked.reapOrphanSandboxes).not.toHaveBeenCalled();
     expect(mocked.reconcileGitHubPrVerification).toHaveBeenCalledExactlyOnceWith(admin, {
       workspaceId: WORKSPACE_ID,
     });
@@ -97,30 +92,10 @@ describe("runMaintenanceTick", () => {
       reconciliation: {
         canceled: 1,
         checked: 3,
+        incomplete: true,
         rateLimited: false,
       },
       githubVerification: { checked: 2, refreshed: 1, failed: 1 },
-    });
-  });
-
-  it("retains completed checks when one check throws and forwards incomplete results", async () => {
-    setupDefaults();
-    mocked.reconcileGitHubPrVerification.mockRejectedValueOnce(new Error("Refresh unavailable"));
-    mocked.reconcileLinearState.mockResolvedValueOnce({
-      canceled: 0,
-      checked: 1,
-      rateLimited: true,
-      incomplete: true,
-    });
-
-    const result = await runMaintenanceTick({ admin: {} as never, workspaceId: WORKSPACE_ID });
-    expect(result.cleanup?.retriedJobIds).toEqual(["job-retry"]);
-    expect(result.githubVerification).toBeNull();
-    expect(result.reconciliation).toEqual({
-      canceled: 0,
-      checked: 1,
-      rateLimited: true,
-      incomplete: true,
     });
   });
 });

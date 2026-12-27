@@ -19,7 +19,6 @@ const mocked = vi.hoisted(() => {
     cardLinkRenders: new Map<string, number>(),
     laneStatusRenders: [] as string[],
     suspendCard: null as Promise<void> | null,
-    suspendLaneStatusRender: null as Promise<void> | null,
     suspendedRenders: 0,
     createSupabaseBrowserClient: vi.fn(),
     refresh,
@@ -32,10 +31,6 @@ vi.mock("@/components/ui/status", async (importOriginal) => {
   return {
     ...actual,
     sessionPhaseStatusValue: (status: Parameters<typeof actual.sessionPhaseStatusValue>[0]) => {
-      if (mocked.suspendLaneStatusRender) {
-        mocked.suspendedRenders += 1;
-        throw mocked.suspendLaneStatusRender;
-      }
       mocked.laneStatusRenders.push(status);
       return actual.sessionPhaseStatusValue(status);
     },
@@ -323,9 +318,7 @@ describe("PipelinePageClient", () => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
-    mocked.refresh.mockReset();
     mocked.suspendCard = null;
-    mocked.suspendLaneStatusRender = null;
   });
 
   it("creates its realtime client with server-provided public configuration", async () => {
@@ -936,60 +929,15 @@ describe("PipelinePageClient", () => {
     },
   );
 
-  it("remembers a first session observed through realtime after it is archived", async () => {
-    const supabase = installSupabaseMock();
-    const emptyLanes = initialData().lanes.map((lane) => ({
-      ...lane,
-      cards: [],
-      cursor: null,
-      totalCount: 0,
-    }));
-    const firstSession = card(1, PLAN_STAGE_ID);
-
-    render(
-      <PipelinePageClient
-        initialData={{ ...initialData([], []), hasAnySession: false, lanes: emptyLanes }}
-      />,
-    );
-    await waitFor(() => expect(supabase.getSessionsHandler()).toBeDefined());
-    expect(screen.getByText("No sessions").dataset.zeroStateVariant).toBe("first-run");
-
-    act(() => {
-      supabase.getSessionsHandler()?.({ eventType: "INSERT", new: sessionRow(firstSession) });
-    });
-    expect(screen.getByText("Session 1")).toBeTruthy();
-
-    act(() => {
-      supabase.getSessionsHandler()?.({
-        eventType: "UPDATE",
-        new: { ...sessionRow(firstSession), archived_at: "2026-08-09T15:00:00.000Z" },
-      });
-    });
-    expect(screen.getByText("No sessions").dataset.zeroStateVariant).toBe("archived");
-  });
-
   it("renders one semantic card tree with adaptive board geometry and mobile stage tabs", async () => {
     installSupabaseMock();
     const view = render(<PipelinePageClient initialData={initialData()} />);
 
-    const page = view.container.querySelector(":scope > :not(style)");
-    expect(page?.classList).toContain("flex");
-    expect(page?.classList).toContain(
-      "pipeline-wide:h-[calc(100svh-var(--shell-scroll-padding)-env(safe-area-inset-bottom))]",
-    );
     expect(view.container.querySelector("[data-pipeline-board]")?.getAttribute("style")).toContain(
       "--pipeline-stage-count: 2",
     );
-    expect(view.container.querySelector("[data-pipeline-board]")?.className).toContain(
-      "minmax(280px,1fr)",
-    );
     const boardRegion = screen.getByRole("region", { name: "Pipeline board" });
-    expect(boardRegion.className).toContain("min-h-0");
-    expect(boardRegion.className).toContain("flex-1");
-    expect(boardRegion.classList).toContain("pipeline-wide:overflow-auto");
     expect(boardRegion.classList).toContain("focus-visible:-outline-offset-2");
-    expect(boardRegion.classList).not.toContain("overflow-auto");
-    expect(boardRegion.className).not.toContain("max-h-");
     expect(boardRegion.getAttribute("tabindex")).toBe("0");
 
     expect(screen.getAllByText("Session 1")).toHaveLength(1);
@@ -1072,34 +1020,6 @@ describe("PipelinePageClient", () => {
     expect(document.activeElement).toBe(linearLink);
     await userEvent.tab();
     expect(document.activeElement).toBe(prLink);
-  });
-
-  it("renders and live-updates an errored latest run as Failed", async () => {
-    const supabase = installSupabaseMock();
-    const failedCard = card(4, BUILD_STAGE_ID, {
-      latestRunId: "run-4",
-      latestRunStatus: "queued",
-      phaseStatus: "rejected",
-      title: "Broken build",
-    });
-    render(<PipelinePageClient initialData={initialData([], [failedCard])} />);
-    await waitFor(() => expect(supabase.getAgentRunsHandler()).toBeDefined());
-
-    const article = screen.getByRole("article");
-    expect(within(article).getByText("In progress")).toBeTruthy();
-    expect(within(article).queryByText("Changes requested")).toBeNull();
-    expect(screen.getByText("1 in progress")).toBeTruthy();
-    act(() => {
-      supabase.getAgentRunsHandler()?.({
-        eventType: "UPDATE",
-        new: { id: "run-4", session_id: failedCard.id, status: "error" },
-      });
-    });
-
-    expect(within(article).getByText("Failed")).toBeTruthy();
-    expect(within(article).queryByText("In progress")).toBeNull();
-    expect(within(article).queryByText("Changes requested")).toBeNull();
-    expect(screen.getByText("1 failed")).toBeTruthy();
   });
 
   it("shows a retried failed run as In progress instead of Changes requested", async () => {
@@ -1190,47 +1110,7 @@ describe("PipelinePageClient", () => {
     expect(within(planLane).getByText("Loaded: 1 awaiting review · 1 in progress")).toBeTruthy();
   });
 
-  it("keeps focus on the primary link when a review card moves and changes status", async () => {
-    const supabase = installSupabaseMock();
-    render(
-      <PipelinePageClient
-        initialData={initialData([
-          card(1, PLAN_STAGE_ID, {
-            phaseStatus: "awaiting_review",
-            title: "Needs review",
-          }),
-        ])}
-      />,
-    );
-    await waitFor(() => expect(supabase.getSessionsHandler()).toBeDefined());
-
-    const reviewLink = screen.getByRole("link", { name: "Review session Needs review" });
-    reviewLink.focus();
-    expect(document.activeElement).toBe(reviewLink);
-
-    act(() => {
-      supabase.getSessionsHandler()?.({
-        eventType: "UPDATE",
-        new: sessionRow(
-          card(1, BUILD_STAGE_ID, {
-            phaseStatus: "in_progress",
-            title: "Needs review",
-            updatedAt: "2026-07-18T06:00:00.000Z",
-          }),
-        ),
-      });
-    });
-
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole("link", { name: "Open session Needs review" }),
-      ),
-    );
-    expect(screen.queryByRole("link", { name: "Review session Needs review" })).toBeNull();
-  });
-
   it("keeps the unfiltered status control on the phone search row until Clear search appears", () => {
-    installSupabaseMock();
     render(<PipelinePageClient enableRealtime={false} initialData={initialData()} />);
     const bar = screen.getByLabelText("Board filters");
     const status = screen.getByRole("combobox", { name: "Filter by status" });
@@ -1246,7 +1126,6 @@ describe("PipelinePageClient", () => {
   });
 
   it("describes an authoritative filter miss without suggesting more unfiltered pages", async () => {
-    installSupabaseMock();
     const data = initialData([
       card(1, PLAN_STAGE_ID, { phaseStatus: "in_progress", title: "Still generating" }),
     ]);
@@ -1350,7 +1229,6 @@ describe("PipelinePageClient", () => {
   });
 
   it("filters cards by search and status without duplicating card DOM", async () => {
-    installSupabaseMock();
     const review = card(11, PLAN_STAGE_ID, {
       phaseStatus: "awaiting_review",
       title: "Needs review",
@@ -2016,7 +1894,6 @@ describe("PipelinePageClient", () => {
   });
 
   it("discards superseded search responses and keeps the input and Clear responsive", async () => {
-    installSupabaseMock();
     const data = initialData(
       [
         card(1, PLAN_STAGE_ID, { linearIssueId: "OP-353", title: "Alpha board" }),

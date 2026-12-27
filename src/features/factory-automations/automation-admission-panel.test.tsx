@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { automationAdmissionControlSchema } from "@/lib/factory-automations/admission-control-contracts";
 
 import { AutomationAdmissionPanel } from "./automation-admission-panel";
+import type { AutomationScheduleEvidence } from "./automation-schedule-preview";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -112,17 +113,24 @@ it("keeps newer server status when an older command response comes back later", 
   expect(screen.getByRole("button", { name: "Pause new sessions" })).toBeEnabled();
 });
 
+const loaded: AutomationScheduleEvidence = {
+  asOf: "2030-01-07T10:00:00Z",
+  current: true,
+  archived: false,
+  paused: true,
+  available: true,
+  next: [],
+  catchUp: { through: "2030-01-07T10:00:00Z", occurrenceAt: "2030-01-07T09:00:00Z" },
+  lastResume: { through: "2030-01-06T10:00:00Z", occurrenceAt: null },
+};
+
 it("offers Pause and Resume without waiting for schedule evidence", async () => {
-  type Evidence = Awaited<NonNullable<Parameters<typeof AutomationAdmissionPanel>[0]["schedule"]>>;
-  let resolve: (value: Evidence) => void = () => undefined;
-  const schedule = new Promise<Evidence>((done) => {
-    resolve = done;
-  });
+  const pending = Promise.withResolvers<AutomationScheduleEvidence>();
   const props = {
     activeRevision: true,
     endpoint: "/admission-control",
     publishedRevision: 2,
-    schedule,
+    schedule: pending.promise,
     scheduleTimeZone: "Etc/UTC",
   };
   render(<AutomationAdmissionPanel {...props} initial={enabled} />);
@@ -133,19 +141,7 @@ it("offers Pause and Resume without waiting for schedule evidence", async () => 
   expect(screen.getByRole("button", { name: "Resume new sessions" })).toBeEnabled();
   expect(screen.getByText("Resuming can queue one missed event from the schedule.")).toBeVisible();
 
-  await act(async () => {
-    resolve({
-      asOf: "2030-01-07T10:00:00Z",
-      current: true,
-      archived: false,
-      paused: true,
-      available: true,
-      next: [],
-      catchUp: { through: "2030-01-07T10:00:00Z", occurrenceAt: "2030-01-07T09:00:00Z" },
-      lastResume: { through: "2030-01-06T10:00:00Z", occurrenceAt: null },
-    });
-    await schedule;
-  });
+  await act(async () => pending.resolve(loaded));
   expect(await screen.findByText(/resuming would queue one missed event/)).toHaveTextContent(
     "9:00 AM",
   );
@@ -153,17 +149,6 @@ it("offers Pause and Resume without waiting for schedule evidence", async () => 
 });
 
 it("drops schedule evidence from before a refresh", async () => {
-  type Evidence = Awaited<NonNullable<Parameters<typeof AutomationAdmissionPanel>[0]["schedule"]>>;
-  const loaded: Evidence = {
-    asOf: "2030-01-07T10:00:00Z",
-    current: true,
-    archived: false,
-    paused: true,
-    available: true,
-    next: [],
-    catchUp: { through: "2030-01-07T10:00:00Z", occurrenceAt: "2030-01-07T09:00:00Z" },
-    lastResume: { through: "2030-01-06T10:00:00Z", occurrenceAt: null },
-  };
   const props = {
     activeRevision: true,
     endpoint: "/admission-control",
@@ -177,7 +162,7 @@ it("drops schedule evidence from before a refresh", async () => {
   expect(screen.getByText(/Last resumed/)).toBeVisible();
 
   // The refreshed page couldn't read the schedule: the earlier result must not stand in for it.
-  const second = Promise.resolve({ ...loaded, available: false } as Evidence);
+  const second = Promise.resolve({ ...loaded, available: false } as AutomationScheduleEvidence);
   rerender(<AutomationAdmissionPanel {...props} schedule={second} />);
   await act(async () => {
     await second;

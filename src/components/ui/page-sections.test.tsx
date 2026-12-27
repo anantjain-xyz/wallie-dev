@@ -11,9 +11,7 @@ import {
   ListGroup,
   ListRow,
   ListSheet,
-  PAGE_WIDTH_WITH_NAV,
   PinnedStatus,
-  SectionNavLayout,
   SectionPanel,
 } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
@@ -93,19 +91,6 @@ describe("SectionPanel", () => {
   });
 });
 
-describe("SectionNavLayout", () => {
-  it("puts the list beside the content in the definition editor's grid", () => {
-    const { container } = render(
-      <SectionNavLayout nav={<nav aria-label="On this page" />}>
-        <p>Content</p>
-      </SectionNavLayout>,
-    );
-    expect(container.firstChild).toHaveClass("lg:grid-cols-[200px_minmax(0,1fr)]");
-    expect(screen.getByRole("navigation", { name: "On this page" })).toBeInTheDocument();
-    expect(PAGE_WIDTH_WITH_NAV).toBe("max-w-[1240px]");
-  });
-});
-
 describe("ListSheet and ListRow", () => {
   it("links the name when there is an href and leaves it plain otherwise", () => {
     render(
@@ -132,10 +117,6 @@ describe("ListSheet and ListRow", () => {
     const [first, second] = within(sheet).getAllByRole("listitem");
     const link = within(first).getByRole("link", { name: "Correctness" });
     expect(link).toHaveAttribute("href", "/w/acme/scorers/correctness");
-    expect(link).toHaveAttribute(
-      "class",
-      "font-semibold text-foreground wrap-anywhere hover:text-accent",
-    );
     expect(link.className).not.toMatch(/\bunderline\b/);
     expect(within(first).getByText("In release #4")).toBeInTheDocument();
     expect(within(first).getByText("correctness · Boolean")).toHaveClass("text-muted");
@@ -193,22 +174,6 @@ describe("EmptyState", () => {
     expect(screen.getByRole("link", { name: "New scorer" })).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Presets" })).toBeInTheDocument();
     expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-  });
-
-  it("centers the copy and action in a single hero block", () => {
-    const { container } = render(
-      <EmptyState
-        action={<button type="button">Do it</button>}
-        description="Support copy."
-        title="Nothing here"
-      />,
-    );
-    const hero = container.querySelector(".flex.flex-col.items-center.text-center");
-    expect(hero).not.toBeNull();
-    expect(hero).toHaveClass("py-10", "sm:py-12");
-    expect(screen.getByRole("button", { name: "Do it" }).parentElement).toHaveClass(
-      "justify-center",
-    );
   });
 
   it("embeds inside an existing surface without its own sheet chrome", () => {

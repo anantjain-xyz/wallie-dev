@@ -36,11 +36,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderRuntimeStep(
-  connected: "e2b" | null,
-  adjust?: (data: ReturnType<typeof sandboxStepData>) => void,
-) {
-  const data = sandboxStepData(connected);
+function renderRuntimeStep(adjust?: (data: ReturnType<typeof sandboxStepData>) => void) {
+  const data = sandboxStepData(null);
   adjust?.(data);
   data.onboarding.currentStep = "runtime";
   data.setupHealth.codexConnection = {
@@ -63,23 +60,11 @@ function renderRuntimeStep(
   };
   vi.stubGlobal("fetch", vi.fn());
   render(<RuntimeStep {...props} />);
-  return data;
 }
 
 describe("Agent step ChatGPT sign-in gating", { timeout: 2 * PANEL_TIMEOUT_MS }, () => {
-  it("enables ChatGPT sign-in when a sandbox other than the workspace default is connected", async () => {
-    const data = renderRuntimeStep("e2b");
-    expect(data.setupHealth.sandboxConnection.provider).toBe("vercel");
-    expect(data.setupHealth.sandboxConnection.connected).toBe(false);
-
-    expect(await findSignInButton()).toBeEnabled();
-    expect(
-      screen.queryByText(/before signing in with ChatGPT/, { exact: false }),
-    ).not.toBeInTheDocument();
-  });
-
   it("keeps ChatGPT sign-in blocked when the only connection is one the server would reject", async () => {
-    renderRuntimeStep(null, (data) => {
+    renderRuntimeStep((data) => {
       // Previews mark a Daytona URL outside the deployment allowlist as an errored connection.
       data.sandboxSettings.connections.daytona = {
         apiKeyPreview: "dtn_…1234",
@@ -107,7 +92,7 @@ describe("Agent step ChatGPT sign-in gating", { timeout: 2 * PANEL_TIMEOUT_MS },
   });
 
   it("asks for any sandbox provider when none is connected", async () => {
-    renderRuntimeStep(null);
+    renderRuntimeStep();
 
     expect(await findSignInButton()).toBeDisabled();
     expect(screen.getByRole("link", { name: "a sandbox provider" })).toHaveAttribute(

@@ -90,11 +90,10 @@ it("shows the eligible selector for an ordinary unselected leaf", () => {
   );
   expect(html).toContain("Choose a factory");
   expect(html).toContain("Factory picker");
-  expect(html).not.toContain("Select a factory to open");
   expect(html).not.toContain("View all sessions");
 });
 
-it("offers authorized management when an unselected view has no choices", () => {
+it("says an unselected view has no choices even when the viewer can manage factories", () => {
   const manageFactoriesHref = "/w/acme/workspace/factories#factories";
   const html = renderToStaticMarkup(
     <WorkspaceScopeRequired
@@ -105,9 +104,6 @@ it("offers authorized management when an unselected view has no choices", () => 
     />,
   );
   expect(html).toContain("No factories are available for this view");
-  expect(html).toMatch(/href="\/w\/acme\/workspace\/factories#factories"[^>]*>Manage factories/);
-  expect(html).not.toContain("Ask a workspace admin");
-  expect(html).not.toContain("Factory picker");
 });
 
 it.each(["analytics", "failures", "improvements", "benchmarks"] as const)(

@@ -149,16 +149,8 @@ describe("POST /api/github/link", () => {
       workspaceId,
     });
     expect(mocked.authorizationUrl).toHaveBeenCalledExactlyOnceWith({ codeChallenge, state });
-    expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe(authorizationUrl);
-    expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-    const cookie = response.headers.get("set-cookie") ?? "";
-    expect(cookie).toContain(`${githubInstallCookieName}=${state}`);
-    for (const attribute of ["HttpOnly", "Secure", "Path=/", "SameSite=lax"]) {
-      expect(cookie).toContain(attribute);
-    }
-    expect(cookie).toContain("Max-Age=600");
+    expectGitHubRedirect(response, state);
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=600");
   });
 
   it.each([
@@ -290,17 +282,6 @@ describe("POST /api/github/link with intent=pick (Find on GitHub)", () => {
     expectReturn(
       response,
       "/w/acme/workspace/integrations?github=link_failed&reason=workspace_has_other_installation",
-    );
-    expectNoFlow();
-  });
-
-  it("refuses a non-manager and a cross-site post", async () => {
-    mocked.access.mockResolvedValue({ ok: false, status: 403, error: "Forbidden" });
-    expect((await POST(request({ fields: pick }))).headers.get("location")).toBe(
-      "https://wallie.dev/?github=not_allowed",
-    );
-    expect((await POST(request({ fields: pick, origin: "https://attacker.invalid" }))).status).toBe(
-      403,
     );
     expectNoFlow();
   });

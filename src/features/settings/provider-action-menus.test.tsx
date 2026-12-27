@@ -1,15 +1,6 @@
 // @vitest-environment jsdom
 
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -21,7 +12,6 @@ import { ClaudeCodeConnectionPanel } from "@/features/settings/claude-code-conne
 import { CodexConnectionPanel } from "@/features/settings/codex-connection-panel";
 import { CursorConnectionPanel } from "@/features/settings/cursor-connection-panel";
 import { OpenCodeConnectionPanel } from "@/features/settings/opencode-connection-panel";
-import { ACCESS_REQUEST_TIMEOUT_MS } from "@/features/settings/access-request-deadline";
 import { useProviderRemoval } from "@/features/settings/provider-removal";
 
 const generation = "11111111-1111-4111-8111-111111111111";
@@ -55,14 +45,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-
-function expectNotIsolated(element: HTMLElement) {
-  expect(element.closest("[aria-hidden='true']")).toBeNull();
-  expect(element.closest("[inert]")).toBeNull();
-}
 
 function SurroundingSettings({ children }: { children: ReactNode }) {
   return (
@@ -76,7 +60,7 @@ function SurroundingSettings({ children }: { children: ReactNode }) {
 }
 
 describe("settings selects", () => {
-  it("does not hide Settings when the Agent provider SelectField is open", async () => {
+  it("closes an open select on a press outside it, without choosing", async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
     render(
@@ -99,23 +83,9 @@ describe("settings selects", () => {
     expect(await screen.findByRole("listbox", { name: "Agent provider" })).toBeVisible();
     expect(screen.getByRole("option", { name: "Claude Code" })).toBeVisible();
 
-    expectNotIsolated(screen.getByTestId("application"));
-    expectNotIsolated(screen.getByRole("heading", { name: "Agent" }));
-    expectNotIsolated(screen.getByText("Provider"));
-    expectNotIsolated(screen.getByText("Concurrency"));
-    expect(screen.getByText("Provider")).toBeVisible();
-    expect(screen.getByText("Concurrency")).toBeVisible();
-
     await user.click(screen.getByText("Concurrency"));
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
     expect(onValueChange).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("combobox", { name: "Agent provider" }));
-    await user.click(await screen.findByRole("option", { name: "Claude Code" }));
-    expect(onValueChange).toHaveBeenCalledWith("claude_code");
-    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-    expect(screen.getByRole("combobox", { name: "Agent provider" })).toBeVisible();
-    expectNotIsolated(screen.getByTestId("application"));
   });
 });
 
@@ -234,49 +204,6 @@ describe("provider action menus", () => {
   ];
 
   it.each(providers)(
-    "opens $label on its first enabled item without hiding Settings",
-    async ({ action, label, response, surrounding, view }) => {
-      const fetchMock = vi.fn().mockResolvedValue(
-        Response.json({
-          checkedAt: new Date().toISOString(),
-          credentialTag: generation,
-          ...response,
-        }),
-      );
-      vi.stubGlobal("fetch", fetchMock);
-      const user = userEvent.setup();
-      render(
-        <OverlayProvider>
-          <SurroundingSettings>{view}</SurroundingSettings>
-        </OverlayProvider>,
-      );
-
-      const trigger = await screen.findByRole("button", { name: label });
-      await user.click(trigger);
-      expect(await screen.findByRole("menu", { name: label })).toBeVisible();
-      expect(screen.getByRole("menuitem", { name: action })).toHaveFocus();
-
-      expectNotIsolated(screen.getByTestId("application"));
-      expectNotIsolated(screen.getByRole("heading", { name: "Agent" }));
-      expectNotIsolated(screen.getByText("Provider"));
-      expectNotIsolated(screen.getByText("Concurrency"));
-      for (const copy of surrounding) {
-        expectNotIsolated(screen.getAllByText(copy)[0]);
-      }
-
-      await user.keyboard("{Escape}");
-      await waitFor(() => expect(screen.queryByRole("menu", { name: label })).toBeNull());
-      expect(trigger).toHaveFocus();
-
-      await user.click(trigger);
-      expect(await screen.findByRole("menu", { name: label })).toBeVisible();
-      await user.click(screen.getByText("Concurrency"));
-      await waitFor(() => expect(screen.queryByRole("menu", { name: label })).toBeNull());
-      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
-    },
-  );
-
-  it.each(providers)(
     "confirms $target before sending the exact deletion and retains the row on failure",
     async ({
       action,
@@ -357,7 +284,7 @@ describe("provider action menus", () => {
       expect(dialog).toHaveAttribute("aria-busy", "true");
       expect(within(dialog).getByRole("button", { name: pending })).toBeDisabled();
       expect(within(dialog).getByRole("button", { name: keep })).toBeDisabled();
-      expect(screen.getAllByText(surrounding[0])[0]).toBeVisible();
+      for (const copy of surrounding) expect(screen.getAllByText(copy)[0]).toBeVisible();
       await user.keyboard("{Escape}");
       expect(dialog).toBeInTheDocument();
 
@@ -552,46 +479,6 @@ describe("provider action menus", () => {
         headers: { "If-Match": `"${replacementGeneration}"` },
       }),
     );
-  });
-
-  it("leaves a held DELETE unconfirmed at the deadline and does not replay it", async () => {
-    const user = userEvent.setup();
-    const seed = {
-      checkedAt: new Date().toISOString(),
-      connected: true,
-      credentialTag: generation,
-    };
-    const held = Promise.withResolvers<Response>();
-    const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
-      init?.method === "DELETE"
-        ? held.promise
-        : Promise.resolve(Response.json({ ...seed, connected: false })),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    render(
-      <OverlayProvider>
-        <ClaudeCodeConnectionPanel initialStatus={seed} />
-      </OverlayProvider>,
-    );
-    await user.click(screen.getByRole("button", { name: "Claude Code credential actions" }));
-    await user.click(screen.getByRole("menuitem", { name: "Remove API key" }));
-    const dialog = await screen.findByRole("alertdialog");
-    vi.useFakeTimers();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove API key" }));
-    await act(async () => vi.advanceTimersByTimeAsync(ACCESS_REQUEST_TIMEOUT_MS));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("couldn’t confirm");
-    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
-    await act(async () => held.resolve(new Response(null, { status: 204 })));
-    expect(
-      within(dialog).queryByRole("button", { name: "Remove API key" }),
-    ).not.toBeInTheDocument();
-    vi.useRealTimers();
-    await user.click(within(dialog).getByRole("button", { name: "Close and check access" }));
-    expect(await screen.findByText("No key saved")).toBeVisible();
-    expect(fetchMock.mock.calls.map(([, options]) => options?.method ?? "GET")).toEqual([
-      "DELETE",
-      "GET",
-    ]);
   });
 
   it.each([

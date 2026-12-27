@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useRef, useState } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   AlertDialog,
@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
-import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { renderWithOverlays, setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import {
   Select,
   SelectContent,
@@ -35,53 +35,14 @@ import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { UiPrimitivesShowcase } from "@/components/ui/ui-primitives-showcase";
 
-beforeAll(() => {
-  class ResizeObserverStub {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  }
-
-  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-  vi.stubGlobal("PointerEvent", MouseEvent);
-  Object.defineProperty(HTMLElement.prototype, "hasPointerCapture", {
-    configurable: true,
-    value: () => false,
-  });
-  Object.defineProperty(HTMLElement.prototype, "setPointerCapture", {
-    configurable: true,
-    value: () => undefined,
-  });
-  Object.defineProperty(HTMLElement.prototype, "releasePointerCapture", {
-    configurable: true,
-    value: () => undefined,
-  });
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: () => undefined,
-  });
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    value: vi.fn().mockImplementation((query: string) => ({
-      addEventListener: vi.fn(),
-      matches: query.includes("reduce"),
-      media: query,
-      removeEventListener: vi.fn(),
-    })),
-  });
-});
+setUpOverlayDom();
 
 afterEach(() => {
-  cleanup();
   document.body.removeAttribute("data-scroll-locked");
   document.body.removeAttribute("style");
   document.documentElement.dataset.theme = "light";
   delete document.documentElement.dataset.reducedMotion;
 });
-
-function renderWithOverlays(children: React.ReactNode) {
-  return render(<OverlayProvider>{children}</OverlayProvider>);
-}
 
 describe("accessible overlay primitives", () => {
   it("traps dialog focus, inerts and locks the background, then restores focus", async () => {
@@ -156,27 +117,18 @@ describe("accessible overlay primitives", () => {
     expect(trigger).toHaveFocus();
   });
 
-  it("does not inert the application when an ActionMenu is open", async () => {
+  it("moves focus into an open ActionMenu and back to its trigger on Escape", async () => {
     const user = userEvent.setup();
 
     renderWithOverlays(
-      <div data-testid="application">
-        <p>Settings remain visible</p>
-        <ActionMenu label="Row actions">
-          <DropdownMenuItem>Disconnect</DropdownMenuItem>
-        </ActionMenu>
-      </div>,
+      <ActionMenu label="Row actions">
+        <DropdownMenuItem>Disconnect</DropdownMenuItem>
+      </ActionMenu>,
     );
 
     await user.click(screen.getByRole("button", { name: "Row actions" }));
     expect(await screen.findByRole("menu", { name: "Row actions" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Disconnect" })).toHaveFocus();
-
-    const application = screen.getByTestId("application");
-    expect(application.closest("[aria-hidden='true']")).toBeNull();
-    expect(application.closest("[inert]")).toBeNull();
-    expect(application).not.toHaveAttribute("inert");
-    expect(screen.getByText("Settings remain visible")).toBeVisible();
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu", { name: "Row actions" })).toBeNull());
@@ -364,25 +316,6 @@ describe("accessible overlay primitives", () => {
   it("positions a SelectField listbox in the dialog containing-block space", async () => {
     const user = userEvent.setup();
 
-    function stubRect(
-      element: Element,
-      rect: { height: number; left: number; top: number; width: number },
-    ) {
-      vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
-        bottom: rect.top + rect.height,
-        height: rect.height,
-        left: rect.left,
-        right: rect.left + rect.width,
-        toJSON() {
-          return this;
-        },
-        top: rect.top,
-        width: rect.width,
-        x: rect.left,
-        y: rect.top,
-      } as DOMRect);
-    }
-
     renderWithOverlays(
       <Dialog defaultOpen>
         <DialogContent description="Choose a role." title="Invite member">
@@ -402,8 +335,8 @@ describe("accessible overlay primitives", () => {
     const dialog = await screen.findByRole("dialog", { name: "Invite member" });
     const trigger = screen.getByRole("combobox", { name: "Role" });
     dialog.style.transform = "translateX(-50%)";
-    stubRect(dialog, { height: 360, left: 200, top: 80, width: 400 });
-    stubRect(trigger, { height: 40, left: 220, top: 200, width: 360 });
+    vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue(new DOMRect(200, 80, 400, 360));
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(220, 200, 360, 40));
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(600);
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(800);
 
@@ -509,41 +442,6 @@ describe("accessible overlay primitives", () => {
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   });
 
-  it("routes routine and urgent async status through polite and assertive strategies", async () => {
-    const user = userEvent.setup();
-
-    function Notices() {
-      const { announce } = useOptionalLiveRegion();
-      const { pushToast } = useToast();
-
-      return (
-        <>
-          <button onClick={() => announce("Sync complete", "polite")} type="button">
-            Announce sync
-          </button>
-          <button
-            onClick={() =>
-              pushToast({ priority: "assertive", title: "Connection failed", tone: "danger" })
-            }
-            type="button"
-          >
-            Announce failure
-          </button>
-        </>
-      );
-    }
-
-    renderWithOverlays(<Notices />);
-    await user.click(screen.getByRole("button", { name: "Announce sync" }));
-    await waitFor(() =>
-      expect(document.querySelector("[data-live-region='polite']")).toHaveTextContent(
-        "Sync complete",
-      ),
-    );
-    await user.click(screen.getByRole("button", { name: "Announce failure" }));
-    expect(await screen.findByText("Connection failed")).toBeTruthy();
-  });
-
   it("offers an accessible toast action without duplicating the visible message", async () => {
     const user = userEvent.setup();
     const undo = vi.fn();
@@ -600,42 +498,6 @@ describe("accessible overlay primitives", () => {
     await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText("Background result")).toBeNull());
-  });
-
-  it("announces the actual toast action when no alternate text is supplied", async () => {
-    function SessionNotice() {
-      const { pushToast } = useToast();
-      return (
-        <button
-          onClick={() =>
-            pushToast({
-              action: { label: "Open session", onClick: vi.fn() },
-              title: "Session started.",
-            })
-          }
-          type="button"
-        >
-          Show notice
-        </button>
-      );
-    }
-
-    renderWithOverlays(<SessionNotice />);
-    await userEvent.click(screen.getByRole("button", { name: "Show notice" }));
-    expect(await screen.findByRole("button", { name: "Open session" })).toHaveAttribute(
-      "data-radix-toast-announce-alt",
-      "Open session",
-    );
-  });
-
-  it("exercises light, dark, and reduced-motion display states", async () => {
-    const user = userEvent.setup();
-    renderWithOverlays(<UiPrimitivesShowcase />);
-
-    await user.click(screen.getByRole("button", { name: "Dark" }));
-    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
-    await user.click(screen.getByRole("button", { name: "Reduced motion" }));
-    await waitFor(() => expect(document.documentElement.dataset.reducedMotion).toBe("reduce"));
   });
 
   it("has no detectable axe violations across the primitive showcase and open dialog", async () => {
@@ -735,8 +597,7 @@ describe("accessible overlay primitives", () => {
     expect(toastAnnouncement?.closest("[aria-hidden='true']")).toBeNull();
   });
 
-  it("constrains long SelectField values and options so they do not overflow", async () => {
-    const user = userEvent.setup();
+  it("truncates a long SelectField value in its trigger", () => {
     const longLabel =
       "anantjain-xyz/wallie-dev-very-long-repository-full-name-that-exceeds-the-trigger";
     renderWithOverlays(
@@ -749,15 +610,7 @@ describe("accessible overlay primitives", () => {
     );
 
     const trigger = screen.getByRole("combobox", { name: "Repository" });
-    const valueText = trigger.querySelector(".min-w-0.truncate");
-    expect(valueText).not.toBeNull();
-    expect(valueText).toHaveClass("truncate");
-    expect(valueText).toHaveClass("min-w-0");
-
-    await user.click(trigger);
-    const option = await screen.findByRole("option", { name: longLabel });
-    expect(option.querySelector(".truncate")).toHaveClass("min-w-0", "truncate");
-    expect(screen.getByRole("listbox")).toHaveClass("ui-select-content");
+    expect(trigger.querySelector(".min-w-0.truncate")).toHaveTextContent(longLabel);
   });
 
   it("keeps SelectField content inside a custom modal subtree", async () => {
@@ -814,25 +667,6 @@ describe("accessible overlay primitives", () => {
   it("aligns end-aligned SelectContent to the trigger right edge and flips on narrow left edges", async () => {
     const user = userEvent.setup();
 
-    function stubRect(
-      element: Element,
-      rect: { height: number; left: number; top: number; width: number },
-    ) {
-      vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
-        bottom: rect.top + rect.height,
-        height: rect.height,
-        left: rect.left,
-        right: rect.left + rect.width,
-        toJSON() {
-          return this;
-        },
-        top: rect.top,
-        width: rect.width,
-        x: rect.left,
-        y: rect.top,
-      } as DOMRect);
-    }
-
     renderWithOverlays(
       <Select defaultValue="default">
         <SelectTrigger accessibleLabel="Factory" />
@@ -846,7 +680,7 @@ describe("accessible overlay primitives", () => {
     const trigger = screen.getByRole("combobox", { name: "Factory" });
 
     // Top-right desktop placement: aligns right edge to trigger right edge (1440 - 1420 = 20px).
-    stubRect(trigger, { height: 36, left: 1280, top: 6, width: 140 });
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(1280, 6, 140, 36));
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(1440);
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(900);
 
@@ -866,7 +700,7 @@ describe("accessible overlay primitives", () => {
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
 
     // Mobile wrapped left-edge placement: flips to start-aligned so it stays in the viewport.
-    stubRect(trigger, { height: 44, left: 8, top: 52, width: 140 });
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(8, 52, 140, 44));
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(390);
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(844);
 

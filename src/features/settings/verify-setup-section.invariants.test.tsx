@@ -104,7 +104,7 @@ const setups: fc.Arbitrary<Setup> = fc.record({
 
 describe("Verify setup section", () => {
   // Fix: a183d38a (#159)
-  it("counts as passing exactly the checks shown as done or skipped, and as blocked only checks shown as blocked", () => {
+  it("counts as passing exactly the checks shown as done or skipped, and every other check as needing attention", () => {
     fc.assert(
       fc.property(setups, (setup) => {
         withSection(setup, (section) => {
@@ -114,7 +114,9 @@ describe("Verify setup section", () => {
             rowsOf(section).filter(({ status = "" }) => statuses.includes(status)).length;
           expect(rowsOf(section).length).toBeGreaterThan(0);
           expect(count(/(\d+) passing/)).toBe(shownAs("done", "skipped"));
-          expect(count(/(\d+) blocked/)).toBe(shownAs("blocked"));
+          expect(count(/(\d+) needs? attention/)).toBe(
+            rowsOf(section).length - shownAs("done", "skipped"),
+          );
         });
       }),
       { numRuns: 40 },

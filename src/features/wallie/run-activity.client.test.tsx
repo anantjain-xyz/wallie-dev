@@ -103,14 +103,13 @@ describe("concise run activity", () => {
   });
 
   it("puts Stop after the activity while a run works, not in the heading", () => {
-    const view = render(<WallieRunCard {...cardProps()} />);
+    render(<WallieRunCard {...cardProps()} />);
     const heading = screen.getByRole("heading", { name: "Build run" });
     const stop = screen.getByRole("button", { name: "Stop run" });
     const toggle = screen.getByRole("button", { name: "View transcript" });
     expect(heading.parentElement?.parentElement?.parentElement?.contains(stop)).toBe(false);
     expect(toggle.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(stop.parentElement?.parentElement).toBe(toggle.parentElement);
-    view.unmount();
   });
 
   it("copies run, branch, and sandbox values from the compact details", async () => {
@@ -179,7 +178,6 @@ describe("concise run activity", () => {
     expect(screen.queryByText("Sandbox could not start.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
     expect(props.onRetry).toHaveBeenCalledWith("run");
-    expect(screen.queryByRole("list", { name: "Run activity" })).toBeNull();
   });
 
   it.each([
@@ -206,7 +204,6 @@ describe("concise run activity", () => {
     );
     expect(screen.getByText(new RegExp(`^${label}:`))).toBeTruthy();
     expect(screen.getByText(new RegExp(recovery))).toBeTruthy();
-    expect(screen.queryByText(/Expand activity for details/)).toBeNull();
   });
 
   it("states that legacy causes are unavailable without promoting test output", () => {

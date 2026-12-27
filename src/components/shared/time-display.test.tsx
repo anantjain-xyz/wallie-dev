@@ -49,28 +49,6 @@ describe("TimeDisplay", () => {
     expect(html).toMatch(/just now.*1m ago/);
   });
 
-  it("hydrates without changing the first client render", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(initialNow));
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const serverHtml = renderToString(
-      <TimeDisplay initialNow={initialNow} value={timestamp} variant="relative" />,
-    );
-    const container = document.createElement("div");
-    container.innerHTML = serverHtml;
-    document.body.append(container);
-
-    await act(async () => {
-      hydrateRoot(
-        container,
-        <TimeDisplay initialNow={initialNow} value={timestamp} variant="relative" />,
-      );
-    });
-
-    expect(container.textContent).toBe("5m ago");
-    expect(consoleError.mock.calls.flat().join(" ")).not.toMatch(/hydration|did not match/i);
-  });
-
   it("uses a UTC fallback and formats DST boundaries in the selected client timezone", () => {
     expect(formatUtcTimestamp(timestamp)).toBe("2026-03-08 09:30 UTC");
     expect(

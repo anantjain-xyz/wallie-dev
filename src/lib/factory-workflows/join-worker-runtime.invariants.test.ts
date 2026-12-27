@@ -21,7 +21,7 @@ describe("canonical pull request sync after a workflow join", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const withSecret = fc
       .string({ maxLength: 30 })
-      .map((text) => `${text} Authorization: Bearer ${secret}`);
+      .map((text) => `Drain failed. ${text} Authorization: Bearer ${secret}`);
     const thrown = fc.oneof(
       withSecret.map((message) => new Error(message)),
       withSecret.map((message) => new Error("Drain failed.", { cause: new Error(message) })),
@@ -54,7 +54,13 @@ describe("canonical pull request sync after a workflow join", () => {
               ? [
                   [
                     "[factory-workflow-join] canonical PR drain deferred",
-                    { sessionId: "session", runId: "run", error: expect.any(String) },
+                    {
+                      sessionId: "session",
+                      runId: "run",
+                      error: expect.stringContaining(
+                        failure.error ? "Drain failed." : "Non-error value",
+                      ),
+                    },
                   ],
                 ]
               : [],

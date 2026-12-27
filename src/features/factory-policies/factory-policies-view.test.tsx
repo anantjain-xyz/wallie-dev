@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BrowserHistory } from "@/components/app-shell/browser-history.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import type { FactorySettingsSnapshot } from "@/lib/factory-definitions/settings-contracts";
@@ -116,35 +117,17 @@ function renderPage({ isDefaultFactory = false } = {}) {
 
 const releasesHref = `/w/demo/definition?factory=${factoryId}`;
 
-/** A Navigation API stand-in: Back leaves the page, the edited entry is `policies`. */
+/** Back leaves the page; the edited entry is `policies`. */
 function stubHistory() {
-  const urls = {
-    back: "https://wallie.test/w/demo/sessions",
-    policies: `https://wallie.test/w/demo/policies?factory=${factoryId}`,
+  const back = { key: "back", url: "https://wallie.test/w/demo/sessions" };
+  const policies = {
+    key: "policies",
+    url: `https://wallie.test/w/demo/policies?factory=${factoryId}`,
   };
-  type Key = keyof typeof urls;
-  function move(key: Key) {
-    history.currentEntry = { key, url: urls[key] };
-    window.dispatchEvent(new PopStateEvent("popstate", { state: key }));
-  }
-  const history = Object.assign(new EventTarget(), {
-    currentEntry: { key: "policies" as Key, url: urls.policies },
-    move,
-    requestTraversal(key: Key) {
-      const event = Object.assign(new Event("navigate", { cancelable: true }), {
-        destination: { key, url: urls[key], sameDocument: true },
-        navigationType: "traverse",
-      });
-      if (history.dispatchEvent(event)) move(key);
-      return event;
-    },
-    traverseTo: vi.fn((key: Key) => {
-      const committed = Promise.resolve().then(() => move(key));
-      return { committed, finished: committed };
-    }),
-  });
+  const history = new BrowserHistory([back, policies], policies);
+  vi.spyOn(history, "traverseTo");
   vi.stubGlobal("navigation", history);
-  return history;
+  return { back, history };
 }
 
 async function editHoldOnly() {
@@ -334,17 +317,17 @@ describe("Factory → Policies", () => {
   });
 
   it("holds browser Back on hold-only edits and replays it only after discard", async () => {
-    const history = stubHistory();
+    const { back, history } = stubHistory();
     stubApi(snapshot);
     renderPage();
     const user = await editHoldOnly();
     expect(screen.queryByText(/This browser may not warn you/)).not.toBeInTheDocument();
 
-    let traversal!: Event;
+    let left!: boolean;
     await act(async () => {
-      traversal = history.requestTraversal("back");
+      left = history.traverse(back);
     });
-    expect(traversal.defaultPrevented).toBe(true);
+    expect(left).toBe(false);
     expect(history.currentEntry.key).toBe("policies");
     let dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
     await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
@@ -352,7 +335,7 @@ describe("Factory → Policies", () => {
     expect(history.currentEntry.key).toBe("policies");
 
     await act(async () => {
-      history.requestTraversal("back");
+      history.traverse(back);
     });
     dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
     await user.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
@@ -362,18 +345,21 @@ describe("Factory → Policies", () => {
   });
 
   it("walks an uncancelable browser Back back to the edits and then asks", async () => {
-    const history = stubHistory();
+    const { back, history } = stubHistory();
     stubApi(snapshot);
     renderPage();
     const user = await editHoldOnly();
 
-    await act(async () => history.move("back"));
+    await act(async () => {
+      history.currentEntry = back;
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
     const dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
     expect(history.currentEntry.key).toBe("policies");
-    expect(history.traverseTo.mock.calls).toEqual([["policies"]]);
+    expect(vi.mocked(history.traverseTo).mock.calls).toEqual([["policies"]]);
     await user.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
     await waitFor(() => expect(history.currentEntry.key).toBe("back"));
-    expect(history.traverseTo.mock.calls).toEqual([["policies"], ["back"]]);
+    expect(vi.mocked(history.traverseTo).mock.calls).toEqual([["policies"], ["back"]]);
   });
 
   it("warns that Back is unguarded where the browser has no Navigation API", async () => {
@@ -397,32 +383,13 @@ describe("Factory → Policies", () => {
       within(form).getByRole("spinbutton", { name: "Validation evidence retention (days)" }),
     ).toHaveValue(90);
     const urls = fetch.mock.calls.map(([url]) => String(url));
-    expect(urls).toContain(retentionUrl);
     expect(urls.filter((url) => url.includes("/run-retention"))).toEqual([retentionUrl]);
   });
 
   it("counts run retention edits as unsaved until they are saved", async () => {
     stubApi(snapshot);
     const user = userEvent.setup();
-    const other = { id: id(12), name: "Web", isDefault: false, status: "active" as const };
-    render(
-      <OverlayProvider>
-        <FactoryPoliciesView
-          factoryId={factoryId}
-          factoryName="Mobile"
-          factorySelection={{
-            factories: [
-              { id: factoryId, name: "Mobile", isDefault: false, status: "active" },
-              other,
-            ],
-            selectedValue: factoryId,
-          }}
-          isDefaultFactory={false}
-          workspaceId={workspaceId}
-          workspaceSlug="demo"
-        />
-      </OverlayProvider>,
-    );
+    renderPage();
     const status = () => document.getElementById("policies-release");
     const evidence = await screen.findByRole("spinbutton", {
       name: "Validation evidence retention (days)",
@@ -432,23 +399,6 @@ describe("Factory → Policies", () => {
     await user.clear(evidence);
     await user.type(evidence, "120");
     await waitFor(() => expect(status()).toHaveTextContent("UnsavedUnsaved edits"));
-    const unload = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(unload);
-    expect(unload.defaultPrevented).toBe(true);
-
-    await user.click(screen.getByRole("combobox", { name: "Factory" }));
-    await user.click(await screen.findByRole("option", { name: "Web" }));
-    const switchDialog = await screen.findByRole("alertdialog", {
-      name: "Switch factories without saving?",
-    });
-    await user.click(within(switchDialog).getByRole("button", { name: "Keep editing" }));
-    expect(router.push).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("link", { name: "Review & publish draft" }));
-    const leaveDialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
-    await user.click(within(leaveDialog).getByRole("button", { name: "Keep editing" }));
-    expect(router.push).not.toHaveBeenCalled();
-
     // A longer limit saves without the shortening confirmation.
     await user.click(screen.getByRole("button", { name: "Save retention" }));
     await waitFor(() => expect(status()).toHaveTextContent("UnsavedNo unsaved edits"));

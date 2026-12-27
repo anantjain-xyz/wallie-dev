@@ -1,4 +1,3 @@
-import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RunCatalogWorkspaceUnavailableError } from "@/features/wallie/run-catalog";
@@ -16,7 +15,7 @@ import {
   summarizeRunBudget,
 } from "@/features/wallie/run-inspector-data";
 import { RunTranscriptReadError, RunTranscriptResetError } from "@/features/wallie/run-transcript";
-import type { Database } from "@/lib/supabase/database.types";
+import { supabaseAnswering } from "@/features/wallie/supabase-fetch.fixtures";
 
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
@@ -102,58 +101,46 @@ function fixture({
   const mcpRequests: unknown[] = [];
   const profileRequests: unknown[] = [];
   const routingRequests: unknown[] = [];
-  const supabase = createClient<Database>("https://database.example.test", "test-key", {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: async (input, init) => {
-        const url = new URL(
-          typeof input === "string" ? input : input instanceof URL ? input : input.url,
-        );
-        requests.push(url);
-        const table = url.pathname.split("/").at(-1);
-        if (table === "get_run_skill_revisions") {
-          skillRequests.push(JSON.parse(String(init?.body)));
-          return table === failure
-            ? Response.json({ message: "private database error" }, { status: 403 })
-            : Response.json(revisions);
-        }
-        if (table === "get_run_mcp_manifest") {
-          mcpRequests.push(JSON.parse(String(init?.body)));
-          return Response.json(mcp);
-        }
-        if (table === "get_run_execution_profile") {
-          profileRequests.push(JSON.parse(String(init?.body)));
-          return table === failure
-            ? Response.json({ message: "private database error" }, { status: 403 })
-            : Response.json(executionProfile);
-        }
-        if (table === "get_run_routing_decision") {
-          routingRequests.push(JSON.parse(String(init?.body)));
-          return table === failure
-            ? Response.json({ message: "private database error" }, { status: 403 })
-            : Response.json(routingDecision);
-        }
-        const data =
-          table === "factory_run_credential_receipts"
-            ? credential
-              ? [receipt]
-              : []
-            : table === "session_git_checkpoints"
-              ? checkpoint
-                ? [{ artifact_id: artifactId }]
-                : []
-              : artifact
-                ? [artifactRow]
-                : [];
-        return new Response(
-          JSON.stringify(table === failure ? { message: "private database error" } : data),
-          {
-            status: table === failure ? 403 : 200,
-            headers: { "content-type": "application/json" },
-          },
-        );
-      },
-    },
+  const supabase = supabaseAnswering((url, init) => {
+    requests.push(url);
+    const table = url.pathname.split("/").at(-1);
+    if (table === "get_run_skill_revisions") {
+      skillRequests.push(JSON.parse(String(init?.body)));
+      return table === failure
+        ? Response.json({ message: "private database error" }, { status: 403 })
+        : Response.json(revisions);
+    }
+    if (table === "get_run_mcp_manifest") {
+      mcpRequests.push(JSON.parse(String(init?.body)));
+      return Response.json(mcp);
+    }
+    if (table === "get_run_execution_profile") {
+      profileRequests.push(JSON.parse(String(init?.body)));
+      return table === failure
+        ? Response.json({ message: "private database error" }, { status: 403 })
+        : Response.json(executionProfile);
+    }
+    if (table === "get_run_routing_decision") {
+      routingRequests.push(JSON.parse(String(init?.body)));
+      return table === failure
+        ? Response.json({ message: "private database error" }, { status: 403 })
+        : Response.json(routingDecision);
+    }
+    const data =
+      table === "factory_run_credential_receipts"
+        ? credential
+          ? [receipt]
+          : []
+        : table === "session_git_checkpoints"
+          ? checkpoint
+            ? [{ artifact_id: artifactId }]
+            : []
+          : artifact
+            ? [artifactRow]
+            : [];
+    return table === failure
+      ? Response.json({ message: "private database error" }, { status: 403 })
+      : Response.json(data);
   });
   return {
     requests,
@@ -647,13 +634,9 @@ describe("exact frozen input inspection", () => {
 
   it("reads the exact attempt while preserving safe receipt IDs for ordinary reviewers", async () => {
     const calls: unknown[] = [];
-    const supabase = createClient<Database>("https://database.example.test", "test-key", {
-      global: {
-        fetch: async (_input, request) => {
-          calls.push(JSON.parse(String(request?.body)));
-          return Response.json(projection([document]));
-        },
-      },
+    const supabase = supabaseAnswering((_url, request) => {
+      calls.push(JSON.parse(String(request?.body)));
+      return Response.json(projection([document]));
     });
     await expect(loadRunInspectorContext({ supabase, workspaceId, run })).resolves.toMatchObject({
       kind: "recorded",
@@ -670,9 +653,7 @@ describe("exact frozen input inspection", () => {
   ])(
     "fails closed if a reviewer projection includes private fields",
     async (unexpectedDocument) => {
-      const supabase = createClient<Database>("https://database.example.test", "test-key", {
-        global: { fetch: async () => Response.json(projection([unexpectedDocument])) },
-      });
+      const supabase = supabaseAnswering(() => Response.json(projection([unexpectedDocument])));
       await expect(loadRunInspectorContext({ supabase, workspaceId, run })).resolves.toEqual({
         kind: "unavailable",
       });
@@ -733,21 +714,11 @@ describe("session budget on the run page", () => {
   });
 
   function budgetClient(tables: Record<string, unknown>, requests: URL[] = []) {
-    return createClient<Database>("https://database.example.test", "test-key", {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: {
-        fetch: async (input) => {
-          const url = new URL(
-            typeof input === "string" ? input : input instanceof URL ? input : input.url,
-          );
-          requests.push(url);
-          const table = url.pathname.split("/").at(-1) ?? "";
-          const data = tables[table];
-          return data instanceof Response
-            ? data
-            : Response.json(data ?? [], { headers: { "content-type": "application/json" } });
-        },
-      },
+    return supabaseAnswering((url) => {
+      requests.push(url);
+      const table = url.pathname.split("/").at(-1) ?? "";
+      const data = tables[table];
+      return data instanceof Response ? data : Response.json(data ?? []);
     });
   }
 

@@ -79,9 +79,11 @@ function fixture({
   priorReview = null,
   model = "gpt-5.5",
   checkpointFailures = [],
+  repositoryFullName = exact.repositoryFullName,
 }: {
   /** Answers given to the first checkpoint reads; null drops the connection. */
   checkpointFailures?: (Response | null)[];
+  repositoryFullName?: string;
   created?: boolean;
   active?: boolean;
   recordAccepted?: boolean;
@@ -147,7 +149,7 @@ function fixture({
           case "github_repositories":
             return Response.json({
               repo_id: 82,
-              full_name: exact.repositoryFullName,
+              full_name: repositoryFullName,
               github_installation_id: id(11),
             });
           case "github_installations":
@@ -186,6 +188,16 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+it("reads a renamed repository by its current name", async () => {
+  const { admin, commands } = fixture({ repositoryFullName: "fixture/renamed" });
+  await drainExactFactoryWorkflowReview(admin);
+  expect(createGitHubResourceReader).toHaveBeenCalledWith(
+    { installationId: 81, repositoryId: 82, repositoryFullName: "fixture/renamed" },
+    expect.any(AbortSignal),
+  );
+  expect(commands.map(({ name }) => name)).toContain("record_factory_workflow_exact_review");
+});
 
 it("records one bounded report for the retained checkpoint, with evidence and source isolated from instructions", async () => {
   const { admin, commands } = fixture();

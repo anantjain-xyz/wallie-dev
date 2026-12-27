@@ -17,7 +17,7 @@ import type { AgentProvider } from "@/lib/sandbox/types";
  * `opencode` recommendation must stay an exact `openrouter/<author>/<model>` id
  * that is not in `FOREMAN_OPENROUTER_DENYLIST`
  * (`src/lib/factory-workflows/foreman-provider-route.ts`;
- * `foreman-provider-route.test.ts` fails otherwise). A Codex recommendation can
+ * `foreman-provider-route.definitions.invariants.test.ts` fails otherwise). A Codex recommendation can
  * run the foreman only when it is in `FOREMAN_MODELS.codex` with a pinned rate.
  *
  * Id syntax per provider:

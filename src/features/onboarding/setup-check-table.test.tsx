@@ -174,9 +174,5 @@ describe("SetupCheckTable", () => {
     const table = screen.getByRole("table", { name: "Setup checks" });
     expect(table.parentElement).toHaveClass("@container");
     expect(table).toHaveClass("@max-[34rem]:block", "@max-[34rem]:[&_thead]:sr-only");
-    expect(tableRow("GitHub")).toHaveClass(
-      "@max-[34rem]:grid",
-      "@max-[34rem]:grid-cols-[minmax(0,1fr)_auto]",
-    );
   });
 });

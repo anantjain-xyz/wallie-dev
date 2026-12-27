@@ -5,45 +5,14 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspection-contracts";
 
-import type { WorkspaceRunCatalogItem } from "./run-catalog";
 import { RunInspector } from "./run-inspector";
+import { catalogRun } from "./runs-list.fixtures";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 const id = "65690000-0000-4000-8000-000000000001";
 const now = "2026-11-23T12:00:00.000Z";
-const run: WorkspaceRunCatalogItem = {
-  id,
-  factoryId: id,
-  sessionId: id,
-  sessionNumber: 41,
-  sessionTitle: "Harden the endpoint",
-  sessionRunHref: "/w/acme/sessions/41",
-  attemptCount: 1,
-  stageOrdinal: 1,
-  newerRunId: null,
-  stageId: id,
-  stageName: "Build",
-  modelProvider: "codex",
-  modelName: "gpt-5.5",
-  status: "success",
-  interrupted: false,
-  failure: null,
-  createdAt: now,
-  startedAt: now,
-  finishedAt: now,
-  lastActivityAt: now,
-  usage: {
-    inputTokens: null,
-    outputTokens: null,
-    totalCostUsd: null,
-    tokenProvenance: "unavailable",
-    costProvenance: "unavailable",
-    finalized: true,
-  },
-  transcript: { expiredAt: null, hasEvents: false, captureEnded: true, captureInterrupted: false },
-  recovery: null,
-};
+const run = catalogRun(1, { status: "success", startedAt: now, finishedAt: now });
 
 afterEach(() => {
   cleanup();

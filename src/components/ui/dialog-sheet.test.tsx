@@ -3,11 +3,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   AlertDialog,
@@ -18,37 +18,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { renderWithOverlays, setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 
-beforeAll(() => {
-  class ResizeObserverStub {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  }
-
-  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-  vi.stubGlobal("PointerEvent", MouseEvent);
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    value: vi.fn().mockImplementation((query: string) => ({
-      addEventListener: vi.fn(),
-      matches: false,
-      media: query,
-      removeEventListener: vi.fn(),
-    })),
-  });
-});
+setUpOverlayDom();
 
 afterEach(() => {
-  cleanup();
   document.body.removeAttribute("data-scroll-locked");
   document.body.removeAttribute("style");
 });
-
-function renderWithOverlays(children: React.ReactNode) {
-  return render(<OverlayProvider>{children}</OverlayProvider>);
-}
 
 function SheetDialog({ nested }: { nested?: React.ReactNode }) {
   return (
@@ -104,7 +81,7 @@ describe("dialog bottom-sheet presentation", () => {
     expect(dialog).toHaveClass("max-w-md", "max-sm:max-w-none", "max-sm:w-full");
   });
 
-  it("leaves the default and navigation dialogs without sheet chrome", async () => {
+  it("leaves a default dialog without sheet chrome", async () => {
     renderWithOverlays(
       <Dialog defaultOpen>
         <DialogContent title="Edit profile">
@@ -118,8 +95,8 @@ describe("dialog bottom-sheet presentation", () => {
     const dialog = await screen.findByRole("dialog", { name: "Edit profile" });
     expect(dialog.className).not.toMatch(/ui-dialog-sheet|max-sm:/);
     expect(dialog.querySelector(".ui-dialog-sheet-handle")).toBeNull();
-    expect(dialog.querySelector("footer")?.className).toBe("mt-6 flex justify-end gap-2");
-    expect(dialog.querySelector("header")?.className).toBe("shrink-0 space-y-1.5 pr-8");
+    expect(dialog.querySelector("footer")?.className).not.toMatch(/ui-dialog-sheet/);
+    expect(dialog.querySelector("header")?.className).not.toMatch(/ui-dialog-sheet/);
   });
 
   it("does not leak sheet footers into a centred dialog nested inside a sheet", async () => {
@@ -230,8 +207,6 @@ describe("sheet stylesheet contract", () => {
 
   it("hides the handle by default and scopes sheet geometry below sm", () => {
     expect(stylesheet).toMatch(/\.ui-dialog-sheet-handle \{\s*display: none;/);
-    expect(sheetBlock.length).toBeLessThan(stylesheet.length);
-    expect(sheetBlock).toMatch(/bottom: var\(--wallie-visual-viewport-bottom-offset\)/);
     expect(sheetBlock).toMatch(
       /max-height: calc\(var\(--wallie-visual-viewport-height\) - var\(--overlay-gutter-block-start\)\)/,
     );

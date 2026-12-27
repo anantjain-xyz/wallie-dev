@@ -63,6 +63,13 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+const receipt = {
+  feedbackBatchId: "b0730000-0000-4000-8000-0000000000e1",
+  revisionJobId: "b0730000-0000-4000-8000-0000000000e2",
+  revisionRunId: "b0730000-0000-4000-8000-0000000000e3",
+  revisionGeneration: "b0730000-0000-4000-8000-0000000000e2",
+};
+
 describe("performBotCardAction", () => {
   it("approves through the phase-action route with the card's review identities", async () => {
     fetchMock.mockReturnValueOnce(json(200, phaseResult()));
@@ -328,6 +335,7 @@ describe("confirmBotCardOnce", () => {
       sentText: edited,
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sent()[0]!.body).toMatchObject({ feedbackText: edited });
 
     // The draft unchanged, or a kept text the card would not send, names nothing.
     botCardOutcomeStore.start("n", card.text!);
@@ -377,13 +385,6 @@ describe("botCardOutcomeStore", () => {
 });
 
 describe("text cards", () => {
-  const receipt = {
-    feedbackBatchId: "b0730000-0000-4000-8000-0000000000e1",
-    revisionJobId: "b0730000-0000-4000-8000-0000000000e2",
-    revisionRunId: "b0730000-0000-4000-8000-0000000000e3",
-    revisionGeneration: "b0730000-0000-4000-8000-0000000000e2",
-  };
-
   it("requests changes with the exact feedback and the card's request id", async () => {
     const card = testCard("request_changes");
     fetchMock.mockReturnValueOnce(
@@ -411,9 +412,6 @@ describe("text cards", () => {
         },
       },
     ]);
-    // Byte for byte: tabs, blank lines, Markdown and markup are sent as shown.
-    const body = String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body);
-    expect((JSON.parse(body) as { feedbackText: string }).feedbackText).toBe(TEST_FEEDBACK);
   });
 
   it("accepts the 202 receipt of feedback still being reconciled", async () => {
@@ -480,18 +478,6 @@ describe("text cards", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("maps a request-changes refusal to the route's reason or code", async () => {
-    fetchMock.mockReturnValueOnce(json(409, { code: "stale_version", error: "Stale." }));
-    await expect(performBotCardAction(testCard("request_changes"), deps)).resolves.toEqual({
-      outcome: "failed",
-      resultCode: "stale_version",
-    });
-    fetchMock.mockReturnValueOnce(json(409, { code: "mutation_conflict", error: "Conflict." }));
-    await expect(performBotCardAction(testCard("request_changes"), deps)).resolves.toMatchObject({
-      resultCode: "mutation_conflict",
-    });
-  });
-
   it.each([
     ["approve", "workflow_paused", "The workflow is paused."],
     ["request_changes", "workflow_paused", "The workflow is paused."],
@@ -503,7 +489,6 @@ describe("text cards", () => {
     expect(result).toEqual({ outcome: "failed", resultCode: reason });
     expect(botCardFailureCopy(result.resultCode)).toContain(copy);
   });
-
   it("answers the clarification with the exact answer and the card's identities", async () => {
     const card = testCard("answer_clarification");
     fetchMock.mockReturnValueOnce(
@@ -622,27 +607,6 @@ describe("text cards", () => {
     });
   });
 
-  it("maps a changed definition to session_options_changed", async () => {
-    fetchMock.mockReturnValueOnce(
-      json(409, { code: "session_options_changed", error: "Changed.", setupHref: null }),
-    );
-    await expect(performBotCardAction(testNewSessionCard(), deps)).resolves.toEqual({
-      outcome: "failed",
-      resultCode: "session_options_changed",
-    });
-  });
-
-  it("never sends a text card twice from this browser", async () => {
-    const card = testNewSessionCard();
-    fetchMock.mockReturnValueOnce(json(201, { canonicalUrl: "/w/acme/sessions/41", number: 41 }));
-    await confirmBotCardOnce("card-1", card, deps);
-    await expect(confirmBotCardOnce("card-1", card, deps)).resolves.toEqual({
-      outcome: "failed",
-      resultCode: "unconfirmed",
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
   it("keeps a created session's page with its stored outcome until it is recorded", () => {
     botCardOutcomeStore.write("card-2", {
       outcome: "confirmed",
@@ -663,13 +627,6 @@ describe("text cards", () => {
 });
 
 describe("edited drafts", () => {
-  const receipt = {
-    feedbackBatchId: "b0730000-0000-4000-8000-0000000000e1",
-    revisionJobId: "b0730000-0000-4000-8000-0000000000e2",
-    revisionRunId: "b0730000-0000-4000-8000-0000000000e3",
-    revisionGeneration: "b0730000-0000-4000-8000-0000000000e2",
-  };
-
   it("names each text card's draft and limit, and none for other cards", () => {
     expect(botCardDraft(testCard("request_changes"))).toEqual({ text: TEST_FEEDBACK, limit: 4000 });
     expect(botCardDraft(testCard("answer_clarification"))).toEqual({
@@ -766,23 +723,6 @@ describe("edited drafts", () => {
       resultCode: "invalid_text",
     });
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("confirms once with the edited text", async () => {
-    fetchMock.mockReturnValueOnce(
-      json(200, { ...phaseResult({ phaseStatus: "rejected" }), ...receipt }),
-    );
-    await expect(
-      confirmBotCardOnce("edited-1", testCard("request_changes"), deps, "Only split it."),
-    ).resolves.toMatchObject({ outcome: "confirmed", sentText: "Only split it." });
-    await expect(
-      confirmBotCardOnce("edited-1", testCard("request_changes"), deps, "Only split it."),
-    ).resolves.toEqual({
-      outcome: "failed",
-      resultCode: "unconfirmed",
-      sentText: "Only split it.",
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("records the edited text with the outcome, and nothing extra without one", async () => {

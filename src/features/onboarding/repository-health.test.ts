@@ -1,58 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
+import { profile, repository as onboardingRepository } from "@/features/onboarding/fixtures";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 
-const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
-
-function profile(repositoryId: string): RepositoryProfileState {
-  return {
-    buildCommand: null,
-    createdAt: "2026-05-16T18:00:00.000Z",
-    envKeySuggestions: [],
-    frameworkHints: [],
-    githubRepositoryId: repositoryId,
-    id: "profile-1",
-    inferenceConfidence: "high",
-    inferenceSources: [],
-    installCommand: "pnpm install",
-    isPrimary: true,
-    languageHints: ["TypeScript"],
-    packageManager: "pnpm",
-    setupNotes: "",
-    testCommand: "pnpm test",
-    updatedAt: "2026-05-16T18:00:00.000Z",
-    workspaceId: WORKSPACE_ID,
-  };
-}
-
-function repository(
-  id: string,
-  overrides: Partial<WorkspaceGitHubRepository> = {},
-): WorkspaceGitHubRepository {
-  return {
-    defaultBranch: "main",
-    defaultProgrammingLanguage: "TypeScript",
-    description: null,
-    fullName: `acme/${id}`,
-    htmlUrl: `https://github.com/acme/${id}`,
-    id,
-    isArchived: false,
-    isPrivate: true,
-    name: id,
-    onboarding: {
-      conflictReport: [],
-      githubRepositoryId: id,
-      installedSkillVersion: null,
-      setupPrNumber: null,
-      setupPrUrl: null,
-      status: "ready",
-      updatedAt: "2026-05-16T18:00:00.000Z",
-    },
-    profile: null,
-    ...overrides,
-  };
+function repository(id: string, overrides: Partial<WorkspaceGitHubRepository> = {}) {
+  const base = onboardingRepository(id, overrides);
+  return { ...base, onboarding: { ...base.onboarding, status: "ready" as const } };
 }
 
 function github(

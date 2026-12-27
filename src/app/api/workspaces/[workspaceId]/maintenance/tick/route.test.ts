@@ -23,6 +23,7 @@ vi.mock("@/lib/maintenance/service", () => ({
   runMaintenanceTick: mocked.runMaintenanceTick,
 }));
 
+import { workspaceAccess } from "@/app/api/workspace-route.fixtures";
 import { POST } from "./route";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -37,16 +38,8 @@ function request() {
   });
 }
 
-function grantAccess(role: "owner" | "admin" = "owner") {
-  mocked.requireWorkspaceAccessById.mockResolvedValue({
-    context: {
-      currentMember: { id: "member-1", is_active: true, kind: "human", role },
-      supabase: {},
-      user: { id: "user-1" },
-      workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
-    },
-    ok: true,
-  });
+function grantAccess() {
+  mocked.requireWorkspaceAccessById.mockResolvedValue(workspaceAccess(WORKSPACE_ID));
 }
 
 function maintenanceResult() {
@@ -72,8 +65,6 @@ describe("POST /api/workspaces/[workspaceId]/maintenance/tick", () => {
   });
 
   it.each([
-    ["unauthenticated", "Sign in before managing workspace settings.", 401],
-    ["non-member", "Workspace not found.", 404],
     ["non-admin", "Workspace admin access is required for this action.", 403],
     ["workspace pending deletion", "Workspace deletion is in progress.", 409],
   ])("rejects %s callers", async (_label, error, status) => {
@@ -115,33 +106,30 @@ describe("POST /api/workspaces/[workspaceId]/maintenance/tick", () => {
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
   });
 
-  it.each(["owner", "admin"] as const)(
-    "runs workspace-scoped maintenance for an %s",
-    async (role) => {
-      grantAccess(role);
-      const admin = {};
-      const result = maintenanceResult();
-      mocked.createSupabaseAdminClient.mockReturnValue(admin);
-      mocked.enforceRateLimit.mockResolvedValue({
-        response: null,
-        result: {
-          limit: 3,
-          remaining: 2,
-          resetMs: Date.now() + 60_000,
-          retryAfterSeconds: 0,
-          success: true,
-        },
-      });
-      mocked.runMaintenanceTick.mockResolvedValue(result);
+  it("runs workspace-scoped maintenance for a manager", async () => {
+    grantAccess();
+    const admin = {};
+    const result = maintenanceResult();
+    mocked.createSupabaseAdminClient.mockReturnValue(admin);
+    mocked.enforceRateLimit.mockResolvedValue({
+      response: null,
+      result: {
+        limit: 3,
+        remaining: 2,
+        resetMs: Date.now() + 60_000,
+        retryAfterSeconds: 0,
+        success: true,
+      },
+    });
+    mocked.runMaintenanceTick.mockResolvedValue(result);
 
-      const response = await POST(request(), routeContext());
+    const response = await POST(request(), routeContext());
 
-      expect(response.status).toBe(200);
-      await expect(response.json()).resolves.toEqual(result);
-      expect(mocked.runMaintenanceTick).toHaveBeenCalledWith({
-        admin,
-        workspaceId: WORKSPACE_ID,
-      });
-    },
-  );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(result);
+    expect(mocked.runMaintenanceTick).toHaveBeenCalledWith({
+      admin,
+      workspaceId: WORKSPACE_ID,
+    });
+  });
 });

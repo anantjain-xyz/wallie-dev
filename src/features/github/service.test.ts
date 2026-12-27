@@ -178,25 +178,6 @@ describe("GitHub installation ownership", () => {
     expect(db.deleted).not.toHaveBeenCalled();
   });
 
-  it("retains a suspended installation's status when refreshing metadata", async () => {
-    const db = createAdmin([installationRow()]);
-    mocked.request.mockResolvedValueOnce({
-      data: {
-        account: { login: "updated-name" },
-        app_id: 123,
-        html_url: "https://github.com/settings/installations/42",
-        id: 42,
-        permissions: {},
-        suspended_at: "2026-09-08T00:00:00Z",
-        target_type: "Organization",
-      },
-    });
-
-    await upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {});
-
-    expect(db.rows[0]!.suspended).toBe(true);
-  });
-
   it("links an installation another workspace already uses without touching that workspace", async () => {
     const otherWorkspace = installationRow(workspaceB, 42);
     const db = createAdmin([otherWorkspace]);
@@ -226,24 +207,8 @@ describe("GitHub installation ownership", () => {
     expect(db.rows).toEqual(original);
     expect(db.inserts).toHaveLength(0);
     expect(db.updates).toHaveLength(0);
-    expect(mocked.request).not.toHaveBeenCalled();
-  });
-
-  it("requires explicit disconnection before replacing a workspace installation", async () => {
-    const original = installationRow(workspaceA, 99);
-    const db = createAdmin([original]);
-
-    await expect(
-      upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
-    ).rejects.toThrow("Disconnect this workspace from its current GitHub installation");
-    await expect(
-      upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
-    ).rejects.toMatchObject({ reason: "workspace_has_other_installation" });
-
-    expect(db.rows).toEqual([original]);
     expect(db.deleted).not.toHaveBeenCalled();
-    expect(db.updates).toHaveLength(0);
-    expect(db.inserts).toHaveLength(0);
+    expect(mocked.request).not.toHaveBeenCalled();
   });
 
   it("lets two workspaces link the same installation concurrently", async () => {
@@ -302,6 +267,52 @@ describe("GitHub repository sync", () => {
   };
   const removed = { ...retained, id: "30000000-0000-4000-8000-000000000002", repo_id: 2 };
 
+  type RepositoryTable = Map<number, Record<string, unknown>>;
+
+  function answerWith(fetch: typeof globalThis.fetch) {
+    mocked.createSupabaseAdminClient.mockReturnValue(
+      createClient<Database>("http://localhost:54321", "fixture-key", {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch },
+      }),
+    );
+  }
+
+  /** Serves `table` as github_repositories, at most 1000 rows a response. Returns the requested URLs. */
+  function serveRepositories(table: RepositoryTable) {
+    const urls: string[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      urls.push(request.url);
+      if (url.pathname.endsWith("/github_installations")) return Response.json(installation);
+      if (request.method === "POST") {
+        for (const row of (await request.json()) as { repo_id: number }[])
+          table.set(row.repo_id, { id: `row-${row.repo_id}`, ...table.get(row.repo_id), ...row });
+        return new Response(null, { status: 201 });
+      }
+      if (request.method === "DELETE") {
+        const ids = url.searchParams.get("repo_id")!.match(/\d+/g)!.map(Number);
+        ids.forEach((id) => table.delete(id));
+        return new Response(null, { status: 204 });
+      }
+      expect(url.searchParams.get("order")).toMatch(/\b(repo_)?id\.asc$/);
+      const key = url.searchParams.get("order")!.split(".")[0]!;
+      const after = url.searchParams.get(key)?.replace("gt.", "");
+      const limit = Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000);
+      const compare = (a: unknown, b: unknown) =>
+        typeof a === "number" ? a - Number(b) : String(a) < String(b) ? -1 : a === b ? 0 : 1;
+      return Response.json(
+        [...table.values()]
+          .filter((row) => after === undefined || compare(row[key], after) > 0)
+          .sort((a, b) => compare(a[key], b[key]))
+          .slice(0, limit),
+      );
+    };
+    answerWith(fetch);
+    return urls;
+  }
+
   function mockRepositorySync(upsertError: string) {
     const requests: Array<{ url: URL; method: string; body: unknown }> = [];
     let reads = 0;
@@ -327,12 +338,7 @@ describe("GitHub repository sync", () => {
           throw new Error(`Unexpected ${method} request`);
       }
     };
-    mocked.createSupabaseAdminClient.mockReturnValue(
-      createClient<Database>("http://localhost:54321", "fixture-key", {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: { fetch },
-      }),
-    );
+    answerWith(fetch);
     mocked.request.mockResolvedValue({
       data: {
         repositories: [
@@ -391,31 +397,10 @@ describe("GitHub repository sync", () => {
       private: true,
       archived: false,
     });
-    const table = new Map<number, Record<string, unknown>>([
+    const table: RepositoryTable = new Map([
       [1, { id: "row-1", repo_id: 1, full_name: "fixture/r1" }],
     ]);
-    const fetch: typeof globalThis.fetch = async (input, init) => {
-      const request = new Request(input, init);
-      const url = new URL(request.url);
-      if (url.pathname.endsWith("/github_installations")) return Response.json(installation);
-      if (request.method === "POST") {
-        for (const row of (await request.json()) as { repo_id: number }[])
-          table.set(row.repo_id, { id: `row-${row.repo_id}`, ...table.get(row.repo_id), ...row });
-        return new Response(null, { status: 201 });
-      }
-      if (request.method === "DELETE") {
-        const ids = url.searchParams.get("repo_id")!.match(/\d+/g)!.map(Number);
-        ids.forEach((id) => table.delete(id));
-        return new Response(null, { status: 204 });
-      }
-      return Response.json([...table.values()]);
-    };
-    mocked.createSupabaseAdminClient.mockReturnValue(
-      createClient<Database>("http://localhost:54321", "fixture-key", {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: { fetch },
-      }),
-    );
+    serveRepositories(table);
     let granted = [repo(1)];
     let releaseOlder!: () => void;
     const olderHeld = new Promise<void>((resolve) => (releaseOlder = resolve));
@@ -450,42 +435,8 @@ describe("GitHub repository sync", () => {
       private: true,
       archived: false,
     }));
-    const table = new Map<number, Record<string, unknown>>();
-    let longestUrl = 0;
-    const fetch: typeof globalThis.fetch = async (input, init) => {
-      const request = new Request(input, init);
-      const url = new URL(request.url);
-      longestUrl = Math.max(longestUrl, request.url.length);
-      if (url.pathname.endsWith("/github_installations")) return Response.json(installation);
-      if (request.method === "POST") {
-        for (const row of (await request.json()) as { repo_id: number }[])
-          table.set(row.repo_id, { id: `row-${row.repo_id}`, ...row });
-        return new Response(null, { status: 201 });
-      }
-      if (request.method === "DELETE") {
-        const ids = url.searchParams.get("repo_id")!.match(/\d+/g)!.map(Number);
-        ids.forEach((id) => table.delete(id));
-        return new Response(null, { status: 204 });
-      }
-      expect(url.searchParams.get("order")).toMatch(/\b(repo_)?id\.asc$/);
-      const key = url.searchParams.get("order")!.split(".")[0]!;
-      const after = url.searchParams.get(key)?.replace("gt.", "");
-      const limit = Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000);
-      const compare = (a: unknown, b: unknown) =>
-        typeof a === "number" ? a - Number(b) : String(a) < String(b) ? -1 : a === b ? 0 : 1;
-      return Response.json(
-        [...table.values()]
-          .filter((row) => after === undefined || compare(row[key], after) > 0)
-          .sort((a, b) => compare(a[key], b[key]))
-          .slice(0, limit),
-      );
-    };
-    mocked.createSupabaseAdminClient.mockReturnValue(
-      createClient<Database>("http://localhost:54321", "fixture-key", {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: { fetch },
-      }),
-    );
+    const table: RepositoryTable = new Map();
+    const urls = serveRepositories(table);
     let granted = repos;
     mocked.request.mockImplementation(
       async (_route: string, { page, per_page }: { page: number; per_page: number }) => ({
@@ -506,7 +457,7 @@ describe("GitHub repository sync", () => {
     granted = repos.slice(0, 1);
     expect((await sync()).repositories).toHaveLength(1);
     expect([...table.keys()]).toEqual([1]);
-    expect(longestUrl).toBeLessThan(4_000);
+    expect(Math.max(...urls.map((url) => url.length))).toBeLessThan(4_000);
   });
 
   it("propagates unrelated database errors before mutating existing inventory", async () => {

@@ -68,32 +68,37 @@ function runWith(overrides: Partial<WallieRun> = {}): WallieRun {
   };
 }
 
+const noop = async () => {};
+/** What every card here shares: live, loaded and idle. */
+const cardProps = {
+  actionPending: false,
+  branchName: null,
+  cancelLocked: false,
+  connectionState: "live",
+  messagesLoaded: true,
+  messagesLoadFailed: false,
+  nowMs: Date.parse(now),
+  onCancel: noop,
+  onRetry: noop,
+  onToggle: noop,
+  renderNow: now,
+  retryLocked: false,
+  stallTimeoutMs: STALL_MS,
+} as const;
+
 /** Renders one card, reads it, and unmounts it. */
 function withCard<T>(
   run: WallieRun,
   read: (card: HTMLElement) => T,
   props: { isPrimary?: boolean; isExpanded?: boolean; retryStageName?: string } = {},
 ): T {
-  const noop = async () => {};
   const view = render(
     <WallieRunCard
-      actionPending={false}
-      branchName={null}
-      cancelLocked={false}
-      connectionState="live"
+      {...cardProps}
       isExpanded={props.isExpanded ?? false}
       isPrimary={props.isPrimary ?? true}
-      messagesLoaded
-      messagesLoadFailed={false}
-      nowMs={Date.parse(now)}
-      onCancel={noop}
-      onRetry={noop}
-      onToggle={() => {}}
-      renderNow={now}
-      retryLocked={false}
       retryStageName={props.retryStageName}
       run={run}
-      stallTimeoutMs={STALL_MS}
     />,
   );
   try {
@@ -401,23 +406,11 @@ describe("wallie run card invariants", () => {
           } satisfies RunTranscriptPage);
         });
         const preview = sequences.slice(-WALLIE_RUN_MESSAGE_LIMIT);
-        const noop = async () => {};
         const view = render(
           <WallieRunCard
-            actionPending={false}
-            branchName={null}
-            cancelLocked={false}
-            connectionState="live"
+            {...cardProps}
             isExpanded
             isPrimary
-            messagesLoaded
-            messagesLoadFailed={false}
-            nowMs={Date.parse(now)}
-            onCancel={noop}
-            onRetry={noop}
-            onToggle={() => {}}
-            renderNow={now}
-            retryLocked={false}
             run={runWith({
               status: "success",
               messages: preview.map((sequence) => ({
@@ -425,7 +418,6 @@ describe("wallie run card invariants", () => {
                 messageMd: `Event ${sequence}.`,
               })),
             })}
-            stallTimeoutMs={STALL_MS}
             workspaceId="workspace"
           />,
         );

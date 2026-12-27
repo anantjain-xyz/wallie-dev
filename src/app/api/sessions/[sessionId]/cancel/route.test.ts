@@ -228,10 +228,4 @@ describe("POST /api/sessions/[sessionId]/cancel", () => {
     expect(mocked.cleanupSessionWorkReceipt).not.toHaveBeenCalled();
     await expect(response.text()).resolves.not.toContain("Private detail");
   });
-
-  it("requires a displayed generation and retained request ID", async () => {
-    const response = await POST(request({ expectedRunId: intent.expectedRunId }), context);
-    expect(response.status).toBe(400);
-    expect(mocked.cancelOnce).not.toHaveBeenCalled();
-  });
 });

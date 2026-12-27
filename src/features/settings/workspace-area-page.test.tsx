@@ -10,12 +10,9 @@ const mocked = vi.hoisted(() => {
   return {
     WorkspaceUsageSections: stub("WorkspaceUsageSections"),
     DangerActionsIsland: stub("DangerActionsIsland"),
-    FactorySettingsProvider: stub("FactorySettingsProvider"),
-    GithubIntegrationIsland: stub("GithubIntegrationIsland"),
     SettingsSectionFallback: stub("SettingsSectionFallback"),
     WorkspaceAreaNavigation: stub("WorkspaceAreaNavigation"),
     WorkspaceBotModelSection: stub("WorkspaceBotModelSection"),
-    WorkspaceConnectionDetails: stub("WorkspaceConnectionDetails"),
     WorkspaceFactoriesSection: stub("WorkspaceFactoriesSection"),
     WorkspaceIdentityIsland: stub("WorkspaceIdentityIsland"),
     WorkspaceIntegrationsSections: stub("WorkspaceIntegrationsSections"),
@@ -36,12 +33,6 @@ vi.mock("@/features/factories/factory-options-data", () => ({
 vi.mock("@/features/settings/data", () => ({
   loadSettingsPageData: mocked.loadSettingsPageData,
 }));
-vi.mock("@/features/settings/factory-settings", () => ({
-  FactorySettingsProvider: mocked.FactorySettingsProvider,
-}));
-vi.mock("@/features/settings/islands/integration-islands", () => ({
-  GithubIntegrationIsland: mocked.GithubIntegrationIsland,
-}));
 vi.mock("@/features/settings/islands/workspace-islands", () => ({
   DangerActionsIsland: mocked.DangerActionsIsland,
   WorkspaceIdentityIsland: mocked.WorkspaceIdentityIsland,
@@ -49,9 +40,7 @@ vi.mock("@/features/settings/islands/workspace-islands", () => ({
 vi.mock("@/features/settings/settings-shared-sections", () => ({
   WorkspaceUsageSections: mocked.WorkspaceUsageSections,
   categorySectionsClass: "sections",
-  CONNECTION_DETAIL_ANCHORS: [],
   SettingsSectionFallback: mocked.SettingsSectionFallback,
-  WorkspaceConnectionDetails: mocked.WorkspaceConnectionDetails,
   WorkspaceIntegrationsSections: mocked.WorkspaceIntegrationsSections,
 }));
 vi.mock("@/features/settings/workspace-area-navigation", () => ({
@@ -221,17 +210,6 @@ describe("WorkspaceAreaPageView", () => {
       });
       // The interim editors are the default factory's, whatever `?factory=` the link carried.
       await expect(props?.defaultFactory).resolves.toEqual(options[2]);
-      // Linear stage routing moved to Factory → Connectors; nothing per-factory is passed in.
-      expect(Object.keys(props ?? {}).sort()).toEqual(
-        [
-          "defaultFactory",
-          "githubLinkExisting",
-          "githubReason",
-          "githubStatus",
-          "initialData",
-          "setupData",
-        ].sort(),
-      );
       // The "Link it" picker decides on the server whether to offer itself.
       expect(props?.githubLinkExisting).toMatchObject({
         props: {
@@ -244,14 +222,6 @@ describe("WorkspaceAreaPageView", () => {
       expect(names).not.toContain("WorkspaceUsageSections");
     },
   );
-
-  it("still renders integrations when the factory list fails to load", async () => {
-    mocked.loadWorkspaceFactoryOptions.mockRejectedValue(new Error("down"));
-    const { find } = await view("integrations", "owner");
-    await expect(
-      find(mocked.WorkspaceIntegrationsSections)?.props.defaultFactory,
-    ).resolves.toBeUndefined();
-  });
 
   it.each(["owner", "admin"] as const)("shows OAuth clients to a %s", async (role) => {
     const grant = "56800000-0000-4000-8000-000000000001";

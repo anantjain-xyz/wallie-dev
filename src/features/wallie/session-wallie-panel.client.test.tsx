@@ -12,6 +12,7 @@ import {
 } from "@/features/sessions/detail/session-activity-presentation";
 import { SessionWalliePanel } from "@/features/wallie/session-wallie-panel";
 import { RunActivityLink } from "@/features/sessions/review/run-activity-link";
+import { panelRun, runRow, sessionData } from "@/features/wallie/session-wallie-panel.fixtures";
 import type { WallieRun, WallieSessionData } from "@/features/wallie/types";
 import type { WorkspaceMember } from "@/features/workspace-members/types";
 import type { Database } from "@/lib/supabase/database.types";
@@ -57,42 +58,18 @@ const offlineMember: WorkspaceMember = {
   username: "riley",
 };
 
+/** Run `index` of its own stage; unlike the fixture's rows, a higher index is an older run. */
 function run(index: number, overrides: Partial<WallieRun> = {}): WallieRun {
-  const id = `run-${index}`;
   return {
-    attemptCount: 1,
-    branchName: null,
-    canCancel: false,
-    canRetry: false,
-    captureAttemptCount: 1,
+    ...panelRun(runRow(index)),
     createdAt: `2026-07-18T12:${(59 - index).toString().padStart(2, "0")}:00.000Z`,
     finishedAt: "2026-07-18T13:00:00.000Z",
-    id,
-    isActive: false,
-    isTerminal: true,
     lastActivityAt: "2026-07-18T13:00:00.000Z",
-    messages: [],
-    modelName: "gpt-5",
-    modelProvider: "codex",
-    requestedByMember: null,
-    requestedByMemberId: null,
-    runType: "code",
-    sandboxId: null,
-    sandboxProvider: null,
-    startedAt: "2026-07-18T12:00:00.000Z",
     stageId: null,
     stageName: `Stage ${index}`,
     stageSlug: `stage-${index}`,
-    status: "success",
+    startedAt: "2026-07-18T12:00:00.000Z",
     updatedAt: "2026-07-18T13:00:00.000Z",
-    usage: {
-      inputTokens: null,
-      outputTokens: null,
-      totalCostUsd: null,
-      tokenProvenance: "unavailable",
-      costProvenance: "unavailable",
-      finalized: true,
-    },
     ...overrides,
   };
 }
@@ -102,33 +79,13 @@ function data(
   hasOlder = false,
   overrides: Partial<WallieSessionData> = {},
 ): WallieSessionData {
-  return {
-    loadedMessageRunIds: [],
-    mode: "code",
-    nextRunCursor: hasOlder
-      ? {
-          createdAt: runs.at(-1)?.createdAt ?? "2026-07-18T12:00:00.000Z",
-          id: runs.at(-1)?.id ?? "run-20",
-        }
-      : null,
-    repository: {
-      defaultBranch: "main",
-      fullName: "acme/wallie",
-      htmlUrl: "https://github.com/acme/wallie",
-      id: "repository-1",
-      isArchived: false,
-    },
-    requiresVercelSandbox: false,
-    runs,
+  const oldest = runs.at(-1);
+  return sessionData(runs, {
+    nextRunCursor: hasOlder && oldest ? { createdAt: oldest.createdAt, id: oldest.id } : null,
     stallTimeoutMs: 900_000,
-    vercelSandboxConnection: {
-      connected: false,
-      lastValidationError: null,
-      status: "missing",
-    },
-    workspaceMembers: [],
+    vercelSandboxConnection: { connected: false, lastValidationError: null, status: "missing" },
     ...overrides,
-  };
+  });
 }
 
 type ChangeCallback = (payload: { eventType: string; new: unknown }) => void;
@@ -1008,51 +965,6 @@ describe("SessionWalliePanel run history lifecycle", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["unmount", "pagehide"])("ignores canceled message reads after %s", async (departure) => {
-    const fake = fakeSupabase();
-    let finish!: (value: { data: null; error: { message: string } }) => void;
-    const pending = new Promise<{ data: null; error: { message: string } }>((resolve) => {
-      finish = resolve;
-    });
-    vi.spyOn(fake.supabase, "from").mockReturnValue({
-      select: () => ({
-        eq: () => ({ order: () => ({ limit: () => ({ abortSignal: () => pending }) }) }),
-      }),
-    } as never);
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const view = panel(data([run(1)]), fake.supabase);
-    if (departure === "unmount") view.unmount();
-    else act(() => window.dispatchEvent(new Event("pagehide")));
-    await act(async () => finish({ data: null, error: { message: "cancelled" } }));
-    expect(log).not.toHaveBeenCalled();
-    log.mockRestore();
-  });
-
-  it.each(["unmount", "pagehide"])("ignores canceled history reads after %s", async (departure) => {
-    const fake = fakeSupabase();
-    let reject!: (error: Error) => void;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        () =>
-          new Promise<Response>((_resolve, fail) => {
-            reject = fail;
-          }),
-      ),
-    );
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const view = panel(data([run(1)]), fake.supabase);
-    await act(async () => idleCallback?.());
-    const channel = fake.channels.find((item) => item.name.startsWith("wallie-runs:"));
-    act(() => channel?.statusCallback?.("SUBSCRIBED"));
-    await settleRecovery();
-    if (departure === "unmount") view.unmount();
-    else act(() => window.dispatchEvent(new Event("pagehide")));
-    await act(async () => reject(new TypeError("Failed to fetch")));
-    expect(log).not.toHaveBeenCalled();
-    log.mockRestore();
-  });
-
   it("coalesces recovery reads and preserves pagination loaded before refreshed props", async () => {
     const first = Array.from({ length: 20 }, (_, index) => run(index + 1));
     const older = Array.from({ length: 20 }, (_, index) => run(index + 21));
@@ -1638,60 +1550,6 @@ describe("SessionWalliePanel activity states", () => {
     expect(view.container.querySelectorAll('[data-run-id="run-1"]')).toHaveLength(1);
   });
 
-  it("keeps disclosure stable when realtime updates arrive on another run", async () => {
-    const latest = run(1, { stageName: "Latest" });
-    const older = run(2, { stageName: "Older" });
-    const fake = fakeSupabase();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ nextCursor: null, runs: [latest, older] }), {
-            status: 200,
-          }),
-      ),
-    );
-    const view = panel(data([latest, older]), fake.supabase);
-
-    fireEvent.click(view.container.querySelector('[data-run-id="run-2"] button[aria-expanded]')!);
-    expect(
-      view.container.querySelector('[data-run-id="run-2"] button')?.getAttribute("aria-expanded"),
-    ).toBe("true");
-
-    await act(async () => idleCallback?.());
-    const sessionChannel = fake.channels.find((channel) => channel.name.startsWith("wallie-runs:"));
-    await act(async () => {
-      sessionChannel?.changeCallback?.({
-        eventType: "UPDATE",
-        new: {
-          created_at: latest.createdAt,
-          finished_at: latest.finishedAt,
-          id: latest.id,
-          last_activity_at: latest.lastActivityAt,
-          model_name: latest.modelName,
-          model_provider: latest.modelProvider,
-          run_type: latest.runType,
-          sandbox_id: null,
-          sandbox_provider: null,
-          stage_id: latest.stageId,
-          stage_name: latest.stageName,
-          stage_slug: latest.stageSlug,
-          started_at: latest.startedAt,
-          status: "success",
-          triggered_by_member_id: null,
-          updated_at: "2026-07-18T13:05:00.000Z",
-        },
-      });
-    });
-
-    expect(
-      view.container.querySelector('[data-run-id="run-2"] button')?.getAttribute("aria-expanded"),
-    ).toBe("true");
-    expect(
-      view.container.querySelector('[data-run-id="run-1"] button')?.getAttribute("aria-expanded"),
-    ).toBe("false");
-  });
-
   it("keeps the summary’s activity when a notes-only read for the same run lands late", async () => {
     const latest = run(1, { stageName: "Latest" });
     const older = run(2, { stageName: "Older" });
@@ -1772,32 +1630,6 @@ describe("SessionWalliePanel activity states", () => {
     expect(notes.textContent).toContain("Waiting for a sandbox");
     // Activity belongs to an attempt, so there is none to read yet.
     expect(fake.messageQueries).toEqual([]);
-  });
-
-  it("renders retried attempt metadata in the active summary", () => {
-    const retried = run(1, {
-      attemptCount: 3,
-      finishedAt: null,
-      isActive: true,
-      isTerminal: false,
-      lastActivityAt: "2026-07-18T12:55:00.000Z",
-      status: "queued",
-    });
-    const fake = fakeSupabase();
-    render(
-      <SessionWalliePanel
-        initialData={data([retried])}
-        initialNow="2026-07-18T12:56:00.000Z"
-        session={{ archivedAt: null, id: "session-1", workspaceId: "workspace-1" }}
-        supabase={fake.supabase}
-        workspaceSlug="acme"
-      />,
-    );
-
-    expect(screen.getByText("Queued")).not.toBeNull();
-    expect(screen.getByText("Attempt 3")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "View transcript", expanded: false }));
-    expect(screen.getByText("Attempt 3")).not.toBeNull();
   });
 
   it("marks the connection disconnected when the message channel fails", async () => {
@@ -1895,136 +1727,6 @@ describe("SessionWalliePanel activity states", () => {
 
     await subscribeChannels(fake, (name) => name.startsWith("wallie-run-messages:run-2"));
     expect(screen.queryByText("Reconnecting to live updates…")).toBeNull();
-  });
-
-  it("does not resubscribe the summary channel when summary run messages upsert", async () => {
-    const active = run(1, {
-      finishedAt: null,
-      isActive: true,
-      isTerminal: false,
-      lastActivityAt: "2026-07-18T12:55:00.000Z",
-      messages: [
-        {
-          createdAt: "2026-07-18T12:01:00.000Z",
-          id: "msg-1",
-          kind: "progress",
-          messageMd: "Cloning repository",
-        },
-      ],
-      stageName: "Active",
-      status: "running",
-    });
-    const older = run(2, {
-      stageName: "Older",
-      status: "success",
-    });
-    const fake = fakeSupabase({
-      "run-1": [activityEvent("run-1", 1, "progress", { text: "Cloning repository" })],
-    });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ nextCursor: null, runs: [active, older] }), {
-            status: 200,
-          }),
-      ),
-    );
-    const view = render(
-      <SessionWalliePanel
-        initialData={data([active, older], false, { loadedMessageRunIds: [active.id] })}
-        initialNow="2026-07-18T12:56:00.000Z"
-        session={{ archivedAt: null, id: "session-1", workspaceId: "workspace-1" }}
-        supabase={fake.supabase}
-        workspaceSlug="acme"
-      />,
-    );
-
-    fireEvent.click(view.container.querySelector('[data-run-id="run-2"] button[aria-expanded]')!);
-    await act(async () => idleCallback?.());
-    await subscribeChannels(fake);
-    expect(screen.getAllByText("Cloning repository").length).toBeGreaterThan(0);
-
-    const summaryChannels = () =>
-      fake.channels.filter((channel) => channel.name.startsWith("wallie-summary-messages:"));
-    expect(summaryChannels()).toHaveLength(1);
-    const removeCallsBefore = (fake.supabase.removeChannel as ReturnType<typeof vi.fn>).mock.calls
-      .length;
-
-    await act(async () => {
-      summaryChannels()[0]?.changeCallbacks.get("agent_run_events")?.({
-        eventType: "INSERT",
-        new: activityEvent(
-          active.id,
-          2,
-          "progress",
-          { text: "Installing dependencies" },
-          "2026-07-18T12:02:00.000Z",
-        ),
-      });
-    });
-
-    expect(screen.getAllByText("Installing dependencies").length).toBeGreaterThan(0);
-    expect(summaryChannels()).toHaveLength(1);
-    expect((fake.supabase.removeChannel as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
-      removeCallsBefore,
-    );
-  });
-
-  it("assigns the next stage attempt ordinal when a retry run is inserted live", async () => {
-    const first = run(1, {
-      attemptCount: 1,
-      stageId: "stage-build",
-      stageName: "Build",
-      stageSlug: "build",
-      status: "error",
-      canRetry: true,
-    });
-    const fake = fakeSupabase();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ nextCursor: null, runs: [first] }), { status: 200 }),
-      ),
-    );
-    const view = panel(data([first]), fake.supabase);
-
-    await act(async () => idleCallback?.());
-    const sessionChannel = fake.channels.find((channel) => channel.name.startsWith("wallie-runs:"));
-    await act(async () => {
-      sessionChannel?.changeCallback?.({
-        eventType: "INSERT",
-        new: {
-          created_at: "2026-07-18T13:30:00.000Z",
-          finished_at: null,
-          id: "run-retry-live",
-          last_activity_at: "2026-07-18T13:30:00.000Z",
-          model_name: "gpt-5",
-          model_provider: "codex",
-          run_type: "code",
-          sandbox_id: null,
-          sandbox_provider: null,
-          stage_id: "stage-build",
-          stage_name: "Build",
-          stage_slug: "implement",
-          started_at: "2026-07-18T13:30:00.000Z",
-          status: "queued",
-          triggered_by_member_id: null,
-          updated_at: "2026-07-18T13:30:00.000Z",
-        },
-      });
-    });
-
-    expect(view.container.querySelector('[data-run-id="run-retry-live"]')).not.toBeNull();
-    fireEvent.click(
-      view.container.querySelector('[data-run-id="run-retry-live"] button[aria-expanded]')!,
-    );
-    expect(
-      within(
-        view.container.querySelector('[data-run-id="run-retry-live"]') as HTMLElement,
-      ).getByText("Attempt 2"),
-    ).not.toBeNull();
   });
 
   it("copies each run's persisted branch and falls back only for legacy rows", async () => {

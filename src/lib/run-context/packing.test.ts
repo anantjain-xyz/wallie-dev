@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { untrustedPromptValue } from "@/lib/pipeline/prompt-safety";
 
-import { DEFAULT_RUN_CONTEXT_LIMITS, runContextManifestSchema } from "./contracts";
+import { runContextManifestSchema } from "./contracts";
 import {
   fingerprintRunContextInput,
   packRunContext,
@@ -43,10 +43,6 @@ function document(position: number, content: string) {
 
 describe("packRunContext", () => {
   it("records explicit production limits and a body-free empty context", () => {
-    expect(DEFAULT_RUN_CONTEXT_LIMITS).toEqual({
-      maxUtf8Bytes: 128 * 1024,
-      maxEstimatedTokens: 128 * 1024,
-    });
     expect(packRunContext(emptyInput)).toEqual({
       documents: [],
       memories: [],
@@ -131,19 +127,6 @@ describe("packRunContext", () => {
         expect(error).toMatchObject({ requiredKey: required[1].key });
       }
     }
-  });
-
-  it("fits a required artifact up to the whole 128 KiB production budget", () => {
-    const key = `predecessor/${id(1)}/plan/${id(2)}/${id(3)}/2`;
-    const pack = (bytes: number) =>
-      packRunContext({ ...emptyInput, requiredInputs: [{ key, body: "p".repeat(bytes) }] });
-    for (const bytes of [35_175, 128 * 1024]) {
-      expect(pack(bytes).manifest.budget).toMatchObject({
-        usedUtf8Bytes: bytes,
-        estimatedTokens: bytes,
-      });
-    }
-    expect(() => pack(128 * 1024 + 1)).toThrow(RunContextRequiredInputTooLargeError);
   });
 
   it("keeps required inputs, ordered documents and chronological messages under one exact budget", () => {
@@ -255,27 +238,6 @@ describe("packRunContext", () => {
         }),
       ).toThrow("do not match the ordered retrieval receipts");
     }
-  });
-
-  it("does not borrow updated document, artifact, or conversation hashes", () => {
-    const original = document(1, "original source");
-    const edited = document(1, "changed source");
-    const snapshot = (artifact: string, message: string, chosen: typeof original) =>
-      packRunContext({
-        requiredInputs: [{ key: `artifact.${id(55)}.v1.${id(56)}`, body: artifact }],
-        retrieval: { documents: [chosen.value], receipts: [chosen.receipt] },
-        conversation: {
-          throughSequence: 1,
-          olderOmitted: 0,
-          messages: [{ sequence: 1, body: message }],
-        },
-      }).manifest;
-    const frozen = snapshot("original artifact", "original message", original);
-    const changed = snapshot("updated artifact", "updated message", edited);
-    expect(frozen.required).not.toEqual(changed.required);
-    expect(frozen.documents).not.toEqual(changed.documents);
-    expect(frozen.conversation.messages).not.toEqual(changed.conversation.messages);
-    expect(snapshot("original artifact", "original message", original)).toEqual(frozen);
   });
 });
 

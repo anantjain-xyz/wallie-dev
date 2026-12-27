@@ -89,8 +89,18 @@ describe("OnThisPage", () => {
     expect(current()).toEqual(["Stages"]);
     expect(screen.getByRole("link", { name: "Stages" })).toHaveClass("settings-anchor-active");
 
-    act(() => report([{ isIntersecting: false, target: section("stages") }]));
+    const move = (id: string, isIntersecting: boolean) =>
+      act(() => report([{ isIntersecting, target: section(id) }]));
+    move("stages", false);
     expect(current()).toEqual(["Repositories"]);
+
+    // Scrolling back: only Repositories reports leaving, yet Stages must become current again.
+    move("stages", true);
+    move("repositories", false);
+    expect(current()).toEqual(["Stages"]);
+
+    move("stages", false);
+    expect(current()).toEqual([]);
   });
 });
 

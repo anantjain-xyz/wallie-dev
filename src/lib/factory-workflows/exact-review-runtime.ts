@@ -181,11 +181,7 @@ async function readReviewSource(
       .abortSignal(signal)
       .single(),
   ]);
-  if (
-    checkpoint.error ||
-    repository.error ||
-    repository.data.full_name.toLowerCase() !== permit.repositoryFullName.toLowerCase()
-  ) {
+  if (checkpoint.error || repository.error) {
     throw new Error("The exact review repository or checkpoint is unavailable.", {
       cause: checkpoint.error ?? repository.error ?? undefined,
     });
@@ -203,7 +199,7 @@ async function readReviewSource(
   const github = {
     installationId: installation.data.installation_id,
     repositoryId: repository.data.repo_id,
-    repositoryFullName: permit.repositoryFullName,
+    repositoryFullName: repository.data.full_name,
   };
   const read = await createGitHubResourceReader(github, signal);
   const decode = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });

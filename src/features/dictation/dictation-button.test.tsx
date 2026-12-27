@@ -7,45 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DictationAvailabilityProvider } from "@/components/dictation/dictation-availability-context";
 import { DictationButton } from "@/features/dictation/dictation-button";
+import {
+  getUserMedia,
+  installRecordingBrowser,
+  trackStop,
+} from "@/features/dictation/media-recorder.fixtures";
 import { DICTATION_WAVEFORM_BAR_COUNT } from "@/features/dictation/use-dictation";
-
-class FakeMediaRecorder {
-  static isTypeSupported = vi.fn(() => true);
-  state: "inactive" | "recording" = "inactive";
-  mimeType = "audio/webm";
-  ondataavailable: ((event: { data: Blob }) => void) | null = null;
-  onstop: (() => void) | null = null;
-
-  constructor(
-    readonly stream: { getTracks: () => Array<{ stop: () => void }> },
-    options?: MediaRecorderOptions,
-  ) {
-    if (options?.mimeType) this.mimeType = options.mimeType;
-  }
-
-  start() {
-    this.state = "recording";
-  }
-
-  stop() {
-    if (this.state === "inactive") return;
-    this.state = "inactive";
-    this.ondataavailable?.({ data: new Blob(["audio"], { type: this.mimeType }) });
-    this.onstop?.();
-  }
-}
-
-const trackStop = vi.fn();
-const getUserMedia = vi.fn();
-
-function installBrowser() {
-  getUserMedia.mockResolvedValue({ getTracks: () => [{ stop: trackStop }] });
-  Object.defineProperty(navigator, "mediaDevices", {
-    configurable: true,
-    value: { getUserMedia },
-  });
-  vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
-}
 
 function renderButton(
   props: Partial<Parameters<typeof DictationButton>[0]> = {},
@@ -59,16 +26,12 @@ function renderButton(
 }
 
 describe("DictationButton", () => {
-  beforeEach(() => {
-    installBrowser();
-  });
+  beforeEach(installRecordingBrowser);
 
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    trackStop.mockClear();
-    getUserMedia.mockReset();
   });
 
   it("renders nothing when dictation is disabled", () => {

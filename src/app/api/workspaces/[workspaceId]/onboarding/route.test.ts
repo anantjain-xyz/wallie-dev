@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
-import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
+import { onboardingData, workspaceSecret } from "@/features/onboarding/fixtures";
 import type {
   WorkspaceOnboardingMutationAction,
   WorkspaceOnboardingMutationDelta,
@@ -22,172 +21,10 @@ import { GET, PATCH } from "./route";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 
-const onboardingData: WorkspaceOnboardingData = {
-  agentConfig: {
-    agent_model: "gpt-5.5",
-    agent_provider: "codex",
-  },
-  canManage: true,
-  currentMember: {
-    id: "member-1",
-    role: "owner",
-  },
-  github: {
-    installation: null,
-    missingAppKeys: [],
-    missingWebhookKeys: [],
-    primaryProfile: null,
-    repositories: [],
-  },
-  linearRouting: DEFAULT_LINEAR_ROUTING_CONFIG,
-  linearSecret: {
-    id: "secret-1",
-    key: "LINEAR_API_KEY",
-    updatedAt: "2026-05-16T18:00:00.000Z",
-    valuePreview: "••••1234",
-  },
-  onboarding: {
-    completedAt: null,
-    completedSteps: ["github"],
-    currentStep: "repository",
-    id: "onboarding-1",
-    selectedGithubRepositoryId: null,
-    skippedSteps: [],
-    status: "in_progress",
-    updatedAt: "2026-05-16T18:00:00.000Z",
-    workspaceId: WORKSPACE_ID,
-  },
-  pipeline: {
-    id: "pipeline-1",
-    isDefault: true,
-    name: "Default",
-    operatingRulesMd: "",
-    stages: [
-      {
-        anyoneCanApprove: false,
-        approverMemberIds: [],
-        description: "Product",
-        id: "stage-1",
-        name: "Product",
-        pipelineId: "pipeline-1",
-        position: 1,
-        promptTemplateMd: "Product prompt",
-        slug: "product",
-      },
-    ],
-  },
-  setupHealth: {
-    agentConfig: {
-      configured: true,
-      configuredKeys: ["agent_model", "agent_provider"],
-      status: "present",
-      values: {
-        agent_model: "gpt-5.5",
-        agent_provider: "codex",
-      },
-    },
-    codexConnection: {
-      accountEmail: null,
-      checkedAt: "2026-05-16T18:00:01.000Z",
-      connected: true,
-      credentialType: "codex_access_token",
-      expiresAt: "2026-05-16T20:00:00.000Z",
-      reconnectRequired: false,
-      status: "connected",
-      updatedAt: "2026-05-16T18:00:00.000Z",
-    },
-    claudeCodeConnection: {
-      checkedAt: "2026-05-16T18:00:01.000Z",
-      connected: false,
-      status: "missing",
-      updatedAt: null,
-    },
-    openCodeConnection: {
-      checkedAt: "2026-05-16T18:00:01.000Z",
-      connected: false,
-      providers: [],
-      status: "missing",
-      updatedAt: null,
-    },
-    defaultPipeline: {
-      configured: true,
-      pipelineId: "pipeline-1",
-      stageCount: 6,
-      status: "ready",
-    },
-    githubInstallation: {
-      connected: true,
-      installationId: 123,
-      status: "present",
-      suspended: false,
-      targetName: "wallie",
-      updatedAt: "2026-05-16T18:00:00.000Z",
-    },
-    latestSandboxCapabilityCheck: null,
-    sandboxConnection: {
-      anyConnected: true,
-      connected: true,
-      connectedProviders: ["vercel"],
-      connectionRevision: "revision-vercel-1",
-      displayName: "wallie-sandboxes",
-      lastValidationError: null,
-      provider: "vercel",
-      providerLabel: "Vercel Sandbox",
-      status: "connected",
-      updatedAt: "2026-05-16T18:00:00.000Z",
-    },
-    selectedRepository: {
-      configured: false,
-      fullName: null,
-      repositoryId: null,
-      status: "missing",
-    },
-    linearKey: {
-      configured: true,
-      status: "present",
-      updatedAt: "2026-05-16T18:00:00.000Z",
-    },
-    workspaceSecrets: {
-      configuredKeys: ["LINEAR_API_KEY"],
-    },
-    primaryRepositoryProfile: {
-      configured: false,
-      fullName: null,
-      repositoryId: null,
-      status: "missing",
-    },
-    repositorySetup: {
-      configured: false,
-      repositoryId: null,
-      status: "placeholder",
-    },
-  },
-  sandboxSettings: {
-    activeProvider: "vercel",
-    connections: {
-      daytona: null,
-      e2b: null,
-      vercel: {
-        connectionRevision: "revision-vercel-1",
-        lastValidationError: null,
-        projectId: "prj_123",
-        projectName: "wallie-sandboxes",
-        status: "connected",
-        teamId: "team_123",
-        tokenPreview: "vca_...123",
-        updatedAt: "2026-05-16T18:00:00.000Z",
-        workspaceId: WORKSPACE_ID,
-      },
-    },
-    enabledProviders: ["vercel", "e2b", "daytona"],
-    revision: 1,
-    updatedAt: null,
-  },
-  workspace: {
-    id: WORKSPACE_ID,
-    name: "Wallie",
-    slug: "wallie",
-  },
+const loadedOnboarding = onboardingData({
+  linearSecret: workspaceSecret("LINEAR_API_KEY"),
+  onboarding: { workspaceId: WORKSPACE_ID },
+  workspace: { id: WORKSPACE_ID },
   workspaceMembers: [
     {
       avatarUrl: null,
@@ -197,15 +34,8 @@ const onboardingData: WorkspaceOnboardingData = {
       role: "owner",
     },
   ],
-  workspaceSecrets: [
-    {
-      id: "secret-1",
-      key: "LINEAR_API_KEY",
-      updatedAt: "2026-05-16T18:00:00.000Z",
-      valuePreview: "••••1234",
-    },
-  ],
-};
+  workspaceSecrets: [workspaceSecret("LINEAR_API_KEY")],
+});
 
 const mutationDelta: WorkspaceOnboardingMutationDelta = {
   action: "continue",
@@ -258,12 +88,12 @@ describe("workspace onboarding route", () => {
   });
 
   it("returns onboarding state and setup health", async () => {
-    mocked.loadWorkspaceOnboardingData.mockResolvedValue({ data: onboardingData, ok: true });
+    mocked.loadWorkspaceOnboardingData.mockResolvedValue({ data: loadedOnboarding, ok: true });
 
     const response = await GET(new Request("http://localhost"), routeContext());
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual(onboardingData);
+    await expect(response.json()).resolves.toEqual(loadedOnboarding);
     expect(mocked.loadWorkspaceOnboardingData).toHaveBeenCalledWith(WORKSPACE_ID);
   });
 
@@ -291,8 +121,7 @@ describe("workspace onboarding route", () => {
     );
 
     expect(response.status).toBe(200);
-    const payload = await response.json();
-    expect(payload).toEqual(mutationDelta);
+    await expect(response.json()).resolves.toEqual(mutationDelta);
     expect(mocked.updateWorkspaceOnboardingData).toHaveBeenCalledWith(WORKSPACE_ID, {
       action: "continue",
       changes: {
@@ -304,12 +133,6 @@ describe("workspace onboarding route", () => {
       expectedUpdatedAt: "2026-05-16T18:00:00.000Z",
       step: "repository",
     });
-
-    expect(payload).not.toHaveProperty("github");
-    expect(payload).not.toHaveProperty("linearSecret");
-    expect(payload).not.toHaveProperty("pipeline");
-    expect(payload).not.toHaveProperty("workspaceMembers");
-    expect(payload).not.toHaveProperty("workspaceSecrets");
   });
 
   it("accepts selected repository updates", async () => {
@@ -397,45 +220,14 @@ describe("workspace onboarding route", () => {
     });
   });
 
-  it("rejects invalid statuses", async () => {
-    const response = await PATCH(patchRequest({ status: "paused" }), routeContext());
-
-    expect(response.status).toBe(400);
-    expect(mocked.updateWorkspaceOnboardingData).not.toHaveBeenCalled();
-  });
-
-  it("rejects invalid current steps", async () => {
-    const response = await PATCH(patchRequest({ currentStep: "billing" }), routeContext());
-
-    expect(response.status).toBe(400);
-    expect(mocked.updateWorkspaceOnboardingData).not.toHaveBeenCalled();
-  });
-
-  it("rejects invalid completed step arrays", async () => {
-    const response = await PATCH(
-      patchRequest({ completedSteps: ["github", "billing"] }),
-      routeContext(),
-    );
-
-    expect(response.status).toBe(400);
-    expect(mocked.updateWorkspaceOnboardingData).not.toHaveBeenCalled();
-  });
-
-  it("rejects invalid skipped step arrays", async () => {
-    const response = await PATCH(
-      patchRequest({ skippedSteps: ["runtime", "billing"] }),
-      routeContext(),
-    );
-
-    expect(response.status).toBe(400);
-    expect(mocked.updateWorkspaceOnboardingData).not.toHaveBeenCalled();
-  });
-
-  it("rejects invalid selected repository ids", async () => {
-    const response = await PATCH(
-      patchRequest({ selectedGithubRepositoryId: "not-a-uuid" }),
-      routeContext(),
-    );
+  it.each([
+    { status: "paused" },
+    { currentStep: "billing" },
+    { completedSteps: ["github", "billing"] },
+    { skippedSteps: ["runtime", "billing"] },
+    { selectedGithubRepositoryId: "not-a-uuid" },
+  ])("rejects the invalid change %j", async (changes) => {
+    const response = await PATCH(patchRequest(changes), routeContext());
 
     expect(response.status).toBe(400);
     expect(mocked.updateWorkspaceOnboardingData).not.toHaveBeenCalled();

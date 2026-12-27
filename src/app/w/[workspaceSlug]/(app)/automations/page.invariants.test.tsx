@@ -148,4 +148,46 @@ describe("Automations page", () => {
       { numRuns: 150 },
     );
   });
+
+  // Fix: 42b07149 (#945)
+  it("leads from every unavailable automation or revision back to the same factory and list page", async () => {
+    const uuid = fc.uuid();
+    const optional = fc.option(uuid, { nil: undefined });
+    await fc.assert(
+      fc.asyncProperty(
+        fc.uniqueArray(uuid, { maxLength: 4, minLength: 1 }),
+        fc.nat(),
+        fc.record({ afterId: optional, automation: uuid, revision: optional }),
+        async (factories, pick, link) => {
+          mocks.factories.mockReturnValue(
+            factories.map((id, n) => ({
+              canManage: true,
+              id,
+              isDefault: n === 0,
+              name: `Factory ${n}`,
+              status: "active",
+            })),
+          );
+          mocks.operator.mockReturnValue(true);
+          const factory = factories[pick % factories.length]!;
+          const page = await AutomationsPage({
+            params: Promise.resolve({ workspaceSlug: "paper" }),
+            searchParams: Promise.resolve({ ...link, factory }),
+          });
+          const html = await new Response(await renderToReadableStream(page)).text();
+          expect(html).toContain("Automation or revision unavailable");
+          const [, href] = /<a [^>]*href="([^"]+)"[^>]*>(?:(?!<\/a>).)*Back to automations/.exec(
+            html,
+          )!;
+          const back = new URL(href!.replaceAll("&amp;", "&"), "https://wallie.test");
+          expect(back.pathname).toBe("/w/paper/automations");
+          expect(Object.fromEntries(back.searchParams)).toEqual({
+            factory,
+            ...(link.afterId ? { afterId: link.afterId } : {}),
+          });
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
 });

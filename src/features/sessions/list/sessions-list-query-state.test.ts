@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   areDefaultSessionListFilters,
   parseSessionListQueryState,
-  parseSessionListSort,
   sessionListSearchHasStickyParams,
 } from "@/features/sessions/list/sessions-list-query-state";
 
@@ -63,10 +62,6 @@ describe("parseSessionListQueryState", () => {
 });
 
 describe("session list sticky query helpers", () => {
-  it("parses the updated sort", () => {
-    expect(parseSessionListSort("updated")).toBe("updated");
-  });
-
   it("detects sticky keys even when they hold default values", () => {
     expect(sessionListSearchHasStickyParams(new URLSearchParams())).toBe(false);
     expect(sessionListSearchHasStickyParams(new URLSearchParams("q=auth"))).toBe(false);

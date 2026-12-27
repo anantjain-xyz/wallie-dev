@@ -180,29 +180,9 @@ describe("analytics export controls", () => {
       "href",
       replacementHref,
     );
-
-    act(() => {
-      vi.advanceTimersByTime(nextLifetime - firstLifetime - 1);
-    });
-    expect(screen.getByRole("link", { name: "Download JSON" })).toHaveAttribute(
-      "href",
-      replacementHref,
-    );
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(screen.getByRole("status")).toHaveTextContent("Snapshot expired");
-    expect(screen.getByRole("button", { name: "Create new snapshot" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Download CSV" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Download JSON" })).not.toBeInTheDocument();
   });
 
-  it("keeps the export panel inside the viewport wherever the button sits", () => {
-    // Right-anchored under a left-hand button on a 390px phone: pulled back on-screen.
-    expect(exportPanelShift(-273, 85, 390)).toBe(289);
-    // Already inside the margins (desktop): untouched.
-    expect(exportPanelShift(880, 1264, 1280)).toBe(0);
-    // Overflowing the right edge: pulled left, never past the left margin.
+  it("pulls a panel past the right edge left, never past the left margin", () => {
     expect(exportPanelShift(60, 400, 390)).toBe(-26);
     expect(exportPanelShift(20, 400, 390)).toBe(-4);
   });

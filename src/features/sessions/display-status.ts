@@ -11,7 +11,7 @@ export function sessionDisplayStatus({
   latestRunStatus,
   phaseStatus,
 }: {
-  latestRunStatus?: Enums<"agent_run_status"> | null;
+  latestRunStatus: Enums<"agent_run_status"> | null;
   phaseStatus: SessionPhaseStatus;
 }): SessionDisplayStatus {
   if (latestRunStatus === "error") return "failed";

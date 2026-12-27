@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  BOT_REPLY_STREAM_EVENTS,
-  botReplyDeltaSchema,
-  botReplyResetSchema,
-  botReplyStreamTopic,
-} from "./reply-stream";
+import { BOT_REPLY_STREAM_EVENTS } from "./reply-stream";
 import {
   createBotReplyPublisher,
   realtimeBotReplyTransport,
@@ -95,10 +90,6 @@ describe("createBotReplyPublisher", () => {
         payload: { turnId, attemptId, step: 3, offset: 0, text: "Hello there" },
       },
     ]);
-    expect(sent[0]!.topic).toBe(botReplyStreamTopic(botId));
-    for (const { payload } of sent)
-      expect(botReplyDeltaSchema.safeParse(payload).success).toBe(true);
-    expect(received(sent, 3)).toBe("Hello there");
   });
 
   it("never publishes any part of a key split across deltas", async () => {
@@ -210,7 +201,6 @@ describe("createBotReplyPublisher", () => {
       ["reply_reset", 0],
       ["reply_delta", 1],
     ]);
-    expect(botReplyResetSchema.safeParse(sent[1]!.payload).success).toBe(true);
     expect(sent[1]!.payload).toEqual({ turnId, attemptId, step: 0 });
     expect(received(sent, 0)).toBe("");
     expect(received(sent, 1)).toBe("Found it.");

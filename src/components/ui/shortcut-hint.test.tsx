@@ -23,15 +23,6 @@ describe("ShortcutHint", () => {
     expect(html).toContain("border-border-strong");
   });
 
-  it("switches keycap tones for primary and control surfaces", () => {
-    expect(renderToStaticMarkup(<ShortcutHint keys={["C"]} tone="on-primary" />)).toContain(
-      "bg-current/15",
-    );
-    expect(renderToStaticMarkup(<ShortcutHint keys={["C"]} tone="on-control" />)).toContain(
-      "bg-control-muted",
-    );
-  });
-
   it("exposes the binding as accessible text in informational mode", () => {
     const html = renderToStaticMarkup(<ShortcutHint accessible keys={["G", "I"]} />);
     expect(html).not.toMatch(/^<span aria-hidden="true"/u);

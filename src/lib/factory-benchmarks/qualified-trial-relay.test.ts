@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadRequiredWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
-import type { QualifiedTrialClaim } from "./qualified-trial-contracts";
 import { runBenchmarkTrial } from "./qualified-trial";
+import { qualifiedTrialClaim, upstreamModel } from "./qualified-trial.fixtures";
 import { withQualifiedBenchmarkReplay } from "./replay-sandbox";
 
 vi.mock("@/lib/sandbox-connections/server", () => ({
@@ -14,44 +14,6 @@ vi.mock("@/lib/sandbox-connections/server", () => ({
 vi.mock("./replay-sandbox", () => ({ withQualifiedBenchmarkReplay: vi.fn() }));
 
 const id = (number: number) => `73600000-0000-4000-8000-${String(number).padStart(12, "0")}`;
-const upstreamModel = "gpt-4.1-2025-04-14";
-
-function claim(harness: "codex" | "opencode") {
-  return {
-    runnerRevision: "openai-responses-v1",
-    identity: {
-      trialId: id(1),
-      jobId: id(2),
-      runId: id(3),
-      workspaceId: id(4),
-      factoryId: id(5),
-      sessionId: id(6),
-      actorUserId: id(7),
-      attemptCount: 1,
-    },
-    deadlineAt: new Date(Date.now() + 60_000).toISOString(),
-    taskRevisionId: id(8),
-    policyRevisionId: id(9),
-    policyDigest: "a".repeat(64),
-    workerRuntime: "workerd",
-    sandboxConnectionRevision: id(10),
-    inferenceConnectionRevision: id(11),
-    candidate: {
-      definitionRevisionId: id(12),
-      definitionDigest: "b".repeat(64),
-      effectiveExecutionDigest: "c".repeat(64),
-      qualificationId: id(13),
-      harness,
-      upstreamModel,
-      nativeModel: harness === "codex" ? upstreamModel : `openai/${upstreamModel}`,
-      toolchain: {
-        image: `vcr.vercel.com/vercel/sandbox/universal@sha256:${"d".repeat(64)}`,
-        cliVersion: "1.2.3",
-        cliDigest: "e".repeat(64),
-      },
-    },
-  } satisfies QualifiedTrialClaim;
-}
 
 function admin(runnerRevision: string, trial: unknown) {
   const calls: string[] = [];
@@ -98,7 +60,7 @@ describe("qualified trial relay selection", () => {
   it.each(["codex", "opencode"] as const)(
     "dispatches the qualified runner and pins the %s relay URL",
     async (harness) => {
-      const { client, calls } = admin("openai-responses-v1", claim(harness));
+      const { client, calls } = admin("openai-responses-v1", qualifiedTrialClaim(id, harness));
       await expect(
         runBenchmarkTrial({ admin: client, job, workerRuntime: "workerd" }),
       ).resolves.toMatchObject({ result: "error" });
@@ -129,7 +91,7 @@ describe("qualified trial relay selection", () => {
   });
 
   it("rejects an OpenCode claim whose native model is not the provider key", async () => {
-    const trial = claim("opencode");
+    const trial = qualifiedTrialClaim(id, "opencode");
     trial.candidate.nativeModel = `opencode/${upstreamModel}`;
     const { client } = admin("openai-responses-v1", trial);
     await expect(

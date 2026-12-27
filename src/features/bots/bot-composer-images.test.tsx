@@ -7,8 +7,9 @@ import { useReducer } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BotChatView } from "./bot-chat-view";
+import { chatViewProps, testPage as page } from "./bot-chat-view.fixtures";
 import type { BotImageUploads } from "./bot-image-drafts";
-import type { BotThreadMessage, BotThreadPage } from "./bot-thread-contracts";
+import type { BotThreadMessage } from "./bot-thread-contracts";
 import {
   botThreadReducer,
   initialBotThreadState,
@@ -22,22 +23,6 @@ beforeAll(() => {
   URL.revokeObjectURL = vi.fn();
 });
 
-const bot = {
-  id: "bot",
-  name: "Wallie",
-  status: "active",
-  isDefault: true,
-  job: "",
-  look: "classic",
-  color: "indigo",
-} as const;
-const page = (messages: BotThreadMessage[] = []): BotThreadPage => ({
-  bot,
-  messages,
-  turns: [],
-  hasOlder: false,
-  hasMoreNewer: false,
-});
 const png = (name = "shot.png", size = 10) =>
   new File([new Uint8Array(size)], name, { type: "image/png" });
 const uploaded = (id: string, fileName = "shot.png") => ({
@@ -63,18 +48,10 @@ function renderComposer(uploads: Partial<BotImageUploads> = {}, messages: BotThr
   };
   render(
     <BotChatView
-      canManageWorkspace
+      {...chatViewProps}
       imageUploads={imageUploads}
-      initialNow="2026-12-19T10:00:00.000Z"
-      olderStatus="idle"
-      onConfirmCard={vi.fn()}
-      onDismissCard={vi.fn()}
-      onDismissPending={vi.fn()}
-      onLoadOlder={vi.fn()}
-      onRetryCardRecord={vi.fn()}
       onSend={onSend}
       state={initialBotThreadState(page(messages))}
-      workspaceSlug="acme"
     />,
   );
   const fileInput = document.querySelector<HTMLInputElement>("input[type=file]")!;
@@ -209,15 +186,8 @@ describe("bot composer images", () => {
     const images = [{ ...uploaded("i9"), previewUrl: "blob:preview" }];
     render(
       <BotChatView
-        canManageWorkspace
+        {...chatViewProps}
         imageUploads={{ upload: vi.fn(), remove: vi.fn() }}
-        initialNow="2026-12-19T10:00:00.000Z"
-        olderStatus="idle"
-        onConfirmCard={vi.fn()}
-        onDismissCard={vi.fn()}
-        onDismissPending={vi.fn()}
-        onLoadOlder={vi.fn()}
-        onRetryCardRecord={vi.fn()}
         onSend={onSend}
         state={{
           ...initialBotThreadState(page()),
@@ -225,7 +195,6 @@ describe("bot composer images", () => {
             { requestId: "req", text: "again", images, status: "failed", error: "network" },
           ],
         }}
-        workspaceSlug="acme"
       />,
     );
     expect(screen.getByAltText("shot.png")).toHaveAttribute("src", "blob:preview");
@@ -251,20 +220,12 @@ describe("bot composer images", () => {
       dispatch = send;
       return (
         <BotChatView
-          canManageWorkspace
+          {...chatViewProps}
           imageUploads={imageUploads}
-          initialNow="2026-12-19T10:00:00.000Z"
-          olderStatus="idle"
-          onConfirmCard={vi.fn()}
-          onDismissCard={vi.fn()}
-          onDismissPending={vi.fn()}
-          onLoadOlder={vi.fn()}
-          onRetryCardRecord={vi.fn()}
           onSend={(text, requestId = "r1", images) =>
             send({ type: "send-started", requestId, text, images })
           }
           state={state}
-          workspaceSlug="acme"
         />
       );
     }
@@ -321,18 +282,10 @@ describe("bot composer images", () => {
     };
     const view = (pending: PendingBotMessage[]) => (
       <BotChatView
-        canManageWorkspace
+        {...chatViewProps}
         imageUploads={{ upload, remove: vi.fn() }}
-        initialNow="2026-12-19T10:00:00.000Z"
-        olderStatus="idle"
-        onConfirmCard={vi.fn()}
-        onDismissCard={vi.fn()}
         onDismissPending={onDismissPending}
-        onLoadOlder={vi.fn()}
-        onRetryCardRecord={vi.fn()}
-        onSend={vi.fn()}
         state={{ ...initialBotThreadState(page()), pending }}
-        workspaceSlug="acme"
       />
     );
     const { rerender } = render(view([failed]));

@@ -52,7 +52,6 @@ const claimSchema = z.object({
   branchName: z.string().min(1).max(1024),
   baseBranch: z.string().min(1).max(1024),
   prNumber: z.number().int().positive().safe(),
-  prUrl: z.string().url(),
   expectedHeadSha: z.string().regex(/^[a-f0-9]{40}$/),
   mergeMethod: z.literal("squash"),
   attempt: z.number().int().positive(),
@@ -280,12 +279,10 @@ async function mergeOne(
     // intentional: the claim records a retryable code; the token is minted again next attempt.
     return { outcome: "retry", errorCode: "github_repository_unavailable" };
   }
-  if (
-    repository.repositoryNumericId !== claim.githubRepositoryId ||
-    repository.repositoryFullName.toLowerCase() !== claim.repositoryFullName.toLowerCase()
-  )
+  if (repository.repositoryNumericId !== claim.githubRepositoryId)
     return { outcome: "failed", errorCode: "repository_identity_changed" };
-  const api = deps.createApi(claim, repository.token, signal);
+  const { repositoryFullName } = repository;
+  const api = deps.createApi({ ...claim, repositoryFullName }, repository.token, signal);
 
   const before = settleFromPullRequest(await api.get(claim.prNumber), claim.expectedHeadSha);
   if (before) return before;
@@ -333,9 +330,9 @@ async function recordMerge(admin: AdminClient, claim: SessionPrMergeClaim, deps:
     })
     .abortSignal(signal);
   if (error || !observationId) return;
-  const repository = await deps.resolveRepository(admin, claim, signal);
-  const pr = await deps.createApi(claim, repository.token, signal).get(claim.prNumber);
-  if (pr.url !== claim.prUrl) return;
+  const { token, repositoryFullName } = await deps.resolveRepository(admin, claim, signal);
+  const api = deps.createApi({ ...claim, repositoryFullName }, token, signal);
+  const pr = await api.get(claim.prNumber);
   const receipt = {
     p_observation_id: observationId,
     p_pr_url: pr.url,

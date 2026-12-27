@@ -2,6 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FactoryRoutingPreview } from "@/features/factory-definition/routing-preview";
@@ -39,6 +40,19 @@ function draft(version: 1 | 2) {
   } as unknown as FactoryEditorDocument;
 }
 
+function preview(props: Partial<ComponentProps<typeof FactoryRoutingPreview>> = {}) {
+  return (
+    <FactoryRoutingPreview
+      activationNumber={1}
+      api="/api/definition"
+      disabled={false}
+      disabledReason={null}
+      draft={draft(2)}
+      {...props}
+    />
+  );
+}
+
 function respond(decision: unknown) {
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
     Response.json({ draftId: fixtureId(10), draftDigest: digest, decision }),
@@ -74,15 +88,7 @@ describe("routing preview", () => {
       configuration,
       benchmarkCandidateKey: "a".repeat(64),
     });
-    render(
-      <FactoryRoutingPreview
-        activationNumber={1}
-        api="/api/definition"
-        disabled={false}
-        disabledReason={null}
-        draft={draft(2)}
-      />,
-    );
+    render(preview());
     expect(screen.queryByRole("combobox", { name: "Task class slug" })).toBeNull();
     expect(screen.getByRole("combobox", { name: "Stage to preview" })).toHaveTextContent(
       "Plan (plan)",
@@ -106,15 +112,7 @@ describe("routing preview", () => {
       configuration: null,
       benchmarkCandidateKey: null,
     });
-    render(
-      <FactoryRoutingPreview
-        activationNumber={1}
-        api="/api/definition"
-        disabled={false}
-        disabledReason={null}
-        draft={draft(2)}
-      />,
-    );
+    render(preview());
     choose("Stage to preview", "Build (build)");
     fireEvent.click(screen.getByRole("button", { name: "Preview routing" }));
     expect(
@@ -139,15 +137,7 @@ describe("routing preview", () => {
       configuration: null,
       benchmarkCandidateKey: null,
     });
-    render(
-      <FactoryRoutingPreview
-        activationNumber={1}
-        api="/api/definition"
-        disabled={false}
-        disabledReason={null}
-        draft={draft(2)}
-      />,
-    );
+    render(preview());
     fireEvent.click(screen.getByRole("button", { name: "Preview routing" }));
     expect(await screen.findByRole("heading", { name: "Escalated" })).toBeVisible();
     expect(
@@ -169,44 +159,23 @@ describe("routing preview", () => {
       configuration,
       benchmarkCandidateKey: "b".repeat(64),
     });
-    const { rerender } = render(
-      <FactoryRoutingPreview
-        activationNumber={1}
-        api="/api/definition"
-        disabled={false}
-        disabledReason={null}
-        draft={draft(2)}
-      />,
-    );
+    const { rerender } = render(preview());
     fireEvent.click(screen.getByRole("button", { name: "Preview routing" }));
     // Without a loaded reference, the definition revision tells them apart.
     expect(await screen.findByText("Definition revision 56500000")).toBeVisible();
     expect(screen.getByText("b".repeat(12))).toBeVisible();
     rerender(
-      <FactoryRoutingPreview
-        activationNumber={1}
-        api="/api/definition"
-        disabled={false}
-        disabledReason={null}
-        draft={draft(2)}
-        references={[
+      preview({
+        references: [
           { id: routingConfigurationKey(configuration), label: "High effort · candidate 2" },
-        ]}
-      />,
+        ],
+      }),
     );
     expect(screen.getByText("High effort · candidate 2")).toBeVisible();
   });
 
   it("keeps the task class slug field for a session-wide policy", () => {
-    render(
-      <FactoryRoutingPreview
-        activationNumber={1}
-        api="/api/definition"
-        disabled={false}
-        disabledReason={null}
-        draft={draft(1)}
-      />,
-    );
+    render(preview({ draft: draft(1) }));
     expect(screen.getByRole("combobox", { name: "Task class slug" })).toHaveValue("plan");
     expect(screen.queryByRole("combobox", { name: "Stage to preview" })).toBeNull();
   });

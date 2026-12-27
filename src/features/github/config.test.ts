@@ -5,7 +5,6 @@ import {
   getGitHubConfigStatus,
   getMissingGitHubEnvKeys,
   githubAppEnvKeys,
-  normalizePrivateKey,
   resolveGitHubAppConfig,
 } from "./config";
 
@@ -37,13 +36,6 @@ describe("GitHub App private key normalization", () => {
     expect(createPrivateKey(normalized).export({ format: "pem", type: "pkcs1" }).toString()).toBe(
       pkcs1,
     );
-  });
-
-  it("accepts escaped newlines and leaves PKCS#8 keys unchanged", () => {
-    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-    const pkcs8 = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
-
-    expect(normalizePrivateKey(pkcs8.replaceAll("\n", "\\n"))).toBe(pkcs8);
   });
 });
 

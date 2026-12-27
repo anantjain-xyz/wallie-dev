@@ -5,14 +5,10 @@ import { describe, expect, it } from "vitest";
 
 import { sourceFiles, sourceRoot } from "@/app/stylesheet.fixtures";
 
+import { walkSource } from "./e2e-spec-source.fixtures";
+
 const parse = (path: string, text: string) =>
-  ts.createSourceFile(
-    path,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
+  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
 function sourcesWith(pattern: RegExp) {
   return sourceFiles(/\.tsx?$/).flatMap((path) => {
     const text = readFileSync(path, "utf8");
@@ -22,10 +18,6 @@ function sourcesWith(pattern: RegExp) {
   });
 }
 
-function walk(node: ts.Node, visit: (node: ts.Node) => void) {
-  visit(node);
-  ts.forEachChild(node, (child) => walk(child, visit));
-}
 const isFunction = (node: ts.Node): node is ts.ArrowFunction | ts.FunctionExpression =>
   ts.isArrowFunction(node) || ts.isFunctionExpression(node);
 
@@ -57,7 +49,7 @@ const booleanOf = ({ kind }: ts.Node) =>
 /** Assignments to `name.current` in a node, as [name, boolean literal or undefined]. */
 function flagWrites(node: ts.Node) {
   const writes: [name: string, value: boolean | undefined][] = [];
-  walk(node, (at) => {
+  walkSource(node, (at) => {
     if (
       ts.isBinaryExpression(at) &&
       at.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
@@ -82,7 +74,7 @@ function cleanupsOf(effect: ts.ArrowFunction | ts.FunctionExpression, file: ts.S
   return returned.flatMap((cleanup): ts.Node[] => {
     if (!ts.isIdentifier(cleanup) || cleanup.text === "undefined") return [cleanup];
     const named: ts.Node[] = [];
-    walk(file, (node) => {
+    walkSource(file, (node) => {
       if (
         (ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node)) &&
         node.name?.getText() === cleanup.text
@@ -100,7 +92,7 @@ describe("flags that effect cleanups flip", () => {
     const flips: { flag: string; reset: boolean }[] = [];
     for (const { file, path } of sourcesWith(/use(Layout|Insertion)?Effect\b/)) {
       const initial = new Map<string, boolean | undefined>();
-      walk(file, (node) => {
+      walkSource(file, (node) => {
         if (ts.isVariableDeclaration(node) && node.initializer) {
           const call = node.initializer;
           if (ts.isCallExpression(call) && hookOf(call) === "useRef" && call.arguments[0])
@@ -108,7 +100,7 @@ describe("flags that effect cleanups flip", () => {
         }
       });
       const everyWrite = flagWrites(file);
-      walk(file, (node) => {
+      walkSource(file, (node) => {
         if (
           !ts.isCallExpression(node) ||
           !/^use(Layout|Insertion)?Effect$/.test(hookOf(node) ?? "")
@@ -154,7 +146,7 @@ describe("effect events", () => {
     for (const { file, path } of sourcesWith(/useEffectEvent\b/)) {
       // An event is visible in the function that declares it.
       const declared: { name: string; scope: ts.Node }[] = [];
-      walk(file, (node) => {
+      walkSource(file, (node) => {
         if (!ts.isCallExpression(node) || hookOf(node) !== "useEffectEvent") return;
         const declaration = node.parent;
         if (!ts.isVariableDeclaration(declaration) || !ts.isIdentifier(declaration.name))
@@ -167,7 +159,7 @@ describe("effect events", () => {
         });
       });
       events += declared.length;
-      walk(file, (node) => {
+      walkSource(file, (node) => {
         if (!ts.isCallExpression(node) || !hookOf(node)) return;
         const dependencies = node.arguments.at(-1);
         if (!dependencies || !ts.isArrayLiteralExpression(dependencies)) {
@@ -177,7 +169,7 @@ describe("effect events", () => {
         }
         for (const { name, scope } of declared)
           if (node.pos >= scope.pos && node.end <= scope.end)
-            walk(dependencies, (at) => {
+            walkSource(dependencies, (at) => {
               if (ts.isIdentifier(at) && at.text === name) listed.push(`${path}: ${name}`);
             });
       });
