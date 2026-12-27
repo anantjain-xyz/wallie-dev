@@ -5,6 +5,8 @@ import { z } from "zod/v4";
 
 import { Constants, type Database, type Json } from "@/lib/supabase/database.types";
 
+import { rateLimitBackoff } from "./rate-limit-backoff";
+
 type Admin = Pick<SupabaseClient<Database>, "rpc">;
 type Provider = Database["public"]["Enums"]["connector_provider"];
 type Settlement = Database["public"]["Functions"]["settle_connector_outbound_delivery"]["Args"];
@@ -100,6 +102,38 @@ async function runAttempt(
 
 const claimResponse = z.union([z.tuple([]), z.tuple([claim])]);
 
+const authorityRetryDelaysMs = [100, 300, 900];
+
+/**
+ * Authorizes a claimed receipt. The database answers false, without settling the
+ * lease, when another worker's claim holds the installation lock for a moment.
+ * That lease would block the whole installation for 45 s, so ask again first. A
+ * repeat is safe: a receipt that lost its authority has no lease left to match.
+ */
+async function confirmAuthority(
+  admin: Admin,
+  attempt: z.output<typeof claim>,
+  confirmBefore: number,
+): Promise<boolean> {
+  for (const delayMs of [0, ...authorityRetryDelaysMs]) {
+    if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    const remaining = confirmBefore - Date.now();
+    if (remaining <= 0) return false;
+    const authority = await admin
+      .rpc("confirm_connector_outbound_authority", {
+        p_delivery_id: attempt.target.correlationId,
+        p_lease_id: attempt.leaseId,
+      })
+      .abortSignal(AbortSignal.timeout(Math.min(remaining, rpcTimeoutMs)));
+    if (authority.error)
+      throw new Error("Could not confirm connector delivery authority.", {
+        cause: authority.error,
+      });
+    if (authority.data) return true;
+  }
+  return false;
+}
+
 export type ConnectorOutboundDrainOptions = {
   isShuttingDown?: () => boolean;
   /** Stop claiming after this long, for a caller with other work waiting. */
@@ -128,19 +162,7 @@ export async function drainConnectorOutboundDeliveries(
     if (attempt.provider !== adapter.provider) throw new Error("Connector provider scope changed.");
 
     const leaseEndsAt = Date.parse(attempt.leaseExpiresAt);
-    const beforeAuthorization = leaseEndsAt - Date.now() - rpcTimeoutMs;
-    if (beforeAuthorization <= 0) continue;
-    const authority = await admin
-      .rpc("confirm_connector_outbound_authority", {
-        p_delivery_id: attempt.target.correlationId,
-        p_lease_id: attempt.leaseId,
-      })
-      .abortSignal(AbortSignal.timeout(Math.min(beforeAuthorization, rpcTimeoutMs)));
-    if (authority.error)
-      throw new Error("Could not confirm connector delivery authority.", {
-        cause: authority.error,
-      });
-    if (!authority.data) continue;
+    if (!(await confirmAuthority(admin, attempt, leaseEndsAt - rpcTimeoutMs))) continue;
     const leaseRemaining = leaseEndsAt - Date.now();
     if (leaseRemaining <= 0) continue;
     const transportTime = leaseRemaining - rpcTimeoutMs;
@@ -150,14 +172,17 @@ export async function drainConnectorOutboundDeliveries(
         : attempt.kind === "sending"
           ? { kind: "not_sent" }
           : { kind: "inconclusive" };
+    const retryAfterSeconds = rateLimitBackoff(
+      attempt.target.installationId,
+      outcome.kind === "rate_limited",
+      outcome.kind === "rate_limited" ? outcome.retryAfterSeconds : undefined,
+    );
     const args: Settlement = {
       p_delivery_id: attempt.target.correlationId,
       p_lease_id: attempt.leaseId,
       p_result: outcome.kind,
       ...("providerReplyId" in outcome ? { p_provider_reply_id: outcome.providerReplyId } : {}),
-      ...(outcome.kind === "rate_limited" && outcome.retryAfterSeconds !== undefined
-        ? { p_retry_after_seconds: outcome.retryAfterSeconds }
-        : {}),
+      ...(retryAfterSeconds !== undefined ? { p_retry_after_seconds: retryAfterSeconds } : {}),
     };
     const resolution = await admin
       .rpc("settle_connector_outbound_delivery", args)

@@ -6,6 +6,7 @@ import { z } from "zod/v4";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database } from "@/lib/supabase/database.types";
 
+import { rateLimitBackoff } from "../rate-limit-backoff";
 import {
   slackAppIdSchema,
   slackChannelIdSchema,
@@ -152,6 +153,11 @@ export async function drainSlackConnectorEvents(
     if (claim.kind === "cleanup") continue;
     const outcome = await verifyClaimChannel(admin, claim, input.fetcher ?? fetch);
     if (outcome.result === "deferred") continue;
+    const retryAfterSeconds = rateLimitBackoff(
+      `${claim.team_id}:${claim.app_id}`,
+      outcome.result === "rate_limited",
+      "retryAfterSeconds" in outcome ? outcome.retryAfterSeconds : undefined,
+    );
     const settled = await admin
       .rpc("settle_slack_connector_event", {
         p_queue_id: claim.queue_id,
@@ -165,9 +171,7 @@ export async function drainSlackConnectorEvents(
               p_bot_user_id: claim.bot_user_id,
             }
           : {}),
-        ...("retryAfterSeconds" in outcome
-          ? { p_retry_after_seconds: outcome.retryAfterSeconds }
-          : {}),
+        ...(retryAfterSeconds !== undefined ? { p_retry_after_seconds: retryAfterSeconds } : {}),
         ...(outcome.result === "rate_limited" ? { p_rate_limited_method: outcome.method } : {}),
       })
       .abortSignal(AbortSignal.timeout(rpcTimeoutMs));

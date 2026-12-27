@@ -1,9 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
 import { drainConnectorOutboundDeliveries, type ConnectorOutboundAdapter } from "./outbound";
+import { rateLimitBackoff } from "./rate-limit-backoff";
 
 const id = (slot: number) => `67100000-0000-4000-8000-${String(slot).padStart(12, "0")}`;
 
@@ -66,6 +67,13 @@ function adapter() {
       .mockResolvedValue({ kind: "inconclusive" }),
   } satisfies ConnectorOutboundAdapter;
 }
+
+beforeEach(() => {
+  rateLimitBackoff(id(2), false);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 it("retries a proven pre-write failure with the same provider correlation ID", async () => {
   const { admin, calls } = fixture([permit("sending", 10), permit("sending", 11)]);
@@ -150,14 +158,51 @@ it("settles an observation rate limit without changing its unknown mode", async 
   ]);
 });
 
-it("skips provider I/O after the credential changes between claim and confirmation", async () => {
-  const { admin, calls } = fixture([permit("sending", 10)], [false]);
+it("spreads six attempts over five minutes when the provider keeps answering a short delay", async () => {
+  const leases = [10, 11, 12, 13, 14, 15];
+  const { admin, calls } = fixture(
+    [...leases, 16, 17, 18].map((lease) => permit("sending", lease)),
+  );
+  const provider = adapter();
+  const limited = { kind: "rate_limited", retryAfterSeconds: 5 } as const;
+  leases.forEach(() => provider.send.mockResolvedValueOnce(limited));
+  provider.send
+    .mockResolvedValueOnce({ kind: "rate_limited", retryAfterSeconds: 600 })
+    .mockResolvedValueOnce({ kind: "sent", providerReplyId: "reply" })
+    .mockResolvedValueOnce(limited);
+
+  await expect(drainConnectorOutboundDeliveries(admin, provider)).resolves.toBe(9);
+  const delays = calls("settle_connector_outbound_delivery").map(
+    (args) => args.p_retry_after_seconds,
+  );
+  expect(delays.slice(0, 6)).toEqual([5, 30, 60, 90, 120, 120]);
+  // A longer provider delay wins, and an answer that is not a limit starts over.
+  expect(delays.slice(6)).toEqual([600, undefined, 5]);
+});
+
+it("asks again when another worker briefly holds the installation lock", async () => {
+  vi.useFakeTimers();
+  const { admin, calls } = fixture([permit("sending", 10)], [false, false, true]);
   const provider = adapter();
 
-  await expect(drainConnectorOutboundDeliveries(admin, provider)).resolves.toBe(0);
-  expect(calls("confirm_connector_outbound_authority")).toEqual([
-    { p_delivery_id: id(1), p_lease_id: id(10) },
-  ]);
+  const drained = drainConnectorOutboundDeliveries(admin, provider);
+  await vi.runAllTimersAsync();
+  await expect(drained).resolves.toBe(1);
+  expect(calls("confirm_connector_outbound_authority")).toHaveLength(3);
+  expect(provider.send).toHaveBeenCalledOnce();
+});
+
+it("skips provider I/O after the credential changes between claim and confirmation", async () => {
+  vi.useFakeTimers();
+  const { admin, calls } = fixture([permit("sending", 10)], [false, false, false, false]);
+  const provider = adapter();
+
+  const drained = drainConnectorOutboundDeliveries(admin, provider);
+  await vi.runAllTimersAsync();
+  await expect(drained).resolves.toBe(0);
+  expect(calls("confirm_connector_outbound_authority")).toEqual(
+    Array(4).fill({ p_delivery_id: id(1), p_lease_id: id(10) }),
+  );
   expect(calls("settle_connector_outbound_delivery")).toEqual([]);
   expect(provider.send).not.toHaveBeenCalled();
   expect(provider.observe).not.toHaveBeenCalled();

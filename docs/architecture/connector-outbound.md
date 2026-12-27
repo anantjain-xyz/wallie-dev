@@ -52,6 +52,15 @@ settles the receipt already held and claims no more. Cloudflare maintenance
 drains each provider once a minute for up to 10 seconds, so a notice there can
 still wait about a minute.
 
+Polling this often would spend six attempts within half a minute on a provider
+that keeps answering with a short `Retry-After`. The first rate limit keeps the
+provider's delay. Each further limit in a row for the same installation waits at
+least 30 seconds longer, up to two minutes, and any other answer starts over
+(`src/lib/connectors/rate-limit-backoff.ts`; each worker process counts its own).
+Slack mentions use the same rule. When another worker briefly holds the
+installation lock, the worker asks for authority again for about a second instead
+of leaving an unauthorized 45-second lease.
+
 Provider integrations supply a `ConnectorOutboundAdapter` with `send` and
 `observe` functions and invoke `drainConnectorOutboundDeliveries` in their
 maintenance entry point. Adapters use the exact credential reference and
