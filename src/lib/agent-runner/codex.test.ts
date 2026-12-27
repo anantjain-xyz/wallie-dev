@@ -1037,9 +1037,16 @@ describe("CodexRunner", () => {
     expect(store.markChatGptAuthReconnectRequired).not.toHaveBeenCalled();
   });
 
-  it.each(["401 unauthorized\n", "api_key=unknown-key unauthorized\n"])(
-    "marks ChatGPT auth reconnect required before display redaction (%s)",
-    async (stderr) => {
+  it.each([
+    { name: "a short message", stderr: "401 unauthorized\n" },
+    { name: "text that display redaction hides", stderr: "api_key=unknown-key unauthorized\n" },
+    {
+      name: "a message after the displayed excerpt",
+      stderr: `${"WARN retrying the model catalog\n".repeat(30)}401 unauthorized\n`,
+    },
+  ])(
+    "marks ChatGPT auth reconnect required when stderr reports it in $name",
+    async ({ stderr }) => {
       const authJson = JSON.stringify({
         auth_mode: "chatgpt",
         tokens: {
