@@ -73,7 +73,6 @@ const aggregateData: PipelineDashboardData = {
       ...original,
       id,
       name,
-      cursor: null,
       factory,
       pipeline,
       position,

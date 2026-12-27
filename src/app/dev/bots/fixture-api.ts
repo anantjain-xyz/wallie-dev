@@ -18,13 +18,11 @@ import type { BotMemberSpend } from "@/lib/bots/spend-contracts";
 
 const usageWindow = (
   name: BotUsageWindow["window"],
-  since: string,
   replies: number,
   calls: number,
   cost: number,
 ): BotUsageWindow => ({
   window: name,
-  since,
   turns: { finished: replies, succeeded: replies - 1, failed: 1, canceled: 0 },
   modelCalls: calls,
   inputTokens: { sum: calls * 2_050, recordedCalls: calls, notRecordedCalls: 0 },
@@ -36,7 +34,6 @@ const axis = (sum: number, calls: number) => ({ sum, recordedCalls: calls, notRe
 
 const spend: BotMemberSpend = {
   asOf: "2026-12-19T16:00:00.000Z",
-  since: "2026-12-18T16:00:00.000Z",
   limits: { dailyLimitUsd: 5, dailyModelCalls: 2_000, defaultDailyModelCalls: 2_000 },
   bots: 3,
   modelCalls: 37,
@@ -55,9 +52,9 @@ const settings = (instructions: string): BotSettingsPayload => ({
   usage: {
     asOf: "2026-12-19T16:00:00.000Z",
     windows: [
-      usageWindow("24h", "2026-12-18T16:00:00.000Z", 14, 37, 0.42),
-      usageWindow("7d", "2026-12-12T16:00:00.000Z", 61, 148, 1.86),
-      usageWindow("30d", "2026-11-19T16:00:00.000Z", 212, 540, 6.31),
+      usageWindow("24h", 14, 37, 0.42),
+      usageWindow("7d", 61, 148, 1.86),
+      usageWindow("30d", 212, 540, 6.31),
     ],
     activeTurns: 0,
     latestAnswer: { at: "2026-12-19T15:58:00.000Z", model: "openrouter/auto" },
@@ -104,20 +101,13 @@ type Profile = { id: string; name: string; job: string; look: string; color: str
 
 /**
  * Replaces `fetch` for `/api/bots…` until the returned function restores it.
- * `instructions` is what the settings route answers; `bots` seeds profiles
- * the PATCH route edits.
+ * `bots` seeds profiles the PATCH route edits.
  */
-export function installBotFixtureApi({
-  bots,
-  instructions = "Short answers. Blocker first.",
-}: {
-  bots: Profile[];
-  instructions?: string;
-}) {
+export function installBotFixtureApi({ bots }: { bots: Profile[] }) {
   const original = globalThis.fetch;
   const profiles = new Map(bots.map((bot) => [bot.id, { ...bot }]));
   let revision = 3;
-  let stored = instructions;
+  let stored = "Short answers. Blocker first.";
 
   async function answer(path: string, init: RequestInit | undefined): Promise<Response> {
     const method = (init?.method ?? "GET").toUpperCase();
@@ -176,7 +166,7 @@ export function installBotFixtureApi({
         revision: 1,
         lastDay: { queued: 3, cap: 30 },
       };
-      return json(method === "PUT" ? { ...briefs, canceledTurns: 0 } : briefs);
+      return json(briefs);
     }
     if (part === "notes") {
       if (method === "DELETE" && extra) return json({ status: "forgotten", message: null });

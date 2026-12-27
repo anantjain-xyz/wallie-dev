@@ -5,6 +5,7 @@ import { GitHubLinkExistingForm } from "@/features/github/github-link-existing-f
 import {
   configuredPipeline,
   githubInstallationChoices,
+  githubInstallationPreview,
   linkableGitHubInstallations,
   onboardingData,
   profile,
@@ -23,6 +24,14 @@ import { WORKSPACE_ONBOARDING_STEPS } from "@/lib/onboarding/contracts";
 
 import { FixtureModelCatalog } from "../model-catalog/fixture-catalog";
 import { SandboxVercelFixture, type SandboxVercelScenario } from "./sandbox-vercel-fixture";
+
+const adaLovelace = {
+  avatarUrl: null,
+  email: "ada@example.com",
+  fullName: "Ada Lovelace",
+  id: "member-1",
+  role: "owner" as const,
+};
 
 export default async function OnboardingPreview({
   searchParams,
@@ -88,15 +97,8 @@ export default async function OnboardingPreview({
     });
     if (state === "github-unsynced") {
       data.github.installation = {
-        appId: 123,
-        id: "installation-preview",
-        installationId: 123,
+        ...githubInstallationPreview,
         installationUrl: "https://github.com/settings/installations",
-        permissions: {},
-        suspended: false,
-        targetName: "northwind",
-        targetType: "Organization",
-        updatedAt: "2026-09-06T19:15:00.000Z",
       };
     }
     return (
@@ -239,17 +241,7 @@ export default async function OnboardingPreview({
     if (state === "repository-no-github") {
       data.setupHealth.githubInstallation = missingGitHubInstallation;
     } else {
-      data.github.installation = {
-        appId: 123,
-        id: "installation-preview",
-        installationId: 123,
-        installationUrl: "https://github.com/settings/installations/123",
-        permissions: {},
-        suspended: false,
-        targetName: "northwind",
-        targetType: "Organization",
-        updatedAt: "2026-09-06T19:15:00.000Z",
-      };
+      data.github.installation = githubInstallationPreview;
     }
     return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
@@ -447,17 +439,7 @@ function repositoryChecklistData(state: RepositoryChecklistState) {
       skippedSteps: ["linear"],
     },
   });
-  data.github.installation = {
-    appId: 123,
-    id: "installation-preview",
-    installationId: 123,
-    installationUrl: "https://github.com/settings/installations/123",
-    permissions: {},
-    suspended: false,
-    targetName: "northwind",
-    targetType: "Organization",
-    updatedAt: "2026-09-06T19:15:00.000Z",
-  };
+  data.github.installation = githubInstallationPreview;
   const main = repository("ledger", {
     description: "Local-first investor dashboard for public-market research",
     isPrivate: true,
@@ -563,15 +545,7 @@ function reviewedPipelineData() {
         },
       ],
     },
-    workspaceMembers: [
-      {
-        avatarUrl: null,
-        email: "ada@example.com",
-        fullName: "Ada Lovelace",
-        id: "member-1",
-        role: "owner",
-      },
-    ],
+    workspaceMembers: [adaLovelace],
   });
 }
 
@@ -619,14 +593,6 @@ function customizedPipelineData() {
         },
       ],
     },
-    workspaceMembers: [
-      {
-        avatarUrl: null,
-        email: "ada@example.com",
-        fullName: "Ada Lovelace",
-        id: "member-1",
-        role: "owner",
-      },
-    ],
+    workspaceMembers: [adaLovelace],
   });
 }

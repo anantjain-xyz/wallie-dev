@@ -47,14 +47,8 @@ function fixtureSubscription(list: SidebarSessionList): SessionSidebarSubscripti
   };
 }
 
-export function FixtureSessionsProvider({
-  children,
-  list = FIXTURE_SIDEBAR_SESSIONS,
-}: {
-  children: ReactNode;
-  list?: SidebarSessionList;
-}) {
-  const [subscription] = useState(() => fixtureSubscription(list));
+export function FixtureSessionsProvider({ children }: { children: ReactNode }) {
+  const [subscription] = useState(() => fixtureSubscription(FIXTURE_SIDEBAR_SESSIONS));
   return (
     <SessionSidebarContext.Provider value={subscription}>{children}</SessionSidebarContext.Provider>
   );
