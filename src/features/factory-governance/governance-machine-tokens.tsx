@@ -142,7 +142,6 @@ function CreateMachineToken({
             name="grant"
             onValueChange={setGrantId}
             required
-            search
             value={grantId}
             wrap
           />

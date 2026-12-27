@@ -41,7 +41,6 @@ function governanceScope(supabase: ReturnType<typeof createClient<Database>>) {
   return {
     workspaceId,
     actorUserId: fixtureId(2005),
-    actorMemberId: fixtureId(2006),
     workspaceSlug: "wallie",
     supabase,
     factory: {

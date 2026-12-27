@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { ContentSection, ListSheet } from "@/components/ui/page-sections";
@@ -22,6 +21,7 @@ import {
   workspaceSessionsPath,
   workspaceWorkflowDetailPath,
 } from "@/lib/routes";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 import { cn } from "@/lib/utils";
 
 /** Section copy for the sub-navigation groups that Overview writes out. */

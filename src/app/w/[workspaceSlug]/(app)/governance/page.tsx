@@ -4,6 +4,7 @@ import { z } from "zod";
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { BackLink } from "@/components/ui/back-link";
 import { ButtonLink } from "@/components/ui/button";
+import { CopyableValue } from "@/components/ui/copyable-value";
 import {
   BlockedNote,
   ContentSection,
@@ -59,7 +60,6 @@ import {
   grantState,
 } from "@/features/factory-governance/governance-resources";
 import { grantName } from "@/features/factory-governance/governance-names";
-import { CopyGovernanceId } from "@/features/factory-governance/governance-fields";
 import { loadGovernanceSubscriptions } from "@/features/factory-governance/governance-subscriptions-data";
 import { FactoryManagementNavigation } from "@/features/settings/islands/factory-management-navigation";
 import { FactoryAuditCursorError } from "@/lib/factories/audit";
@@ -680,7 +680,7 @@ function RecordDetails({
               <MetadataItem
                 label="Member ID"
                 monospace
-                value={<CopyGovernanceId label="Member ID" value={source.id} />}
+                value={<CopyableValue label="Member ID" value={source.id} />}
               />
             </MetadataList>
           </Sheet>
@@ -712,7 +712,7 @@ function RecordDetails({
                 <MetadataItem
                   label="Binding ID"
                   monospace
-                  value={<CopyGovernanceId label="Binding ID" value={source.id} />}
+                  value={<CopyableValue label="Binding ID" value={source.id} />}
                 />
               </MetadataList>
             ) : (

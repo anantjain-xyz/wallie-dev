@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent } from "react";
 
 import { useHistoryLeaveGuard } from "@/components/app-shell/history-traversal-guard";
+import { useUnloadWarning } from "@/components/app-shell/use-unload-warning";
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
@@ -88,21 +89,16 @@ export function usePageLeaveGuard(
     }, link);
   });
 
+  useUnloadWarning(dirty);
   useEffect(() => {
     if (!dirty) return;
-    function warnOnUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
     const onClick = (event: MouseEvent) => guardLink(event);
-    window.addEventListener("beforeunload", warnOnUnload);
     document.addEventListener("click", onClick, true);
     const unregisterGuard = registerWorkspaceNavigationGuard((leave, trigger) =>
       ask(leave, trigger),
     );
     return () => {
       unregisterGuard();
-      window.removeEventListener("beforeunload", warnOnUnload);
       document.removeEventListener("click", onClick, true);
     };
   }, [dirty]);

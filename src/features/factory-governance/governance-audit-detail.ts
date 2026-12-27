@@ -5,7 +5,6 @@ import { factoryCommandScopesSchema } from "@/lib/factory-machine-tokens/contrac
 export const auditDetailSchema = z.object({
   id: z.string().optional(),
   clientId: z.string().uuid().optional(),
-  oauthGrantId: z.string().uuid().optional(),
   grantVersion: z.number().int().positive().safe().optional(),
   scopes: factoryCommandScopesSchema.optional(),
   command_scopes: factoryCommandScopesSchema.optional(),

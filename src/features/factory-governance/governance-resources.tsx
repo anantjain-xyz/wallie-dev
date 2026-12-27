@@ -1,12 +1,12 @@
 import Link from "next/link";
 
 import { ButtonAnchor, ButtonLink } from "@/components/ui/button";
+import { CopyableValue } from "@/components/ui/copyable-value";
 import { ListRow, SectionPanel } from "@/components/ui/page-sections";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { RevokeGrant } from "@/features/factory-governance/governance-actions";
 import { governancePolicy } from "./governance-evidence-data";
-import { CopyGovernanceId } from "./governance-fields";
 import { GrantScopeSummary } from "./governance-grant-summary";
 import { grantName, principalName, repositoryName, toolName } from "./governance-names";
 import type {
@@ -25,6 +25,7 @@ import {
   workspaceFactoryDefinitionPath,
   workspaceGovernancePath,
 } from "@/lib/routes";
+import { joinWithAnd } from "@/lib/utils";
 
 type ScopeProps = { scope: GovernanceScope; data: GovernanceData };
 type MemberLinkProps = {
@@ -43,10 +44,6 @@ const day = 24 * 60 * 60 * 1000;
 
 function plural(count: number, one: string, many = `${one}s`) {
   return `${count} ${count === 1 ? one : many}`;
-}
-
-function listPhrase(parts: string[]) {
-  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
 }
 
 function actorLabel(data: MemberLinkProps["data"], memberId: string | null) {
@@ -171,7 +168,7 @@ function GrantRow({
     ? [
         <>
           Expires <GovernanceDate value={grant.expires_at} /> ·{" "}
-          {uses.length ? `Known uses: ${listPhrase(uses)}` : "No known uses"}
+          {uses.length ? `Known uses: ${joinWithAnd(uses)}` : "No known uses"}
         </>,
       ]
     : [
@@ -527,7 +524,7 @@ export function PrincipalDetails({
         <MetadataItem
           label="Principal ID"
           monospace
-          value={<CopyGovernanceId label="Principal ID" value={principal.id} />}
+          value={<CopyableValue label="Principal ID" value={principal.id} />}
         />
       </MetadataList>
     </div>
@@ -547,7 +544,7 @@ function credentialStatus(status: string) {
   return credentialStatuses[status] ?? { label: "Unavailable", value: "blocked" as const };
 }
 
-function credentialName(data: GovernanceData, credential: Credential) {
+export function credentialName(data: GovernanceData, credential: Credential) {
   const agent =
     data.evidence.agents.find(({ id }) => id === credential.agentId)?.name ?? "Agent unavailable";
   return `${agent} · ${credential.provider}`;
@@ -678,7 +675,7 @@ export function CredentialDetails({
         <MetadataItem
           label="Binding ID"
           monospace
-          value={<CopyGovernanceId label="Binding ID" value={credential.id} />}
+          value={<CopyableValue label="Binding ID" value={credential.id} />}
         />
       </MetadataList>
       {published && scope.isOperator && (
@@ -689,5 +686,3 @@ export function CredentialDetails({
     </div>
   );
 }
-
-export { credentialName };
