@@ -41,5 +41,5 @@ description: Push the current branch to origin and ensure a PR exists for it (cr
 
 - Don't put the PR URL inside the workpad — it lives on the Linear issue as an attachment.
 - Don't post a "PR opened" comment outside the workpad.
-- Don't enable auto-merge unless you're in the Land procedure (`gh pr merge --squash --auto`).
+- Don't enable auto-merge.
 - Don't switch remotes or rewrite remotes when a push fails on auth — surface the actual error.

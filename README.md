@@ -32,7 +32,7 @@ flowchart LR
 
 Wallie organizes work into **sessions**. Each session is pinned at create time to a **pipeline** -- an ordered, user-configurable list of **stages** owned by the workspace. Users can exclude stages when starting a session; the selected membership is captured with the session while each selected stage's live configuration and position continue to come from the workspace pipeline. Session creation, selected stages, the first queued job, and its queued run are written atomically. Cloudflare dispatches each captured job attempt to a Workflow, which runs the session's current stage and flips it to `awaiting_review` for a human to approve or reject from the in-app dashboard. The Node daemon remains available for local development.
 
-Stages are not hardcoded. A workspace can edit, add, remove, or reorder them in a factory definition (Factory → Runtime & Releases). Every new workspace is seeded with a default `plan → build` pipeline so the UX works out of the box, but each stage is just a row in `pipeline_stages` with a slug, position, name, description, prompt template, and approver list. The stock Build stage validates and publishes a PR, then stops for external review and manual merge. Pipelines also carry workspace-editable operating rules that are prepended to every stage prompt. Nothing in the runner distinguishes one stage from another.
+Stages are not hardcoded. A workspace can edit, add, remove, or reorder them in a factory definition (Factory → Runtime & Releases). Every new workspace is seeded with a default `plan → build` pipeline so the UX works out of the box, but each stage is just a row in `pipeline_stages` with a slug, position, name, description, prompt template, and approver list. The stock Build stage validates and publishes a PR, then waits for review; approving the final stage squash-merges the PR by default, and workspaces can opt out per pipeline. Pipelines also carry workspace-editable operating rules that are prepended to every stage prompt. Nothing in the runner distinguishes one stage from another.
 
 A single generic stage runner (`processPipelineJob()` in `src/lib/pipeline/processor.ts`, which delegates to an internal `runStage()` helper) handles every stage:
 
@@ -43,25 +43,6 @@ A single generic stage runner (`processPipelineJob()` in `src/lib/pipeline/proce
 5. Flip the session to `awaiting_review` without making pull-request plumbing a prerequisite for artifact review.
 
 Humans approve or reject artifacts from the in-app dashboard. Approval validates the displayed stage, immutable artifact ID, and version, then advances to the next selected stage by `position` and queues its job/run with the approved code checkpoint in the same `approve_session_stage` transaction. Rejection validates the same review identity, records feedback against the reviewed artifact version and enqueues a new job from that exact artifact's code checkpoint, re-running the same stage with `{{attempt.feedback}}` injected into the prompt. Text-only stages preserve the existing code; automatic retries keep their generation's original input.
-
-### Pipeline Flow
-
-```
-create_session_with_first_job RPC
-  -> session created (pinned to workspace's default pipeline)
-  (current_stage_id = first stage, phase_status = in_progress)
-  -> first agent job + queued run created in the same transaction
-  -> worker atomically claims the job, then binds its captured attempt to an eligible session/run
-  -> runStage() renders prompt, runs agent in sandbox,
-     streams run activity, atomically publishes the artifact + awaiting_review + run success,
-     best-effort syncs its attempt PR, then completes the owned job
-  -> in the dashboard, the reviewer clicks Approve or Request Changes
-  -> approve  -> approve_session_stage RPC records approval, advances by position,
-                 and enqueues the next job/run atomically
-  -> reject   -> feedback recorded for the artifact version;
-                 new job re-runs the same stage
-  -> repeat until the terminal stage is approved -> session archived
-```
 
 ## Codebase Walkthrough
 
@@ -134,12 +115,13 @@ Worker scheduler polls agent_jobs --> claim_next_agent_job RPC
            |    * capture safe source and persist the original publication intent
            |    * push/verify an immutable retained checkpoint (no-code reuses its input)
            |    * adopt_session_checkpoint_publication commits checkpoint + artifact + review + job success
-           `- leased maintenance retries publication and synchronizes its attempt PR
+           `- leased maintenance retries publication and synchronizes the canonical PR
       v
 [POST /api/sessions/[sessionId]/phase-action]  (from the dashboard)
       |- Approve -> approve_session_stage RPC: records completion,
       |             advances to next stage by position and enqueues
-      |             the next job/run in the same transaction
+      |             the next job/run in the same transaction; the final
+      |             stage completes the session and queues the PR squash merge
       `- Reject  -> feedback recorded for the artifact version;
                     new job re-runs the same stage
 ```
@@ -186,7 +168,7 @@ The whole module is stage-agnostic. There are no per-phase files; one generic ru
 
 - [processor.ts](src/lib/pipeline/processor.ts) -- generic stage runner. The public entry is `processPipelineJob()`; its internal `runStage()` helper renders operating rules plus the stage prompt, spins a sandbox, runs the agent, writes the markdown artifact, and invokes best-effort PR synchronization. Re-exports `handleApproval` from [approval.ts](src/lib/pipeline/approval.ts). Session command entry points live in [src/lib/sessions/](src/lib/sessions/).
 - [stages.ts](src/lib/pipeline/stages.ts) -- loaders for `pipelines` / `pipeline_stages`, pipeline operating rules, and the prior-stage artifact map used by the prompt template.
-- [source-pull-request.ts](src/lib/pipeline/source-pull-request.ts), [archive.ts](src/lib/pipeline/archive.ts), and [cancel.ts](src/lib/pipeline/cancel.ts) -- canonical PR synchronization and terminal session controls.
+- [canonical-pr-publisher.ts](src/lib/pipeline/canonical-pr-publisher.ts), [archive.ts](src/lib/pipeline/archive.ts), and [cancel.ts](src/lib/pipeline/cancel.ts) -- canonical PR synchronization and terminal session controls.
 - [prompt-safety.ts](src/lib/pipeline/prompt-safety.ts) -- classifies prompt values as trusted control text or untrusted data (Linear text, feedback, prior artifacts). `verifyPromptBoundary()` wraps untrusted values in collision-free delimited envelopes with their source; it does not rewrite their content.
 - [types.ts](src/lib/pipeline/types.ts) -- shared pipeline phase and agent job/run status types. Active-job dedupe keys (`session:<session_id>:active`) are built in the enqueue SQL RPCs.
 
@@ -267,11 +249,11 @@ workspaces/[workspaceId]/maintenance/tick/                      <- privileged ma
 - **sandbox-capabilities/** -- probes sandboxes for required tools/runtimes and persists the result.
 - **repo-inference/** -- inspects a connected repo to infer language, frameworks, and install/test/dev commands.
 - **repo-onboarding/** -- planner + server state for the per-repo onboarding flow.
-- **onboarding/** -- shared contracts and migration helpers for the workspace onboarding pipeline.
+- **onboarding/** -- shared contracts for the workspace onboarding pipeline.
 - **prompt-templates/** -- renders stage prompts; resolves `{{session.*}}`, `{{artifact.previousStages.*}}`, `{{attempt.feedback}}` placeholders.
 - **wallie/** -- job enqueue + run tracking ([service.ts](src/lib/wallie/service.ts)) and HTTP helper.
 - **maintenance/** -- privileged workspace maintenance operations used by Workspace → Usage & retention and its API route.
-- **performance/** and **telemetry/** -- route budgets, server timing, and privacy-safe interaction RUM.
+- **performance/** and **telemetry/** -- session prefetching and privacy-safe interaction RUM.
 - **vercel-sandbox/** -- Vercel-specific connection compatibility and workspace teardown.
 - **workspace-invitations/** and **workspace-members/** -- membership lifecycle contracts and data access.
 - **storage/** -- Supabase Storage helpers (e.g. workspace-avatar upload).
@@ -330,63 +312,6 @@ Everything else is UI glue or integration plumbing.
 | Testing         | Vitest, Playwright, ESLint, Prettier            |
 | Package manager | pnpm 10                                         |
 | Node            | >= 22.13                                        |
-
-## Project Structure
-
-```
-src/
-  app/                          # Next.js App Router
-    api/                        # Route handlers (webhooks, jobs, auth, secrets)
-      agent-runs/               # Retry and cancel pipeline jobs
-      sessions/                 # Atomic create + session review/activity routes
-      agent-config/             # workspace_agent_config CRUD
-      codex/, claude-code/, cursor/, opencode/  # Provider connection / token flows
-      github/                   # GitHub App install, webhooks, repo refresh
-      linear/                   # Linear API key verification
-      secrets/                  # Encrypted credential CRUD
-      workspaces/[workspaceId]/ # Pipeline, repositories, onboarding, sandbox check, ...
-    auth/                       # Auth flows (callback, email, signout, confirm)
-    login/                      # Public auth page
-    onboarding/workspace/       # First-run: create a workspace
-    w/[workspaceSlug]/          # Protected workspace shell
-      onboarding/               # Post-workspace setup
-      (app)/                    # Route group with dashboard / sessions / settings
-  components/                   # Shared UI (app shell, sidebar, dropdowns, ui primitives)
-  env/                          # Zod-validated environment variable schemas
-  features/                     # Domain modules (sessions, pipeline, github, settings,
-                                #   onboarding, wallie, workspaces, workspace-members,
-                                #   repositories, repository-profile)
-  lib/                          # Core logic
-    pipeline/                   # Generic stage runner, stage loaders, state machine
-    supabase/                   # DB clients, auth, middleware, generated types
-    secrets/                    # AES-256-GCM encryption for stored credentials
-    linear/, linear-routing/    # Linear GraphQL client + per-workspace routing rules
-    agent-runner/               # Provider dispatch + coding-agent runners
-    agent-config/               # Provider + model parsing for workspace_agent_config
-    agent-credentials/          # Picks the user credential for a session run
-    codex/, claude-code/, cursor/, opencode/  # Provider token validation + auth flows
-    sandbox/                    # Vercel/E2B/Daytona registry (+ fake for tests)
-    sandbox-connections/        # Active provider + encrypted connection service
-    sandbox-capabilities/       # Probe sandboxes for required tools
-    repo-inference/             # Infer language / framework / commands per repo
-    repo-onboarding/            # Per-repo onboarding planner + state
-    onboarding/                 # Workspace onboarding contracts + helpers
-    prompt-templates/           # Stage prompt rendering
-    wallie/                     # Job service + HTTP helper
-    workspaces/                 # Access control (role-based)
-    storage/                    # Supabase Storage helpers
-    maintenance/                # Workspace maintenance operations
-    performance/, telemetry/    # Route budgets, timings, privacy-safe RUM
-    vercel-sandbox/             # Per-workspace Sandbox connection handling
-    workspace-invitations/      # Invitation lifecycle
-  worker/                       # Background daemon (bounded scheduler, heartbeat,
-                                #   stall detector, reconciler, sandbox-reaper)
-src/proxy.ts                   # Next.js Proxy: Supabase auth session refresh
-supabase/
-  migrations/                   # SQL migrations (schema, RLS, triggers, RPCs)
-  seed.sql                      # Development seed data
-  config.toml                   # Supabase CLI config (local dev)
-```
 
 ## Local Setup (End-to-End)
 
@@ -474,29 +399,21 @@ cp .env.example .env.local
 
 Fill in the required values. Integration variables can be left blank until you complete the GitHub app setup below.
 
-| Variable                               | Required | Description                                                                                                                                                                 |
-| -------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_APP_URL`                  | Yes      | Public app origin (e.g. `https://wallie-dev.ngrok.app`, or `http://localhost:3000`)                                                                                         |
-| `NEXT_PUBLIC_SUPABASE_URL`             | Yes      | From `supabase start` output                                                                                                                                                |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes      | Supabase anon / publishable key                                                                                                                                             |
-| `SUPABASE_SECRET_KEY`                  | Yes      | Supabase service role key                                                                                                                                                   |
-| `WALLIE_ENCRYPTION_KEY`                | Yes      | Hex (64+ chars) or base64 (43+ chars) secret used for AES-256-GCM at-rest encryption                                                                                        |
-| `WALLIE_HCAPTCHA_SITE_KEY`             | No       | hCaptcha site key for the sign-in CAPTCHA. Leave unset locally; see the self-hosting guide before enabling it.                                                              |
-| `GITHUB_APP_ID`                        | GitHub   | GitHub App "General" -> "App ID"                                                                                                                                            |
-| `GITHUB_APP_CLIENT_ID`                 | GitHub   | GitHub App Client ID for installation ownership authorization                                                                                                               |
-| `GITHUB_APP_CLIENT_SECRET`             | GitHub   | GitHub App client secret (server only)                                                                                                                                      |
-| `GITHUB_APP_PRIVATE_KEY`               | GitHub   | PEM contents from "Generate a private key" (PKCS#1 or PKCS#8; escape newlines as `\n` if quoted)                                                                            |
-| `GITHUB_WEBHOOK_SECRET`                | GitHub   | The webhook secret you set when creating the GitHub App                                                                                                                     |
-| `VERCEL_TOKEN`                         | Dev/Ops  | Optional operator token for non-session helper sandboxes or local testing. Wallie session sandboxes use the workspace Vercel connection saved in Workspace -> Integrations. |
-| `VERCEL_TEAM_ID`                       | Dev/Ops  | Optional Vercel team for the operator token. Workspace session sandboxes do not read this env var.                                                                          |
-| `VERCEL_PROJECT_ID`                    | Dev/Ops  | Optional Vercel project for the operator token. Workspace session sandboxes do not read this env var.                                                                       |
-| `WALLIE_SANDBOX_IMPL`                  | No       | Set to `fake` for tests/local development; production provider selection is workspace-scoped.                                                                               |
-| `WALLIE_ENABLED_SANDBOX_PROVIDERS`     | No       | Comma-separated rollout allowlist; defaults to `vercel,e2b,daytona`.                                                                                                        |
-| `WALLIE_DAYTONA_API_URL_ALLOWLIST`     | No       | Exact HTTPS Daytona self-hosted API base URLs; Daytona Cloud is always allowed.                                                                                             |
-| `WALLIE_TIMING_LOGS`                   | No       | Set to `1` in a canary to emit server-loader timing logs.                                                                                                                   |
-| `WALLIE_TIMING_LOG_PATH`               | No       | Optional JSONL file for those records. A write failure does not fail the request.                                                                                           |
-| `WORKER_MAX_CONCURRENT_JOBS`           | No       | Maximum jobs one worker process runs concurrently (default `10`; an integer from 1 to 100; other values fail at startup); per-workspace limits still apply.                 |
-| `WORKER_JOB_TIMEOUT_MS`                | No       | Hard deadline per claimed attempt, including setup and cleanup (default `1800000`; positive integer up to 24 hours, within every connected sandbox plan).                   |
+| Variable                               | Required | Description                                                                                                    |
+| -------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_APP_URL`                  | Yes      | Public app origin (e.g. `https://wallie-dev.ngrok.app`, or `http://localhost:3000`)                            |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Yes      | From `supabase start` output                                                                                   |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes      | Supabase anon / publishable key                                                                                |
+| `SUPABASE_SECRET_KEY`                  | Yes      | Supabase service role key                                                                                      |
+| `WALLIE_ENCRYPTION_KEY`                | Yes      | Hex (64+ chars) or base64 (43+ chars) secret used for AES-256-GCM at-rest encryption                           |
+| `WALLIE_HCAPTCHA_SITE_KEY`             | No       | hCaptcha site key for the sign-in CAPTCHA. Leave unset locally; see the self-hosting guide before enabling it. |
+| `GITHUB_APP_ID`                        | GitHub   | GitHub App "General" -> "App ID"                                                                               |
+| `GITHUB_APP_CLIENT_ID`                 | GitHub   | GitHub App Client ID for installation ownership authorization                                                  |
+| `GITHUB_APP_CLIENT_SECRET`             | GitHub   | GitHub App client secret (server only)                                                                         |
+| `GITHUB_APP_PRIVATE_KEY`               | GitHub   | PEM contents from "Generate a private key" (PKCS#1 or PKCS#8; escape newlines as `\n` if quoted)               |
+| `GITHUB_WEBHOOK_SECRET`                | GitHub   | The webhook secret you set when creating the GitHub App                                                        |
+
+The optional sandbox, timing and worker variables are described in [.env.example](.env.example).
 
 Generate `WALLIE_ENCRYPTION_KEY` with e.g. `openssl rand -hex 32`.
 
@@ -540,7 +457,7 @@ After creation:
 2. Click **Generate a private key**, download the `.pem`, and put its contents in `GITHUB_APP_PRIVATE_KEY` (PKCS#1 and PKCS#8 PEM are both accepted). If you inline it into `.env.local`, replace real newlines with `\n` and quote the value.
 3. From your workspace's GitHub settings, start **Install GitHub App**, choose the repositories, and complete the separate GitHub authorization screen. Stay signed in to the same Wallie account and browser throughout the ten-minute flow. You must be a Wallie workspace owner/admin and the GitHub personal-account owner or an active organization owner. Repository collaborators and organization members cannot connect installation-wide access.
 
-Wallie verifies ownership before saving a connection. The browser-bound flow is single-use, uses PKCE, and stores only a hash of state and an encrypted verifier; OAuth access and refresh tokens are never persisted. One installation can be linked to several workspaces, and each linked workspace sees every repository selected on it; each link needs the same proof from the GitHub account owner or an organization owner. To add an installation that is already on GitHub to another workspace (GitHub's Configure page keeps Save disabled when nothing changes), a workspace owner or admin uses "Already installed on GitHub? Link it" on the GitHub step or in Workspace → Integrations → GitHub. It lists installations from the person's other workspaces, and **Find on GitHub** adds every installation of the App that their GitHub account owns or administers, including ones no workspace uses (it runs a GitHub authorization that links nothing and only lists them). Choosing one posts to `POST /api/github/link`, and runs the same state-cookie, PKCE and OAuth ownership check before linking. A workspace links at most one installation. Reconnecting the same installation refreshes its metadata; changing installations requires disconnecting this workspace first (Disconnect in Workspace → Integrations → GitHub), which leaves other linked workspaces connected. See the [upgrade instructions](docs/deployment/self-hosting.md#github-ownership-verification-upgrade) before deploying this change to an existing database.
+Wallie verifies ownership before saving a connection. The browser-bound flow is single-use, uses PKCE, and stores only a hash of state and an encrypted verifier; OAuth access and refresh tokens are never persisted. One installation can be linked to several workspaces, and each linked workspace sees every repository selected on it; each link needs the same proof from the GitHub account owner or an organization owner. To add an installation that is already on GitHub to another workspace (GitHub's Configure page keeps Save disabled when nothing changes), a workspace owner or admin uses "Already installed on GitHub? Link it" on the GitHub step or in Workspace → Integrations → GitHub. It lists installations from the person's other workspaces, and **Find on GitHub** adds every installation of the App that their GitHub account owns or administers, including ones no workspace uses (it runs a GitHub authorization that links nothing and only lists them). Choosing one posts to `POST /api/github/link`, and runs the same state-cookie, PKCE and OAuth ownership check before linking. A workspace links at most one installation. Reconnecting the same installation refreshes its metadata; changing installations requires disconnecting this workspace first (Disconnect in Workspace → Integrations → GitHub), which leaves other linked workspaces connected. See [GitHub ownership verification](docs/deployment/self-hosting.md#github-ownership-verification) for the App settings it needs.
 
 ### 6. Linear API key (optional)
 

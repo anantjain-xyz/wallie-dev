@@ -22,7 +22,7 @@ You are working on issue **{{issue.identifier}}: {{issue.title}}**.
 
 ## Skills (progressive disclosure)
 
-Repeatable mechanics live under `.agents/skills/symphony-<name>/SKILL.md` in the target repo. Runners that load this directory surface them by name; others (Claude Code reads `.claude/skills/`, which this repo does not ship) should read the file directly:
+Repeatable mechanics live under `.agents/skills/symphony-<name>/SKILL.md` in the target repo. Runners that load this directory surface them by name; others (Claude Code reads `.claude/skills/`, which does not include the symphony skills) should read the file directly:
 
 | Skill                  | Use when                                                                                                |
 | ---------------------- | ------------------------------------------------------------------------------------------------------- |

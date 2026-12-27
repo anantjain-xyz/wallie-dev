@@ -36,10 +36,10 @@ the same full profile without repeating fast validation. This includes typecheck
 pnpm check   # check:fast + test + check:cloudflare
 ```
 
-The fast profile covers validation-contract verification, formatting, lint,
-typechecking, and privileged-import enforcement. The verifier's Vitest fixtures
-run with the full profile. You can run either profile or the individual pieces
-while iterating:
+The fast profile covers the validation contract, migration hygiene, formatting,
+lint, types, privileged imports, trusted prompts, module layering and unused
+code. The verifier's Vitest fixtures run with the full profile. You can run
+either profile or the individual pieces while iterating:
 
 ```bash
 pnpm check:fast       # canonical fast profile

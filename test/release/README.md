@@ -73,5 +73,3 @@ WALLIE_FACTORY_QUALIFICATION=1 pnpm exec playwright test e2e/factory-qualificati
 The browser fixture signs in as a synthetic workspace owner. It uses the local editor, evidence reads, activation, and session admission. Its candidate receipts use deterministic provider results. It records the queued run for each new session.
 
 The continuity fixture runs the Node processor with local provider and GitHub substitutes. In workerd, the native workflow dispatches and replays a fixture attempt with real pin loading, manifest recording, and checkpoint publication. The same review operation approves the resulting artifact. The `pinnedDefinition` record ties three activations to their test receipts, session pins, attempt IDs, and review artifacts.
-
-In M02 an ungranted skill edit fails compilation. Workspace skill and tool grants follow in M03.
