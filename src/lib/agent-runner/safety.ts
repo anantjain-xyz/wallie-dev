@@ -38,6 +38,12 @@ function eventIndexAt(events: AgentEvent[], type: "text" | "progress", position:
   return events.length;
 }
 
+/**
+ * Shorter values are treated as configuration: redacting them everywhere would
+ * corrupt run output. Matches the source checkpoint scan.
+ */
+export const MIN_SENSITIVE_VALUE_LENGTH = 8;
+
 /** Each invocation owns its current secrets; runners register only authorized credentials. */
 export class AgentOutputSafety {
   private readonly secrets: string[] = [];
@@ -236,6 +242,7 @@ export class AgentOutputSafety {
     if (!value || typeof value !== "object") return;
     for (const [key, child] of Object.entries(value)) {
       if (typeof child === "string" && /token|secret|api[_-]?key|password|credential/i.test(key)) {
+        if (child.length < MIN_SENSITIVE_VALUE_LENGTH) continue;
         this.secrets.push(child);
         this.registerSensitiveValue(child);
       } else if (typeof child === "object") {

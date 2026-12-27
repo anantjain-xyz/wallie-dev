@@ -50,6 +50,29 @@ describe("workspace resource admission", () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    "workspace-1/%2e%2e/file",
+    "workspace-1/../file",
+    "workspace-1/./file",
+    "workspace-1//file",
+    "workspace-1/file?x",
+    "workspace-1/file#x",
+    "workspace-1\\file",
+    "",
+  ])("refuses the storage path %j before reserving or uploading", async (path) => {
+    const state = client();
+    await expect(
+      uploadWorkspaceObject(state.admin, {
+        bucket: "workspace-avatars",
+        bytes: Buffer.from("image"),
+        contentType: "image/png",
+        path,
+        workspaceId: "workspace-1",
+      }),
+    ).rejects.toThrow("Storage object path is invalid.");
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
   it("persists the sandbox identity before the run ownership callback and transfers only after setup", async () => {
     const state = client();
     const owned: string[] = [];
