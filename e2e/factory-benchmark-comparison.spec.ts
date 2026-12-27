@@ -4,7 +4,6 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod/v4";
 
-import { benchmarkEvaluationPageSchema } from "@/lib/factory-benchmarks/evaluation-outcomes-contracts";
 import {
   benchmarkAxisSnapshotSchema,
   freezeBenchmarkAxesRequestSchema,
@@ -501,38 +500,6 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await screenshot(page, info, "06-benchmark-frozen-scoring-mobile-dark");
-
-    const evaluationUrl = new URL(
-      `experiments/${receipt.experimentId}/evaluation?limit=1`,
-      endpoint,
-    );
-    const evaluationResponse = await page.request.get(evaluationUrl.toString());
-    const evaluationBody = await evaluationResponse.text();
-    expect(evaluationResponse.ok(), evaluationBody).toBeTruthy();
-    const evaluationPage = benchmarkEvaluationPageSchema.parse(JSON.parse(evaluationBody));
-    const emptySpend = { spentUsd: 0, reservedUsd: 0, unavailableCount: 0 };
-    expect(evaluationPage).toMatchObject({
-      experimentId: receipt.experimentId,
-      evaluation: frozenPlan,
-      eligibleTrialCount: receipt.eligibleTrialCount,
-      denominator: receipt.eligibleTrialCount * 2,
-      scheduleState: "unconfigured",
-      spend: { execution: emptySpend, evaluation: emptySpend, combined: emptySpend },
-    });
-    expect(evaluationPage.cells).toHaveLength(1);
-    const [firstCell] = evaluationPage.cells;
-    expect(firstCell).toMatchObject({
-      status: "pending",
-      reason: "schedule_unconfigured",
-      evaluationJobId: null,
-      attemptId: null,
-      score: null,
-    });
-    expect(frozenPlan.scorerRevisionIds).toContain(firstCell.scorerRevisionId);
-    expect(evaluationPage.nextCursor).toEqual({
-      trialId: firstCell.trialId,
-      scorerRevisionId: firstCell.scorerRevisionId,
-    });
 
     const [planRow, dimensions] = await Promise.all([
       admin

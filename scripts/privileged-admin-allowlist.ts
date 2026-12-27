@@ -56,7 +56,6 @@ export const privilegedAdminClientAllowlist = [
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/automations/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/benchmarks/comparison-responses.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/benchmarks/experiment-axes/route.ts",
-  "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/benchmarks/experiments/[experimentId]/evaluation/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/benchmarks/experiments/[experimentId]/routing-drafts/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/benchmarks/experiments/[experimentId]/schedule/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/benchmarks/experiments/route.ts",
