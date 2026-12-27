@@ -6,11 +6,6 @@ import { cn } from "@/lib/utils";
 /* --------------------------------------------------------------- stepper */
 
 export type StepperStep = {
-  /**
-   * Stable identity when a workflow repeats a label ("Review", "Revise",
-   * "Review"). Optional: defaults to the position and label.
-   */
-  key?: string;
   label: string;
   /** One short line under the label: "144 trials finished", "Not started". */
   caption?: ReactNode;
@@ -22,20 +17,15 @@ export type StepperStep = {
  * current one is marked with `aria-current="step"`. Stacks on narrow screens.
  */
 export function Stepper({
-  className,
   label,
   steps,
 }: {
-  className?: string;
   /** Names the workflow: "Route work". */
   label: string;
   steps: readonly StepperStep[];
 }) {
   return (
-    <ol
-      aria-label={label}
-      className={cn("flex flex-col p-2 text-[13px] leading-5 sm:flex-row", className)}
-    >
+    <ol aria-label={label} className="flex flex-col p-2 text-[13px] leading-5 sm:flex-row">
       {steps.map((step, index) => (
         <li
           aria-current={step.state === "current" ? "step" : undefined}
@@ -46,7 +36,7 @@ export function Stepper({
             step.state === "current" && "before:border-accent",
             step.state === "upcoming" && "before:border-border",
           )}
-          key={step.key === undefined ? `step:${index}:${step.label}` : `key:${step.key}`}
+          key={index}
         >
           <span
             aria-hidden="true"
@@ -130,17 +120,15 @@ export type Fact = { label: ReactNode; value: ReactNode };
  * `inline`: one wrapping line of "Label **value**" pairs (data health rows).
  */
 export function FactList({
-  className,
   items,
   layout = "grid",
 }: {
-  className?: string;
   items: readonly Fact[];
   layout?: "grid" | "inline";
 }) {
   if (layout === "inline") {
     return (
-      <dl className={cn("flex flex-wrap gap-x-7 gap-y-2 text-[13px] leading-5", className)}>
+      <dl className="flex flex-wrap gap-x-7 gap-y-2 text-[13px] leading-5">
         {items.map((item, index) => (
           <div className="flex min-w-0 items-baseline gap-1.5" key={index}>
             <dt className="text-muted">{item.label}</dt>
@@ -151,12 +139,7 @@ export function FactList({
     );
   }
   return (
-    <dl
-      className={cn(
-        "grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px] leading-5",
-        className,
-      )}
-    >
+    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px] leading-5">
       {items.map((item, index) => (
         <div className="contents" key={index}>
           <dt className="text-muted">{item.label}</dt>

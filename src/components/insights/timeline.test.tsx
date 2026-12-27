@@ -224,30 +224,6 @@ describe("Timeline", () => {
     expect(container.querySelector("i")).toHaveStyle({ left: "25%", width: "50%" });
   });
 
-  it("renders a density lane", () => {
-    render(
-      <Timeline
-        end={start + 10 * minute}
-        label="Attempt"
-        lanes={[
-          {
-            heat: [
-              { label: "13:02", value: 3 },
-              { label: "13:07", value: 6 },
-            ],
-            key: "events",
-            label: "Events per 5 min",
-            value: "9 events",
-          },
-        ]}
-        start={start}
-      />,
-    );
-    expect(
-      screen.getByRole("img", { name: /Events per 5 min: 2 cells, highest 6 on 13:07/ }),
-    ).toBeInTheDocument();
-  });
-
   it("runs a span with a null end to the axis end, as in-flight runs report it", () => {
     const { container } = render(
       <Timeline

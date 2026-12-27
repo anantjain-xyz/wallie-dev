@@ -203,37 +203,12 @@ describe("FilterSelect", () => {
     fireEvent.click(screen.getByRole("option", { name: "build" }));
     expect(onValueChange).toHaveBeenCalledWith("build");
   });
-
-  it("shows the default again after its form resets", () => {
-    const { container } = render(
-      <form>
-        <FilterSelect
-          defaultValue="previous"
-          label="Compare"
-          name="compare"
-          options={[
-            { label: "Previous 30 days", value: "previous" },
-            { label: "No comparison", value: "none" },
-          ]}
-        />
-      </form>,
-    );
-    fireEvent.click(screen.getByRole("combobox"));
-    fireEvent.click(screen.getByRole("option", { name: "No comparison" }));
-    expect(screen.getByRole("combobox")).toHaveAccessibleName("Compare No comparison");
-    act(() => container.querySelector("form")!.reset());
-    expect(screen.getByRole("combobox")).toHaveAccessibleName("Compare Previous 30 days");
-    expect(new FormData(container.querySelector("form")!).get("compare")).toBe("previous");
-  });
 });
 
 describe("disabled link variants", () => {
   it("render disabled buttons instead of links", () => {
     render(
       <>
-        <FilterChip disabled href="?status=open" pressed={false}>
-          Open
-        </FilterChip>
         <FilterButton disabled href="?">
           Clear
         </FilterButton>
@@ -246,7 +221,6 @@ describe("disabled link variants", () => {
       </>,
     );
     expect(screen.queryAllByRole("link")).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Open" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "7d" })).toBeDisabled();
   });

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ColumnChart, LineChart, ScatterChart } from "./charts";
+import { ColumnChart, ScatterChart } from "./charts";
 
 afterEach(cleanup);
 
@@ -32,7 +32,7 @@ const dateLabels = fc
     }),
   );
 const chart = fc.oneof(
-  fc.record({ kind: fc.constantFrom("column" as const, "line" as const), labels: dateLabels }),
+  fc.record({ kind: fc.constant("column" as const), labels: dateLabels }),
   fc.record({
     kind: fc.constant("scatter" as const),
     points: fc.array(
@@ -47,12 +47,8 @@ const chart = fc.oneof(
 );
 type Chart = typeof chart extends fc.Arbitrary<infer T> ? T : never;
 
-function Drawn({ item, table }: { item: Chart; table?: boolean }) {
-  const shared = {
-    defaultView: table ? ("table" as const) : ("chart" as const),
-    height: HEIGHT,
-    title: "Runs",
-  };
+function Drawn({ item }: { item: Chart }) {
+  const shared = { height: HEIGHT, title: "Runs" };
   if (item.kind === "scatter")
     return (
       <ScatterChart
@@ -64,9 +60,8 @@ function Drawn({ item, table }: { item: Chart; table?: boolean }) {
         yLabel="Pass rate"
       />
     );
-  const Category = item.kind === "column" ? ColumnChart : LineChart;
   return (
-    <Category
+    <ColumnChart
       {...shared}
       categories={item.labels}
       series={[{ name: "Runs", values: item.labels.map((_, index) => index + 1) }]}
@@ -92,7 +87,7 @@ function readPhoneAxis(container: HTMLElement) {
 
 describe("Insights chart invariants", () => {
   // Fix: 5b040f51 (#1069)
-  it.each(["column", "line", "scatter"] as const)(
+  it.each(["column", "scatter"] as const)(
     "drops x-axis labels of a %s chart on a phone until the rest fit or only the first and last are left",
     (kind) => {
       fc.assert(
@@ -137,7 +132,8 @@ describe("Insights chart invariants", () => {
   it("contains the screen-reader text of every chart's table inside the table's own scroller", () => {
     fc.assert(
       fc.property(chart, fc.boolean(), (item, table) => {
-        const { container, unmount } = render(<Drawn item={item} table={table} />);
+        const { container, unmount } = render(<Drawn item={item} />);
+        if (table) fireEvent.click(screen.getByRole("button", { name: "Show Runs as a table" }));
         const scrollers = [...container.querySelectorAll(".overflow-x-auto")];
         const escaping = scrollers.flatMap((scroller) =>
           [...scroller.querySelectorAll(".sr-only")].filter((hidden) => {

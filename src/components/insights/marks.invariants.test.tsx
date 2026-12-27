@@ -106,13 +106,10 @@ describe("RankedBars invariants", () => {
           now="2026-09-06T12:00:00.000Z"
           revisionNumber={1}
           stats={{
-            cannotReplay: 0,
             newestSource: null,
-            notChecked: 0,
             oldestSource: null,
             replayable: total,
             total,
-            withoutSource: 0,
           }}
         />
       );

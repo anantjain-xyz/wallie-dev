@@ -6,10 +6,9 @@ import { seriesColor, type SeriesColor } from "./scale";
 
 /**
  * How a legend key is drawn: `square` for columns and bars, `dot` for points
- * and status, `line` / `dashed` for line series, `tick` for a previous-period
- * marker on ranked bars.
+ * and status, `tick` for a previous-period marker on ranked bars.
  */
-export type LegendShape = "dashed" | "dot" | "line" | "square" | "tick";
+export type LegendShape = "dot" | "square" | "tick";
 
 export type LegendItem = {
   color?: SeriesColor;
@@ -29,21 +28,6 @@ export function LegendKey({
   shape?: LegendShape;
 }) {
   const background = seriesColor(color, index);
-  if (shape === "line" || shape === "dashed") {
-    return (
-      <svg aria-hidden="true" className="shrink-0" height="2" width="12">
-        <line
-          stroke={background}
-          strokeDasharray={shape === "dashed" ? "3 2" : undefined}
-          strokeWidth="2"
-          x1="0"
-          x2="12"
-          y1="1"
-          y2="1"
-        />
-      </svg>
-    );
-  }
   return (
     <i
       aria-hidden="true"
@@ -63,11 +47,9 @@ export function LegendKey({
  * more series; use this directly beside ranked bars, segment bars and timelines.
  */
 export function Legend({
-  className,
   items,
   label,
 }: {
-  className?: string;
   items: readonly LegendItem[];
   /** Names the list for screen readers, e.g. "Series". */
   label?: string;
@@ -76,7 +58,7 @@ export function Legend({
   return (
     <ul
       aria-label={label ?? "Legend"}
-      className={cn("flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-muted", className)}
+      className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-muted"
     >
       {items.map((item, index) => (
         <li className="inline-flex items-center gap-1.5" key={index}>

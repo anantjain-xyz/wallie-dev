@@ -52,8 +52,6 @@ export type VerdictProps = {
    * accent colour, e.g. 5 proposals waiting. Use with `tone="neutral"`.
    */
   count?: number;
-  /** Heading level of the headline. Default 2 (it sits directly under the page title). */
-  headingLevel?: 2 | 3;
   className?: string;
 };
 
@@ -66,12 +64,10 @@ export function Verdict({
   className,
   count,
   detail,
-  headingLevel = 2,
   headline,
   tone = "neutral",
 }: VerdictProps) {
   const headingId = useId();
-  const Heading = headingLevel === 3 ? "h3" : "h2";
   return (
     <section
       aria-labelledby={headingId}
@@ -90,12 +86,12 @@ export function Verdict({
       >
         {count !== undefined ? count : <DefaultGlyph tone={tone} />}
       </span>
-      <Heading
+      <h2
         className="text-[15px] font-semibold leading-[22px] text-foreground text-pretty"
         id={headingId}
       >
         {headline}
-      </Heading>
+      </h2>
       {detail ? (
         <p className="col-start-2 text-[13px] leading-5 text-muted text-pretty">{detail}</p>
       ) : null}
