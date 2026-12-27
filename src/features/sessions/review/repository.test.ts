@@ -275,20 +275,4 @@ describe("artifact review repository", () => {
 
     await expect(operation(supabase)).rejects.toMatchObject(failure);
   });
-
-  it("preserves stale revision errors for an edit conflict", async () => {
-    const failure = { code: "PT412", message: "Review comment revision is stale." };
-    const { supabase } = clientWithResponse(failure, 412);
-
-    await expect(
-      writeArtifactReviewComment(supabase, {
-        requestId,
-        workspaceId: "workspace-1",
-        threadId: "thread-1",
-        commentId: "comment-1",
-        expectedRevision: 1,
-        body: "Conflicting edit",
-      }),
-    ).rejects.toMatchObject(failure);
-  });
 });

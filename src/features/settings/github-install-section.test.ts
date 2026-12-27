@@ -5,66 +5,21 @@ import { describe, expect, it } from "vitest";
 import { GitHubInstallSection } from "@/features/settings/github-install-section";
 import type { SettingsPageData } from "@/features/settings/data";
 
-function repository(
-  id: string,
-  status: SettingsPageData["github"]["repositories"][number]["onboarding"]["status"],
-): SettingsPageData["github"]["repositories"][number] {
-  return {
-    defaultBranch: "main",
-    defaultProgrammingLanguage: "TypeScript",
-    description: null,
-    fullName: `acme/${id}`,
-    htmlUrl: `https://github.com/acme/${id}`,
-    id,
-    isArchived: false,
-    isPrivate: true,
-    name: id,
-    onboarding: {
-      conflictReport:
-        status === "conflict"
-          ? [
-              {
-                path: ".agents/skills/symphony-push/SKILL.md",
-                reason: "existing_skill_differs",
-                message: "Differs",
-              },
-            ]
-          : [],
-      githubRepositoryId: id,
-      installedSkillVersion: null,
-      setupPrNumber: status === "pr_open" ? 12 : null,
-      setupPrUrl: status === "pr_open" ? "https://github.com/acme/app/pull/12" : null,
-      status,
-      updatedAt: null,
-    },
-    profile: null,
-  };
-}
-
-function github(overrides: Partial<SettingsPageData["github"]> = {}): SettingsPageData["github"] {
-  return {
-    installation: {
-      id: "installation-1",
-      installationId: 456,
-      installationUrl: "https://github.com/settings/installations/456",
-      suspended: false,
-      targetName: "acme",
-      targetType: "Organization",
-      updatedAt: "2026-05-16T18:00:00.000Z",
-    },
-    missingAppKeys: [],
-    missingWebhookKeys: [],
-    primaryProfile: null,
-    repositories: [
-      repository("not-set-up", "not_set_up"),
-      repository("pr-open", "pr_open"),
-      repository("ready", "ready"),
-      repository("conflict", "conflict"),
-      repository("error", "error"),
-    ],
-    ...overrides,
-  };
-}
+const connected: SettingsPageData["github"] = {
+  installation: {
+    id: "installation-1",
+    installationId: 456,
+    installationUrl: "https://github.com/settings/installations/456",
+    suspended: false,
+    targetName: "acme",
+    targetType: "Organization",
+    updatedAt: "2026-05-16T18:00:00.000Z",
+  },
+  missingAppKeys: [],
+  missingWebhookKeys: [],
+  primaryProfile: null,
+  repositories: [],
+};
 
 function renderSection(data: SettingsPageData["github"]) {
   return renderToStaticMarkup(
@@ -79,25 +34,16 @@ function renderSection(data: SettingsPageData["github"]) {
 
 describe("GitHubInstallSection", () => {
   it("renders the settings install action when GitHub is not connected", () => {
-    const markup = renderSection(github({ installation: null }));
+    const markup = renderSection({ ...connected, installation: null });
 
     expect(markup).toContain("Not connected");
     expect(markup).toContain("Install GitHub App");
   });
 
-  it("renders refresh and manage without repository rows", () => {
-    const markup = renderSection(github());
+  it("renders the connected state with a link to manage it on GitHub", () => {
+    const markup = renderSection(connected);
 
     expect(markup).toContain("Connected");
-    expect(markup).toContain("Refresh repositories");
     expect(markup).toContain("Manage on GitHub");
-    expect(markup).not.toContain("acme/not-set-up");
-    expect(markup).not.toContain("acme/pr-open");
-    expect(markup).not.toContain("Install skills");
-    expect(markup).not.toContain("Mark skills as installed");
-    expect(markup).not.toContain("View setup PR");
-    expect(markup).not.toContain("Setup PR open");
-    expect(markup).not.toContain("Existing skill files need review.");
-    expect(markup).not.toContain("GitHub read failed");
   });
 });

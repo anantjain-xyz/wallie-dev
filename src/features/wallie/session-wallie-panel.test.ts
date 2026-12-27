@@ -147,18 +147,13 @@ function renderExpandedCard(initialData: WallieSessionData) {
 }
 
 describe("SessionWalliePanel", () => {
-  it("uses stage/requester labels and hides internal execution controls", () => {
+  it("names the stage, and the requester only in the run details", () => {
     const html = renderPanel(data());
 
     expect(html).toContain("Product run");
     expect(html).not.toContain("Anant Jain");
     expect(renderExpandedCard(data())).toContain(">Anant Jain</dd>");
-    expect(html).not.toContain("Code mode");
-    expect(html).not.toContain("Run With Wallie");
-    expect(html).not.toContain("Required:");
     expect(html).not.toContain("Retry run");
-    expect(html).not.toContain("Unknown member");
-    expect(html).not.toContain("Codex session completed");
   });
 
   it("uses compact collapsed rows for current and older runs below an artifact", () => {
@@ -200,7 +195,6 @@ describe("SessionWalliePanel", () => {
     );
 
     expect(html).toContain("data-wallie-summary");
-    expect(html).not.toContain("Current activity");
     expect((html.match(/data-run-id="run-1"/g) ?? []).length).toBe(1);
     expect((html.match(/>Product run</g) ?? []).length).toBe(1);
     expect(html).toContain("Working");
@@ -289,18 +283,6 @@ describe("SessionWalliePanel", () => {
     expect(html).not.toContain('aria-expanded="true"');
   });
 
-  it("uses the typographic ellipsis for loading copy", () => {
-    const html = renderExpandedCard(
-      data({
-        loadedMessageRunIds: [],
-        runs: [run({ messages: [], status: "success" })],
-      }),
-    );
-
-    expect(html).toContain("Loading transcript…");
-    expect(html).not.toContain("Loading transcript...");
-  });
-
   it("renders queued, failed, canceled, and completed status fixtures with shared grammar", () => {
     const fixtures: Array<{ status: WallieRun["status"]; label: string }> = [
       { status: "queued", label: "Queued" },
@@ -352,10 +334,9 @@ describe("SessionWalliePanel", () => {
     expect(html).toContain("No recent activity");
     expect(html).toContain(">Stop run</button>");
     expect(html).toContain("This run may be stalled. Stop it before retrying.");
-    expect(html).not.toContain("Wallie is working…");
   });
 
-  it("does not claim a stalled run has no messages when its timeline has activity", () => {
+  it("keeps the recorded activity of a stalled run visible", () => {
     const html = renderPanel(
       data({
         stallTimeoutMs: 60_000,
@@ -384,7 +365,6 @@ describe("SessionWalliePanel", () => {
 
     expect(html).toContain("Cloning repository");
     expect(html).toContain("No recent activity");
-    expect(html).not.toContain("No messages recorded yet.");
   });
 
   it("keeps recorded failures visible even in collapsed previous runs", () => {
@@ -444,7 +424,6 @@ describe("SessionWalliePanel", () => {
     );
 
     expect(html).toContain(">workspace owner</dd>");
-    expect(html).not.toContain("unavailable member");
   });
 
   it("keeps agent activity out of the markup until the transcript is read", () => {

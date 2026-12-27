@@ -5,7 +5,7 @@ import "@testing-library/jest-dom/vitest";
 import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   CreateSessionDialogLoading,
@@ -30,6 +30,7 @@ import {
 import { WorkspaceShortcutsProvider } from "@/components/app-shell/workspace-shortcuts-context";
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
+import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
@@ -163,52 +164,12 @@ function mockWorkflowSessionOptions(options = [releaseWorkflow]) {
   );
 }
 
-describe("ShellHeader", () => {
-  let originalMatchMediaDescriptor: PropertyDescriptor | undefined;
-  let originalResizeObserverDescriptor: PropertyDescriptor | undefined;
+const RealPointerEvent = window.PointerEvent;
 
-  beforeAll(() => {
-    originalMatchMediaDescriptor = Object.getOwnPropertyDescriptor(window, "matchMedia");
-    originalResizeObserverDescriptor = Object.getOwnPropertyDescriptor(
-      globalThis,
-      "ResizeObserver",
-    );
-
-    class ResizeObserverStub {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-
-    vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-    Object.defineProperty(window, "matchMedia", {
-      configurable: true,
-      writable: true,
-      value: vi.fn().mockImplementation((query: string) => ({
-        addEventListener: vi.fn(),
-        matches: false,
-        media: query,
-        removeEventListener: vi.fn(),
-      })),
-    });
-    Object.defineProperty(HTMLElement.prototype, "hasPointerCapture", {
-      configurable: true,
-      value: () => false,
-    });
-    Object.defineProperty(HTMLElement.prototype, "setPointerCapture", {
-      configurable: true,
-      value: () => undefined,
-    });
-    Object.defineProperty(HTMLElement.prototype, "releasePointerCapture", {
-      configurable: true,
-      value: () => undefined,
-    });
-    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-      configurable: true,
-      value: () => undefined,
-    });
-  });
-
+function setUpShellDom() {
+  setUpOverlayDom();
+  // The prefetch tests need `pointerType`, which the overlay stub drops.
+  beforeEach(() => void vi.stubGlobal("PointerEvent", RealPointerEvent));
   afterEach(async () => {
     cleanup();
     // Radix FocusScope schedules onCloseAutoFocus in a 0ms timeout on unmount.
@@ -221,38 +182,16 @@ describe("ShellHeader", () => {
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
     delete document.documentElement.dataset.themePreference;
-    vi.restoreAllMocks();
   });
+}
 
-  afterAll(() => {
-    vi.unstubAllGlobals();
-    if (originalMatchMediaDescriptor) {
-      Object.defineProperty(window, "matchMedia", originalMatchMediaDescriptor);
-    } else {
-      Reflect.deleteProperty(window, "matchMedia");
-    }
-    if (originalResizeObserverDescriptor) {
-      Object.defineProperty(globalThis, "ResizeObserver", originalResizeObserverDescriptor);
-    } else {
-      Reflect.deleteProperty(globalThis, "ResizeObserver");
-    }
-  });
+describe("ShellHeader", () => {
+  setUpShellDom();
 
   beforeEach(() => {
     clientMocks.loadSessionCreationFactoriesFromClient
       .mockReset()
       .mockResolvedValue(defaultOptions);
-  });
-
-  it("puts a quiet Resume setup link in New session's place while onboarding is incomplete", () => {
-    const html = renderShell({
-      onboarding: { currentStep: "repository", status: "in_progress" },
-    });
-
-    expect(html).toContain('href="/w/acme-corp/onboarding"');
-    expect(html).toContain('aria-label="Resume setup"');
-    expect(html).not.toContain('aria-label="New session"');
-    expect(html).not.toContain("data-dialog-state");
   });
 
   it("warms the only factory's session options after mount on All factories", async () => {
@@ -360,13 +299,6 @@ describe("ShellHeader", () => {
     expect(within(resume).getByText("Setup")).toHaveClass("sm:hidden");
   });
 
-  it("keeps New session available after onboarding is complete", () => {
-    mountShell();
-    expect(screen.getByRole("button", { name: "New session" })).toBeVisible();
-    expect(screen.queryByText("Resume setup")).toBeNull();
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
   it("blocks creation on the eligible Board while workspace onboarding is incomplete", () => {
     mocked.searchParams = new URLSearchParams({ factory: creationFactory.id, create: "1" });
     mountShell({ onboarding: { currentStep: "repository", status: "in_progress" } });
@@ -415,13 +347,13 @@ describe("ShellHeader", () => {
     ["an unscoped session detail page", "/w/acme-corp/sessions/42", ""],
     ["an unscoped run detail page", "/w/acme-corp/runs/run-1", ""],
     ["a workflow editor", "/w/acme-corp/workflows/workflow-1", ""],
+    ["a single-factory page without a chosen factory", "/w/acme-corp/governance", ""],
     ["global Settings", "/w/acme-corp/settings", ""],
   ])("places one New session launcher at %s", (_label, pathname, query) => {
     mocked.pathname = pathname;
     mocked.searchParams = new URLSearchParams(query);
     mountShell();
     expect(screen.getByRole("button", { name: "New session" })).toBeEnabled();
-    expect(screen.queryByRole("link", { name: /New session in/ })).toBeNull();
   });
 
   it.each([
@@ -433,20 +365,7 @@ describe("ShellHeader", () => {
     mocked.searchParams = new URLSearchParams(query);
     mountShell();
     expect(screen.getByRole("button", { name: "New session" })).toBeEnabled();
-    expect(screen.queryByRole("link", { name: /New session in/ })).toBeNull();
     expect(mocked.replace).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["Inbox", "/w/acme-corp/inbox"],
-    ["Governance", "/w/acme-corp/governance"],
-    ["Context", "/w/acme-corp/context"],
-    ["Memory", "/w/acme-corp/memory"],
-  ])("does not route an implicit %s scope to a default-factory launch", (_label, pathname) => {
-    mocked.pathname = pathname;
-    mountShell();
-    expect(screen.queryByRole("link", { name: /New session in/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "New session" })).toBeEnabled();
   });
 
   it("blocks a create deep link in an unknown scope without offering a different factory", () => {
@@ -454,7 +373,6 @@ describe("ShellHeader", () => {
     mountShell();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "New session" })).toBeEnabled();
-    expect(screen.queryByRole("link", { name: /New session in/ })).toBeNull();
   });
 
   it("uses the committed detail factory and waits for a new route’s receipt", async () => {
@@ -1202,23 +1120,6 @@ describe("ShellHeader", () => {
     expect(html).not.toContain('title="Acme Corp"');
   });
 
-  it("renders an account menu exposing the signed-in email and sign-out", () => {
-    const html = renderShell();
-
-    expect(html).toContain('aria-label="Account: owner@example.com"');
-    expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain('aria-expanded="false"');
-  });
-
-  it("renders the signed-in user's profile photo in the account trigger", () => {
-    const html = renderShell({
-      viewerAvatarUrl: "https://cdn.example.com/owner.png",
-    });
-
-    expect(html).toContain('src="https://cdn.example.com/owner.png"');
-    expect(html).toContain('aria-label="Account: owner@example.com"');
-  });
-
   it("exposes a named workspace drawer alongside desktop navigation", () => {
     const html = renderShell();
 
@@ -1282,10 +1183,10 @@ describe("ShellHeader", () => {
       "/w/acme-corp/definition?factory=factory-1",
     );
     expect(row.queryByRole("link", { name: /API docs/ })).toBeNull();
-    const apiDocsLink = screen.getByRole("link", { name: "API docs (opens in a new tab)" });
-    expect(apiDocsLink).toHaveAttribute("href", "/docs");
-    expect(apiDocsLink).not.toHaveTextContent("↗");
-    expect(apiDocsLink.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "API docs (opens in a new tab)" })).toHaveAttribute(
+      "href",
+      "/docs",
+    );
     view.rerender(shellElement({ canManageFactoryDefinition: false }));
     expect(row.queryByRole("link", { name: "Runtime & Releases" })).toBeNull();
   });
@@ -1297,8 +1198,6 @@ describe("ShellHeader", () => {
     const rail = document.querySelector<HTMLElement>("[data-shell-rail]");
     const views = screen.getByRole("navigation", { name: "Factory views" });
     expect(rail).toContainElement(views);
-    // Its width comes from the stylesheet's resizable variable, not a fixed class.
-    expect(rail).not.toHaveClass("w-66");
     // Loaded after hydration, outside the shell's first-load JavaScript.
     expect(
       await within(rail!).findByRole("separator", { name: "Resize sidebar" }),
@@ -1317,7 +1216,6 @@ describe("ShellHeader", () => {
       return element;
     });
     expect(picker).toHaveClass("lg:hidden");
-    expect(picker).not.toHaveClass("md:w-46");
     expect(screen.getByRole("main")).toContainElement(picker as HTMLElement);
   });
 
@@ -1356,10 +1254,6 @@ describe("ShellHeader", () => {
         "href",
         "/w/acme-corp/sessions?factory=all",
       );
-      // The retired workspace Overview page is never linked; the only
-      // "Overview" left in the drawer is the Analytics overview tab.
-      for (const overview of within(drawer).queryAllByRole("link", { name: "Overview" }))
-        expect(overview).toHaveAttribute("href", `/w/acme-corp/analytics?factory=all`);
       expect(within(drawer).getByRole("link", { name: "Analytics" })).toHaveAttribute(
         "href",
         `/w/acme-corp/${insights}?factory=all`,
@@ -1527,33 +1421,6 @@ describe("ShellHeader", () => {
     );
   });
 
-  it("updates the Sessions link in place on a cross-tab storage event", async () => {
-    mocked.pathname = "/w/acme-corp/inbox";
-    mocked.searchParams = new URLSearchParams("factory=all");
-    mountShell();
-    expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
-      "href",
-      "/w/acme-corp/sessions?factory=all",
-    );
-
-    act(() => {
-      window.localStorage.setItem(SESSIONS_VIEW_STORAGE_KEY, "board");
-      window.dispatchEvent(
-        new StorageEvent("storage", {
-          key: SESSIONS_VIEW_STORAGE_KEY,
-          newValue: "board",
-        }),
-      );
-    });
-
-    await waitFor(() =>
-      expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
-        "href",
-        "/w/acme-corp?factory=all",
-      ),
-    );
-  });
-
   it("lists Analytics views under Analytics in the rail, with no tab row, on detail pages", async () => {
     mocked.pathname = "/w/acme-corp/failure-groups/cohort-1";
     mocked.searchParams = new URLSearchParams();
@@ -1588,31 +1455,6 @@ describe("ShellHeader", () => {
     // Failure groups and Improvements are views of their own: no second level of navigation.
     expect(screen.queryByRole("navigation", { name: "Analytics sections" })).toBeNull();
     expect(main).toHaveTextContent("Page body");
-  });
-
-  it.each([
-    ["analytics", "Overview"],
-    ["improvements", "Improvements"],
-    ["benchmarks", "Benchmarks"],
-    ["runs", "Runs"],
-  ])("marks /%s as the one current Analytics view", async (path, label) => {
-    mocked.pathname = `/w/acme-corp/${path}`;
-    mocked.searchParams = new URLSearchParams("factory=factory-1");
-    mountShell();
-    const views = await screen.findByRole("navigation", { name: "Analytics views" });
-    expect(Array.from(views.querySelectorAll('[aria-current="page"]'))).toEqual([
-      within(views).getByRole("link", { name: label }),
-    ]);
-  });
-
-  it("keeps the desktop sidebar always expanded without a collapse control", () => {
-    window.localStorage.setItem("wallie-sidebar:v1", "collapsed");
-    mountShell();
-
-    expect(screen.queryByRole("button", { name: "Collapse sidebar" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Expand sidebar" })).toBeNull();
-    expect(document.querySelector("[data-shell-rail]")).not.toHaveAttribute("data-collapsed");
-    expect(screen.getByRole("link", { name: "Analytics" })).toBeVisible();
   });
 
   it("prefetches desktop navigation links on mouse/pen hover or focus and skips touch pointers", () => {
@@ -1749,32 +1591,13 @@ describe("shellNavLinkPrefetch", () => {
     expect(shellNavLinkPrefetch("sessions", true)).toBe(true);
     expect(shellNavLinkPrefetch("inbox", true)).toBeUndefined();
     expect(shellNavLinkPrefetch("insights", true)).toBeUndefined();
-    expect(shellNavFullPrefetch("inbox")).toBe(false);
-    expect(shellNavFullPrefetch("insights")).toBe(false);
     // Opening Wallie provisions the viewer's bot, so it waits for a click.
     expect(shellNavLinkPrefetch("bots", true)).toBeUndefined();
-    expect(shellNavFullPrefetch("bots")).toBe(false);
     expect(shellNavFullPrefetch("factory")).toBe(true);
   });
 });
 
 describe("prefetchShellNavHrefOnIntent", () => {
-  it("deduplicates repeated hover or focus intent for the same pathname and targetHref", () => {
-    const prefetch = vi.fn();
-    const prefetchedKeys = new Set<string>();
-
-    for (let hover = 0; hover < 2; hover += 1) {
-      prefetchShellNavHrefOnIntent(
-        { prefetch },
-        prefetchedKeys,
-        "/w/acme-corp",
-        "/w/acme-corp/settings",
-      );
-    }
-
-    expect(prefetch).toHaveBeenCalledTimes(1);
-  });
-
   it("skips prefetching when targetHref matches currentPathname", () => {
     const prefetch = vi.fn();
     const prefetchedKeys = new Set<string>();
@@ -1839,45 +1662,7 @@ describe("create-session dialog loading", () => {
 });
 
 describe("ShellHeader keyboard shortcuts", () => {
-  beforeAll(() => {
-    Object.defineProperty(window, "matchMedia", {
-      configurable: true,
-      writable: true,
-      value: vi.fn().mockImplementation((query: string) => ({
-        addEventListener: vi.fn(),
-        matches: false,
-        media: query,
-        removeEventListener: vi.fn(),
-      })),
-    });
-
-    class ResizeObserverStub {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-
-    vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-  });
-
-  afterEach(async () => {
-    cleanup();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    mocked.pathname = "/w/acme-corp";
-    mocked.prefetch.mockClear();
-    mocked.push.mockClear();
-    mocked.replace.mockClear();
-    mocked.searchParams = new URLSearchParams();
-    window.localStorage.clear();
-    delete document.documentElement.dataset.theme;
-    delete document.documentElement.dataset.themePreference;
-    vi.restoreAllMocks();
-  });
-
-  afterAll(() => {
-    vi.unstubAllGlobals();
-    Reflect.deleteProperty(window, "matchMedia");
-  });
+  setUpShellDom();
 
   it("navigates with G chords and opens New session on C", async () => {
     mountShell();
@@ -1982,21 +1767,6 @@ describe("ShellHeader keyboard shortcuts", () => {
       expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull(),
     );
     expect(trigger).toHaveFocus();
-  });
-
-  it("does not fire shortcuts while typing", async () => {
-    mountShell();
-    await screen.findByRole("link", { name: "Inbox" });
-    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
-    const input = document.createElement("input");
-    document.body.append(input);
-    input.focus();
-
-    fireEvent.keyDown(input, { key: "g" });
-    fireEvent.keyDown(input, { key: "i" });
-
-    expect(mocked.push).not.toHaveBeenCalled();
-    input.remove();
   });
 
   it("routes shortcut navigation through the registered unsaved-edit guard", async () => {

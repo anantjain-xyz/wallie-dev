@@ -75,6 +75,25 @@ const run: WorkspaceRunCatalogItem = {
   recovery,
 };
 
+const recordedBudget = {
+  kind: "recorded" as const,
+  policyRevision: 4,
+  limits: {
+    version: 1 as const,
+    maxRepairAttempts: 3,
+    maxExecutionMs: 7_200_000,
+    maxTotalTokens: null,
+    maxCostUsd: 10,
+  },
+  repairAttemptsUsed: 0,
+  exhaustionCode: null,
+  startedRuns: 2,
+  usageFinal: true,
+  elapsedMs: { total: 600_000, run: 300_000 },
+  tokens: { total: 600, run: 200, reportedRuns: 2, unreported: false },
+  costUsd: { total: 4, run: 1, reportedRuns: 2, unreported: false },
+};
+
 const historicalDecision = {
   kind: "recorded",
   receipt: {
@@ -233,7 +252,6 @@ describe("RunInspector", () => {
       budget: { kind: "unrecorded" },
     });
     const strip = screen.getByRole("group", { name: "Attempt summary" });
-    expect(strip.className).toContain("sm:hidden");
     const cells = within(strip)
       .getAllByRole("term")
       .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
@@ -314,6 +332,8 @@ describe("RunInspector", () => {
     expect(routing.getByText("Original verification")).toBeTruthy();
     expect(routing.getByText("Primary configuration")).toBeTruthy();
     expect(routing.getByText("Shadow only — not applied")).toBeTruthy();
+    // A decision for the whole session names no stage.
+    expect(routing.queryByText(/stage · rule for class/)).toBeNull();
     expect(routing.getByRole("heading", { name: "Would select" })).toBeTruthy();
     expect(routing.queryByText(decision.ruleId)).toBeNull();
     expect(routing.getByText("openai/gpt-5.5")).toBeTruthy();
@@ -371,14 +391,6 @@ describe("RunInspector", () => {
       ),
     ).toBeTruthy();
     expect(routing.getByText("The benchmark did not meet the routing thresholds.")).toBeTruthy();
-  });
-
-  it("keeps a session-scoped shadow decision without a stage", () => {
-    show({}, undefined, undefined, undefined, historicalDecision);
-    const routing = routingPanel();
-    expect(routing.queryByText(/stage · rule for class/)).toBeNull();
-    expect(routing.queryByText("Not routed — escalated")).toBeNull();
-    expect(routing.getByText("Shadow only — not applied")).toBeTruthy();
   });
 
   it("keeps benchmark links available to delegated factory managers", () => {
@@ -477,30 +489,6 @@ describe("RunInspector", () => {
     expect(screen.getByText("No artifact was accepted.")).toBeTruthy();
   });
 
-  it("names the Pi harness in a recorded execution profile", () => {
-    show({ modelProvider: "pi" }, undefined, undefined, {
-      kind: "recorded",
-      profile: {
-        provider: "pi",
-        model: "openrouter/qwen",
-        effort: null,
-        maxTurns: null,
-        sandboxProvider: "e2b",
-        sandboxConnectionRevision: artifact.id,
-        workerRuntime: "node",
-        definitionRevisionId: null,
-        factoryId: workspaceId,
-        agentId: run.id,
-        promptRevisionId: artifact.id,
-        invokingMemberId: run.sessionId,
-        triggeredByMemberId: workspaceId,
-        authority: { kind: "human", memberId: workspaceId },
-      },
-    });
-    expect(screen.getAllByText(/Pi · openrouter\/qwen/).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/undefined/)).toBeNull();
-  });
-
   it("displays the recorded execution profile for this attempt", () => {
     show({ modelName: "current-catalog-model" }, undefined, undefined, {
       kind: "recorded",
@@ -528,6 +516,7 @@ describe("RunInspector", () => {
         .getAttribute("href"),
     ).toBe("#execution-profile");
     expect(screen.getByText("claude-sonnet-4-5")).toBeTruthy();
+    expect(screen.getAllByText(/Claude Code · claude-sonnet-4-5/).length).toBeGreaterThan(0);
     expect(screen.getByText("Workerd")).toBeTruthy();
     const credentialOwner = screen.getByText("Credential owner").parentElement!;
     expect(within(credentialOwner).getByText("Morgan · Former member")).toBeTruthy();
@@ -836,36 +825,17 @@ describe("RunInspector", () => {
   });
 
   it("splits uncapped usage and shows remaining amounts only when they are exact", () => {
-    const limits = {
-      version: 1 as const,
-      maxRepairAttempts: 3,
-      maxExecutionMs: 7_200_000,
-      maxTotalTokens: null,
-      maxCostUsd: 10,
-    };
-    const recorded = {
-      kind: "recorded" as const,
-      policyRevision: 4,
-      limits,
-      repairAttemptsUsed: 0,
-      exhaustionCode: null,
-      startedRuns: 2,
-      usageFinal: true,
-      elapsedMs: { total: 600_000, run: 300_000 },
-      tokens: { total: 600, run: 200, reportedRuns: 2, unreported: false },
-      costUsd: { total: 4, run: 1, reportedRuns: 2, unreported: false },
-    };
     const budgetRegion = () =>
       within(screen.getByRole("region", { name: "Where the session’s budget went" }));
     const view = show({}, undefined, undefined, undefined, undefined, false, {
-      budget: recorded,
+      budget: recordedBudget,
     });
     expect(budgetRegion().getByText("This attempt 200 · other runs 400")).toBeTruthy();
     expect(budgetRegion().getByText("$6.00 left")).toBeTruthy();
     view.unmount();
 
     const pending = show({}, undefined, undefined, undefined, undefined, false, {
-      budget: { ...recorded, usageFinal: false },
+      budget: { ...recordedBudget, usageFinal: false },
     });
     expect(budgetRegion().getByText("Remaining unknown until usage is final")).toBeTruthy();
     expect(budgetRegion().queryByText(/\$6\.00 left/)).toBeNull();
@@ -873,14 +843,14 @@ describe("RunInspector", () => {
 
     // A finalized run with a reported provenance but no amount is left out of the total.
     const missing = show({}, undefined, undefined, undefined, undefined, false, {
-      budget: { ...recorded, costUsd: { ...recorded.costUsd, reportedRuns: 1 } },
+      budget: { ...recordedBudget, costUsd: { ...recordedBudget.costUsd, reportedRuns: 1 } },
     });
     expect(budgetRegion().getByText("Remaining unknown: some usage is missing")).toBeTruthy();
     expect(budgetRegion().queryByText(/\$6\.00 left/)).toBeNull();
     missing.unmount();
 
     show({}, undefined, undefined, undefined, undefined, false, {
-      budget: { ...recorded, exhaustionCode: "cost_limit_reached" },
+      budget: { ...recordedBudget, exhaustionCode: "cost_limit_reached" },
     });
     expect(budgetRegion().getByText("Remaining not shown: a limit was reached")).toBeTruthy();
   });
@@ -888,21 +858,9 @@ describe("RunInspector", () => {
   it("does not suggest a retry has room once a session limit was recorded", () => {
     show({ status: "error" }, undefined, undefined, undefined, undefined, false, {
       budget: {
-        kind: "recorded",
-        policyRevision: 4,
-        limits: {
-          version: 1,
-          maxRepairAttempts: 3,
-          maxExecutionMs: 7_200_000,
-          maxTotalTokens: null,
-          maxCostUsd: 10,
-        },
+        ...recordedBudget,
         repairAttemptsUsed: 1,
         exhaustionCode: "cost_limit_reached",
-        startedRuns: 2,
-        usageFinal: true,
-        elapsedMs: { total: 600_000, run: 300_000 },
-        tokens: { total: 600, run: 200, reportedRuns: 2, unreported: false },
         costUsd: { total: 10, run: 4, reportedRuns: 2, unreported: false },
       },
     });

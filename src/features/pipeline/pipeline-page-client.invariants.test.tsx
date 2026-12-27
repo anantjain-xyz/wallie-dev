@@ -41,7 +41,6 @@ import {
 } from "@/features/pipeline/pipeline-board.fixtures";
 import { PipelinePageClient } from "@/features/pipeline/pipeline-page-client";
 import type { PipelineDashboardCard } from "@/features/pipeline/types";
-import { sessionDisplayStatus } from "@/features/sessions/display-status";
 import { Constants } from "@/lib/supabase/database.types";
 
 let styleOf: Awaited<ReturnType<typeof createClassStyler>>;
@@ -306,9 +305,6 @@ describe("pipeline page invariants", () => {
       }
     expectShown();
     await board.close();
-    expect(cards.map((card) => sessionDisplayStatus(card) === "failed")).toEqual(
-      cards.map((card) => card.latestRunStatus === "error"),
-    );
   });
 
   // Fix: 5d1b88ed (#425)

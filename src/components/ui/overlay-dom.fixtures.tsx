@@ -37,6 +37,10 @@ export function setUpOverlayDom() {
   });
 }
 
+export function renderWithOverlays(children: ReactNode) {
+  return render(<OverlayProvider>{children}</OverlayProvider>);
+}
+
 /** Content around a control: how deeply it is nested and how many controls sit beside it. */
 export const pageAround = fc.record({
   after: fc.integer({ max: 3, min: 0 }),

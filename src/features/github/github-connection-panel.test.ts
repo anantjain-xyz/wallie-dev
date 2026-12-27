@@ -133,6 +133,16 @@ describe("mergeRepositoryOnboardingState", () => {
   });
 });
 
+const installation = {
+  id: "installation-1",
+  installationId: 456,
+  installationUrl: "https://github.com/settings/installations/456",
+  suspended: false,
+  targetName: "acme",
+  targetType: "Organization",
+  updatedAt: "2026-05-16T18:00:00.000Z",
+};
+
 describe("GitHubConnectionPanel", () => {
   it("renders connection controls without synced repository rows", () => {
     const repo1 = repository("repo-1", null);
@@ -144,15 +154,7 @@ describe("GitHubConnectionPanel", () => {
       },
     } satisfies WorkspaceGitHubRepository;
     const github = {
-      installation: {
-        id: "installation-1",
-        installationId: 456,
-        installationUrl: "https://github.com/settings/installations/456",
-        suspended: false,
-        targetName: "acme",
-        targetType: "Organization",
-        updatedAt: "2026-05-16T18:00:00.000Z",
-      },
+      installation,
       missingAppKeys: [],
       missingWebhookKeys: [],
       primaryProfile: null,
@@ -171,11 +173,6 @@ describe("GitHubConnectionPanel", () => {
     expect(markup).toContain("Manage on GitHub");
     expect(markup).not.toContain("acme/repo-1");
     expect(markup).not.toContain("acme/repo-2");
-    expect(markup).not.toContain("Prepare Wallie skills");
-    expect(markup).not.toContain("Confirm manual installation");
-    expect(markup).not.toContain("Review setup pull request");
-    expect(markup).not.toContain("Primary");
-    expect(markup).not.toContain("Setup PR open");
   });
 
   it("renders the server-provided disconnect form beside the installation actions", () => {
@@ -184,15 +181,7 @@ describe("GitHubConnectionPanel", () => {
         canManage: true,
         disconnectForm: React.createElement("form", { "data-disconnect": "slot" }),
         github: {
-          installation: {
-            id: "installation-1",
-            installationId: 456,
-            installationUrl: "https://github.com/settings/installations/456",
-            suspended: false,
-            targetName: "acme",
-            targetType: "Organization",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-          },
+          installation,
           missingAppKeys: [],
           missingWebhookKeys: [],
           primaryProfile: null,
@@ -232,15 +221,7 @@ describe("GitHubConnectionPanel", () => {
           canManage: true,
           github: {
             ...github,
-            installation: {
-              id: "installation-1",
-              installationId: 456,
-              installationUrl: "https://github.com/settings/installations/456",
-              suspended: false,
-              targetName: "acme",
-              targetType: "Organization",
-              updatedAt: "2026-05-16T18:00:00.000Z",
-            },
+            installation,
           },
           linkExistingForm,
           source,

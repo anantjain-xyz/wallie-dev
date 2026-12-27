@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { realtimeClient } from "./supabase-realtime.fixtures";
 import { useApprovalReview } from "./use-approval-review";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
@@ -62,33 +63,6 @@ it("rejects unavailable or malformed evidence and permits a recovery refresh", a
   expect(result.current.value).toBeNull();
   await act(() => result.current.refresh());
   expect(result.current.value?.reviewRevision).toBe(5);
-});
-
-it("keeps the confirmed summary while rechecking the same evidence, and withholds it when the recheck fails", async () => {
-  let finishRecheck!: (response: Response) => void;
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn()
-      .mockResolvedValueOnce(Response.json({ reviewRevision: 4, blockingCount: 0 }))
-      .mockReturnValueOnce(
-        new Promise<Response>((resolve) => {
-          finishRecheck = resolve;
-        }),
-      )
-      .mockRejectedValueOnce(new Error("offline")),
-  );
-  const { result } = renderHook(() => useApprovalReview("session", "artifact"));
-  await waitFor(() => expect(result.current.value?.reviewRevision).toBe(4));
-  act(() => {
-    window.dispatchEvent(new Event("focus"));
-  });
-  expect(result.current.value).toEqual({ reviewRevision: 4, blockingCount: 0 });
-  await act(async () => finishRecheck(Response.json({ reviewRevision: 5, blockingCount: 1 })));
-  expect(result.current.value).toEqual({ reviewRevision: 5, blockingCount: 1 });
-  await act(() => result.current.refresh());
-  expect(result.current.value).toBeNull();
-  expect(result.current.error).toContain("Could not confirm");
 });
 
 it("ignores late evidence from a different artifact and invalidates when review closes", async () => {
@@ -197,25 +171,6 @@ it("refreshes current verification when a blocking transition finishes after the
   await act(async () => finishOlderRead(Response.json(blocked)));
   expect(result.current.value).toEqual(ready);
 });
-
-function realtimeClient() {
-  const channel = {
-    on: vi.fn().mockReturnThis(),
-    subscribe: vi.fn().mockReturnThis(),
-  };
-  const client = {
-    auth: {
-      getSession: vi.fn().mockResolvedValue({
-        data: { session: { access_token: "session-token" } },
-        error: null,
-      }),
-    },
-    realtime: { setAuth: vi.fn().mockResolvedValue(undefined) },
-    channel: vi.fn(() => channel),
-    removeChannel: vi.fn(),
-  };
-  return { client: client as unknown as SupabaseClient<Database>, calls: client, channel };
-}
 
 it("confirms HTTP review while SDK loading is pending and ignores a late artifact subscription", async () => {
   mocked.config = { url: "https://example.supabase.co", publishableKey: "public-key" };

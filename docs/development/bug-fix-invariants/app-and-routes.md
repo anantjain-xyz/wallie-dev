@@ -441,10 +441,10 @@ How to read this: [README](README.md).
 ### 762a13ee-1: Failure-groups error page returned to a different factory
 
 - Fix: [`762a13ee`](https://github.com/anantjain-xyz/wallie-dev/commit/762a13eee987714720e63f2901927fbc0c0b6f4d) ([#886](https://github.com/anantjain-xyz/wallie-dev/pull/886))
-- Invariant: The failure groups error page links back to the failure groups of the exact factory value in the URL, or to the plain list when there is none.
+- Invariant: Each factory page’s error page, the failure groups one included, links back to its page in the exact factory value in the URL, or to the plain page when there is none.
 - Root cause: lost-scope-in-link
-- Test: `src/app/w/[workspaceSlug]/(app)/failure-groups/error.invariants.test.tsx`, “Failure groups error page > returns to the groups of the factory in the URL, whatever that factory value is”
-  - With the bug back: `Counterexample: ["a"," ",{}]`
+- Test: `src/app/w/[workspaceSlug]/(app)/error-factory-return.invariants.test.tsx`, “error pages under a factory > leads back to its page in the factory in the URL, or in none when it has none: %s”
+  - With the bug back: `Counterexample: ["a"," "]`
 
 ### 7781c717-3: Invitation routes returned raw email-provider errors
 

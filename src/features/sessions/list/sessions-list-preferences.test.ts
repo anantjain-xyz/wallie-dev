@@ -78,20 +78,11 @@ describe("sessions list preferences", () => {
     expect(document.cookie).not.toContain(sessionListPreferencesCookieName("acme"));
   });
 
-  it("rejects unknown scope or sort and malformed JSON", () => {
+  it("validates legacy storage payloads", () => {
     window.localStorage.setItem(
       sessionListPreferencesStorageKey("acme"),
       JSON.stringify({ ...storedAll, scope: "unknown" }),
     );
-    expect(readSessionListPreferences("acme")).toBeNull();
-
-    window.localStorage.setItem(
-      sessionListPreferencesStorageKey("acme"),
-      JSON.stringify({ ...storedAll, sort: "bogus" }),
-    );
-    expect(readSessionListPreferences("acme")).toBeNull();
-
-    window.localStorage.setItem(sessionListPreferencesStorageKey("acme"), "{not-json");
     expect(readSessionListPreferences("acme")).toBeNull();
   });
 

@@ -31,7 +31,7 @@ function readSingle(searchParams: SessionListSearchParams, key: string): string 
   return readFirstValue(searchParams[key]) ?? null;
 }
 
-export function parseSessionListScope(raw: string | null | undefined): SessionFilterKey {
+function parseSessionListScope(raw: string | null | undefined): SessionFilterKey {
   if (raw === "active" || raw === "archived" || raw === "all") {
     return raw;
   }

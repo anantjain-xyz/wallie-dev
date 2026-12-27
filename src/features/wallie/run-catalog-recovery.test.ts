@@ -1,11 +1,10 @@
-import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Database } from "@/lib/supabase/database.types";
 
 const { createAdmin } = vi.hoisted(() => ({ createAdmin: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: createAdmin }));
 
 import { loadRunCatalogRecovery } from "./run-catalog-recovery";
+import { supabaseAnswering } from "./supabase-fetch.fixtures";
 
 type Row = Parameters<typeof loadRunCatalogRecovery>[0]["rows"][number];
 const workspaceId = "00000000-0000-4000-8000-000000000001";
@@ -59,26 +58,12 @@ const dispatch = (run: Row, changes: Record<string, unknown> = {}) => ({
 
 function fixture(data: Record<string, unknown[]> = {}, failedTable?: string) {
   const requests: URL[] = [];
-  const supabase = createClient<Database>("https://database.example.test", "test-key", {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: async (input) => {
-        const url = new URL(
-          typeof input === "string" ? input : input instanceof URL ? input : input.url,
-        );
-        requests.push(url);
-        const table = url.pathname.split("/").at(-1) ?? "";
-        return new Response(
-          JSON.stringify(
-            table === failedTable ? { message: "private backend error" } : (data[table] ?? []),
-          ),
-          {
-            status: table === failedTable ? 500 : 200,
-            headers: { "content-type": "application/json" },
-          },
-        );
-      },
-    },
+  const supabase = supabaseAnswering((url) => {
+    requests.push(url);
+    const table = url.pathname.split("/").at(-1) ?? "";
+    return table === failedTable
+      ? Response.json({ message: "private backend error" }, { status: 500 })
+      : Response.json(data[table] ?? []);
   });
   createAdmin.mockReturnValue(supabase);
   return { supabase, requests };

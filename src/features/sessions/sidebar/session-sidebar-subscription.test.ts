@@ -2,26 +2,16 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order";
+import type { SidebarSessionList } from "./session-sidebar-order";
 import {
   createSessionSidebarSubscription,
   type SidebarPageRequest,
 } from "./session-sidebar-subscription";
+import { sidebarSession } from "./sidebar-session.fixtures";
 
-function session(n: number, updatedAt: string): SidebarSession {
-  return {
-    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
-    number: n,
-    phaseStatus: "in_progress",
-    pinnedAt: null,
-    title: `Session ${n}`,
-    updatedAt,
-  };
-}
-
-const s1 = session(1, "2026-12-23T10:00:00Z");
-const s2 = session(2, "2026-12-23T11:00:00Z");
-const s3 = session(3, "2026-12-23T12:00:00Z");
+const s1 = sidebarSession(1, "2026-12-23T10:00:00Z");
+const s2 = sidebarSession(2, "2026-12-23T11:00:00Z");
+const s3 = sidebarSession(3, "2026-12-23T12:00:00Z");
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -54,7 +44,10 @@ describe("createSessionSidebarSubscription", () => {
   /** A server with `count` sessions, newest first, whose pages hold at most `size`. */
   function pagedServer(count: number, size: number) {
     const all = Array.from({ length: count }, (_, index) =>
-      session(count - index, new Date(Date.UTC(2026, 11, 23) - index * 60_000).toISOString()),
+      sidebarSession(
+        count - index,
+        new Date(Date.UTC(2026, 11, 23) - index * 60_000).toISOString(),
+      ),
     );
     const fetchPage = vi.fn(async ({ cursor, limit }: SidebarPageRequest) => {
       const from = cursor ? all.findIndex(({ id }) => id === cursor.id) + 1 : 0;
@@ -192,9 +185,9 @@ describe("createSessionSidebarSubscription", () => {
 
     // The read after confirmation is the server's word.
     await settle();
-    reads[2]!.resolve({ hasMore: false, pinned: [], recent: [s3, s1] });
+    reads[2]!.resolve({ hasMore: false, pinned: [], recent: [s3, s2, s1] });
     await settle(0);
-    expect(subscription.getSnapshot().list?.recent).toEqual([s3, s1]);
+    expect(subscription.getSnapshot().list?.recent).toEqual([s3, s2, s1]);
   });
 
   it("reverts a refused change", async () => {

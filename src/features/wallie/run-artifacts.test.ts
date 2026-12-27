@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as list } from "@/app/api/workspaces/[workspaceId]/runs/[runId]/artifacts/route";
 import { GET as item } from "@/app/api/workspaces/[workspaceId]/runs/[runId]/artifacts/[kind]/[artifactId]/route";
-import type { Database } from "@/lib/supabase/database.types";
+import { supabaseAnswering } from "@/features/wallie/supabase-fetch.fixtures";
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
@@ -68,21 +67,13 @@ function fixture(tables?: Partial<Record<string, unknown[]>>) {
     ...tables,
   };
   const requests: Array<{ url: URL; body: unknown }> = [];
-  const supabase = createClient<Database>("https://database.example.test", "test-key", {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: async (input, init) => {
-        const url = new URL(
-          typeof input === "string" ? input : input instanceof URL ? input : input.url,
-        );
-        requests.push({
-          url,
-          body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
-        });
-        const name = url.pathname.split("/").at(-1) ?? "";
-        return Response.json(data[name] ?? []);
-      },
-    },
+  const supabase = supabaseAnswering((url, init) => {
+    requests.push({
+      url,
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+    });
+    const name = url.pathname.split("/").at(-1) ?? "";
+    return Response.json(data[name] ?? []);
   });
   mocks.access.mockResolvedValue({
     ok: true,

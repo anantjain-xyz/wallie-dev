@@ -14,7 +14,7 @@ const TARGET_SELECTOR = "[data-list-nav-target]";
  * Index of the row to move to, or `null` when the move would leave the list.
  * With no current row (`-1`) either direction starts at the first row.
  */
-export function adjacentListIndex(current: number, count: number, direction: 1 | -1) {
+function adjacentListIndex(current: number, count: number, direction: 1 | -1) {
   if (count <= 0) return null;
   if (current < 0 || current >= count) return 0;
   const next = current + direction;

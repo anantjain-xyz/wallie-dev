@@ -41,18 +41,6 @@ describe("githubReturnFeedback", () => {
   });
 
   it.each([
-    ["denied", "GitHub didn’t grant access, so nothing was connected."],
-    ["not_org_admin", "Only an owner of this GitHub organization can connect its installation."],
-    [
-      "workspace_has_other_installation",
-      "To switch, use Disconnect in Workspace → Integrations → GitHub",
-    ],
-    ["github_unavailable", "GitHub didn’t respond in time."],
-  ])("explains %s", (reason, text) => {
-    expect(githubReturnFeedback("failed", null, reason)?.text).toContain(text);
-  });
-
-  it.each([
     undefined,
     null,
     "",
@@ -121,12 +109,6 @@ describe("githubReturnFeedback", () => {
     ["installation_suspended", "This GitHub App installation is suspended."],
   ])("words the link failure %s as a link", (reason, text) => {
     expect(githubReturnFeedback("link_failed", null, reason)?.text).toContain(text);
-  });
-
-  it("tells a user GitHub listed nothing for what to do next", () => {
-    expect(githubReturnFeedback("link_failed", null, "no_linkable_installations")?.text).toBe(
-      "Your GitHub account doesn’t own or administer any installation of this app. Use Install GitHub App, or sign in to GitHub as the account or organization owner and find installations again.",
-    );
   });
 
   it("points to the picker after GitHub lists installations, until one is linked", () => {

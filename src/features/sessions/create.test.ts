@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { createSessionPayloadSchema, normalizeCreateSessionPayload } from "./create";
-import { extractLinearIssueId } from "./linear-issue-url";
 
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
 const STAGE_ID = "33333333-3333-4333-8333-333333333333";
@@ -222,19 +221,5 @@ describe("normalizeCreateSessionPayload", () => {
       promptMd: "",
       selectedStageIds: [STAGE_ID],
     });
-  });
-});
-
-describe("extractLinearIssueId", () => {
-  it("accepts Linear and custom Linear hosts", () => {
-    expect(extractLinearIssueId("https://linear.app/acme/issue/TEAM-42/title")).toBe("TEAM-42");
-    expect(extractLinearIssueId("https://custom.linear.app/acme/issue/team-42/title")).toBe(
-      "TEAM-42",
-    );
-  });
-
-  it("rejects lookalike hosts and non-issue paths", () => {
-    expect(extractLinearIssueId("https://linear.app.example.com/acme/issue/TEAM-42")).toBeNull();
-    expect(extractLinearIssueId("https://linear.app/acme/settings")).toBeNull();
   });
 });

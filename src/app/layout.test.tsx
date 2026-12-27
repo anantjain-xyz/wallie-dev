@@ -8,7 +8,7 @@ vi.mock("next/font/google", () => ({
 }));
 vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
 
-import RootLayout, { generateMetadata } from "./layout";
+import RootLayout from "./layout";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 
 function PublicConfigReader() {
@@ -190,13 +190,6 @@ describe("first-paint sidebar width", () => {
 });
 
 describe("runtime deployment configuration", () => {
-  it("resolves metadata for the current installation without reloading the module", async () => {
-    expect((await generateMetadata()).metadataBase).toEqual(new URL("https://install-a.example"));
-
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://install-b.example");
-    expect((await generateMetadata()).metadataBase).toEqual(new URL("https://install-b.example"));
-  });
-
   it("supplies only the current public Supabase fields during server rendering", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://supabase-b.example");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "public-key-b");

@@ -27,8 +27,8 @@ How to read this: [README](README.md).
 - Root cause: divergent-derivations
 - Test: `supabase/tests/session_list_filter_invariants.sql`, “every session list row carries the status of the session's newest run, or none without a run”
   - With the bug back: `("latest run","all, stage any, search nothing, sorted by updated, 7 per page","{""id"": ""1a7e0000-0000-4000-8000-000000000101"", ""title"": ""alphabet"", ""number"": 1, ""createdAt"": ""2026-01-01T00:00:00+00:00"", ""u…`
-- Test: `src/features/sessions/display-status.invariants.test.tsx`, “the status of a session > reads the same in the sessions list and on the pipeline board for every phase and newest run”
-  - With the bug back: `AssertionError: {"latestRunStatus":"error","phaseStatus":"in_progress"}: expected [ 'In progress' ] to deeply equal [ 'Failed' ]`
+- Test: `src/features/sessions/display-status.invariants.test.tsx`, “the status of a session > shows a rejected session with a queued, started or running run as in progress on the list and the board, and otherwise lets only a failed run override the phase, or a canceled one a rejection”
+  - With the bug back: `AssertionError: {"latestRunStatus":"error","phaseStatus":"in_progress"}: expected { board: [ 'Failed' ], …(1) } to deeply equal { board: [ 'Failed' ], …(1) }`
 
 ### 047cf51d-1: Retry-unavailable reason shown on runs that did not fail
 
@@ -1027,7 +1027,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["00000000-0000-1000-8000-000000000000",{"after":"00000000-0000-1000-8000-000000000000"},{"before":undefined,"isOperator":false,"missing":false,"selected":undefined}]`
 - Test: `src/features/factory-content/context-page-view.invariants.test.tsx`, “Context source page > carries the factory and both list positions into every source it lists”
   - With the bug back: `Counterexample: ["00000000-0000-1000-8000-000000000000",{"after":"00000000-0000-1000-8000-000000000000"}]`
-- Test: `src/app/w/[workspaceSlug]/(app)/automations/page.position.invariants.test.tsx`, “Automations page > leads from every unavailable automation or revision back to the same factory and list page”
+- Test: `src/app/w/[workspaceSlug]/(app)/automations/page.invariants.test.tsx`, “Automations page > leads from every unavailable automation or revision back to the same factory and list page”
   - With the bug back: `Counterexample: [["00000000-0000-1000-8000-000000000000"],0,{"afterId":undefined,"automation":"00000000-0000-1000-8000-000000000000","revision":undefined}]`
 - Note: A malformed automation link (query that does not parse) returns to the factory's first page by design, since its cursor cannot be trusted; it is not part of the invariant.
 
@@ -1099,9 +1099,7 @@ How to read this: [README](README.md).
 - Root cause: stale-query-parameter-carried-over
 - Test: `src/features/sessions/review/artifact-review-link.invariants.test.ts`, “reviewArtifactLink > drops the review decision target, carries exactly the requested artifact, and keeps every other parameter”
   - With the bug back: `Counterexample: [[],["reviewStageId","clarificationId"],{"id":" ","stage":" ","thread":null,"version":0}]`
-- Test: `src/features/sessions/review/review-panel.invariants.test.tsx`, “thread link > opens the thread without the review decision target of the page it was copied from, and keeps every other parameter”
-  - With the bug back: `Counterexample: [[],["reviewRevision"]]`
-- Note: One proof for each parameter the pre-fix helper kept, and one for the review panel's own Thread link, which built its URL inline before the fix (review-panel.invariants.test.tsx).
+- Note: One proof for each parameter the pre-fix helper kept. review-panel.test.tsx checks that the review panel's own Thread link, which built its URL inline before the fix, uses the helper.
 
 ### 479a439d-1: Mobile Board dropped the stage the user picked when it had no cards
 
@@ -1853,9 +1851,9 @@ How to read this: [README](README.md).
 - Root cause: message-assumes-single-cause
 - Test: `src/features/sessions/review/review-panel.invariants.test.tsx`, “read-only comments > say approved, and no other cause, for an unarchived, approved session”
   - With the bug back: `AssertionError: expected [ 'archived' ] to deeply equal [ 'approved' ]`
-- Test: `src/features/sessions/review/inline-artifact-review.invariants.test.tsx`, “inline artifact review > names approved, and only archived sessions as archived, beside the artifact”
-  - With the bug back: `AssertionError: expected 'CommentsArchived session · Comments a…' to match /completed session/`
-- Note: Every cause is enumerated for both surfaces; one proof each for the panel and the reader (inline-artifact-review.invariants.test.tsx).
+- Test: `src/features/sessions/review/inline-artifact-review.test.tsx`, “inline artifact review entry > disables keyboard and selection authoring for approved permissions”
+  - With the bug back: `TestingLibraryElementError: Unable to find an element with the text: Comments are read-only in this completed session..`
+- Note: Every cause is enumerated for both surfaces; one proof each for the panel and the reader (inline-artifact-review.test.tsx).
 
 ### 702864cf-2: Overlapping comment load hid a failed permission refresh
 
@@ -3223,7 +3221,7 @@ How to read this: [README](README.md).
 - Fix: [`ca1607fc`](https://github.com/anantjain-xyz/wallie-dev/commit/ca1607fcc5d4dd97495ec8a1450f2c8a8a6f0493) ([#214](https://github.com/anantjain-xyz/wallie-dev/pull/214))
 - Invariant: The first markup of a finished sandbox capability check on a UTC/en-US server is identical in every tested browser locale and time zone, with formatters made at import included.
 - Root cause: hydration-locale-mismatch
-- Test: `src/features/settings/sandbox-capability-section.dates.invariants.test.tsx`, “sandbox capability check time > renders the same first markup for a check on a server and in browsers of other locales and time zones”
+- Test: `src/features/settings/sandbox-capability-section.dates.invariants.test.tsx`, “saved dates in settings > renders the same first markup for %s on a server and in browsers of other locales and time zones”
   - With the bug back: `Counterexample: [new Date("2020-01-01T00:00:00.000Z")]`
 - Note: The fixed RelativeTime was replaced by TimeDisplay in 2d8f24a2a (#964); the test covers the current component.
 
@@ -3994,11 +3992,11 @@ How to read this: [README](README.md).
 ### f6ede2f3-1: External-link arrow rendered as an emoji on mobile
 
 - Fix: [`f6ede2f3`](https://github.com/anantjain-xyz/wallie-dev/commit/f6ede2f363e350baab124ef520cb5ee6db6e7001) ([#1086](https://github.com/anantjain-xyz/wallie-dev/pull/1086))
-- Invariant: On every page of the tested set and for managers and members, neither the shell nor the phone drawer renders a character with an emoji form.
+- Invariant: No component contains a character that phones can show as an emoji, except the listed ones.
 - Root cause: emoji-presentation-text-glyph
-- Test: `src/components/app-shell/app-shell.layout.invariants.test.tsx`, “app shell layout > shows no character that a phone may draw as an emoji, in the shell or its phone drawer, on any page”
-  - With the bug back: `AssertionError: /w/acme: expected [ '↗', '↗' ] to deeply equal []`
-- Note: Limited to the shell because other components still use such characters.
+- Test: `src/app/emoji-glyphs.invariants.test.ts`, “no component draws an icon with a character that phones can show as an emoji, except the known ones”
+  - With the bug back: `AssertionError: expected [ …(4) ] to deeply equal [ …(3) ]`
+- Note: The landing page arrow and the picture that marks an image link in Markdown are listed exceptions.
 
 ### f70cf2b7-1: Archived sessions show a 'Wallie is not ready to run' warning
 

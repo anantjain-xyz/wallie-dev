@@ -2,57 +2,35 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ArchivedBotsPanel, ArchivedBotsView } from "./bot-list-archived";
+import {
+  fakeBotSubscription,
+  stubAvatarObservers,
+  testBotEntry as entry,
+  testBotId as id,
+} from "./bot-list.fixtures";
 import { botUnreadTotal, type BotListEntry } from "./bot-management-contracts";
 import { BotUnreadContext } from "./bot-unread-context";
-import type { BotUnreadSnapshot, BotUnreadSubscription } from "./bot-unread-subscription";
+import type { BotUnreadSnapshot } from "./bot-unread-subscription";
 
 const client = vi.hoisted(() => ({ setArchived: vi.fn() }));
 vi.mock("./bot-management-client", () => ({ setBotArchivedFromClient: client.setArchived }));
 
-beforeAll(() => {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
-  );
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
-});
+beforeAll(stubAvatarObservers);
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
 
-const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
-const entry = (n: number, patch: Partial<BotListEntry> = {}): BotListEntry => ({
-  id: id(n),
-  name: `Bot ${n}`,
-  isDefault: false,
-  status: "archived",
-  unread: 0,
-  lastActivityAt: null,
-  job: "",
-  look: "classic",
-  color: "indigo",
-  preview: null,
-  hasActiveTurn: false,
-  ...patch,
-});
 const BOTS = [
   entry(1, { name: "Wallie", isDefault: true, status: "active" }),
-  entry(2, { name: "Old triage", job: "Triage new issues.\nDaily." }),
-  entry(3, { name: "Q3 planning" }),
+  entry(2, { name: "Old triage", status: "archived", job: "Triage new issues.\nDaily." }),
+  entry(3, { name: "Q3 planning", status: "archived" }),
 ];
 
 describe("ArchivedBotsView", () => {
@@ -88,37 +66,23 @@ describe("ArchivedBotsView", () => {
       />,
     );
     expect(screen.getByText("Couldn’t load your bots.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledOnce();
   });
 });
 
 describe("ArchivedBotsPanel", () => {
   function setup(snapshot: BotUnreadSnapshot) {
-    let current = snapshot;
-    const listeners = new Set<() => void>();
-    const subscription: BotUnreadSubscription = {
-      workspaceId: "w1",
-      workspaceSlug: "acme",
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      getSnapshot: () => current,
-      getServerSnapshot: () => current,
-      reportVerifiedUnread: vi.fn(),
-      refresh: vi.fn(),
-      start: () => () => {},
-    };
+    const source = fakeBotSubscription(snapshot);
     render(
-      <BotUnreadContext.Provider value={subscription}>
+      <BotUnreadContext.Provider value={source.value}>
         <ArchivedBotsPanel workspaceSlug="acme" />
       </BotUnreadContext.Provider>,
     );
     return {
-      subscription,
-      publish(bots: BotListEntry[]) {
-        current = { status: "ready", bots, unread: botUnreadTotal(bots) };
-        act(() => listeners.forEach((listener) => listener()));
-      },
+      subscription: source.value,
+      publish: (bots: BotListEntry[]) =>
+        source.publish({ status: "ready", bots, unread: botUnreadTotal(bots) }),
     };
   }
 

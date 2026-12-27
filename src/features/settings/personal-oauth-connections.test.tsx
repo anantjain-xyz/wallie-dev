@@ -161,7 +161,6 @@ describe("personal app connections", () => {
     const nameless = within(
       screen.getByRole("heading", { name: "App name unavailable" }).closest("li")!,
     );
-    expect(nameless.queryByText("Support details")).toBeNull();
     expect(nameless.queryByText(older.id)).toBeNull();
   });
 });

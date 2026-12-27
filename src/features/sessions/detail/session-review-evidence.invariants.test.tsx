@@ -5,7 +5,7 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BlockingReviewTarget } from "./blocking-review-target";
-import { reviewEvidenceDeliverySchema } from "./review-evidence-contracts";
+import { reviewDelivery } from "./review-delivery.fixtures";
 import { SessionReviewEvidenceView } from "./session-review-evidence";
 
 vi.mock("@/lib/supabase/public-config-provider", () => ({ useSupabasePublicConfig: () => null }));
@@ -14,45 +14,7 @@ const sessionId = "11111111-1111-4111-8111-111111111111";
 const uuid = (group: number, index: number) =>
   `${group}0000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
 
-function delivery(overrides: Record<string, unknown>) {
-  const dimensions = ["githubAccess", "identity", "checks", "reviews", "evidence", "mergeability"];
-  return reviewEvidenceDeliverySchema.parse({
-    approvalGated: true,
-    artifactBlockingCount: 0,
-    checks: [],
-    evaluation: {
-      blockers: [],
-      dimensions: {
-        ...Object.fromEntries(dimensions.map((name) => [name, "passed"])),
-        threads: "blocked",
-      },
-      state: "blocked",
-      summary: null,
-    },
-    evidence: null,
-    finalStage: true,
-    observationStale: false,
-    policyRevisionId: uuid(3, 0),
-    pr: null,
-    refresh: { canRefresh: true, lastErrorCode: null, status: "current", updatedAt: null },
-    requirements: {
-      deliveryMode: "code",
-      freshnessSeconds: 3600,
-      minimumApprovals: 0,
-      requireArtifactApprovalForDelivery: true,
-      requireCodeOwnerReview: false,
-      requireResolvedThreads: true,
-      requiredChecks: [],
-      requiredEvidence: [],
-      version: 1,
-    },
-    review: null,
-    sourceObservationId: null,
-    ...overrides,
-  });
-}
-
-const view = (value: ReturnType<typeof delivery>) => (
+const view = (value: ReturnType<typeof reviewDelivery>) => (
   <SessionReviewEvidenceView
     evidence={{ error: null, loading: false, refresh: async () => null, value }}
     historical={false}
@@ -131,7 +93,7 @@ describe("delivery readiness on the session page", () => {
             });
           });
           const blocked = (artifactBlockingTarget: BlockingReviewTarget) => {
-            const value = delivery({ artifactBlockingCount: 1, artifactBlockingTarget });
+            const value = reviewDelivery({ artifactBlockingCount: 1, artifactBlockingTarget });
             value.evaluation.blockers = [{ code: "artifact_blocking_feedback_open" }];
             return view(value);
           };
@@ -184,7 +146,7 @@ describe("delivery readiness on the session page", () => {
           cleanup();
           render(
             view(
-              delivery({
+              reviewDelivery({
                 reviewHold: {
                   blockers: recorded,
                   deadlineAt: "2026-12-10T09:30:00Z",

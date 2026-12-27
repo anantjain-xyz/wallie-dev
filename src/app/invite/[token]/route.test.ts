@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
@@ -38,12 +38,17 @@ function requestWith(token = "invite-token") {
 }
 
 describe("GET /invite/[token]", () => {
+  beforeEach(() => {
+    mocked.createSupabaseServerClient.mockResolvedValue({});
+    mocked.createSupabaseAdminClient.mockReturnValue({ rpc: mocked.rpc });
+    mocked.hashWorkspaceInvitationToken.mockReturnValue("hashed-token");
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
   });
 
   it("redirects unauthenticated invitees to login with the invite path as next", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({});
     mocked.getSupabaseUserOrNull.mockResolvedValue(null);
 
     const response = await GET(requestWith(), routeContext());
@@ -55,7 +60,6 @@ describe("GET /invite/[token]", () => {
   });
 
   it("accepts a valid invitation and redirects to the workspace", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({});
     mocked.getSupabaseUserOrNull.mockResolvedValue({
       email: "new@example.com",
       id: "user-1",
@@ -64,7 +68,6 @@ describe("GET /invite/[token]", () => {
         picture: "https://example.com/avatar.png",
       },
     });
-    mocked.hashWorkspaceInvitationToken.mockReturnValue("hashed-token");
     mocked.rpc.mockResolvedValue({
       data: {
         invitation_id: "invitation-1",
@@ -74,7 +77,6 @@ describe("GET /invite/[token]", () => {
       },
       error: null,
     });
-    mocked.createSupabaseAdminClient.mockReturnValue({ rpc: mocked.rpc });
 
     const response = await GET(requestWith(), routeContext());
 
@@ -90,13 +92,11 @@ describe("GET /invite/[token]", () => {
   });
 
   it("renders an email mismatch error instead of granting workspace access", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({});
     mocked.getSupabaseUserOrNull.mockResolvedValue({
       email: "wrong@example.com",
       id: "user-1",
       user_metadata: {},
     });
-    mocked.hashWorkspaceInvitationToken.mockReturnValue("hashed-token");
     mocked.rpc.mockResolvedValue({
       data: {
         actor_email: "wrong@example.com",
@@ -106,7 +106,6 @@ describe("GET /invite/[token]", () => {
       },
       error: null,
     });
-    mocked.createSupabaseAdminClient.mockReturnValue({ rpc: mocked.rpc });
 
     const response = await GET(requestWith(), routeContext());
 
@@ -135,9 +134,7 @@ describe("GET /invite/[token]", () => {
   ])(
     "offers a safe next step and return destination without signing out for %s",
     async (errorCode, status, guidance) => {
-      mocked.createSupabaseServerClient.mockResolvedValue({});
       mocked.getSupabaseUserOrNull.mockResolvedValue({ id: "user-1", email: "user@example.com" });
-      mocked.createSupabaseAdminClient.mockReturnValue({ rpc: mocked.rpc });
       mocked.rpc.mockResolvedValue({ data: { ok: false, error_code: errorCode }, error: null });
       const response = await GET(requestWith(), routeContext());
       expect(response.status).toBe(status);

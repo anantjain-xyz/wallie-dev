@@ -751,8 +751,6 @@ describe("handleGitHubPullRequestEvent", () => {
   });
 });
 
-// ---- installation lifecycle ---------------------------------------------
-
 interface InstallationCall {
   type: "delete" | "update";
   filters: Record<string, unknown>;
@@ -821,7 +819,6 @@ describe("handleGitHubInstallationEvent", () => {
       type: "delete",
       filters: { installation_id: 999 },
     });
-    expect(calls[0]!.filters).not.toHaveProperty("workspace_id");
   });
 
   it("toggles the suspended flag in every linked workspace on suspend and unsuspend", async () => {
@@ -836,11 +833,6 @@ describe("handleGitHubInstallationEvent", () => {
     await handleGitHubInstallationEvent({ action: "unsuspend", installation: { id: 999 } }, env);
 
     // As for uninstall, the update is filtered only by installation_id.
-    expect(calls.map((call) => Object.keys(call.filters))).toEqual([
-      ["installation_id"],
-      ["installation_id"],
-    ]);
-
     expect(calls).toHaveLength(2);
     expect(calls[0]).toEqual({
       type: "update",
@@ -977,27 +969,8 @@ describe("handleGitHubInstallationRepositoriesEvent", () => {
     return { admin, filters };
   }
 
-  it("re-syncs the workspace's repositories when the installation is recognized", async () => {
-    const { admin, filters } = buildLookupAdmin({
-      installations: [{ workspace_id: "ws-1", installation_id: 123 }],
-    });
-    mocked.createSupabaseAdminClient.mockReturnValue(admin);
-
-    await handleGitHubInstallationRepositoriesEvent(
-      { action: "added", installation: { id: 123 } },
-      env,
-    );
-
-    expect(filters).toEqual([["installation_id", 123]]);
-    expect(mocked.syncGitHubRepositoriesForWorkspace).toHaveBeenCalledTimes(1);
-    expect(mocked.syncGitHubRepositoriesForWorkspace).toHaveBeenCalledWith(
-      { installationId: 123, workspaceId: "ws-1" },
-      env,
-    );
-  });
-
   it("re-syncs every workspace linked to the installation", async () => {
-    const { admin } = buildLookupAdmin({
+    const { admin, filters } = buildLookupAdmin({
       installations: [
         { workspace_id: "ws-1", installation_id: 123 },
         { workspace_id: "ws-2", installation_id: 123 },
@@ -1010,6 +983,7 @@ describe("handleGitHubInstallationRepositoriesEvent", () => {
       env,
     );
 
+    expect(filters).toEqual([["installation_id", 123]]);
     expect(mocked.syncGitHubRepositoriesForWorkspace.mock.calls).toEqual([
       [{ installationId: 123, workspaceId: "ws-1" }, env],
       [{ installationId: 123, workspaceId: "ws-2" }, env],

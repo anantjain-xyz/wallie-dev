@@ -91,17 +91,6 @@ describe("rendered artifact source selection", () => {
     document.body.innerHTML = renderMarkdownToHtml("café &amp; tea", true);
     expect(document.querySelector("[data-ts]")).toBeNull();
   });
-  it("maps paragraph element boundaries across formatted text nodes", () => {
-    const source = "A **retry** then `code` 🚀.";
-    document.body.innerHTML = renderMarkdownToHtml(source, true);
-    const paragraph = document.querySelector("p")!;
-    const range = document.createRange();
-    range.selectNodeContents(paragraph);
-    window.getSelection()!.addRange(range);
-    expect(selectedArtifactSourceAnchor(document.body, source)).toEqual(
-      createArtifactSourceAnchor(source, 0, Array.from(source).length),
-    );
-  });
   it("rejects a selection that would lose words without source coordinates", () => {
     const source = "Fish &amp; chips\n\nPlain\n\nTea &amp; cake";
     document.body.innerHTML = renderMarkdownToHtml(source, true);

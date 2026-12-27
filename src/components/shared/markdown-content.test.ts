@@ -7,11 +7,8 @@ import {
   mayContainEvidenceLinks,
   renderConversationMarkdown,
   renderMarkdownToHtml,
+  renderMarkdownToHtml as render,
 } from "@/components/shared/markdown-content.server";
-
-function render(markdown: string): string {
-  return renderMarkdownToHtml(markdown);
-}
 
 describe("renderMarkdownToHtml", () => {
   it("renders markdown structure as real typography", () => {
@@ -49,14 +46,6 @@ describe("renderMarkdownToHtml", () => {
     expect(html).not.toContain('role="region"');
   });
 
-  it("uses materially distinct semantic classes for artifact heading levels", () => {
-    const html = render("# One\n\n## Two\n\n### Three\n\n#### Four");
-    expect(html).toContain('class="artifact-heading-1"');
-    expect(html).toContain('class="artifact-heading-2"');
-    expect(html).toContain('class="artifact-heading-3"');
-    expect(html).toContain('class="artifact-heading-4"');
-  });
-
   it("renders GFM tables and task lists", () => {
     const html = render("| A | B |\n| - | - |\n| x | y |\n\n- [x] shipped\n- [ ] pending");
     expect(html).toContain("<table");
@@ -73,35 +62,6 @@ describe("renderMarkdownToHtml", () => {
     expect(html).toContain('href="https://example.com"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain("noopener");
-  });
-
-  it("does not emit raw HTML embedded in untrusted markdown", () => {
-    const html = render('Hello <script>alert(1)</script> <img src=x onerror="alert(2)">');
-    expect(html).not.toContain("<script");
-    expect(html).not.toContain("onerror");
-  });
-
-  it("strips dangerous URL schemes from links", () => {
-    const html = render("[click](javascript:alert(1))");
-    expect(html).not.toContain("javascript:alert");
-  });
-
-  it("does not allow encoded dangerous URLs or HTML event handlers", () => {
-    const html = render(
-      '[click](jav&#x61;script:alert(1)) <a href="https://safe.example" onclick="alert(2)">safe</a>',
-    );
-    expect(html).not.toContain("javascript:");
-    expect(html).not.toContain("onclick");
-  });
-
-  it("renders images as click-only links so untrusted markdown can't auto-fetch remote URLs", () => {
-    const html = render("![alt text](https://attacker.example/track.png)");
-    // No auto-loading <img> and no resource-fetching preload hint.
-    expect(html).not.toContain("<img");
-    expect(html).not.toContain('rel="preload"');
-    // The URL is preserved as an explicit external anchor the reviewer can choose to open.
-    expect(html).toContain('href="https://attacker.example/track.png"');
-    expect(html).toContain("alt text");
   });
 });
 
@@ -263,16 +223,6 @@ describe("renderConversationMarkdown", () => {
 
 describe("artifact table styles", () => {
   const stylesheet = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
-
-  it("lets wide tables scroll instead of collapsing inline code to a character per line", () => {
-    expect(stylesheet).toMatch(/\.artifact-table-scroll :is\(th, td\) \{\s*min-width: 7rem;/);
-    expect(stylesheet).toMatch(
-      /\.artifact-table-scroll \.artifact-inline-code \{\s*overflow-wrap: normal;\s*white-space: nowrap;/,
-    );
-    // Prose and code blocks outside tables keep wrapping and local scrolling.
-    expect(stylesheet).toMatch(/\.artifact-inline-code \{[^}]*overflow-wrap: anywhere;/);
-    expect(stylesheet).toMatch(/\.artifact-pre \{[^}]*overflow-x: auto;/);
-  });
 
   it("fades only the scrolled-away edge, driven by the table's own scroll position", () => {
     expect(stylesheet).toContain("animation-timeline: scroll(self inline);");

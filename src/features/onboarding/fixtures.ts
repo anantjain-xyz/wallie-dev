@@ -1,6 +1,8 @@
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import type { LinkableGitHubInstallation } from "@/features/github/linkable-installations";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
+import type { DraftPipelineStage } from "@/features/onboarding/pipeline-draft";
+import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
@@ -26,6 +28,20 @@ export const configuredPipeline = {
     },
   ],
 };
+
+export function draftStage(overrides: Partial<DraftPipelineStage> = {}): DraftPipelineStage {
+  return {
+    anyoneCanApprove: false,
+    approverMemberIds: ["member-1"],
+    description: "Product requirements",
+    id: "stage-product",
+    key: "stage-product",
+    name: "Product",
+    promptTemplateMd: "Write a spec.",
+    slug: "product",
+    ...overrides,
+  };
+}
 
 /** A connected organization installation. */
 export const githubInstallationPreview = {
@@ -289,6 +305,15 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
   };
 }
 
+/** `data` with the repository health its GitHub repositories and selection imply. */
+export function withRepositoryHealth(data: WorkspaceOnboardingData): WorkspaceOnboardingData {
+  const health = buildRepositorySetupHealth(
+    data.github,
+    data.onboarding.selectedGithubRepositoryId,
+  );
+  return { ...data, setupHealth: { ...data.setupHealth, ...health } };
+}
+
 export function verificationData(): WorkspaceOnboardingData {
   const data = onboardingData({
     onboarding: {
@@ -361,11 +386,9 @@ export function sandboxStepData(connected: "e2b" | null = null): WorkspaceOnboar
     ...data.onboarding,
     completedSteps: ["github", "repository", "pipeline"],
     currentStep: "sandbox",
-    skippedSteps: ["linear"],
   };
   data.sandboxSettings = {
     ...data.sandboxSettings,
-    activeProvider: "vercel",
     connections: {
       daytona: null,
       e2b:

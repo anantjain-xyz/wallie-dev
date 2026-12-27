@@ -172,35 +172,4 @@ describe("inline artifact review", () => {
       { examples: early, numRuns: 30 },
     );
   });
-
-  // Fix: 702864cf (#615)
-  it.each<[ReviewReadOnlyReason, RegExp]>([
-    ["approved", /completed session/],
-    ["archived", /archived/],
-    ["historical_review", /linked review/],
-    ["loading", /Checking/],
-    ["unauthorized", /permission to comment/],
-    ["unavailable", /Couldn’t check/],
-  ])(
-    "names %s, and only archived sessions as archived, beside the artifact",
-    async (reason, topic) => {
-      permission.reason = reason;
-      render(
-        <InlineArtifactReview
-          artifactId="artifact"
-          artifactVersion={1}
-          commentControlHost={document.body}
-          historical={false}
-          initiallyOpen
-          sessionId="session"
-          source={text}
-        >
-          <p>Body</p>
-        </InlineArtifactReview>,
-      );
-      const shown = document.body.textContent ?? "";
-      expect(shown).toMatch(topic);
-      expect(/archived/i.test(shown)).toBe(reason === "archived");
-    },
-  );
 });

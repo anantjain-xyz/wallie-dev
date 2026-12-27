@@ -7,6 +7,7 @@ import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { SessionDetailPageClient } from "@/features/sessions/detail/session-detail-page-client";
 import { SessionActivityPlaceholder } from "@/features/sessions/detail/session-activity-presentation";
 import type { SessionReviewData } from "@/features/sessions/detail/data";
+import { reviewableSession, sessionId } from "./session-detail-page.fixtures";
 
 vi.mock("@/features/sessions/detail/use-approval-review", () => ({
   useApprovalReview: () => ({
@@ -52,36 +53,24 @@ vi.mock("@/features/sessions/detail/artifact-panel", () => ({
 const T0 = "2026-07-17T11:00:00.000Z";
 const T1 = "2026-07-17T11:05:00.000Z";
 const T2 = "2026-07-17T11:05:00.050Z";
-const sessionId = "11111111-1111-4111-8111-111111111111";
-const stage = { description: "Plan", id: "stage-plan", name: "Plan", position: 0, slug: "plan" };
 
 function data(): SessionReviewData {
   return {
     creatorDisplayName: null,
     session: {
-      archivedAt: null,
+      ...reviewableSession,
       artifacts: [],
-      attachments: [],
       createdAt: T0,
       currentArtifactId: null,
       currentArtifactVersion: 0,
-      currentStageId: stage.id,
-      currentStageSlug: stage.slug,
-      id: sessionId,
-      linearIssueId: null,
-      linearIssueUrl: null,
       number: 1,
-      phaseCompletions: [],
       phaseStatus: "in_progress",
-      pipeline: { stages: [stage] },
       promptMd: "Prompt",
-      pullRequests: [],
-      rejectionCount: 0,
       title: "Original title",
       updatedAt: T0,
     },
     workspaceSlug: "acme",
-  } as SessionReviewData;
+  };
 }
 
 /** The `sessions` row as Postgres publishes it. */
@@ -91,7 +80,7 @@ function row(patch: Record<string, unknown>) {
     created_at: T0,
     current_artifact_id: null,
     current_artifact_version: 0,
-    current_stage_id: stage.id,
+    current_stage_id: reviewableSession.currentStageId,
     id: sessionId,
     linear_issue_id: null,
     linear_issue_url: null,
@@ -115,7 +104,7 @@ async function open() {
         initialFormattedArtifactKey={null}
         latestRun={{
           id: "57100000-0000-4000-8000-000000000004",
-          stageId: stage.id,
+          stageId: reviewableSession.currentStageId,
           status: "running",
           createdAt: T0,
           updatedAt: T0,
