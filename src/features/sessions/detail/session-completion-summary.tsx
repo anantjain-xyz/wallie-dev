@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
  * never proves that a PR merged or deployed.
  */
 export function SessionCompletionSummary({
-  mergeRequest,
+  mergeRequest: merge,
   session,
 }: {
   /**
@@ -29,7 +29,6 @@ export function SessionCompletionSummary({
   if (session.phaseStatus !== "approved") return null;
 
   const linkedPullRequests = session.pullRequests.filter((pr) => pr.pullRequestUrl);
-  const merge = mergeRequest;
   const mergeReason =
     merge && merge.status !== "merged" && merge.status !== "pending" && merge.status !== "claimed"
       ? prMergeErrorText(merge.lastErrorCode)
@@ -57,11 +56,9 @@ export function SessionCompletionSummary({
             Session complete
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted">
-            {merge
-              ? "The final stage is approved."
-              : mergeRequest === null && linkedPullRequests.length > 0
-                ? "The final stage is approved. Approval doesn’t merge or deploy. Check GitHub for the pull request’s status."
-                : "The final stage is approved."}
+            {merge === null && linkedPullRequests.length > 0
+              ? "The final stage is approved. Approval doesn’t merge or deploy. Check GitHub for the pull request’s status."
+              : "The final stage is approved."}
           </p>
           {merge ? (
             <div aria-label="Pull request merge" className="mt-2 text-sm leading-6" role="status">

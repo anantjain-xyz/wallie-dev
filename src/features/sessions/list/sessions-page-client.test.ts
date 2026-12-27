@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { SessionsPage } from "@/features/sessions/list/sessions-page";
-import type { SessionListPageData, SessionStageFacet } from "@/features/sessions/list/data";
-import type { SessionSummary, SessionListItem } from "@/features/sessions/types";
+import type { SessionListPageData } from "@/features/sessions/list/data";
+import type { SessionListItem } from "@/features/sessions/types";
 
 const mocked = vi.hoisted(() => ({
   push: vi.fn(),
@@ -27,61 +27,31 @@ function renderPage(initialData: SessionListPageData) {
   );
 }
 
-function makeSession(overrides: Partial<SessionSummary> = {}): SessionSummary & SessionListItem {
+function makeSession(overrides: Partial<SessionListItem> = {}): SessionListItem {
   return {
     archivedAt: null,
     latestRunStatus: null,
-    createdAt: "2026-06-07T10:00:00.000Z",
-    currentArtifactVersion: 1,
-    currentStageId: "stage-1",
     currentStageName: "Product",
-    currentStagePosition: 0,
-    currentStageSlug: "product",
     id: "11111111-1111-4111-8111-111111111111",
     linearIssueId: null,
     linearIssueUrl: null,
     number: 7,
     phaseStatus: "awaiting_review",
     pipelineId: "pipeline-1",
-    promptMd: "Build the title editor",
-    pullRequestCount: 0,
     pullRequests: [],
-    rejectionCount: 0,
     repositoryFullName: null,
     title: "Editable Session",
     updatedAt: "2026-06-07T11:00:00.000Z",
-    workspaceId: "22222222-2222-4222-8222-222222222222",
     ...overrides,
   };
 }
 
-function makeStageFacets(sessions: (SessionSummary & SessionListItem)[]): SessionStageFacet[] {
-  const facets = new Map<string, SessionStageFacet>();
-  for (const session of sessions) {
-    const facet = facets.get(session.currentStageSlug);
-    if (facet) {
-      facet.count += 1;
-      continue;
-    }
-
-    facets.set(session.currentStageSlug, {
-      count: 1,
-      name: session.currentStageName,
-      position: session.currentStagePosition,
-      slug: session.currentStageSlug,
-    });
-  }
-
-  return [...facets.values()];
-}
-
 function makeSessionListData(
-  sessions: (SessionSummary & SessionListItem)[] = [makeSession()],
+  sessions: SessionListItem[] = [makeSession()],
   overrides: Partial<SessionListPageData> = {},
 ): SessionListPageData {
   return {
     hasAnySession: sessions.length > 0,
-    hasMore: false,
     nextCursor: null,
     onboarding: null,
     queryState: {
@@ -97,8 +67,9 @@ function makeSessionListData(
       archived: sessions.filter((session) => session.archivedAt !== null).length,
     },
     sessions,
-    stageFacets: makeStageFacets(sessions),
-    totalCount: sessions.length,
+    stageFacets: sessions.length
+      ? [{ count: sessions.length, name: "Product", position: 0, slug: "product" }]
+      : [],
     workspace: {
       id: "22222222-2222-4222-8222-222222222222",
       name: "Acme",
@@ -124,8 +95,6 @@ describe("SessionsPage", () => {
       [
         makeSession({
           currentStageName: "Build",
-          currentStagePosition: 1,
-          currentStageSlug: "build",
           number: 1,
         }),
       ],

@@ -79,12 +79,10 @@ function data(overrides: Partial<WallieSessionData> = {}): WallieSessionData {
     mode: "code",
     repository: {
       defaultBranch: "main",
-      defaultProgrammingLanguage: "TypeScript",
       fullName: "anantjain-xyz/wallie-dev",
       htmlUrl: "https://github.com/anantjain-xyz/wallie-dev",
       id: "repo-1",
       isArchived: false,
-      isPrivate: true,
     },
     requiresVercelSandbox: true,
     runs,

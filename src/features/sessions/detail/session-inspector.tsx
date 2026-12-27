@@ -9,7 +9,10 @@ import { TimeDisplay } from "@/components/shared/time-display";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { WorkflowInspectionDisclosure } from "@/features/factory-workflows/workflow-inspection-disclosure";
 import { SessionConnections } from "@/features/sessions/components/session-connections";
-import type { SessionReviewSession } from "@/features/sessions/detail/data";
+import type {
+  SessionReviewRepository,
+  SessionReviewSession,
+} from "@/features/sessions/detail/data";
 import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspection-contracts";
 import { workspaceSessionDetailPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -18,17 +21,11 @@ import { SessionConversationPanel, useSessionConversation } from "./session-conv
 
 export const SESSION_CONTEXT_ID = "session-context";
 
-export type SessionInspectorRepository = {
-  defaultBranch: string | null;
-  fullName: string;
-  htmlUrl: string;
-};
-
 type SessionInspectorProps = {
   archiveActions?: ReactNode;
   creatorDisplayName: string | null;
   initialNow: string;
-  repository: SessionInspectorRepository | null;
+  repository: SessionReviewRepository | null;
   returnTo?: string;
   session: SessionReviewSession;
   workspaceSlug?: string;

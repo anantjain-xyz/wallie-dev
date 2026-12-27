@@ -138,7 +138,6 @@ export default async function SessionsRoutePage({ params, searchParams }: Sessio
         }
         factoryQuery={factoryQuery}
         factoryId={factory?.id}
-        factoryName={factory?.name}
         factorySelector={factorySelector}
         initialData={data}
         initialNow={initialNow}

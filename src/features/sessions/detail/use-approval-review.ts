@@ -8,21 +8,8 @@ import {
 } from "@/lib/supabase/deferred-browser";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
-import { blockingReviewTargetSchema, type BlockingReviewTarget } from "./blocking-review-target";
+import { blockingReviewTargetSchema } from "./blocking-review-target";
 import { createReviewReadReuse } from "./review-read-reuse";
-
-export type ApprovalReviewDelivery = {
-  required: boolean;
-  state: "unknown" | "checking" | "blocked" | "ready" | "merged" | "closed";
-  blockers: Array<{ code: string; requirement?: string }>;
-};
-
-export type ApprovalReview = {
-  reviewRevision: number;
-  blockingCount: number;
-  blockingTarget?: BlockingReviewTarget | null;
-  delivery?: ApprovalReviewDelivery | null;
-};
 
 const approvalDeliverySchema = z.object({
   required: z.boolean(),
@@ -45,6 +32,9 @@ const approvalReviewSchema = z
     delivery: approvalDeliverySchema.nullable().optional(),
   })
   .strict();
+
+export type ApprovalReviewDelivery = z.infer<typeof approvalDeliverySchema>;
+export type ApprovalReview = z.infer<typeof approvalReviewSchema>;
 
 /** Approval is disabled until the reviewer has an authoritative, bounded summary of this evidence. */
 export function useApprovalReview(

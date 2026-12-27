@@ -20,6 +20,7 @@ import {
   type RoutingOverride,
   type RoutingOverrideOptions,
 } from "@/lib/model-routing/operation-contracts";
+import type { SessionArchiveState } from "@/lib/pipeline/archive";
 import type { SessionAttachmentUploadResponse } from "@/lib/storage/contracts";
 
 export type CreateSessionInput = {
@@ -110,15 +111,6 @@ function sessionCreationErrorCopy(
 export type UpdateSessionTitleInput = {
   sessionId: string;
   title: string;
-};
-
-export type UpdateSessionTitleResult = SessionTitleMutationResult;
-
-export type SessionArchiveResult = {
-  archivedAt: string | null;
-  id: string;
-  phaseStatus: "in_progress" | "approved" | "awaiting_review" | "rejected";
-  updatedAt: string;
 };
 
 export type SessionRepositoryOptionsResult = {
@@ -278,21 +270,13 @@ export async function loadSessionRepositoryOptionsFromClient(input: {
       method: "GET",
     },
   );
-  const responsePayload = (await response.json().catch(() => null)) as {
-    canAutoApprovePlanStage?: boolean;
-    canDraftSpecification?: boolean;
-    code?: string;
-    defaultGithubRepositoryId?: string | null;
-    error?: string;
-    factoryDefinitionDigest?: string;
-    factoryId?: string;
-    linearIssueLinking?: boolean;
-    pipelineId?: string | null;
-    repositoryOptions?: SessionRepositoryOption[];
-    routingOverrideOptions?: unknown;
-    setupHref?: string;
-    stageOptions?: SessionCreationStageOption[];
-  } | null;
+  const responsePayload = (await response.json().catch(() => null)) as
+    | (Partial<Omit<ScopedSessionRepositoryOptionsResult, "routingOverrideOptions">> & {
+        code?: string;
+        routingOverrideOptions?: unknown;
+        setupHref?: string;
+      })
+    | null;
 
   if (!response.ok) {
     const setupHref = readSessionSetupHref(responsePayload?.setupHref);
@@ -446,23 +430,17 @@ export async function createSessionFromClient(
 
 export async function updateSessionTitleFromClient(
   input: UpdateSessionTitleInput,
-): Promise<UpdateSessionTitleResult> {
-  const parsed = updateSessionTitleClientInputSchema.parse({
-    sessionId: input.sessionId,
-    title: input.title,
-  });
+): Promise<SessionTitleMutationResult> {
+  const parsed = updateSessionTitleClientInputSchema.parse(input);
 
   const response = await fetch(`/api/sessions/${parsed.sessionId}`, {
     body: JSON.stringify({ title: parsed.title }),
     headers: { "content-type": "application/json" },
     method: "PATCH",
   });
-  const responsePayload = (await response.json().catch(() => null)) as {
-    error?: string;
-    id?: string;
-    title?: string;
-    updatedAt?: string;
-  } | null;
+  const responsePayload = (await response.json().catch(() => null)) as
+    | (Partial<SessionTitleMutationResult> & { error?: string })
+    | null;
 
   if (!response.ok) {
     throw new Error(responsePayload?.error ?? "Failed to update session title.");
@@ -487,7 +465,7 @@ async function mutateSessionArchive(
   sessionId: string,
   method: "DELETE" | "POST",
   expectedArchivedAt?: string,
-): Promise<SessionArchiveResult> {
+): Promise<SessionArchiveState> {
   const response = await fetch(`/api/sessions/${sessionId}/archive`, {
     ...(expectedArchivedAt
       ? {
@@ -497,14 +475,9 @@ async function mutateSessionArchive(
       : {}),
     method,
   });
-  const responsePayload = (await response.json().catch(() => null)) as {
-    archivedAt?: string | null;
-    code?: string;
-    error?: string;
-    id?: string;
-    phaseStatus?: SessionArchiveResult["phaseStatus"];
-    updatedAt?: string;
-  } | null;
+  const responsePayload = (await response.json().catch(() => null)) as
+    | (Partial<SessionArchiveState> & { code?: string })
+    | null;
 
   if (!response.ok) {
     throw new SessionWriteResponseError(response.status, responsePayload?.code);
@@ -520,7 +493,7 @@ async function mutateSessionArchive(
   }
 
   return {
-    archivedAt: responsePayload.archivedAt ?? null,
+    archivedAt: responsePayload.archivedAt,
     id: responsePayload.id,
     phaseStatus: responsePayload.phaseStatus,
     updatedAt: responsePayload.updatedAt,
@@ -541,14 +514,14 @@ export function describeArchiveError(error: unknown, action: "archive" | "unarch
 
 export async function archiveSessionFromClient(input: {
   sessionId: string;
-}): Promise<SessionArchiveResult> {
+}): Promise<SessionArchiveState> {
   return mutateSessionArchive(input.sessionId, "POST");
 }
 
 export async function unarchiveSessionFromClient(input: {
   expectedArchivedAt?: string;
   sessionId: string;
-}): Promise<SessionArchiveResult> {
+}): Promise<SessionArchiveState> {
   return mutateSessionArchive(input.sessionId, "DELETE", input.expectedArchivedAt);
 }
 

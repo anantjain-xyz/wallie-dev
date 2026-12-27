@@ -101,12 +101,10 @@ export function sessionData(
     nextRunCursor: null,
     repository: {
       defaultBranch: "main",
-      defaultProgrammingLanguage: "TypeScript",
       fullName: "acme/wallie",
       htmlUrl: "https://github.com/acme/wallie",
       id: "repository-1",
       isArchived: false,
-      isPrivate: true,
     },
     requiresVercelSandbox: false,
     runs: normalizeWallieRuns(runs),

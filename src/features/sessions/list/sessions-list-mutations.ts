@@ -18,13 +18,9 @@ const SESSION_LIST_HREF_PARAM_KEYS = ["stage", "q", "scope", "sort", "status", "
 export function buildSessionsListHref(
   base: string,
   state: SessionListQueryState,
-  preserveSearch?: string | URLSearchParams | null,
+  preserveSearch?: string | URLSearchParams,
 ): string {
-  const params = preserveSearch
-    ? new URLSearchParams(
-        typeof preserveSearch === "string" ? preserveSearch : preserveSearch.toString(),
-      )
-    : new URLSearchParams();
+  const params = new URLSearchParams(preserveSearch);
   for (const key of SESSION_LIST_HREF_PARAM_KEYS) {
     params.delete(key);
   }

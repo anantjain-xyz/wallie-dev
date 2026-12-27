@@ -29,7 +29,6 @@ function fixtureSubscription(list: SidebarSessionList): SessionSidebarSubscripti
   const handle = { confirm: () => {}, revert: () => {} };
   return {
     applyOverride: () => handle,
-    dispose: () => {},
     getServerSnapshot: () => initial,
     getSnapshot: () => snapshot,
     refresh: () => {},
@@ -42,7 +41,6 @@ function fixtureSubscription(list: SidebarSessionList): SessionSidebarSubscripti
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    workspaceId: "00000000-0000-4000-8000-00000000f1a7",
     workspaceSlug: "acme",
   };
 }

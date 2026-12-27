@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 import { useLayoutEffect } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReviewReadOnlyReason } from "./comment-access";
 import { InlineArtifactReview } from "./inline-artifact-review";
-import { OPEN_REVIEW_COMMENTS_EVENT } from "./open-comments";
 import type { ArtifactReviewPanelProps } from "./review-panel";
 
 const permission = vi.hoisted(() => ({ reason: null as ReviewReadOnlyReason | null }));
@@ -34,6 +33,7 @@ const props = {
   source: "# Goal\n\nRetain changes.",
   historical: false,
   readOnlyReason: null,
+  commentControlHost: document.body,
 };
 function content() {
   return (
@@ -117,11 +117,6 @@ describe("inline artifact review entry", () => {
     window.history.replaceState(null, "", "/?reviewThread=thread");
     subject();
     await waitFor(() => expect(screen.getByText("Saved comments")).toBeTruthy());
-  });
-  it("opens comments from the review evidence panel", async () => {
-    subject();
-    act(() => window.dispatchEvent(new Event(OPEN_REVIEW_COMMENTS_EVENT)));
-    expect(await screen.findByText("Saved comments")).toBeTruthy();
   });
   it.each([
     ["approved", "Comments are read-only in this completed session."],

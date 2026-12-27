@@ -52,15 +52,9 @@ const lists = {
   },
   attachments: {
     read: (from: SessionReviewSession): Rows =>
-      new Map(from.attachments.map(({ id, sizeBytes }) => [id, sizeBytes])),
+      new Map(from.attachments.map(({ fileName, id }) => [id, Number(fileName)])),
     write: (rows: Rows) => ({
-      attachments: [...rows].map(([id, sizeBytes]) => ({
-        contentType: "image/png",
-        fileName: id,
-        id,
-        position: 0,
-        sizeBytes,
-      })),
+      attachments: [...rows].map(([id, value]) => ({ fileName: String(value), id })),
     }),
   },
   phaseCompletions: {

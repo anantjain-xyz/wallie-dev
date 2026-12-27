@@ -39,8 +39,6 @@ export type SidebarPageRequest = {
   signal: AbortSignal;
 };
 
-export class SessionSidebarFetchError extends Error {}
-
 const INITIAL_SNAPSHOT: SessionSidebarSnapshot = {
   list: null,
   loadingMore: false,
@@ -63,9 +61,9 @@ async function fetchSidebarSessions(
       ...(cursor ? { p_cursor_id: cursor.id, p_cursor_updated_at: cursor.updatedAt } : {}),
     })
     .abortSignal(signal);
-  if (error) throw new SessionSidebarFetchError(error.message);
+  if (error) throw new Error(error.message);
   const list = parseSidebarSessionList(data);
-  if (!list) throw new SessionSidebarFetchError("The sidebar sessions were invalid.");
+  if (!list) throw new Error("The sidebar sessions were invalid.");
   return list;
 }
 
@@ -87,7 +85,6 @@ export type SidebarOverrideHandle = { confirm: () => void; revert: () => void };
 export type SessionSidebarSubscription = {
   /** Shows `override` for the session at once, until a read after `confirm` or a `revert`. */
   applyOverride: (sessionId: string, override: SidebarOverride) => SidebarOverrideHandle;
-  dispose: () => void;
   getServerSnapshot: () => SessionSidebarSnapshot;
   getSnapshot: () => SessionSidebarSnapshot;
   refresh: () => void;
@@ -95,7 +92,6 @@ export type SessionSidebarSubscription = {
   setShowAll: (showAll: boolean) => void;
   start: () => () => void;
   subscribe: (listener: () => void) => () => void;
-  workspaceId: string;
   workspaceSlug: string;
 };
 
@@ -305,9 +301,6 @@ export function createSessionSidebarSubscription(
         },
       };
     },
-    dispose() {
-      cleanup?.();
-    },
     getServerSnapshot: () => INITIAL_SNAPSHOT,
     getSnapshot: () => snapshot,
     refresh() {
@@ -335,7 +328,6 @@ export function createSessionSidebarSubscription(
         listeners.delete(listener);
       };
     },
-    workspaceId,
     workspaceSlug: options.workspaceSlug,
   };
 }

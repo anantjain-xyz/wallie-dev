@@ -1,4 +1,4 @@
-import type { SessionPullRequest } from "@/features/sessions/types";
+import type { SessionPullRequestLink } from "@/features/sessions/types";
 
 /**
  * Server-rendered, non-interactive PR marker for the phone row's meta line;
@@ -9,7 +9,7 @@ import type { SessionPullRequest } from "@/features/sessions/types";
 export function SessionPullRequestIndicator({
   pullRequests,
 }: {
-  pullRequests: Pick<SessionPullRequest, "id" | "pullRequestNumber" | "pullRequestUrl">[];
+  pullRequests: SessionPullRequestLink[];
 }) {
   const linked = pullRequests.filter((pullRequest) => pullRequest.pullRequestUrl);
   const [first] = linked;
