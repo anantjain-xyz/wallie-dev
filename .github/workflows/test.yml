@@ -163,9 +163,11 @@ jobs:
   # The pgTAP suite is split across jobs, each with its own isolated local
   # Supabase, balanced by scripts/db-test-timings.json. See
   # src/lib/verification/db-test-shards.ts. The runner is discarded with the
-  # job, so nothing stops Supabase afterwards.
+  # job, so nothing stops Supabase afterwards. Starting Supabase takes about as
+  # long as a shard's tests, so each job starts it once and splits its files over
+  # four copies of the database (scripts/db-test-lanes.ts).
   database-test-shard:
-    name: database-test-shard (${{ matrix.shard }}/5)
+    name: database-test-shard (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -174,7 +176,7 @@ jobs:
       # Let every shard finish so one CI round reports all failing pgTAP files.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2]
     steps:
       # Linux may give these ports to outgoing connections, which made `supabase start` fail.
       - name: Reserve the local Supabase ports
@@ -211,7 +213,7 @@ jobs:
           }
 
       - name: Run database regression test shard
-        run: pnpm check:db-tests --shard ${{ matrix.shard }}/5
+        run: pnpm check:db-tests --shard ${{ matrix.shard }}/2 --lanes 4
 
       - name: Print database diagnostics on failure
         if: failure()

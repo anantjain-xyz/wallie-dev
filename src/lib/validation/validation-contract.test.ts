@@ -163,11 +163,11 @@ describe("validation contract verifier", () => {
 
   it("gates the required database-tests check on every pgTAP shard and the database checks", () => {
     const { jobs } = readLiveWorkflow("test.yml");
-    expect(jobs["database-test-shard"].strategy.matrix.shard).toEqual([1, 2, 3, 4, 5]);
+    expect(jobs["database-test-shard"].strategy.matrix.shard).toEqual([1, 2]);
     expect(
       jobs["database-test-shard"].steps.some(
         (step: { run?: string }) =>
-          step.run === "pnpm check:db-tests --shard ${{ matrix.shard }}/5",
+          step.run === "pnpm check:db-tests --shard ${{ matrix.shard }}/2 --lanes 4",
       ),
     ).toBe(true);
     expect(jobs["database-tests"]).toMatchObject({
@@ -193,17 +193,14 @@ describe("validation contract verifier", () => {
       "tolerating shard failure",
       (jobs) => (jobs["database-test-shard"]["continue-on-error"] = true),
     ],
-    [
-      "dropping a shard",
-      (jobs) => (jobs["database-test-shard"].strategy.matrix.shard = [1, 2, 3, 4]),
-    ],
+    ["dropping a shard", (jobs) => (jobs["database-test-shard"].strategy.matrix.shard = [1])],
     [
       "running the whole suite in one shard",
       (jobs) => {
         const step = jobs["database-test-shard"].steps.find((candidate: { run?: string }) =>
           candidate.run?.startsWith("pnpm check:db-tests"),
         );
-        step.run = "pnpm check:db-tests --shard 1/5";
+        step.run = "pnpm check:db-tests --shard 1/2 --lanes 4";
       },
     ],
   ])("rejects a database test gate bypass by %s", (_description, mutate) => {
@@ -215,14 +212,14 @@ describe("validation contract verifier", () => {
   it("runs each fast validation command as an independent step", () => {
     const { jobs } = readLiveWorkflow("lint-and-format.yml");
     const fastSteps = ["formatting-and-lint", "types-and-boundaries"].flatMap((job) =>
-      jobs[job].steps.slice(4),
+      jobs[job].steps.slice(4).filter((step: { run?: string }) => step.run),
     );
     const packageJson = JSON.parse(
       readFileSync(resolve(fixturesDirectory, "passing/package.json"), "utf8"),
     );
-    expect(fastSteps.map((step: { run: string }) => step.run).join(" && ")).toBe(
-      packageJson.scripts["check:fast"],
-    );
+    // Cache options do not change which command a step runs.
+    const command = (step: { run: string }) => step.run.replace(/ --cache .*$/, "");
+    expect(fastSteps.map(command).join(" && ")).toBe(packageJson.scripts["check:fast"]);
     for (const step of fastSteps) {
       expect(step.if).toBe("${{ !cancelled() && steps.install.outcome == 'success' }}");
     }
