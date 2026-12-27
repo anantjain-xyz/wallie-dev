@@ -5,9 +5,9 @@ import { dirname, join, relative } from "node:path";
 import { compile } from "tailwindcss";
 import ts from "typescript";
 
-/** The browser a stylesheet is evaluated in. Lengths are CSS pixels. */
 import { VISUAL_VIEWPORT_CSS } from "@/components/ui/viewport-coordinator";
 
+/** The browser a stylesheet is evaluated in. Lengths are CSS pixels. */
 export type Screen = {
   coarsePointer?: boolean;
   /** Inline size of each named container. */
