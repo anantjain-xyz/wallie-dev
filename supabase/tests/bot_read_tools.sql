@@ -351,6 +351,77 @@ select throws_ok($$select pg_temp.artifact('member')$$, '22023', null, 'a sessio
 select throws_ok($$select pg_temp.artifact('member', 1, version => 0)$$, '22023', null, 'a version is positive');
 reset role;
 
+-- A stage keeps its artifacts when its slug changes. #10 has plan v1, then plan
+-- becomes spec, then spec v2. #11 has plan v1 without a stage id (older data)
+-- and plan v2. #12 has only build v1 without a stage id.
+select pg_temp.as_service();
+insert into public.sessions(id, workspace_id, factory_id, number, title, prompt_md, pipeline_id, current_stage_id,
+  phase_status)
+select pg_temp.id(310 + n), pg_temp.id(101), pg_temp.factory(101, 'default'), n, 'Renamed ' || n, 'Rename it',
+  pg_temp.id(201), pg_temp.id(211), 'in_progress' from generate_series(10, 12) n;
+insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json, created_at)
+values
+  (pg_temp.id(421), pg_temp.id(101), pg_temp.id(320), pg_temp.id(211), 'plan', 1, to_jsonb('Before rename'::text),
+    '2026-12-11 01:00Z'),
+  (pg_temp.id(423), pg_temp.id(101), pg_temp.id(321), null, 'plan', 1, to_jsonb('No stage id'::text),
+    '2026-12-11 01:00Z'),
+  (pg_temp.id(424), pg_temp.id(101), pg_temp.id(321), pg_temp.id(211), 'plan', 2, to_jsonb('With stage id'::text),
+    '2026-12-11 02:00Z'),
+  (pg_temp.id(425), pg_temp.id(101), pg_temp.id(322), null, 'build', 1, to_jsonb('Old build'::text),
+    '2026-12-11 01:00Z');
+update public.pipeline_stages set slug = 'spec', name = 'Spec' where id = pg_temp.id(211);
+insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json, created_at)
+values (pg_temp.id(422), pg_temp.id(101), pg_temp.id(320), pg_temp.id(211), 'spec', 2, to_jsonb('After rename'::text),
+  '2026-12-11 02:00Z');
+set local role service_role;
+select is(pg_temp.artifact('member', 10)->'stages',
+  '[{"slug":"spec","name":"Spec","versions":2,"latest_version":2,"latest_created_at":"2026-12-11T02:00:00+00:00"}]'::jsonb,
+  'a renamed stage is listed once, with all its versions');
+select is(jsonb_path_query_array(pg_temp.artifact('member', 10)->'versions', '$[*].version'), '[2, 1]'::jsonb,
+  'the versions from before and after a rename are listed together');
+select ok(pg_temp.artifact('member', 10, stage_slug => 'spec', version => 1)->'artifact'
+    @> '{"stage":{"slug":"spec","name":"Spec"},"version":1,"body_md":"Before rename"}'::jsonb,
+  'a version from before the rename is found under the stage''s current slug');
+select ok(pg_temp.artifact('member', 10, stage_slug => 'plan')->'artifact'
+    @> '{"stage":{"slug":"spec","name":"Spec"},"version":2,"body_md":"After rename"}'::jsonb,
+  'the old slug still finds the renamed stage while no other stage uses it');
+select ok(result->'stages' @> '[{"slug":"spec","name":"Spec","versions":2,"latest_version":2}]'::jsonb
+    and jsonb_array_length(result->'stages') = 1
+    and result->'artifact' @> '{"stage":{"slug":"spec"},"version":1,"body_md":"No stage id"}'::jsonb,
+  'an artifact without a stage id belongs to the stage that shares its recorded slug in the session')
+from (select pg_temp.artifact('member', 11, stage_slug => 'spec', version => 1) as result) r;
+select ok(pg_temp.artifact('member', 12)->'artifact'
+    @> '{"stage":{"slug":"build","name":"Build"},"version":1,"body_md":"Old build"}'::jsonb,
+  'an artifact without a stage id otherwise belongs to the stage with its slug');
+reset role;
+
+-- A new stage takes the free slug: it never shows the renamed stage's work.
+select pg_temp.as_service();
+insert into public.pipeline_stages(id, workspace_id, pipeline_id, position, slug, name, anyone_can_approve)
+values (pg_temp.id(215), pg_temp.id(101), pg_temp.id(201), 3, 'plan', 'New plan', true);
+set local role service_role;
+select ok(result->'artifact' = 'null'::jsonb and result->'versions' = '[]'::jsonb,
+  'a stage without artifacts does not answer with those of the stage that had its slug before')
+from (select pg_temp.artifact('member', 10, stage_slug => 'plan') as result) r;
+reset role;
+select pg_temp.as_service();
+insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json, created_at)
+values (pg_temp.id(426), pg_temp.id(101), pg_temp.id(320), pg_temp.id(215), 'plan', 2, to_jsonb('New plan work'::text),
+  '2026-12-11 03:00Z');
+set local role service_role;
+select ok(result->'artifact' @> '{"stage":{"slug":"plan","name":"New plan"},"version":2,"body_md":"New plan work"}'::jsonb
+    and jsonb_path_query_array(result->'versions', '$[*].version') = '[2]'::jsonb
+    and result->'stages' @> '[{"slug":"spec","versions":2},{"slug":"plan","versions":1}]'::jsonb
+    and jsonb_array_length(result->'stages') = 2,
+  'two stages that used the same slug keep separate artifacts')
+from (select pg_temp.artifact('member', 10, stage_slug => 'plan') as result) r;
+reset role;
+select pg_temp.as_service();
+delete from public.sessions where id in (pg_temp.id(320), pg_temp.id(321), pg_temp.id(322));
+delete from public.pipeline_stages where id = pg_temp.id(215);
+update public.pipeline_stages set slug = 'plan', name = 'Plan' where id = pg_temp.id(211);
+reset role;
+
 -- ===========================================================================
 -- Runs
 -- ===========================================================================
