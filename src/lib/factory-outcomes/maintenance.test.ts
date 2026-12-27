@@ -64,35 +64,41 @@ it("does not spin on a factory that another worker has locked", async () => {
   const rpc = projector(() => batch(0, true));
 
   await processFactoryFlowProjection({ rpc });
-  expect(rpc).toHaveBeenCalledTimes(3);
+  expect(rpc).toHaveBeenCalledTimes(25);
 });
 
-it("keeps serving other factories after batches that project nothing", async () => {
-  const rpc = projector((call) => batch(call % 3 === 0 ? 25 : 0, call < 30));
+it("reaches a backlog queued behind 12 factories that have no sessions", async () => {
+  const rpc = projector((call) => batch(call > 12 ? 25 : 0, call < 32));
 
   await expect(processFactoryFlowProjection({ rpc })).resolves.toEqual({
-    processed: 250,
+    processed: 500,
     hasMore: false,
   });
 });
 
-it("finishes the queue after one failed call, then reports the failure", async () => {
-  const rpc = projector((call) => (call === 2 ? failed : batch(25, call < 10)));
+it("counts only batches in a row that project nothing", async () => {
+  const rpc = projector((call) => batch(call % 20 === 0 ? 25 : 0, call < 60));
+
+  await expect(processFactoryFlowProjection({ rpc })).resolves.toEqual({
+    processed: 75,
+    hasMore: false,
+  });
+});
+
+it("stops at a call that fails, so a call that times out is not repeated", async () => {
+  const rpc = projector((call) => (call === 3 ? failed : batch(25, call < 10)));
 
   await expect(processFactoryFlowProjection({ rpc })).rejects.toThrow(
     "Could not process factory flow projections.",
   );
-  expect(rpc).toHaveBeenCalledTimes(10);
+  expect(rpc).toHaveBeenCalledTimes(3);
 });
 
-it.each([failed, batch(26, true)])(
-  "gives up when every call fails or answers with an invalid result",
-  async (response) => {
-    const rpc = projector(() => response);
+it("rejects an invalid result", async () => {
+  const rpc = projector(() => batch(26, true));
 
-    await expect(processFactoryFlowProjection({ rpc })).rejects.toThrow(
-      "Could not process factory flow projections.",
-    );
-    expect(rpc).toHaveBeenCalledTimes(3);
-  },
-);
+  await expect(processFactoryFlowProjection({ rpc })).rejects.toThrow(
+    "Could not process factory flow projections.",
+  );
+  expect(rpc).toHaveBeenCalledOnce();
+});

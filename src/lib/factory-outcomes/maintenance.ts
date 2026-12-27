@@ -18,10 +18,10 @@ const projectionBatch = z.object({
 /** No batch starts after this. The rest of the 60-second interval stays free for other work. */
 const defaultSliceMs = 20_000;
 /**
- * A batch does nothing when its factory fails, is locked by another worker or has nothing to
- * rebuild. The next one can serve another factory, but a locked one would be offered forever.
+ * A batch projects no session when its factory has none to rebuild, fails or is locked by another
+ * worker. The next batch can serve another factory, but a locked one would be offered forever.
  */
-const maxMissesInARow = 3;
+const maxEmptyBatchesInARow = 25;
 const exportPruningLimit = 100;
 const prunedExportCount = z.number().int().min(0).max(exportPruningLimit);
 
@@ -37,7 +37,8 @@ async function projectNextBatch(admin: Admin) {
 /**
  * Projects batches until the queue is empty or the slice ends. Postgres picks the factory for
  * each batch and serves the one that has waited longest, so a long rebuild shares the slice.
- * A batch that fails is skipped and still reported when the slice ends.
+ * A call that fails ends the slice: a retry would be offered the same factory, and could run into
+ * the same timeout. The batches before it are already saved.
  */
 export async function processFactoryFlowProjection(
   admin: Admin,
@@ -46,20 +47,18 @@ export async function processFactoryFlowProjection(
   const stopAt = Date.now() + sliceMs;
   let processed = 0;
   let hasMore = true;
-  let misses = 0;
-  let failure: unknown;
+  let emptyBatches = 0;
   do {
-    try {
-      const batch = await projectNextBatch(admin);
-      processed += batch.processed;
-      hasMore = batch.hasMore;
-      misses = batch.processed > 0 ? 0 : misses + 1;
-    } catch (error) {
-      failure ??= error;
-      misses += 1;
-    }
-  } while (hasMore && misses < maxMissesInARow && Date.now() < stopAt && !isShuttingDown());
-  if (failure) throw failure;
+    const batch = await projectNextBatch(admin);
+    processed += batch.processed;
+    hasMore = batch.hasMore;
+    emptyBatches = batch.processed > 0 ? 0 : emptyBatches + 1;
+  } while (
+    hasMore &&
+    emptyBatches < maxEmptyBatchesInARow &&
+    Date.now() < stopAt &&
+    !isShuttingDown()
+  );
   return { processed, hasMore };
 }
 

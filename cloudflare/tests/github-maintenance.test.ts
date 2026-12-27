@@ -347,7 +347,6 @@ it.each([
           : { data: 2, error: null },
       );
     let slackClaims = 0;
-    let projections = 0;
     let slackReviewClaims = 0;
     const rpc = vi.fn((name: string) => {
       if (name === "expire_factory_delivery_dispatches") return { abortSignal: expiry };
@@ -461,9 +460,7 @@ it.each([
               ? { data: 1, error: null }
               : projectionFailure
                 ? { data: null, error: { message: "Projection temporarily unavailable" } }
-                : ++projections < 3
-                  ? { data: { processed: 25, hasMore: true }, error: null }
-                  : { data: { processed: 0, hasMore: false }, error: null },
+                : { data: { processed: 25, hasMore: false }, error: null },
           ),
       };
     });
@@ -661,25 +658,23 @@ it.each([
       expect(rpc).toHaveBeenNthCalledWith(2, "reconcile_factory_benchmark_evaluations", {
         p_limit: 25,
       });
-      // Two full batches and an empty one, or three failed calls in a row.
-      for (const call of [3, 4, 5])
-        expect(rpc).toHaveBeenNthCalledWith(call, "process_factory_flow_projection", {
-          p_limit: 25,
-        });
-      expect(rpc).toHaveBeenNthCalledWith(6, "process_factory_scorer_sampling", { p_limit: 25 });
+      expect(rpc).toHaveBeenNthCalledWith(3, "process_factory_flow_projection", {
+        p_limit: 25,
+      });
+      expect(rpc).toHaveBeenNthCalledWith(4, "process_factory_scorer_sampling", { p_limit: 25 });
       expect(sample).toHaveBeenCalledOnce();
-      expect(rpc).toHaveBeenNthCalledWith(7, "maintain_factory_evaluation_queue", { p_limit: 25 });
+      expect(rpc).toHaveBeenNthCalledWith(5, "maintain_factory_evaluation_queue", { p_limit: 25 });
       expect(evaluations).toHaveBeenCalledOnce();
-      expect(rpc).toHaveBeenNthCalledWith(8, "process_factory_failure_cohorts", {
+      expect(rpc).toHaveBeenNthCalledWith(6, "process_factory_failure_cohorts", {
         p_batch_size: 100,
       });
-      expect(rpc).toHaveBeenNthCalledWith(9, "process_factory_routing_canary_alerts", {
+      expect(rpc).toHaveBeenNthCalledWith(7, "process_factory_routing_canary_alerts", {
         p_limit: 8,
       });
-      expect(rpc).toHaveBeenNthCalledWith(10, "prune_factory_analytics_exports", { p_limit: 100 });
-      expect(rpc).toHaveBeenNthCalledWith(11, "list_due_factory_automation_schedules");
+      expect(rpc).toHaveBeenNthCalledWith(8, "prune_factory_analytics_exports", { p_limit: 100 });
+      expect(rpc).toHaveBeenNthCalledWith(9, "list_due_factory_automation_schedules");
       if (automationScheduleDue) {
-        expect(rpc).toHaveBeenNthCalledWith(12, "commit_factory_automation_schedule", {
+        expect(rpc).toHaveBeenNthCalledWith(10, "commit_factory_automation_schedule", {
           p_workspace_id: dueSchedule.workspaceId,
           p_factory_id: dueSchedule.factoryId,
           p_automation_id: dueSchedule.automationId,
@@ -694,11 +689,11 @@ it.each([
         });
       }
       expect(rpc).toHaveBeenNthCalledWith(
-        automationScheduleDue ? 13 : 12,
+        automationScheduleDue ? 11 : 10,
         "admit_next_factory_automation_occurrence",
       );
       expect(rpc).toHaveBeenNthCalledWith(
-        automationScheduleDue ? 14 : 13,
+        automationScheduleDue ? 12 : 11,
         "expire_factory_delivery_dispatches",
       );
       expect(expiry).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
