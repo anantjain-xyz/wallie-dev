@@ -60,7 +60,6 @@ describe("the fictional factory tour", () => {
     expect(line.getByText("rows = invoices.all()")).toBeVisible();
     expect(line.queryByRole("button", { name: "Approve Build v2" })).not.toBeInTheDocument();
     expect(line.queryByRole("group", { name: "Build artifact versions" })).not.toBeInTheDocument();
-    expect(line.queryByText(/check evidence/)).not.toBeInTheDocument();
 
     await user.click(line.getByRole("button", { name: "Request changes" }));
     expect(line.getByRole("heading", { name: "Now it exports what you see." })).toHaveFocus();

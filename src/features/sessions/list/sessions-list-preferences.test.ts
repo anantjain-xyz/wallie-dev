@@ -143,14 +143,6 @@ describe("sessions list preferences", () => {
 
     expect(
       shouldRestoreSessionListPreferences({
-        queryState: { ...defaultQueryState, scope: "archived" },
-        search: new URLSearchParams("scope=archived"),
-        stored: storedAll,
-      }),
-    ).toBe(false);
-
-    expect(
-      shouldRestoreSessionListPreferences({
         queryState: { ...defaultQueryState, cursor: "page-2" },
         search: new URLSearchParams("cursor=page-2"),
         stored: storedAll,

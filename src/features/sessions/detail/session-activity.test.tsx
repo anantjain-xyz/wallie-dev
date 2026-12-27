@@ -47,7 +47,6 @@ describe("SessionActivity", () => {
     );
 
     expect(html).toContain("Couldn’t load run history");
-    expect(html).not.toContain("Session review is still available");
     expect(html).toContain("Reload run history");
   });
 

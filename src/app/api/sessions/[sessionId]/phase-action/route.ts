@@ -20,6 +20,7 @@ import {
 } from "@/features/sessions/phase-state.server";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { wakeWorkerAfterResponse } from "@/lib/worker/wake-after-response";
 
 export const preferredRegion = "home";
 
@@ -190,6 +191,7 @@ export async function POST(request: Request, { params }: Params) {
           expectedWorkspaceId: sessionRow.workspace_id,
           sessionId: sessionRow.id,
           version: body.version,
+          wake: wakeWorkerAfterResponse,
         }),
       );
       if (!result.success) {
@@ -262,6 +264,7 @@ export async function POST(request: Request, { params }: Params) {
           requestedByMemberId: memberRow.id,
           sessionId: sessionRow.id,
           version: body.version,
+          wake: wakeWorkerAfterResponse,
         }),
       );
       if (!result.success) {

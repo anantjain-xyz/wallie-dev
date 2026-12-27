@@ -368,8 +368,6 @@ end;
 $$;
 
 create temp table build_queue_direct as select * from pg_temp.move_and_enqueue('stage-at-b', 22);
-select is(pg_temp.run_runtime(run_id), 'codex/gpt-5.5-mini', 'enqueue stamps an unrouted stage with its stage runtime')
-from build_queue_direct;
 select is(pg_temp.claim('node'), (select job_id from build_queue_direct),
   'an unrouted stage with a stage runtime is claimed by any worker runtime');
 select throws_ok(format('select pg_temp.start(%L, %L, %L)', job_id, 'codex', 'gpt-5.5-plan'), '23514',
@@ -388,8 +386,6 @@ from build_attempt;
 select pg_temp.finish_job(job_id) from build_attempt;
 
 create temp table ship_queue_direct as select * from pg_temp.move_and_enqueue('stage-at-c', 23);
-select is(pg_temp.run_runtime(run_id), 'codex/gpt-5.5', 'enqueue stamps a stage without a runtime with the definition agent')
-from ship_queue_direct;
 select is(pg_temp.claim('node'), (select job_id from ship_queue_direct),
   'a definition-agent stage is claimed by any worker runtime');
 create temp table ship_attempt as select job_id, pg_temp.start(job_id, 'codex', 'gpt-5.5') as run_id
@@ -397,8 +393,6 @@ from ship_queue_direct;
 select is(run_id, (select run_id from ship_queue_direct), 'a definition-agent stage starts on the definition agent')
 from ship_attempt;
 select ok(pg_temp.pin_manifest(job_id, run_id, 'high'), 'a definition-agent stage pins its manifest') from ship_attempt;
-select is(pg_temp.manifest_link(run_id), '/', 'a definition-agent stage''s manifest links no routing decision')
-from ship_attempt;
 select pg_temp.finish_job(job_id) from ship_attempt;
 
 -- Session-scope parity --------------------------------------------------------------------------

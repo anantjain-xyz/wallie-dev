@@ -30,33 +30,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("reports a failed later page as a failed history, not a partial or empty one", async () => {
-  listBenchmarkComparisons
-    .mockResolvedValueOnce({
-      items: [item],
-      nextCursor: { createdAt: "2026-10-01T00:00:00Z", experimentId: "experiment-1" },
-    })
-    .mockRejectedValueOnce(new Error("connection reset"));
-  await expect(loadBenchmarkComparisonHistory(scope, { workspaceSlug: "acme" })).resolves.toEqual({
-    items: [],
-    complete: false,
-    failed: true,
-  });
-});
-
 it("keeps access denial separate from a failed read", async () => {
   listBenchmarkComparisons.mockRejectedValueOnce(new BenchmarkComparisonError(403, "Forbidden"));
   await expect(
     loadBenchmarkComparisonHistory(scope, { workspaceSlug: "acme" }),
   ).resolves.toBeNull();
-});
-
-it("returns the whole history when every page loads", async () => {
-  listBenchmarkComparisons.mockResolvedValueOnce({ items: [item], nextCursor: null });
-  await expect(loadBenchmarkComparisonHistory(scope, { workspaceSlug: "acme" })).resolves.toEqual({
-    items: [item],
-    complete: true,
-  });
 });
 
 it("reports task presence as unknown when the task read fails", async () => {

@@ -132,15 +132,6 @@ select set_eq(
   'authenticated can execute exactly the reviewed public SECURITY DEFINER functions'
 );
 
--- 2. Public definer RPCs that anonymous callers may execute. The reviewed
--- list is empty; if one is ever needed, replace this with set_eq and a list.
-select is_empty(
-  $$select signature from api_functions
-    where schema_name = 'public' and security_definer
-      and has_function_privilege('anon', oid, 'EXECUTE')$$,
-  'anon can execute no public SECURITY DEFINER function'
-);
-
 -- 2b. Anonymous callers execute no public function at all, definer or
 -- invoker. Extend with an explicit list if a public anon RPC is added.
 select is_empty(

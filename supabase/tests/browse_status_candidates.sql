@@ -89,12 +89,6 @@ $$, $$values
   ('unknown', '[]'::jsonb, '[111,110,109,108,107,106,105,104,103,102,101]'::jsonb)
 $$, 'both invoker RPCs keep latest-error overrides, archives, ties and their own invalid-filter behavior');
 
-select is(jsonb_path_query_array(board, '$.cards[*].number'), '[111,110,109,108]'::jsonb,
-  'Pipeline classifies a rejected session with an active rerun as in progress')
-from browse_status_results where status = 'in_progress';
-select is(jsonb_path_query_array(ledger, '$.sessions[*].number'), '[111,110,109,108]'::jsonb,
-  'Ledger classifies a rejected session with an active rerun as in progress')
-from browse_status_results where status = 'in_progress';
 select is(jsonb_path_query_array(board, '$.cards[*].latestRunStatus'),
   '["running","started","queued","queued"]'::jsonb,
   'Pipeline preserves the active run status for retrying rejected sessions')

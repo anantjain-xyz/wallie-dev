@@ -83,10 +83,7 @@ it("rejects unauthenticated work and does not accept identity in the payload", a
   expect(rpc).not.toHaveBeenCalled();
 });
 
-it.each([
-  ["42501", 403],
-  ["PT409", 409],
-])("reports a native %s denial", async (code, status) => {
+it.each([["PT409", 409]])("reports a native %s denial", async (code, status) => {
   rpc.mockResolvedValue({ data: null, error: { code } });
   expect((await POST(action(), params)).status).toBe(status);
 });

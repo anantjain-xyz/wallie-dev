@@ -161,7 +161,7 @@ async function main() {
           exporting = true;
           timerTasks.run("run exports", async () => {
             try {
-              await drainRunExports(admin);
+              await drainRunExports(admin, { isShuttingDown: () => draining });
             } finally {
               exporting = false;
             }

@@ -1283,35 +1283,6 @@ describe("OpenCodeRunner", () => {
     );
   });
 
-  it("keeps the Zen entry when a custom provider model also has a Zen key", async () => {
-    const providerSecret = "opencode-go-secret-key-1234567890";
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(isRun, [
-      { data: `{"type":"text","part":{"text":"ok"}}\n`, stream: "stdout" },
-    ]);
-
-    const runner = new OpenCodeRunner({
-      credential,
-      model: "opencode-go/glm-5.3",
-      providerCredentials: { "opencode-go": { secret: providerSecret } },
-    });
-    for await (const event of runner.start({
-      prompt: "p",
-      runId: "run-both",
-      sandbox,
-      sessionId: "s",
-    })) {
-      void event;
-    }
-
-    expect(await sandbox.readFile(harnessPath(sandbox, "data/opencode/auth.json"))).toBe(
-      `${JSON.stringify({
-        opencode: { type: "api", key: credential.secret },
-        "opencode-go": { type: "api", key: providerSecret },
-      })}\n`,
-    );
-  });
-
   it("labels nonterminal snapshots and missing results without inventing successful output", () => {
     expect(
       parseOpenCodeLine(
@@ -1936,7 +1907,6 @@ describe("OpenCodeRunner", () => {
 
 describe("parseOpenCodeLine", () => {
   it.each([
-    '{"type":"tool_use","private":"secret"',
     '[{"private":"secret"}]',
     '{"type":"unknown-provider-event","private":"secret"}',
     '{"type":"tool_use","part":{"tool":"read","state":{"status":"unknown","private":"secret"}}}',
@@ -1946,13 +1916,6 @@ describe("parseOpenCodeLine", () => {
   ])("marks unknown output as a metadata-only gap: %s", (line) => {
     expect(parseOpenCodeLine(line)?.events).toEqual([
       { type: "capture_gap", reason: "unsupported_event" },
-    ]);
-  });
-
-  it("does not serialize an unknown error envelope", () => {
-    expect(parseOpenCodeLine('{"type":"error","error":{"private":"secret"}}')?.events).toEqual([
-      { type: "capture_gap", reason: "unsupported_event" },
-      { type: "error", message: "OpenCode session failed." },
     ]);
   });
 

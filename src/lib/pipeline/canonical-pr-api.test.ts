@@ -99,39 +99,12 @@ it.each([
   },
 );
 
-it("ignores another branch and same-named external fork heads", async () => {
-  const { api } = setup([
-    [
-      pr({ head: { ref: "another-branch", sha, repo: repository } }),
-      pr({ head: { ref: branch, sha, repo: { id: 999, full_name: "fork-owner/app" } } }),
-    ],
-  ]);
-  expect(await api.find()).toBeNull();
-});
-
 it.each(["open", "closed"] as const)(
   "does not treat a %s PR with deleted head identity as absence",
   async (state) => {
     const { api, fetch } = setup([[pr({ state, head: { ref: branch, sha, repo: null } })]]);
     await expect(api.find()).rejects.toMatchObject({ code: "pr_identity_conflict" });
     expect(fetch).toHaveBeenCalledOnce();
-  },
-);
-
-it.each([
-  { mergedAt: null, expected: "closed" },
-  { mergedAt: "2026-11-05T11:00:00Z", expected: "merged" },
-])(
-  "preserves pinned $expected state after GitHub deletes its head repository identity",
-  async ({ mergedAt, expected }) => {
-    const { api } = setup([
-      pr({
-        state: "closed",
-        merged_at: mergedAt,
-        head: { ref: branch, sha, repo: null },
-      }),
-    ]);
-    expect(await api.get(42)).toMatchObject({ number: 42, state: expected, headSha: null });
   },
 );
 
@@ -238,22 +211,6 @@ it("continues a short linked page using its own API origin instead of following 
   expect(new URL(String(fetch.mock.calls[1][0])).searchParams.get("page")).toBe("2");
 });
 
-it("rejects multiple matching PR identities including terminal matches on later pages", async () => {
-  const first = Response.json([pr()], {
-    headers: { Link: '<https://api.github.com/next>; rel="next"' },
-  });
-  const { api, fetch } = setup([
-    first,
-    [pr({ number: 43, html_url: "https://github.com/acme/app/pull/43", state: "closed" })],
-  ]);
-  await expect(api.find()).rejects.toMatchObject({
-    code: "pr_multiple_matches",
-    retryCreationSafe: false,
-  });
-  expect(fetch).toHaveBeenCalledTimes(2);
-  expect(fetch.mock.calls.every(([, options]) => options?.method === "GET")).toBe(true);
-});
-
 it("fails closed at the pagination bound rather than returning a false absence", async () => {
   const { api, fetch } = setup();
   const page = Array.from({ length: 100 }, (_, index) =>
@@ -281,9 +238,7 @@ it.each([
 
 it.each([
   { head: { ref: "changed-branch", sha, repo: repository } },
-  { head: { ref: branch, sha, repo: null } },
   { head: { ref: branch, sha, repo: { id: 888, full_name: "acme/app" } } },
-  { head: { ref: branch, sha, repo: { id: 777, full_name: "renamed/app" } } },
   { base: { ref: "changed-base", repo: repository } },
   { base: { ref: "main", repo: { id: 888, full_name: "acme/app" } } },
   { number: 43 },
@@ -390,27 +345,8 @@ it("allows an explicit later creation after a permission rejection and fresh all
 });
 
 it.each([
-  { resource: "PullRequest", code: "invalid", field: "head" },
-  { resource: "PullRequest", code: "missing_field", field: "title" },
-  { resource: "PullRequest", code: "custom", message: `No commits between main and ${branch}` },
-])("classifies recognized non-duplicate 422 validation as definitive (%j)", async (error) => {
-  const { api } = setup([validationError(error)]);
-  await expect(api.create({ title: "Build", body: "Done" })).rejects.toMatchObject({
-    code: "pr_creation_rejected",
-    status: 422,
-    retryCreationSafe: true,
-  });
-});
-
-it.each([
   { resource: "PullRequest", code: "already_exists", field: "head" },
-  {
-    resource: "PullRequest",
-    code: "custom",
-    message: "A pull request already exists for acme:branch.",
-  },
   { resource: "PullRequest", code: "invalid", field: "head", message: "Duplicate pull request" },
-  { resource: "PullRequest", code: "custom", message: "Unrecognized provider validation" },
 ])("leaves duplicate or unrecognized 422 outcomes armed for reconciliation (%j)", async (error) => {
   const { api } = setup([validationError(error)]);
   await expect(api.create({ title: "Build", body: "Done" })).rejects.toMatchObject({

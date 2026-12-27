@@ -57,7 +57,7 @@ function nextSessionDetailPrefetchKey() {
 }
 
 /** A prefetch is reused only while it is recent and the session has not changed since. */
-export function isSessionDetailPrefetchFresh(
+function isSessionDetailPrefetchFresh(
   prefetched: SessionDetailPrefetch,
   version: string | undefined,
   now: number,

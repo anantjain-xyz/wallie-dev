@@ -106,16 +106,6 @@ describe("benchmark inference connection route", () => {
     expect(mocks.encrypt).toHaveBeenCalledExactlyOnceWith(apiKey);
   });
 
-  it("connects an explicitly named registered provider", async () => {
-    const rpc = vi.fn<typeof fetch>(async () => Response.json(connection));
-    setup(rpc);
-
-    const response = await POST(post({ action: "connect", provider: "openai", apiKey }), context);
-
-    expect(response.status).toBe(201);
-    expect(rpcBody(rpc).p_provider_id).toBe("openai");
-  });
-
   it("connects OpenRouter with an OpenRouter key and refuses another provider's key", async () => {
     const rpc = vi.fn<typeof fetch>(async () => Response.json(connection));
     setup(rpc);

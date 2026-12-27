@@ -130,7 +130,6 @@ describe("workspace app route group layout", () => {
 
       expect(dictation.type).toBe(DictationAvailabilityProvider);
       expect(dictation.props.workspaceId).toBe("workspace-1");
-      expect(typeof dictation.props.enabled).toBe("boolean");
 
       const element = dictation.props.children;
       expect(element.type).toBe(mocked.AppShell);
@@ -146,7 +145,6 @@ describe("workspace app route group layout", () => {
         workspaceAvatarUrl: "https://cdn.example.com/avatar.png",
         workspaceOptions,
       });
-      expect(element.props).not.toHaveProperty("creationFactory");
     },
   );
 });

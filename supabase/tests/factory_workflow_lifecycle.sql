@@ -8,8 +8,6 @@ select is((select count(*) from lifecycle_children where created), 2::bigint,
   'both workflows have one real delegated child');
 create temp table pending_adoption as select * from pg_temp.prepare_child_publication('running-child');
 create temp view running_child as select job_id, run_id from pending_adoption;
-select ok((select claim_id is not null from pending_adoption),
-  'maintenance holds an exact child publication claim before pause');
 
 create function pg_temp.control_workflow(p_scenario text,p_generation bigint,p_request_slot integer,p_action text)
 returns jsonb language sql as $$

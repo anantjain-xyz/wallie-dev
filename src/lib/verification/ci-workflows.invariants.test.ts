@@ -310,19 +310,25 @@ describe("required CI gates", () => {
   };
 
   // Fix: 3c191cc0 (#314)
-  it("every command of check:fast runs in lint-and-format on every pull request into main, whichever other commands fail", () => {
+  it("every command of check:fast runs in a job that lint-and-format waits for on every pull request into main, whichever other commands fail", () => {
     const commands = packageScripts["check:fast"]!.split(" && ");
-    const job = jobNamed("lint-and-format.yml", "lint-and-format");
-    const checks = job.steps.filter((step) => commands.includes(step.run?.trim() ?? ""));
-    expect(runsOnEveryPullRequestIntoMain("lint-and-format.yml") && job.if === undefined).toBe(
+    const gate = jobNamed("lint-and-format.yml", "lint-and-format");
+    expect(runsOnEveryPullRequestIntoMain("lint-and-format.yml") && gate.if === "always()").toBe(
       true,
+    );
+    const needed = [gate.needs ?? []].flat().map((name) => jobNamed("lint-and-format.yml", name));
+    expect(needed.map((job) => job.if)).toEqual(needed.map(() => undefined));
+    const checks = needed.flatMap((job) =>
+      job.steps.filter((step) => commands.includes(step.run?.trim() ?? "")),
     );
     fc.assert(
       fc.property(fc.subarray(checks), (failing) => {
-        const { ran, jobFailed } = playJob(job, new Set(failing));
-        const commandsRun = ran.map((step) => step.run?.trim());
+        const plays = needed.map((job) => playJob(job, new Set(failing)));
+        const commandsRun = plays.flatMap(({ ran }) => ran.map((step) => step.run?.trim()));
         expect(commands.filter((command) => !commandsRun.includes(command))).toEqual([]);
-        expect(jobFailed).toBe(failing.length > 0);
+        expect(plays.map(({ jobFailed }) => jobFailed)).toEqual(
+          needed.map((job) => job.steps.some((step) => failing.includes(step))),
+        );
       }),
     );
   });
@@ -359,9 +365,13 @@ describe("required CI gates", () => {
   });
 
   // Fix: 075d6fdb (#417)
-  it("database-tests passes only when every job it waits for succeeded", () => {
-    const gate = jobNamed("test.yml", "database-tests");
+  it.each([
+    ["test.yml", "database-tests"],
+    ["lint-and-format.yml", "lint-and-format"],
+  ])("%s: %s passes only when every job it waits for succeeded", (file, name) => {
+    const gate = jobNamed(file, name);
     const needs = [gate.needs ?? []].flat();
+    expect(needs).toHaveLength(2);
     const results = ["success", "failure", "cancelled", "skipped"];
     const [step] = gate.steps;
     const variables = Object.entries(step!.env ?? {}).map(([variable, value]) => {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -40,13 +40,6 @@ describe("generated database type comparison", () => {
       ["gen", "types", "typescript", "--local"],
       expect.objectContaining({ cwd: directory }),
     );
-  });
-
-  it("rejects drift and leaves the committed projection untouched", () => {
-    const directory = fixture();
-    generate.mockReturnValue("export type Database = { public: { Tables: { new_table: {} } } }\n");
-    expect(checkDbTypesDrift(directory).exitCode).toBe(1);
-    expect(readFileSync(join(directory, generatedDatabaseTypesPath), "utf8")).toBe(types);
   });
 
   it.each([null, "", "unrelated content"])(

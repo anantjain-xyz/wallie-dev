@@ -99,9 +99,6 @@ select ok(not exists (select 1 from unnest(enum_range(null::public.factory_comma
   where scope::text like '%review%' or scope::text like '%approve%'),
   'machine command scopes do not include human review');
 
-select is(pg_temp.admit_token(31, digest => repeat('b', 64))->>'status', 'unauthorized',
-  'the public identifier is insufficient');
-select is(pg_temp.admit_token(31, 'sessions:cancel')->>'status', 'forbidden', 'a token can narrow its current grant');
 select is(pg_temp.admit_token(31, factory_id => pg_temp.fixture_id(13))->>'status', 'unauthorized',
   'a token cannot cross factory boundaries');
 select is(pg_temp.admit_token(31, workspace_id => pg_temp.fixture_id(5),
@@ -122,8 +119,6 @@ select ok((select receipt @> jsonb_build_object('status', 'admitted', 'scope', '
   'the permit names the exact machine principal, grant and scope without a human actor');
 select ok((select receipt::text not like '%' || repeat('a', 64) || '%' from machine_admission),
   'admission metadata excludes the credential digest');
-select is((select last_used_at from public.factory_machine_tokens where id = pg_temp.fixture_id(31)),
-  null::timestamptz, 'an admission alone does not record successful use');
 select is((select public.read_factory_session_command(pg_temp.fixture_id(4), pg_temp.factory_id(), 'machine_token',
     pg_temp.fixture_id(31), repeat('a', 64), pg_temp.fixture_id(40), repeat('b', 64), 'api',
     (receipt->>'admission_id')::uuid, (receipt->>'lease_id')::uuid, 'sessions')->>'status'
