@@ -47,6 +47,6 @@ it("canceling a workspace's work stops the sandbox of every finished run, howeve
         expect(stopSandboxById).toHaveBeenCalledTimes(count);
       },
     ),
-    { examples: [[201]], numRuns: 12 },
+    { examples: [[201], [501]], numRuns: 12 },
   );
 });

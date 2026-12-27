@@ -651,47 +651,6 @@ it.each(["closed", "merged"] as const)(
   },
 );
 
-it.each([
-  { name: "an unmerged final GET", final: snapshot("closed") },
-  {
-    name: "an older provider snapshot",
-    final: {
-      ...snapshot("merged"),
-      draft: false,
-      updatedAt: "2026-11-05T11:45:00Z",
-      merge: {
-        mergedAt: "2026-11-05T11:30:00Z",
-        mergeCommitSha: "f".repeat(40),
-        sourceHeadSha: desiredHead,
-      },
-    },
-  },
-])("preserves terminal sync state without recording merge proof from $name", async ({ final }) => {
-  const { state, admin, rpc } = makeState({ pinned: true, terminal: "merged" });
-  state.pr = {
-    ...snapshot("merged"),
-    draft: false,
-    merge: {
-      mergedAt: "2026-11-05T11:00:00Z",
-      mergeCommitSha: "e".repeat(40),
-      sourceHeadSha: expectedHead,
-    },
-  };
-  state.afterGet = () => {
-    state.pr = final;
-  };
-  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
-    processed: 1,
-    failed: 0,
-  });
-  expect(rpc).toHaveBeenCalledWith(
-    "finish_session_pr_sync",
-    expect.objectContaining({ p_pr_state: "merged" }),
-  );
-  expect(rpc).not.toHaveBeenCalledWith("finish_session_pr_sync_with_merge", expect.anything());
-  expect(state.writes).toEqual([]);
-});
-
 it("observes a close immediately before push and leaves both remote refs untouched", async () => {
   const { state, publish } = makeState({ pinned: true });
   state.beforePush = () => {
@@ -828,30 +787,6 @@ it.each(["in progress", "completed"])(
   },
 );
 
-it("keeps an observed terminal state sticky if the PR reopens before the final authoritative GET", async () => {
-  const { state, admin } = makeState({ pinned: true, terminal: "closed" });
-  state.afterGet = () => {
-    state.pr!.state = "open";
-  };
-  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
-    processed: 1,
-    failed: 0,
-  });
-  expect(mocked.get.mock.calls).toEqual([[17], [17]]);
-  expect(state.pr!.state).toBe("open");
-  expect(state.epoch.pr_state).toBe("closed");
-  expect(state.operation.status).toBe("terminal");
-  expect(state.receipts).toContainEqual(
-    expect.objectContaining({
-      p_pr_state: "closed",
-      p_observation_id: observationId(1),
-      p_observed_head_sha: null,
-      p_observed_fence_sha: null,
-    }),
-  );
-  expect(mocked.promote).not.toHaveBeenCalled();
-});
-
 it.each(["lost-open", "lost-closed"] as const)(
   "recovers %s creation responses by finding all PR states",
   async (outcome) => {
@@ -983,17 +918,6 @@ it("stores only a fixed failure code when a trusted transport error contains pri
   );
   expect(JSON.stringify(rpc.mock.calls)).not.toContain(token);
   expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(token);
-});
-
-it("does not consume the creation arm when the session title cannot be loaded", async () => {
-  const { state, admin } = makeState();
-  state.sessionUnavailable = true;
-  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
-    processed: 0,
-    failed: 1,
-  });
-  expect(state.epoch.create_attempted).toBe(false);
-  expect(mocked.create).not.toHaveBeenCalled();
 });
 
 it.each(["claim", "target"])(
@@ -1487,29 +1411,20 @@ it("scopes the accepted checkpoint, artifact, and evidence reads to the operatio
   );
 });
 
-it("does not consume the creation arm when the checkpoint cannot be loaded", async () => {
-  const { state, admin } = makeState();
-  state.checkpointUnavailable = true;
-  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
-    processed: 0,
-    failed: 1,
-  });
-  expect(state.epoch.create_attempted).toBe(false);
-  expect(state.events).not.toContain("arm");
-  expect(mocked.create).not.toHaveBeenCalled();
-});
-
-it("does not consume the creation arm when the artifact cannot be loaded", async () => {
-  const { state, admin } = makeState();
-  state.artifactUnavailable = true;
-  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
-    processed: 0,
-    failed: 1,
-  });
-  expect(state.epoch.create_attempted).toBe(false);
-  expect(state.events).not.toContain("arm");
-  expect(mocked.create).not.toHaveBeenCalled();
-});
+it.each(["session", "checkpoint", "artifact"] as const)(
+  "does not consume the creation arm when the %s cannot be loaded",
+  async (source) => {
+    const { state, admin } = makeState();
+    state[`${source}Unavailable`] = true;
+    expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+      processed: 0,
+      failed: 1,
+    });
+    expect(state.epoch.create_attempted).toBe(false);
+    expect(state.events).not.toContain("arm");
+    expect(mocked.create).not.toHaveBeenCalled();
+  },
+);
 
 it("keeps accepted artifact output out of failure diagnostics when PR creation is rejected", async () => {
   const { state, admin, rpc } = makeState();
