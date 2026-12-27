@@ -60,13 +60,8 @@ export function FactoryCapabilityProbe({
     onRepositoryChange: !pinnedRepositoryId && writableIds.length > 1 ? setRepositoryId : undefined,
   };
   const runtimes = capabilityRuntimeRows(target.bundle);
-  const currentChange = useCallback(
-    (key: string) => (value: boolean | null) =>
-      setCurrent((previous) =>
-        previous[key] === value ? previous : { ...previous, [key]: value },
-      ),
-    [],
-  );
+  const currentChange = (key: string) => (value: boolean | null) =>
+    setCurrent((previous) => (previous[key] === value ? previous : { ...previous, [key]: value }));
 
   const several = runtimes.length !== 1;
   const allCurrent = runtimes.some(({ key }) => current[key] == null)

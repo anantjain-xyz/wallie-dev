@@ -396,19 +396,17 @@ export function ImprovementReviewForm({
         </div>
       ) : null}
       {needsReload && canReview ? (
-        <div className="space-y-2">
-          <Button
-            className="ui-button"
-            type="button"
-            disabled={refreshing}
-            onClick={() => {
-              (drafts.length ? recovery.current : feedback.current)?.focus();
-              refresh();
-            }}
-          >
-            {refreshing ? "Reloading review…" : "Reload review"}
-          </Button>
-        </div>
+        <Button
+          className="ui-button"
+          type="button"
+          disabled={refreshing}
+          onClick={() => {
+            (drafts.length ? recovery.current : feedback.current)?.focus();
+            refresh();
+          }}
+        >
+          {refreshing ? "Reloading review…" : "Reload review"}
+        </Button>
       ) : null}
       {drafts.length ? (
         <div

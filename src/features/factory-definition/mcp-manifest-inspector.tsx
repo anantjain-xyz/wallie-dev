@@ -1,5 +1,5 @@
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
-import { DefinitionPanel } from "@/features/factory-definition/definition-sections";
+import { SectionPanel } from "@/components/ui/page-sections";
 import type { FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
 
 export function FactoryMcpManifestInspector({
@@ -10,12 +10,7 @@ export function FactoryMcpManifestInspector({
   tagline?: string;
 }) {
   return (
-    <DefinitionPanel
-      anchorId="mcp-tool-manifest"
-      readOnly
-      tagline={tagline}
-      title="MCP tool manifest"
-    >
+    <SectionPanel anchorId="mcp-tool-manifest" readOnly tagline={tagline} title="MCP tool manifest">
       <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
         {manifest ? (
           <>
@@ -61,6 +56,6 @@ export function FactoryMcpManifestInspector({
           </p>
         )}
       </div>
-    </DefinitionPanel>
+    </SectionPanel>
   );
 }

@@ -205,7 +205,7 @@ export function useCandidateTests({
       }
     } catch (error) {
       outcome = isFactoryWriteRejection(error)
-        ? { scope, kind: "failed", error: requestError(error, "Could not update the test.") }
+        ? { scope, kind: "failed", error: error.message }
         : { scope, kind: "unconfirmed", command, previousIds: tests.map(({ id }) => id) };
     } finally {
       if (mutation.current === request) {

@@ -24,19 +24,17 @@ const stageFields = {
   approverMemberIds: "Approvers",
 } as const;
 
-const agentFields = {
-  provider: "Agent provider",
-  model: "Model",
-  effort: "Reasoning effort",
-  concurrencyLimit: "Concurrency limit",
-  stallTimeoutMs: "Stall timeout",
-  maxRetries: "Maximum retries",
-} as const;
-
 const stageAgentFields = {
   provider: "Agent provider",
   model: "Model",
   effort: "Reasoning effort",
+} as const;
+
+const agentFields = {
+  ...stageAgentFields,
+  concurrencyLimit: "Concurrency limit",
+  stallTimeoutMs: "Stall timeout",
+  maxRetries: "Maximum retries",
 } as const;
 
 const toolFields = {

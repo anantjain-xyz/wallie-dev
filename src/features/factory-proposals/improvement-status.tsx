@@ -1,4 +1,5 @@
 import { Status } from "@/components/ui/status";
+import { utcDateTime } from "@/lib/utc-format";
 
 import { listedProposalStatus, type ListedProposal } from "./improvement-lifecycle";
 
@@ -9,16 +10,10 @@ const reviewActions = {
   dismiss: "Dismissed",
 };
 
-const date = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
-
 export function ImprovementTime({ instant }: { instant: string }) {
   return (
     <time className="type-annotation text-muted" dateTime={instant}>
-      {date.format(new Date(instant))} UTC
+      {utcDateTime.format(new Date(instant))} UTC
     </time>
   );
 }

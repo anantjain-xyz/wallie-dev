@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ComponentProps } from "react";
+import { useRef, useState } from "react";
 
 import {
   AlertDialog,
@@ -10,12 +10,10 @@ import {
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
 import { GlassFill } from "@/components/ui/glass";
-import { FactorySelector } from "@/features/factories/factory-selector";
-
-export type FactoryDefinitionSelection = Pick<
-  ComponentProps<typeof FactorySelector>,
-  "factories" | "resetParams" | "selectedValue"
->;
+import {
+  FactorySelector,
+  type FactorySelectorSelection,
+} from "@/features/factories/factory-selector";
 
 export function FactoryDefinitionSwitch({
   disabled,
@@ -26,7 +24,7 @@ export function FactoryDefinitionSwitch({
   disabled: boolean;
   dirty: boolean;
   onDiscard: () => void;
-  selection: FactoryDefinitionSelection;
+  selection: FactorySelectorSelection;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [target, setTarget] = useState<{ navigate: () => void; label?: string } | null>(null);

@@ -74,11 +74,7 @@ export function qualificationCommand(
     "executionReserve",
     "evaluationReserve",
     "minimumTasks",
-    "minimumCoverage",
-    "minimumPassRate",
-    "maxPassRateDrop",
-    "maxCostIncrease",
-    "maxLatencyIncrease",
+    ...percentFields,
   ];
   if (numbers.some((name) => fields[name] === "" || !Number.isFinite(number(name)))) {
     return { error: "Fill in every limit and threshold." };

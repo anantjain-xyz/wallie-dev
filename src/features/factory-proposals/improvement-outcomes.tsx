@@ -30,11 +30,7 @@ const spendLabels = {
   measured: "Measured",
 } satisfies Record<Cohort["spend"]["state"], string>;
 
-const percentage = new Intl.NumberFormat("en-US", {
-  style: "percent",
-  maximumFractionDigits: 2,
-});
-const percent = (bps: number) => percentage.format(bps / 10_000);
+const percent = (bps: number) => formatPercentFromBps(bps, { digits: 2 });
 const ratio = (bps: number | null) => (bps === null ? null : bps / 10_000);
 const link = "underline decoration-border-strong underline-offset-4 hover:text-accent";
 

@@ -673,7 +673,6 @@ export type ListVerdict = {
   count?: number;
   /** The proposal the verdict's action opens. */
   proposal?: ListedProposal;
-  actionLabel?: string;
 };
 
 /**
@@ -698,7 +697,6 @@ export function improvementListVerdict({
       headline: `The latest proposal, “${latest.rationale}”, was saved on ${formatUtcDay(latest.createdAt)}.`,
       detail: "Open it to see its qualification, pull request and outcome.",
       proposal: latest,
-      actionLabel: "Open the latest proposal",
     };
   }
   const scope = forGroup ? " for this failure group" : "";
@@ -709,7 +707,6 @@ export function improvementListVerdict({
       detail: "Open one to see its qualification, pull request and outcome.",
       count: proposals.length,
       proposal: latest,
-      actionLabel: "Open the latest proposal",
     };
   }
   const active = proposals.filter(({ disposition }) => disposition !== "dismissed");
@@ -741,7 +738,6 @@ export function improvementListVerdict({
       : "Open one to see its qualification, pull request and outcome.",
     count: active.length,
     proposal: active[0],
-    actionLabel: "Open the latest proposal",
   };
 }
 

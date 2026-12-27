@@ -209,7 +209,6 @@ export function ImprovementQualification({
         { label: "Held-out comparison", comparison: receipt.holdout },
       ]
     : [];
-  const thresholds = receipt?.thresholds;
 
   return (
     <ContentSection
@@ -285,18 +284,16 @@ export function ImprovementQualification({
               </tbody>
             </table>
           </div>
-          {thresholds ? (
-            <div className="type-annotation flex flex-wrap justify-between gap-x-6 gap-y-1 border-t border-border px-4 py-3 text-muted sm:px-5">
-              <span>
-                Thresholds: candidate pass rate at least{" "}
-                {bpsPercent(thresholds.minimumCandidatePassRateBps)}, pass rate may drop at most{" "}
-                {bpsPoints(thresholds.maxPassRateDropBps)}, at least{" "}
-                {formatCount(thresholds.minimumIndependentTasks)} independent tasks, coverage at
-                least {bpsPercent(thresholds.minimumCoverageBps)}.
-              </span>
-              <span>As of {formatUtcDateTime(receipt.asOf)}</span>
-            </div>
-          ) : null}
+          <div className="type-annotation flex flex-wrap justify-between gap-x-6 gap-y-1 border-t border-border px-4 py-3 text-muted sm:px-5">
+            <span>
+              Thresholds: candidate pass rate at least{" "}
+              {bpsPercent(receipt.thresholds.minimumCandidatePassRateBps)}, pass rate may drop at
+              most {bpsPoints(receipt.thresholds.maxPassRateDropBps)}, at least{" "}
+              {formatCount(receipt.thresholds.minimumIndependentTasks)} independent tasks, coverage
+              at least {bpsPercent(receipt.thresholds.minimumCoverageBps)}.
+            </span>
+            <span>As of {formatUtcDateTime(receipt.asOf)}</span>
+          </div>
         </div>
       )}
     </ContentSection>

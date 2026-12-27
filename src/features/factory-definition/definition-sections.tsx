@@ -93,14 +93,3 @@ export function DefinitionGroupHeading({
     </div>
   );
 }
-
-export {
-  ContentSection as DefinitionSection,
-  SectionPanel as DefinitionPanel,
-} from "@/components/ui/page-sections";
-export {
-  OnThisPage as DefinitionSectionNav,
-  PinnedBar as StickyDefinitionBar,
-  type OnThisPageGroup as DefinitionNavGroup,
-  type OnThisPageItem as DefinitionNavItem,
-} from "@/components/ui/page-sections-client";

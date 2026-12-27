@@ -14,13 +14,7 @@ import {
 } from "@/lib/factory-definitions/setup-contracts";
 import { serialFactorySetupBlockers } from "@/lib/factory-definitions/setup-readiness";
 import { workspaceIntegrationsPath } from "@/lib/routes";
-import type { SandboxProvider } from "@/lib/sandbox/types";
-
-const providerLabels = {
-  daytona: "Daytona",
-  e2b: "E2B",
-  vercel: "Vercel Sandbox",
-} satisfies Record<SandboxProvider, string>;
+import { SANDBOX_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 export function FactorySetupPanel({
   api,
@@ -122,13 +116,14 @@ export function FactorySetupPanel({
                 className="underline underline-offset-2"
                 href={workspaceIntegrationsPath(workspaceSlug, "sandbox")}
               >
-                Connect {providerLabels[runtimeProvider]}
+                Connect {SANDBOX_PROVIDER_LABELS[runtimeProvider]}
               </Link>{" "}
               or choose a connected sandbox in Runtime.
             </>
           ) : (
             <>
-              {providerLabels[runtimeProvider]} is disabled. Choose an available sandbox in Runtime.
+              {SANDBOX_PROVIDER_LABELS[runtimeProvider]} is disabled. Choose an available sandbox in
+              Runtime.
             </>
           )}
         </p>
