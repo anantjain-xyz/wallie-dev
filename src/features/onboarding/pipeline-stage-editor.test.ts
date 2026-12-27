@@ -12,8 +12,21 @@ import {
   pipelineTextareaSize,
   StageRowEditor,
 } from "@/features/onboarding/pipeline-stage-editor";
+import type { WorkspaceMemberSummary } from "@/features/pipeline/editor-primitives";
 
-function renderStageRow(overrides: Partial<DraftPipelineStage> = {}, canManage = true) {
+const owner: WorkspaceMemberSummary = {
+  avatarUrl: null,
+  email: "owner@example.com",
+  fullName: "Owner",
+  id: "member-1",
+  role: "owner",
+};
+
+function renderStageRow(
+  overrides: Partial<DraftPipelineStage> = {},
+  canManage = true,
+  workspaceMembers: WorkspaceMemberSummary[] = [],
+) {
   return renderToStaticMarkup(
     createElement(StageRowEditor, {
       canManage,
@@ -29,7 +42,7 @@ function renderStageRow(overrides: Partial<DraftPipelineStage> = {}, canManage =
       priorStages: [],
       stage: stage(overrides),
       totalStages: 1,
-      workspaceMembers: [],
+      workspaceMembers,
     }),
   );
 }
@@ -51,15 +64,7 @@ describe("onboarding stage row editor", () => {
         priorStages: [{ slug: "plan" }],
         stage: stage(),
         totalStages: 2,
-        workspaceMembers: [
-          {
-            avatarUrl: null,
-            email: "owner@example.com",
-            fullName: "Owner",
-            id: "member-1",
-            role: "owner",
-          },
-        ],
+        workspaceMembers: [owner],
       }),
     );
 
@@ -76,10 +81,12 @@ describe("onboarding stage row editor", () => {
     expect(html).not.toContain(">Slug<");
     expect(html).toContain("Move Product down to position 3 of 2");
     expect(html).toContain("Archive Product from position 2 of 2");
+    expect(html).toContain("min-h-[160px]");
+    expect(html).toContain("max-height:320px");
   });
 
   it("hides the member picker when Anyone in the workspace is selected", () => {
-    const html = renderStageRow({ anyoneCanApprove: true });
+    const html = renderStageRow({ anyoneCanApprove: true }, true, [owner]);
 
     expect(html).toContain("Anyone in the workspace");
     expect(html).toContain("Specific members");
