@@ -61,7 +61,7 @@ export async function prepareMcpAdapter({
   return {
     servers: sources.map(({ config }) => config),
     receipt,
-    async stageCredentials(material: ScopedRunnerMaterial, safety: AgentOutputSafety) {
+    async stageCredentials(safety: AgentOutputSafety) {
       signal?.throwIfAborted();
       const credentials = await runtime.loadCredentials();
       for (const token of credentials.values()) safety.addSecret(token);

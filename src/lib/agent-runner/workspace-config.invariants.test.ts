@@ -1,9 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { AGENT_PROVIDERS } from "@/lib/agent-config/contracts";
+import { AGENT_PROVIDERS, RECOMMENDED_AGENT_CONFIG_DEFAULTS } from "@/lib/agent-config/contracts";
 
-import { DEFAULT_AGENT_RUNNER_CONFIG } from "./types";
 import { loadWorkspaceAgentConfig } from "./workspace-config";
 
 type Admin = Parameters<typeof loadWorkspaceAgentConfig>[0];
@@ -55,13 +54,14 @@ describe("loadWorkspaceAgentConfig", () => {
           const config = await loading;
           const stored = new Map((data ?? []).map(({ key, value_json }) => [key, value_json]));
           expect(config.provider).toBe(
-            stored.get("agent_provider") ?? DEFAULT_AGENT_RUNNER_CONFIG.provider,
+            stored.get("agent_provider") ?? RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider,
           );
           expect(config.effort).toBe(
-            stored.get("agent_effort") ?? DEFAULT_AGENT_RUNNER_CONFIG.effort,
+            stored.get("agent_effort") ?? RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_effort,
           );
           if (stored.has("agent_model")) expect(config.model).toBe(stored.get("agent_model"));
-          if (!stored.size) expect(config.model).toBe(DEFAULT_AGENT_RUNNER_CONFIG.model);
+          if (!stored.size)
+            expect(config.model).toBe(RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_model);
         },
       ),
       { numRuns: 200 },

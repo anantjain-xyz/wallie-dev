@@ -109,11 +109,8 @@ export function parseAgentConfigDraft(
     return parseAgentConfigValue(key, numeric);
   }
 
-  if (type === "select") {
-    if (trimmed === "") {
-      return { ok: false, error: "Pick a value." };
-    }
-    return parseAgentConfigValue(key, trimmed);
+  if (type === "select" && trimmed === "") {
+    return { ok: false, error: "Pick a value." };
   }
 
   return parseAgentConfigValue(key, trimmed);

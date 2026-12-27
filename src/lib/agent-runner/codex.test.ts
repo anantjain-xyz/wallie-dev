@@ -473,7 +473,6 @@ describe("CodexRunner", () => {
       credential: { expiresAt: null, secret: "test-token", type: "codex_access_token" },
     });
     expect(runner.provider).toBe("codex");
-    expect(runner.requiresSandbox).toBe(true);
   });
 
   it("throws when constructed without a credential", () => {
@@ -1021,7 +1020,6 @@ describe("CodexRunner", () => {
     const events = [];
     for await (const ev of runner.start({
       prompt: "p",
-      runId: "00000000-0000-0000-0000-000000000001",
       sandbox,
       sessionId: "s",
     })) {
@@ -1103,7 +1101,6 @@ describe("CodexRunner", () => {
 
       for await (const _ of runner.start({
         prompt: "p",
-        runId: "00000000-0000-0000-0000-000000000001",
         sandbox,
         sessionId: "s",
       })) {

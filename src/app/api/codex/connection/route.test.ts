@@ -88,14 +88,12 @@ describe("/api/codex/connection", () => {
 
     expect(await response.json()).toEqual({
       accountEmail: null,
-      authCacheLastRefresh: null,
       checkedAt: expect.any(String),
       connected: true,
       credentialTag: `${GENERATION}.3`,
       credentialType: "platform_api_key",
       expired: false,
       expiresAt: null,
-      reconnectReason: null,
       reconnectRequired: false,
       updatedAt: "2026-05-18T00:00:00.000Z",
     });

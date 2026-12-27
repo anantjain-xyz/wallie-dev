@@ -556,7 +556,7 @@ describe("CursorRunner", () => {
 });
 
 function parseToolUse(line: string, secrets: Array<string | undefined> = []) {
-  const event = parseCursorStreamJsonLine(line, secrets).events[0];
+  const event = parseCursorStreamJsonLine(line, secrets)[0];
   expect(event).toMatchObject({ type: "tool_use" });
   if (!event || event.type !== "tool_use") {
     throw new Error("expected tool_use event");
@@ -565,7 +565,7 @@ function parseToolUse(line: string, secrets: Array<string | undefined> = []) {
 }
 
 function parseToolResult(line: string, secrets: Array<string | undefined> = []) {
-  const event = parseCursorStreamJsonLine(line, secrets).events.find(
+  const event = parseCursorStreamJsonLine(line, secrets).find(
     (event) => event.type === "tool_result",
   );
   if (!event || event.type !== "tool_result") throw new Error("expected tool_result event");
@@ -578,13 +578,13 @@ describe("parseCursorStreamJsonLine", () => {
       parseCursorStreamJsonLine(
         '{"type":"assistant","session_id":"s","message":{"content":[{"type":"text","text":"hello"}]}}',
       ),
-    ).toEqual({ events: [{ text: "hello", type: "progress" }], sessionId: "s" });
+    ).toEqual([{ text: "hello", type: "progress" }]);
     expect(
       parseCursorStreamJsonLine(
         '{"type":"tool_call","subtype":"started","tool_call":{"name":"shell","args":{"cmd":"ls"}}}',
-      ).events[0],
+      )[0],
     ).toEqual({ input: '{"cmd":"ls"}', tool: "shell", type: "tool_use" });
-    expect(parseCursorStreamJsonLine('{"type":"result","result":"done"}').events[0]).toEqual({
+    expect(parseCursorStreamJsonLine('{"type":"result","result":"done"}')[0]).toEqual({
       summary: "done",
       finalOutput: "done",
       taskComplete: true,
@@ -593,9 +593,7 @@ describe("parseCursorStreamJsonLine", () => {
   });
 
   it("leaves usage unavailable even if a result contains telemetry-shaped fields", () => {
-    const {
-      events: [event],
-    } = parseCursorStreamJsonLine(
+    const [event] = parseCursorStreamJsonLine(
       JSON.stringify({
         type: "result",
         result: "done",
@@ -616,11 +614,11 @@ describe("parseCursorStreamJsonLine", () => {
     expect(
       parseCursorStreamJsonLine(JSON.stringify({ type: "result", result: "Final secret-token" }), [
         "secret-token",
-      ]).events[0],
+      ])[0],
     ).toMatchObject({ finalOutput: "Final [REDACTED]" });
-    expect(
-      parseCursorStreamJsonLine(JSON.stringify({ type: "result" })).events[0],
-    ).not.toHaveProperty("finalOutput");
+    expect(parseCursorStreamJsonLine(JSON.stringify({ type: "result" }))[0]).not.toHaveProperty(
+      "finalOutput",
+    );
   });
 
   it("extracts nested *ToolCall names and args from official stream-json", () => {
@@ -632,7 +630,7 @@ describe("parseCursorStreamJsonLine", () => {
           tool_call: { readToolCall: { args: { path: "file.txt" } } },
           type: "tool_call",
         }),
-      ).events[0],
+      )[0],
     ).toEqual({
       input: '{"path":"file.txt"}',
       tool: "read",
@@ -794,9 +792,7 @@ describe("parseCursorStreamJsonLine", () => {
       truncated: true,
     },
   ])("marks actual capture loss for $name", ({ args, truncated }) => {
-    const {
-      events: [event],
-    } = parseCursorStreamJsonLine(JSON.stringify({ type: "tool_call", input: args }));
+    const [event] = parseCursorStreamJsonLine(JSON.stringify({ type: "tool_call", input: args }));
     expect(event?.type).toBe("tool_use");
     if (event?.type !== "tool_use") throw new Error("Expected tool event");
     expect(event.captureTruncated).toBe(truncated ? true : undefined);
@@ -831,28 +827,23 @@ describe("parseCursorStreamJsonLine", () => {
     '"raw-secret"',
     "[]",
   ])("marks malformed or nonobject JSON without echoing it (%s)", (line) => {
-    expect(parseCursorStreamJsonLine(line)).toEqual({
-      events: [{ type: "capture_gap", reason: "unsupported_event" }],
-    });
+    expect(parseCursorStreamJsonLine(line)).toEqual([
+      { type: "capture_gap", reason: "unsupported_event" },
+    ]);
   });
 
   it.each(["ordinary CLI progress", "[info] plain progress", "[warning] still working"])(
     "retains ordinary text progress (%s)",
     (line) => {
-      expect(parseCursorStreamJsonLine(line)).toEqual({
-        events: [{ type: "progress", text: line }],
-      });
+      expect(parseCursorStreamJsonLine(line)).toEqual([{ type: "progress", text: line }]);
     },
   );
 
   it("never uses subtype as the tool name", () => {
     expect(
-      parseCursorStreamJsonLine('{"type":"tool_call","subtype":"started","tool_call":{}}')
-        .events[0],
+      parseCursorStreamJsonLine('{"type":"tool_call","subtype":"started","tool_call":{}}')[0],
     ).toEqual({ type: "capture_gap", reason: "unsupported_event" });
-    expect(
-      parseCursorStreamJsonLine('{"type":"tool_call","subtype":"completed"}').events[0],
-    ).toEqual({
+    expect(parseCursorStreamJsonLine('{"type":"tool_call","subtype":"completed"}')[0]).toEqual({
       type: "capture_gap",
       reason: "missing_tool_result",
     });

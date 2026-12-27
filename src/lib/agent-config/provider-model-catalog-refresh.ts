@@ -84,23 +84,13 @@ export function readOpenRouterModels(data: unknown): ProviderModelCatalogRow[] |
     const model = parsed.data;
     const modelId = `openrouter/${model.id}`;
     if (rows.has(modelId)) continue;
-    const pricing = model.pricing
-      ? {
-          prompt: model.pricing.prompt,
-          completion: model.pricing.completion,
-          ...(model.pricing.request ? { request: model.pricing.request } : {}),
-          ...(model.pricing.internal_reasoning
-            ? { internal_reasoning: model.pricing.internal_reasoning }
-            : {}),
-        }
-      : null;
     rows.set(modelId, {
       model_id: modelId,
       canonical_slug: model.canonical_slug ?? null,
       name: model.name ?? null,
       context_length: model.context_length ?? null,
       max_completion_tokens: model.top_provider?.max_completion_tokens ?? null,
-      pricing,
+      pricing: model.pricing ?? null,
       supported_parameters: [...new Set(model.supported_parameters ?? [])],
     });
     if (rows.size >= maxModels) break;

@@ -1,15 +1,20 @@
-import { parseOpenCodeModelId, type AgentEffort } from "@/lib/agent-config/contracts";
+import {
+  parseOpenCodeModelId,
+  RECOMMENDED_AGENT_EFFORT,
+  type AgentEffort,
+} from "@/lib/agent-config/contracts";
 import { unavailableMcpAdapterReason } from "@/lib/factory-mcp/adapter-readiness";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { redactSecrets, shellQuote } from "@/lib/sandbox/command";
 
 import { McpAdapterError } from "./mcp-runtime";
 import { serializeToolInput } from "./opencode";
+import { isRecord } from "./is-record";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
 import { type AgentOutputSafety, prepareRunnerDirectory } from "./safety";
 import { withRunnerCredentials, type ScopedRunnerMaterial } from "./scoped-credentials";
 import { ToolEventTracker } from "./tool-event-tracker";
-import { DEFAULT_AGENT_EFFORT, DEFAULT_PI_MODEL, type AgentEvent, type AgentRunner } from "./types";
+import { DEFAULT_PI_MODEL, type AgentEvent, type AgentRunner } from "./types";
 import type { AgentRunnerStartInput } from "./types";
 import { isCostUsd, isTokenCount, normalizeMeasuredUsage } from "./usage";
 
@@ -55,7 +60,6 @@ export type ParsedPiLine = {
  */
 export class PiRunner implements AgentRunner {
   readonly provider = "pi";
-  readonly requiresSandbox = true;
 
   private readonly model: string;
   private readonly modelProviderId: string;
@@ -107,7 +111,7 @@ export class PiRunner implements AgentRunner {
       "--model",
       this.model,
       "--thinking",
-      this.options.effort ?? DEFAULT_AGENT_EFFORT,
+      this.options.effort ?? RECOMMENDED_AGENT_EFFORT,
     ];
     const command = [
       "set -e",
@@ -414,8 +418,4 @@ function missingCredentialError(providerId: string): Error {
   return new Error(
     `PiRunner requires an API key for provider "${providerId}". Add it in Settings before running this model.`,
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

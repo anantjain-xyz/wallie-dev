@@ -693,7 +693,6 @@ describe("OpenCodeRunner", () => {
 
     const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
     expect(runner.provider).toBe("opencode");
-    expect(runner.requiresSandbox).toBe(true);
     await expect(
       (async () => {
         for await (const event of runner.start({ prompt: "p", sessionId: "s" })) {
@@ -854,7 +853,6 @@ describe("OpenCodeRunner", () => {
     for await (const event of runner.start({
       continueSessionId: "native-previous",
       prompt: "Implement it",
-      runId: "run/1",
       sandbox,
       sessionId: "session-1",
     })) {
@@ -1263,7 +1261,6 @@ describe("OpenCodeRunner", () => {
     const events = [];
     for await (const event of runner.start({
       prompt: "Implement it",
-      runId: "run-go",
       sandbox,
       sessionId: "session-1",
     })) {

@@ -12,7 +12,6 @@ export interface CursorConnectionStatus {
   credentialTag?: string;
   expired?: boolean;
   expiresAt?: string | null;
-  reconnectReason?: string | null;
   reconnectRequired?: boolean;
   updatedAt?: string | null;
 }

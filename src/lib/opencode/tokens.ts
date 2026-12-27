@@ -121,7 +121,7 @@ export async function getOpenCodeAuthForUser(
 
   const [credential, providerCredential] = await Promise.all([
     loadZenCredential(admin, userId),
-    loadProviderCredential(admin, userId, parsed.providerId),
+    getOpenCodeProviderCredentialForUser(admin, userId, parsed.providerId),
   ]);
 
   if (!providerCredential) {
@@ -154,15 +154,6 @@ export async function listOpenCodeProviderCredentialMeta(
   }));
 }
 
-/** The user's saved key for one custom OpenCode/Pi provider id, or null when none is saved. */
-export async function getOpenCodeProviderCredentialForUser(
-  admin: AdminClient,
-  userId: string,
-  providerId: string,
-): Promise<OpenCodeCredential | null> {
-  return loadProviderCredential(admin, userId, providerId);
-}
-
 async function loadZenCredential(
   admin: AdminClient,
   userId: string,
@@ -178,7 +169,8 @@ async function loadZenCredential(
   return { secret: decryptSecretValue(data.encrypted_api_key) };
 }
 
-async function loadProviderCredential(
+/** The user's saved key for one custom OpenCode/Pi provider id, or null when none is saved. */
+export async function getOpenCodeProviderCredentialForUser(
   admin: AdminClient,
   userId: string,
   providerId: string,

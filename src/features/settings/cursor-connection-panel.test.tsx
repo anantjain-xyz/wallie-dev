@@ -32,7 +32,6 @@ describe("CursorConnectionPanel", () => {
         initialStatus={{
           checkedAt: new Date().toISOString(),
           connected: false,
-          reconnectReason: "fixture Cursor CLI stderr",
           reconnectRequired: true,
         }}
       />,

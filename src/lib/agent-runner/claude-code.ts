@@ -8,13 +8,14 @@ import type {
   AgentRunner,
   AgentRunnerStartInput,
 } from "./types";
+import { isRecord } from "./is-record";
 import { McpAdapterError, prepareMcpAdapter } from "./mcp-runtime";
 import { redactRunSensitiveText } from "./redact-sensitive-text";
 import { type AgentOutputSafety, prepareRunnerDirectory } from "./safety";
 import { withRunnerCredentials, type ScopedRunnerMaterial } from "./scoped-credentials";
 import { ToolEventTracker } from "./tool-event-tracker";
-import { DEFAULT_CLAUDE_CODE_EFFORT, DEFAULT_CLAUDE_CODE_MODEL } from "./types";
-import type { AgentEffort } from "@/lib/agent-config/contracts";
+import { DEFAULT_CLAUDE_CODE_MODEL } from "./types";
+import { RECOMMENDED_AGENT_EFFORT, type AgentEffort } from "@/lib/agent-config/contracts";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { shellQuote } from "@/lib/sandbox/command";
 import { isTokenCount, normalizeMeasuredUsage } from "./usage";
@@ -40,7 +41,6 @@ export interface ClaudeCodeRunnerOptions {
  */
 export class ClaudeCodeRunner implements AgentRunner {
   readonly provider = "claude-code";
-  readonly requiresSandbox = true;
 
   constructor(private readonly options: ClaudeCodeRunnerOptions) {
     if (!options.loadCredential && !options.credential?.secret) {
@@ -102,7 +102,7 @@ export class ClaudeCodeRunner implements AgentRunner {
     });
 
     const model = this.options.model ?? DEFAULT_CLAUDE_CODE_MODEL;
-    const effort = this.options.effort ?? DEFAULT_CLAUDE_CODE_EFFORT;
+    const effort = this.options.effort ?? RECOMMENDED_AGENT_EFFORT;
     const cliArgs = [
       "--print",
       "--model",
@@ -136,7 +136,7 @@ export class ClaudeCodeRunner implements AgentRunner {
     if (!credential?.secret) throw new Error("ClaudeCodeRunner requires an Anthropic API key.");
     safety.addSecret(credential.secret);
     input.signal?.throwIfAborted();
-    if (material && mcp) await mcp.stageCredentials(material, safety);
+    if (material && mcp) await mcp.stageCredentials(safety);
 
     const credentialEnv = { ANTHROPIC_API_KEY: credential.secret };
     const options = {
@@ -504,10 +504,7 @@ export function parseStreamJsonLine(line: string, tools?: ClaudeToolCapture): Ag
     if (/^[\[{]/u.test(line.trim())) {
       return [{ type: "capture_gap", reason: "unsupported_event" }];
     }
-    if (line.length > 0) {
-      return [{ type: "progress", text: line }];
-    }
-    return [];
+    return [{ type: "progress", text: line }];
   }
 }
 
@@ -546,8 +543,4 @@ function parseClaudeResultUsage(result: Record<string, unknown>) {
   const inputTokens = usage.input_tokens + cacheRead + cacheCreation;
   if (!isTokenCount(inputTokens)) return undefined;
   return normalizeMeasuredUsage(inputTokens, usage.output_tokens, result.total_cost_usd);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

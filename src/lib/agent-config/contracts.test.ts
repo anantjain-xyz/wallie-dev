@@ -12,7 +12,6 @@ import {
   NEW_WORKSPACE_AGENT_PROVIDER,
   RECOMMENDED_AGENT_CONFIG_DEFAULTS,
   RECOMMENDED_AGENT_EFFORT,
-  RECOMMENDED_AGENT_MODELS,
   STALL_TIMEOUT_MINUTE_LIMITS,
   UNSET_AGENT_PROVIDER_FALLBACK,
   agentProviderSupportsEffort,
@@ -205,7 +204,11 @@ describe("provider-specific recommended defaults", () => {
     expect(getRecommendedAgentModel("claude-code")).toBe("claude-opus-5-5");
     expect(getRecommendedAgentModel("cursor")).toBe("auto");
     expect(getRecommendedAgentModel("opencode")).toBe("openrouter/anthropic/claude-opus-5.5");
-    expect(RECOMMENDED_AGENT_MODELS).toEqual({
+    expect(
+      Object.fromEntries(
+        AGENT_PROVIDERS.map((provider) => [provider, getRecommendedAgentModel(provider)]),
+      ),
+    ).toEqual({
       codex: "gpt-6.3-astra",
       "claude-code": "claude-opus-5-5",
       cursor: "auto",
@@ -213,7 +216,7 @@ describe("provider-specific recommended defaults", () => {
       pi: "openrouter/anthropic/claude-opus-5.5",
     });
     for (const provider of AGENT_PROVIDERS) {
-      expect(RECOMMENDED_AGENT_MODELS[provider]).toBe(AGENT_MODEL_RECOMMENDATIONS[provider].id);
+      expect(getRecommendedAgentModel(provider)).toBe(AGENT_MODEL_RECOMMENDATIONS[provider].id);
     }
   });
 

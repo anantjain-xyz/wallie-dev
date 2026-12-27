@@ -4,10 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { SessionCredentialOwner } from "@/lib/agent-credentials/session-owner";
 import {
+  credentialExpired,
   isCodexCredentialType,
   type CodexChatGptAuthStore,
   type CodexCredential,
-  type CodexCredentialType,
 } from "@/lib/codex/contracts";
 import type { Database } from "@/lib/supabase/database.types";
 import { decryptSecretValue, encryptSecretValue } from "@/lib/secrets/crypto";
@@ -89,7 +89,7 @@ export async function getCodexCredentialForUser(
     );
   }
 
-  return mapCredentialRow(userId, data as CodexCredentialRow);
+  return mapCredentialRow(userId, data);
 }
 
 export function createCodexChatGptAuthStore(
@@ -140,15 +140,11 @@ function mapCredentialRow(userId: string, row: CodexCredentialRow): CodexCredent
     throw new CodexNotConnectedError("The saved Codex credential type is not supported.");
   }
 
-  const credentialType = row.credential_type as CodexCredentialType;
-  const expiresAt = row.access_token_expires_at;
-  if (expiresAt) {
-    const expiresAtMs = new Date(expiresAt).getTime();
-    if (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) {
-      throw new CodexNotConnectedError(
-        "The saved Codex credential has expired. Update the Codex credential in Settings.",
-      );
-    }
+  const credentialType = row.credential_type;
+  if (credentialExpired(row.access_token_expires_at)) {
+    throw new CodexNotConnectedError(
+      "The saved Codex credential has expired. Update the Codex credential in Settings.",
+    );
   }
 
   if (credentialType === "chatgpt_auth_json" && row.auth_reconnect_required) {
@@ -175,7 +171,7 @@ function mapCredentialRow(userId: string, row: CodexCredentialRow): CodexCredent
       };
     case "codex_access_token":
       return {
-        expiresAt,
+        expiresAt: row.access_token_expires_at,
         secret,
         type: "codex_access_token",
         userId,

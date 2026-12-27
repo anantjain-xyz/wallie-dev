@@ -8,12 +8,11 @@ import {
   getRecommendedAgentModel,
   normalizeAgentProviderName,
   RECOMMENDED_AGENT_EFFORT,
+  UNSET_AGENT_PROVIDER_FALLBACK,
   type AgentEffort,
   type AgentProvider,
 } from "@/lib/agent-config/contracts";
 import type { Database } from "@/lib/supabase/database.types";
-
-import { DEFAULT_AGENT_RUNNER_CONFIG } from "./types";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -22,7 +21,7 @@ export interface ResolvedWorkspaceAgentConfig {
   effort: AgentEffort;
   /** Workspace-configured model, or the runner default. Always set. */
   model: string;
-  /** Canonical provider id ("codex" | "claude-code" | "cursor" | "opencode"), normalized from the underscore form persisted by the settings UI. Always set. */
+  /** Canonical provider id, normalized from the underscore form persisted by the settings UI. Always set. */
   provider: AgentProvider;
 }
 
@@ -56,7 +55,7 @@ export async function loadWorkspaceAgentConfig(
   const rawEffort = isAgentEffort(lookup.agent_effort) ? lookup.agent_effort : undefined;
   const provider = rawProvider
     ? normalizeAgentProviderName(rawProvider)
-    : DEFAULT_AGENT_RUNNER_CONFIG.provider;
+    : UNSET_AGENT_PROVIDER_FALLBACK;
   if (!provider) {
     throw new Error(
       `Unknown agent provider: "${rawProvider}". Supported: ${AGENT_PROVIDERS.join(", ")}`,

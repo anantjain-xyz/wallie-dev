@@ -101,7 +101,6 @@ export async function GET(request: NextRequest) {
   if (acceptsJson) {
     return NextResponse.json({
       accountEmail: data.account_email,
-      authCacheLastRefresh: data.auth_cache_last_refresh,
       connected: true,
       credentialTag: codexCredentialTag(data),
       credentialType: data.credential_type,

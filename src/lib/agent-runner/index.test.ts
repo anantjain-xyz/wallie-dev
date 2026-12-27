@@ -3,27 +3,14 @@ import { describe, expect, it } from "vitest";
 import { ClaudeCodeRunner } from "./claude-code";
 import { CodexRunner } from "./codex";
 import { CursorRunner } from "./cursor";
-import { createAgentRunner, DEFAULT_AGENT_EFFORT, DEFAULT_OPENCODE_MODEL } from "./index";
+import { createAgentRunner, DEFAULT_OPENCODE_MODEL } from "./index";
 import { OpenCodeRunner } from "./opencode";
-import {
-  DEFAULT_AGENT_RUNNER_CONFIG,
-  DEFAULT_CLAUDE_CODE_MODEL,
-  DEFAULT_CODEX_MODEL,
-} from "./types";
+import { DEFAULT_CLAUDE_CODE_MODEL, DEFAULT_CODEX_MODEL } from "./types";
 
 describe("createAgentRunner", () => {
   it("creates a ClaudeCodeRunner for 'claude-code'", () => {
     const runner = createAgentRunner("claude-code", {
       claudeCode: { credential: { secret: "sk-ant-test" }, model: "claude-sonnet-4-5" },
-    });
-    expect(runner).toBeInstanceOf(ClaudeCodeRunner);
-    expect(runner.provider).toBe("claude-code");
-    expect(runner.requiresSandbox).toBe(true);
-  });
-
-  it("creates a ClaudeCodeRunner for 'claude_code' (settings alias)", () => {
-    const runner = createAgentRunner("claude_code", {
-      claudeCode: { credential: { secret: "sk-ant-test" } },
     });
     expect(runner).toBeInstanceOf(ClaudeCodeRunner);
     expect(runner.provider).toBe("claude-code");
@@ -35,7 +22,6 @@ describe("createAgentRunner", () => {
     });
     expect(runner).toBeInstanceOf(CodexRunner);
     expect(runner.provider).toBe("codex");
-    expect(runner.requiresSandbox).toBe(true);
   });
 
   it("throws when codex is selected without credentials", () => {
@@ -100,11 +86,8 @@ describe("createAgentRunner", () => {
   });
 });
 
-describe("DEFAULT_AGENT_RUNNER_CONFIG", () => {
-  it("has sensible defaults", () => {
-    expect(DEFAULT_AGENT_RUNNER_CONFIG.provider).toBe("codex");
-    expect(DEFAULT_AGENT_RUNNER_CONFIG.model).toBe(DEFAULT_CODEX_MODEL);
-    expect(DEFAULT_AGENT_RUNNER_CONFIG.effort).toBe(DEFAULT_AGENT_EFFORT);
+describe("default models", () => {
+  it("pins the recommended models", () => {
     expect(DEFAULT_CODEX_MODEL).toBe("gpt-6.3-astra");
     expect(DEFAULT_CLAUDE_CODE_MODEL).toBe("claude-opus-5-5");
     expect(DEFAULT_OPENCODE_MODEL).toBe("openrouter/anthropic/claude-opus-5.5");

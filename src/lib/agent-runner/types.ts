@@ -4,18 +4,9 @@
  * to the caller for persistence and real-time UI.
  */
 
-import {
-  RECOMMENDED_AGENT_EFFORT,
-  UNSET_AGENT_PROVIDER_FALLBACK,
-  getRecommendedAgentModel,
-} from "@/lib/agent-config/contracts";
-import type { AgentEffort } from "@/lib/agent-config/contracts";
+import { getRecommendedAgentModel } from "@/lib/agent-config/contracts";
 import type { FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
 import type { AgentProvider, SandboxHandle } from "@/lib/sandbox/types";
-
-// ---------------------------------------------------------------------------
-// Agent Events
-// ---------------------------------------------------------------------------
 
 export interface AgentEventText {
   type: "text";
@@ -90,10 +81,6 @@ export type AgentEvent =
     }
   | { type: "capture_gap"; reason: AgentCaptureGap; callId?: string };
 
-// ---------------------------------------------------------------------------
-// Agent Runner Interface
-// ---------------------------------------------------------------------------
-
 export interface AgentRunnerStartInput {
   sessionId: string;
   /**
@@ -105,7 +92,7 @@ export interface AgentRunnerStartInput {
   prompt: string;
   /** Optional session ID from a previous turn for continuation. */
   continueSessionId?: string;
-  /** Agent run row id, when the provider needs to associate work with a persisted run. */
+  /** Agent run row id. No adapter reads it; the release fixtures match runs by it. */
   runId?: string;
   /** Delivers a factory API key via private files with bounded cleanup. */
   scopedCredential?: true;
@@ -127,19 +114,12 @@ export interface AgentRunnerStartInput {
   onCheckpointSensitiveValues?: (read: (signal: AbortSignal) => Promise<readonly string[]>) => void;
   /** Max output tokens for the agent (optional, provider-specific). */
   maxTokens?: number;
-  /** Optional deadline signal used by bounded route handlers. */
+  /** Optional deadline or cancellation signal. */
   signal?: AbortSignal;
 }
 
 export interface AgentRunner {
   readonly provider: AgentProvider;
-
-  /**
-   * Whether this runner needs a per-session sandbox. CLI runners do; runners
-   * that hit a hosted API directly do not. All providers currently supported
-   * by the pipeline require sandbox/GitHub provisioning.
-   */
-  readonly requiresSandbox: boolean;
 
   /**
    * Launch the agent with the provided prompt.
@@ -148,30 +128,8 @@ export interface AgentRunner {
   start(input: AgentRunnerStartInput): AsyncIterable<AgentEvent>;
 }
 
-// ---------------------------------------------------------------------------
-// Agent Runner Configuration
-// ---------------------------------------------------------------------------
-
-export interface AgentRunnerConfig {
-  /** Which provider to use. */
-  provider: AgentProvider;
-  /** Model to use (provider-specific, e.g. "gpt-6.3-astra" or "claude-opus-5-5"). */
-  model?: string;
-  /** Reasoning effort passed to the selected agent CLI. */
-  effort?: AgentEffort;
-}
-
 export const DEFAULT_CODEX_MODEL = getRecommendedAgentModel("codex");
 export const DEFAULT_CLAUDE_CODE_MODEL = getRecommendedAgentModel("claude-code");
 export const DEFAULT_CURSOR_MODEL = getRecommendedAgentModel("cursor");
 export const DEFAULT_OPENCODE_MODEL = getRecommendedAgentModel("opencode");
 export const DEFAULT_PI_MODEL = getRecommendedAgentModel("pi");
-export const DEFAULT_AGENT_EFFORT = RECOMMENDED_AGENT_EFFORT;
-export const DEFAULT_CODEX_REASONING_EFFORT = DEFAULT_AGENT_EFFORT;
-export const DEFAULT_CLAUDE_CODE_EFFORT = DEFAULT_AGENT_EFFORT;
-
-export const DEFAULT_AGENT_RUNNER_CONFIG: AgentRunnerConfig = {
-  provider: UNSET_AGENT_PROVIDER_FALLBACK,
-  model: getRecommendedAgentModel(UNSET_AGENT_PROVIDER_FALLBACK),
-  effort: DEFAULT_AGENT_EFFORT,
-};

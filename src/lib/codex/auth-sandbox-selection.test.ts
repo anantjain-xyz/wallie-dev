@@ -18,7 +18,6 @@ function preview(status: Status, lastValidationError: string | null = null) {
     apiKeyPreview: "key_…1234",
     apiUrl: "https://app.daytona.io/api",
     connectionRevision: "revision-1",
-    lastValidatedAt: null,
     lastValidationError,
     status,
     target: null,

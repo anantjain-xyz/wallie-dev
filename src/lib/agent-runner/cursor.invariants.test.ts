@@ -55,7 +55,7 @@ describe("a Cursor tool call", () => {
           const key = `${parts
             .map((part, index) => (index ? part[0].toUpperCase() + part.slice(1) : part))
             .join("")}ToolCall`;
-          const { events } = parseCursorStreamJsonLine(
+          const events = parseCursorStreamJsonLine(
             JSON.stringify({
               ...envelope,
               call_id: envelope.call_id ?? "call-0",
@@ -138,7 +138,7 @@ describe("a secret echoed by Cursor", () => {
           (secrets, before, after) => {
             const text = `${"x".repeat(before)} ${secrets.join(" ")} ${after}`;
             const line = ECHOES[kind](text);
-            const { events } = parseCursorStreamJsonLine(
+            const events = parseCursorStreamJsonLine(
               typeof line === "string" ? line : JSON.stringify(line),
               [undefined, ...secrets],
             );
