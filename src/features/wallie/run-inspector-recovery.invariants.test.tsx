@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
 import { RunInspector } from "@/features/wallie/run-inspector";
+import { catalogRun } from "@/features/wallie/runs-list.fixtures";
 import { runCatalogRecoveryLabel } from "@/features/wallie/runs-list-state";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
 
@@ -133,47 +134,29 @@ const run: fc.Arbitrary<Run> = fc
     newer: rest.newer && !focus,
     recovery: state && recoveryOf({ ...state, ...focus?.state }),
   }))
-  .map(({ status, recovery, newer, failure }) => ({
-    id,
-    factoryId: id,
-    sessionId: id,
-    sessionNumber: 42,
-    sessionTitle: "Harden the endpoint",
-    sessionRunHref: "/w/acme/sessions/42",
-    attemptCount: 1,
-    stageOrdinal: 1,
-    newerRunId: newer ? id : null,
-    stageId: id,
-    stageName: "Build",
-    modelProvider: "codex",
-    modelName: "gpt-5.5",
-    status,
-    interrupted: status === "error" && failure === "timeout",
-    failure:
-      status === "error" && failure
-        ? parseRunFailure(
-            JSON.stringify({
-              version: 1,
-              category: failure === "timeout" ? "timeout" : "configuration",
-              code: failure,
-            }),
-          )
-        : null,
-    createdAt: earlier,
-    startedAt: earlier,
-    finishedAt: ["success", "error", "canceled"].includes(status) ? now : null,
-    lastActivityAt: earlier,
-    usage: {
-      inputTokens: null,
-      outputTokens: null,
-      totalCostUsd: null,
-      tokenProvenance: "unavailable",
-      costProvenance: "unavailable",
-      finalized: false,
-    },
-    transcript: { expiredAt: null, hasEvents: true, captureEnded: true, captureInterrupted: false },
-    recovery,
-  }));
+  .map(({ status, recovery, newer, failure }) =>
+    catalogRun(1, {
+      stageId: id,
+      status,
+      newerRunId: newer ? id : null,
+      interrupted: status === "error" && failure === "timeout",
+      failure:
+        status === "error" && failure
+          ? parseRunFailure(
+              JSON.stringify({
+                version: 1,
+                category: failure === "timeout" ? "timeout" : "configuration",
+                code: failure,
+              }),
+            )
+          : null,
+      createdAt: earlier,
+      startedAt: earlier,
+      finishedAt: ["success", "error", "canceled"].includes(status) ? now : null,
+      lastActivityAt: earlier,
+      recovery,
+    }),
+  );
 
 function runPage(run: Run, archivedFactory: boolean) {
   const page = document.createElement("div");
