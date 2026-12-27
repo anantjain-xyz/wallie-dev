@@ -21,7 +21,7 @@ flowchart LR
 | Network  | Same HTTPS/443 Supabase hostname reachable from browser and `services-a` via public/private TLS routes; exact task SG contract updated and verified, no public task IP |
 | IAM      | Account `111614490109`, region `us-west-2`, signed-in non-root `wallie-local`; administrator available for temporary policy swap                                       |
 
-The next ingress/network PR must establish split-horizon DNS and private TLS, restrict public paths to Auth/Data API/Storage/Realtime, and adapt the run renderer to its exact SG outputs. It must also prove the API topology, image/log delivery, database durability, and needed Storage/Auth egress. A local Compose pass or NAT route is insufficient. Until then, the steps below describe the later launch procedure, not an executable deployment.
+Before launch, the ingress and network configuration must establish split-horizon DNS and private TLS, restrict public paths to Auth/Data API/Storage/Realtime, and match the run renderer to its exact SG outputs. It must also prove the API topology, image/log delivery, database durability, and needed Storage/Auth egress. A local Compose pass or NAT route is insufficient. Until then, the steps below describe the later launch procedure, not an executable deployment.
 
 ## Temporary grant (after the network gate)
 

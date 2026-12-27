@@ -78,12 +78,5 @@ aws signer list-tags-for-resource --resource-arn "$WALLIE_SIGNING_PROFILE_ARN" -
 
 - Require all six tags: `Name=wallie_staging_images`, `Project=Wallie`, `Environment=staging`, `ManagedBy=Terraform`, `Component=signing`, `WallieStack=wallie-staging-registry`. Stop on a read error or any missing/mismatched value.
 - Run the final registry plan with `-detailed-exitcode`; require **0**. If the profile was created in this operation, detach **WallieStagingSigningProfileBootstrap** in IAM.
-- Mock tests cover configuration, output wiring, and account/root guards. Mock results alone do not prove live IAM or creation; see the recorded live check below.
+- Mock tests cover configuration, output wiring, and account/root guards. Mock results alone do not prove live IAM or creation; creation was verified live on September 21, 2026.
 - Use the [gated signing workflow](aws-image-signing.md) with fresh passing image scans. Both images have passed [live signing and strict verification](aws-image-publishing.md#verification-boundary); deployment approval remains separate.
-
-## Live verification · September 21, 2026
-
-- Applied merged revision `4451e588`: **1 added, 0 changed, 0 destroyed**; both repositories unchanged.
-- Profile readback: **Active**, `1 YEARS`, expected platform, version identity, and all six tags.
-- Final Terraform plan: **no changes**. Registry state now manages two repositories and one profile.
-- Removed **WallieStagingSigningProfileBootstrap** from `wallie-local` after verification. Private plan/readback receipts remain under ignored `.wallie/aws/`. No image signing or deployment occurred.

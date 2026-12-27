@@ -20,7 +20,7 @@
 
 - Merged [secret containers](aws-secrets-foundation.md), [private endpoint](aws-runtime-secret-connectivity.md), and [execution-role reads](aws-execution-roles.md#optional-runtime-secret-access), with their live metadata checks passed.
 - Each exact owned secret must have **zero versions, including deprecated versions**. Existing payloads or old canaries require separate review; this helper never replaces them.
-- The existing local identity has metadata access, **not `PutSecretValue` or `UpdateSecretVersionStage`**. This PR grants no write permission. Administrator execution must preserve the exact client token; if the console cannot specify it, stop until an approved administrator CLI or separately reviewed bounded temporary write grant is available. Do not substitute an arbitrary console-generated version ID.
+- The existing local identity has metadata access, **not `PutSecretValue` or `UpdateSecretVersionStage`**. The canary configuration grants no write permission. Administrator execution must preserve the exact client token; if the console cannot specify it, stop until an approved administrator CLI or separately reviewed bounded temporary write grant is available. Do not substitute an arbitrary console-generated version ID.
 - AWS uses `ClientRequestToken` as the version ID. An ambiguous write is reconciled with the same request/token and metadata, never a new token or automatic retry. [PutSecretValue](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_PutSecretValue.html)
 
 ## Capture the empty baseline
