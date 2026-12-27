@@ -174,7 +174,12 @@ reason after review.
 
 `public.ensure_own_profile` stores the caller's Auth email (`auth.users.email`)
 as `profiles.primary_email` and ignores its `actor_email` argument, which stays
-only for signature compatibility.
+only for signature compatibility. It also copies that email to the caller's active
+memberships, which is what co-members read, so a changed sign-in email appears
+in the Members list after the person's next sign-in or visit to the home page.
+Inactive memberships keep the old address: a workspace someone was removed from
+does not learn a new one. Pending invitations stay addressed to the email they
+were sent to.
 
 RLS predicates are evaluated per row, so their shape decides read cost:
 
