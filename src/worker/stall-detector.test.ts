@@ -445,7 +445,10 @@ describe("sweepStalledRuns ownership recovery", () => {
       jobs: [job(), job({ id: "job-2" })],
       runs: [run(), run({ id: "run-2", agent_job_id: "job-2", sandbox_id: "sandbox-2" })],
     });
-    mocked.stopRunSandbox.mockRejectedValueOnce(new Error("Connection unreadable"));
+    mocked.stopRunSandbox.mockRejectedValueOnce({
+      code: "57014",
+      message: "canceling statement due to statement timeout",
+    });
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -470,7 +473,11 @@ describe("sweepStalledRuns ownership recovery", () => {
       expect(mocked.stopRunSandbox).toHaveBeenCalledTimes(2);
       expect(consoleError).toHaveBeenCalledWith(
         "[stall-detector] failed to stop stalled attempt sandbox",
-        { error: "Connection unreadable", jobId: "job-1", runId: "run-1" },
+        {
+          error: "canceling statement due to statement timeout",
+          jobId: "job-1",
+          runId: "run-1",
+        },
       );
     } finally {
       consoleError.mockRestore();

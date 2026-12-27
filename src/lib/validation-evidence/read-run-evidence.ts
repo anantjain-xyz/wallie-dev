@@ -142,7 +142,7 @@ async function readBrowserEvidence({
     .eq("session_id", sessionId)
     .eq("run_id", checkpoint.run_id)
     .maybeSingle();
-  if (error) throw new Error("Browser verification receipts are unavailable.");
+  if (error) throw new Error("Browser verification receipts are unavailable.", { cause: error });
   if (!data) return null;
   const receipts = z.array(browserCaptureReceiptSchema).max(10).safeParse(data.records);
   if (!receipts.success) return null;
@@ -171,7 +171,8 @@ async function readBrowserEvidence({
         requirements.map(({ manifest }) => manifest.assetId),
       );
     // A failed read is not proof that the captures are missing.
-    if (assetError) throw new Error("Browser verification assets are unavailable.");
+    if (assetError)
+      throw new Error("Browser verification assets are unavailable.", { cause: assetError });
     const byId = new Map((assets ?? []).map((asset) => [asset.id, asset]));
     for (let offset = 0; offset < requirements.length; offset += ASSET_READ_CONCURRENCY) {
       await Promise.all(
@@ -443,8 +444,8 @@ export async function readRetainedRunValidationEvidence({
       .order("id", { ascending: true })
       .limit(MAX_EVIDENCE_ASSETS),
   ]);
-  if (evidenceResult.error || planResult.error)
-    throw new Error("Validation evidence is unavailable.");
+  const readError = evidenceResult.error ?? planResult.error;
+  if (readError) throw new Error("Validation evidence is unavailable.", { cause: readError });
   const evidenceRow =
     evidenceResult.data && sameRunEvidenceIdentity(evidenceResult.data, checkpoint)
       ? evidenceResult.data
@@ -471,7 +472,8 @@ export async function readRetainedRunValidationEvidence({
   let accessibleProofKeys: ReadonlySet<string> = new Set();
   let evidenceAssets: Tables<"session_validation_assets">[] = [];
   if (evidenceRow && parsedRecords?.success) {
-    if (assetsResult.error) throw new Error("Validation evidence assets are unavailable.");
+    if (assetsResult.error)
+      throw new Error("Validation evidence assets are unavailable.", { cause: assetsResult.error });
     const scopedAssets = (assetsResult.data ?? []).filter(
       (asset) =>
         asset.workspace_id === evidenceRow.workspace_id &&
@@ -491,7 +493,8 @@ export async function readRetainedRunValidationEvidence({
           .eq("required", true)
           .order("id", { ascending: true })
           .limit(MAX_EVIDENCE_ASSETS);
-        if (proofError) throw new Error("Validation visual proofs are unavailable.");
+        if (proofError)
+          throw new Error("Validation visual proofs are unavailable.", { cause: proofError });
         visualProofs = proofs ?? [];
       }
       const verified = await readRequiredEvidenceAssets({

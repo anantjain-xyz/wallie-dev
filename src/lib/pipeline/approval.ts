@@ -87,7 +87,14 @@ export async function handleApproval(input: {
     p_run_type: runConfig.runType,
     target_session_id: input.sessionId,
   });
-  if (error) return { error: error.message, errorCode: error.code, success: false };
+  if (error)
+    return {
+      error: error.message,
+      // Every refusal has a code. Name the failure of a request that never got
+      // one, so callers can tell it from the stale review reported below.
+      errorCode: error.code || "approval_request_failed",
+      success: false,
+    };
   const row = Array.isArray(data) ? data[0] : null;
   if (!row) {
     return {

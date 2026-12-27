@@ -7798,6 +7798,7 @@ describe("handleApproval", () => {
     });
     expect(await handleApproval({ admin, ...approvalInput })).toEqual({
       error: "queue write failed",
+      errorCode: "approval_request_failed",
       success: false,
     });
     expect(rpc).toHaveBeenCalledTimes(1);

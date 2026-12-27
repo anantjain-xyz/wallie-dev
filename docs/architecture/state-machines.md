@@ -1276,7 +1276,7 @@ A delegated child outside a branch that fails or is canceled writes no node resu
 
 **Invariants**: (1) one permit per review and generation, and none after an earlier generation's — primary key, unique permit and code; (2) one report and one failure row per review, immutable — primary keys and triggers; (3) a report and a failure exclude each other — root lock (code only); (4) a failure without a run is `budget_exhausted` or `source_unavailable` — CHECK.
 
-**Retry, race and double-submit behaviour**: a model is called only for the claim that created the attempt. Repeating a report returns its receipt; a different report raises `PT409`. A failure reported after the deadline is stored as `deadline`. Pause and resume retire an issued review for good. The dispatcher scans at most 16 occurrences, those never refused first, then the longest since their last refusal, so a refused review does not hold back the others.
+**Retry, race and double-submit behaviour**: a model is called only for the claim that created the attempt. A transient failure while reading the source (network, GitHub outage or rate limit, database connection or timeout) is read again up to twice within the attempt; any other failure, and a third transient one, is stored as `source_unavailable` with its cause logged as `[exact-review] failed`. Repeating a report returns its receipt; a different report raises `PT409`. A failure reported after the deadline is stored as `deadline`. Pause and resume retire an issued review for good. The dispatcher scans at most 16 occurrences, those never refused first, then the longest since their last refusal, so a refused review does not hold back the others.
 
 ### Review repair
 

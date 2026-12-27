@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mintSandboxRepositoryToken } from "@/features/github/sandbox-token";
 
-import { fetchGitHubContextFile, verifyLiveGitHubContextRevision } from "./github-source";
+import {
+  createGitHubResourceReader,
+  fetchGitHubContextFile,
+  GitHubTransientError,
+  verifyLiveGitHubContextRevision,
+} from "./github-source";
 
 vi.mock("@/features/github/sandbox-token", () => ({
   mintSandboxRepositoryToken: vi.fn(),
@@ -263,6 +268,80 @@ describe("GitHub context source", () => {
     );
     await expect(fetchGitHubContextFile(input)).resolves.toEqual({ status: "access_revoked" });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe("transient failures", () => {
+    const failure = async (signal = new AbortController().signal) => {
+      try {
+        const read = await createGitHubResourceReader(input, signal);
+        await read("git/ref/heads/main", 1024);
+      } catch (error) {
+        return error;
+      }
+      throw new Error("The read succeeded.");
+    };
+    const dropped = () =>
+      new Response(
+        new ReadableStream({ pull: (controller) => controller.error(new TypeError("terminated")) }),
+      );
+
+    it.each([
+      ["a dropped request", () => fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"))],
+      ["a dropped body", () => fetchMock.mockResolvedValueOnce(dropped())],
+      ...[429, 500, 503].map((status) => [
+        `HTTP ${status}`,
+        () => fetchMock.mockResolvedValueOnce(new Response("", { status })),
+      ]),
+      [
+        "a rate-limited 403",
+        () =>
+          fetchMock.mockResolvedValueOnce(
+            new Response("", { status: 403, headers: { "retry-after": "60" } }),
+          ),
+      ],
+      [
+        "a failed token request",
+        () => mintToken.mockRejectedValueOnce(Object.assign(new Error("secret"), { status: 502 })),
+      ],
+      [
+        "a failed token request with an HTML body",
+        () =>
+          mintToken.mockRejectedValueOnce(
+            Object.assign(new Error("secret"), {
+              status: 502,
+              response: { headers: {}, data: "<html>Bad Gateway</html>" },
+            }),
+          ),
+      ],
+    ] as [string, () => unknown][])("marks %s", async (_, arrange) => {
+      arrange();
+      const error = await failure();
+      expect(error).toBeInstanceOf(GitHubTransientError);
+      expect(String(error)).not.toContain("secret");
+    });
+
+    it.each([
+      [
+        "a missing resource",
+        () => fetchMock.mockResolvedValueOnce(new Response("", { status: 404 })),
+      ],
+      ["a redirect", () => fetchMock.mockResolvedValueOnce(new Response(null, { status: 302 }))],
+      ["denied access", () => fetchMock.mockResolvedValueOnce(new Response("", { status: 401 }))],
+      ["a configuration error", () => mintToken.mockRejectedValueOnce(new Error("No app key."))],
+    ] as [string, () => unknown][])("does not mark %s", async (_, arrange) => {
+      arrange();
+      expect(await failure()).not.toBeInstanceOf(GitHubTransientError);
+    });
+
+    it("reports the caller's own abort as itself", async () => {
+      const controller = new AbortController();
+      const reason = new Error("The caller stopped.");
+      fetchMock.mockImplementationOnce(async () => {
+        controller.abort(reason);
+        throw reason;
+      });
+      expect(await failure(controller.signal)).toBe(reason);
+    });
   });
 
   it("applies a shared deadline even when token minting does not finish", async () => {
