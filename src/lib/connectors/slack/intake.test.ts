@@ -34,7 +34,9 @@ function channelInfo(isMember?: boolean) {
   });
 }
 
-function claimResponse() {
+const inFifteenMinutes = () => new Date(Date.now() + 15 * 60_000).toISOString();
+
+function claimResponse(deadline = inFifteenMinutes()) {
   return Response.json([
     {
       kind: "event",
@@ -45,19 +47,19 @@ function claimResponse() {
       channel_id: channelId,
       bot_user_id: botUserId,
       encrypted_token: encryptSecretValue(token),
-      deadline_at: new Date(Date.now() + 60_000).toISOString(),
+      deadline_at: deadline,
     },
   ]);
 }
 
-function setup(responses: Response[], membershipGate = "ready") {
+function setup(responses: Response[], membershipGate = "ready", deadline = inFifteenMinutes()) {
   let claimed = false;
   const database = vi.fn<typeof fetch>(async (input, init) => {
     const path = new URL(new Request(input, init).url).pathname;
     if (path.endsWith("/claim_slack_connector_event")) {
       if (claimed) return Response.json([]);
       claimed = true;
-      return claimResponse();
+      return claimResponse(deadline);
     }
     if (path.endsWith("/defer_slack_connector_membership_lookup")) {
       return Response.json(membershipGate);
@@ -143,6 +145,26 @@ describe("Slack intake membership retry", () => {
 
   it("spaces retries of a Slack outage out, so six attempts outlast a few minutes of it", async () => {
     await expectRetry([Response.json({}, { status: 503 })], 55);
+  });
+
+  it("shortens its own delay, never Slack's, to leave one more attempt before the deadline", async () => {
+    const delayAt = async (secondsLeft: number, response: Response) => {
+      const deadline = new Date(Date.now() + secondsLeft * 1_000).toISOString();
+      const { admin, database, fetcher } = setup([response], "ready", deadline);
+      await drainSlackConnectorEvents(admin, { fetcher });
+      const settlement = database.mock.calls.find(([input]) =>
+        String(input).endsWith("/settle_slack_connector_event"),
+      );
+      return JSON.parse(String(settlement?.[1]?.body)).p_retry_after_seconds;
+    };
+    const outage = () => Response.json({}, { status: 503 });
+    const limited = (seconds: string) =>
+      Response.json({}, { status: 429, headers: { "Retry-After": seconds } });
+    expect([29, 30]).toContain(await delayAt(40, outage()));
+    expect(await delayAt(20, outage())).toBe(15);
+    expect(await delayAt(40, limited("5"))).toBe(5);
+    expect(await delayAt(25, limited("5"))).toBeLessThanOrEqual(15);
+    expect(await delayAt(40, limited("35"))).toBe(35);
   });
 
   it("waits longer each time Slack repeats a short rate limit, and starts over after an answer", async () => {

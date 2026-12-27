@@ -57,7 +57,8 @@ that keeps answering with a short `Retry-After`. The first rate limit keeps the
 provider's delay. Each further limit in a row for the same installation waits at
 least 30 seconds longer, up to two minutes, and any other answer starts over
 (`src/lib/connectors/rate-limit-backoff.ts`; each worker process counts its own).
-Slack mentions use the same rule. When another worker briefly holds the
+Slack mentions use the same rule, shortened when it would pass the mention's
+15-minute deadline. When another worker briefly holds the
 installation lock, the worker asks for authority again for about a second instead
 of leaving an unauthorized 45-second lease.
 
