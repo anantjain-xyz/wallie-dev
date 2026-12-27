@@ -387,7 +387,6 @@ export function PinnedStatus({
   actions,
   actionsLabel,
   children,
-  className,
   id,
   items,
 }: {
@@ -395,12 +394,11 @@ export function PinnedStatus({
   /** Names the actions as a group, e.g. "Draft actions". */
   actionsLabel?: string;
   children?: ReactNode;
-  className?: string;
   id?: string;
   items: readonly PinnedStatusItem[];
 }) {
   return (
-    <div className={cn("ui-sheet flex min-w-0 flex-col gap-3 px-4 py-3", className)} id={id}>
+    <div className="ui-sheet flex min-w-0 flex-col gap-3 px-4 py-3" id={id}>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <dl className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-1 text-[13px]">
           {items.map((item) => (

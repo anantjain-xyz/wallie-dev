@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Disclosure } from "@/components/ui/disclosure";
 import { GlassFill } from "@/components/ui/glass";
-import { useLiveRegion } from "@/components/ui/live-region";
+import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
@@ -75,7 +75,7 @@ const viewTabs = [
 ] as const;
 
 export function UiPrimitivesShowcase() {
-  const { announce } = useLiveRegion();
+  const { announce } = useOptionalLiveRegion();
   const { pushToast } = useToast();
   const { stopNavigation } = useOptionalRouteProgress();
   const [theme, setTheme] = useState<(typeof themes)[number]>("light");
@@ -101,14 +101,6 @@ export function UiPrimitivesShowcase() {
       delete document.documentElement.dataset.reducedMotion;
     };
   }, [reducedMotion]);
-
-  function chooseTheme(nextTheme: (typeof themes)[number]) {
-    setTheme(nextTheme);
-  }
-
-  function toggleReducedMotion() {
-    setReducedMotion((current) => !current);
-  }
 
   function showSuccess() {
     pushToast({
@@ -154,7 +146,7 @@ export function UiPrimitivesShowcase() {
                 aria-pressed={theme === value}
                 className={theme === value ? "ui-button-primary" : "ui-button"}
                 key={value}
-                onClick={() => chooseTheme(value)}
+                onClick={() => setTheme(value)}
                 type="button"
               >
                 {value === "light" ? "Light" : "Dark"}
@@ -163,7 +155,7 @@ export function UiPrimitivesShowcase() {
             <Button
               aria-pressed={reducedMotion}
               className={reducedMotion ? "ui-button-primary" : "ui-button"}
-              onClick={toggleReducedMotion}
+              onClick={() => setReducedMotion((current) => !current)}
               type="button"
             >
               Reduced motion

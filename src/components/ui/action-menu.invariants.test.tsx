@@ -22,12 +22,11 @@ describe("ActionMenu invariants", () => {
     fc.assert(
       fc.property(
         fc.array(fc.boolean(), { maxLength: 6 }),
-        fc.constantFrom("popover" as const, "sheet" as const, undefined),
         fc.constantFrom("Enter", " ", "ArrowDown"),
         pageAround,
-        (itemsDisabled, presentation, openKey, page) => {
+        (itemsDisabled, openKey, page) => {
           const view = renderInPage(
-            <ActionMenu label="Row actions" presentation={presentation}>
+            <ActionMenu label="Row actions">
               {itemsDisabled.map((disabled, index) => (
                 <DropdownMenuItem disabled={disabled} key={index}>
                   Action {index}

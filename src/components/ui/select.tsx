@@ -34,24 +34,16 @@ export type SelectOption = {
   value: string;
 };
 
-export type SelectOptionGroup = {
-  label: string;
-  options: readonly SelectOption[];
-};
-
 export type SelectFieldProps = {
   align?: "start" | "end";
   "aria-describedby"?: string;
   "aria-invalid"?: React.AriaAttributes["aria-invalid"];
   "aria-required"?: React.AriaAttributes["aria-required"];
   className?: string;
-  contentClassName?: string;
   defaultValue?: string;
   disabled?: boolean;
   emptyOption?: SelectOption;
   fallbackLabel?: string;
-  form?: string;
-  groups?: readonly SelectOptionGroup[];
   id?: string;
   label: ReactNode;
   labelClassName?: string;
@@ -74,7 +66,6 @@ type SelectContextValue = {
   applyTypeahead: (key: string, mode: "highlight" | "select") => void;
   disabled: boolean;
   errorId: string;
-  form?: string;
   highlightedValue: string | null;
   invalidMessage: string | null;
   items: readonly SelectItemDescriptor[];
@@ -134,10 +125,6 @@ function collectItems(node: ReactNode): SelectItemDescriptor[] {
   return items;
 }
 
-function firstEnabled(items: readonly SelectItemDescriptor[]) {
-  return items.find((item) => !item.disabled) ?? null;
-}
-
 function assignRef<T>(ref: Ref<T> | undefined, value: T) {
   if (typeof ref === "function") {
     ref(value);
@@ -195,7 +182,6 @@ export function Select({
   children,
   defaultValue,
   disabled = false,
-  form,
   name,
   onValueChange,
   required = false,
@@ -204,7 +190,6 @@ export function Select({
   children: ReactNode;
   defaultValue?: string;
   disabled?: boolean;
-  form?: string;
   name?: string;
   onValueChange?: (value: string) => void;
   required?: boolean;
@@ -284,9 +269,9 @@ export function Select({
   const openList = useCallback(() => {
     if (isControlDisabled()) return;
     const selected = items.find((item) => item.value === value && !item.disabled);
-    setHighlightedValue((selected ?? firstEnabled(items))?.value ?? null);
+    setHighlightedValue((selected ?? enabledItems[0])?.value ?? null);
     setOpen(true);
-  }, [isControlDisabled, items, value]);
+  }, [enabledItems, isControlDisabled, items, value]);
 
   const moveHighlight = useCallback(
     (step: 1 | -1) => {
@@ -393,11 +378,7 @@ export function Select({
   }, []);
 
   useEffect(() => {
-    const formById = form ? document.getElementById(form) : null;
-    const ownerForm =
-      inputElement?.form ??
-      trigger?.form ??
-      (formById instanceof HTMLFormElement ? formById : null);
+    const ownerForm = inputElement?.form ?? trigger?.form;
     if (!ownerForm) return;
     function onReset() {
       setInvalidMessage(null);
@@ -405,14 +386,13 @@ export function Select({
     }
     ownerForm.addEventListener("reset", onReset);
     return () => ownerForm.removeEventListener("reset", onReset);
-  }, [defaultValue, form, inputElement, trigger, valueProp]);
+  }, [defaultValue, inputElement, trigger, valueProp]);
 
   const context = useMemo<SelectContextValue>(
     () => ({
       applyTypeahead,
       disabled,
       errorId,
-      form,
       highlightedValue,
       invalidMessage: activeInvalidMessage,
       items,
@@ -440,7 +420,6 @@ export function Select({
       commitValue,
       disabled,
       errorId,
-      form,
       highlightedValue,
       isOpen,
       items,
@@ -460,16 +439,12 @@ export function Select({
           aria-hidden="true"
           className="pointer-events-none absolute h-px w-px opacity-0"
           disabled={disabled}
-          form={form}
           name={name}
           onChange={() => undefined}
           onFocus={() => trigger?.focus()}
           onInvalid={(event) => {
             const input = event.currentTarget;
-            const message = input.validity.valueMissing
-              ? "Please select an option."
-              : input.validationMessage || "Please select an option.";
-            setInvalidMessage(message);
+            setInvalidMessage("Please select an option.");
             event.preventDefault();
             const ownerForm = input.form;
             if (!ownerForm || firstInvalidFormControl(ownerForm) === input) {
@@ -482,14 +457,7 @@ export function Select({
           value={value}
         />
       ) : name ? (
-        <input
-          disabled={disabled}
-          form={form}
-          name={name}
-          ref={setInputElement}
-          type="hidden"
-          value={value}
-        />
+        <input disabled={disabled} name={name} ref={setInputElement} type="hidden" value={value} />
       ) : null}
       {children}
       {activeInvalidMessage ? (
@@ -559,7 +527,6 @@ export function SelectTrigger({
       aria-required={context.required || props["aria-required"]}
       className={cn("ui-select-trigger", context.invalidMessage && "border-danger", className)}
       disabled={context.disabled}
-      form={context.form ?? props.form}
       onClick={(event) => {
         props.onClick?.(event);
         if (event.defaultPrevented) return;
@@ -579,22 +546,18 @@ export function SelectTrigger({
   );
 }
 
+/**
+ * Below `sm` the listbox docks to the bottom of the screen titled with the field's label, so it
+ * never covers the field it belongs to.
+ */
 export function SelectContent({
   align,
   children,
   className,
-  container,
-  presentation = "sheet",
 }: {
   align?: "start" | "end";
   children: ReactNode;
   className?: string;
-  container?: HTMLElement | null;
-  /**
-   * `sheet` (default): below `sm` the listbox docks to the bottom of the screen titled with the
-   * field's label, so it never covers the field it belongs to. `popover`: always anchored.
-   */
-  presentation?: "popover" | "sheet";
 }) {
   const { highlightedValue, listboxId, open, optionId, setOpen, trigger } = useSelectContext();
   const listboxRef = useRef<HTMLDivElement | null>(null);
@@ -617,15 +580,12 @@ export function SelectContent({
     triggerAriaLabel ??
     (!listboxAriaLabelledBy ? fallbackLabelEl?.textContent?.trim() || undefined : undefined);
   // The first labelling element is the field label; later ids usually name the current value.
-  const sheetTitle =
-    open && presentation === "sheet"
-      ? (listboxAriaLabel ??
-        (listboxAriaLabelledBy
-          ? document
-              .getElementById(listboxAriaLabelledBy.split(/\s+/)[0] ?? "")
-              ?.textContent?.trim()
-          : undefined))
-      : undefined;
+  const sheetTitle = open
+    ? (listboxAriaLabel ??
+      (listboxAriaLabelledBy
+        ? document.getElementById(listboxAriaLabelledBy.split(/\s+/)[0] ?? "")?.textContent?.trim()
+        : undefined))
+    : undefined;
 
   return (
     <SelectPopup
@@ -634,43 +594,15 @@ export function SelectContent({
       aria-label={listboxAriaLabel}
       aria-labelledby={listboxAriaLabelledBy}
       className={className}
-      container={container}
       id={listboxId}
       open={open}
       ref={listboxRef}
       role="listbox"
-      sheet={
-        presentation === "sheet"
-          ? { onDismiss: () => setOpen(false), title: sheetTitle }
-          : undefined
-      }
+      sheet={{ onDismiss: () => setOpen(false), title: sheetTitle }}
       tabIndex={-1}
     >
       {children}
     </SelectPopup>
-  );
-}
-
-function SelectGroup({
-  children,
-  className,
-  label,
-}: {
-  children: ReactNode;
-  className?: string;
-  label: string;
-}) {
-  const groupLabelId = useId();
-  return (
-    <div aria-labelledby={groupLabelId} className={cn("mt-1 first:mt-0", className)} role="group">
-      <div
-        className="px-3 py-1.5 type-annotation font-semibold uppercase tracking-wide text-muted"
-        id={groupLabelId}
-      >
-        {label}
-      </div>
-      {children}
-    </div>
   );
 }
 
@@ -805,13 +737,10 @@ export function SelectField({
   "aria-invalid": ariaInvalid,
   "aria-required": ariaRequired,
   className,
-  contentClassName,
   defaultValue,
   disabled = false,
   emptyOption,
   fallbackLabel,
-  form,
-  groups,
   id,
   label,
   labelClassName,
@@ -826,11 +755,10 @@ export function SelectField({
   const generatedId = useId();
   const labelId = useId();
   const triggerId = id ?? generatedId;
-  const [triggerElement, setTriggerElement] = useState<HTMLButtonElement | null>(null);
-  const flatOptions = useMemo(() => {
-    const grouped = groups ? groups.flatMap((group) => group.options) : [];
-    return [...(emptyOption ? [emptyOption] : []), ...options, ...grouped];
-  }, [emptyOption, groups, options]);
+  const flatOptions = useMemo(
+    () => (emptyOption ? [emptyOption, ...options] : options),
+    [emptyOption, options],
+  );
   const hasOptionIcons = flatOptions.some((option) => option.icon);
   const resolvedFallbackLabel =
     fallbackLabel ||
@@ -869,7 +797,6 @@ export function SelectField({
       <Select
         defaultValue={defaultValue}
         disabled={disabled}
-        form={form}
         name={name}
         onValueChange={onValueChange}
         required={required}
@@ -883,22 +810,12 @@ export function SelectField({
           className={cn("w-full", triggerClassName)}
           fallbackLabel={resolvedFallbackLabel}
           id={triggerId}
-          ref={setTriggerElement}
         >
           <SelectFieldTriggerLabel fallbackLabel={resolvedFallbackLabel} options={flatOptions} />
         </SelectTrigger>
-        <SelectContent
-          align={align}
-          className={contentClassName}
-          container={triggerElement?.closest<HTMLElement>('[aria-modal="true"]') ?? undefined}
-        >
+        <SelectContent align={align}>
           {emptyOption ? renderItem(emptyOption, "empty-") : null}
           {options.map((option) => renderItem(option))}
-          {groups?.map((group) => (
-            <SelectGroup key={group.label} label={group.label}>
-              {group.options.map((option) => renderItem(option, `${group.label}-`))}
-            </SelectGroup>
-          ))}
         </SelectContent>
       </Select>
     </div>

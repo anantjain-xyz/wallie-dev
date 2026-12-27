@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, type ComponentProps, type ReactNode } from "react";
+import { forwardRef, type ReactNode } from "react";
 
 import { MoreIcon } from "@/components/shared/icons/more-icon";
 import {
@@ -12,13 +12,10 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 type ActionMenuProps = {
-  align?: ComponentProps<typeof DropdownMenuContent>["align"];
   children: ReactNode;
   className?: string;
   disabled?: boolean;
   label: string;
-  /** See `DropdownMenuContent`: `sheet` docks the menu to the bottom of the screen below `sm`. */
-  presentation?: ComponentProps<typeof DropdownMenuContent>["presentation"];
 };
 
 /**
@@ -27,7 +24,7 @@ type ActionMenuProps = {
  * Its visible tooltip supplements the button's accessible name.
  */
 export const ActionMenu = forwardRef<HTMLButtonElement, ActionMenuProps>(function ActionMenu(
-  { align = "end", children, className, disabled = false, label, presentation },
+  { children, className, disabled = false, label },
   ref,
 ) {
   return (
@@ -45,7 +42,7 @@ export const ActionMenu = forwardRef<HTMLButtonElement, ActionMenuProps>(functio
           </button>
         </DropdownMenuTrigger>
       </Tooltip>
-      <DropdownMenuContent align={align} label={label} presentation={presentation}>
+      <DropdownMenuContent align="end" label={label}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

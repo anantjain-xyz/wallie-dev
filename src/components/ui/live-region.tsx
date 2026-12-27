@@ -22,16 +22,6 @@ type LiveRegionContextValue = {
 
 const LiveRegionContext = createContext<LiveRegionContextValue | null>(null);
 
-export function useLiveRegion() {
-  const context = useContext(LiveRegionContext);
-
-  if (!context) {
-    throw new Error("useLiveRegion must be used within OverlayProvider");
-  }
-
-  return context;
-}
-
 /** Safe in SSR/smoke renders outside OverlayProvider; announcements no-op. */
 export function useOptionalLiveRegion() {
   return useContext(LiveRegionContext) ?? { announce: () => undefined };

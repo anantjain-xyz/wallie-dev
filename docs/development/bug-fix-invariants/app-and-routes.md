@@ -271,12 +271,10 @@ How to read this: [README](README.md).
 ### 5b040f51-1: Chart axis tick labels overlapped at 320px
 
 - Fix: [`5b040f51`](https://github.com/anantjain-xyz/wallie-dev/commit/5b040f517f6a1c3e6bdc6f2ce281e28e3097fc91) ([#1069](https://github.com/anantjain-xyz/wallie-dev/pull/1069))
-- Invariant: On phone plots 200-600px wide, column, line and scatter charts hide x-axis labels until no two visible ones overlap or only the first and last remain, and those two always stay.
+- Invariant: On phone plots 200-600px wide, column and scatter charts hide x-axis labels until no two visible ones overlap or only the first and last remain, and those two always stay.
 - Root cause: label-collision-ignores-text-width
 - Test: `src/components/insights/charts.invariants.test.tsx`, “Insights chart invariants > drops x-axis labels of a column chart on a phone until the rest fit or only the first and last are left”
   - With the bug back: `Counterexample: [{"kind":"column","labels":["Jan 7","Jan 8","Jan 9","Jan 10"]},200]`
-- Test: `src/components/insights/charts.invariants.test.tsx`, “Insights chart invariants > drops x-axis labels of a line chart on a phone until the rest fit or only the first and last are left”
-  - With the bug back: `Counterexample: [{"kind":"line","labels":["Jan 1 – Jan 7","Jan 8 – Jan 14","Jan 15 – Jan 21"]},200]`
 - Test: `src/components/insights/charts.invariants.test.tsx`, “Insights chart invariants > drops x-axis labels of a scatter chart on a phone until the rest fit or only the first and last are left”
   - With the bug back: `Counterexample: [{"kind":"scatter","points":[{"label":"model-a","x":0.0001,"y":0}]},200]`
 

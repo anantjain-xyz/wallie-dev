@@ -4,15 +4,15 @@ Application code imports these wrappers from `src/components/ui`. Direct `@radix
 restricted to that directory by ESLint so focus, portals, dismissal, motion, and styling remain a
 design-system responsibility.
 
-| Interaction              | Wallie primitive              | Use it for                                                                                                                                                                      |
-| ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Destructive confirmation | `AlertDialog`                 | An irreversible or high-impact decision that requires an explicit cancel or action. Outside press does not dismiss it.                                                          |
-| Non-destructive modal    | `Dialog`                      | Focused forms and tasks that can safely dismiss with Escape or outside press. Set `dismissible={false}` only while dismissal would lose in-flight work.                         |
-| Work beside the page     | `Dialog` + `variant="drawer"` | Writing or triaging while reading what is behind it: review feedback, a thread about the artifact on screen. Not for short forms or confirmations, which stay modal.            |
-| Menu actions             | `DropdownMenu`                | A compact set of actions. Do not use it for choosing a persisted form value.                                                                                                    |
-| Selection                | `Select` / `SelectField`      | Choosing one value from a known list, with Arrow keys, Home/End, typeahead, and collision-aware positioning.                                                                    |
-| Supplementary help       | `Tooltip`                     | Short, nonessential context that is also revealed on keyboard focus. Keep the trigger independently labelled; never substitute a `title` attribute.                             |
-| Asynchronous status      | `useToast` / `useLiveRegion`  | Use a polite toast for routine completion or progress and an assertive toast for a failure that needs immediate attention. Use `announce` when no visible toast is appropriate. |
+| Interaction              | Wallie primitive                     | Use it for                                                                                                                                                                      |
+| ------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Destructive confirmation | `AlertDialog`                        | An irreversible or high-impact decision that requires an explicit cancel or action. Outside press does not dismiss it.                                                          |
+| Non-destructive modal    | `Dialog`                             | Focused forms and tasks that can safely dismiss with Escape or outside press. Set `dismissible={false}` only while dismissal would lose in-flight work.                         |
+| Work beside the page     | `Dialog` + `variant="drawer"`        | Writing or triaging while reading what is behind it: review feedback, a thread about the artifact on screen. Not for short forms or confirmations, which stay modal.            |
+| Menu actions             | `DropdownMenu`                       | A compact set of actions. Do not use it for choosing a persisted form value.                                                                                                    |
+| Selection                | `Select` / `SelectField`             | Choosing one value from a known list, with Arrow keys, Home/End, typeahead, and collision-aware positioning.                                                                    |
+| Supplementary help       | `Tooltip`                            | Short, nonessential context that is also revealed on keyboard focus. Keep the trigger independently labelled; never substitute a `title` attribute.                             |
+| Asynchronous status      | `useToast` / `useOptionalLiveRegion` | Use a polite toast for routine completion or progress and an assertive toast for a failure that needs immediate attention. Use `announce` when no visible toast is appropriate. |
 
 ## Shared behavior
 

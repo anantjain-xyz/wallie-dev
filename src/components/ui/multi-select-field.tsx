@@ -65,9 +65,9 @@ export function MultiSelectField({
     );
   }
 
-  function collapse({ restoreFocus }: { restoreFocus: boolean }) {
+  function collapse() {
     setIsExpanded(false);
-    if (restoreFocus) triggerRef.current?.focus();
+    triggerRef.current?.focus();
   }
 
   useEffect(() => {
@@ -123,7 +123,7 @@ export function MultiSelectField({
         className="ui-popup-sheet-backdrop ui-multi-select-backdrop"
         data-glass-skip={isSheet ? "" : undefined}
         hidden={!isExpanded}
-        onClick={() => collapse({ restoreFocus: true })}
+        onClick={collapse}
       />
       <div
         className="ui-multi-select-options"
@@ -176,11 +176,7 @@ export function MultiSelectField({
           )}
         </div>
         <div className="ui-multi-select-sheet-footer" hidden={!isSheet}>
-          <Button
-            className="ui-button-primary w-full"
-            onClick={() => collapse({ restoreFocus: true })}
-            type="button"
-          >
+          <Button className="ui-button-primary w-full" onClick={collapse} type="button">
             Done
           </Button>
         </div>

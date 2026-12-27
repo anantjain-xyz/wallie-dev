@@ -31,14 +31,6 @@ const optionalRouteProgressContext: RouteProgressContextValue = {
 };
 export const ROUTE_NAVIGATION_STARTED_EVENT = "wallie:route-navigation-started";
 
-export function useRouteProgress() {
-  const context = useContext(RouteProgressContext);
-
-  if (!context) throw new Error("useRouteProgress must be used within RouteProgressProvider");
-
-  return context;
-}
-
 /** Allows route-owning screens to render outside the root shell in unit tests. */
 export function useOptionalRouteProgress() {
   return useContext(RouteProgressContext) ?? optionalRouteProgressContext;
@@ -134,15 +126,7 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
-      if (monitorFrameRef.current !== null) {
-        window.cancelAnimationFrame(monitorFrameRef.current);
-        monitorFrameRef.current = null;
-      }
-      if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
-
-      if (showTimerRef.current !== null) window.clearTimeout(showTimerRef.current);
-      setSlow(false);
+      stopNavigation();
       setRequestedHref(href ?? null);
       activeRef.current = true;
       const focused = document.activeElement;
@@ -153,7 +137,6 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
       // App Router commits same-URL redirects with replaceState too. Observe the
       // committed history entry, without treating old usable content as completion.
       initialHistoryStateRef.current = window.history.state;
-      setVisible(false);
       frameRef.current = window.requestAnimationFrame(() => {
         frameRef.current = null;
         if (!activeRef.current) return;
