@@ -355,7 +355,7 @@ async function main() {
           projectingFactoryFlow = true;
           timerTasks.run("factory flow projection", async () => {
             try {
-              await processFactoryFlowProjection(admin);
+              await processFactoryFlowProjection(admin, { isShuttingDown: () => draining });
             } finally {
               projectingFactoryFlow = false;
             }

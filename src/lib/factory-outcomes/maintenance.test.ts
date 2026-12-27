@@ -1,24 +1,98 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { processFactoryFlowProjection } from "./maintenance";
 
-it("processes exactly one bounded batch even if more work remains", async () => {
-  const data = { processed: 25, hasMore: true };
-  const abortSignal = vi.fn().mockResolvedValue({ data, error: null });
-  const rpc = vi.fn().mockReturnValue({ abortSignal });
+const batch = (processed: number, hasMore: boolean) => ({
+  data: { processed, hasMore },
+  error: null,
+});
+const failed = { data: null, error: { message: "Private maintenance failure" } };
 
-  await expect(processFactoryFlowProjection({ rpc })).resolves.toEqual(data);
-  expect(rpc).toHaveBeenCalledExactlyOnceWith("process_factory_flow_projection", { p_limit: 25 });
-  expect(abortSignal).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
+/** Answers each projection call in turn; `answer` gets the call's number, from 1. */
+function projector(answer: (call: number) => object) {
+  const rpc = vi.fn();
+  rpc.mockImplementation(() => {
+    const response = answer(rpc.mock.calls.length);
+    return { abortSignal: vi.fn().mockResolvedValue(response) };
+  });
+  return rpc;
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+it("clears a backlog of many batches in one tick", async () => {
+  let queued = 1_000;
+  const rpc = projector(() => batch(25, (queued -= 25) > 0));
+
+  await expect(processFactoryFlowProjection({ rpc })).resolves.toEqual({
+    processed: 1_000,
+    hasMore: false,
+  });
+  expect(rpc).toHaveBeenCalledTimes(40);
+  expect(rpc).toHaveBeenLastCalledWith("process_factory_flow_projection", { p_limit: 25 });
 });
 
-it.each([
-  { data: null, error: { message: "Private maintenance failure" } },
-  { data: { processed: 26, hasMore: true }, error: null },
-])("reports unavailable maintenance for invalid RPC results", async (response) => {
-  const rpc = vi.fn().mockReturnValue({ abortSignal: vi.fn().mockResolvedValue(response) });
+it("asks once when the queue is empty", async () => {
+  const rpc = projector(() => batch(0, false));
+
+  await processFactoryFlowProjection({ rpc });
+  expect(rpc).toHaveBeenCalledOnce();
+});
+
+it("starts no batch after its slice ends and reports that work remains", async () => {
+  const rpc = projector(() => {
+    vi.advanceTimersByTime(1_000);
+    return batch(25, true);
+  });
+
+  await expect(processFactoryFlowProjection({ rpc }, { sliceMs: 5_000 })).resolves.toEqual({
+    processed: 125,
+    hasMore: true,
+  });
+  expect(rpc).toHaveBeenCalledTimes(5);
+});
+
+it("stops after the current batch when the worker shuts down", async () => {
+  const rpc = projector(() => batch(25, true));
+
+  await processFactoryFlowProjection({ rpc }, { isShuttingDown: () => rpc.mock.calls.length >= 2 });
+  expect(rpc).toHaveBeenCalledTimes(2);
+});
+
+it("does not spin on a factory that another worker has locked", async () => {
+  const rpc = projector(() => batch(0, true));
+
+  await processFactoryFlowProjection({ rpc });
+  expect(rpc).toHaveBeenCalledTimes(3);
+});
+
+it("keeps serving other factories after batches that project nothing", async () => {
+  const rpc = projector((call) => batch(call % 3 === 0 ? 25 : 0, call < 30));
+
+  await expect(processFactoryFlowProjection({ rpc })).resolves.toEqual({
+    processed: 250,
+    hasMore: false,
+  });
+});
+
+it("finishes the queue after one failed call, then reports the failure", async () => {
+  const rpc = projector((call) => (call === 2 ? failed : batch(25, call < 10)));
 
   await expect(processFactoryFlowProjection({ rpc })).rejects.toThrow(
     "Could not process factory flow projections.",
   );
+  expect(rpc).toHaveBeenCalledTimes(10);
 });
+
+it.each([failed, batch(26, true)])(
+  "gives up when every call fails or answers with an invalid result",
+  async (response) => {
+    const rpc = projector(() => response);
+
+    await expect(processFactoryFlowProjection({ rpc })).rejects.toThrow(
+      "Could not process factory flow projections.",
+    );
+    expect(rpc).toHaveBeenCalledTimes(3);
+  },
+);
