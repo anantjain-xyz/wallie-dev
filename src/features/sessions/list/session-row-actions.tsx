@@ -10,7 +10,6 @@ import { ArchiveIcon } from "@/components/shared/icons/archive-icon";
 import { CheckIcon } from "@/components/shared/icons/check-icon";
 import { PencilIcon } from "@/components/shared/icons/pencil-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
-import { Spinner } from "@/components/shared/spinner";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
@@ -380,13 +379,8 @@ export function SessionRowIsland({
   }
 
   function cancelEditing() {
-    setDraftTitle(displayTitle);
     setError(null);
     setIsEditing(false);
-  }
-
-  function getErrorMessage(errorValue: unknown) {
-    return errorValue instanceof Error ? errorValue.message : "Failed to update session title.";
   }
 
   async function saveTitle() {
@@ -402,16 +396,13 @@ export function SessionRowIsland({
     }
 
     if (normalizedTitle === displayTitle) {
-      setDraftTitle(displayTitle);
-      setError(null);
-      setIsEditing(false);
+      cancelEditing();
       return;
     }
 
     setIsSaving(true);
     setError(null);
     const previousOverride = titleOverride;
-    const titleAtMutationStart = latestSessionRef.current.title;
     const authoritativeAtStart = latestSessionRef.current;
     setTitleOverride({
       authoritativeTitle: authoritativeAtStart.title,
@@ -427,7 +418,8 @@ export function SessionRowIsland({
       });
       const latestSession = latestSessionRef.current;
       const shouldApply =
-        result.updatedAt >= latestSession.updatedAt || latestSession.title === titleAtMutationStart;
+        result.updatedAt >= latestSession.updatedAt ||
+        latestSession.title === authoritativeAtStart.title;
       if (shouldApply) {
         setTitleOverride({
           authoritativeTitle: latestSession.title,
@@ -444,7 +436,9 @@ export function SessionRowIsland({
       setTitleOverride(previousOverride);
       setDraftTitle(normalizedTitle);
       setIsEditing(true);
-      setError(getErrorMessage(errorValue));
+      setError(
+        errorValue instanceof Error ? errorValue.message : "Failed to update session title.",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -523,7 +517,6 @@ export function SessionRowIsland({
                 aria-describedby={error ? titleErrorId : undefined}
                 aria-invalid={error && !draftTitle.trim() ? true : undefined}
                 className="ui-input h-8 min-w-0 flex-1 px-2 py-1 text-[14px] font-medium"
-                disabled={isSaving}
                 value={draftTitle}
                 onChange={(event) => {
                   setDraftTitle(event.target.value);
@@ -542,13 +535,8 @@ export function SessionRowIsland({
                     type="submit"
                     className="ui-icon-button h-8 w-8 text-accent"
                     aria-label={`Save title for session #${session.number}`}
-                    disabled={isSaving}
                   >
-                    {isSaving ? (
-                      <Spinner className="h-3.5 w-3.5" label="Saving title" />
-                    ) : (
-                      <CheckIcon className="h-3.5 w-3.5" />
-                    )}
+                    <CheckIcon className="h-3.5 w-3.5" />
                   </button>
                 </Tooltip>
                 <Tooltip content="Cancel title edit">
@@ -556,7 +544,6 @@ export function SessionRowIsland({
                     type="button"
                     className="ui-icon-button h-8 w-8"
                     aria-label={`Cancel title edit for session #${session.number}`}
-                    disabled={isSaving}
                     onClick={cancelEditing}
                   >
                     <XIcon className="h-3.5 w-3.5" />
@@ -728,7 +715,7 @@ export function SessionRowIsland({
                 title={displayTitle}
               />
             ) : null}
-            {archiveDialogRequested || archiveDialogOpen || archivePending === "archive" ? (
+            {archiveDialogRequested ? (
               <DestructiveConfirmationDialog
                 actionLabel="Archive session"
                 description="Any running or queued work will stop. Undo unarchives the session but won’t restart work."

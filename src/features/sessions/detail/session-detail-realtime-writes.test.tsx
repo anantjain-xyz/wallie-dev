@@ -46,9 +46,6 @@ vi.mock("@/lib/supabase/browser", () => ({
   createSupabaseBrowserClient: () => ({ channel: () => mocked.channel, removeChannel: vi.fn() }),
 }));
 vi.mock("@/features/sessions/detail/artifact-panel", () => ({
-  ARTIFACT_STAGE_PARAM: "artifactStage",
-  ARTIFACT_VERSION_PARAM: "artifactVersion",
-  ARTIFACT_ID_PARAM: "artifactId",
   ArtifactPanel: () => null,
 }));
 

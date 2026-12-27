@@ -15,22 +15,14 @@ const session: SessionListItem = {
   number: 1,
   title: "Shared status",
   archivedAt: null,
-  createdAt: "2026-09-07T10:00:00Z",
   updatedAt: "2026-09-07T10:00:00Z",
-  currentArtifactVersion: 1,
-  currentStageId: "plan",
   currentStageName: "Plan",
-  currentStagePosition: 1,
-  currentStageSlug: "plan",
   pipelineId: "pipeline",
-  workspaceId: "workspace",
   phaseStatus: "in_progress",
   latestRunStatus: null,
   linearIssueId: null,
   linearIssueUrl: null,
-  pullRequestCount: 0,
   pullRequests: [],
-  rejectionCount: 0,
   repositoryFullName: null,
 };
 
@@ -39,6 +31,7 @@ function surfaces(item: SessionListItem) {
     <OverlayProvider>
       <PipelineCard
         {...item}
+        rejectionCount={0}
         initialNow={item.updatedAt}
         workspaceSlug="acme"
         pullRequestsJson="[]"

@@ -1,6 +1,6 @@
 import type { OnboardingResumeState } from "@/features/onboarding/flow";
 import type { BrowseFactory } from "@/lib/factories/browse";
-import type { SessionPhaseStatus, SessionPullRequest } from "@/features/sessions/types";
+import type { SessionPhaseStatus, SessionPullRequestLink } from "@/features/sessions/types";
 import type { Enums } from "@/lib/supabase/database.types";
 
 export const PIPELINE_DASHBOARD_PAGE_SIZE = 25;
@@ -16,11 +16,6 @@ export const PIPELINE_STATUS_FILTERS = [
 export type PipelineStatusFilter = (typeof PIPELINE_STATUS_FILTERS)[number];
 export type PipelineDashboardFilters = { query: string; status: PipelineStatusFilter };
 
-export type PipelineDashboardPullRequest = Pick<
-  SessionPullRequest,
-  "id" | "pullRequestNumber" | "pullRequestUrl"
->;
-
 export type PipelineDashboardCard = {
   createdAt: string;
   currentStageId: string;
@@ -32,7 +27,7 @@ export type PipelineDashboardCard = {
   number: number;
   phaseStatus: SessionPhaseStatus;
   pipelineId: string;
-  pullRequests: PipelineDashboardPullRequest[];
+  pullRequests: SessionPullRequestLink[];
   rejectionCount: number;
   title: string;
   updatedAt: string;

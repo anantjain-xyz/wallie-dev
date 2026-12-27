@@ -1,55 +1,29 @@
 import { z } from "zod";
 
-import type {
-  BenchmarkInferenceModelPinning,
-  BenchmarkInferenceObservedModelSource,
-} from "./inference-providers";
+import type { BenchmarkInferenceModelPinning } from "./inference-providers";
 import { responseField } from "./inference-usage";
 
 // Stored as text of at most 200 characters, like the requested model id.
 const reportedValue = z.string().min(1).max(200);
 
-/**
- * The model identity one response reported. A fingerprint the provider did not
- * report, or reported malformed, is absent: a value of its own, not an error.
- */
+/** The model identity one response reported. */
 export type BenchmarkInferenceObservedIdentity = {
   model: string;
-  fingerprint?: string;
 };
 
 type IdentityPolicy = {
-  readonly observedModelSource: BenchmarkInferenceObservedModelSource;
   readonly modelPinning: BenchmarkInferenceModelPinning;
 };
 
 /**
- * Read the served model from a response through the provider's registry
- * source. Undefined when the response does not report a usable model.
+ * Read the served model from a response's `model` field. Undefined when the
+ * response does not report a usable model.
  */
 export function readBenchmarkInferenceObservedIdentity(
-  provider: Pick<IdentityPolicy, "observedModelSource">,
   response: unknown,
 ): BenchmarkInferenceObservedIdentity | undefined {
-  switch (provider.observedModelSource) {
-    case "response.model": {
-      const model = reportedValue.safeParse(responseField(response, ["model"]));
-      return model.success ? { model: model.data } : undefined;
-    }
-    case "model+fingerprint": {
-      const model = reportedValue.safeParse(responseField(response, ["model"]));
-      if (!model.success) return undefined;
-      // Fingerprint semantics are undocumented upstream: record it when present.
-      const fingerprint = reportedValue.safeParse(responseField(response, ["system_fingerprint"]));
-      return fingerprint.success
-        ? { model: model.data, fingerprint: fingerprint.data }
-        : { model: model.data };
-    }
-    case "modelVersion":
-      // No registered provider reports `modelVersion` yet. Its adapter adds
-      // this reader; until then nothing is observed, so nothing is accepted.
-      return undefined;
-  }
+  const model = reportedValue.safeParse(responseField(response, ["model"]));
+  return model.success ? { model: model.data } : undefined;
 }
 
 /**

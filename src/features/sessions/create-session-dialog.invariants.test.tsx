@@ -111,7 +111,6 @@ function Host({ preview = false, scope, ...identity }: HostProps) {
         open={open}
         userId={identity.userId ?? userId}
         workspaceId={identity.workspaceId ?? workspaceId}
-        workspaceSlug="acme"
       />
     </OverlayProvider>
   );

@@ -7,16 +7,15 @@ import {
   rollbackSessionMutationPatch,
   runOptimisticMutation,
 } from "@/features/sessions/optimistic";
-import type { SessionDetail } from "@/features/sessions/types";
+import type { SessionReviewSession } from "@/features/sessions/detail/data";
 
-const session: SessionDetail = {
+const session: SessionReviewSession = {
   archivedAt: null,
   artifacts: [],
+  attachments: [],
   createdAt: "2026-07-17T12:00:00.000Z",
   currentArtifactVersion: 1,
   currentStageId: "stage-plan",
-  currentStageName: "Plan",
-  currentStagePosition: 0,
   currentStageSlug: "plan",
   id: "session-1",
   linearIssueId: null,
@@ -25,44 +24,28 @@ const session: SessionDetail = {
   phaseCompletions: [],
   phaseStatus: "awaiting_review",
   pipeline: {
-    id: "pipeline-1",
-    isDefault: true,
-    name: "Default",
-    operatingRulesMd: "",
     stages: [
       {
-        anyoneCanApprove: false,
-        approverMemberIds: [],
         description: "",
         id: "stage-plan",
         name: "Plan",
-        pipelineId: "pipeline-1",
         position: 0,
-        promptTemplateMd: "",
         slug: "plan",
       },
       {
-        anyoneCanApprove: false,
-        approverMemberIds: [],
         description: "",
         id: "stage-build",
         name: "Build",
-        pipelineId: "pipeline-1",
         position: 1,
-        promptTemplateMd: "",
         slug: "build",
       },
     ],
   },
-  pipelineId: "pipeline-1",
   promptMd: "Ship it",
-  pullRequestCount: 0,
   pullRequests: [],
   rejectionCount: 0,
-  repositoryFullName: null,
   title: "Original",
   updatedAt: "2026-07-17T12:00:00.000Z",
-  workspaceId: "workspace-1",
 };
 
 describe("optimistic session mutations", () => {
@@ -147,7 +130,7 @@ describe("optimistic session mutations", () => {
     });
   });
 
-  it("resolves stage metadata when an approval advances", () => {
+  it("resolves the stage slug when an approval advances", () => {
     const next = applySessionMutationPatch(session, {
       currentArtifactVersion: 0,
       currentStageId: "stage-build",
@@ -156,7 +139,6 @@ describe("optimistic session mutations", () => {
 
     expect(next).toMatchObject({
       currentArtifactVersion: 0,
-      currentStageName: "Build",
       currentStageSlug: "build",
       phaseStatus: "in_progress",
     });

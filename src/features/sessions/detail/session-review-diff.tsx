@@ -7,7 +7,7 @@ import { Button, ButtonAnchor } from "@/components/ui/button";
 import { ReviewUnifiedDiff } from "./review-unified-diff";
 import { usePrDiff } from "./use-pr-diff";
 
-function shortSha(value: string | null) {
+export function shortSha(value: string | null) {
   return value ? value.slice(0, 7) : "unknown";
 }
 

@@ -350,8 +350,9 @@ the frontier. Estimated dollars still exclude a candidate.
 ### Model identity
 
 Each provider in the inference registry declares where the observed model
-comes from (`response.model`, `modelVersion`, or `model+fingerprint`) and
-whether its model IDs are `pinned` or `provider-unpinned`. OpenAI is
+comes from and whether its model IDs are `pinned` or `provider-unpinned`.
+The relay reads only `response.model`; the database registry also defines
+`modelVersion` and `model+fingerprint`, which no provider uses. OpenAI is
 `response.model` and `pinned`: every request must report the requested
 snapshot, exactly as before, and pinned candidates carry no identity fields.
 OpenRouter is `response.model` and `provider-unpinned`, with no fingerprint.
@@ -364,8 +365,8 @@ identity change; a change of the reported `model` is.
 
 A provider-unpinned model ID names a model the provider can change without a
 new ID. Requests through such a provider may report a different model. Each
-request records the observed model and, when the source includes one, the
-fingerprint. A missing fingerprint is its own value, not an error. The trial
+request records the observed model. The database can also store a fingerprint,
+where a missing one is its own value, but the relay sends none. The trial
 receipt records a `single` identity (one model and fingerprint pair) or a
 `mixed` one. A response that reports two models makes its request count as
 two identities, so its trial is always `mixed`.

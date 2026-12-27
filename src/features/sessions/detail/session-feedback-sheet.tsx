@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DialogContent, DialogFooter, useDialogDrawerDocked } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { DictationButton } from "@/features/dictation/dictation-button";
-import { insertDictatedText } from "@/features/dictation/text-insertion";
+import { insertDictatedTextAtCaret } from "@/features/dictation/text-insertion";
 import type { ArtifactReviewThread, ReviewCursor } from "@/features/sessions/review/types";
 import {
   isSessionSubmitShortcut,
@@ -120,14 +120,7 @@ export function SessionFeedbackSheet({
   const [dictationBusy, setDictationBusy] = useState(false);
 
   function handleDictationTranscript(transcript: string) {
-    const textarea = feedbackRef.current;
-    const focused = Boolean(textarea && document.activeElement === textarea);
-    const insertion = insertDictatedText({
-      currentValue: textarea?.value ?? feedbackDraft,
-      transcript,
-      selectionStart: focused && textarea ? textarea.selectionStart : null,
-      selectionEnd: focused && textarea ? textarea.selectionEnd : null,
-    });
+    const insertion = insertDictatedTextAtCaret(feedbackRef.current, feedbackDraft, transcript);
     onDraftChange(insertion.nextValue);
     requestAnimationFrame(() => {
       const target = feedbackRef.current;

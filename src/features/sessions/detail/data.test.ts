@@ -27,9 +27,9 @@ vi.mock("@/lib/supabase/server", () => ({
 import {
   loadSessionDetailPageData,
   SESSION_REVIEW_PAYLOAD_TARGET_BYTES,
-  serializeSessionReviewData,
   type SessionReviewData,
 } from "@/features/sessions/detail/data";
+import { serializeSessionReviewData } from "@/features/sessions/detail/review-data";
 import type { WallieSessionRepository } from "@/features/wallie/types";
 import { approximatePayloadSizeBytes } from "@/lib/server-timing";
 
@@ -191,11 +191,8 @@ describe("session review RSC contract", () => {
 
     expect(review.session.attachments).toEqual([
       {
-        contentType: "image/png",
         fileName: "design.png",
         id: "attachment-1",
-        position: 1,
-        sizeBytes: 2048,
       },
     ]);
     expect(JSON.stringify(review)).not.toContain("storage_path");
@@ -274,12 +271,10 @@ describe("session detail loader", () => {
     const payload = makeRpcPayload();
     payload.activity.repository = {
       defaultBranch: "main",
-      defaultProgrammingLanguage: null,
       fullName: "acme/app",
       htmlUrl: "https://github.com/acme/app",
       id: "repo-1",
       isArchived: false,
-      isPrivate: true,
     };
 
     const memberQuery = {

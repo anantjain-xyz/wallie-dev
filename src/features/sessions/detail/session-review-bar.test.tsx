@@ -399,17 +399,6 @@ describe("SessionReviewBar", () => {
     expect(onApprove).not.toHaveBeenCalled();
   });
 
-  it("shows an explicit read-only reason for unauthorized sessions", () => {
-    renderBar({
-      mode: {
-        kind: "unauthorized",
-        reason: "You are not authorized to approve or request changes on this stage.",
-      },
-    });
-    expect(screen.getByText(/not authorized/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Approve & advance" })).toBeNull();
-  });
-
   it("keeps Request changes when approve is unauthorized", () => {
     renderBar({ mode: { canApprove: false, kind: "reviewable" } });
     expect(screen.getByRole("button", { name: "Request changes" })).toBeTruthy();

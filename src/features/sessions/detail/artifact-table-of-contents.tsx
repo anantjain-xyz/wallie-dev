@@ -77,13 +77,7 @@ export function ArtifactTableOfContentsPlaceholder() {
  * the canonical server-rendered HTML, so the active section is tracked without
  * parsing untrusted Markdown in the browser.
  */
-export function ArtifactTableOfContents({
-  headings,
-  className,
-}: {
-  headings: readonly MarkdownHeading[];
-  className?: string;
-}) {
+export function ArtifactTableOfContents({ headings }: { headings: readonly MarkdownHeading[] }) {
   const [activeId, setActiveId] = useState<string | null>(headings[0]?.id ?? null);
   const containerRef = useRef<HTMLElement | null>(null);
   const linkRefs = useRef(new Map<string, HTMLAnchorElement>());
@@ -101,12 +95,6 @@ export function ArtifactTableOfContents({
     lockRef.current = null;
 
     const resolveActive = () => {
-      const current = headings;
-      if (current.length === 0) {
-        setActiveId(null);
-        return;
-      }
-
       const lock = lockRef.current;
       if (lock && window.performance.now() < lock.until) {
         setActiveId(lock.id);
@@ -119,8 +107,8 @@ export function ArtifactTableOfContents({
         window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
       // Default to the first heading so reading above the first section still
       // highlights the opening section instead of dropping the highlight.
-      let next = current[0]!.id;
-      for (const heading of current) {
+      let next = headings[0]!.id;
+      for (const heading of headings) {
         const element = document.getElementById(heading.id);
         if (!element) continue;
         // Artifact headings share one scroll margin, so measure it once.
@@ -211,13 +199,7 @@ export function ArtifactTableOfContents({
   }
 
   return (
-    <nav
-      aria-label="Table of contents"
-      className={cn(styles.toc, className)}
-      ref={(node) => {
-        containerRef.current = node;
-      }}
-    >
+    <nav aria-label="Table of contents" className={styles.toc} ref={containerRef}>
       <p className="mb-1.5 text-sm font-semibold text-foreground">Table of contents</p>
       <ol className="border-l border-border text-xs leading-5">
         {headings.map((heading) => {

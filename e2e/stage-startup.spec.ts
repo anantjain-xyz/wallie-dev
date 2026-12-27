@@ -31,7 +31,6 @@ for (const mobile of [false, true]) {
     await page.getByRole("button", { name: "Queue Plan rerun", exact: true }).click();
     for (const [action, label, name] of [
       [null, "Queued", "queued"],
-      ["Worker pickup", "Starting", "starting"],
       ["Start agent", "In progress", "running"],
       ["Ready for review", "Awaiting review", "review"],
     ] as const) {
@@ -84,7 +83,9 @@ for (const mobile of [false, true]) {
     await capture(page, `loading-${viewport}`);
     await page.reload();
     await expect(current).toBeVisible();
-    await page.getByRole("button", { name: "Worker pickup", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Plan: Starting", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Start agent", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Plan: In progress", exact: true }),
+    ).toBeVisible();
   });
 }

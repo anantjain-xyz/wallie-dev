@@ -48,9 +48,6 @@ export function parseSessionListSort(raw: string | null | undefined): SessionLis
 export function parseSessionListQueryState(
   searchParams: SessionListSearchParams,
 ): SessionListQueryState {
-  // Stage filter is a free-form slug now (workspaces can define their own
-  // stages); we surface whatever's in the URL and let the dashboard decide
-  // what to render for unknown slugs.
   const status = SESSION_LIST_STATUS_OPTIONS.find(
     (option) => option === readSingle(searchParams, "status"),
   );
@@ -59,6 +56,7 @@ export function parseSessionListQueryState(
     query: readSingle(searchParams, "q") ?? "",
     scope: parseSessionListScope(readSingle(searchParams, "scope")),
     sort: parseSessionListSort(readSingle(searchParams, "sort")),
+    // Workspaces define their own stages, so an unknown slug is passed through.
     stageSlug: readSingle(searchParams, "stage"),
     ...(status ? { status } : {}),
   };
