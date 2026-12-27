@@ -47,11 +47,13 @@ afterEach(() => vi.restoreAllMocks());
 /** The fixture's repository is the pinned one; another connected repository stands beside it. */
 const PINNED = { full_name: "acme/widgets", id: "repo-1" };
 const OTHER = { full_name: "acme/api", id: "repo-2" };
+/** What the job recorded: the pinned repository's name now, or the one it had before a rename. */
+const recordedNames = fc.constantFrom(PINNED.full_name, "acme/widgets-before-rename");
 const names = fc.constantFrom(null, PINNED.id, OTHER.id);
 
 describe("a job with a recorded Git input, in a session without a pinned factory definition", () => {
   // Fix: dd976473 (#577)
-  it("asks for a token and a sandbox only for the recorded repository, whatever the session, pull request, profile and onboarding name now", async () => {
+  it("asks for a token and a sandbox only for the recorded repository, whatever it was called then and the session, pull request, profile and onboarding name now", async () => {
     await fc.assert(
       fc.asyncProperty(
         names,
@@ -59,7 +61,8 @@ describe("a job with a recorded Git input, in a session without a pinned factory
         names,
         names,
         fc.constantFrom("connected", "connected", "suspended", "archived"),
-        async (session, pullRequest, profile, onboarding, connection) => {
+        recordedNames,
+        async (session, pullRequest, profile, onboarding, connection, recordedName) => {
           const world = new PipelineWorld();
           current.world = world;
           current.sandboxes.length = 0;
@@ -92,7 +95,7 @@ describe("a job with a recorded Git input, in a session without a pinned factory
               input_ref: null,
               input_sha: INPUT_SHA,
               job_id: world.job.id,
-              repository_full_name: PINNED.full_name,
+              repository_full_name: recordedName,
               repository_id: PINNED.id,
               session_id: "sess-1",
             },

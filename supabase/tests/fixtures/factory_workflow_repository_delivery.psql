@@ -107,6 +107,9 @@ select ok((select pg_temp.pin_repository_base(repository_numeric_id, repeat('1',
   'the exact observed secondary base can be pinned');
 select is((select pg_temp.pin_repository_base(repository_numeric_id, repeat('9',40)) from observed_repository), false,
   'a later observation cannot repin the manifest to another commit');
+\if :{?op653_renamed_repository}
+update public.github_repositories set full_name = :'op653_renamed_repository' where id = pg_temp.op651_id(62);
+\endif
 
 create temp table multi_children(edge text, child_session_id uuid, job_id uuid, run_id uuid);
 insert into multi_children select 'run.required', * from pg_temp.multi_admit('run.required');

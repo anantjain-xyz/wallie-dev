@@ -322,5 +322,11 @@ select ok((select p.status='adopted' and p.remote_verified_ref=c.output_ref and 
   join public.session_git_checkpoints c using(run_id) where label='safe-other'),
   'cleanup of the discarded duplicate leaves accepted checkpoint proof untouched');
 
+insert into gc_cases(label,run_id) values('renamed',pg_temp.gc_prepare('Cleanup renamed repository'));
+update public.github_repositories set full_name='renamed-org/new-name' where id='12b2c3d4-0001-4000-8000-000000000001';
+update gc_cases set claim_id=public.claim_session_checkpoint_cleanup(run_id) where label='renamed';
+select is((select public.assert_session_checkpoint_cleanup_claim(run_id,claim_id) from gc_cases where label='renamed'),true,
+  'the checkpoint of a renamed repository can still be claimed for deletion');
+
 select * from finish();
 rollback;

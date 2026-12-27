@@ -3780,7 +3780,7 @@ describe("processPipelineJob (generic stage runner)", () => {
   it("refuses a selected input from another repository before provisioning", async () => {
     const { admin, insertedArtifacts } = buildAdminMock({
       session: baseSession(),
-      priorGitInput: { repository_full_name: "other-owner/other-repository" },
+      priorGitInput: { repository_id: "foreign-repository" },
     });
     expect(await processPipelineJob({ admin, job: baseJob() })).toMatchObject({
       result: "error",
@@ -3788,6 +3788,21 @@ describe("processPipelineJob (generic stage runner)", () => {
     expect(mocked.createSessionSandbox).not.toHaveBeenCalled();
     expect(mocked.octokitRequest).not.toHaveBeenCalled();
     expect(insertedArtifacts).toEqual([]);
+  });
+
+  it("continues from a selected input saved before its repository was renamed", async () => {
+    const sha = "c".repeat(40);
+    const { admin } = buildAdminMock({
+      session: baseSession(),
+      priorGitInput: { input_sha: sha, repository_full_name: "old-owner/old-name" },
+    });
+    mocked.readSourceBase.mockResolvedValueOnce(sha);
+    expect(await processPipelineJob({ admin, job: baseJob() })).toMatchObject({
+      result: "success",
+    });
+    expect(mocked.createSessionSandbox).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: { kind: "checkpoint", sha } }),
+    );
   });
 
   it("fails closed before provisioning when its selected input cannot be read", async () => {

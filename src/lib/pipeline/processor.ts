@@ -680,11 +680,8 @@ async function runStage(input: {
           : "No GitHub installation or repository found for workspace. Connect a GitHub repository in workspace settings.",
       );
     }
-    if (
-      priorGitInput &&
-      (priorGitInput.repository_id !== github.repo.id ||
-        priorGitInput.repository_full_name !== github.repo.full_name)
-    ) {
+    // The saved name is history: a renamed repository keeps its row.
+    if (priorGitInput && priorGitInput.repository_id !== github.repo.id) {
       throw new Error(
         "The pinned Git input belongs to a different repository. Restore the original repository connection before retrying.",
       );

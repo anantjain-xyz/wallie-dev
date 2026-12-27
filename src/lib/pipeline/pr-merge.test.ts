@@ -131,6 +131,25 @@ describe("drainSessionPrMerges", () => {
     ]);
   });
 
+  it("merges and records a pull request by the current name of a renamed repository", async () => {
+    const url = "https://github.com/acme/renamed/pull/7";
+    const h = harness({ reads: [openPr({ url }), { ...mergedPr(), url }] });
+    h.deps.resolveRepository.mockResolvedValue({
+      token: "ghs_merge",
+      repositoryNumericId: 42,
+      repositoryFullName: "acme/renamed",
+    });
+    expect(await drainSessionPrMerges(h.admin, h.deps)).toMatchObject({ merged: 1, failed: 0 });
+    expect(h.deps.createApi).toHaveBeenCalledWith(
+      expect.objectContaining({ repositoryFullName: "acme/renamed" }),
+      "ghs_merge",
+      expect.any(AbortSignal),
+    );
+    expect(h.calls("finish_session_pr_observation_with_merge")).toEqual([
+      expect.objectContaining({ p_pr_url: url, p_pr_state: "merged" }),
+    ]);
+  });
+
   it("settles an already merged PR without merging again", async () => {
     const h = harness({ reads: [mergedPr()] });
     const result = await drainSessionPrMerges(h.admin, h.deps);
