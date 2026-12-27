@@ -10,7 +10,5 @@ export const emailCodeAuthCookieOptions = {
 };
 
 export function normalizeEmailCodeAddress(value: string | null | undefined) {
-  return String(value ?? "")
-    .trim()
-    .toLowerCase();
+  return (value ?? "").trim().toLowerCase();
 }

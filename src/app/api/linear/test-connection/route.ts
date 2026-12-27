@@ -1,17 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 
 import { verifyLinearApiKey } from "@/lib/linear/client";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { workspaceIdParamsSchema } from "@/lib/workspaces";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
-const querySchema = z.object({
-  workspaceId: z.string().uuid("Workspace id is invalid."),
-});
-
 export async function POST(request: NextRequest) {
-  const parsed = querySchema.safeParse({
+  const parsed = workspaceIdParamsSchema.safeParse({
     workspaceId: request.nextUrl.searchParams.get("workspaceId"),
   });
 

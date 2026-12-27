@@ -25,7 +25,7 @@ describe("cleanupExpiredBotMessageImages", () => {
       { id: "b", storage_path: "w/b/b.png", delete_claimed_at: at },
     ]);
     const result = await cleanupExpiredBotMessageImages(client as never);
-    expect(client.rpc).toHaveBeenCalledWith("claim_expired_bot_message_images", { max_count: 100 });
+    expect(client.rpc).toHaveBeenCalledWith("claim_expired_bot_message_images");
     expect(client.storage.from).toHaveBeenCalledWith("bot-message-images");
     expect(remove).toHaveBeenCalledWith(["w/b/a.png", "w/b/b.png"]);
     expect(deleteChain.in).toHaveBeenCalledWith("id", ["a", "b"]);

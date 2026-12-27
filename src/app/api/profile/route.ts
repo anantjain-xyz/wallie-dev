@@ -4,9 +4,11 @@ import {
   buildProfileAvatarPath,
   getProfileAvatarUrl,
   profileAvatarBucket,
+} from "@/lib/storage/profile-avatar";
+import {
   validateProfileAvatarBytes,
   validateProfileAvatarFile,
-} from "@/lib/storage/profile-avatar";
+} from "@/lib/storage/profile-avatar-contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";

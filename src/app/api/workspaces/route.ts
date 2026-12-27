@@ -5,7 +5,7 @@ import { workspaceOnboardingPath } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { createWorkspaceInputSchema, normalizeWorkspaceSlug } from "@/lib/workspaces";
+import { createWorkspaceInputSchema } from "@/lib/workspaces";
 
 function getUserMetadataString(user: { user_metadata?: Record<string, unknown> }, keys: string[]) {
   for (const key of keys) {
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     actor_email: user.email ?? undefined,
     actor_full_name: getUserMetadataString(user, ["full_name", "name"]),
     actor_user_id: user.id,
-    requested_slug: normalizeWorkspaceSlug(parsed.data.slug),
+    requested_slug: parsed.data.slug || undefined,
     workspace_name: parsed.data.name.trim(),
   });
 

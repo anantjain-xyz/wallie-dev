@@ -15,11 +15,8 @@ import {
   workspaceBasePath,
   workspaceOnboardingPath,
 } from "@/lib/routes";
-import {
-  createWorkspaceInputSchema,
-  slugifyWorkspaceName,
-  workspaceSlugPattern,
-} from "@/lib/workspaces";
+import { addressSlugPattern } from "@/lib/slugs";
+import { createWorkspaceInputSchema, slugifyWorkspaceName } from "@/lib/workspaces";
 
 const workspaceAddressFormat =
   "Use lowercase letters or numbers, with single hyphens between words.";
@@ -30,7 +27,7 @@ const workspaceFieldCopy = {
 const addressTakenCopy = "That address was just taken. Try again or choose another address.";
 const slugPreviewReceipt = z.object({
   requested: z.string(),
-  resolved: z.string().regex(workspaceSlugPattern),
+  resolved: z.string().regex(addressSlugPattern),
 });
 const SLUG_PREVIEW_DELAY_MS = 300;
 
@@ -40,12 +37,12 @@ const requestSlugPreview: SlugPreviewRequest = (slug, signal) =>
   fetch(`/api/workspaces/slug-preview?slug=${encodeURIComponent(slug)}`, { signal });
 
 function isWorkspaceSlug(value: string) {
-  return value.length <= 63 && workspaceSlugPattern.test(value);
+  return value.length <= 63 && addressSlugPattern.test(value);
 }
 
 const creationReceipt = z.object({
   redirectTo: z.string(),
-  workspace: z.object({ slug: z.string().regex(workspaceSlugPattern) }),
+  workspace: z.object({ slug: z.string().regex(addressSlugPattern) }),
 });
 
 /**

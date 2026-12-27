@@ -8,17 +8,12 @@ export function isUploadableImageMimeType(value: string): value is UploadableIma
   return (uploadableImageMimeTypes as readonly string[]).includes(value);
 }
 
-/** The words each surface uses when an image is refused. */
-export type ImageUploadErrorCopy = {
-  tooLarge: string;
-};
-
 /** Throws, with words for the member, unless the file is a non-empty image of its declared type under `maxBytes`. */
 export function validateImageFile(
   file: File,
   bytes: Buffer,
   maxBytes: number,
-  copy: ImageUploadErrorCopy,
+  tooLarge: string,
 ): asserts file is File & { type: UploadableImageMimeType } {
   if (!isUploadableImageMimeType(file.type)) {
     throw new Error("Upload a PNG, JPEG, or WebP image.");
@@ -27,7 +22,7 @@ export function validateImageFile(
     throw new Error("The selected image is empty.");
   }
   if (file.size > maxBytes || bytes.length > maxBytes) {
-    throw new Error(copy.tooLarge);
+    throw new Error(tooLarge);
   }
   if (file.size !== bytes.length) {
     throw new Error("The uploaded image size was inconsistent.");

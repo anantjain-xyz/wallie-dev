@@ -2,18 +2,18 @@ import { NextResponse } from "next/server";
 
 import { enforceRateLimit } from "@/lib/rate-limit";
 import {
-  sessionAttachmentWorkspaceParamsSchema,
+  sessionAttachmentExpiryMs,
   type SessionAttachmentMimeType,
   type SessionAttachmentUploadResponse,
 } from "@/lib/storage/contracts";
+import { normalizeImageFileName } from "@/lib/storage/image-upload";
 import {
   createSessionAttachmentIdentity,
-  normalizeSessionAttachmentFileName,
   sessionAttachmentBucket,
-  sessionAttachmentExpiryMs,
   validateSessionAttachmentFile,
 } from "@/lib/storage/session-attachment";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { workspaceIdParamsSchema } from "@/lib/workspaces";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 
@@ -22,7 +22,7 @@ type RouteContext = {
 };
 
 export async function POST(request: Request, context: RouteContext) {
-  const parsedParams = sessionAttachmentWorkspaceParamsSchema.safeParse(await context.params);
+  const parsedParams = workspaceIdParamsSchema.safeParse(await context.params);
   if (!parsedParams.success) {
     return NextResponse.json(
       { error: parsedParams.error.issues[0]?.message ?? "Workspace id is invalid." },
@@ -64,7 +64,7 @@ export async function POST(request: Request, context: RouteContext) {
 
   const admin = createSupabaseAdminClient();
   const identity = createSessionAttachmentIdentity(access.context.workspace.id, file.type);
-  const fileName = normalizeSessionAttachmentFileName(file.name, file.type);
+  const fileName = normalizeImageFileName(file.name, file.type);
   const { error: uploadError } = await uploadWorkspaceObject(admin, {
     bucket: sessionAttachmentBucket,
     bytes,

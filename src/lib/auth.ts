@@ -47,10 +47,6 @@ export function normalizeNextPath(value: string | null | undefined, fallback = "
   }
 }
 
-export function workspaceLoginRedirectPath(workspaceSlug: string) {
-  return normalizeNextPath(workspaceBasePath(workspaceSlug));
-}
-
 export function isWorkspaceInvitationPath(path: string) {
   return path.startsWith("/invite/");
 }

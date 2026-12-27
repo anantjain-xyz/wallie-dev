@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { workspaceIdParamsSchema } from "@/lib/workspaces";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 import {
   buildWorkspaceInvitationAcceptUrl,
@@ -13,7 +14,6 @@ import {
 import {
   createWorkspaceInvitationSchema,
   mapWorkspaceInvitationRow,
-  workspaceInvitationParamsSchema,
   type WorkspaceInvitationResponse,
 } from "@/lib/workspace-invitations/contracts";
 
@@ -28,7 +28,7 @@ type RouteContext = {
 };
 
 export async function POST(request: Request, context: RouteContext) {
-  const parsedParams = workspaceInvitationParamsSchema.safeParse(await context.params);
+  const parsedParams = workspaceIdParamsSchema.safeParse(await context.params);
 
   if (!parsedParams.success) {
     const firstIssue = parsedParams.error.issues[0];

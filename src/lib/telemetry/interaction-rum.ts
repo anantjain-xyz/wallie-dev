@@ -108,7 +108,7 @@ function browserRandom() {
 }
 
 function shouldEmitInteraction() {
-  if (!isProductionTelemetryEnabled() || typeof window === "undefined") return false;
+  if (!isProductionTelemetryEnabled()) return false;
 
   try {
     return chooseSessionSample(window.sessionStorage, browserRandom);
@@ -126,8 +126,6 @@ export function startInteraction(
   routeFrom: RouteTemplate,
   routeTo: RouteTemplate = routeFrom,
 ) {
-  if (typeof performance === "undefined") return;
-
   pendingInteractions.set(action, {
     routeFrom,
     routeTo,
@@ -137,10 +135,8 @@ export function startInteraction(
 }
 
 export function finishInteraction(action: InteractionAction, outcome: InteractionOutcome) {
-  if (typeof performance === "undefined") return null;
-
   const pending = pendingInteractions.get(action);
-  if (!pending) return null;
+  if (!pending) return;
   pendingInteractions.delete(action);
 
   performance.mark(markName(action, "end"));
@@ -152,7 +148,7 @@ export function finishInteraction(action: InteractionAction, outcome: Interactio
     outcome,
     routeFrom: pending.routeFrom,
     routeTo: pending.routeTo,
-    viewportWidth: typeof window === "undefined" ? 1024 : window.innerWidth,
+    viewportWidth: window.innerWidth,
   });
 
   if (shouldEmitInteraction()) {
@@ -160,6 +156,4 @@ export function finishInteraction(action: InteractionAction, outcome: Interactio
       track(INTERACTION_EVENT_NAME, payload);
     });
   }
-
-  return payload;
 }

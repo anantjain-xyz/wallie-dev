@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { workspaceIdParamsSchema } from "@/lib/workspaces";
+
 import type { Tables } from "@/lib/supabase/database.types";
 
 export const workspaceMemberFullNameSchema = z
@@ -15,11 +17,7 @@ export const workspaceMemberFullNameSchema = z
  */
 export const workspaceMemberAssignableRoleSchema = z.enum(["member", "admin"]);
 
-export const workspaceMemberParamsSchema = z.object({
-  workspaceId: z.string().uuid("Workspace id is invalid."),
-});
-
-export const workspaceMemberActionParamsSchema = workspaceMemberParamsSchema.extend({
+export const workspaceMemberActionParamsSchema = workspaceIdParamsSchema.extend({
   memberId: z.string().uuid("Member id is invalid."),
 });
 
