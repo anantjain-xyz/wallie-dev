@@ -4,11 +4,11 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { z } from "zod/v4";
 
-import { benchmarkFrontierSchema } from "@/lib/factory-benchmarks/frontier-contracts";
 import { routingDraftResponseSchema } from "@/lib/model-routing/draft-contracts";
 import { workspaceFactoryDefinitionPath, workspaceRunDetailPath } from "@/lib/routes";
 
 import { signInViaMagicLink } from "./helpers/auth";
+import { readFrontier } from "./helpers/benchmark-frontier";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { switchThemeOnPhone } from "./helpers/theme";
 
@@ -98,11 +98,12 @@ test("previews a saved routing policy and displays its historical decision after
     const benchmarkApi = `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}/benchmarks/experiments/${experimentId}`;
     const { candidateKey, draft } =
       await test.step("Create a real draft from the qualified candidate", async () => {
-        const lookup = await page.request.get(
-          `${benchmarkApi}/frontier?scorerRevisionId=${seeded.accuracyScorerRevisionId}`,
+        const frontier = await readFrontier(
+          admin,
+          fixture,
+          experimentId,
+          seeded.accuracyScorerRevisionId,
         );
-        expect(lookup.ok()).toBe(true);
-        const frontier = benchmarkFrontierSchema.parse(await lookup.json());
         const recommended = frontier.items.filter(({ isRecommended }) => isRecommended).at(-1);
         if (!recommended) throw new Error("The frontier fixture has no qualified recommendation.");
         const draftResponse = await page.request.post(`${benchmarkApi}/routing-drafts`, {

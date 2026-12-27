@@ -11,7 +11,6 @@ import {
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod/v4";
 
-import { benchmarkFrontierSchema } from "@/lib/factory-benchmarks/frontier-contracts";
 import {
   factoryEditorDocumentResponseSchema,
   factoryEditorHistoryResponseSchema,
@@ -21,6 +20,7 @@ import { routingOverrideOptionsSchema } from "@/lib/model-routing/operation-cont
 import { workspaceFactoryDefinitionPath, workspaceRunDetailPath } from "@/lib/routes";
 
 import { signInViaMagicLink } from "./helpers/auth";
+import { readFrontier } from "./helpers/benchmark-frontier";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { expectDropdownValue, selectDropdownOption } from "./helpers/select";
 import { switchThemeOnPhone } from "./helpers/theme";
@@ -105,13 +105,11 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
     await signInViaMagicLink(page, landing, { baseURL: fixture.app, email: fixture.ownerEmail });
     await signInViaMagicLink(reader, landing, { baseURL: fixture.app, email: fixture.viewerEmail });
 
-    const frontier = benchmarkFrontierSchema.parse(
-      await checkedJson(
-        await page.request.get(
-          `${benchmarkApi}/frontier?scorerRevisionId=${seeded.accuracyScorerRevisionId}`,
-        ),
-        200,
-      ),
+    const frontier = await readFrontier(
+      admin,
+      fixture,
+      experimentId,
+      seeded.accuracyScorerRevisionId,
     );
     const [primary, fallback] = frontier.items.filter(({ isRecommended }) => isRecommended);
     if (!primary || !fallback)

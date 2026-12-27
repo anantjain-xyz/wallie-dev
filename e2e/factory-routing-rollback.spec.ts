@@ -11,7 +11,6 @@ import {
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod/v4";
 
-import { benchmarkFrontierSchema } from "@/lib/factory-benchmarks/frontier-contracts";
 import {
   factoryEditorDocumentResponseSchema,
   factoryEditorHistoryResponseSchema,
@@ -29,6 +28,7 @@ import {
 import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
+import { readFrontier } from "./helpers/benchmark-frontier";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { switchThemeOnPhone } from "./helpers/theme";
 
@@ -117,13 +117,11 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await signInViaMagicLink(page, settings, { baseURL: fixture.app, email: fixture.ownerEmail });
 
-    const frontier = benchmarkFrontierSchema.parse(
-      await checkedJson(
-        await page.request.get(
-          `${benchmarkApi}/frontier?scorerRevisionId=${seeded.accuracyScorerRevisionId}`,
-        ),
-        200,
-      ),
+    const frontier = await readFrontier(
+      admin,
+      fixture,
+      experimentId,
+      seeded.accuracyScorerRevisionId,
     );
     const [baselineConfiguration, candidateConfiguration] = frontier.items.filter(
       ({ isRecommended }) => isRecommended,
