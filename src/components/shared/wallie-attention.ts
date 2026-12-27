@@ -11,7 +11,7 @@ import {
   type WallieBotSim,
   type WallieEyeScale,
 } from "./wallie-bot-rig";
-import { type WallieView, wallieHooks, wallieViews } from "./wallie-loop";
+import { type WallieView, wakeWallies, wallieHooks, wallieViews } from "./wallie-loop";
 import type { WallieMood } from "./wallie-rig";
 
 /** Spread onto the element whose hover should make the avatars inside it react. */
@@ -42,6 +42,14 @@ function* botViews(match?: string) {
   }
 }
 
+const simsOf = (views: WallieBotView[]) => new Set(views.map((view) => view.sim as WallieBotSim));
+
+function poke(views: WallieBotView[]) {
+  const sims = simsOf(views);
+  sims.forEach(pokeWallieSim);
+  wakeWallies(sims);
+}
+
 function frame(dt: number, now: number) {
   frameCount += 1;
   const attending = now - focus.t < FOCUS_MS;
@@ -52,6 +60,7 @@ function frame(dt: number, now: number) {
     const flash = flashes.get(view.motionKey ?? "") ?? flashes.get(view.group ?? "");
     view.override = flash && flash.until > now ? flash.mood : undefined;
     const sim = view.sim as WallieBotSim;
+    if (view.override) sim.quiet = 0;
     if (!view.on || done.has(sim)) continue;
     done.add(sim);
     if (view.eye) sim.eye = view.eye;
@@ -76,18 +85,18 @@ export function wallieLookAt(x: number, y: number) {
   focus.x = x;
   focus.y = y;
   focus.t = performance.now();
+  wakeWallies(simsOf([...botViews()].filter((view) => view.on && view.attentive)));
 }
 
 /** Show `mood` for `ms` on every avatar whose `motionKey` or `group` is `key`. */
 export function flashWallie(key: string, mood: WallieMood, ms = 1600) {
   flashes.set(key, { mood, until: performance.now() + ms });
+  wakeWallies(simsOf([...botViews(key)]));
 }
 
 /** Play the hover reaction on every avatar whose `motionKey` or `group` is `key`. */
 export function pokeWallie(key: string) {
-  const poked = new Set<WallieBotSim>();
-  for (const view of botViews(key)) poked.add(view.sim as WallieBotSim);
-  poked.forEach(pokeWallieSim);
+  poke([...botViews(key)]);
 }
 
 let started = false;
@@ -107,8 +116,6 @@ export function startWallieAttention() {
   document.addEventListener("pointerover", (event) => {
     const host = (event.target as Element).closest?.("[data-wallie-poke]");
     if (!host || host.contains(event.relatedTarget as Node | null)) return;
-    const poked = new Set<WallieBotSim>();
-    for (const view of botViews()) if (host.contains(view.el)) poked.add(view.sim as WallieBotSim);
-    poked.forEach(pokeWallieSim);
+    poke([...botViews()].filter((view) => host.contains(view.el)));
   });
 }
