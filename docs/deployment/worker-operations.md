@@ -629,7 +629,8 @@ cleanup can't stop the sandbox, so the reaper retries that stop.
 
 A process death after provider allocation but before `onSandboxCreated` records
 the ID leaves no Wallie-known row for the reaper to match. Such an unrecorded
-resource relies on provider TTL or operator cleanup.
+resource is bounded by provider TTL, and maintenance looks it up by its reserved
+operation ID after `recovery_after`.
 
 The reaper counts a sandbox as reaped only when the provider confirms the stop.
 Each connection reports `listed` (with `stopped` and `stopFailed`) or
@@ -738,7 +739,7 @@ flowchart LR
 | `workspace_resource_operations` contains a sandbox | Allocation was reserved before calling the provider. Its connection revision is fixed. Changes to that provider's credentials wait until ownership transfers or cleanup succeeds; until then the save answers `409`. A replacement for revoked credentials of the same project or account clears settled and recovery-due acquisitions itself. |
 | A recorded sandbox ID cannot be stopped            | Keep its ownership and credentials. Provider errors, missing credentials, or revision mismatches prevent hard deletion, even after the recovery deadline.                                                                                                                                                                                      |
 | An exact sandbox cleanup receipt exists            | Rotation/disconnect verified the stop before discarding credentials. Deletion accepts only the receipt for the same workspace, provider, credential revision, and sandbox ID; audit IDs remain intact.                                                                                                                                         |
-| An acquisition has no recorded ID                  | Wait through the provider acquisition deadline, requested sandbox lifetime, and a ten-minute allowance. Recovery relies on provider-enforced expiry for this crash window; it cannot discover an arbitrary unreturned ID.                                                                                                                      |
+| An acquisition has no recorded ID                  | Wait through the provider acquisition deadline, requested sandbox lifetime, and a ten-minute allowance. Recovery then looks the sandbox up by its reserved operation ID; provider-enforced expiry bounds it until then.                                                                                                                        |
 | An upload has an ambiguous outcome                 | Retain its exact bucket/path for five minutes before retry cleanup. Storage metadata writes also honor the deletion fence.                                                                                                                                                                                                                     |
 
 - Both avatar and attachment prefixes are drained in pages, including nested paths, before the database cascade. A failed list/remove keeps deletion pending.

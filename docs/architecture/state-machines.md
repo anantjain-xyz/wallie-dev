@@ -169,7 +169,7 @@ States: admissible, exhausted. `exhaust_session_execution` moves admissible to e
 
 ### Git continuity release
 
-**State lives in** `internal.git_continuity_release_control` (`enabled`, `revision`), `internal.git_continuity_release_audit`, `internal.session_job_release_deferrals`, `agent_jobs.git_continuity_release_revision`. `public.session_git_continuity_enrollments` (insert-only). **Owners**: `set_git_continuity_release`, `claim_next_agent_job`, `defer_session_job_for_continuity_release`.
+**State lives in** `internal.git_continuity_release_control` (`enabled`, `revision`), `internal.git_continuity_release_audit`, `internal.session_job_release_deferrals`, `agent_jobs.git_continuity_release_revision`, `public.session_git_continuity_enrollments` (insert-only). **Owners**: `set_git_continuity_release`, `claim_next_agent_job`, `defer_session_job_for_continuity_release`.
 
 | From                         | Event                                 | To                             | Guard                       |
 | ---------------------------- | ------------------------------------- | ------------------------------ | --------------------------- |

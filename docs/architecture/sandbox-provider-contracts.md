@@ -315,7 +315,8 @@ A provider change is incomplete until it covers:
   storage and routes, readiness and UI. A new driver that compiles can still
   miss one.
 - Sandboxes allocated before their provider ID is recorded cannot be discovered
-  by the reaper and depend on provider TTL or operator cleanup.
+  by the reaper. Provider TTL bounds them until maintenance looks them up by
+  reserved operation ID after `recovery_after`.
 - Policy-rejected stored Daytona endpoints cause rotation to skip cleanup of the
   previous revision and can strand resources reachable only through the old
   endpoint.
