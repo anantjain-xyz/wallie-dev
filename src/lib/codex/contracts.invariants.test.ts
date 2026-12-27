@@ -36,7 +36,6 @@ describe("the connection status of a saved Codex credential", () => {
                 ? null
                 : new Date(nowMs + lifetimeMs).toISOString().replace("Z", zone),
             account_email: null,
-            auth_reconnect_reason: null,
             auth_reconnect_required: reconnect,
             credential_type: credentialType,
             updated_at: new Date(nowMs).toISOString(),

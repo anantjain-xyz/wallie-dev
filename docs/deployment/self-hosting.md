@@ -222,7 +222,7 @@ The ownership check uses a short-lived GitHub user authorization solely during t
 
 ## 6. Per-workspace setup (in the app, not env vars)
 
-These are entered through the app's **Settings** UI and stored encrypted in your database — they are intentionally **not** environment variables:
+Enter the agent provider in **Settings**, and Linear, GitHub and the sandbox provider in **Workspace → Integrations**. Credentials are stored encrypted in your database — they are intentionally **not** environment variables:
 
 - **Agent provider & model** — Codex, Claude Code, Cursor, or OpenCode, plus the provider credential (ChatGPT sign-in / Codex token / OpenAI key, an Anthropic API key, Cursor browser sign-in, or an OpenCode Zen / per-provider API key). Cursor sign-in is processed by the Wallie worker. Saving an Anthropic, OpenAI or known OpenCode-provider key makes one read-only request to that provider's API from the app server to check the key, so allow outbound HTTPS to those hosts; a key is refused only when the provider says it is invalid; when the provider cannot be reached or denies the check (for example a restricted key), the key is still saved and marked not verified.
 - **Linear API key (optional)** — add one to attach issue context or configure mapped Linear work. [Linked Linear outcomes](../architecture/linear-issue-discovery.md#linked-linear-outcomes) also require the corresponding write permissions on the key.

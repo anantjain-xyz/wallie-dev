@@ -221,6 +221,16 @@ async function loadLinkedSessionPage(
   return data ?? [];
 }
 
+function groupLinkedSessions(sessions: LinkedSession[]) {
+  const groups = new Map<string, LinkedSession[]>();
+  for (const session of sessions) {
+    const group = groups.get(session.workspace_id);
+    if (group) group.push(session);
+    else groups.set(session.workspace_id, [session]);
+  }
+  return groups;
+}
+
 async function forEachWorkspace<T>(
   workspaces: ReadonlyMap<string, T>,
   work: (workspaceId: string, item: T) => Promise<void>,
@@ -387,7 +397,7 @@ export async function reconcileLinearState(
         break;
       }
       if (!sessions.length) break;
-      const workspaces = Map.groupBy(sessions, (session) => session.workspace_id);
+      const workspaces = groupLinkedSessions(sessions);
       const apiKeys = await loadLinearApiKeys(admin, [...workspaces.keys()]);
       if (!apiKeys) {
         result.incomplete = true;

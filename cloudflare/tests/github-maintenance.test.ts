@@ -48,7 +48,6 @@ vi.mock("@/lib/bots/events", () => ({
       botSessionEventRuns.count++;
       return false;
     },
-    running: () => false,
     hasMore: () => false,
   }),
 }));
@@ -588,7 +587,7 @@ it.each([
       // A dispatcher-scheduled pass can start before the spy is installed.
       if (!dispatchFailure) expect(retriedTasks(warn)).toEqual(expectedRetries);
       expect(slackClaims).toBe(Math.min(slackCleanupClaims + 1, 32));
-      expect(rpc).toHaveBeenCalledWith("claim_slack_review_action", {});
+      expect(rpc).toHaveBeenCalledWith("claim_slack_review_action");
       expect(slackReviewClaims).toBe(Math.min(slackReviewCleanupClaims + 1, 32));
       expect(warn).not.toHaveBeenCalledWith(
         "[cloudflare-maintenance] task will retry next cycle",

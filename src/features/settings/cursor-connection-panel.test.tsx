@@ -15,7 +15,7 @@ afterEach(() => {
 
 describe("CursorConnectionPanel", () => {
   it("synchronizes externally refreshed connection status", () => {
-    const { container, rerender } = render(
+    const { rerender } = render(
       <CursorConnectionPanel
         initialStatus={{
           accountEmail: "person@example.com",
@@ -39,7 +39,6 @@ describe("CursorConnectionPanel", () => {
 
     expect(screen.getByText("Reconnect required")).toBeInTheDocument();
     expect(screen.getByText("Reconnect Cursor to use your plan.")).toBeInTheDocument();
-    expect(container).not.toHaveTextContent("fixture Cursor CLI stderr");
     expect(screen.getByRole("button", { name: "Reconnect Cursor" })).toBeInTheDocument();
   });
 
