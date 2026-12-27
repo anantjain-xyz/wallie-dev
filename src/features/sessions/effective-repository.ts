@@ -8,54 +8,34 @@ type SupabaseLike = Pick<SupabaseClient<Database>, "from">;
 
 export type EffectiveSessionRepository = {
   defaultBranch: string | null;
-  defaultProgrammingLanguage: string | null;
   fullName: string;
   githubInstallationId: string;
   htmlUrl: string;
   id: string;
   isArchived: boolean;
-  isPrivate: boolean;
 };
-
-export type EffectiveSessionRepositorySource =
-  | "job_git_input"
-  | "session"
-  | "session_pull_request"
-  // Temporary compatibility: legacy is_primary profiles still contribute a session default.
-  | "workspace_primary_profile"
-  | "workspace_onboarding";
 
 export type EffectiveSessionRepositoryResolution = {
   repository: EffectiveSessionRepository | null;
   repositoryId: string | null;
-  source: EffectiveSessionRepositorySource | null;
 };
 
 const repositorySelect =
-  "id, github_installation_id, full_name, html_url, private, default_programming_language, default_branch, is_archived";
+  "id, github_installation_id, full_name, html_url, default_branch, is_archived";
 
 function mapRepository(
   row: Pick<
     Tables<"github_repositories">,
-    | "default_branch"
-    | "default_programming_language"
-    | "full_name"
-    | "github_installation_id"
-    | "html_url"
-    | "id"
-    | "is_archived"
-    | "private"
+    "default_branch" | "full_name" | "github_installation_id" | "html_url" | "id" | "is_archived"
   >,
 ): EffectiveSessionRepository {
   return {
     defaultBranch: row.default_branch,
-    defaultProgrammingLanguage: row.default_programming_language,
     fullName: row.full_name,
     githubInstallationId: row.github_installation_id,
     htmlUrl: row.html_url,
     id: row.id,
     isArchived: row.is_archived,
-    isPrivate: row.private,
   };
 }
 
@@ -135,22 +115,11 @@ async function loadCandidateRepositoryIds(input: {
   if (onboardingError) throw onboardingError;
 
   return [
-    {
-      repositoryId: sessionRow?.github_repository_id ?? null,
-      source: "session" as const,
-    },
-    {
-      repositoryId: prRow?.github_repository_id ?? null,
-      source: "session_pull_request" as const,
-    },
-    {
-      repositoryId: profileRow?.github_repository_id ?? null,
-      source: "workspace_primary_profile" as const,
-    },
-    {
-      repositoryId: onboardingRow?.selected_github_repository_id ?? null,
-      source: "workspace_onboarding" as const,
-    },
+    sessionRow?.github_repository_id,
+    prRow?.github_repository_id,
+    // Temporary compatibility: legacy is_primary profiles still contribute a session default.
+    profileRow?.github_repository_id,
+    onboardingRow?.selected_github_repository_id,
   ];
 }
 
@@ -173,37 +142,25 @@ export async function resolveEffectiveSessionRepository(input: {
       },
       true,
     );
-    return {
-      repository,
-      repositoryId: input.pinnedRepositoryId,
-      source: "job_git_input",
-    };
+    return { repository, repositoryId: input.pinnedRepositoryId };
   }
   const candidates = await loadCandidateRepositoryIds(input);
 
-  for (const candidate of candidates) {
-    if (!candidate.repositoryId) {
+  for (const repositoryId of candidates) {
+    if (!repositoryId) {
       continue;
     }
 
     const repository = await loadRepository(input.supabase, {
       factoryId: input.factoryId,
-      repositoryId: candidate.repositoryId,
+      repositoryId,
       workspaceId: input.workspaceId,
     });
 
     if (repository) {
-      return {
-        repository,
-        repositoryId: repository.id,
-        source: candidate.source,
-      };
+      return { repository, repositoryId: repository.id };
     }
   }
 
-  return {
-    repository: null,
-    repositoryId: null,
-    source: null,
-  };
+  return { repository: null, repositoryId: null };
 }

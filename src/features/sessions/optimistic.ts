@@ -27,7 +27,6 @@ export type SessionMutationPatch = {
   currentArtifactVersion?: number | null;
   currentStageId?: string;
   phaseCompletion?: SessionPhaseCompletion;
-  phaseCompletions?: SessionPhaseCompletion[];
   phaseStatus?: SessionPhaseStatus;
   rejectionCount?: number;
   title?: string;
@@ -72,16 +71,14 @@ export function applySessionMutationPatch<Session extends OptimisticSession>(
   const currentStage = patch.currentStageId
     ? session.pipeline.stages.find((stage) => stage.id === patch.currentStageId)
     : null;
-  const phaseCompletions =
-    patch.phaseCompletions ??
-    (patch.phaseCompletion
-      ? [
-          ...session.phaseCompletions.filter(
-            (completion) => !sameCompletionStage(completion, patch.phaseCompletion!),
-          ),
-          patch.phaseCompletion,
-        ]
-      : session.phaseCompletions);
+  const phaseCompletions = patch.phaseCompletion
+    ? [
+        ...session.phaseCompletions.filter(
+          (completion) => !sameCompletionStage(completion, patch.phaseCompletion!),
+        ),
+        patch.phaseCompletion,
+      ]
+    : session.phaseCompletions;
 
   return {
     ...session,

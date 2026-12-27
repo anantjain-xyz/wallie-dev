@@ -64,8 +64,7 @@ type SessionCreationCommandResult =
   | { ok: true; session: CreateSessionWithFirstJobResult }
   | { ok: false; failure: SessionCreationFailure };
 
-const repositoryPreflightSelect =
-  "id, full_name, html_url, private, default_programming_language, default_branch, is_archived";
+const repositoryPreflightSelect = "id, full_name, html_url, default_branch, is_archived";
 
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof Error) {
@@ -120,21 +119,17 @@ function factoryAccessDenied() {
 
 function mapWallieSessionRepository(row: {
   default_branch: string | null;
-  default_programming_language: string | null;
   full_name: string;
   html_url: string;
   id: string;
   is_archived: boolean;
-  private: boolean;
 }): WallieSessionRepository {
   return {
     defaultBranch: row.default_branch,
-    defaultProgrammingLanguage: row.default_programming_language,
     fullName: row.full_name,
     htmlUrl: row.html_url,
     id: row.id,
     isArchived: row.is_archived,
-    isPrivate: row.private,
   };
 }
 

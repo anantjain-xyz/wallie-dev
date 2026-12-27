@@ -41,7 +41,7 @@ export async function resolveSessionPhaseState(
 
   return {
     archivedAt: row.archived_at,
-    currentArtifactId: row.current_artifact_id ?? null,
+    currentArtifactId: row.current_artifact_id,
     artifactVersion: row.current_artifact_version,
     currentStage,
     currentStageId: row.current_stage_id,

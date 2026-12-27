@@ -19,7 +19,7 @@ function factoriesSignature(factories: readonly SessionCreationFactory[] | undef
 }
 
 function normalizeFactories(factories: readonly SessionCreationFactory[]) {
-  return [...factories]
+  return factories
     .map(({ id, name }) => ({ id, name }))
     .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
 }
