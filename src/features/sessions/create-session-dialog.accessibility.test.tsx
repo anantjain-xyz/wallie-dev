@@ -119,7 +119,6 @@ describe("factory session composer", () => {
         open={open}
         userId="user-1"
         workspaceId={workspaceId}
-        workspaceSlug="acme"
       />
     </OverlayProvider>
   );
@@ -150,7 +149,6 @@ describe("factory session composer", () => {
             open={open}
             userId="user-1"
             workspaceId={workspaceId}
-            workspaceSlug="acme"
           />
         </OverlayProvider>
       );
@@ -501,7 +499,6 @@ describe("factory session composer", () => {
           open
           userId="user-1"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -536,7 +533,6 @@ describe("factory session composer", () => {
           open
           userId="user-1"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -565,7 +561,6 @@ describe("factory session composer", () => {
           open
           userId="user-1"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -746,7 +741,6 @@ describe("factory session composer", () => {
           open
           userId="user-1"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -769,7 +763,6 @@ describe("factory session composer", () => {
           open
           userId="user-1"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -826,7 +819,6 @@ describe("CreateSessionDialog accessibility", () => {
             open
             userId="user-1"
             workspaceId={workspaceId}
-            workspaceSlug="acme"
           />
         </OverlayProvider>,
       );
@@ -908,7 +900,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="user-1"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -967,7 +958,6 @@ describe("CreateSessionDialog accessibility", () => {
             open
             userId="user-1"
             workspaceId="00000000-0000-4000-8000-000000000001"
-            workspaceSlug="acme"
           />
         </OverlayProvider>,
       );
@@ -1055,7 +1045,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId="00000000-0000-4000-8000-000000000001"
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1111,7 +1100,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId={userId}
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1174,7 +1162,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1237,7 +1224,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1312,7 +1298,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1358,7 +1343,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1399,7 +1383,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1449,7 +1432,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1502,7 +1484,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1551,7 +1532,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId="00000000-0000-4000-8000-000000000001"
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1596,7 +1576,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId="00000000-0000-4000-8000-000000000001"
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1649,7 +1628,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1727,7 +1705,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId="00000000-0000-4000-8000-000000000002"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -1783,7 +1760,6 @@ describe("CreateSessionDialog accessibility", () => {
             open
             userId="00000000-0000-4000-8000-000000000002"
             workspaceId={workspaceId}
-            workspaceSlug="acme"
           />
         </OverlayProvider>,
       );
@@ -2035,7 +2011,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId={key.userId}
           workspaceId={key.workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -2103,7 +2078,6 @@ describe("CreateSessionDialog accessibility", () => {
             open={open}
             userId="user-1"
             workspaceId="workspace-1"
-            workspaceSlug="acme"
           />
         </OverlayProvider>
       );
@@ -2171,7 +2145,6 @@ describe("CreateSessionDialog accessibility", () => {
               open
               userId="user-1"
               workspaceId="workspace-1"
-              workspaceSlug="acme"
               workflowLaunchActivationId={requested}
             />
           </OverlayProvider>,
@@ -2254,7 +2227,6 @@ describe("CreateSessionDialog accessibility", () => {
           open={open}
           userId="user-1"
           workspaceId="workspace-1"
-          workspaceSlug="acme"
           workflowLaunchActivationId={workflowLaunchActivationId}
         />
       </OverlayProvider>
@@ -2337,7 +2309,6 @@ describe("CreateSessionDialog accessibility", () => {
             open
             userId="user-1"
             workspaceId="workspace-1"
-            workspaceSlug="acme"
           />
         </OverlayProvider>,
       );
@@ -2397,7 +2368,6 @@ describe("CreateSessionDialog accessibility", () => {
               open
               userId="user-1"
               workspaceId="workspace-1"
-              workspaceSlug="acme"
             />
           </OverlayProvider>,
         );
@@ -2461,7 +2431,6 @@ describe("CreateSessionDialog accessibility", () => {
             open
             userId="user-1"
             workspaceId="workspace-1"
-            workspaceSlug="acme"
           />
         </OverlayProvider>,
       );
@@ -2523,7 +2492,6 @@ describe("CreateSessionDialog accessibility", () => {
             open
             userId="user-1"
             workspaceId={workspaceId}
-            workspaceSlug="acme"
           />
         </OverlayProvider>,
       );
@@ -2599,7 +2567,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId={userId}
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -2652,7 +2619,6 @@ describe("CreateSessionDialog accessibility", () => {
           open
           userId={userId}
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </OverlayProvider>,
     );
@@ -2696,7 +2662,6 @@ function DraftHarness({
         onClose={() => setOpen(false)}
         userId={userId}
         workspaceId={workspaceId}
-        workspaceSlug="acme"
       />
     </OverlayProvider>
   );
@@ -2769,7 +2734,6 @@ function OptimisticDraftHarness() {
         onPreviewChange={setPreview}
         userId="user-1"
         workspaceId="workspace-1"
-        workspaceSlug="acme"
       />
     </OverlayProvider>
   );

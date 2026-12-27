@@ -78,7 +78,6 @@ function renderDialog(enabled = true) {
           open
           userId="user-1"
           workspaceId={workspaceId}
-          workspaceSlug="acme"
         />
       </DictationAvailabilityProvider>
     </OverlayProvider>,

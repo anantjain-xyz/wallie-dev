@@ -41,3 +41,18 @@ export function insertDictatedText({
     nextValue: `${before}${inserted}${after}`,
   };
 }
+
+/** Inserts at the textarea's live selection, or appends when it isn't focused. */
+export function insertDictatedTextAtCaret(
+  textarea: HTMLTextAreaElement | null,
+  fallbackValue: string,
+  transcript: string,
+): InsertDictatedTextResult {
+  const focused = textarea !== null && document.activeElement === textarea;
+  return insertDictatedText({
+    currentValue: textarea?.value ?? fallbackValue,
+    transcript,
+    selectionStart: focused ? textarea.selectionStart : null,
+    selectionEnd: focused ? textarea.selectionEnd : null,
+  });
+}

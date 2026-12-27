@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 /**
  * Optional New session settings. Below `sm` they collapse behind one "Options" row whose summary
  * names the current choices, so the prompt keeps the space; at `sm` and up the toggle is hidden and
- * the settings always show, exactly as before. The settings stay mounted whether or not they can
+ * the settings always show. The settings stay mounted whether or not they can
  * collapse yet, so refreshed options never remount a field that holds focus or a choice.
  */
 export function SessionOptionsDisclosure({
