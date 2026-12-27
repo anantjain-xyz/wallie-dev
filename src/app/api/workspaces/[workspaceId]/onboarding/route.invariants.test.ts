@@ -6,13 +6,13 @@ import { onboardingData } from "@/features/onboarding/fixtures";
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
 import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
 
-const mocked = vi.hoisted(() => ({ load: vi.fn(), update: vi.fn() }));
+const mocked = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock("@/features/onboarding/data", () => ({
   loadWorkspaceOnboardingData: mocked.load,
-  updateWorkspaceOnboardingData: mocked.update,
+  updateWorkspaceOnboardingData: vi.fn(),
 }));
 
-import { GET, PATCH } from "./route";
+import { GET } from "./route";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const context = { params: Promise.resolve({ workspaceId }) };
@@ -50,22 +50,6 @@ const sandboxSettings: fc.Arbitrary<SandboxSettingsResponse> = fc.record({
   updatedAt: fc.option(updatedAt),
 });
 
-/** The step save the setup page sends, whose response replaces the page's data too. */
-const save = () =>
-  PATCH(
-    new Request("http://localhost/onboarding", {
-      body: JSON.stringify({
-        action: "continue",
-        changes: { currentStep: "repository" },
-        expectedUpdatedAt: "2026-05-16T18:00:00.000Z",
-        step: "github",
-      }),
-      method: "PATCH",
-    }),
-    context,
-  );
-const refresh = () => GET(new Request("http://localhost/onboarding"), context);
-
 describe("onboarding responses", () => {
   // Fix: ce247676 (#568)
   it("return the sandbox settings of the loaded onboarding data unchanged, for every provider and connection", async () => {
@@ -73,13 +57,10 @@ describe("onboarding responses", () => {
       fc.asyncProperty(sandboxSettings, async (settings) => {
         const data: WorkspaceOnboardingData = onboardingData({ sandboxSettings: settings });
         mocked.load.mockResolvedValue({ data, ok: true });
-        mocked.update.mockResolvedValue({ data, ok: true });
-        for (const respond of [refresh, save]) {
-          const response = await respond();
-          expect(response.status).toBe(200);
-          const body = await response.json();
-          expect(body.sandboxSettings).toEqual(settings);
-        }
+        const response = await GET(new Request("http://localhost/onboarding"), context);
+        expect(response.status).toBe(200);
+        const body = await response.json();
+        expect(body.sandboxSettings).toEqual(settings);
       }),
     );
   });

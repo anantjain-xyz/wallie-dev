@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   buildWorkspaceInvitationAcceptUrl: vi.fn(),
@@ -32,6 +32,7 @@ vi.mock("@/lib/workspace-invitations/server", () => ({
   workspaceInvitationExpiresAt: mocked.workspaceInvitationExpiresAt,
 }));
 
+import { POST as resendInvitation } from "./[invitationId]/resend/route";
 import { POST } from "./route";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -304,5 +305,77 @@ describe("POST /api/workspaces/[workspaceId]/invitations", () => {
 
     expect(response.status).toBe(400);
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/workspaces/[workspaceId]/invitations/[invitationId]/resend", () => {
+  const pendingInvitation = { ...savedInvitation, role: "admin", token_hash: "old-hash" };
+  const resend = () =>
+    resendInvitation(new Request("http://localhost/resend", { method: "POST" }), {
+      params: Promise.resolve({ invitationId: savedInvitation.id, workspaceId: WORKSPACE_ID }),
+    });
+
+  beforeEach(() => {
+    setupDefaults();
+    mocked.createWorkspaceInvitationToken.mockReturnValue("new-token");
+    mocked.hashWorkspaceInvitationToken.mockReturnValue("new-hash");
+    mocked.buildWorkspaceInvitationAcceptUrl.mockReturnValue(
+      "https://wallie.dev/auth/confirm?next=%2Finvite%2Fnew-token",
+    );
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("rotates the token and sends the invitation email", async () => {
+    const lookupQuery = selectMaybeQuery({ data: pendingInvitation, error: null });
+    const updateQuery = mutationQuery({
+      data: { ...pendingInvitation, token_hash: "new-hash" },
+      error: null,
+    });
+    wireFrom(lookupQuery, updateQuery);
+
+    const response = await resend();
+
+    expect(response.status).toBe(200);
+    expect(updateQuery.update).toHaveBeenCalledWith(
+      expect.objectContaining({ token_hash: "new-hash" }),
+    );
+    expect(mocked.buildWorkspaceInvitationAcceptUrl).toHaveBeenCalledWith("new-token");
+    expect(mocked.sendWorkspaceInvitationEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acceptUrl: "https://wallie.dev/auth/confirm?next=%2Finvite%2Fnew-token",
+        email: "new@example.com",
+      }),
+    );
+  });
+
+  it("returns a conflict without sending email when the pending version changed", async () => {
+    wireFrom(
+      selectMaybeQuery({ data: pendingInvitation, error: null }),
+      mutationQuery({ data: null, error: null }),
+    );
+    const response = await resend();
+    expect(response.status).toBe(409);
+    expect(mocked.sendWorkspaceInvitationEmail).not.toHaveBeenCalled();
+  });
+
+  it("restores the previous token fields when email delivery fails", async () => {
+    mocked.sendWorkspaceInvitationEmail.mockRejectedValue(new Error("email failed"));
+    const lookupQuery = selectMaybeQuery({ data: pendingInvitation, error: null });
+    const updateQuery = mutationQuery({
+      data: { ...pendingInvitation, token_hash: "new-hash" },
+      error: null,
+    });
+    const restoreQuery = mutationQuery({ data: null, error: null });
+    wireFrom(lookupQuery, updateQuery, restoreQuery);
+
+    const response = await resend();
+
+    expect(response.status).toBe(502);
+    expect(restoreQuery.update).toHaveBeenCalledWith(
+      expect.objectContaining({ full_name: "New Person", token_hash: "old-hash" }),
+    );
   });
 });
