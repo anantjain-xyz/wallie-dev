@@ -279,7 +279,6 @@ type StagedReplay = Awaited<ReturnType<typeof stageBenchmarkReplay>>;
 type RestoredBenchmarkInputs = Omit<StagedReplay, "cleanup"> & {
   sandbox: SandboxHandle;
   signal: AbortSignal;
-  readContext: FactoryRepositoryContextSnapshot[];
 };
 
 type QualifiedSandboxProfile = { image: string; proxyUrl: string; inferenceHost: string };
@@ -293,18 +292,10 @@ type ReplayPolicyPin = {
 
 function exportReplaySnapshot(receipt: StagedReplay["receipt"]) {
   return {
-    version: receipt.version,
-    taskRevisionId: receipt.identity.taskRevisionId,
-    sourceRunId: receipt.identity.sourceRunId,
-    definitionRevisionId: receipt.identity.definitionRevisionId,
-    definitionDigest: receipt.identity.definitionDigest,
-    contextManifestSha256: receipt.identity.contextManifestSha256,
     checkoutSha: receipt.restored.checkoutSha,
     treeSha: receipt.restored.treeSha,
     inputBundleSha256: receipt.restored.bundleSha256,
     restorationReceiptSha256: receipt.receiptSha256,
-    limits: receipt.qualification.limits,
-    candidateChanges: receipt.qualification.candidateChanges,
   };
 }
 
@@ -319,10 +310,6 @@ type IsolatedBenchmarkInputs = {
   signal: AbortSignal;
   inputPath: string;
   snapshot: ReturnType<typeof exportReplaySnapshot>;
-  readContext: Pick<
-    FactoryRepositoryContextSnapshot,
-    "repositoryId" | "commitSha" | "snapshotPath"
-  >[];
   broker: BenchmarkReplayBroker;
   originalPrompt: string;
 };
@@ -339,7 +326,7 @@ export async function withIsolatedBenchmarkReplay<T>(
       ? input.principal
       : { workspaceId: input.access.workspace.id, actorUserId: input.access.user.id };
   return withBenchmarkSandbox(input, "isolated", async (restored, admin, { plan }) => {
-    const { sandbox, signal, inputPath, receipt, readContext } = restored;
+    const { sandbox, signal, inputPath, receipt } = restored;
     const snapshot = exportReplaySnapshot(receipt);
     const broker = await openBenchmarkReplayPolicy({
       admin,
@@ -370,11 +357,6 @@ export async function withIsolatedBenchmarkReplay<T>(
       signal,
       inputPath,
       snapshot,
-      readContext: readContext.map(({ repositoryId, commitSha, snapshotPath }) => ({
-        repositoryId,
-        commitSha,
-        snapshotPath,
-      })),
       broker,
       originalPrompt: plan.text.originalPrompt,
     });
@@ -535,7 +517,7 @@ async function withBenchmarkSandbox<T>(
       await recheckAccess();
       signal.throwIfAborted();
       return inspect(
-        { sandbox, signal, inputPath: restored.inputPath, receipt: restored.receipt, readContext },
+        { sandbox, signal, inputPath: restored.inputPath, receipt: restored.receipt },
         admin,
         { plan, repositoryFullName, baseBranch },
       );

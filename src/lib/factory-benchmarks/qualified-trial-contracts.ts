@@ -9,8 +9,6 @@ import {
 } from "./inference-providers";
 import { replayCommitSchema, replayDigestSchema } from "./replay-contracts";
 
-/** Live runner revisions; each replays against its own registry provider. */
-export const QUALIFIED_BENCHMARK_RUNNERS = BENCHMARK_INFERENCE_RUNNER_REVISIONS;
 export const QUALIFIED_PROMPT_RENDERER_VERSION = 1;
 
 const uuid = z.string().uuid();
@@ -30,7 +28,7 @@ export const qualifiedTrialIdentitySchema = z.object({
 
 export const qualifiedTrialClaimSchema = z
   .object({
-    runnerRevision: z.enum(QUALIFIED_BENCHMARK_RUNNERS),
+    runnerRevision: z.enum(BENCHMARK_INFERENCE_RUNNER_REVISIONS),
     identity: qualifiedTrialIdentitySchema,
     deadlineAt: z.string().datetime({ offset: true }),
     taskRevisionId: uuid,
