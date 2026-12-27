@@ -9,19 +9,15 @@ const openedView = z.object({
   view: z.object({ id: z.string().regex(/^V[A-Z0-9]{2,63}$/) }),
 });
 
-export async function openSlackClarificationModal(
-  input: {
-    botAccessToken: string;
-    triggerId: string;
-    targetId: string;
-    bindingNonce: string;
-    signal?: AbortSignal;
-  },
-  fetcher: typeof fetch = fetch,
-) {
-  const deadline = AbortSignal.timeout(1_800);
-  const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
-  const response = await fetcher("https://slack.com/api/views.open", {
+export async function openSlackClarificationModal(input: {
+  botAccessToken: string;
+  triggerId: string;
+  targetId: string;
+  bindingNonce: string;
+  signal: AbortSignal;
+}) {
+  const signal = AbortSignal.any([input.signal, AbortSignal.timeout(1_800)]);
+  const response = await fetch("https://slack.com/api/views.open", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${input.botAccessToken}`,
@@ -41,11 +37,13 @@ export async function openSlackClarificationModal(
 }
 
 /** Shows a message only to the person who pressed a button, and keeps the card. */
-export async function replyToSlackInteraction(
-  input: { responseUrl: string; threadTs: string | null; text: string; signal: AbortSignal },
-  fetcher: typeof fetch = fetch,
-) {
-  const response = await fetcher(input.responseUrl, {
+export async function replyToSlackInteraction(input: {
+  responseUrl: string;
+  threadTs: string | null;
+  text: string;
+  signal: AbortSignal;
+}) {
+  const response = await fetch(input.responseUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

@@ -97,9 +97,8 @@ export type BotNoteProblem =
   | "invisible_characters";
 
 /** The whitespace `bot_card_input_problem` treats as blank or untrimmed. */
-const NOTE_SPACE = "\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff";
-const NOTE_BLANK = new RegExp(`^[${NOTE_SPACE}]*$`, "u");
-const NOTE_EDGE_SPACE = new RegExp(`^[${NOTE_SPACE}]|[${NOTE_SPACE}]$`, "u");
+const NOTE_BLANK = /^\s*$/u;
+const NOTE_EDGE_SPACE = /^\s|\s$/u;
 
 /**
  * Why a text cannot be a card's drafted (or sent) text, or null: mirrors
@@ -569,23 +568,6 @@ export type BotNewSessionCardPayload = {
   factory: { id: string; slug: string; name: string; is_default: boolean };
   expected: { scope: "factory" | "workspace_default"; definition_digest: string | null };
   input: { title: string | null; prompt: string };
-};
-
-/** `payload` of the system notice `resolve_bot_card` appends (turn_id null). */
-export type BotCardResolutionPayload = {
-  code: "card_resolved";
-  card_message_id: string;
-  outcome: BotCardOutcome;
-  result_code: string | null;
-  /**
-   * The text the member's browser sent for a confirmed or failed text card
-   * (feedback, answer or prompt), present only when it differs from the
-   * drafted text: the member edited it. Absent on every older notice.
-   */
-  sent_text?: string;
-  /** Present when the worker started the new-session card. */
-  session_number?: number;
-  session_path?: string;
 };
 
 /**

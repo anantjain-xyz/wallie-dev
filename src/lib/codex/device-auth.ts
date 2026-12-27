@@ -20,11 +20,12 @@ import { attachDetachedSandbox, createDetachedSandbox, stopSandboxById } from "@
 import { shellQuote } from "@/lib/sandbox/command";
 import { SandboxProviderDeadlineError } from "@/lib/sandbox/lifecycle";
 import { providerLabel } from "@/lib/sandbox/provider-contract";
-import type {
-  DetachedSandboxCommand,
-  DetachedSandboxHandle,
-  SandboxConnection,
-  SandboxProvider,
+import {
+  isSandboxProvider,
+  type DetachedSandboxCommand,
+  type DetachedSandboxHandle,
+  type SandboxConnection,
+  type SandboxProvider,
 } from "@/lib/sandbox/types";
 import { encryptSecretValue, decryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -35,7 +36,6 @@ import {
   WorkspaceDeletingError,
 } from "@/lib/workspaces/resource-operations";
 import type { Database } from "@/lib/supabase/database.types";
-import type { VercelSandboxCredentials } from "@/lib/vercel-sandbox/contracts";
 import {
   formatVercelSandboxError,
   isVercelSandboxApiError,
@@ -120,11 +120,10 @@ const localSandboxes = new Map<string, LocalAuthSandbox>();
 export async function startCodexDeviceAuthFlow(input: {
   connection?: SandboxConnection;
   userId: string;
-  vercelCredentials?: VercelSandboxCredentials;
   workspaceId?: string;
 }): Promise<CodexDeviceAuthSnapshot> {
   const admin = createSupabaseAdminClient();
-  const connection = connectionFromInput(input);
+  const { connection } = input;
   await expireStaleUserFlows(admin, input.userId);
   const completedFlow = await cancelActiveUserFlows(admin, input.userId);
   if (completedFlow) return completedFlow;
@@ -185,23 +184,18 @@ export async function startCodexDeviceAuthFlow(input: {
     if (resourceOperationId) await settleWorkspaceResource(admin, resourceOperationId, true);
     await sandbox.close();
 
-    return (
-      (await refreshFlowFromSandbox(admin, flowRow, {
-        connection,
-        waitMs: PROMPT_WAIT_MS,
-      })) ?? snapshotFromRow(flowRow)
-    );
+    return await refreshFlowFromSandbox(admin, flowRow, { connection, waitMs: PROMPT_WAIT_MS });
   } catch (error) {
     if (resourceOperationId && resourceRecorded) {
       await settleWorkspaceResource(admin, resourceOperationId, false).catch(() => undefined);
     }
-    const message = startAuthErrorMessage(error);
+    const message = authSandboxErrorMessage(error, "Failed to start Codex sign-in.");
     if (sandbox) {
       await sandbox.close().catch(() => undefined);
       await stopSandboxQuietly(sandbox.id, connection);
     }
     if (flowRow) {
-      const failedRow = await markFlowTerminal(admin, flowRow, {
+      const failedRow = await updateFlow(admin, flowRow, {
         encrypted_auth_json: null,
         error: message,
         status: "error",
@@ -272,10 +266,6 @@ function codexAuthReservationError(status: string | null, provider: SandboxProvi
   if (status === "locked") {
     return `${providerLabel(provider)} connection update is already in progress. Try again shortly.`;
   }
-  if (status === "inactive") {
-    // Only before 20261220201400 is applied: the RPC then accepts the default provider only.
-    return `${providerLabel(provider)} isn’t the workspace default sandbox provider yet. Set it as the workspace default to sign in with ChatGPT, or try again shortly.`;
-  }
   if (status === "missing" || status === "invalid" || status === "stale") {
     return `${providerLabel(provider)} connection changed before Codex sign-in started. Refresh and try again.`;
   }
@@ -286,13 +276,12 @@ export async function getCodexDeviceAuthFlowSnapshot(input: {
   connection?: SandboxConnection;
   flowId: string;
   userId: string;
-  vercelCredentials?: VercelSandboxCredentials;
 }): Promise<CodexDeviceAuthSnapshot | null> {
   const admin = createSupabaseAdminClient();
   const row = await getFlowRow(admin, input);
   if (!row) return null;
   return refreshFlowFromSandbox(admin, row, {
-    connection: connectionFromInput(input),
+    connection: input.connection,
     waitMs: POLL_WAIT_MS,
   });
 }
@@ -303,7 +292,6 @@ export async function consumeAuthenticatedCodexDeviceAuthFlow(input: {
 }): Promise<{
   authJson: string;
   metadata: CodexAuthJsonMetadata;
-  snapshot: CodexDeviceAuthSnapshot;
 } | null> {
   const admin = createSupabaseAdminClient();
   const row = await getFlowRow(admin, input);
@@ -321,7 +309,6 @@ export async function consumeAuthenticatedCodexDeviceAuthFlow(input: {
   return {
     authJson,
     metadata,
-    snapshot: snapshotFromRow(row),
   };
 }
 
@@ -329,14 +316,13 @@ export async function deleteCodexDeviceAuthFlow(input: {
   connection?: SandboxConnection;
   flowId: string;
   userId: string;
-  vercelCredentials?: VercelSandboxCredentials;
 }): Promise<boolean> {
   const admin = createSupabaseAdminClient();
   const row = await getFlowRow(admin, input);
   if (!row) return false;
 
   // Stop before deleting: the row is the only record of the sandbox the reaper can match.
-  const connection = await resolveCleanupConnection(admin, row, connectionFromInput(input));
+  const connection = await resolveCleanupConnection(admin, row, input.connection);
   const stopped = await stopSandboxQuietly(row.sandbox_id, connection);
   if (!stopped && isReaperRecoverable(row)) {
     // Keep the finished row, minus its auth cache, so the sandbox reaper can retry the stop.
@@ -357,7 +343,6 @@ export async function cancelCodexDeviceAuthFlow(input: {
   connection?: SandboxConnection;
   flowId: string;
   userId: string;
-  vercelCredentials?: VercelSandboxCredentials;
 }): Promise<boolean> {
   const admin = createSupabaseAdminClient();
   const row = await getFlowRow(admin, input);
@@ -365,7 +350,7 @@ export async function cancelCodexDeviceAuthFlow(input: {
   if (row.status === "canceled") return true;
   // Cancelling never depends on the flow's sandbox connection still being usable:
   // without it, skip the final status read and cancel the flow directly.
-  const connection = await resolveCleanupConnection(admin, row, connectionFromInput(input));
+  const connection = await resolveCleanupConnection(admin, row, input.connection);
   const reachable = connection !== undefined || row.sandbox_provider === null;
 
   if (reachable && CANCELABLE_FLOW_STATUSES.includes(row.status as CodexDeviceAuthStatus)) {
@@ -383,7 +368,7 @@ export async function cancelCodexDeviceAuthFlow(input: {
   // A poll that stores the device code moves the flow from starting to prompted, and
   // the write below then misses it. Statuses only move forward, so this ends.
   while (current && CANCELABLE_FLOW_STATUSES.includes(current.status as CodexDeviceAuthStatus)) {
-    current = await markFlowTerminal(admin, current, {
+    current = await updateFlow(admin, current, {
       canceled_at: new Date().toISOString(),
       encrypted_auth_json: null,
       error: null,
@@ -441,7 +426,7 @@ async function refreshFlowFromSandbox(
 
     const finalOutput = await readFinishedCommandOutput(refreshedCommand, output);
     if (refreshedCommand.exitCode !== 0) {
-      const updated = await markFlowTerminal(admin, row, {
+      const updated = await updateFlow(admin, row, {
         encrypted_auth_json: null,
         error: commandFailureMessage(finalOutput, refreshedCommand.exitCode),
         output_tail: finalOutput,
@@ -453,7 +438,7 @@ async function refreshFlowFromSandbox(
 
     const authJson = await sandbox.readFile(`${codexHomePath(sandbox.homePath)}/auth.json`);
     if (!authJson) {
-      const updated = await markFlowTerminal(admin, row, {
+      const updated = await updateFlow(admin, row, {
         encrypted_auth_json: null,
         error: "Codex login completed without a valid auth cache.",
         output_tail: finalOutput,
@@ -464,7 +449,7 @@ async function refreshFlowFromSandbox(
     }
 
     const metadata = parseCodexChatGptAuthJson(authJson);
-    const updated = await markFlowTerminal(admin, row, {
+    const updated = await updateFlow(admin, row, {
       account_email: metadata.accountEmail,
       account_id: metadata.accountId,
       auth_cache_last_refresh: metadata.lastRefresh,
@@ -484,9 +469,9 @@ async function refreshFlowFromSandbox(
       return expireFlow(admin, row, connection);
     }
 
-    const updated = await markFlowTerminal(admin, row, {
+    const updated = await updateFlow(admin, row, {
       encrypted_auth_json: null,
-      error: pollAuthErrorMessage(error),
+      error: authSandboxErrorMessage(error, "Failed to read Codex sign-in status."),
       status: "error",
     });
     await stopSandboxQuietly(row.sandbox_id, connection);
@@ -520,10 +505,7 @@ async function expireStaleUserFlows(admin: AdminClient, userId: string): Promise
   if (error) throw error;
 
   for (const row of data ?? []) {
-    await refreshFlowFromSandbox(admin, row, {
-      connection: undefined,
-      waitMs: COMMAND_STATUS_WAIT_MS,
-    });
+    await refreshFlowFromSandbox(admin, row, { waitMs: COMMAND_STATUS_WAIT_MS });
   }
 }
 
@@ -540,7 +522,6 @@ async function cancelActiveUserFlows(
 
   for (const row of data ?? []) {
     const refreshed = await refreshFlowFromSandbox(admin, row, {
-      connection: undefined,
       waitMs: COMMAND_STATUS_WAIT_MS,
     });
     if (refreshed.status === "authenticated") {
@@ -558,7 +539,7 @@ async function cancelActiveUserFlows(
       continue;
     }
 
-    await markFlowTerminal(admin, cancellableRow, {
+    await updateFlow(admin, cancellableRow, {
       canceled_at: new Date().toISOString(),
       encrypted_auth_json: null,
       error: null,
@@ -576,7 +557,7 @@ async function expireFlow(
   row: FlowRow,
   connection?: SandboxConnection,
 ): Promise<CodexDeviceAuthSnapshot> {
-  const updated = await markFlowTerminal(admin, row, {
+  const updated = await updateFlow(admin, row, {
     encrypted_auth_json: null,
     error: null,
     status: "expired",
@@ -601,16 +582,6 @@ async function updateFlow(
     .maybeSingle();
   if (error) throw error;
   return data ?? getFlowRow(admin, { flowId: row.id, userId: row.user_id });
-}
-
-async function markFlowTerminal(
-  admin: AdminClient,
-  row: FlowRow,
-  values: Partial<Database["public"]["Tables"]["codex_device_auth_flows"]["Update"]> & {
-    status: CodexDeviceAuthStatus;
-  },
-): Promise<FlowRow | null> {
-  return updateFlow(admin, row, values);
 }
 
 function snapshotFromRow(row: FlowRow): CodexDeviceAuthSnapshot {
@@ -726,7 +697,7 @@ async function stopSandboxQuietly(
 function isReaperRecoverable(row: FlowRow): boolean {
   return (
     row.workspace_id !== null &&
-    normalizeSandboxProvider(row.sandbox_provider) !== null &&
+    isSandboxProvider(row.sandbox_provider) &&
     row.sandbox_connection_revision !== null &&
     !row.sandbox_id.startsWith(PROVISIONING_SANDBOX_PREFIX) &&
     !row.sandbox_id.startsWith(LOCAL_SANDBOX_PREFIX)
@@ -738,8 +709,8 @@ async function resolveFlowConnection(
   row: FlowRow,
   provided?: SandboxConnection,
 ): Promise<SandboxConnection | undefined> {
-  const provider = normalizeSandboxProvider(row.sandbox_provider);
-  if (!provider) return provided;
+  const provider = row.sandbox_provider;
+  if (!isSandboxProvider(provider)) return provided;
   if (
     provided?.provider === provider &&
     (row.sandbox_connection_revision == null ||
@@ -763,20 +734,6 @@ async function resolveCleanupConnection(
   provided?: SandboxConnection,
 ): Promise<SandboxConnection | undefined> {
   return resolveFlowConnection(admin, row, provided).catch(() => undefined);
-}
-
-function connectionFromInput(input: {
-  connection?: SandboxConnection;
-  vercelCredentials?: VercelSandboxCredentials;
-}): SandboxConnection | undefined {
-  if (input.connection) return input.connection;
-  return input.vercelCredentials
-    ? { credentials: input.vercelCredentials, provider: "vercel", revision: "legacy" }
-    : undefined;
-}
-
-function normalizeSandboxProvider(value: string | null): SandboxProvider | null {
-  return value === "vercel" || value === "e2b" || value === "daytona" ? value : null;
 }
 
 function codexDeviceLoginCommand(
@@ -1166,14 +1123,6 @@ function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message;
   if (typeof error === "string" && error.trim().length > 0) return error;
   return fallback;
-}
-
-function startAuthErrorMessage(error: unknown): string {
-  return authSandboxErrorMessage(error, "Failed to start Codex sign-in.");
-}
-
-function pollAuthErrorMessage(error: unknown): string {
-  return authSandboxErrorMessage(error, "Failed to read Codex sign-in status.");
 }
 
 function authSandboxErrorMessage(error: unknown, fallback: string): string {

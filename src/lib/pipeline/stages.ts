@@ -17,7 +17,7 @@ type AdminClient = SupabaseClient<Database>;
 export function mapStageRow(row: Tables<"pipeline_stages">): PipelineStage {
   return {
     anyoneCanApprove: row.anyone_can_approve,
-    approverMemberIds: row.approver_member_ids ?? [],
+    approverMemberIds: row.approver_member_ids,
     description: row.description,
     id: row.id,
     name: row.name,
@@ -71,7 +71,7 @@ export async function loadPipelineWithStages(
     id: pipelineRow.id,
     isDefault: pipelineRow.is_default,
     name: pipelineRow.name,
-    operatingRulesMd: pipelineRow.operating_rules_md ?? "",
+    operatingRulesMd: pipelineRow.operating_rules_md,
     stages: (stageRows ?? []).map(mapStageRow),
   };
 }
@@ -103,7 +103,7 @@ export async function loadPipelineConfigurationWithStages(
     id: pipelineRow.id,
     isDefault: pipelineRow.is_default,
     name: pipelineRow.name,
-    operatingRulesMd: pipelineRow.operating_rules_md ?? "",
+    operatingRulesMd: pipelineRow.operating_rules_md,
     stages: rows.filter((row) => row.archived_at === null).map(mapStageRow),
   };
 }

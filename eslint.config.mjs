@@ -91,7 +91,6 @@ const reactCompilerHookRules = [
  * every `.ts` file that references React or hooks run every rule unchanged.
  */
 function guardNonJsxPluginRules(plugin) {
-  if (!plugin?.rules) return plugin;
   const wrappedRules = {};
   for (const [name, rule] of Object.entries(plugin.rules)) {
     wrappedRules[name] = {

@@ -77,21 +77,25 @@ export const validationPlanSchema = z
   });
 
 export type ValidationPlan = z.infer<typeof validationPlanSchema>;
-export type ValidationEvidenceRecord = {
-  key: string;
-  command: string;
-  provenance: "harness";
-  status: "passed" | "failed" | "stale" | "error";
-  exitCode: number | null;
-  startedAt: string;
-  completedAt: string;
-  commitSha: string | null;
-  treeSha: string | null;
-  finalCommitSha: string | null;
-  finalTreeSha: string | null;
-  reportKeys: string[];
-  missingRequiredReports: string[];
-};
+
+/** Stored OP-507 harness receipts are re-validated before any can support Ready. */
+export const storedEvidenceRecordSchema = z.object({
+  key: z.string().min(1).max(200),
+  command: z.string(),
+  provenance: z.literal("harness"),
+  status: z.enum(["passed", "failed", "stale", "error"]),
+  exitCode: z.number().int().nullable(),
+  startedAt: z.string(),
+  completedAt: z.string(),
+  commitSha: z.string().nullable(),
+  treeSha: z.string().nullable(),
+  finalCommitSha: z.string().nullable(),
+  finalTreeSha: z.string().nullable(),
+  reportKeys: z.array(z.string().max(200)),
+  missingRequiredReports: z.array(z.string().max(200)),
+});
+
+export type ValidationEvidenceRecord = z.infer<typeof storedEvidenceRecordSchema>;
 
 export type ValidationEvidenceAsset = {
   id: string;

@@ -1157,7 +1157,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       finishedAt: null,
     });
     const fetchMock = vi.fn(async () =>
-      Response.json({ created: true, jobId: "queued-job", processScheduled: true, run: freshRun }),
+      Response.json({ created: true, jobId: "queued-job", run: freshRun }),
     );
     vi.stubGlobal("fetch", fetchMock);
     render(
@@ -1238,7 +1238,6 @@ describe("SessionWalliePanel run history lifecycle", () => {
           JSON.stringify({
             created: true,
             jobId: "queued-job",
-            processScheduled: true,
             run: retriedRun,
           }),
           { status: 200 },
@@ -1287,7 +1286,6 @@ describe("SessionWalliePanel run history lifecycle", () => {
             code: "active_job",
             created: false,
             jobId: "job-existing",
-            processScheduled: false,
             run: null,
           }),
           { status: 202 },

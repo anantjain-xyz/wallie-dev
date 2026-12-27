@@ -102,7 +102,6 @@ export function updateCursorConnectionInSettingsData<Data extends SetupData>(
         checkedAt: status.checkedAt,
         connected: status.connected,
         expiresAt: status.expiresAt ?? null,
-        reconnectReason: status.reconnectReason ?? null,
         reconnectRequired: status.reconnectRequired ?? false,
         status: status.connected
           ? "connected"

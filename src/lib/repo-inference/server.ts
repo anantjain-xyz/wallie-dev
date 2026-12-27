@@ -19,11 +19,11 @@ import type { Database, Json, Tables } from "@/lib/supabase/database.types";
 
 type AdminClient = SupabaseClient<Database>;
 
-type InstallationOctokit = {
+export type InstallationOctokit = {
   request: <T = unknown>(route: string, params?: Record<string, unknown>) => Promise<{ data: T }>;
 };
 
-type GitHubAppLike = {
+export type GitHubAppLike = {
   getInstallationOctokit: (installationId: number) => Promise<InstallationOctokit>;
 };
 
@@ -34,7 +34,7 @@ type RepositoryRow = Pick<
 
 type InstallationRow = Pick<Tables<"github_installations">, "installation_id">;
 
-type GitHubFileContent = {
+export type GitHubFileContent = {
   content?: string;
   encoding?: string;
   type?: string;
@@ -50,11 +50,11 @@ export class RepositoryProfileError extends Error {
   }
 }
 
-function defaultAppFactory(): GitHubAppLike {
+export function defaultAppFactory(): GitHubAppLike {
   return new App(resolveGitHubAppConfig()) as unknown as GitHubAppLike;
 }
 
-function splitRepo(fullName: string): { owner: string; repo: string } {
+export function splitRepo(fullName: string): { owner: string; repo: string } {
   const [owner, repo] = fullName.split("/");
   if (!owner || !repo) {
     throw new Error(`Invalid GitHub repository full_name: ${fullName}`);

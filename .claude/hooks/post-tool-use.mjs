@@ -15,7 +15,6 @@ if (input && !hooksDisabled() && typeof filePath === "string") {
   const path = root && relativeToRoot(root, filePath, cwd);
   if (path && existsSync(join(root, path))) {
     const problems = [];
-    const context = [];
 
     const prettier = bin(root, "prettier");
     if (prettier && FORMATTABLE.test(path)) {
@@ -48,17 +47,15 @@ if (input && !hooksDisabled() && typeof filePath === "string") {
       }
     }
 
-    if (/^supabase\/(?:migrations|tests)\/.+\.sql$/.test(path)) {
-      context.push(
-        "SQL changed. With a local stack (`supabase start`), run `supabase db reset`, then `pnpm check:db-tests` (pass changed supabase/tests files to narrow it) and `pnpm db:types:check`; CI runs them in the database-tests job.",
-      );
-    }
-
     if (problems.length > 0) {
       emit({ decision: "block", reason: problems.join("\n\n") });
-    } else if (context.length > 0) {
+    } else if (/^supabase\/(?:migrations|tests)\/.+\.sql$/.test(path)) {
       emit({
-        hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: context.join("\n") },
+        hookSpecificOutput: {
+          hookEventName: "PostToolUse",
+          additionalContext:
+            "SQL changed. With a local stack (`supabase start`), run `supabase db reset`, then `pnpm check:db-tests` (pass changed supabase/tests files to narrow it) and `pnpm db:types:check`; CI runs them in the database-tests job.",
+        },
       });
     }
   }

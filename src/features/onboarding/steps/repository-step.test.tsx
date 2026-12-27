@@ -131,7 +131,6 @@ describe("RepositoryAnalysisStep", () => {
       Response.json({
         onboarding: {
           ...repository("repo-a").onboarding,
-          installedSkillHash: "hash",
           installedSkillVersion: 1,
           status: "ready",
         },

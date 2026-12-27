@@ -105,7 +105,7 @@ if ((report_status != 0)); then
 fi
 
 # Playwright installs its dependency set without recommends; FFmpeg keeps the
-# distribution defaults it was installed with before.
+# distribution defaults.
 if ((${#missing[@]} > 0)); then
   fetch_and_install --no-install-recommends -- "${missing[@]}"
 fi

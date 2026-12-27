@@ -12,9 +12,7 @@ function onboarding(overrides: Partial<WorkspaceOnboardingState> = {}): Workspac
   return {
     completedAt: null,
     completedSteps: [],
-    createdAt: "2026-07-18T00:00:00.000Z",
     currentStep: "github",
-    dismissedAt: null,
     id: "onboarding-1",
     selectedGithubRepositoryId: null,
     skippedSteps: [],

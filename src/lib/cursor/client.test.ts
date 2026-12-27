@@ -11,7 +11,6 @@ describe("discoverCursorModels", () => {
     const reconnectStatus = {
       checkedAt: "2026-08-29T22:00:00.000Z",
       connected: false,
-      reconnectReason: "Reconnect Cursor.",
       reconnectRequired: true,
     };
     const fetchMock = vi

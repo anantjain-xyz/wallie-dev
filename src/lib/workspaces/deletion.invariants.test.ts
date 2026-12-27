@@ -13,7 +13,6 @@ vi.mock("@/lib/sandbox/daytona", () => ({ daytonaSandboxDriver: edge.driver }));
 vi.mock("@/lib/sandbox/vercel", () => ({ vercelSandboxDriver: edge.driver }));
 vi.mock("@/lib/sandbox-connections/server", () => ({
   loadWorkspaceSandboxConnection: edge.connection,
-  providerLabel: (provider: string) => provider,
   SandboxConnectionActiveWorkError: class extends Error {},
 }));
 

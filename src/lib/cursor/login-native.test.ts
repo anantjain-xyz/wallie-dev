@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { DEFAULT_LOGIN_API_KEY_TTL_MS, loginCursor } from "./login-native";
+import { loginCursor } from "./login-native";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -14,8 +14,6 @@ it("uses the pinned SDK challenge and Connect API-key protocol without local sto
     .mockResolvedValueOnce(Response.json({ email: "user@example.invalid" }));
   vi.stubGlobal("fetch", fetch);
   const result = await loginCursor({
-    apiKeyName: "Wallie",
-    apiKeyTtlMs: DEFAULT_LOGIN_API_KEY_TTL_MS,
     onLoginUrl,
   });
   const url = new URL(onLoginUrl.mock.calls[0][0]);
@@ -50,7 +48,7 @@ it("supports the SDK's legacy polling endpoint fallback", async () => {
     .mockResolvedValueOnce(Response.json({ apiKey: "synthetic-api-key" }))
     .mockResolvedValueOnce(Response.json({}));
   vi.stubGlobal("fetch", fetch);
-  await loginCursor({ apiKeyName: "Wallie", apiKeyTtlMs: 1000, onLoginUrl: () => undefined });
+  await loginCursor({ onLoginUrl: () => undefined });
   expect(fetch.mock.calls[1][1].method).toBe("GET");
   expect(new URL(fetch.mock.calls[1][0]).searchParams.has("verifier")).toBe(true);
 });
@@ -61,8 +59,6 @@ it("does not poll or create credentials after cancellation", async () => {
   vi.stubGlobal("fetch", fetch);
   await expect(
     loginCursor({
-      apiKeyName: "Wallie",
-      apiKeyTtlMs: 1000,
       signal: controller.signal,
       onLoginUrl: () => controller.abort(),
     }),
@@ -80,7 +76,7 @@ it("keeps provider response bodies out of login failures", async () => {
       )
       .mockResolvedValueOnce(new Response("private-token-and-provider-detail", { status: 403 })),
   );
-  await expect(
-    loginCursor({ apiKeyName: "Wallie", apiKeyTtlMs: 1000, onLoginUrl: () => undefined }),
-  ).rejects.toThrow("Cursor account request failed.");
+  await expect(loginCursor({ onLoginUrl: () => undefined })).rejects.toThrow(
+    "Cursor account request failed.",
+  );
 });

@@ -168,11 +168,8 @@ const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu;
  * turned into spaces, runs of blank lines collapsed, and anything past
  * `maxChars` code points cut at a whole line, or else at a word with "…".
  */
-export function sanitizeBotThreadSummary(
-  raw: string,
-  secret: string | null,
-  maxChars: number = BOT_THREAD_SUMMARY_LIMITS.maxChars,
-): string | null {
+export function sanitizeBotThreadSummary(raw: string, secret: string | null): string | null {
+  const { maxChars } = BOT_THREAD_SUMMARY_LIMITS;
   let text = raw.replace(/\r\n?/gu, "\n");
   if (secret) text = text.replaceAll(secret, "[REDACTED]");
   text = text

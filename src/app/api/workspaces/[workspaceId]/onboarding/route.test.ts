@@ -49,9 +49,7 @@ const onboardingData: WorkspaceOnboardingData = {
   onboarding: {
     completedAt: null,
     completedSteps: ["github"],
-    createdAt: "2026-05-16T18:00:00.000Z",
     currentStep: "repository",
-    dismissedAt: null,
     id: "onboarding-1",
     selectedGithubRepositoryId: null,
     skippedSteps: [],
@@ -94,7 +92,6 @@ const onboardingData: WorkspaceOnboardingData = {
       connected: true,
       credentialType: "codex_access_token",
       expiresAt: "2026-05-16T20:00:00.000Z",
-      reconnectReason: null,
       reconnectRequired: false,
       status: "connected",
       updatedAt: "2026-05-16T18:00:00.000Z",
@@ -172,7 +169,6 @@ const onboardingData: WorkspaceOnboardingData = {
       e2b: null,
       vercel: {
         connectionRevision: "revision-vercel-1",
-        lastValidatedAt: "2026-05-16T18:00:00.000Z",
         lastValidationError: null,
         projectId: "prj_123",
         projectName: "wallie-sandboxes",
@@ -218,7 +214,6 @@ const mutationDelta: WorkspaceOnboardingMutationDelta = {
     completedAt: null,
     completedSteps: ["github", "repository"],
     currentStep: "pipeline",
-    dismissedAt: null,
     selectedGithubRepositoryId: null,
     skippedSteps: [],
     status: "in_progress",

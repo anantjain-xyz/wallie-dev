@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { isRecord } from "@/lib/agent-runner/is-record";
 import { loadWorkspaceAgentConfig } from "@/lib/agent-runner/workspace-config";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
 import { generateSessionTitle } from "@/lib/sessions/generate-title";
@@ -88,10 +89,7 @@ export const BOT_TOOL_DEFINITIONS: readonly BotToolDefinition[] = [
         "Read one session: its state, current stage, review state, latest run, pull requests, Linear issue and the start of its prompt. Name it by number (preferred) or id.",
       parameters: {
         type: "object",
-        properties: {
-          number: { type: "integer", minimum: 1, description: "The session number, as in #12." },
-          session_id: { type: "string", description: "The session id (UUID)." },
-        },
+        properties: sessionTargetProperties,
         additionalProperties: false,
       },
     },
@@ -456,7 +454,6 @@ const forgetArguments = z.object({ note_id: z.string().trim().uuid() }).strict()
 
 const savedNote = z.object({
   status: z.enum(["saved", "forgotten"]),
-  replayed: z.boolean().optional(),
   note: z.object({ id: z.string().uuid(), note: z.string() }),
 });
 const refusedNote = z.object({
@@ -561,8 +558,6 @@ function failure(
 }
 
 type JsonRecord = Record<string, unknown>;
-const isRecord = (value: unknown): value is JsonRecord =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 /**
  * List fields a result may shorten, and from which end. Conversations drop
@@ -766,7 +761,7 @@ export async function runBotTool(
           ...(args.version !== undefined ? { p_version: args.version } : {}),
         })
         .abortSignal(rpcSignal);
-      const artifact = `${args.stage ? `the ${args.stage.slice(0, 60)}` : "the latest"} artifact`;
+      const artifact = `${args.stage ? `the ${args.stage}` : "the latest"} artifact`;
       const summary = `Read ${args.version !== undefined ? `version ${args.version} of ` : ""}${artifact} of ${sessionLabel(args)}`;
       return settle(error, data, summary, loggedArguments(args));
     }
@@ -852,13 +847,12 @@ export async function runBotTool(
       const parsed = newSessionArguments.safeParse(raw);
       if (!parsed.success) return invalid("Proposed a new session", parsed.error);
       const { factory, title, prompt } = parsed.data;
-      const slug = factory.slice(0, 60);
       const proposed = await proposeCard(admin, identity, turnStep, rpcSignal, {
         action: "create_session",
         number: null,
         input: { factory, ...(title !== undefined ? { title } : {}), prompt },
-        label: `a new session in ${slug}`,
-        logged: newSessionLogEntry({ slug, title, prompt }),
+        label: `a new session in ${factory}`,
+        logged: newSessionLogEntry({ slug: factory, title, prompt }),
       });
       if (proposed.kind !== "result" || proposed.stored !== "card") return proposed;
       const { card } = proposedCard.parse(JSON.parse(proposed.content));
@@ -866,7 +860,7 @@ export async function runBotTool(
         admin,
         identity,
         signal,
-        { messageId: card.message_id, slug, title, prompt },
+        { messageId: card.message_id, slug: factory, title, prompt },
         turnStep.workspaceId,
       );
     }

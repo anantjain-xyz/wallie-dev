@@ -91,7 +91,7 @@ applied and `src/lib/supabase/database.types.ts` copied into that project.
 
 ```bash
 pnpm check
-pnpm check:types-drift "$fixture_project"
+pnpm db:types:check "$fixture_project"
 pnpm check:db-tests --workdir "$fixture_project"
 WALLIE_CONTINUITY_SUPABASE_WORKDIR="$fixture_project" pnpm check:continuity
 pnpm build

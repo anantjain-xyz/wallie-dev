@@ -204,7 +204,6 @@ export async function configureTransport(input: {
   );
   seams.runner.mockImplementation(() => ({
     provider: "codex",
-    requiresSandbox: true,
     start: async function* (start: AgentRunnerStartInput) {
       state.runnerStarts++;
       assert(start.sandbox, "Runner must receive a real local sandbox.");

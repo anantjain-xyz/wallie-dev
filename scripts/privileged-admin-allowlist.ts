@@ -165,8 +165,6 @@ export const privilegedAdminClientAllowlist = [
   "src/lib/factory-read-api/server.ts",
   "src/lib/factory-session-mutations/server.ts",
   "src/lib/pipeline/approval.ts",
-  "src/lib/pipeline/pr-readiness.ts",
-  "src/lib/pipeline/processor.ts",
   "src/lib/run-exports/access.ts",
   "src/lib/sessions/creation-command.ts",
   "src/lib/sessions/follow-up-command.ts",

@@ -18,16 +18,12 @@ const DAY = 24 * 60 * 60 * 1000;
 function invitation(index: number, expiresAt: number): WorkspaceInvitation {
   const createdAt = new Date(expiresAt - 7 * DAY).toISOString();
   return {
-    acceptedAt: null,
-    acceptedByMemberId: null,
     createdAt,
     email: `person-${index}@example.com`,
     expiresAt: new Date(expiresAt).toISOString(),
     fullName: null,
     id: `invitation-${index}`,
-    invitedByMemberId: null,
     lastSentAt: createdAt,
-    revokedAt: null,
     role: "member",
     status: "pending",
     updatedAt: createdAt,

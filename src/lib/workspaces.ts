@@ -2,15 +2,13 @@ import { z } from "zod";
 
 import { addressSlugPattern, slugifyAddress } from "@/lib/slugs";
 
-export const workspaceSlugPattern = addressSlugPattern;
-
 export const createWorkspaceInputSchema = z.object({
   name: z.string().trim().min(1, "Workspace name is required.").max(80),
   slug: z
     .string()
     .trim()
     .max(63, "Workspace slugs must stay under 64 characters.")
-    .regex(workspaceSlugPattern, "Use lowercase letters, numbers, and single hyphens only.")
+    .regex(addressSlugPattern, "Use lowercase letters, numbers, and single hyphens only.")
     .optional()
     .or(z.literal("")),
 });
@@ -19,7 +17,7 @@ export const createWorkspaceInputSchema = z.object({
 export const workspaceSlugPreviewQuerySchema = z
   .string()
   .max(63, "Workspace slugs must stay under 64 characters.")
-  .regex(workspaceSlugPattern, "Use lowercase letters, numbers, and single hyphens only.");
+  .regex(addressSlugPattern, "Use lowercase letters, numbers, and single hyphens only.");
 
 export const workspaceIdParamsSchema = z.object({
   workspaceId: z.string().uuid("Workspace id is invalid."),
@@ -36,12 +34,6 @@ export const updateWorkspaceNamePayloadSchema = z.object({
 export const deleteWorkspacePayloadSchema = z.object({
   confirmation: z.string().min(1, "Type the workspace name to confirm deletion."),
 });
-
-export function normalizeWorkspaceSlug(value: string | null | undefined) {
-  const normalized = value?.trim().toLowerCase();
-
-  return normalized ? normalized : undefined;
-}
 
 /**
  * The address Wallie derives from a workspace name, capped at 63 characters

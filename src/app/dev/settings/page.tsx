@@ -156,16 +156,12 @@ export default async function SettingsPreviewPage({
   };
   let workspaceInvitations: WorkspaceInvitation[] = [
     {
-      acceptedAt: null,
-      acceptedByMemberId: null,
       createdAt: "2026-05-16T18:00:00.000Z",
       email: "jordan@example.test",
       expiresAt: "2099-05-16T18:00:00.000Z",
       fullName: "Jordan Lee",
       id: "44444444-4444-4444-8444-444444444444",
-      invitedByMemberId: onboarding.currentMember.id,
       lastSentAt: null,
-      revokedAt: null,
       role: "member",
       status: "pending",
       updatedAt: "2026-05-16T18:00:00.000Z",

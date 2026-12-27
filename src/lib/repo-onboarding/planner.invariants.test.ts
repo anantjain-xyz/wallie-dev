@@ -12,7 +12,6 @@ import {
   RETIRED_WALLIE_SKILL_FILES,
   UPGRADABLE_WALLIE_LEGACY_FILES,
   WALLIE_AGENTS_INSTRUCTIONS,
-  WALLIE_SKILL_VERSION,
 } from "@/lib/repo-onboarding/skills";
 
 // SHA-256 of every body Wallie ever wrote, taken from the Git history of skills.ts
@@ -123,7 +122,6 @@ function planFor(tree: Record<string, Found>) {
         content: found.kind === "absent" ? null : found.content,
       }),
     ),
-    skillVersion: WALLIE_SKILL_VERSION,
   });
 }
 

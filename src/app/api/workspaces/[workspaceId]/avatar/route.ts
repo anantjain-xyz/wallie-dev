@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 
-import { workspaceAvatarParamsSchema } from "@/lib/storage/contracts";
 import {
   buildWorkspaceAvatarPath,
   getWorkspaceAvatarUrl,
@@ -8,6 +7,7 @@ import {
   workspaceAvatarBucket,
 } from "@/lib/storage/workspace-avatar";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { workspaceIdParamsSchema } from "@/lib/workspaces";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 import { uploadWorkspaceObject } from "@/lib/workspaces/resource-operations";
 
@@ -19,7 +19,7 @@ type WorkspaceAvatarRouteContext = {
 
 export async function POST(request: Request, context: WorkspaceAvatarRouteContext) {
   const params = await context.params;
-  const parsedParams = workspaceAvatarParamsSchema.safeParse(params);
+  const parsedParams = workspaceIdParamsSchema.safeParse(params);
 
   if (!parsedParams.success) {
     const firstIssue = parsedParams.error.issues[0];

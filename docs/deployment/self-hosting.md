@@ -134,7 +134,7 @@ For the packaged Docker image and runtime configuration smoke check, see [Web co
 
 3. Deploy, then point your domain at the deployment so `NEXT_PUBLIC_APP_URL` matches the real origin.
 
-> **Session sandbox credentials:** hosting the web app on Vercel does not replace the per-workspace sandbox connection. Connect and test the selected provider in Settings (step 6). The `VERCEL_*` environment credentials described in step 4 are for operator/helper sandboxes; they do not make a workspace ready to run sessions.
+> **Session sandbox credentials:** hosting the web app on Vercel does not replace the per-workspace sandbox connection. Connect and test the selected provider in Workspace → Integrations (step 6). The `VERCEL_*` environment credentials described in step 4 are for operator/helper sandboxes; they do not make a workspace ready to run sessions.
 
 ## 4. Deploy the worker
 
@@ -162,7 +162,7 @@ how checked-in dispatch defaults interact with automatic deployments.
 Supply the current Supabase/encryption/GitHub credentials through Cloudflare
 secrets and matching public connection variables. Configure the same wake secret
 on Vercel and Cloudflare and set Vercel's `WALLIE_WORKER_WAKE_URL` to the Worker's
-`/internal/wake` endpoint. Workspace sandbox connections remain in Settings.
+`/internal/wake` endpoint. Workspace sandbox connections remain in Workspace → Integrations.
 
 For local development, run `pnpm dev` and `pnpm worker`, or use `pnpm worker:dev`
 with local Supabase values in an ignored `.dev.vars` file. Generic Node/container
@@ -210,7 +210,7 @@ The ownership check uses a short-lived GitHub user authorization solely during t
 
 ## 6. Per-workspace setup (in the app, not env vars)
 
-These are entered through the app's **Settings** UI and stored encrypted in your database — they are intentionally **not** environment variables:
+Enter the agent provider in **Settings**, and Linear, GitHub and the sandbox provider in **Workspace → Integrations**. Credentials are stored encrypted in your database — they are intentionally **not** environment variables:
 
 - **Agent provider & model** — Codex, Claude Code, Cursor, or OpenCode, plus the provider credential (ChatGPT sign-in / Codex token / OpenAI key, an Anthropic API key, Cursor browser sign-in, or an OpenCode Zen / per-provider API key). Cursor sign-in is processed by the Wallie worker. Saving an Anthropic, OpenAI or known OpenCode-provider key makes one read-only request to that provider's API from the app server to check the key, so allow outbound HTTPS to those hosts; a key is refused only when the provider says it is invalid; when the provider cannot be reached or denies the check (for example a restricted key), the key is still saved and marked not verified.
 - **Linear API key (optional)** — add one to attach issue context or configure mapped Linear work. [Linked Linear outcomes](../architecture/linear-issue-discovery.md#linked-linear-outcomes) also require the corresponding write permissions on the key.

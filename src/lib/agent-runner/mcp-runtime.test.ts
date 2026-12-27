@@ -55,7 +55,7 @@ it.each(["completion", "timeout", "cancellation", "setup failure"])(
         signal: controller.signal,
         material,
       });
-      await scoped.stageCredentials(material, safety);
+      await scoped.stageCredentials(safety);
       await sandbox.writeFile(`${credentialPath}.ready`, "ready\n");
       if (result === "setup failure") throw new Error("The adapter setup failed.");
       if (result === "completion") {

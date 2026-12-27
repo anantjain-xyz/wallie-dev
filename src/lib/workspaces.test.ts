@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  normalizeWorkspaceSlug,
-  slugifyWorkspaceName,
-  updateWorkspaceNamePayloadSchema,
-} from "@/lib/workspaces";
+import { slugifyWorkspaceName, updateWorkspaceNamePayloadSchema } from "@/lib/workspaces";
 
 describe("workspace helpers", () => {
   it("slugifies workspace names for client previews", () => {
@@ -17,12 +13,6 @@ describe("workspace helpers", () => {
       "long-name-long-name-long-name-long-name-long-name-long-name-lon",
     );
     expect(slugifyWorkspaceName(`${"c".repeat(62)} d`)).toBe("c".repeat(62));
-  });
-
-  it("normalizes optional slug overrides", () => {
-    expect(normalizeWorkspaceSlug(" Northwind-Labs ")).toBe("northwind-labs");
-    expect(normalizeWorkspaceSlug("   ")).toBeUndefined();
-    expect(normalizeWorkspaceSlug(null)).toBeUndefined();
   });
 });
 

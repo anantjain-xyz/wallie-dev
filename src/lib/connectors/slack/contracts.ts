@@ -14,6 +14,12 @@ export const slackAppIdSchema = z.string().regex(/^A[A-Z0-9]{2,31}$/);
 export const slackUserIdSchema = z.string().regex(/^[UW][A-Z0-9]{2,31}$/);
 export const slackChannelIdSchema = z.string().regex(/^[CG][A-Z0-9]{2,31}$/);
 
+export const slackTimestampSchema = z.string().regex(/^[1-9][0-9]{0,11}\.[0-9]{6}$/);
+
+export function isLaterSlackTimestamp(later: string, earlier: string): boolean {
+  return later.length === earlier.length ? later > earlier : later.length > earlier.length;
+}
+
 export const slackConnectorSetupSchema = z.strictObject({
   configured: z.boolean(),
   canConfigure: z.boolean(),

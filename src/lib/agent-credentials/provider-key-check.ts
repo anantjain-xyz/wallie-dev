@@ -134,10 +134,7 @@ export async function checkProviderKey(
   if (status >= 200 && status < 300) {
     return { message: `${label} accepted this key.`, service, status: "verified" };
   }
-  const invalidKey =
-    status === 401 &&
-    (check.unauthorized === "invalid_key" ||
-      (check.unauthorized === "error_code" && invalidKeyCode));
+  const invalidKey = status === 401 && (check.unauthorized === "invalid_key" || invalidKeyCode);
   if (invalidKey) {
     return {
       message: `${label} rejected this key. Check that you copied the whole key and that it hasn’t been revoked or disabled.`,

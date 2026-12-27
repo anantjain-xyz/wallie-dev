@@ -10,7 +10,6 @@ import type { Database } from "@/lib/supabase/database.types";
 
 const loginCursor = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/cursor/login-native", () => ({
-  DEFAULT_LOGIN_API_KEY_TTL_MS: 7_776_000_000,
   loginCursor,
 }));
 vi.mock("@/lib/secrets/crypto", () => ({

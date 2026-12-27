@@ -12,7 +12,7 @@
  * Throwing leaves the caller's existing token in place (`ensureValidToken`
  * ignores the error). Returning an empty string would replace it.
  */
-function readOidcToken() {
+export async function getVercelOidcToken() {
   const token = process.env.VERCEL_OIDC_TOKEN;
   if (!token) {
     throw new Error(
@@ -20,42 +20,4 @@ function readOidcToken() {
     );
   }
   return token;
-}
-
-export class AccessTokenMissingError extends Error {
-  constructor() {
-    super("Vercel access token missing");
-    this.name = "AccessTokenMissingError";
-  }
-}
-
-export class RefreshAccessTokenFailedError extends Error {
-  constructor(message = "Failed to refresh Vercel access token") {
-    super(message);
-    this.name = "RefreshAccessTokenFailedError";
-  }
-}
-
-export function getContext() {
-  return {};
-}
-
-export function getVercelOidcTokenSync() {
-  return readOidcToken();
-}
-
-export async function getVercelOidcToken() {
-  return readOidcToken();
-}
-
-export async function getVercelToken() {
-  throw new Error("getVercelToken is not supported in the Cloudflare worker");
-}
-
-export async function exchangeVercelOidcToken() {
-  throw new Error("exchangeVercelOidcToken is not supported in the Cloudflare worker");
-}
-
-export async function verifyVercelOidcToken() {
-  throw new Error("verifyVercelOidcToken is not supported in the Cloudflare worker");
 }

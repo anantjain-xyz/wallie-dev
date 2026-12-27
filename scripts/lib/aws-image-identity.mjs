@@ -15,7 +15,6 @@ function nameWithPath(value) {
 export function stableAwsIdentity(identity, expectedAccount, expectedPartition) {
   if (
     typeof expectedAccount !== "string" ||
-    expectedAccount.length !== 12 ||
     !/^\d{12}$/.test(expectedAccount) ||
     !["aws", "aws-cn", "aws-us-gov"].includes(expectedPartition) ||
     !identity ||

@@ -152,7 +152,6 @@ beforeAll(() => {
     commits.push(git(author, "rev-parse", "HEAD"));
     git(author, "push", "-q", remote, `HEAD:refs/keep/${index}`);
   }
-  git(remote, "update-ref", "refs/heads/wallie/pr", commits[1]);
   mocked.boot = (repoPath: string): Machine => {
     const directory = join(root, `machine-${machines++}`);
     const repo = join(directory, "repo");
@@ -207,7 +206,7 @@ function setDefaultBranch(branches: { main?: number; trunk?: number }) {
 const request = (mode?: SandboxCheckoutMode) => ({
   agentProvider: "codex" as const,
   baseBranch: "main",
-  branch: mode?.kind === "checkout-pr" ? mode.prBranch : "wallie/session",
+  branch: "wallie/session",
   installationToken: "installation-token",
   mode,
   repoFullName: "acme/app",
@@ -247,10 +246,10 @@ describe("a session sandbox", () => {
   // Fix: 59503f56 (#179)
   it.each(
     [...SANDBOX_PROVIDER_IDS, "fake" as const].flatMap((provider) =>
-      // The local fake has no remote to restore a checkpoint or a pull request from.
+      // The local fake has no remote to restore a checkpoint from.
       (provider === "fake"
         ? (["fresh-branch"] as const)
-        : (["fresh-branch", "checkout-pr", "checkpoint"] as const)
+        : (["fresh-branch", "checkpoint"] as const)
       ).map((kind) => [provider, kind] as const),
     ),
   )(
@@ -259,7 +258,6 @@ describe("a session sandbox", () => {
       setDefaultBranch({ main: 2 });
       const modes = {
         checkpoint: { kind: "checkpoint", sha: commits[0] },
-        "checkout-pr": { kind: "checkout-pr", prBranch: "wallie/pr" },
         "fresh-branch": { kind: "fresh-branch" },
       } satisfies Record<typeof kind, SandboxCheckoutMode>;
       const sandbox = await createSessionSandbox({

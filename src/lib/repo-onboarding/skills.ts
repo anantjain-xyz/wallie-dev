@@ -1,9 +1,5 @@
 import { createHash } from "node:crypto";
 
-import { CURRENT_WALLIE_SKILL_VERSION } from "@/lib/repo-onboarding/contracts";
-
-export const WALLIE_SKILL_VERSION = CURRENT_WALLIE_SKILL_VERSION;
-
 export type DefaultWallieSkill = {
   content: string;
   name: string;

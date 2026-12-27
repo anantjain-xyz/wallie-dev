@@ -1,11 +1,19 @@
 import "server-only";
 
-import { App } from "@octokit/app";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { resolveGitHubAppConfig } from "@/features/github/config";
-import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts";
+import {
+  defaultAppFactory,
+  splitRepo,
+  type GitHubAppLike,
+  type GitHubFileContent,
+  type InstallationOctokit,
+} from "@/lib/repo-inference/server";
+import {
+  CURRENT_WALLIE_SKILL_VERSION,
+  type RepositoryOnboardingState,
+} from "@/lib/repo-onboarding/contracts";
 import {
   buildRepositoryOnboardingPlan,
   type ExistingRepositoryFile,
@@ -14,36 +22,26 @@ import {
   DEFAULT_WALLIE_SKILLS,
   RETIRED_WALLIE_SKILL_PATHS,
   WALLIE_AGENTS_INSTRUCTIONS_PATH,
-  WALLIE_SKILL_VERSION,
   wallieSkillManifestHash,
 } from "@/lib/repo-onboarding/skills";
-import type { Database, Json } from "@/lib/supabase/database.types";
+import type { Database, Json, Tables } from "@/lib/supabase/database.types";
 import { WorkspaceDeletingError } from "@/lib/workspaces/resource-operations";
 
 type AdminClient = SupabaseClient<Database>;
 
-type InstallationOctokit = {
-  request: <T = unknown>(route: string, params?: Record<string, unknown>) => Promise<{ data: T }>;
-};
+type RepositoryRow = Pick<
+  Tables<"github_repositories">,
+  | "default_branch"
+  | "full_name"
+  | "github_installation_id"
+  | "id"
+  | "is_archived"
+  | "name"
+  | "repo_id"
+  | "workspace_id"
+>;
 
-type GitHubAppLike = {
-  getInstallationOctokit: (installationId: number) => Promise<InstallationOctokit>;
-};
-
-type RepositoryRow = {
-  default_branch: string | null;
-  full_name: string;
-  github_installation_id: string;
-  id: string;
-  is_archived: boolean;
-  name: string;
-  repo_id: number;
-  workspace_id: string;
-};
-
-type InstallationRow = {
-  installation_id: number;
-};
+type InstallationRow = Pick<Tables<"github_installations">, "installation_id">;
 
 type OnboardingRow = {
   conflict_report: unknown;
@@ -102,12 +100,6 @@ type SetupPullRequest = Required<CreatedSetupResources> & {
   prUrl: string;
 };
 
-type GitHubFileContent = {
-  content?: string;
-  encoding?: string;
-  type?: string;
-};
-
 export type StartRepositoryOnboardingResult = {
   onboarding: RepositoryOnboardingState;
   pullRequestResult?: "created" | "existing";
@@ -117,10 +109,6 @@ export type MarkRepositoryOnboardingReadyResult = {
   onboarding: RepositoryOnboardingState;
 };
 
-function defaultAppFactory(): GitHubAppLike {
-  return new App(resolveGitHubAppConfig()) as unknown as GitHubAppLike;
-}
-
 function mapOnboardingRow(
   row: OnboardingRow | null,
   repositoryId: string,
@@ -129,23 +117,12 @@ function mapOnboardingRow(
   return {
     conflictReport: conflictReport as RepositoryOnboardingState["conflictReport"],
     githubRepositoryId: repositoryId,
-    installedSkillHash: row?.installed_skill_hash ?? null,
     installedSkillVersion: row?.installed_skill_version ?? null,
-    lastError: row?.last_error ?? null,
-    setupBranchName: row?.setup_branch_name ?? null,
     setupPrNumber: row?.setup_pr_number ?? null,
     setupPrUrl: row?.setup_pr_url ?? null,
     status: row?.status ?? "not_set_up",
     updatedAt: row?.updated_at ?? null,
   };
-}
-
-function splitRepo(fullName: string): { owner: string; repo: string } {
-  const [owner, repo] = fullName.split("/");
-  if (!owner || !repo) {
-    throw new Error(`Invalid GitHub repository full_name: ${fullName}`);
-  }
-  return { owner, repo };
 }
 
 function safeBranchSegment(value: string): string {
@@ -192,10 +169,7 @@ async function loadRepository(
   if (installationError) throw installationError;
   if (!installation) throw new Error("GitHub installation not found for repository.");
 
-  return {
-    installation,
-    repository: repository as RepositoryRow,
-  };
+  return { installation, repository };
 }
 
 export async function markRepositoryOnboardingReady(input: {
@@ -209,8 +183,7 @@ export async function markRepositoryOnboardingReady(input: {
     admin: input.admin,
     conflictReport: [],
     installedSkillHash: wallieSkillManifestHash(),
-    installedSkillVersion: WALLIE_SKILL_VERSION,
-    lastError: null,
+    installedSkillVersion: CURRENT_WALLIE_SKILL_VERSION,
     repositoryId: input.repositoryId,
     setupBranchName: null,
     setupPrNumber: null,
@@ -258,7 +231,6 @@ type OnboardingStateWrite = {
   conflictReport?: unknown;
   installedSkillHash?: string | null;
   installedSkillVersion?: number | null;
-  lastError?: string | null;
   repositoryId: string;
   setupBranchName?: string | null;
   setupPrNumber?: number | null;
@@ -273,7 +245,7 @@ function onboardingStateValues(input: OnboardingStateWrite) {
     github_repository_id: input.repositoryId,
     installed_skill_hash: input.installedSkillHash ?? null,
     installed_skill_version: input.installedSkillVersion ?? null,
-    last_error: input.lastError ?? null,
+    last_error: null,
     setup_branch_name: input.setupBranchName ?? null,
     setup_pr_number: input.setupPrNumber ?? null,
     setup_pr_url: input.setupPrUrl ?? null,
@@ -726,10 +698,7 @@ export async function startRepositoryOnboarding(input: {
   const existingFiles = await Promise.all(
     paths.map((path) => readExistingFile({ octokit, owner, path, ref: baseBranch, repo })),
   );
-  const plan = buildRepositoryOnboardingPlan({
-    existingFiles,
-    skillVersion: WALLIE_SKILL_VERSION,
-  });
+  const plan = buildRepositoryOnboardingPlan({ existingFiles });
   const existingOnboarding = await loadOnboardingRow(input);
   const hasChanges = plan.filesToCreate.length > 0 || plan.filesToDelete.length > 0;
 
@@ -766,7 +735,7 @@ export async function startRepositoryOnboarding(input: {
       admin: input.admin,
       conflictReport: [],
       installedSkillHash: plan.manifestHash,
-      installedSkillVersion: plan.skillVersion,
+      installedSkillVersion: CURRENT_WALLIE_SKILL_VERSION,
       repositoryId: input.repositoryId,
       status: "ready",
       workspaceId: input.workspaceId,
@@ -823,7 +792,7 @@ export async function startRepositoryOnboarding(input: {
       admin: input.admin,
       conflictReport: plan.conflicts,
       installedSkillHash: plan.conflicts.length === 0 ? plan.manifestHash : null,
-      installedSkillVersion: plan.conflicts.length === 0 ? plan.skillVersion : null,
+      installedSkillVersion: plan.conflicts.length === 0 ? CURRENT_WALLIE_SKILL_VERSION : null,
       repositoryId: input.repositoryId,
       setupBranchName: pr.branchName,
       setupPrNumber: pr.prNumber,

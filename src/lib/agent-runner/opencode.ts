@@ -12,6 +12,7 @@ import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { redactSecrets, shellQuote } from "@/lib/sandbox/command";
 import type { SandboxExecHandle } from "@/lib/sandbox/types";
 import type { AgentEvent, AgentRunUsage, AgentRunner, AgentRunnerStartInput } from "./types";
+import { isRecord } from "./is-record";
 import { McpAdapterError, prepareMcpAdapter } from "./mcp-runtime";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
 import { type AgentOutputSafety, prepareRunnerDirectory } from "./safety";
@@ -56,8 +57,6 @@ export type ParsedOpenCodeLine = {
   usageInvalid?: boolean;
 };
 
-// Sandbox setup writes the approved checkout token to the original home. Bind
-// the GitHub HTTPS helper to that file before OpenCode changes HOME.
 /**
  * OpenCode defaults `external_directory` to "ask", and non-interactive
  * `opencode run` auto-rejects every ask, ending the turn with exit code 0.
@@ -67,6 +66,8 @@ export type ParsedOpenCodeLine = {
  */
 export const OPENCODE_RUN_PERMISSION = { external_directory: "allow" } as const;
 
+// Sandbox setup writes the approved checkout token to the original home. Bind
+// the GitHub HTTPS helper to that file before OpenCode changes HOME.
 export const openCodeGitCredentialConfig = {
   GIT_CONFIG_COUNT: "2",
   GIT_CONFIG_KEY_0: "credential.https://github.com.helper",
@@ -86,7 +87,6 @@ export const openCodeGitCredentialConfig = {
  */
 export class OpenCodeRunner implements AgentRunner {
   readonly provider = "opencode";
-  readonly requiresSandbox = true;
 
   private readonly model: string;
   private readonly modelId: string;
@@ -142,11 +142,6 @@ export class OpenCodeRunner implements AgentRunner {
     }
     const replay = this.options.isolatedBenchmark === true;
     const replayProvider = this.replayProvider;
-    // The constructor resolves a provider for every isolated replay.
-    if (replay && !replayProvider)
-      throw new Error(
-        "Isolated OpenCode replay requires a registered benchmark inference provider.",
-      );
     if (replay && (input.mcp || input.scopedCredential))
       throw new Error("Isolated OpenCode replay requires a fresh local task.");
 
@@ -239,7 +234,7 @@ export class OpenCodeRunner implements AgentRunner {
       ? { [this.modelProviderId]: { type: "api", key: modelKey } }
       : buildOpenCodeAuthEntries(auth, this.modelProviderId);
     const authJson = `${JSON.stringify(authEntries)}\n`;
-    if (mcp && material) await mcp.stageCredentials(material, safety);
+    if (mcp && material) await mcp.stageCredentials(safety);
     if (material) await material.writeFile(authFile, authJson);
     else await sandbox.writeFile(authFile, authJson, { mode: 0o600 });
     input.signal?.throwIfAborted();
@@ -843,17 +838,12 @@ function openCodeErrorMessage(error: unknown): string | undefined {
 type ToolCapture = { truncated: boolean };
 
 export function serializeToolInput(
-  input: unknown,
+  input: Record<string, unknown>,
   secrets: Array<string | undefined>,
 ): Pick<Extract<AgentEvent, { type: "tool_use" }>, "input" | "captureTruncated"> {
   const capture = { truncated: false };
-  const compactInput = compactToolValue(input ?? {}, secrets, capture);
-  const json = redactRunToolText(
-    redactSecrets(
-      typeof compactInput === "string" ? compactInput : JSON.stringify(compactInput),
-      secrets,
-    ),
-  );
+  const compactInput = compactToolValue(input, secrets, capture);
+  const json = redactRunToolText(redactSecrets(JSON.stringify(compactInput), secrets));
   if (json.length > MAX_TOOL_INPUT_CHARS) capture.truncated = true;
   return {
     input:
@@ -895,8 +885,4 @@ function truncateToolText(value: string, capture: ToolCapture): string {
   if (value.length <= MAX_TOOL_TEXT_CHARS) return value;
   capture.truncated = true;
   return `${value.slice(0, MAX_TOOL_TEXT_CHARS)}…`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

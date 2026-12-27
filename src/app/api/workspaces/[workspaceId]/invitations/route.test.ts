@@ -145,16 +145,12 @@ describe("POST /api/workspaces/[workspaceId]/invitations", () => {
     expect(response.status).toBe(201);
     await expect(response.json()).resolves.toEqual({
       invitation: {
-        acceptedAt: null,
-        acceptedByMemberId: null,
         createdAt: "2026-06-05T12:00:00.000Z",
         email: "new@example.com",
         expiresAt: "2026-06-12T12:00:00.000Z",
         fullName: "New Person",
         id: "22222222-2222-4222-8222-222222222222",
-        invitedByMemberId: MEMBER_ID,
         lastSentAt: "2026-06-05T12:00:00.000Z",
-        revokedAt: null,
         role: "member",
         status: "pending",
         updatedAt: "2026-06-05T12:00:00.000Z",

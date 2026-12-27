@@ -48,10 +48,6 @@ vi.mock("@/lib/opencode/tokens", () => ({
   getOpenCodeAuthForUser: mocked.getOpenCodeAuthForUser,
 }));
 
-vi.mock("@/lib/sandbox", () => ({
-  createSessionSandbox: mocked.createSessionSandbox,
-}));
-
 vi.mock("@/lib/workspaces/resource-operations", () => ({
   createWorkspaceSessionSandbox: (_admin: unknown, input: unknown) =>
     mocked.createSessionSandbox(input),
@@ -592,7 +588,6 @@ describe("completeSandboxCapabilityCheck", () => {
     Object.defineProperty(response, "url", {
       value: "https://vercel.com/api/v1/sandboxes/sb/cmd",
     });
-    Object.defineProperty(response, "method", { value: "POST" });
     mocked.createSessionSandbox.mockRejectedValueOnce(
       new APIError(response, {
         message:
@@ -618,7 +613,7 @@ describe("completeSandboxCapabilityCheck", () => {
 
     expect(result.status).toBe("error");
     expect(result.errorText).toContain(
-      "Vercel Sandbox request failed (502 POST https://vercel.com/api/v1/sandboxes/sb/cmd)",
+      "Vercel Sandbox request failed (502 https://vercel.com/api/v1/sandboxes/sb/cmd)",
     );
     expect(result.errorText).toContain("body: 1x [REDACTED]");
     expect(result.errorText).not.toContain(token);

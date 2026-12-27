@@ -28,7 +28,7 @@ let archiveReviewedSource: (options: {
   source: string;
   temporary: string;
   signal?: AbortSignal;
-}) => Promise<{ root: string; origin: string; mainRevision: string }>;
+}) => Promise<{ root: string }>;
 beforeAll(async () => {
   const helper = new URL("../../../scripts/lib/aws-image-source.mjs", import.meta.url).href;
   const publisher = new URL("../../../scripts/publish-aws-image.mjs", import.meta.url).href;
@@ -130,7 +130,7 @@ describe("isolated reviewed image source", () => {
     writeFileSync(join(f.checkout, "required.txt"), "dirty checkout\n");
     writeFileSync(join(f.checkout, "untracked.txt"), "not reviewed\n");
     const result = await f.archive({ revision: f.first });
-    expect(result).toEqual({ root: realpathSync(f.checkout), origin, mainRevision: f.revision });
+    expect(result).toEqual({ root: realpathSync(f.checkout) });
     expect(readFileSync(join(f.source, "required.txt"), "utf8")).toBe("first reviewed content\n");
     expect(existsSync(join(f.source, "Dockerfile"))).toBe(false);
     expect(existsSync(join(f.source, "untracked.txt"))).toBe(false);

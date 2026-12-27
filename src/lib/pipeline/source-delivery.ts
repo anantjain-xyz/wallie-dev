@@ -97,13 +97,6 @@ export function sourcePreservationDiagnostic(
   return { stage, failure: "unexpected", errorName: errorClassName(error) };
 }
 
-function abortable<Q extends { abortSignal(signal: AbortSignal): Q }>(
-  request: Q,
-  signal: AbortSignal | undefined,
-): Q {
-  return signal ? request.abortSignal(signal) : request;
-}
-
 /** PostgREST reports SQLSTATE or PGRST codes; its message and details may echo inputs. */
 function databaseErrorCode(error: { code?: unknown }): string | undefined {
   return typeof error.code === "string" && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(error.code)
@@ -175,10 +168,8 @@ export async function prepareSourceDelivery(input: {
         }
       : {}),
   };
-  const { data, error } = await abortable(
-    input.admin.rpc("prepare_run_source_and_checkpoint_publication", args),
-    input.signal,
-  );
+  const request = input.admin.rpc("prepare_run_source_and_checkpoint_publication", args);
+  const { data, error } = await (input.signal ? request.abortSignal(input.signal) : request);
   if (error)
     throw new SourcePreservationError(checkpoint.kind === "unchanged", undefined, {
       stage: "prepare",

@@ -110,7 +110,6 @@ function evaluatorInput(
     policyRevisionId: "policy-1",
     reviewRevision: 3,
     evidence: {
-      commitSha: shaB,
       validationTreeSha: shaC,
       records: storedEvidenceRecordsSchema.parse([
         {
@@ -259,7 +258,6 @@ describe("PR readiness truth table", () => {
     const stale = evaluatePrReadiness(
       evaluatorInput({
         evidence: {
-          commitSha: shaB,
           validationTreeSha: shaC,
           records: storedEvidenceRecordsSchema.parse([
             {
@@ -289,7 +287,6 @@ describe("PR readiness truth table", () => {
     const failed = evaluatePrReadiness(
       evaluatorInput({
         evidence: {
-          commitSha: shaB,
           validationTreeSha: shaC,
           records: storedEvidenceRecordsSchema.parse([
             {
@@ -849,8 +846,6 @@ describe("review hold presentation", () => {
     });
   });
 });
-
-// --- Service paths ---
 
 type AdminClient = {
   from: (table: string) => unknown;

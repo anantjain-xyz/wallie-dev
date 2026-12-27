@@ -3,7 +3,7 @@ import type { AgentProvider } from "@/lib/sandbox/types";
 /**
  * The single source of truth for the models Wallie recommends per agent
  * provider; `model-catalog.ts` adds the pickable alternatives.
- * `RECOMMENDED_AGENT_MODELS` in `contracts.ts` derives from it, and a workspace
+ * `getRecommendedAgentModel` in `contracts.ts` reads it, and a workspace
  * with no saved `agent_model` runs the provider's recommended id, so bumping an entry moves those workspaces to the new model (and marks their
  * last sandbox capability check stale until it is re-run).
  *
@@ -44,7 +44,7 @@ const openRouterRecommendation = {
 
 /**
  * The recommended model per provider. Kept apart from the alternatives in
- * `model-catalog.ts` so bundles that only need `RECOMMENDED_AGENT_MODELS` do
+ * `model-catalog.ts` so bundles that only need `getRecommendedAgentModel` do
  * not ship the picker list.
  */
 export const AGENT_MODEL_RECOMMENDATIONS = {

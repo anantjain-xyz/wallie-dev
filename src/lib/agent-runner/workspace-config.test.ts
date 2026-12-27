@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { RECOMMENDED_AGENT_CONFIG_DEFAULTS } from "@/lib/agent-config/contracts";
 import { loadWorkspaceAgentConfig } from "@/lib/agent-runner/workspace-config";
-import { DEFAULT_AGENT_RUNNER_CONFIG, DEFAULT_CLAUDE_CODE_MODEL } from "@/lib/agent-runner/types";
+import { DEFAULT_CLAUDE_CODE_MODEL } from "@/lib/agent-runner/types";
 
 type ConfigRow = { key: string; value_json: unknown };
 
@@ -52,7 +53,7 @@ describe("loadWorkspaceAgentConfig", () => {
 
     const config = await loadWorkspaceAgentConfig(admin, "ws-1");
 
-    expect(config.effort).toBe(DEFAULT_AGENT_RUNNER_CONFIG.effort);
+    expect(config.effort).toBe(RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_effort);
   });
 
   it("falls back to the selected provider's default model when only provider is configured", async () => {
@@ -75,7 +76,7 @@ describe("loadWorkspaceAgentConfig", () => {
     const config = await loadWorkspaceAgentConfig(admin, "ws-1");
 
     expect(config.model).not.toBe("wallie-control-plane-stub");
-    expect(config.model).toBe(DEFAULT_AGENT_RUNNER_CONFIG.model);
+    expect(config.model).toBe(RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_model);
   });
 
   it("normalizes the underscore-aliased provider workspaces persist via the settings UI", async () => {

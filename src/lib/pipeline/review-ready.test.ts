@@ -27,13 +27,15 @@ function emittedBlockerCodes(): string[] {
     /\badd\(\s*"([a-z][a-z0-9_]*)"/g,
     /\bidentityLower\(\s*"[a-z]+",\s*"([a-z][a-z0-9_]*)"/g,
     /\bcode: "([a-z][a-z0-9_]*)"/g,
-    /^\s+[a-z]+: "(evidence_[a-z_]+)",$/gm,
   ];
   for (const pattern of patterns)
     for (const match of sources.matchAll(pattern)) codes.add(match[1]);
   // Derived from the all-checks summary's item kinds.
   for (const kind of ["github_check", "github_status", "github_workflow"])
     for (const suffix of ["pending", "failed"]) codes.add(`${kind}_${suffix}`);
+  // Derived from a requirement's evidence status.
+  for (const status of ["missing", "stale", "failed", "unavailable"])
+    codes.add(`evidence_${status}`);
   return [...codes].sort();
 }
 
@@ -262,10 +264,8 @@ describe("automatic CI repair decision", () => {
   it("repairs when only repairable failures remain and the pipeline opted in", () => {
     expect(decideReviewReadyHold(failed, { ci_failure: true })).toEqual({
       decision: "repair",
-      reason: "ci_failure",
       reasons: ["ci_failure"],
       blockers: [{ code: "github_check_failed", requirement: "lint", class: "repairable" }],
-      repairBlockers: [{ code: "github_check_failed", requirement: "lint", class: "repairable" }],
     });
   });
 
@@ -308,9 +308,7 @@ describe("automatic CI repair decision", () => {
     expect(outcome.decision).toBe("repair");
     if (outcome.decision !== "repair") throw new Error("expected repair");
     expect(outcome.blockers).toHaveLength(3);
-    expect(outcome.repairBlockers.map((blocker) => blocker.code)).toEqual([
-      "github_required_check_failed",
-    ]);
+    expect(outcome.reasons).toEqual(["ci_failure"]);
   });
 
   it("does not repair without a CI failure", () => {

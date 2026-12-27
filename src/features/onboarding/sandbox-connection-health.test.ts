@@ -13,7 +13,6 @@ const timestamp = "2026-07-22T00:00:00.000Z";
 const e2b = {
   apiKeyPreview: "e2b_…1234",
   connectionRevision: "revision-e2b",
-  lastValidatedAt: timestamp,
   lastValidationError: null,
   status: "connected" as const,
   template: null,
@@ -29,7 +28,6 @@ const daytona = {
 };
 const vercel = {
   connectionRevision: "revision-vercel",
-  lastValidatedAt: timestamp,
   lastValidationError: null,
   projectId: "prj_123",
   projectName: "wallie-sandboxes",

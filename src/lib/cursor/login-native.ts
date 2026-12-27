@@ -4,12 +4,10 @@ import "server-only";
  * Browser launching, local credential stores, and agent execution are deliberately
  * outside this transport. Never include response bodies or auth URLs in errors.
  */
-export const DEFAULT_LOGIN_API_KEY_TTL_MS = 7_776_000_000;
+const LOGIN_API_KEY_TTL_MS = 7_776_000_000;
 const BACKEND = "https://api2.cursor.sh";
 
 export type CursorLoginInput = {
-  apiKeyName: string;
-  apiKeyTtlMs: number;
   onLoginUrl: (url: string) => void | Promise<void>;
   signal?: AbortSignal;
 };
@@ -33,8 +31,6 @@ export async function loginCursor(
   input: CursorLoginInput,
 ): Promise<{ apiKey: string; email?: string; apiKeyExpiresAtMs: number }> {
   input.signal?.throwIfAborted();
-  if (!Number.isFinite(input.apiKeyTtlMs) || input.apiKeyTtlMs <= 0)
-    throw new Error("Invalid Cursor API key lifetime.");
   const verifier = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   const challenge = Buffer.from(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
@@ -118,9 +114,9 @@ export async function loginCursor(
     }
     return (await response.json()) as Record<string, unknown>;
   };
-  const apiKeyExpiresAtMs = Date.now() + input.apiKeyTtlMs;
+  const apiKeyExpiresAtMs = Date.now() + LOGIN_API_KEY_TTL_MS;
   const result = await rpc("CreateUserApiKey", {
-    name: input.apiKeyName,
+    name: "Wallie",
     expiresAt: String(Math.floor(apiKeyExpiresAtMs)),
   });
   if (typeof result.apiKey !== "string" || !result.apiKey)

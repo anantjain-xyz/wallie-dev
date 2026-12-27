@@ -187,11 +187,7 @@ function defaultCreateApi(claim: SessionPrMergeClaim, token: string, signal: Abo
 
 export async function drainSessionPrMerges(
   admin: AdminClient,
-  options: {
-    limit?: number;
-    sessionId?: string;
-    signal?: AbortSignal;
-  } & Partial<Dependencies> = {},
+  options: Partial<Dependencies> = {},
 ): Promise<SessionPrMergeDrainResult> {
   const deps: Dependencies = {
     resolveRepository: options.resolveRepository ?? defaultResolveRepository,
@@ -211,8 +207,7 @@ export async function drainSessionPrMerges(
   // drain can claim it while this one may still be merging.
   const startBy = deps.now() + CLAIM_LEASE_MS - MERGE_TIMEOUT_MS - LEASE_MARGIN_MS;
   const { data, error } = await admin.rpc("claim_session_pr_merge_requests", {
-    p_limit: Math.min(Math.max(options.limit ?? 5, 1), 20),
-    ...(options.sessionId ? { p_session_id: options.sessionId } : {}),
+    p_limit: 5,
   });
   if (error) throw new Error("Pull request merges are unavailable.");
   const claims = Array.isArray(data) ? data : [];
@@ -231,16 +226,13 @@ export async function drainSessionPrMerges(
     }
     result.claimed++;
     const claim = parsed.data;
-    if (deps.now() > startBy || options.signal?.aborted) {
+    if (deps.now() > startBy) {
       // Too late to finish inside the lease: hand it back without spending
       // an attempt, for a later drain.
       await finish(admin, claim.id, claim.claimToken, { outcome: "released" });
       continue;
     }
-    const signal = AbortSignal.any([
-      ...(options.signal ? [options.signal] : []),
-      AbortSignal.timeout(MERGE_TIMEOUT_MS),
-    ]);
+    const signal = AbortSignal.timeout(MERGE_TIMEOUT_MS);
     let settled: SessionPrMergeOutcome;
     try {
       settled = await mergeOne(admin, claim, signal, deps);

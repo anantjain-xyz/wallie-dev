@@ -84,10 +84,7 @@ export function repository(id: string, overrides: Partial<WorkspaceGitHubReposit
     onboarding: {
       conflictReport: [],
       githubRepositoryId: id,
-      installedSkillHash: null,
       installedSkillVersion: null,
-      lastError: null,
-      setupBranchName: null,
       setupPrNumber: null,
       setupPrUrl: null,
       status: "not_set_up",
@@ -163,7 +160,6 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
       e2b: null,
       vercel: {
         connectionRevision: vercelConnectionRevision,
-        lastValidatedAt: "2026-05-16T18:00:00.000Z",
         lastValidationError: null,
         projectId: "prj_123",
         projectName: "wallie-sandboxes",
@@ -198,9 +194,7 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
     onboarding: {
       completedAt: null,
       completedSteps: ["github", "repository"],
-      createdAt: "2026-05-16T18:00:00.000Z",
       currentStep: "pipeline",
-      dismissedAt: null,
       id: "onboarding-1",
       selectedGithubRepositoryId: null,
       skippedSteps: [],
@@ -226,7 +220,6 @@ export function onboardingData(overrides: OnboardingDataOverrides = {}): Workspa
         connected: false,
         credentialType: null,
         expiresAt: null,
-        reconnectReason: null,
         reconnectRequired: false,
         status: "missing",
         updatedAt: null,
@@ -380,7 +373,6 @@ export function sandboxStepData(connected: "e2b" | null = null): WorkspaceOnboar
           ? {
               apiKeyPreview: "e2b_…9f3a",
               connectionRevision: "revision-e2b-1",
-              lastValidatedAt: "2026-05-16T18:00:00.000Z",
               lastValidationError: null,
               status: "connected",
               template: null,

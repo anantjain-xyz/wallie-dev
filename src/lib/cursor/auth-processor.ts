@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { loginCursor, DEFAULT_LOGIN_API_KEY_TTL_MS } from "./login-native";
+import { loginCursor } from "./login-native";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { encryptSecretValue } from "@/lib/secrets/crypto";
@@ -76,11 +76,7 @@ export async function processNextCursorAuthFlow(
   workerId: string,
   shutdownSignal?: AbortSignal,
 ): Promise<boolean> {
-  const claimed = await claimNextCursorAuthFlow(
-    admin,
-    createCursorAuthClaimToken(workerId),
-    Date.now(),
-  );
+  const claimed = await claimNextCursorAuthFlow(admin, createCursorAuthClaimToken(workerId));
   if (!claimed) return false;
   return processClaimedCursorAuthFlow(admin, claimed.flow, claimed.claimToken, shutdownSignal);
 }
@@ -186,8 +182,6 @@ export async function processClaimedCursorAuthFlow(
 
   try {
     const result = await loginCursor({
-      apiKeyName: "Wallie",
-      apiKeyTtlMs: DEFAULT_LOGIN_API_KEY_TTL_MS,
       onLoginUrl: async (loginUrl) => {
         await publishCursorLoginUrl(admin, {
           claimToken,

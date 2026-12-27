@@ -21,7 +21,5 @@ export function createBotMessageImageIdentity(
 }
 
 export function validateBotMessageImageFile(file: File, bytes: Buffer) {
-  validateImageFile(file, bytes, BOT_MESSAGE_IMAGE_MAX_BYTES, {
-    tooLarge: "Images can be up to 4 MB each.",
-  });
+  validateImageFile(file, bytes, BOT_MESSAGE_IMAGE_MAX_BYTES, "Images can be up to 4 MB each.");
 }

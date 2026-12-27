@@ -139,7 +139,6 @@ describe("GET /auth/callback/codex", () => {
         accountId: "acct-1",
         lastRefresh: "2026-05-19T00:00:00.000Z",
       },
-      snapshot: {},
     });
     const single = vi.fn().mockResolvedValue({
       data: {
@@ -200,7 +199,6 @@ describe("GET /auth/callback/codex", () => {
         accountId: "acct-1",
         lastRefresh: "2026-05-19T00:00:00.000Z",
       },
-      snapshot: {},
     });
     const single = vi.fn().mockResolvedValue({
       data: null,

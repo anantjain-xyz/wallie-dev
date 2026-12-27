@@ -1,6 +1,6 @@
 import "server-only";
 
-import { deflateSync, inflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 
 import { BROWSER_CAPTURE_DIMENSIONS, MAX_BROWSER_SCREENSHOT_BYTES } from "./browser-contract";
 
@@ -10,21 +10,6 @@ export const MAX_VISUAL_PROOF_BYTES = 2 * 1024 * 1024;
 export const MAX_VISUAL_PROOF_WIDTH = 2560;
 export const MAX_VISUAL_PROOF_HEIGHT = 8000;
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
-  let code = index;
-  for (let bit = 0; bit < 8; bit++) {
-    code = (code >>> 1) ^ (code & 1 ? 0xedb88320 : 0);
-  }
-  return code;
-});
-
-function crc32(bytes: Buffer): number {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ byte) & 0xff];
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
 
 function writeChunk(type: string, bytes: Buffer): Buffer {
   const chunk = Buffer.alloc(12 + bytes.length);

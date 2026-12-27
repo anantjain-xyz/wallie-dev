@@ -11,6 +11,7 @@ import type {
   SandboxHandle,
   SandboxLogEntry,
 } from "./types";
+import { SandboxLogBuffer } from "./command";
 import { WALLIE_GITHUB_BOT_COMMIT_AUTHOR } from "./commit-author";
 
 // In-memory registry shared by FakeSandbox + the listing/stop helpers, so
@@ -18,7 +19,7 @@ import { WALLIE_GITHUB_BOT_COMMIT_AUTHOR } from "./commit-author";
 // holding a SandboxHandle reference.
 interface FakeRegistryEntry {
   id: string;
-  status: "pending" | "running" | "stopped";
+  status: "running" | "stopped";
   createdAt: number;
 }
 
@@ -34,18 +35,12 @@ export async function stopFakeSandboxById(sandboxId: string): Promise<void> {
 export async function listRunningFakeSandboxes(): Promise<RunningSandboxSummary[]> {
   const result: RunningSandboxSummary[] = [];
   for (const e of fakeRegistry.values()) {
-    if (e.status === "pending" || e.status === "running") {
+    if (e.status === "running") {
       result.push({ id: e.id, status: e.status, createdAt: e.createdAt });
     }
   }
   return result;
 }
-
-/**
- * In-memory FakeSandbox for unit tests. Lets tests script the output of each
- * `exec(cmd, args, opts)` call with `scriptExec(matcher, logs, exitCode?)`.
- * Writes/reads go to an in-memory Map.
- */
 
 export interface FakeExecCall {
   cmd: string;
@@ -75,6 +70,11 @@ export interface FakeSandboxOptions {
 
 let fakeSandboxCounter = 0;
 
+/**
+ * In-process sandbox for unit tests and `WALLIE_SANDBOX_IMPL=fake`. Tests
+ * script command output with `scriptExec`; with `passthroughExec`, commands
+ * run locally in a temporary checkout, and file writes reach it too.
+ */
 export class FakeSandbox implements SandboxHandle {
   readonly id: string;
   readonly repoPath: string;
@@ -253,31 +253,21 @@ function formatSpawnFailure(result: SpawnSyncReturns<Buffer>): string {
 }
 
 function execLocalCommand(call: FakeExecCall): SandboxExecHandle {
-  const entries: SandboxLogEntry[] = [];
-  let done = false;
-  const waiters: Array<() => void> = [];
+  const logs = new SandboxLogBuffer();
+  const output = { stdout: "", stderr: "" };
   let resolveExitCode: (code: number) => void = () => {};
   const exitCode = new Promise<number>((resolve) => {
     resolveExitCode = resolve;
   });
 
-  function notify() {
-    const pending = waiters.splice(0);
-    for (const waiter of pending) {
-      waiter();
-    }
-  }
-
   function append(entry: SandboxLogEntry) {
-    entries.push(entry);
-    notify();
+    output[entry.stream] += entry.data;
+    logs.push(entry);
   }
 
   function finish(code: number) {
-    if (done) return;
-    done = true;
+    logs.close();
     resolveExitCode(code);
-    notify();
   }
 
   const proc = spawn(call.cmd, call.args, {
@@ -309,26 +299,10 @@ function execLocalCommand(call: FakeExecCall): SandboxExecHandle {
     kill: async (signal = "SIGTERM") => {
       proc.kill(signal);
     },
-    logs: async function* () {
-      let index = 0;
-      while (!done || index < entries.length) {
-        while (index < entries.length) {
-          yield entries[index++]!;
-        }
-        if (!done) {
-          await new Promise<void>((resolve) => waiters.push(resolve));
-        }
-      }
-    },
+    logs: () => logs.stream(),
     output: async () => {
       await exitCode;
-      let stdout = "";
-      let stderr = "";
-      for (const entry of entries) {
-        if (entry.stream === "stdout") stdout += entry.data;
-        else stderr += entry.data;
-      }
-      return { stdout, stderr };
+      return output;
     },
   };
 }

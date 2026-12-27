@@ -32,10 +32,7 @@ function repository(
     onboarding: {
       conflictReport: [],
       githubRepositoryId: id,
-      installedSkillHash: null,
       installedSkillVersion: null,
-      lastError: null,
-      setupBranchName: null,
       setupPrNumber: null,
       setupPrUrl: null,
       status: "not_set_up",
@@ -76,10 +73,7 @@ function cardMarkup(
             ]
           : [],
       githubRepositoryId: selectedId,
-      installedSkillHash: status === "ready" ? "hash-1" : null,
       installedSkillVersion: status === "ready" ? CURRENT_WALLIE_SKILL_VERSION : null,
-      lastError: status === "error" ? "GitHub read failed" : null,
-      setupBranchName: status === "pr_open" ? "wallie/setup-app" : null,
       setupPrNumber: status === "pr_open" ? 12 : null,
       setupPrUrl: status === "pr_open" ? "https://github.com/acme/app/pull/12" : null,
       status,

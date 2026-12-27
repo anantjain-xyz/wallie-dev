@@ -54,7 +54,6 @@ export async function POST(request: Request, { params }: CancelAgentRunRouteProp
 
   try {
     const result = await cancelWallieRun({
-      requestedByMemberId: access.context.currentMember.id,
       runId: parsedParams.data.runId,
       supabase: access.context.supabase,
       workspace: access.context.workspace,

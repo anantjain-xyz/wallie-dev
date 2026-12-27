@@ -147,14 +147,12 @@ async function verifyClaimChannel(
 
 export async function drainSlackConnectorEvents(
   admin: Client,
-  input: { workspaceId?: string; fetcher?: typeof fetch; isShuttingDown?: () => boolean } = {},
+  input: { fetcher?: typeof fetch; isShuttingDown?: () => boolean } = {},
 ) {
   for (let count = 0; count < 4; count++) {
     if (input.isShuttingDown?.()) return false;
     const { data, error } = await admin
-      .rpc("claim_slack_connector_event", {
-        ...(input.workspaceId ? { p_workspace_id: input.workspaceId } : {}),
-      })
+      .rpc("claim_slack_connector_event")
       .abortSignal(AbortSignal.timeout(rpcTimeoutMs));
     if (error) throw new Error("Could not claim a Slack connector event.");
     const candidate = data[0];

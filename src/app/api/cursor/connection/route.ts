@@ -143,7 +143,6 @@ function connectionStatus(
     credentialTag: data.credential_generation,
     expired,
     expiresAt: data.api_key_expires_at,
-    reconnectReason: data.reconnect_reason,
     reconnectRequired: data.reconnect_required,
     updatedAt: data.updated_at,
   };

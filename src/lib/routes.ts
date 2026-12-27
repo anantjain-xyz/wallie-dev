@@ -321,13 +321,7 @@ type WorkspaceOAuthQuery = { afterOAuthClient?: string; afterOAuthGrant?: string
 
 /** Registered OAuth clients (workspace managers). */
 export function workspaceOAuthClientsPath(workspaceSlug: string, query: WorkspaceOAuthQuery = {}) {
-  return withAnchor(
-    workspaceAreaPath(workspaceSlug, "access", {
-      afterOAuthClient: query.afterOAuthClient,
-      afterOAuthGrant: query.afterOAuthGrant,
-    }),
-    "oauth-clients",
-  );
+  return withAnchor(workspaceAreaPath(workspaceSlug, "access", query), "oauth-clients");
 }
 
 /** Workspace-wide app connections (OAuth grants). */
@@ -336,10 +330,7 @@ export function workspaceAppConnectionsPath(
   query: WorkspaceOAuthQuery = {},
 ) {
   return withAnchor(
-    workspaceAreaPath(workspaceSlug, "access", {
-      afterOAuthClient: query.afterOAuthClient,
-      afterOAuthGrant: query.afterOAuthGrant,
-    }),
+    workspaceAreaPath(workspaceSlug, "access", query),
     "workspace-oauth-connections",
   );
 }

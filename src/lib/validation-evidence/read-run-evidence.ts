@@ -16,7 +16,11 @@ import {
   isBrowserEvidenceRequirement,
   type BrowserVerificationEvidence,
 } from "./browser-contract";
-import { validationPlanSchema, type ValidationEvidenceRecord } from "./contracts";
+import {
+  storedEvidenceRecordSchema,
+  validationPlanSchema,
+  type ValidationEvidenceRecord,
+} from "./contracts";
 import {
   evaluateValidationEvidence,
   NO_RETAINED_VISUAL_PROOFS,
@@ -27,26 +31,7 @@ import { readPrivateVisualProof, VISUAL_PROOF_FIELDS } from "./visual-proof-asse
 
 type AdminClient = SupabaseClient<Database>;
 
-/** Stored OP-507 harness receipts are re-validated before any can support Ready. */
-const storedEvidenceRecordSchema = z.object({
-  key: z.string().min(1).max(200),
-  command: z.string(),
-  provenance: z.literal("harness"),
-  status: z.enum(["passed", "failed", "stale", "error"]),
-  exitCode: z.number().int().nullable(),
-  startedAt: z.string(),
-  completedAt: z.string(),
-  commitSha: z.string().nullable(),
-  treeSha: z.string().nullable(),
-  finalCommitSha: z.string().nullable(),
-  finalTreeSha: z.string().nullable(),
-  reportKeys: z.array(z.string().max(200)),
-  missingRequiredReports: z.array(z.string().max(200)),
-});
-
 export const storedEvidenceRecordsSchema = z.array(storedEvidenceRecordSchema).max(100);
-
-export type StoredEvidenceRecord = z.infer<typeof storedEvidenceRecordSchema>;
 
 const MAX_EVIDENCE_ASSETS = 100;
 const ASSET_READ_CONCURRENCY = 4;
@@ -112,15 +97,11 @@ function sameRunEvidenceIdentity(actual: RunEvidenceIdentity, expected: RunEvide
 
 async function readBrowserEvidence({
   admin,
-  workspaceId,
-  sessionId,
   checkpoint,
   plan,
   requiredKeys,
 }: {
   admin: AdminClient;
-  workspaceId: string;
-  sessionId: string;
   checkpoint: RetainedValidationSource;
   plan: RunEvidenceIdentity & { commit_sha: string; validation_tree_sha: string; plan: Json };
   requiredKeys: string[];
@@ -138,8 +119,8 @@ async function readBrowserEvidence({
   const { data, error } = await admin
     .from("session_browser_verification_receipts")
     .select("records")
-    .eq("workspace_id", workspaceId)
-    .eq("session_id", sessionId)
+    .eq("workspace_id", checkpoint.workspace_id)
+    .eq("session_id", checkpoint.session_id)
     .eq("run_id", checkpoint.run_id)
     .maybeSingle();
   if (error) throw new Error("Browser verification receipts are unavailable.", { cause: error });
@@ -163,8 +144,8 @@ async function readBrowserEvidence({
     const { data: assets, error: assetError } = await admin
       .from("session_browser_verification_assets")
       .select(BROWSER_VIDEO_ASSET_FIELDS)
-      .eq("workspace_id", workspaceId)
-      .eq("session_id", sessionId)
+      .eq("workspace_id", checkpoint.workspace_id)
+      .eq("session_id", checkpoint.session_id)
       .eq("run_id", checkpoint.run_id)
       .in(
         "id",
@@ -205,8 +186,8 @@ async function readBrowserEvidence({
             receipt.kind === "video" ? readPrivateBrowserVideo : readPrivateBrowserScreenshot;
           const result = await read({
             supabase: admin,
-            workspaceId,
-            sessionId,
+            workspaceId: checkpoint.workspace_id,
+            sessionId: checkpoint.session_id,
             runId: checkpoint.run_id,
             asset,
             signal: AbortSignal.timeout(ASSET_READ_TIMEOUT_MS),
@@ -519,8 +500,6 @@ export async function readRetainedRunValidationEvidence({
     requiredKeys.some(isBrowserEvidenceRequirement)
       ? await readBrowserEvidence({
           admin,
-          workspaceId: checkpoint.workspace_id,
-          sessionId: checkpoint.session_id,
           checkpoint,
           plan,
           requiredKeys,
@@ -541,7 +520,7 @@ export async function readRetainedRunValidationEvidence({
             records: evidenceMatchesAcceptedSource
               ? parsedRecords.data
               : parsedRecords.data.map(
-                  (record): StoredEvidenceRecord => ({
+                  (record): ValidationEvidenceRecord => ({
                     ...record,
                     status: "stale",
                   }),

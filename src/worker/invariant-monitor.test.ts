@@ -31,7 +31,7 @@ describe("monitorRuntimeInvariants", () => {
       error: null,
     });
 
-    await expect(monitorRuntimeInvariants(admin)).resolves.toEqual({ newViolations: 2 });
+    await monitorRuntimeInvariants(admin);
 
     expect(rpc).toHaveBeenCalledWith("record_runtime_invariant_violations");
     expect(abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
@@ -49,7 +49,7 @@ describe("monitorRuntimeInvariants", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { admin } = adminReturning({ data: [], error: null });
 
-    await expect(monitorRuntimeInvariants(admin)).resolves.toEqual({ newViolations: 0 });
+    await monitorRuntimeInvariants(admin);
     expect(errors).not.toHaveBeenCalled();
   });
 
@@ -58,7 +58,7 @@ describe("monitorRuntimeInvariants", () => {
     const rows = Array.from({ length: 103 }, (_, index) => violation(index));
     const { admin } = adminReturning({ data: rows, error: null });
 
-    await expect(monitorRuntimeInvariants(admin)).resolves.toEqual({ newViolations: 103 });
+    await monitorRuntimeInvariants(admin);
     expect(errors).toHaveBeenCalledTimes(101);
     expect(JSON.parse(String(errors.mock.calls[100]?.[0]))).toEqual({
       event: "invariant_violation_overflow",

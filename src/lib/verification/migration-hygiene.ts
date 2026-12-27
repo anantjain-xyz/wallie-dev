@@ -10,12 +10,6 @@ export const migrationFilePattern = /^(\d{14})_[a-z0-9_]+\.sql$/;
 /** Generator names: lowercase snake_case starting with a letter. */
 export const migrationNamePattern = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
-/**
- * Non-migration entries allowed in supabase/migrations. Supabase applies every
- * file there, so keep this empty unless a file is deliberately not a migration.
- */
-export const allowedNonMigrationFiles: ReadonlySet<string> = new Set<string>();
-
 export type MigrationFile = Readonly<{
   /** File name inside supabase/migrations. */
   name: string;
@@ -86,8 +80,8 @@ const minuteMs = 60_000;
 
 /**
  * Version for a new migration: max(now, latest existing + 1 minute), truncated
- * to the minute (seconds 00). Several migrations on main are dated in the
- * future, so "now" alone would sort a new migration before applied ones.
+ * to the minute (seconds 00). The latest one can be dated in the
+ * future, and then "now" alone would sort a new migration before it.
  */
 export function nextMigrationVersion(now: Date, existingVersions: Iterable<string>): string {
   let next = Math.floor(now.getTime() / minuteMs) * minuteMs;
@@ -110,12 +104,11 @@ export function checkMigrationNames(entries: readonly string[]): MigrationDiagno
   const filesByVersion = new Map<string, string[]>();
 
   for (const name of [...entries].sort()) {
-    if (allowedNonMigrationFiles.has(name)) continue;
     if (!name.endsWith(".sql")) {
       diagnostics.push({
         code: "unexpected-entry",
         file: name,
-        message: `${name} is not a migration. Only YYYYMMDDHHMMSS_snake_name.sql files belong in ${migrationsDirectory}; move it elsewhere or add it to allowedNonMigrationFiles.`,
+        message: `${name} is not a migration. Only YYYYMMDDHHMMSS_snake_name.sql files belong in ${migrationsDirectory}; move it elsewhere.`,
       });
       continue;
     }

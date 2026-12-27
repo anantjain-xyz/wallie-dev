@@ -24,7 +24,6 @@ it("counts skills as current only for a ready repository at exactly the current 
         const onboarding = {
           conflictReport: [],
           githubRepositoryId: "repo",
-          installedSkillHash: null,
           installedSkillVersion,
           lastError: null,
           setupBranchName: null,

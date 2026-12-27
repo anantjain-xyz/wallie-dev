@@ -113,7 +113,7 @@ function cursorWrite() {
         },
       },
     }),
-  ).events;
+  );
 }
 
 function openCodeWrite() {
@@ -215,7 +215,7 @@ describe("private factory memory proposal tool activity", () => {
       subtype: "completed",
       tool_call: { execToolCall: { result: { success: { stdout: note, exitCode: 0 } } } },
     });
-    const unmatched = parseCursorStreamJsonLine(raw).events;
+    const unmatched = parseCursorStreamJsonLine(raw);
     const protectedCapture = capture("cursor");
     await protectedCapture.record(unmatched);
     expect(protectedCapture.recorded).toMatchObject([
@@ -231,7 +231,7 @@ describe("private factory memory proposal tool activity", () => {
 
 describe("consecutive unsupported provider events", () => {
   // The parser does not know this line type, so it becomes an unsupported gap.
-  const [gap] = parseCursorStreamJsonLine(encode({ type: "fixture_unknown" })).events;
+  const [gap] = parseCursorStreamJsonLine(encode({ type: "fixture_unknown" }));
   const text: AgentEvent = { type: "text", text: "Working" };
 
   function setup() {

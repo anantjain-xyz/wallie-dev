@@ -80,10 +80,10 @@ import {
   startCodexDeviceAuthFlow,
 } from "@/lib/codex/device-auth";
 
-const vercelCredentials = {
-  projectId: "prj_workspace",
-  teamId: "team_workspace",
-  token: "vca_workspace",
+const connection = {
+  credentials: { projectId: "prj_workspace", teamId: "team_workspace", token: "vca_workspace" },
+  provider: "vercel" as const,
+  revision: "vercel-revision-1",
 };
 
 type FlowRow = {
@@ -324,7 +324,7 @@ describe("Codex device auth", () => {
     const sandbox = {
       getCommand: vi.fn().mockResolvedValue(command),
       runCommand: vi.fn().mockResolvedValue(command),
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
@@ -333,7 +333,7 @@ describe("Codex device auth", () => {
 
     const snapshot = await startCodexDeviceAuthFlow({
       userId: "user-1",
-      vercelCredentials,
+      connection,
     });
 
     expect(snapshot).toMatchObject({
@@ -391,7 +391,7 @@ describe("Codex device auth", () => {
         };
         return command;
       }),
-      sandboxId: "sandbox-race",
+      name: "sandbox-race",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
@@ -400,7 +400,7 @@ describe("Codex device auth", () => {
 
     const snapshot = await startCodexDeviceAuthFlow({
       userId: "user-1",
-      vercelCredentials,
+      connection,
     });
 
     expect(snapshot).toMatchObject({ status: "canceled" });
@@ -633,14 +633,14 @@ describe("Codex device auth", () => {
     const sandbox = {
       getCommand: vi.fn().mockResolvedValue(command),
       runCommand: vi.fn().mockResolvedValue(command),
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     mocked.sandboxCreate.mockResolvedValue(sandbox);
     mocked.sandboxGet.mockResolvedValue(sandbox);
 
-    const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1", vercelCredentials });
+    const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1", connection });
 
     expect(snapshot).toMatchObject({
       status: "prompted",
@@ -667,14 +667,14 @@ describe("Codex device auth", () => {
     const sandbox = {
       getCommand: vi.fn().mockResolvedValue(command),
       runCommand: vi.fn().mockResolvedValue(command),
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     mocked.sandboxCreate.mockResolvedValue(sandbox);
     mocked.sandboxGet.mockResolvedValue(sandbox);
 
-    const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1", vercelCredentials });
+    const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1", connection });
 
     expect(snapshot).toMatchObject({
       status: "prompted",
@@ -750,7 +750,7 @@ describe("Codex device auth", () => {
     const sandbox = {
       getCommand: vi.fn().mockResolvedValue(command),
       readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
@@ -759,7 +759,7 @@ describe("Codex device auth", () => {
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
       flowId: "00000000-0000-0000-0000-000000000123",
       userId: "user-1",
-      vercelCredentials,
+      connection,
     });
 
     expect(snapshot).toMatchObject({ status: "authenticated" });
@@ -827,7 +827,7 @@ describe("Codex device auth", () => {
     const sandbox = {
       getCommand: vi.fn().mockResolvedValue(command),
       readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
@@ -836,7 +836,7 @@ describe("Codex device auth", () => {
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
       flowId: "00000000-0000-0000-0000-000000000123",
       userId: "user-1",
-      vercelCredentials,
+      connection,
     });
 
     expect(command.wait).toHaveBeenCalled();
@@ -861,7 +861,7 @@ describe("Codex device auth", () => {
     command.outputText = "Status code 402 is not ok\n";
     const sandbox = {
       getCommand: vi.fn().mockResolvedValue(command),
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
@@ -870,7 +870,7 @@ describe("Codex device auth", () => {
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
       flowId: "00000000-0000-0000-0000-000000000123",
       userId: "user-1",
-      vercelCredentials,
+      connection,
     });
     if (!snapshot) {
       throw new Error("Expected payment-required flow snapshot.");
@@ -893,7 +893,7 @@ describe("Codex device auth", () => {
     ];
     const sandbox = {
       getCommand: vi.fn().mockRejectedValue(new Error("Status code 402 is not ok")),
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
@@ -902,7 +902,7 @@ describe("Codex device auth", () => {
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
       flowId: "00000000-0000-0000-0000-000000000123",
       userId: "user-1",
-      vercelCredentials,
+      connection,
     });
     if (!snapshot) {
       throw new Error("Expected sandbox payment-required flow snapshot.");
@@ -935,7 +935,7 @@ describe("Codex device auth", () => {
     const sandbox = {
       getCommand: vi.fn().mockResolvedValue(command),
       readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
@@ -944,7 +944,7 @@ describe("Codex device auth", () => {
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
       flowId: "00000000-0000-0000-0000-000000000123",
       userId: "user-1",
-      vercelCredentials,
+      connection,
     });
 
     expect(snapshot).toMatchObject({ status: "authenticated" });
@@ -980,7 +980,7 @@ describe("Codex device auth", () => {
     const sandbox = {
       getCommand: vi.fn().mockResolvedValue(command),
       readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
@@ -990,7 +990,7 @@ describe("Codex device auth", () => {
       cancelCodexDeviceAuthFlow({
         flowId: "00000000-0000-0000-0000-000000000123",
         userId: "user-1",
-        vercelCredentials,
+        connection,
       }),
     ).resolves.toBe(false);
 
@@ -1014,7 +1014,7 @@ describe("Codex device auth", () => {
     ];
     mocked.loadWorkspaceSandboxConnection.mockResolvedValue({
       connection: {
-        credentials: vercelCredentials,
+        credentials: connection.credentials,
         provider: "vercel",
         revision: "vercel-revision-1",
       },
@@ -1036,7 +1036,7 @@ describe("Codex device auth", () => {
     const sandbox = {
       getCommand: vi.fn().mockResolvedValue(command),
       readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
@@ -1044,7 +1044,7 @@ describe("Codex device auth", () => {
 
     const snapshot = await startCodexDeviceAuthFlow({
       userId: "user-1",
-      vercelCredentials,
+      connection,
     });
 
     expect(snapshot).toMatchObject({
@@ -1116,27 +1116,6 @@ describe("Codex device auth", () => {
       "[codex-auth] sandbox connection unavailable; leaving the stop to the reaper",
       { sandboxId: "sandbox-1" },
     );
-  });
-
-  it("explains an 'inactive' reservation from a database that predates any-provider sign-in", async () => {
-    const rows: FlowRow[] = [];
-    const admin = buildAdminMock(rows);
-    admin.rpc.mockImplementationOnce(async () => ({ data: "inactive", error: null }));
-    mocked.createSupabaseAdminClient.mockReturnValue(admin);
-
-    const snapshot = await startCodexDeviceAuthFlow({
-      connection: { credentials: { apiKey: "e2b_key" }, provider: "e2b", revision: "revision-e2b" },
-      userId: "user-1",
-      workspaceId: "workspace-1",
-    });
-
-    expect(snapshot).toMatchObject({
-      error:
-        "E2B isn’t the workspace default sandbox provider yet. Set it as the workspace default to sign in with ChatGPT, or try again shortly.",
-      status: "error",
-    });
-    expect(rows).toHaveLength(0);
-    expect(mocked.e2bCreate).not.toHaveBeenCalled();
   });
 
   it("refuses to start a provider sign-in without a workspace sandbox connection", async () => {
@@ -1282,7 +1261,7 @@ describe("Codex device auth", () => {
       }),
     ];
     const sandbox = {
-      sandboxId: "sandbox-1",
+      name: "sandbox-1",
       stop: vi.fn(),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));

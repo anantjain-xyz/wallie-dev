@@ -179,7 +179,6 @@ describe("automated-review gate", () => {
     expect(decideReviewReadyHold(evaluation).decision).toBe("not_waiting");
     expect(decideReviewReadyHold(evaluation, { review_comments: true })).toMatchObject({
       decision: "repair",
-      reason: "review_comments",
       reasons: ["review_comments"],
     });
   });
@@ -227,7 +226,6 @@ describe("automated-review gate", () => {
       decideReviewReadyHold(evaluation, { ci_failure: true, review_comments: true }),
     ).toMatchObject({
       decision: "repair",
-      reason: "ci_failure",
       reasons: ["ci_failure", "review_comments"],
     });
     // Only the opted-in kind is repaired.

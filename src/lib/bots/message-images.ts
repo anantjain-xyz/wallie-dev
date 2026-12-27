@@ -78,13 +78,8 @@ export async function loadAnsweredImageParts(
       signal.throwIfAborted();
       if (downloaded.error || !downloaded.data) break;
       const bytes = new Uint8Array(await downloaded.data.arrayBuffer());
-      if (
-        bytes.length < 1 ||
-        spent + bytes.length > budget ||
-        !hasExpectedImageSignature(bytes, image.contentType)
-      ) {
+      if (spent + bytes.length > budget || !hasExpectedImageSignature(bytes, image.contentType))
         break;
-      }
       spent += bytes.length;
       list.push({
         type: "image_url",

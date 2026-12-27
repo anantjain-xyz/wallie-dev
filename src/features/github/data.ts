@@ -110,10 +110,7 @@ function mapRepositoryOnboardingState(
   return {
     conflictReport: conflictReport as RepositoryOnboardingState["conflictReport"],
     githubRepositoryId: repositoryId,
-    installedSkillHash: row?.installed_skill_hash ?? null,
     installedSkillVersion: row?.installed_skill_version ?? null,
-    lastError: row?.last_error ?? null,
-    setupBranchName: row?.setup_branch_name ?? null,
     setupPrNumber: row?.setup_pr_number ?? null,
     setupPrUrl: row?.setup_pr_url ?? null,
     status:

@@ -12,10 +12,6 @@
  */
 
 export class Agent {
-  constructor(_options) {
-    void _options;
-  }
-
   async close() {}
 }
 

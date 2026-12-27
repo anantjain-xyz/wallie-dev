@@ -35,10 +35,9 @@ export type ChangedCheckInput = Readonly<{
 /** Beyond this many files, run the repository-wide command instead. */
 export const MAX_FILE_ARGUMENTS = 300;
 
-/** Shared with `pnpm lint` users; `.wallie/` is git-ignored. */
+/** Shared with the post-edit lint hook; `.wallie/` is git-ignored. */
 export const ESLINT_CACHE_LOCATION = ".wallie/cache/eslint/";
 
-const LINTABLE = /\.(?:[cm]?[jt]sx?)$/;
 const TYPESCRIPT = /\.(?:[cm]?tsx?)$/;
 const CODE = /\.(?:[cm]?[jt]sx?)$/;
 
@@ -97,7 +96,7 @@ export function planChangedChecks(input: ChangedCheckInput): ChangedCheckPlan {
             "format",
             "Prettier (all files)",
             "format:check",
-            `${plural(changed.length, "changed file")}`,
+            plural(changed.length, "changed file"),
           )
         : pnpmExec(
             "format",
@@ -109,7 +108,7 @@ export function planChangedChecks(input: ChangedCheckInput): ChangedCheckPlan {
     );
   }
 
-  const lintable = changed.filter((file) => LINTABLE.test(file));
+  const lintable = changed.filter((file) => CODE.test(file));
   const lintConfigChanged = all.some((file) => LINT_CONFIG.test(file));
   if (lintConfigChanged || lintable.length > MAX_FILE_ARGUMENTS) {
     steps.push(

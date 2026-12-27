@@ -4,12 +4,8 @@ import { headers } from "next/headers";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 
-import {
-  getWorkspaceBySlugForUser,
-  type WorkspaceSummary,
-  workspaceLoginRedirectPath,
-} from "@/lib/auth";
-import { loginPath } from "@/lib/routes";
+import { getWorkspaceBySlugForUser, type WorkspaceSummary } from "@/lib/auth";
+import { loginPath, workspaceBasePath } from "@/lib/routes";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 import { type SupabaseAuthIdentity, verifySupabaseAuthIdentity } from "@/lib/supabase/auth";
 import type { Tables } from "@/lib/supabase/database.types";
@@ -59,7 +55,7 @@ export const loadAuthenticatedWorkspaceContext = cache(
       if (!user) {
         const forwarded = (await headers()).get(WORKSPACE_RETURN_HEADER);
         const next = workspaceReturnPath(forwarded, workspaceSlug);
-        redirect(loginPath(next ?? workspaceLoginRedirectPath(workspaceSlug)));
+        redirect(loginPath(next ?? workspaceBasePath(workspaceSlug)));
       }
 
       const workspaceAccess = await timing.segment(

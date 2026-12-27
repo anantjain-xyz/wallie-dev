@@ -37,8 +37,7 @@ export function buildWorkspaceInvitationAcceptUrl(
   return confirmUrl.toString();
 }
 
-function isAlreadyRegisteredAuthError(error: AuthErrorLike | null | undefined) {
-  if (!error) return false;
+function isAlreadyRegisteredAuthError(error: AuthErrorLike) {
   const message = error.message?.toLowerCase() ?? "";
   const code = error.code?.toLowerCase() ?? "";
 

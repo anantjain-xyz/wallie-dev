@@ -71,7 +71,7 @@ Closed and merged epochs are terminal. The publisher checks before a Git update 
 
 Known open or unknown-state legacy PR links without a canonical epoch halt enrollment with `legacy_pr_cutover_required`; reconcile that history or start a new session. Historical links remain historical rather than being silently adopted as canonical. Initial no-code output creates no branch or empty PR. Later text-only outputs preserve the existing code and canonical PR. Agents receive read-only checkout tokens and a typed platform policy requiring local work; trusted publishers alone receive repository write tokens.
 
-Use `scripts/smoke-continuity-release.ts` for the combined live-provider/GitHub proof in the existing `anantjain-xyz/wallie-dev` repository. It uses unique test refs and its own PR base while preserving `main`, repository settings and unrelated history. Do not create per-run repositories. The older standalone `smoke-canonical-pr.ts` is a historical empty-fixture helper; it is superseded by the combined release proof. See [Worker operations](../deployment/worker-operations.md#isolated-release-proof) for execution and integration boundaries.
+Use `scripts/smoke-continuity-release.ts` for the combined live-provider/GitHub proof in the existing `anantjain-xyz/wallie-dev` repository. It uses unique test refs and its own PR base while preserving `main`, repository settings and unrelated history. Do not create per-run repositories. See [Worker operations](../deployment/worker-operations.md#isolated-release-proof) for execution and integration boundaries.
 
 ## Review gate follows canonical PR creation
 

@@ -10,7 +10,8 @@ import {
   CodexConnectionPanel,
 } from "@/features/settings/codex-connection-panel";
 import { codexCredentialTypeLabel, type CodexCredentialType } from "@/lib/codex/contracts";
-import { listSandboxProviders, providerLabel } from "@/lib/sandbox/provider-contract";
+import { providerLabel } from "@/lib/sandbox/provider-contract";
+import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -70,7 +71,7 @@ describe("Codex access panel", () => {
   // Fix: 249ab0f3 (#301)
   it("names no single sandbox provider in any state where ChatGPT sign-in is blocked", () => {
     // The first word is enough: "Vercel" for "Vercel Sandbox".
-    const names = listSandboxProviders().map((provider) => providerLabel(provider).split(" ")[0]!);
+    const names = SANDBOX_PROVIDER_IDS.map((provider) => providerLabel(provider).split(" ")[0]!);
     expect(names.length).toBeGreaterThan(1);
     const guidance = [];
     for (const workspaceId of [undefined, "workspace"]) {

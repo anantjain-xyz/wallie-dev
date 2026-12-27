@@ -97,7 +97,7 @@ if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
     },
   });
   const rows = snapshotDatabase(values["db-url"] ?? localDatabaseUrl());
-  const text = formatSnapshot(rows, values.hash ?? false);
+  const text = formatSnapshot(rows, values.hash);
   if (values.out) {
     writeFileSync(values.out, text);
     console.log(`Wrote ${rows.length} objects to ${values.out}.`);

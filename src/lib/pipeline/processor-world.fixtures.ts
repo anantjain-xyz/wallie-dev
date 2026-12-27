@@ -462,7 +462,6 @@ export class PipelineWorld {
   createRunner(): AgentRunner {
     return {
       provider: "claude-code",
-      requiresSandbox: true,
       start: (input) => {
         this.prompt = input.prompt;
         return this.agent(input);

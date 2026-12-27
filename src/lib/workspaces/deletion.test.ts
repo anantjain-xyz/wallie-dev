@@ -409,8 +409,6 @@ describe("durable workspace deletion", () => {
           sandbox_id: "late-workflow-sandbox",
           sandbox_provider: "e2b",
           sandbox_connection_revision: "revision-1",
-          sandbox_vercel_project_id: null,
-          sandbox_vercel_team_id: null,
         },
         undefined,
         { throwOnError: true },

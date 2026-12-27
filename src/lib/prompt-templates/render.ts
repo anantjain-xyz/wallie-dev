@@ -13,9 +13,6 @@
  *
  * The template is tokenized once and rendered in a single pass, so text
  * substituted from a variable is never parsed as template syntax.
- *
- * This is intentionally minimal. If full Liquid support is needed later,
- * swap this module for the `liquidjs` package.
  */
 
 export type TemplateVariables = Record<string, unknown>;
@@ -71,10 +68,6 @@ export function templateVariablePaths(template: string): string[] {
   });
 }
 
-/**
- * Render a template string by replacing {{variable}} placeholders
- * with values from the provided variables map.
- */
 export function renderTemplate(template: string, variables: TemplateVariables): string {
   const tokens = tokenize(template);
   let result = "";
@@ -111,9 +104,6 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
-/**
- * Resolve a dot-notation variable path against the variables map.
- */
 function resolveVariable(path: string, variables: TemplateVariables): unknown {
   const parts = path.split(".");
   let current: unknown = variables;

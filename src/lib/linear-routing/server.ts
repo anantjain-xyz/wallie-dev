@@ -4,7 +4,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
   DEFAULT_FACTORY_LINEAR_STAGE_ROUTING,
-  coerceLinearRoutingConfig,
   factoryLinearStageRoutingUpdateSchema,
   factoryLinearStageRoutingViewSchema,
   linearRoutingUpdateSchema,
@@ -95,11 +94,7 @@ export async function saveLinearStatusMappings(input: {
     p_status_mappings: normalizeStatusMappings(parsed),
   });
   if (error) throw error;
-  return coerceLinearRoutingConfig({
-    landStageSlug: null,
-    reworkStageSlug: "build",
-    statusMappings: data.status_mappings,
-  }).statusMappings;
+  return linearStatusMappingsSchema.parse(data.status_mappings);
 }
 
 export async function readFactoryLinearStageRouting(input: {

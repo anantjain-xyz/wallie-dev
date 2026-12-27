@@ -1,14 +1,10 @@
 export type { AgentRunner } from "./types";
 
-export { DEFAULT_AGENT_EFFORT, DEFAULT_OPENCODE_MODEL, DEFAULT_PI_MODEL } from "./types";
+export { DEFAULT_OPENCODE_MODEL, DEFAULT_PI_MODEL } from "./types";
 export { loadWorkspaceAgentConfig } from "./workspace-config";
 
 import type { AgentRunner } from "./types";
-import {
-  AGENT_PROVIDERS,
-  normalizeAgentProviderName,
-  type AgentProvider,
-} from "@/lib/agent-config/contracts";
+import { AGENT_PROVIDERS, type AgentProvider } from "@/lib/agent-config/contracts";
 import { ClaudeCodeRunner, type ClaudeCodeRunnerOptions } from "./claude-code";
 import { CodexRunner, type CodexRunnerOptions } from "./codex";
 import { CursorRunner, type CursorRunnerOptions } from "./cursor";
@@ -28,22 +24,17 @@ export interface CreateAgentRunnerOptions {
   pi?: PiRunnerOptions;
 }
 
-type AgentProviderName = AgentProvider | "claude_code";
-
 /**
  * Factory: create an AgentRunner for the given provider name.
- * Accepts the legacy underscore aliases at this boundary, then runs internally
- * on the canonical dashed provider ids.
  *
  * CLI providers require credentials or a loader. Session runs pass loaders
  * so each runner authorizes credential delivery after its remote setup.
  */
 export function createAgentRunner(
-  provider: AgentProviderName,
+  provider: AgentProvider,
   opts: CreateAgentRunnerOptions = {},
 ): AgentRunner {
-  const normalized = normalizeAgentProviderName(provider);
-  switch (normalized) {
+  switch (provider) {
     case "claude-code":
       if (!opts.claudeCode) {
         throw new Error(

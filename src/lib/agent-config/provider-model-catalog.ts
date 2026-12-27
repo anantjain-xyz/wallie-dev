@@ -61,15 +61,9 @@ export const providerModelCatalogRowsSchema = z
   .max(5000);
 
 /** Map one `list_provider_model_catalog` row to a picker entry. */
-export function toProviderModelCatalogEntry(row: {
-  model_id: string;
-  name: string | null;
-  context_length: number | null;
-  pricing?: unknown;
-  foreman_capable: boolean;
-  tool_calling?: boolean;
-  delisted: boolean;
-}): ProviderModelCatalogEntry {
+export function toProviderModelCatalogEntry(
+  row: z.infer<typeof providerModelCatalogRowsSchema>[number],
+): ProviderModelCatalogEntry {
   const pricing = pricingSchema.parse(row.pricing);
   return {
     id: row.model_id,
@@ -78,7 +72,7 @@ export function toProviderModelCatalogEntry(row: {
     inputPerMillion: perMillion(pricing?.prompt),
     outputPerMillion: perMillion(pricing?.completion),
     foremanCapable: row.foreman_capable,
-    toolCalling: row.tool_calling ?? false,
+    toolCalling: row.tool_calling,
     delisted: row.delisted,
   };
 }
@@ -89,7 +83,7 @@ function formatUsd(value: number) {
   return `$${Number(value.toPrecision(2))}`;
 }
 
-/** "$5 / $25 per M tokens" or "Price unknown". */
+/** "$5 in / $25 out per M", "Free" or "Price unknown". */
 export function formatModelPrice(entry: ProviderModelCatalogEntry) {
   if (entry.inputPerMillion === null || entry.outputPerMillion === null) return "Price unknown";
   if (entry.inputPerMillion === 0 && entry.outputPerMillion === 0) return "Free";

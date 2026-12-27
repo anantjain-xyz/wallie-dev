@@ -47,10 +47,7 @@ export const factoryInboxCursorSchema = z.object({ occurredAt, artifactId: id })
 
 const inboxSnapshotShape = {
   items: z.array(factoryInboxItemSchema).max(25),
-  counts: z.object({
-    review: z.number().int().nonnegative(),
-    clarification: z.number().int().nonnegative(),
-  }),
+  counts: factoryInboxCountsRpcSchema,
 };
 
 export const factoryInboxProjectionSchema = z.object({

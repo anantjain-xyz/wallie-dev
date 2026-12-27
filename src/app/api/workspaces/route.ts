@@ -6,7 +6,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getUserMetadataString } from "@/lib/user-metadata";
-import { createWorkspaceInputSchema, normalizeWorkspaceSlug } from "@/lib/workspaces";
+import { createWorkspaceInputSchema } from "@/lib/workspaces";
 
 export async function POST(request: Request) {
   const payload = await request.json().catch(() => null);
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     actor_email: user.email,
     actor_full_name: getUserMetadataString(user, ["full_name", "name"]),
     actor_user_id: user.id,
-    requested_slug: normalizeWorkspaceSlug(parsed.data.slug),
+    requested_slug: parsed.data.slug || undefined,
     workspace_name: parsed.data.name,
   });
 

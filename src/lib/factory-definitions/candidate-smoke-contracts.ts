@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { SANDBOX_PROVIDERS } from "@/lib/sandbox-connections/contracts";
+import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
 
 import { factoryDefinitionExpectedActivationSchema } from "./schema";
 
@@ -35,7 +35,7 @@ export const candidateSmokeCancelQuerySchema = z
 
 const statusSchema = z.enum(["running", "passed", "blocked", "failed", "unsupported", "canceled"]);
 const evidenceSchema = z.object({
-  runtimeProfile: z.enum([...SANDBOX_PROVIDERS, "fake"]).optional(),
+  runtimeProfile: z.enum([...SANDBOX_PROVIDER_IDS, "fake"]).optional(),
   stageCount: z.number().int().nonnegative().optional(),
   completedStageCount: z.number().int().nonnegative().optional(),
   cleanupPending: z.boolean().optional(),

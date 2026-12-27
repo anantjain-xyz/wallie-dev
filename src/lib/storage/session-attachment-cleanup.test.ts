@@ -41,9 +41,7 @@ describe("cleanupExpiredSessionAttachments", () => {
       deleted: 2,
       failed: 0,
     });
-    expect(admin.rpc).toHaveBeenCalledWith("claim_expired_session_attachments", {
-      max_count: 100,
-    });
+    expect(admin.rpc).toHaveBeenCalledWith("claim_expired_session_attachments");
     expect(remove).toHaveBeenCalledWith(["workspace/one.png", "workspace/two.png"]);
     expect(table.delete).toHaveBeenCalledOnce();
   });

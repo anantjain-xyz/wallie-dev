@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { shellQuote } from "./command";
+import { shellJoin, shellQuote } from "./command";
 import type { DetachedSandboxCommand } from "./types";
 
 /**
@@ -75,7 +75,7 @@ export function fileBackedCommandLauncher(input: { args: string[]; cmd: string }
   const commandId = randomUUID();
   const exitPath = fileCommandPath(commandId, "exit");
   const logPath = fileCommandPath(commandId, "log");
-  const command = [input.cmd, ...input.args].map(shellQuote).join(" ");
+  const command = shellJoin(input.cmd, input.args);
   const background = `${command}; status=$?; printf '%s' "$status" > ${shellQuote(exitPath)}`;
   return {
     commandId,

@@ -34,7 +34,6 @@ const PREVIEWS: Record<SandboxProvider, string> = {
 function settingsFor({ active, statuses }: State): SandboxSettingsResponse {
   const common = (provider: SandboxProvider) => ({
     connectionRevision: `revision-${provider}`,
-    lastValidatedAt: "2026-07-17T12:00:00.000Z",
     lastValidationError: statuses[provider] === "error" ? "Validation failed." : null,
     status: statuses[provider] === "error" ? ("error" as const) : ("connected" as const),
     updatedAt: "2026-07-17T12:00:00.000Z",

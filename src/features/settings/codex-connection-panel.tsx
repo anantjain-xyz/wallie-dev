@@ -45,14 +45,12 @@ const cancellationUnconfirmed = "Wallie couldn’t confirm that ChatGPT sign-in 
 
 export interface CodexConnectionStatus {
   accountEmail?: string | null;
-  authCacheLastRefresh?: string | null;
   connected: boolean;
   credentialType?: CodexCredentialType | null;
   credentialTag?: string;
   checkedAt: string;
   expired?: boolean;
   expiresAt?: string | null;
-  reconnectReason?: string | null;
   reconnectRequired?: boolean;
   updatedAt?: string | null;
 }

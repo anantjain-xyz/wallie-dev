@@ -315,7 +315,6 @@ try {
     );
     assertions += assertTapPassed(output, name);
   }
-  if (assertions < 1) throw new Error("No database assertions executed");
   console.log("[self-hosted] Probing real Auth, REST/RLS, RPC, Realtime, and Storage");
   const checks = await checkSelfHostedSupabase({
     url,

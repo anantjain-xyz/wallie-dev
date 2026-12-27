@@ -100,7 +100,6 @@ const adoptedSettings = {
 };
 const vercelPreview = {
   connectionRevision: "revision-2",
-  lastValidatedAt: "2026-07-28T00:00:00.000Z",
   lastValidationError: null,
   projectId: connection.credentials.projectId,
   projectName: "wallie-sandboxes",
@@ -356,7 +355,6 @@ beforeEach(() => {
     apiKeyPreview: "daytona_…cret",
     apiUrl: "https://app.daytona.io/api",
     connectionRevision: "revision-daytona",
-    lastValidatedAt: "2026-07-22T00:00:00.000Z",
     lastValidationError: null,
     status: "connected",
     target: null,
@@ -824,7 +822,6 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     const preview = {
       apiKeyPreview: "e2b_…cret",
       connectionRevision: "revision-e2b",
-      lastValidatedAt: "2026-07-22T00:00:00.000Z",
       lastValidationError: null,
       status: "connected",
       template: "wallie-8gb",

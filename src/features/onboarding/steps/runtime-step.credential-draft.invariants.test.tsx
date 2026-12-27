@@ -61,7 +61,6 @@ function show(provider: Provider) {
     checkedAt: new Date().toISOString(),
     connected: false,
     expiresAt: null,
-    reconnectReason: null,
     reconnectRequired: false,
     status: "missing",
     updatedAt: null,

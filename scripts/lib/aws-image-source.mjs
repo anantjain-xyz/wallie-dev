@@ -103,10 +103,9 @@ export async function archiveReviewedSource({
   if ((await isolated(["cat-file", "-t", revision])) !== "commit")
     throw new Error("Revision must identify a reviewed commit");
   await isolated(["merge-base", "--is-ancestor", revision, "refs/remotes/origin/main"]);
-  const mainRevision = await isolated(["rev-parse", "refs/remotes/origin/main"]);
   const archive = join(temporary, "source.tar");
   await isolated(["archive", "--format=tar", `--output=${archive}`, revision]);
   mkdirSync(source, { mode: 0o700 });
   await run("tar", ["-xf", archive, "-C", source], { cwd: temporary, env: gitEnv, signal });
-  return { root, origin, mainRevision };
+  return { root };
 }

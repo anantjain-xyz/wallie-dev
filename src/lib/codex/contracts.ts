@@ -62,8 +62,6 @@ export interface CodexChatGptAuthStore {
 export interface CodexCredentialStatusRow {
   access_token_expires_at: string | null;
   account_email: string | null;
-  auth_cache_last_refresh: string | null;
-  auth_reconnect_reason: string | null;
   auth_reconnect_required: boolean;
   credential_type: string;
   updated_at: string;
@@ -71,12 +69,10 @@ export interface CodexCredentialStatusRow {
 
 export interface CodexCredentialConnectionStatus {
   accountEmail: string | null;
-  authCacheLastRefresh: string | null;
   connected: boolean;
   credentialType: CodexCredentialType;
   expired: boolean;
   expiresAt: string | null;
-  reconnectReason: string | null;
   reconnectRequired: boolean;
   updatedAt: string;
 }
@@ -94,12 +90,10 @@ export function mapCodexCredentialConnectionStatus(
 
   return {
     accountEmail: row.account_email,
-    authCacheLastRefresh: row.auth_cache_last_refresh,
     connected: !expired && !reconnectRequired,
     credentialType,
     expired,
     expiresAt: row.access_token_expires_at,
-    reconnectReason: row.auth_reconnect_reason,
     reconnectRequired,
     updatedAt: row.updated_at,
   };

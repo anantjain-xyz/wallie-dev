@@ -27,9 +27,6 @@ export const REPOSITORY_LOCAL_GIT_ENV = [
   "GIT_WORK_TREE",
 ] as const;
 
-/** Config injection Git also lists as local, kept on purpose (see above). */
-export const KEPT_GIT_CONFIG_ENV = ["GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"];
-
 /** A copy of `env` in which `git` finds its repository from its cwd again. */
 export function withoutRepositoryGitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const copy = { ...env };

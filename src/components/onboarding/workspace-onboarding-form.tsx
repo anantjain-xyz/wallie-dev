@@ -15,10 +15,10 @@ import {
   workspaceBasePath,
   workspaceOnboardingPath,
 } from "@/lib/routes";
+import { addressSlugPattern } from "@/lib/slugs";
 import {
   createWorkspaceInputSchema,
   slugifyWorkspaceName,
-  workspaceSlugPattern,
   workspaceSlugPreviewQuerySchema,
 } from "@/lib/workspaces";
 
@@ -31,7 +31,7 @@ const workspaceFieldCopy = {
 const addressTakenCopy = "That address was just taken. Try again or choose another address.";
 const slugPreviewReceipt = z.object({
   requested: z.string(),
-  resolved: z.string().regex(workspaceSlugPattern),
+  resolved: z.string().regex(addressSlugPattern),
 });
 const SLUG_PREVIEW_DELAY_MS = 300;
 
@@ -42,7 +42,7 @@ const requestSlugPreview: SlugPreviewRequest = (slug, signal) =>
 
 const creationReceipt = z.object({
   redirectTo: z.string(),
-  workspace: z.object({ slug: z.string().regex(workspaceSlugPattern) }),
+  workspace: z.object({ slug: z.string().regex(addressSlugPattern) }),
 });
 
 /**

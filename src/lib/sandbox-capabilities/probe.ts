@@ -21,7 +21,6 @@ type CommandResult = {
 };
 
 type ResultOptions = {
-  allowEmptySuccess?: boolean;
   emptySuccessDetail?: string;
   successDetail?: (output: string) => string | null;
 };
@@ -115,13 +114,10 @@ function result(
   options: ResultOptions = {},
 ): SandboxCapabilityResult {
   const output = (command.stdout || command.stderr).trim().slice(0, 500);
-  if (command.code === 0 && (output.length > 0 || options.allowEmptySuccess)) {
+  if (command.code === 0 && (output.length > 0 || options.emptySuccessDetail)) {
     const normalizedDetail = output ? (options.successDetail?.(output) ?? output) : null;
     return {
-      detail:
-        normalizedDetail ||
-        options.emptySuccessDetail ||
-        "Command completed successfully with no output.",
+      detail: normalizedDetail || options.emptySuccessDetail || null,
       ok: true,
     };
   }
@@ -199,7 +195,6 @@ export async function probeSandboxCapabilities(input: {
       run(sandbox, chromiumInstall, playwrightEnv),
       "chromium install failed",
       {
-        allowEmptySuccess: true,
         emptySuccessDetail: "Chromium install completed successfully.",
         successDetail: normalizeChromiumInstallSuccess,
       },
@@ -210,7 +205,6 @@ export async function probeSandboxCapabilities(input: {
       run(sandbox, `node <<'NODE'\n${PLAYWRIGHT_SMOKE_SCRIPT}\nNODE`, playwrightEnv),
       "playwright screenshot smoke failed",
       {
-        allowEmptySuccess: true,
         emptySuccessDetail: "Playwright screenshot smoke passed.",
       },
     );

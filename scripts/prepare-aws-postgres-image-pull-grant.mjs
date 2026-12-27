@@ -51,12 +51,11 @@ try {
     if (!new RegExp(`^${prefix}-[a-f0-9]{17}$`).test(values[name]))
       throw new Error(`Invalid --${name}`);
   }
-  for (const names of [
-    ["ecr-api-endpoint-id", "ecr-dkr-endpoint-id", "image-layers-endpoint-id"],
-  ]) {
-    if (new Set(names.map((name) => values[name])).size !== names.length)
-      throw new Error(`Repeated resource ID among ${names.map((name) => `--${name}`).join(", ")}`);
-  }
+  const endpoints = ["ecr-api-endpoint-id", "ecr-dkr-endpoint-id", "image-layers-endpoint-id"];
+  if (new Set(endpoints.map((name) => values[name])).size !== endpoints.length)
+    throw new Error(
+      `Repeated resource ID among ${endpoints.map((name) => `--${name}`).join(", ")}`,
+    );
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(expiresAt))
     throw new Error("Invalid UTC --expires-at");
   const expiration = Date.parse(expiresAt);

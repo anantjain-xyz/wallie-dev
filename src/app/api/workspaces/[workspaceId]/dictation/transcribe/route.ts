@@ -74,7 +74,6 @@ export async function POST(request: Request, context: RouteContext) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const { text } = await transcribeAudio({
       bytes,
-      fileName: file.name,
       mimeType: normalizeDictationMimeType(file.type),
     });
     return NextResponse.json({ text }, { headers: { "Cache-Control": "private, no-store" } });

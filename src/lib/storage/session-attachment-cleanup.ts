@@ -7,11 +7,8 @@ type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 
 const CLEANUP_RETRY_MS = 60 * 60 * 1000;
 
-export async function cleanupExpiredSessionAttachments(admin: AdminClient, maxCount = 100) {
-  const { data: claimed, error: claimError } = await admin.rpc(
-    "claim_expired_session_attachments",
-    { max_count: maxCount },
-  );
+export async function cleanupExpiredSessionAttachments(admin: AdminClient) {
+  const { data: claimed, error: claimError } = await admin.rpc("claim_expired_session_attachments");
 
   if (claimError) throw claimError;
   if (!claimed || claimed.length === 0) {

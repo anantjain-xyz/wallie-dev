@@ -84,12 +84,12 @@ function gateRow(value: unknown): Gate {
   return row as Gate;
 }
 async function getGate(context: Context) {
-  return gateRow(await required(context.control.rpc("get_git_continuity_release_state")));
+  return gateRow(await required(context.admin.rpc("get_git_continuity_release_state")));
 }
 async function setGate(context: Context, enabled: boolean, revision: number, reason: string) {
   return gateRow(
     await required(
-      context.control.rpc("set_git_continuity_release", {
+      context.admin.rpc("set_git_continuity_release", {
         p_enabled: enabled,
         p_expected_revision: revision,
         p_reason: reason,
@@ -220,7 +220,7 @@ async function main() {
         secrets: "Loaded internally; never argv, manifests or output",
         agent: "Controlled deterministic file changes; no LLM or production-daemon claim",
         deployment:
-          "Fixture vercel.json disables Git deployments. Empty-tree fence commits may still trigger provider checks; no project settings or protocol changes and no manual deployment.",
+          "Fixture vercel.json disables Git deployments. No project settings or protocol changes and no manual deployment.",
       }),
     );
     return;
@@ -459,7 +459,7 @@ async function main() {
       )
     )[0];
     const enrolled = await required(
-      context.control
+      context.admin
         .from("session_git_continuity_enrollments")
         .select("session_id,workspace_id")
         .eq("session_id", session.session_id)
@@ -502,7 +502,6 @@ async function main() {
             manifestPath,
           ],
           {
-            cwd: process.cwd(),
             env: { ...process.env, WALLIE_CONTINUITY_SMOKE_CHILD: "1" },
             timeout: 300_000,
             maxBuffer: 1024 * 1024,

@@ -5,17 +5,16 @@ import {
   analyzeTrustedPrompts,
   normalizeExpressionText,
   type TrustedPromptConfig,
-  verifyTrustedPrompts,
 } from "../../../scripts/verify-trusted-prompts";
 
 const fixtureRoot = resolve(process.cwd(), "test/fixtures/trusted-prompts");
 
 function verifyFixture(fixture: string, sources: TrustedPromptConfig["sources"]) {
-  return verifyTrustedPrompts({
+  return analyzeTrustedPrompts({
     config: { promptSafetyModule: "prompt-safety.ts", sourceRoots: [`cases/${fixture}`], sources },
     projectRoot: fixtureRoot,
     tsconfigPath: "tsconfig.json",
-  });
+  }).diagnostics;
 }
 
 const allowedPolicy = "cases/allowed/policy.ts";
@@ -130,7 +129,7 @@ describe("trusted prompt source verifier", () => {
 
   it("checks a runtime directory that its tsconfig leaves out, skipping its tests", () => {
     const verifyRuntime = (additionalProgramRoots?: readonly string[]) =>
-      verifyTrustedPrompts({
+      analyzeTrustedPrompts({
         config: {
           additionalProgramRoots,
           promptSafetyModule: "prompt-safety.ts",
@@ -139,7 +138,7 @@ describe("trusted prompt source verifier", () => {
         },
         projectRoot: fixtureRoot,
         tsconfigPath: "tsconfig.json",
-      });
+      }).diagnostics;
 
     expect(verifyRuntime(["separate-runtime"])).toEqual([
       expect.objectContaining({

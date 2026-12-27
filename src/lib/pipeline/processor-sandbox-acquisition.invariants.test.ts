@@ -19,7 +19,6 @@ vi.mock("@/lib/agent-runner", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/agent-runner")>()),
   createAgentRunner: () => ({
     provider: "claude-code",
-    requiresSandbox: true,
     start: async function* (): AsyncIterable<AgentEvent> {
       yield { message: "The CLI crashed", type: "error" };
     },

@@ -97,11 +97,8 @@ export async function maybeAutoApprovePlanStage(
   return { code: result.errorCode, status: "retry" };
 }
 
-export async function drainAutoApprovedPlanStages(
-  admin: AdminClient,
-  options: { limit?: number } = {},
-) {
-  const limit = options.limit ?? 10;
+export async function drainAutoApprovedPlanStages(admin: AdminClient) {
+  const limit = 10;
   const deadline = Date.now() + SWEEP_TIME_LIMIT_MS;
   const pageSize = 50;
   const result = { approved: 0, refused: 0, retry: 0, skipped: 0 };

@@ -749,4 +749,4 @@ How to read this: [README](README.md).
 - Fix: [`f8232234`](https://github.com/anantjain-xyz/wallie-dev/commit/f8232234fabfbd8c12d0c06ccae17cfd8dc07c69) ([#44](https://github.com/anantjain-xyz/wallie-dev/pull/44))
 - Root cause: unconditional-dereference
 - Outcome: **no-test**
-- Reason: The only runner that worked without a sandbox was removed in 4a006f114 (#95). All five current runners declare requiresSandbox: true, so the wrong case cannot occur. Nothing reads that flag any more.
+- Reason: The only runner that worked without a sandbox was removed in 4a006f114 (#95). All five current runners require a sandbox, so the wrong case cannot occur.

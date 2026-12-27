@@ -256,8 +256,8 @@ async function loadWorkspaceLinearIssue(input: {
 
 /**
  * The caller supplies an authenticated member and a reader authorized for their restart source.
- * A browser-selected factory is an exact admission target. Omitted scope keeps
- * the contract for older workspace-default callers.
+ * A browser-selected factory is an exact admission target. Omitted scope
+ * selects the workspace's default factory.
  */
 export async function createSessionCommand({
   actor,

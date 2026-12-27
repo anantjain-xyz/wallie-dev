@@ -53,7 +53,7 @@ describe("Supabase configuration", () => {
           NEXT_PUBLIC_SUPABASE_URL: url,
           SUPABASE_SECRET_KEY: secretKey,
         };
-        expect(resolveSupabaseAdminConfig(input)).toEqual({ publishableKey, secretKey, url });
+        expect(resolveSupabaseAdminConfig(input)).toEqual({ secretKey, url });
         for (const name of own)
           expect(() => resolveSupabaseAdminConfig({ ...input, [name]: undefined })).toThrow(name);
       }),

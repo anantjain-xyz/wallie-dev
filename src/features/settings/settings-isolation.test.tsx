@@ -90,7 +90,6 @@ vi.mock("@/features/settings/sandbox-provider-section", () => ({
               e2b: {
                 apiKeyPreview: "e2b_…1234",
                 connectionRevision: "revision-e2b",
-                lastValidatedAt: "2026-07-22T00:00:00.000Z",
                 lastValidationError: null,
                 status: "connected",
                 template: null,

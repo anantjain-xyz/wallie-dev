@@ -6,20 +6,9 @@ import { STALE_SANDBOX_CAPABILITY_CHECK_MS } from "@/lib/sandbox-capabilities/co
 import { loadAllConnectedSandboxConnections } from "@/lib/sandbox-connections/server";
 import { loadSandboxProtectedJobAttempts } from "@/lib/sandbox-connections/run-cleanup-ownership";
 import type { SandboxConnection } from "@/lib/sandbox/types";
-import { getSandboxProviderContract } from "@/lib/sandbox/provider-contract";
 import type { RecoveryEvent } from "@/lib/worker/recovery-events";
 
 type AdminClient = SupabaseClient<Database>;
-type AgentRunSandboxRow = Pick<
-  Tables<"agent_runs">,
-  | "agent_job_id"
-  | "attempt_count"
-  | "id"
-  | "sandbox_id"
-  | "session_id"
-  | "status"
-  | "source_recovery_required"
->;
 /** The run that recorded a sandbox, for recovery event context. */
 type SandboxOwner = { jobId?: string; runId: string; sessionId: string };
 type CapabilityCheckSandboxRow = Pick<
@@ -69,14 +58,8 @@ export interface SandboxReapResult {
   events: RecoveryEvent[];
 }
 
-/**
- * The reaper's grace window. A sandbox younger than this is left alone even
- * if no `agent_runs` row references it yet — there is a brief window between
- * `Sandbox.create` resolving and the processor inserting the linked
- * `agent_runs` row, and we don't want the reaper to race that gap and stop a
- * fresh sandbox.
- */
-const DEFAULT_REAP_GRACE_MS = 5 * 60 * 1000; // 5 minutes
+/** A sandbox younger than this is left alone. */
+const REAP_GRACE_MS = 5 * 60 * 1000; // 5 minutes
 
 /**
  * Find Wallie-labelled sandboxes that are still active in a provider but whose
@@ -90,11 +73,7 @@ const DEFAULT_REAP_GRACE_MS = 5 * 60 * 1000; // 5 minutes
  * sandboxes may belong to other consumers, so the reaper only stops IDs Wallie
  * previously recorded for this connection revision.
  */
-export async function reapOrphanSandboxes(
-  admin: AdminClient,
-  opts: { graceMs?: number } = {},
-): Promise<SandboxReapResult> {
-  const graceMs = opts.graceMs ?? DEFAULT_REAP_GRACE_MS;
+export async function reapOrphanSandboxes(admin: AdminClient): Promise<SandboxReapResult> {
   const result: SandboxReapResult = {
     activeProviderCount: 0,
     connections: [],
@@ -106,18 +85,11 @@ export async function reapOrphanSandboxes(
 
   const connections = await loadAllConnectedSandboxConnections(admin);
 
-  if (connections.length === 0) {
-    return result;
-  }
-
-  const ageCutoff = Date.now() - graceMs;
+  const ageCutoff = Date.now() - REAP_GRACE_MS;
 
   for (const connection of connections) {
     const { workspaceId } = connection;
     const provider = "error" in connection ? connection.provider : connection.connection.provider;
-    if (getSandboxProviderContract(provider).reaper.state === "unsupported") {
-      continue;
-    }
     // A failed listing (revoked key, provider outage) is not "nothing running".
     const reportListFailure = (error: string) => {
       result.listFailed += 1;
@@ -149,8 +121,6 @@ export async function reapOrphanSandboxes(
     };
     result.connections.push(outcome);
 
-    // Drop sandboxes inside the grace window — the processor may still be
-    // mid-INSERT for the corresponding agent_runs row.
     const candidates = providerSandboxes.filter((s) => s.createdAt <= ageCutoff);
 
     if (candidates.length === 0) {
@@ -270,9 +240,9 @@ async function loadKnownConnectionSandboxState(input: {
     return null;
   }
 
-  const runRows = (runResult.data ?? []) as AgentRunSandboxRow[];
-  const checkRows = (checkResult.data ?? []) as CapabilityCheckSandboxRow[];
-  const authFlowRows = (authFlowResult.data ?? []) as CodexAuthFlowSandboxRow[];
+  const runRows = runResult.data;
+  const checkRows = checkResult.data;
+  const authFlowRows = authFlowResult.data;
   const known = new Set<string>();
   const active = new Set<string>();
   const owners = new Map<string, SandboxOwner>();
@@ -280,13 +250,11 @@ async function loadKnownConnectionSandboxState(input: {
   for (const row of runRows) {
     if (!row.sandbox_id) continue;
     known.add(row.sandbox_id);
-    if (row.id && row.session_id) {
-      owners.set(row.sandbox_id, {
-        runId: row.id,
-        sessionId: row.session_id,
-        ...(row.agent_job_id ? { jobId: row.agent_job_id } : {}),
-      });
-    }
+    owners.set(row.sandbox_id, {
+      runId: row.id,
+      sessionId: row.session_id,
+      ...(row.agent_job_id ? { jobId: row.agent_job_id } : {}),
+    });
     if (isActiveRunStatus(row.status) || row.source_recovery_required) {
       active.add(row.sandbox_id);
     }
@@ -310,9 +278,7 @@ async function loadKnownConnectionSandboxState(input: {
 
   const protectedJobAttempts = await loadProtectedJobAttempts(
     input.admin,
-    runRows
-      .map((row) => row.agent_job_id)
-      .filter((jobId): jobId is string => typeof jobId === "string" && jobId.length > 0),
+    runRows.flatMap((row) => row.agent_job_id ?? []),
   );
 
   if (!protectedJobAttempts) {
@@ -355,15 +321,15 @@ function isActiveRunStatus(status: Tables<"agent_runs">["status"]) {
  * counts it. An authenticated flow has already read its auth cache, so its
  * sandbox is no longer needed.
  */
-function isActiveCodexAuthFlow(row: CodexAuthFlowSandboxRow, now = Date.now()) {
+function isActiveCodexAuthFlow(row: CodexAuthFlowSandboxRow) {
   if (row.status !== "starting" && row.status !== "prompted") return false;
   const expiresAt = Date.parse(row.expires_at);
-  return Number.isNaN(expiresAt) || expiresAt > now;
+  return Number.isNaN(expiresAt) || expiresAt > Date.now();
 }
 
-function isActiveCapabilityCheck(row: CapabilityCheckSandboxRow, now = Date.now()) {
+function isActiveCapabilityCheck(row: CapabilityCheckSandboxRow) {
   if (row.status !== "running") return false;
   const checkedAt = Date.parse(row.checked_at);
   if (Number.isNaN(checkedAt)) return true;
-  return now - checkedAt <= STALE_SANDBOX_CAPABILITY_CHECK_MS;
+  return Date.now() - checkedAt <= STALE_SANDBOX_CAPABILITY_CHECK_MS;
 }

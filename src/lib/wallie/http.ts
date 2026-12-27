@@ -14,14 +14,12 @@ export function buildAgentRunActionResponse(input: {
   attemptCount?: number;
   created: boolean;
   jobId: string | null;
-  processScheduled: boolean;
   run: Tables<"agent_runs"> | null;
 }) {
   return {
     code: input.run ? (input.created ? undefined : "active_run") : "active_job",
     created: input.created,
     jobId: input.jobId,
-    processScheduled: input.processScheduled,
     run: input.run
       ? mapAgentRunRow(input.run, emptyMemberIndex, [], { attemptCount: input.attemptCount })
       : null,

@@ -131,9 +131,7 @@ function mapOnboardingRow(row: Tables<"workspace_onboarding">): WorkspaceOnboard
   return {
     completedAt: row.completed_at,
     completedSteps: row.completed_steps.map((step) => workspaceOnboardingStepSchema.parse(step)),
-    createdAt: row.created_at,
     currentStep: workspaceOnboardingStepSchema.parse(row.current_step),
-    dismissedAt: row.dismissed_at,
     id: row.id,
     selectedGithubRepositoryId: row.selected_github_repository_id,
     skippedSteps: row.skipped_steps.map((step) => workspaceOnboardingStepSchema.parse(step)),
@@ -149,7 +147,6 @@ function mapOnboardingStepState(row: Tables<"workspace_onboarding">) {
     completedAt: onboarding.completedAt,
     completedSteps: onboarding.completedSteps,
     currentStep: onboarding.currentStep,
-    dismissedAt: onboarding.dismissedAt,
     selectedGithubRepositoryId: onboarding.selectedGithubRepositoryId,
     skippedSteps: onboarding.skippedSteps,
     status: onboarding.status,
@@ -219,7 +216,6 @@ function codexConnectionStatus(row: OnboardingSnapshot["codexCredentials"], chec
       connected: false,
       credentialType: null,
       expiresAt: null,
-      reconnectReason: null,
       reconnectRequired: false,
       status: "missing" as const,
       updatedAt: null,
@@ -236,7 +232,6 @@ function codexConnectionStatus(row: OnboardingSnapshot["codexCredentials"], chec
     connected: !isExpired && !reconnectRequired,
     credentialType: row.credential_type,
     expiresAt: row.access_token_expires_at,
-    reconnectReason: row.auth_reconnect_reason,
     reconnectRequired,
     status: isExpired || reconnectRequired ? ("expired" as const) : ("connected" as const),
     updatedAt: row.updated_at,
@@ -292,7 +287,6 @@ function cursorConnectionStatus(row: OnboardingSnapshot["cursorCredentials"], ch
       checkedAt,
       connected: false,
       expiresAt: null,
-      reconnectReason: null,
       reconnectRequired: false,
       status: "missing" as const,
       updatedAt: null,
@@ -304,7 +298,6 @@ function cursorConnectionStatus(row: OnboardingSnapshot["cursorCredentials"], ch
     checkedAt,
     connected: !expired && !row.reconnect_required,
     expiresAt: row.api_key_expires_at,
-    reconnectReason: row.reconnect_reason,
     reconnectRequired: row.reconnect_required,
     status: expired || row.reconnect_required ? ("expired" as const) : ("connected" as const),
     updatedAt: row.updated_at,
@@ -337,12 +330,7 @@ type WorkspaceMemberRow = Pick<
 // Status mappings are workspace-level; the stage routing shown with them is the
 // default factory's (edited per factory in Factory → Connectors).
 type LinearRoutingRow = Pick<Tables<"workspace_linear_routing">, "status_mappings"> &
-  Partial<
-    Pick<
-      Tables<"factory_linear_stage_routing">,
-      "land_stage_slug" | "rework_stage_slug" | "land_stage_id" | "rework_stage_id"
-    >
-  >;
+  Partial<Pick<Tables<"factory_linear_stage_routing">, "land_stage_slug" | "rework_stage_slug">>;
 
 type OnboardingSnapshotRpcName =
   | "load_workspace_onboarding_sandbox_checks"
@@ -493,9 +481,7 @@ function createOnboardingSnapshot(
             .maybeSingle(),
           admin
             .from("factory_linear_stage_routing")
-            .select(
-              "rework_stage_slug, land_stage_slug, rework_stage_id, land_stage_id, factories!inner(is_default)",
-            )
+            .select("rework_stage_slug, land_stage_slug, factories!inner(is_default)")
             .eq("workspace_id", workspaceId)
             .eq("factories.is_default", true)
             .maybeSingle(),
@@ -503,9 +489,7 @@ function createOnboardingSnapshot(
         const error = mappings.error ?? stages.error;
         if (error || !mappings.data) return { data: null, error };
         const stageRouting = stages.data && {
-          land_stage_id: stages.data.land_stage_id,
           land_stage_slug: stages.data.land_stage_slug,
-          rework_stage_id: stages.data.rework_stage_id,
           rework_stage_slug: stages.data.rework_stage_slug,
         };
         return { data: { ...mappings.data, ...stageRouting }, error: null };
@@ -689,9 +673,7 @@ function derivePipeline(snapshot: OnboardingSnapshot): PipelineConfiguration | n
 function deriveLinearRouting(row: LinearRoutingRow | null): LinearRoutingConfig {
   if (!row) return DEFAULT_LINEAR_ROUTING_CONFIG;
   return coerceLinearRoutingConfig({
-    landStageId: row.land_stage_id,
     landStageSlug: row.land_stage_slug ?? null,
-    reworkStageId: row.rework_stage_id,
     reworkStageSlug: row.rework_stage_slug ?? DEFAULT_LINEAR_ROUTING_CONFIG.reworkStageSlug,
     statusMappings: row.status_mappings,
   });

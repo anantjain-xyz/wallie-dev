@@ -27,8 +27,6 @@ export type RepositoryOnboardingPlan = {
   /** Retired Wallie skill files that still hold exact Wallie-written content. */
   filesToDelete: string[];
   manifestHash: string;
-  missingSkillCount: number;
-  skillVersion: number;
 };
 
 function contentsEqual(left: string | null, right: string): boolean {
@@ -49,7 +47,6 @@ function isRetiredWallieFile(path: string, content: string | null): boolean {
 
 export function buildRepositoryOnboardingPlan(input: {
   existingFiles: readonly ExistingRepositoryFile[];
-  skillVersion: number;
   skills?: readonly DefaultWallieSkill[];
 }): RepositoryOnboardingPlan {
   const skills = input.skills ?? DEFAULT_WALLIE_SKILLS;
@@ -57,12 +54,10 @@ export function buildRepositoryOnboardingPlan(input: {
   const conflicts: RepositoryOnboardingConflict[] = [];
   const filesToCreate: RepositoryOnboardingFile[] = [];
   const filesToDelete: string[] = [];
-  let missingSkillCount = 0;
 
   for (const entry of skills) {
     const file = existing.get(entry.path);
     if (!file?.exists) {
-      missingSkillCount += 1;
       filesToCreate.push({ content: entry.content, path: entry.path });
       continue;
     }
@@ -112,7 +107,5 @@ export function buildRepositoryOnboardingPlan(input: {
     filesToCreate,
     filesToDelete,
     manifestHash: wallieSkillManifestHash(skills),
-    missingSkillCount,
-    skillVersion: input.skillVersion,
   };
 }

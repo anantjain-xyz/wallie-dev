@@ -53,7 +53,7 @@ beforeEach(() => {
 describe("review-ready hold reconcile", () => {
   it("reads only active holds, least recently observed first", async () => {
     const { admin, query } = adminWith([]);
-    await reconcileReviewReadyHolds(admin as never, { limit: 5 });
+    await reconcileReviewReadyHolds(admin as never);
     expect(admin.from).toHaveBeenCalledWith("session_pr_sync");
     expect(query.not).toHaveBeenCalledWith("review_hold_started_at", "is", null);
     expect(query.is).toHaveBeenCalledWith("review_hold_released_at", null);
@@ -61,7 +61,7 @@ describe("review-ready hold reconcile", () => {
       ascending: true,
       nullsFirst: true,
     });
-    expect(query.limit).toHaveBeenCalledWith(5);
+    expect(query.limit).toHaveBeenCalledWith(10);
   });
 
   it("releases a review-ready session bound to the consumed observation", async () => {
@@ -282,7 +282,7 @@ describe("review-ready hold automatic CI repair", () => {
       sessionId: "session-1",
       artifactId: "artifact-1",
       observationId: "obs-1",
-      decision: expect.objectContaining({ decision: "repair", reason: "ci_failure" }),
+      decision: expect.objectContaining({ decision: "repair", reasons: ["ci_failure"] }),
       reviewThreads: [],
     });
     expect(rpc).not.toHaveBeenCalled();
@@ -489,7 +489,6 @@ describe("review-ready hold automated-review gate", () => {
       artifactId: "artifact-1",
       observationId: "obs-1",
       decision: expect.objectContaining({
-        reason: "review_comments",
         reasons: ["review_comments"],
       }),
       reviewThreads: [botThread],
@@ -508,7 +507,6 @@ describe("review-ready hold automated-review gate", () => {
     expect(repair.start).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         decision: expect.objectContaining({
-          reason: "ci_failure",
           reasons: ["ci_failure", "review_comments"],
         }),
         reviewThreads: [botThread],

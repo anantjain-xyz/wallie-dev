@@ -42,13 +42,11 @@ describe("cancelWallieRun ownership", () => {
     const admin = adminWithRuns(run, canceled);
     const result = await cancelWallieRun({
       admin,
-      requestedByMemberId: "member-1",
       runId: run.id,
       workspace,
     });
     expect(mocks.cancelSessionWork).toHaveBeenCalledWith(admin, {
       expectedRunId: run.id,
-      parkPhaseStatus: true,
       reason: "Run canceled by a workspace member.",
       sessionId: run.session_id,
       workspaceId: workspace.id,
@@ -65,7 +63,6 @@ describe("cancelWallieRun ownership", () => {
     const staleRun = { ...run, status: "error" } as const;
     const result = await cancelWallieRun({
       admin: adminWithRuns(run, staleRun),
-      requestedByMemberId: "member-1",
       runId: run.id,
       workspace,
     });
@@ -76,7 +73,6 @@ describe("cancelWallieRun ownership", () => {
     const terminalRun = { ...run, status: "success" } as const;
     const result = await cancelWallieRun({
       admin: adminWithRuns(terminalRun),
-      requestedByMemberId: "member-1",
       runId: run.id,
       workspace,
     });
@@ -88,7 +84,6 @@ describe("cancelWallieRun ownership", () => {
     await expect(
       cancelWallieRun({
         admin: adminWithRuns({ ...run, workspace_id: "workspace-2" }),
-        requestedByMemberId: "member-1",
         runId: run.id,
         workspace,
       }),

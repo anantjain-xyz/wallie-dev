@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { onboardingData } from "@/features/onboarding/fixtures";
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
-import { SANDBOX_PROVIDERS } from "@/lib/sandbox-connections/contracts";
+import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
 
 const mocked = vi.hoisted(() => ({ load: vi.fn(), update: vi.fn() }));
 vi.mock("@/features/onboarding/data", () => ({
@@ -22,7 +22,6 @@ const updatedAt = fc
   .map((minutes) => new Date(Date.UTC(2026, 0, 1) + minutes * 60_000).toISOString());
 const shared = {
   connectionRevision: fc.uuid(),
-  lastValidatedAt: fc.option(updatedAt),
   lastValidationError: fc.option(fc.string()),
   status: fc.constantFrom("connected" as const, "error" as const),
   updatedAt,
@@ -30,7 +29,7 @@ const shared = {
 };
 const apiKeyPreview = fc.option(fc.string());
 const sandboxSettings: fc.Arbitrary<SandboxSettingsResponse> = fc.record({
-  activeProvider: fc.constantFrom(...SANDBOX_PROVIDERS),
+  activeProvider: fc.constantFrom(...SANDBOX_PROVIDER_IDS),
   connections: fc.record({
     daytona: fc.option(
       fc.record({ ...shared, apiKeyPreview, apiUrl: fc.webUrl(), target: fc.option(fc.string()) }),
@@ -46,7 +45,7 @@ const sandboxSettings: fc.Arbitrary<SandboxSettingsResponse> = fc.record({
       }),
     ),
   }),
-  enabledProviders: fc.shuffledSubarray([...SANDBOX_PROVIDERS]),
+  enabledProviders: fc.shuffledSubarray([...SANDBOX_PROVIDER_IDS]),
   revision: fc.integer({ min: 1 }),
   updatedAt: fc.option(updatedAt),
 });

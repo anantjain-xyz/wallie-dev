@@ -50,15 +50,6 @@ export const UNSET_AGENT_PROVIDER_FALLBACK = "codex" satisfies AgentProvider;
  */
 export const NEW_WORKSPACE_AGENT_PROVIDER = "opencode" satisfies AgentProvider;
 
-/** Derived from `AGENT_MODEL_RECOMMENDATIONS` (`model-recommendations.ts`); edit models there. */
-export const RECOMMENDED_AGENT_MODELS = {
-  codex: AGENT_MODEL_RECOMMENDATIONS.codex.id,
-  "claude-code": AGENT_MODEL_RECOMMENDATIONS["claude-code"].id,
-  cursor: AGENT_MODEL_RECOMMENDATIONS.cursor.id,
-  opencode: AGENT_MODEL_RECOMMENDATIONS.opencode.id,
-  pi: AGENT_MODEL_RECOMMENDATIONS.pi.id,
-} as const satisfies Record<AgentProvider, string>;
-
 export const AGENT_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 export type AgentEffort = (typeof AGENT_EFFORT_LEVELS)[number];
@@ -128,7 +119,7 @@ export function formatStallTimeoutMinutes(ms: number): string {
  */
 export const RECOMMENDED_AGENT_CONFIG_DEFAULTS = {
   agent_provider: UNSET_AGENT_PROVIDER_FALLBACK,
-  agent_model: RECOMMENDED_AGENT_MODELS[UNSET_AGENT_PROVIDER_FALLBACK],
+  agent_model: AGENT_MODEL_RECOMMENDATIONS[UNSET_AGENT_PROVIDER_FALLBACK].id,
   agent_effort: RECOMMENDED_AGENT_EFFORT,
   concurrency_limit: DEFAULT_WORKSPACE_CONCURRENCY_LIMIT,
   max_retries: 3,
@@ -136,7 +127,7 @@ export const RECOMMENDED_AGENT_CONFIG_DEFAULTS = {
 } as const satisfies Record<AgentConfigKey, string | number>;
 
 export function getRecommendedAgentModel(provider: AgentProvider): string {
-  return RECOMMENDED_AGENT_MODELS[provider];
+  return AGENT_MODEL_RECOMMENDATIONS[provider].id;
 }
 
 export function getRecommendedAgentConfigDefault(
@@ -276,12 +267,10 @@ const agentEffortSchema = z.enum(AGENT_EFFORT_LEVELS, {
 });
 
 function modelMatchesAnyProvider(model: string): boolean {
-  const trimmed = model.trim();
-  if (!modelHasSupportedSyntax(trimmed)) return false;
-  if (parseOpenCodeModelId(trimmed)) return true;
-  if (trimmed.startsWith(CLAUDE_MODEL_PREFIX)) return true;
-  if (modelHasExtendedContextSuffix(trimmed)) return false;
-  return CURSOR_MODEL_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
+  if (!modelHasSupportedSyntax(model)) return false;
+  if (parseOpenCodeModelId(model)) return true;
+  if (model.startsWith(CLAUDE_MODEL_PREFIX)) return true;
+  return CURSOR_MODEL_PREFIXES.some((prefix) => model.startsWith(prefix));
 }
 
 /**
@@ -344,18 +333,12 @@ export function parseOpenCodeProviderId(
 }
 
 function modelHasSupportedSyntax(model: string): boolean {
-  const trimmed = model.trim();
-  if (trimmed.includes("/")) return parseOpenCodeModelId(trimmed) !== null;
-  if (trimmed.endsWith(CLAUDE_EXTENDED_CONTEXT_SUFFIX)) {
-    const baseModel = trimmed.slice(0, -CLAUDE_EXTENDED_CONTEXT_SUFFIX.length);
+  if (model.includes("/")) return parseOpenCodeModelId(model) !== null;
+  if (model.endsWith(CLAUDE_EXTENDED_CONTEXT_SUFFIX)) {
+    const baseModel = model.slice(0, -CLAUDE_EXTENDED_CONTEXT_SUFFIX.length);
     return baseModel.startsWith(CLAUDE_MODEL_PREFIX) && AGENT_MODEL_BODY_PATTERN.test(baseModel);
   }
-  if (modelHasExtendedContextSuffix(trimmed)) return false;
-  return AGENT_MODEL_BODY_PATTERN.test(trimmed);
-}
-
-function modelHasExtendedContextSuffix(model: string): boolean {
-  return model.includes("[") || model.includes("]");
+  return AGENT_MODEL_BODY_PATTERN.test(model);
 }
 
 export const agentConfigValueSchemas = {
@@ -404,7 +387,6 @@ export function isAgentEffort(value: unknown): value is AgentEffort {
  */
 export function modelMatchesProvider(provider: AgentProvider, model: string): boolean {
   const trimmed = model.trim();
-  if (!trimmed) return false;
   if (!modelHasSupportedSyntax(trimmed)) return false;
   // Slashed provider/model references are an OpenCode and Pi concept — Codex
   // and Claude Code take bare model ids, so a slashed id must never pair with
@@ -414,12 +396,9 @@ export function modelMatchesProvider(provider: AgentProvider, model: string): bo
     case "claude-code":
       return trimmed.startsWith(CLAUDE_MODEL_PREFIX);
     case "codex":
-      return (
-        !modelHasExtendedContextSuffix(trimmed) &&
-        CODEX_MODEL_PREFIXES.some((prefix) => trimmed.startsWith(prefix))
-      );
+      return CODEX_MODEL_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
     case "cursor":
-      return !modelHasExtendedContextSuffix(trimmed) && AGENT_MODEL_BODY_PATTERN.test(trimmed);
+      return AGENT_MODEL_BODY_PATTERN.test(trimmed);
     case "opencode":
     case "pi":
       return parseOpenCodeModelId(trimmed) !== null;

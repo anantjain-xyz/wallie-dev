@@ -38,7 +38,8 @@ resource "aws_ecr_repository" "application" {
 }
 
 # Keep the upstream database image separate from Wallie's web/worker build
-# repositories. A later workflow will mirror the locked Supabase image here.
+# repositories. scripts/mirror-aws-postgres-image.mjs mirrors the locked
+# Supabase image here.
 resource "aws_ecr_repository" "supabase_postgres" {
   name                 = "wallie-staging/supabase-postgres"
   image_tag_mutability = "IMMUTABLE"

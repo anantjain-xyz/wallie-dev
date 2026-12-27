@@ -28,7 +28,6 @@ const axeOptions = { rules: { "color-contrast": { enabled: false } } };
 
 const vercelConnection = {
   connectionRevision: "revision-vercel",
-  lastValidatedAt: timestamp,
   lastValidationError: null,
   projectId: "prj_123",
   projectName: "wallie-sandboxes",
@@ -42,7 +41,6 @@ const vercelConnection = {
 const e2bConnection = {
   apiKeyPreview: "e2b_…1234",
   connectionRevision: "revision-e2b",
-  lastValidatedAt: timestamp,
   lastValidationError: null,
   status: "connected" as const,
   template: null,
@@ -54,7 +52,6 @@ const daytonaConnection = {
   apiKeyPreview: "daytona_…1234",
   apiUrl: "https://app.daytona.io/api",
   connectionRevision: "revision-daytona",
-  lastValidatedAt: timestamp,
   lastValidationError: null,
   status: "connected" as const,
   target: "us",

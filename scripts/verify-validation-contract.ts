@@ -52,7 +52,6 @@ const classifiedScripts = {
   "environment-dependent": [
     "analyze:authenticated-bundle",
     "db:types",
-    "check:factory-runtime",
     // Needs Java; runs in .github/workflows/tla.yml, never in check:fast.
     "check:tla",
     "test:e2e:onboarding",
@@ -520,10 +519,6 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
   },
 ];
 
-function hasOwn(object: object, property: string) {
-  return Object.prototype.hasOwnProperty.call(object, property);
-}
-
 function readPackageScripts(projectDirectory: string, errors: string[]) {
   const packagePath = resolve(projectDirectory, "package.json");
 
@@ -550,7 +545,7 @@ function readPackageScripts(projectDirectory: string, errors: string[]) {
 
 function verifyExpectedScripts(scripts: Record<string, unknown>, errors: string[]) {
   for (const [name, expectedCommand] of Object.entries(expectedScripts)) {
-    if (!hasOwn(scripts, name)) {
+    if (!Object.hasOwn(scripts, name)) {
       errors.push(
         `Validation contract references missing package script "${name}". Restore "${name}" in package.json#scripts with command "${expectedCommand}".`,
       );
@@ -568,7 +563,7 @@ function verifyExpectedScripts(scripts: Record<string, unknown>, errors: string[
 function verifyClassifiedScripts(scripts: Record<string, unknown>, errors: string[]) {
   for (const [classification, names] of Object.entries(classifiedScripts)) {
     for (const name of names) {
-      if (!hasOwn(scripts, name)) {
+      if (!Object.hasOwn(scripts, name)) {
         errors.push(
           `${classification} validation references missing package script "${name}". Restore "${name}" in package.json#scripts or deliberately update its explicit classification.`,
         );

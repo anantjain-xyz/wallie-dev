@@ -13,7 +13,6 @@ vi.mock("@/lib/sandbox", () => ({
 vi.mock("@/lib/sandbox-connections/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sandbox-connections/server")>()),
   loadWorkspaceSandboxConnection: mocked.loadWorkspaceSandboxConnection,
-  providerLabel: (provider: string) => provider,
 }));
 
 import { resumeWorkspaceDeletion } from "@/lib/workspaces/deletion";

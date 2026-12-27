@@ -445,7 +445,6 @@ function repositoryChecklistData(state: RepositoryChecklistState) {
     isPrivate: true,
   });
   const setupPullRequest = {
-    setupBranchName: "wallie/setup-skills",
     setupPrNumber: 42,
     setupPrUrl: "https://github.com/acme/ledger/pull/42",
     updatedAt: "2026-09-06T19:10:00.000Z",

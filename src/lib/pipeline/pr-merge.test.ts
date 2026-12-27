@@ -306,12 +306,8 @@ describe("drainSessionPrMerges", () => {
     expect(late.calls("finish_session_pr_merge")[0]).toMatchObject({ p_outcome: "released" });
   });
 
-  it("passes the session filter and throws when the queue is unavailable", async () => {
+  it("throws when the queue is unavailable", async () => {
     const h = harness({ claims: [] });
-    await drainSessionPrMerges(h.admin, { ...h.deps, sessionId: claim().sessionId, limit: 99 });
-    expect(h.calls("claim_session_pr_merge_requests")).toEqual([
-      { p_limit: 20, p_session_id: claim().sessionId },
-    ]);
     const failing = {
       rpc: vi.fn(() => query({ data: null, error: { message: "down" } })),
     } as never;

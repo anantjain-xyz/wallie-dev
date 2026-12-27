@@ -10,7 +10,7 @@ import {
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
 const WEBP = Buffer.from("RIFF\u0000\u0000\u0000\u0000WEBPVP8 ", "latin1");
-const copy = { tooLarge: "Too large." };
+const copy = "Too large.";
 const file = (bytes: Buffer, type: string, name = "a") =>
   new File([new Uint8Array(bytes)], name, { type });
 
@@ -42,6 +42,13 @@ describe("validateImageFile", () => {
 });
 
 describe("image names and types", () => {
+  it("truncates by Unicode code point without splitting a surrogate pair", () => {
+    const normalized = normalizeImageFileName(`${"a".repeat(254)}😀-trailing.png`, "image/png");
+    expect(Array.from(normalized)).toHaveLength(255);
+    expect(normalized.endsWith("😀")).toBe(true);
+    expect(() => encodeURIComponent(normalized)).not.toThrow();
+  });
+
   it("keeps the leaf name without control characters, or a generic one", () => {
     expect(normalizeImageFileName("C:\\shots\\a\u0007b.png", "image/png")).toBe("a b.png");
     expect(normalizeImageFileName("  ", "image/webp")).toBe("image.webp");

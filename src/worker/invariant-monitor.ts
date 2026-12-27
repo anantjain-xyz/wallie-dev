@@ -26,10 +26,6 @@ interface RuntimeInvariantViolation {
   first_seen_at: string;
 }
 
-interface RuntimeInvariantMonitorResult {
-  newViolations: number;
-}
-
 function isViolation(row: unknown): row is RuntimeInvariantViolation {
   if (typeof row !== "object" || row === null) return false;
   const candidate = row as Record<string, unknown>;
@@ -48,9 +44,7 @@ function isViolation(row: unknown): row is RuntimeInvariantViolation {
  * Throws when the RPC fails, so the maintenance runner logs it and retries on
  * its next pass.
  */
-export async function monitorRuntimeInvariants(
-  admin: AdminClient,
-): Promise<RuntimeInvariantMonitorResult> {
+export async function monitorRuntimeInvariants(admin: AdminClient): Promise<void> {
   const { data, error } = await admin
     .rpc("record_runtime_invariant_violations")
     .abortSignal(AbortSignal.timeout(RUNTIME_INVARIANT_MONITOR_TIMEOUT_MS));
@@ -82,5 +76,4 @@ export async function monitorRuntimeInvariants(
       }),
     );
   }
-  return { newViolations: rows.length };
 }

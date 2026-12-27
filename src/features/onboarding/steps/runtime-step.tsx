@@ -162,7 +162,6 @@ function updateCodexConnectionInData(
         connected: status.connected,
         credentialType: status.credentialType ?? null,
         expiresAt: status.expiresAt ?? null,
-        reconnectReason: status.reconnectReason ?? null,
         reconnectRequired: status.reconnectRequired ?? false,
         status: status.connected ? "connected" : expiredOrReconnect ? "expired" : "missing",
         updatedAt: status.updatedAt ?? null,

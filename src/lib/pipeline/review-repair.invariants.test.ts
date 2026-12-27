@@ -97,10 +97,8 @@ async function evidenceErrors(input: {
     observationId: ids.observation,
     decision: {
       decision: "repair",
-      reason: input.reasons[0],
       reasons: input.reasons,
       blockers: [],
-      repairBlockers: [],
     },
     reviewThreads: [thread],
   });

@@ -4,7 +4,6 @@ import {
   BOT_CARD_INPUT_LIMITS,
   BOT_TURN_ERROR_CODES,
   botNoticeCode,
-  type BotCardResolutionPayload,
   type BotNewSessionCardPayload,
   type BotSessionActionCardPayload,
 } from "@/lib/bots/contracts";
@@ -325,7 +324,7 @@ describe("bot action cards", () => {
 
   it("reads the text a member sent when they edited a card's draft", () => {
     const id = "b0730000-0000-4000-8000-0000000000c9";
-    const edited: BotCardResolutionPayload = {
+    const edited = {
       code: "card_resolved",
       card_message_id: id,
       outcome: "confirmed",
@@ -360,7 +359,7 @@ describe("bot action cards", () => {
 
   it("reads card_resolved notices and nothing else", () => {
     const id = "b0730000-0000-4000-8000-0000000000c9";
-    const dismissed: BotCardResolutionPayload = {
+    const dismissed = {
       code: "card_resolved",
       card_message_id: id,
       outcome: "dismissed",

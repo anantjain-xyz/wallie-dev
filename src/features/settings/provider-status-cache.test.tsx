@@ -80,7 +80,6 @@ describe("provider status cache", () => {
           checkedAt: new Date().toISOString(),
           connected: false,
           credentialType: "chatgpt_auth_json",
-          reconnectReason: "fixture agent runtime error",
           reconnectRequired: true,
         }}
       />,
@@ -88,7 +87,6 @@ describe("provider status cache", () => {
 
     expect(screen.getByText("Reconnect required")).toBeTruthy();
     expect(screen.getByText("Reconnect ChatGPT or choose another Codex credential.")).toBeTruthy();
-    expect(screen.queryByText("fixture agent runtime error")).toBeNull();
     await Promise.resolve();
     expect(fetchMock).not.toHaveBeenCalled();
   });

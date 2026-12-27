@@ -4,6 +4,7 @@ import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { redactSecrets, shellQuote } from "@/lib/sandbox/command";
 
 import { isAuthFailure } from "./auth-failure";
+import { isRecord } from "./is-record";
 import { McpAdapterError } from "./mcp-runtime";
 import type { AgentEvent, AgentRunner, AgentRunnerStartInput } from "./types";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
@@ -50,7 +51,6 @@ export interface CursorRunnerOptions {
 
 export class CursorRunner implements AgentRunner {
   readonly provider = "cursor";
-  readonly requiresSandbox = true;
 
   constructor(private readonly options: CursorRunnerOptions) {
     if (!options.loadCredential && !options.credential?.secret) {
@@ -129,7 +129,7 @@ export class CursorRunner implements AgentRunner {
     let hadError = false;
     const tools = new ToolEventTracker();
     function* eventsForLine(line: string): Iterable<AgentEvent> {
-      const parsed = parseCursorStreamJsonLine(line, secrets).events;
+      const parsed = parseCursorStreamJsonLine(line, secrets);
       const tracked = parsed.flatMap((event): AgentEvent[] => {
         if (event.type === "tool_use") return tools.start(event);
         if (event.type === "tool_result") return tools.finish(event);
@@ -197,62 +197,51 @@ export class CursorRunner implements AgentRunner {
 export function parseCursorStreamJsonLine(
   line: string,
   secrets: Array<string | undefined> = [],
-): { events: AgentEvent[]; sessionId?: string } {
+): AgentEvent[] {
   const trimmed = line.trim();
-  if (!trimmed) return { events: [] };
+  if (!trimmed) return [];
   let value: unknown;
   try {
     value = JSON.parse(trimmed);
   } catch {
     if (trimmed.startsWith("{") || /^\[\s*(?:[{"\d-]|true\b|false\b|null\b|\]|$)/.test(trimmed)) {
-      return { events: [{ type: "capture_gap", reason: "unsupported_event" }] };
+      return [{ type: "capture_gap", reason: "unsupported_event" }];
     }
-    return { events: [{ text: redactSecrets(trimmed, secrets), type: "progress" }] };
+    return [{ text: redactSecrets(trimmed, secrets), type: "progress" }];
   }
-  if (!isRecord(value)) return { events: [{ type: "capture_gap", reason: "unsupported_event" }] };
-  const sessionId = typeof value.session_id === "string" ? value.session_id : undefined;
+  if (!isRecord(value)) return [{ type: "capture_gap", reason: "unsupported_event" }];
   if (value.type === "assistant") {
     const text = extractText(value.message ?? value.text);
-    return {
-      events: text ? [{ text: redactSecrets(text, secrets), type: "progress" }] : [],
-      sessionId,
-    };
+    return text ? [{ text: redactSecrets(text, secrets), type: "progress" }] : [];
   }
-  if (value.type === "tool_call")
-    return { events: parseCursorToolCallEvents(value, secrets), sessionId };
+  if (value.type === "tool_call") return parseCursorToolCallEvents(value, secrets);
   if (value.type === "result") {
     if (value.is_error === true || (value.subtype && value.subtype !== "success")) {
-      return {
-        events: [
-          {
-            type: "error",
-            message: redactSecrets(
-              extractText(value.result ?? value.summary) || "Cursor result was unsuccessful",
-              secrets,
-            ),
-          },
-        ],
-        sessionId,
-      };
-    }
-    const finalOutput = redactSecrets(extractText(value.result), secrets);
-    return {
-      events: [
+      return [
         {
-          ...(finalOutput.trim() ? { finalOutput } : {}),
-          summary: redactSecrets(
-            extractText(value.result ?? value.summary) || "Cursor session completed",
+          type: "error",
+          message: redactSecrets(
+            extractText(value.result ?? value.summary) || "Cursor result was unsuccessful",
             secrets,
           ),
-          taskComplete: true,
-          type: "completion",
         },
-      ],
-      sessionId,
-    };
+      ];
+    }
+    const finalOutput = redactSecrets(extractText(value.result), secrets);
+    return [
+      {
+        ...(finalOutput.trim() ? { finalOutput } : {}),
+        summary: redactSecrets(
+          extractText(value.result ?? value.summary) || "Cursor session completed",
+          secrets,
+        ),
+        taskComplete: true,
+        type: "completion",
+      },
+    ];
   }
-  if (value.type === "system" || value.type === "user") return { events: [], sessionId };
-  return { events: [{ type: "capture_gap", reason: "unsupported_event" }], sessionId };
+  if (value.type === "system" || value.type === "user") return [];
+  return [{ type: "capture_gap", reason: "unsupported_event" }];
 }
 
 const TOOL_CALL_KEY_SUFFIX = "ToolCall";
@@ -356,11 +345,11 @@ function parseCursorToolCallEvents(
     return events;
   }
   const exitCode =
-    isRecord(payload) && typeof payload.exitCode === "number" && Number.isInteger(payload.exitCode)
+    typeof payload.exitCode === "number" && Number.isInteger(payload.exitCode)
       ? payload.exitCode
       : undefined;
   const serialized = serializeToolValue(payload, secrets, false);
-  const sourceLimited = isRecord(payload) && payload.exceededLimit === true;
+  const sourceLimited = payload.exceededLimit === true;
   if (!serialized.retained) {
     events.push({ type: "capture_gap", reason: "unsupported_event", ...call });
     return events;
@@ -483,10 +472,6 @@ function truncateToolText(value: string, capture: ToolCapture): string {
   if (value.length <= MAX_TOOL_TEXT_CHARS) return value;
   capture.truncated = true;
   return `${value.slice(0, MAX_TOOL_TEXT_CHARS)}…`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function extractText(value: unknown): string {

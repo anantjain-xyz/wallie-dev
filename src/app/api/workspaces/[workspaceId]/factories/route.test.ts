@@ -47,10 +47,6 @@ const scope = {
   isDefault: false,
   status: "active" as const,
   role: "manager" as const,
-  sessionCount: 0,
-  pipelineCount: 0,
-  repositoryCount: 0,
-  memberCount: 1,
 };
 
 function authorized(role = "owner") {

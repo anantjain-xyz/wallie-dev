@@ -17,7 +17,6 @@ describe("Vercel Sandbox response parsing", () => {
       if (url.includes("non-json")) {
         const response = new Response(NON_JSON_BODY, { status: 200 });
         Object.defineProperty(response, "url", { value: url });
-        Object.defineProperty(response, "method", { value: method });
         return response;
       }
       const response = new Response(
@@ -59,7 +58,6 @@ describe("Vercel Sandbox response parsing", () => {
     });
     const formatted = formatVercelSandboxError(failure);
     expect(formatted).toContain(`body: ${NON_JSON_BODY}`);
-    expect(formatted).toContain("GET");
     expect(formatted).toContain("/v2/sandboxes");
   });
 });

@@ -80,7 +80,6 @@ export const routingDraftEvidenceSchema = z.discriminatedUnion("version", [
  */
 export const routingDraftReceiptsSchema = z
   .array(routingDraftEvidenceSchema)
-  // One per rule, so as many as a policy can have rules.
   .max(MAX_MODEL_ROUTING_ENTRIES)
   .refine((receipts) => new Set(receipts.map(({ ruleId }) => ruleId)).size === receipts.length, {
     message: "A draft retains at most one receipt per routing rule.",

@@ -250,13 +250,8 @@ function redactJsonSecretFields(message: string): string {
   return redacted + message.slice(lastWritten);
 }
 
-function readQuotedValue(
-  message: string,
-  start: number,
-): { end: number; quote: `"` | "'"; value: string } | null {
+function readQuotedValue(message: string, start: number): { end: number; value: string } | null {
   const quote = message[start];
-  if (quote !== `"` && quote !== "'") return null;
-
   let value = "";
   for (let index = start + 1; index < message.length; index += 1) {
     const char = message[index]!;
@@ -269,7 +264,7 @@ function readQuotedValue(
       continue;
     }
     if (char === quote) {
-      return { end: index + 1, quote, value };
+      return { end: index + 1, value };
     }
     value += char;
   }

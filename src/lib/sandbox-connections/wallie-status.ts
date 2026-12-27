@@ -12,7 +12,7 @@ export function mapWallieSandboxConnectionStatus(
   if (!overview.enabledProviders.includes(provider)) {
     return {
       connected: false,
-      connectionRevision: connection ? String(connection.connectionRevision) : null,
+      connectionRevision: connection ? connection.connectionRevision : null,
       lastValidationError: `${providerLabel(provider)} is disabled in this Wallie deployment. Switch to an enabled sandbox provider.`,
       provider,
       providerLabel: providerLabel(provider),
@@ -33,7 +33,7 @@ export function mapWallieSandboxConnectionStatus(
 
   return {
     connected: connection.status === "connected",
-    connectionRevision: String(connection.connectionRevision),
+    connectionRevision: connection.connectionRevision,
     lastValidationError: connection.lastValidationError,
     provider,
     providerLabel: providerLabel(provider),

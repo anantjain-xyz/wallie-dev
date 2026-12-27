@@ -22,7 +22,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "..", "public");
 const appDir = join(here, "..", "src", "app");
 
-// Palette mirrors src/app/globals.css.
+// Palette follows src/app/globals.css; the border is the card's own shade.
 const COLORS = {
   background: "#ffffff",
   surface: "#ffffff",
@@ -176,27 +176,10 @@ const ogCard = h(
 
 // ---- icon (white tile + robot), used at multiple sizes ----
 function iconElement(size) {
-  return h(
-    "div",
-    {
-      style: {
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: "100%",
-        height: "100%",
-        background: COLORS.surface,
-      },
-    },
-    h("img", {
-      src: logoSrc,
-      width: Math.round(size * 0.82),
-      height: Math.round(size * 0.82),
-    }),
-  );
+  return markElement(size, 0.82, { background: COLORS.surface });
 }
 
-function markElement(size, scale = 1) {
+function markElement(size, scale, style = {}) {
   const markSize = Math.round(size * scale);
 
   return h(
@@ -208,6 +191,7 @@ function markElement(size, scale = 1) {
         justifyContent: "center",
         width: "100%",
         height: "100%",
+        ...style,
       },
     },
     h("img", { src: logoSrc, width: markSize, height: markSize }),

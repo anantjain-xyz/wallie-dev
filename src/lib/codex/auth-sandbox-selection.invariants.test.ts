@@ -17,7 +17,6 @@ function preview(status: Connection) {
   if (!status) return null;
   return {
     connectionRevision: "revision",
-    lastValidatedAt: null,
     lastValidationError: null,
     status,
     updatedAt: "2026-12-01T00:00:00.000Z",

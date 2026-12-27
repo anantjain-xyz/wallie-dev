@@ -52,6 +52,7 @@ import {
   SandboxCapabilityCheckStaleError,
 } from "@/lib/sandbox-capabilities/readiness";
 import { loadWallieSandboxConnectionStatus } from "@/lib/sandbox-connections/wallie-status";
+import type { SandboxProvider } from "@/lib/sandbox/types";
 
 type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -103,7 +104,6 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createSupabaseServerClient
 type SessionForRun = Pick<
   Tables<"sessions">,
   | "archived_at"
-  | "created_at"
   | "creator_member_id"
   | "current_stage_id"
   | "execute_pinned_definition"
@@ -111,28 +111,25 @@ type SessionForRun = Pick<
   | "factory_id"
   | "github_repository_id"
   | "id"
-  | "number"
   | "phase_status"
-  | "prompt_md"
-  | "title"
   | "workspace_id"
 >;
 type AgentRunRow = Tables<"agent_runs">;
 type SessionForEnqueue = Pick<Tables<"sessions">, "current_stage_id" | "id" | "workspace_id">;
 
 const sessionSelect =
-  "id, workspace_id, number, title, prompt_md, current_stage_id, created_at, creator_member_id, archived_at, phase_status, execute_pinned_definition, factory_definition_revision_id, factory_id, github_repository_id";
+  "id, workspace_id, current_stage_id, creator_member_id, archived_at, phase_status, execute_pinned_definition, factory_definition_revision_id, factory_id, github_repository_id";
 const runSelect =
   "id, workspace_id, session_id, agent_job_id, attempt_count, branch_name, triggered_by_member_id, run_type, stage_id, stage_slug, stage_name, model_provider, model_name, status, started_at, finished_at, last_activity_at, input_tokens, output_tokens, total_cost_usd, token_provenance, cost_provenance, usage_finalized_at, sandbox_id, sandbox_provider, sandbox_connection_revision, sandbox_vercel_team_id, sandbox_vercel_project_id, created_at, updated_at";
 export class WallieActionError extends Error {
   readonly code: WallieActionErrorCode;
-  readonly provider?: "vercel" | "e2b" | "daytona";
+  readonly provider?: SandboxProvider;
   readonly statusCode: number;
 
   constructor(input: {
     code: WallieActionErrorCode;
     message: string;
-    provider?: "vercel" | "e2b" | "daytona";
+    provider?: SandboxProvider;
     statusCode: number;
   }) {
     super(input.message);
@@ -179,7 +176,7 @@ export type CreateSessionWithFirstJobResult = {
 };
 
 function toBlockingActionError(reasons: WallieBlockingReason[]) {
-  const blockingReason = reasons.find((reason) => reason.code !== "active_run");
+  const blockingReason = reasons[0];
 
   if (!blockingReason) {
     return null;
@@ -199,11 +196,11 @@ export type SessionFirstRunPrerequisites = {
 };
 
 export async function loadSessionFirstRunPrerequisites(input: {
-  admin?: AdminClient;
+  admin: AdminClient;
   pinned?: PinnedFactoryExecution | null;
   workspaceId: string;
 }): Promise<SessionFirstRunPrerequisites> {
-  const admin = input.admin ?? createSupabaseAdminClient();
+  const { admin } = input;
   const profile = input.pinned ? resolveFactoryExecutionProfile(input.pinned) : null;
   const [agentConfig, vercelSandboxConnection] = await Promise.all([
     input.pinned && profile
@@ -320,7 +317,7 @@ export async function assertSessionFactoryCredentialReady(input: {
 }
 
 export async function assertSessionSandboxCapabilityReady(input: {
-  admin?: AdminClient;
+  admin: AdminClient;
   agentConfig: Pick<SessionFirstRunPrerequisites["agentConfig"], "model" | "provider">;
   definitionDigest?: string;
   qualificationId?: string;
@@ -343,7 +340,7 @@ export async function assertSessionSandboxCapabilityReady(input: {
 
   try {
     await assertCurrentSandboxCapabilityCheck({
-      admin: input.admin ?? createSupabaseAdminClient(),
+      admin: input.admin,
       agent: { provider: input.agentConfig.provider, model: input.agentConfig.model },
       connection: { provider, revision },
       ...(input.definitionDigest === undefined ? {} : { definitionDigest: input.definitionDigest }),
@@ -363,7 +360,7 @@ export async function assertSessionSandboxCapabilityReady(input: {
 }
 
 export async function createSessionWithFirstJob(input: {
-  admin?: AdminClient;
+  admin: AdminClient;
   attachmentIds?: string[];
   commandFactoryId?: string | null;
   creationRequest?: { id: string; fingerprint: string };
@@ -388,7 +385,7 @@ export async function createSessionWithFirstJob(input: {
   workflowSelection?: WorkflowIntakeSelection;
   workspaceId: string;
 }): Promise<CreateSessionWithFirstJobResult> {
-  const admin = input.admin ?? createSupabaseAdminClient();
+  const { admin } = input;
   const args = {
     agent_model_name: input.modelName,
     agent_model_provider: input.modelProvider,
@@ -503,7 +500,7 @@ export async function createSessionWithFirstJob(input: {
 export async function findSessionCreationRequest(input: {
   admin: AdminClient;
   autoApprovePlanStage?: boolean;
-  commandFactoryId?: string | null;
+  commandFactoryId: string | null;
   creationRequest: { id: string; fingerprint: string };
   creatorMemberId: string;
   draftSpecification?: boolean;
@@ -511,24 +508,19 @@ export async function findSessionCreationRequest(input: {
   workflowSelection?: WorkflowIntakeSelection;
   workspaceId: string;
 }): Promise<CreateSessionWithFirstJobResult | null> {
-  const args = {
-    target_workspace_id: input.workspaceId,
-    creator_member_id: input.creatorMemberId,
-    target_request_id: input.creationRequest.id,
-    target_request_hash: input.creationRequest.fingerprint,
-  };
-  const query =
-    input.commandFactoryId === undefined
-      ? input.admin.rpc("find_session_creation_request", args)
-      : input.admin.rpc("find_session_creation_command", {
-          ...args,
-          auto_approve_plan_stage: input.autoApprovePlanStage || undefined,
-          draft_specification: input.draftSpecification || undefined,
-          ...(input.workflowSelection ? { p_workflow_selection: input.workflowSelection } : {}),
-          source_session_id: input.restartOfSessionId,
-          target_factory_id: input.commandFactoryId ?? undefined,
-        });
-  const { data, error } = await query.maybeSingle();
+  const { data, error } = await input.admin
+    .rpc("find_session_creation_command", {
+      target_workspace_id: input.workspaceId,
+      creator_member_id: input.creatorMemberId,
+      target_request_id: input.creationRequest.id,
+      target_request_hash: input.creationRequest.fingerprint,
+      auto_approve_plan_stage: input.autoApprovePlanStage || undefined,
+      draft_specification: input.draftSpecification || undefined,
+      ...(input.workflowSelection ? { p_workflow_selection: input.workflowSelection } : {}),
+      source_session_id: input.restartOfSessionId,
+      target_factory_id: input.commandFactoryId ?? undefined,
+    })
+    .maybeSingle();
   if (error) throw error;
   return data
     ? {
@@ -559,11 +551,7 @@ async function loadSessionForRun(
     throw error;
   }
 
-  if (!data) {
-    return null;
-  }
-
-  return data as SessionForRun;
+  return data;
 }
 
 async function loadActiveRunForSession(admin: AdminClient, sessionId: string) {
@@ -664,15 +652,7 @@ async function validateQueuedRunRequest(input: {
       statusCode: 422,
     });
   }
-  const repository: WallieSessionRepository | null = repositoryResolution.repository
-    ? {
-        defaultBranch: repositoryResolution.repository.defaultBranch,
-        fullName: repositoryResolution.repository.fullName,
-        htmlUrl: repositoryResolution.repository.htmlUrl,
-        id: repositoryResolution.repository.id,
-        isArchived: repositoryResolution.repository.isArchived,
-      }
-    : null;
+  const { repository } = repositoryResolution;
 
   const blockingReasons = buildWallieBlockingReasons({
     hasActiveRun: false,
@@ -915,7 +895,6 @@ export type CancelWallieRunResult = {
  */
 export async function cancelWallieRun(input: {
   admin?: AdminClient;
-  requestedByMemberId: string;
   runId: string;
   supabase?: SupabaseServerClient;
   workspace: WorkspaceAccessWorkspace;
@@ -939,7 +918,6 @@ export async function cancelWallieRun(input: {
 
   const receipt = await cancelSessionWork(admin, {
     expectedRunId: existingRun.id,
-    parkPhaseStatus: true,
     reason: "Run canceled by a workspace member.",
     sessionId: existingRun.session_id,
     workspaceId: input.workspace.id,

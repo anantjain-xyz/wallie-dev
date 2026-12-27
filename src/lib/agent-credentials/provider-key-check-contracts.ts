@@ -65,7 +65,7 @@ export type ProviderKeyUnverifiableReason =
   | "not_supported"
   /** The provider did not answer before the deadline. */
   | "timeout"
-  /** The request never reached the provider (DNS, TLS, connection, redirect). */
+  /** The request never reached the provider (DNS, TLS, connection). */
   | "unreachable"
   /**
    * The provider refused the check without saying the key is invalid (403, or a

@@ -81,12 +81,11 @@ export type AgentModelCatalogReviewIssue = {
 
 /**
  * Entries whose `reviewedOn` is not a real UTC date, lies in the future, or is
- * more than `maxAgeDays` before `now`. Pure so tests can pin `now`.
+ * more than `AGENT_MODEL_REVIEW_MAX_AGE_DAYS` before `now`. Pure so tests can pin `now`.
  */
 export function agentModelCatalogReviewIssues(
   now: Date,
   catalog: Partial<Record<AgentProvider, AgentProviderModelCatalog>> = agentModelCatalog(),
-  maxAgeDays: number = AGENT_MODEL_REVIEW_MAX_AGE_DAYS,
 ): AgentModelCatalogReviewIssue[] {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const issues: AgentModelCatalogReviewIssue[] = [];
@@ -104,7 +103,7 @@ export function agentModelCatalogReviewIssues(
         ? "invalid"
         : ageDays < 0
           ? "future"
-          : ageDays > maxAgeDays
+          : ageDays > AGENT_MODEL_REVIEW_MAX_AGE_DAYS
             ? "stale"
             : null;
       if (reason) {

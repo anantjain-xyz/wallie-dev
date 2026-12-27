@@ -158,9 +158,9 @@ describe("packRunContext", () => {
       throughSequence: 5,
       olderOmitted: 2,
       messages: [
-        { sequence: 5, body: "é" },
-        { sequence: 4, body: "omitted conversation".repeat(10) },
         { sequence: 3, body: "Q" },
+        { sequence: 4, body: "omitted conversation".repeat(10) },
+        { sequence: 5, body: "é" },
       ],
     };
     const requiredBytes = required.reduce((total, { body }) => total + Buffer.byteLength(body), 0);

@@ -2,12 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import {
-  parseClientEnv,
-  parseSupabasePublicEnv,
-  supabasePublicEnvSchema,
-  type ClientEnv,
-} from "@/env/client";
+import { parseClientEnv, supabasePublicEnvSchema, type ClientEnv } from "@/env/client";
 import { authCaptchaEnvSchema } from "@/env/auth-captcha";
 import { deployEnvSchema } from "@/env/deploy";
 import { encryptionKeyShapeMessage, isEncryptionKey } from "@/env/encryption-key";
@@ -101,8 +96,7 @@ export const serverEnvSchema = z.object({
   SUPABASE_SECRET_KEY: requiredEnvStringSchema,
   WALLIE_BENCHMARK_LIVE_IMAGE_PROFILE: benchmarkReplayImageProfileEnvSchema,
   WALLIE_ENCRYPTION_KEY: z.string().refine(isEncryptionKey, encryptionKeyShapeMessage),
-  // Vercel Sandbox credentials for agent execution. All three required in
-  // environments that don't run on Vercel infra (where OIDC is used instead).
+  // Operator and helper sandboxes only; session sandboxes use the workspace connection.
   VERCEL_TOKEN: optionalEnvStringSchema,
   VERCEL_TEAM_ID: optionalEnvStringSchema,
   VERCEL_PROJECT_ID: optionalEnvStringSchema,
@@ -124,13 +118,7 @@ export type SupabaseAdminEnv = z.infer<typeof supabaseAdminEnvSchema>;
 type EnvInput = Record<string, string | undefined>;
 
 export function parseSupabaseAdminEnv(input: EnvInput = process.env): SupabaseAdminEnv {
-  const publicEnv = parseSupabasePublicEnv(input);
-
-  return supabaseAdminEnvSchema.parse({
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publicEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    NEXT_PUBLIC_SUPABASE_URL: publicEnv.NEXT_PUBLIC_SUPABASE_URL,
-    SUPABASE_SECRET_KEY: input.SUPABASE_SECRET_KEY,
-  });
+  return supabaseAdminEnvSchema.parse(input);
 }
 
 export function parseServerEnv(input: EnvInput = process.env): ServerEnv {

@@ -1,10 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-import base from "./playwright.config";
+import base, { host, localAppUrl, port } from "./playwright.config";
 
-const port = process.env.PLAYWRIGHT_PORT ?? "3100";
-const host = process.env.PLAYWRIGHT_HOST ?? "localhost";
-const localAppUrl = `http://${host}:${port}`;
 const timingLogPath = process.env.WALLIE_TIMING_LOG_PATH ?? "/tmp/wallie-navigation-bench.jsonl";
 
 /** Production-build timings for the five logged-in navigation flows. */

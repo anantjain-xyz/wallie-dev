@@ -172,9 +172,7 @@ function createEmptySettingsSetupData(
     onboarding: {
       completedAt: null,
       completedSteps: [],
-      createdAt: "",
       currentStep: "github",
-      dismissedAt: null,
       id: "",
       selectedGithubRepositoryId: null,
       skippedSteps: [],
@@ -213,7 +211,6 @@ function createEmptySettingsSetupData(
         connected: false,
         credentialType: null,
         expiresAt: null,
-        reconnectReason: null,
         reconnectRequired: false,
         status: "missing",
         updatedAt: null,

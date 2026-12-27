@@ -5,13 +5,14 @@ import {
   type CodexCredential,
 } from "@/lib/codex/contracts";
 import { isAuthFailure } from "./auth-failure";
+import { isRecord } from "./is-record";
 import type { AgentEvent, AgentRunner, AgentRunnerStartInput } from "./types";
 import { prepareMcpAdapter } from "./mcp-runtime";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
 import { ToolEventTracker } from "./tool-event-tracker";
 import { AgentOutputSafety, prepareRunnerDirectory } from "./safety";
-import { DEFAULT_CODEX_MODEL, DEFAULT_CODEX_REASONING_EFFORT } from "./types";
-import type { AgentEffort } from "@/lib/agent-config/contracts";
+import { DEFAULT_CODEX_MODEL } from "./types";
+import { RECOMMENDED_AGENT_EFFORT, type AgentEffort } from "@/lib/agent-config/contracts";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { shellQuote } from "@/lib/sandbox/command";
 import { normalizeMeasuredUsage } from "./usage";
@@ -69,7 +70,6 @@ export type CodexRunnerOptions = {
  */
 export class CodexRunner implements AgentRunner {
   readonly provider = "codex";
-  readonly requiresSandbox = true;
 
   private readonly replayProvider?: Pick<CodexReplayProvider, "codex">;
 
@@ -109,14 +109,11 @@ export class CodexRunner implements AgentRunner {
     }
     const replay = this.options.isolatedBenchmark === true;
     const replayProvider = this.replayProvider;
-    // The constructor resolves a provider for every isolated replay.
-    if (replay && !replayProvider)
-      throw new Error("Isolated Codex replay requires a provider that supports Codex.");
     if (replay && (input.mcp || input.scopedCredential))
       throw new Error("Isolated Codex replay requires a fresh local task.");
 
     const model = this.options.model ?? DEFAULT_CODEX_MODEL;
-    const effort = this.options.effort ?? DEFAULT_CODEX_REASONING_EFFORT;
+    const effort = this.options.effort ?? RECOMMENDED_AGENT_EFFORT;
     await requireNoLocalCodexConfig(sandbox, input.signal);
     const directory = await prepareRunnerDirectory(this.provider, sandbox, input.signal);
     const promptFile = `${directory}/prompt.txt`;
@@ -200,7 +197,7 @@ export class CodexRunner implements AgentRunner {
     const launchArgs = mcp
       ? ["--noprofile", "--norc", "-c", `exec ${shellCmd}`]
       : ["-lc", shellCmd];
-    if (mcp && material) await mcp.stageCredentials(material, safety);
+    if (mcp && material) await mcp.stageCredentials(safety);
     const proc =
       replay && replayProvider
         ? await launchBenchmarkCli({
@@ -290,7 +287,7 @@ export class CodexRunner implements AgentRunner {
     if (!sandbox) return;
 
     const model = this.options.model ?? DEFAULT_CODEX_MODEL;
-    const effort = this.options.effort ?? DEFAULT_CODEX_REASONING_EFFORT;
+    const effort = this.options.effort ?? RECOMMENDED_AGENT_EFFORT;
     const { codexHome, promptFile, finalOutputFile } = paths;
     const codexAuthFile = `${codexHome}/auth.json`;
     await sandbox.writeFile(codexAuthFile, credential.secret, { mode: 0o600 });
@@ -713,10 +710,6 @@ function parseCodexUsage(usage: unknown) {
   return normalizeMeasuredUsage(usage.input_tokens, usage.output_tokens);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function codexCredentialEnv(credential: CodexCredential): Record<string, string> {
   switch (credential.type) {
     case "chatgpt_auth_json":
@@ -818,7 +811,7 @@ function codexMcpConfig(servers: CodexMcpServers) {
 export function codexExecArgs(
   model: string,
   sandboxRepoPath: string,
-  effort: AgentEffort = DEFAULT_CODEX_REASONING_EFFORT,
+  effort: AgentEffort = RECOMMENDED_AGENT_EFFORT,
   finalOutputFile?: string,
   mcp?: CodexMcpServers,
   replay: Pick<CodexReplayProvider, "codex"> | false = false,

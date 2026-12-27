@@ -1989,8 +1989,8 @@ it on for their own default bot. Added in `20261220204600_bot_briefs.sql`,
 
 ### Trigger
 
-- **Which events.** `internal.bot_brief_events()` (mirrored by
-  `BOT_BRIEF_EVENTS`; pgTAP and `brief.test.ts` pin both): `review_ready`,
+- **Which events.** `internal.bot_brief_events()` (pgTAP and
+  `brief.test.ts` pin it): `review_ready`,
   `clarification_asked` and `run_failed`. Each leaves the member a decision:
   approve or request changes, answer the question, retry or let the run go.
   `session_done` gets no brief: nothing waits on the member, and the notice

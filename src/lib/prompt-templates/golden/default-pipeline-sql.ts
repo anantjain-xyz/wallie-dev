@@ -155,10 +155,6 @@ class Cursor {
     private readonly file: string,
   ) {}
 
-  peek(): Token | undefined {
-    return this.tokens[this.index];
-  }
-
   fail(message: string): never {
     throw new Error(`${this.file}: ${message} in the default prompt function.`);
   }

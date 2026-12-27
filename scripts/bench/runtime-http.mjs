@@ -103,8 +103,7 @@ export async function sampleRoute(origin, route, { agent, cookie }) {
   }
 
   if (hasStreamError(body, route.type)) return failed("stream_error");
-  const markers = typeof route.markers === "function" ? route.markers(body) : route.markers;
-  const offsets = markers.map((marker) => markerEnd(body, marker));
+  const offsets = route.markers.map((marker) => markerEnd(body, marker));
   if (offsets.some((end) => end === 0)) return failed("missing_marker");
   const byte = Buffer.byteLength(body.slice(0, Math.max(...offsets)));
   const readyMs = chunks.find(({ end }) => end >= byte).ms;

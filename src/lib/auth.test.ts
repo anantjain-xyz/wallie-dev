@@ -7,7 +7,6 @@ import {
   loadOwnProfileDisplay,
   normalizeNextPath,
   resolveAuthenticatedHomePath,
-  workspaceLoginRedirectPath,
 } from "@/lib/auth";
 
 describe("auth helpers", () => {
@@ -37,10 +36,6 @@ describe("auth helpers", () => {
     expect(normalizeNextPath("https://example.com/phish")).toBe("/");
     expect(normalizeNextPath("javascript:alert(1)")).toBe("/");
     expect(normalizeNextPath(undefined, "/login")).toBe("/login");
-  });
-
-  it("builds the workspace login redirect path", () => {
-    expect(workspaceLoginRedirectPath("northwind-labs")).toBe("/w/northwind-labs");
   });
 
   it("recognizes redirects that must defer profile seeding until invitation acceptance", () => {

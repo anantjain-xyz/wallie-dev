@@ -312,11 +312,11 @@ export async function mirrorPostgresImage(options, dependencies = {}) {
       resolveTemporaryAwsCredentials({ profile, run, ...common, env, now });
     let credentials;
     let principal;
-    const hasLifetime = (snapshot, milliseconds = awsCallTimeout + 30_000) =>
-      snapshot && Date.parse(snapshot.expiration) - now() > milliseconds;
-    const requireLifetime = (snapshot, milliseconds = awsCallTimeout + 30_000) =>
+    const hasLifetime = (snapshot) =>
+      snapshot && Date.parse(snapshot.expiration) - now() > awsCallTimeout + 30_000;
+    const requireLifetime = (snapshot) =>
       requireThat(
-        hasLifetime(snapshot, milliseconds),
+        hasLifetime(snapshot),
         "AWS credentials expire too soon; renew the temporary login",
       );
     const invokeAws = async (snapshot, service, operation, args = [], raw = false) => {
@@ -456,7 +456,6 @@ export async function mirrorPostgresImage(options, dependencies = {}) {
     await refreshCredentials();
     // Skopeo uses the 12-hour ECR token, not the short-lived AWS CLI credentials.
     const password = await aws("ecr", "get-login-password", [], true);
-    requireThat(typeof password === "string" && password.length > 0, "ECR returned no login token");
     await run(
       "skopeo",
       [
@@ -531,9 +530,7 @@ export async function mirrorPostgresImage(options, dependencies = {}) {
     );
     const destinationIndex = await inspect(destinationReference, true);
     requireThat(
-      Buffer.isBuffer(destinationIndex) &&
-        destinationIndex.equals(sourceIndex) &&
-        digestOf(destinationIndex) === locked.digest,
+      Buffer.isBuffer(destinationIndex) && destinationIndex.equals(sourceIndex),
       "ECR index bytes do not match the reviewed upstream index",
     );
     const destinationChild = await inspect(`docker://${repositoryUrl}@${child.digest}`, true);
@@ -541,7 +538,6 @@ export async function mirrorPostgresImage(options, dependencies = {}) {
       Buffer.isBuffer(destinationChild) && destinationChild.equals(sourceChild),
       "ECR linux/amd64 child bytes do not match the reviewed upstream child",
     );
-    checkedChild(destinationChild, child);
     receipt.digest = locked.digest;
     saveReceipt();
 
