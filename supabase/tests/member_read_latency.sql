@@ -933,6 +933,12 @@ select is((select indexdef from pg_indexes where schemaname = 'public'
     and indexname = 'agent_runs_workspace_session_created_id_idx'),
   'CREATE INDEX agent_runs_workspace_session_created_id_idx ON public.agent_runs USING btree (workspace_id, session_id, created_at DESC, id DESC)',
   'latest-run lookups have a workspace and session ordered index');
+-- Session-only run reads (timeline, run pages, active run) need an index led
+-- by session_id; the workspace-led one cannot serve them.
+select is((select indexdef from pg_indexes where schemaname = 'public'
+    and indexname = 'agent_runs_session_created_id_idx'),
+  'CREATE INDEX agent_runs_session_created_id_idx ON public.agent_runs USING btree (session_id, created_at DESC, id DESC)',
+  'session-scoped run lookups keep their session ordered index');
 
 -- Dashboard cards as "number:latest run:status", lane by lane.
 create function pg_temp.dashboard_cards(factory_slot integer, workspace_slot integer default 1) returns text

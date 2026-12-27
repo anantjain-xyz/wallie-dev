@@ -190,7 +190,6 @@
   "internal_token_column_privileges.sql": 0.1,
   "internal_token_column_privileges_followups.sql": 0.1,
   "legacy_definer_helper_privileges.sql": 0.1,
-  "legacy_pr_writer_dropped.sql": 0.1,
   "linear_status_name_normalization.sql": 0.1,
   "linear_transition_concurrency.sql": 0.3,
   "linear_transition_receipts.sql": 0.3,
