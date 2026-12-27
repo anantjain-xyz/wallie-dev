@@ -385,11 +385,11 @@ How to read this: [README](README.md).
 ### 749d011e-2: Browser specs assert copy and links the app no longer renders
 
 - Fix: [`749d011e`](https://github.com/anantjain-xyz/wallie-dev/commit/749d011ef5beecb71cc9d7fb616b2ff88a86ac98) ([#933](https://github.com/anantjain-xyz/wallie-dev/pull/933))
-- Invariant: Every text or accessible name written as a literal in an e2e spec locator or text matcher that expects it to be shown comes from application source, database copy or fixture data, outside the named exceptions in the test.
+- Invariant: Every text or accessible name written as a literal in a locator or text matcher of an e2e spec or release qualification script that expects it to be shown comes from application source, database copy or fixture data, outside the named exceptions in the test.
 - Root cause: stale-test-locator
-- Test: `src/lib/verification/e2e-spec-copy.invariants.test.ts`, “copy the browser specs expect > every literal text or accessible name an e2e spec expects to see comes from application source or fixture data, outside the named exceptions”
+- Test: `src/lib/verification/e2e-spec-copy.invariants.test.ts`, “copy the browser specs expect > every literal text or accessible name an e2e spec or release script expects to see comes from application source or fixture data, outside the named exceptions”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
-- Note: Scan over all specs. Names held in variables, regular expressions or templates are not scanned. Copy the app composes from templates and numbers is listed by name as an exception, and an exception that is no longer needed fails the test.
+- Note: Scan over all specs and release qualification scripts. Names held in variables, regular expressions or templates are not scanned. Copy the app composes from templates and numbers is listed by name as an exception, and an exception that is no longer needed fails the test.
 
 ### 75697bdd-1: Cloud container snapshots left origin/main and node_modules stale, so changed-file checks reported untouched files
 
@@ -674,11 +674,11 @@ How to read this: [README](README.md).
 ### ca3ef936-1: Two e2e specs asserted onboarding copy that had been removed
 
 - Fix: [`ca3ef936`](https://github.com/anantjain-xyz/wallie-dev/commit/ca3ef936513cb0f4f0a08de0f51e8dbdeed025e8) ([#1252](https://github.com/anantjain-xyz/wallie-dev/pull/1252))
-- Invariant: Every text or accessible name written as a literal in an e2e spec locator or text matcher that expects it to be shown comes from application source, database copy or fixture data, outside the named exceptions in the test.
+- Invariant: Every text or accessible name written as a literal in a locator or text matcher of an e2e spec or release qualification script that expects it to be shown comes from application source, database copy or fixture data, outside the named exceptions in the test.
 - Root cause: stale-test-after-ui-change
-- Test: `src/lib/verification/e2e-spec-copy.invariants.test.ts`, “copy the browser specs expect > every literal text or accessible name an e2e spec expects to see comes from application source or fixture data, outside the named exceptions”
+- Test: `src/lib/verification/e2e-spec-copy.invariants.test.ts`, “copy the browser specs expect > every literal text or accessible name an e2e spec or release script expects to see comes from application source or fixture data, outside the named exceptions”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
-- Note: Scan over all specs, which includes both onboarding messages this fix changed.
+- Note: Scan over all specs and release qualification scripts, which includes both onboarding messages this fix changed.
 
 ### d2841540-1: AWS image publishing reused credentials resolved before a long push
 
