@@ -283,9 +283,6 @@ admission, held reserves, and unavailable costs.
 - The judge reads the exact retained artifact or validation output. Missing
   private diffs or media produce an explicit evidence disposition. The judge
   does not publish benchmark output to obtain evidence.
-- The evaluation projection keeps every eligible trial and selected revision
-  in its denominator. It exposes pending and unavailable results and reports
-  execution and evaluation spend, outstanding reserves, and unavailable costs.
 
 ## Inspect and export a comparison
 
