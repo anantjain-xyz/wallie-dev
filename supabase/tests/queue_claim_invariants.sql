@@ -80,6 +80,25 @@ select is_empty('select * from violation',
   'a worker always gets the oldest ready job of any workspace below its limit, however many blocked jobs are older');
 select cmp_ok((select count(*) from claimed), '>=', 60::bigint, 'the generated queues had many claimable jobs');
 
+-- A backlog behind a full workspace must not make each claim re-check the limit
+-- for every queued job. Counts scans, so it does not depend on timing.
+create function pg_temp.limit_lookups() returns bigint language sql volatile as $$
+  select coalesce(seq_scan, 0) + coalesce(idx_scan, 0) from pg_catalog.pg_stat_xact_user_tables
+  where relid = 'public.workspace_agent_config'::regclass
+$$;
+delete from public.workspace_agent_config where key = 'concurrency_limit' and workspace_id in (select pg_temp.qci_id(2, w) from generate_series(1, 4) w);
+set local session_replication_role = replica;
+-- Workspace 1 runs one job and has twelve older queued ones; workspace 2 has one newer job.
+update public.agent_jobs job set attempt_count = 0, scheduled_at = null, created_at = now() - make_interval(mins => 100 * (3 - w) - n),
+  status = (case when (w, n) = (1, 1) then 'running' when w = 1 or (w, n) = (2, 1) then 'queued' else 'success' end)::public.agent_job_status
+from queue where job.id = queue.job_id;
+set local session_replication_role = origin;
+create temp table lookups as select pg_temp.limit_lookups() as before;
+select is((select id from public.claim_next_agent_job(false, 1, 'node')), (select job_id from queue where (w, n) = (2, 1)),
+  'a job behind another workspace''s backlog is claimed');
+select is(pg_temp.limit_lookups() - (select before from lookups), 2::bigint,
+  'one claim checks each workspace''s limit once, however many jobs a full workspace has queued');
+
 -- Drop the queues arranged by hand; they are not states the CI invariant oracle should judge.
 set local session_replication_role = replica;
 delete from public.agent_jobs where id in (select job_id from queue);

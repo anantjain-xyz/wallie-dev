@@ -79,17 +79,17 @@ jobs:
         run: bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright install chromium
 
       # The system packages depend on the runner image and the browser version. With
-      # them cached, a slow Ubuntu mirror cannot fail this job.
+      # them cached, a slow Ubuntu mirror cannot fail this job. No restore-keys: a cache
+      # started from an older, partial set would stay incomplete.
       - name: Name the browser package cache
         id: browser-packages
-        run: echo "key=browser-packages-chromium-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+        run: echo "key=browser-packages-chromium-$ImageOS-$ImageVersion-$(pnpm exec playwright-core --version | tr -dc 0-9.)" >> "$GITHUB_OUTPUT"
 
       - name: Cache browser packages
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/browser-packages
-          key: ${{ steps.browser-packages.outputs.key }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/ci/install-browser-runtime-packages.sh') }}
-          restore-keys: ${{ steps.browser-packages.outputs.key }}-
+          key: ${{ steps.browser-packages.outputs.key }}-${{ hashFiles('scripts/ci/install-browser-runtime-packages.sh') }}
 
       - name: Install Chromium system dependencies
         env:

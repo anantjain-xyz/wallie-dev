@@ -113,12 +113,18 @@ const enabled = (env: Env) => {
 };
 const dispatcher = (env: Env) =>
   env.DISPATCHER.getByName(CURRENT_DISPATCHER, { locationHint: WORKER_LOCATION });
+/** How soon the dispatcher looks again while it has work in hand. */
+const BUSY_REARM_MS = 2_000;
+/** Longest gap between full passes while jobs only run; it bounds how late a bot notice can be. */
+const RUNNING_PASS_INTERVAL_MS = 10_000;
 
 export class Dispatcher extends DurableObject<Env> {
   private activeDispatch?: Promise<void>;
   private activePrDrain?: Promise<void>;
   private botTurns?: ReturnType<typeof createBotTurnPool>;
   private botSessionEvents?: ReturnType<typeof createBotSessionEventDrainer>;
+  /** Until then an alarm only looks for a due job. In memory: a restart runs a full pass. */
+  private nextFullPassAt?: number;
 
   /** A retired object neither works nor arms an alarm, so its last alarm ends it. */
   private retired() {
@@ -130,6 +136,7 @@ export class Dispatcher extends DurableObject<Env> {
   async kick() {
     if (this.retired()) return;
     if (!enabled(this.env)) return;
+    this.nextFullPassAt = undefined;
     const alarm = await this.ctx.storage.getAlarm();
     if (alarm === null || alarm > Date.now() + 1000)
       await this.ctx.storage.setAlarm(Date.now() + 1);
@@ -140,11 +147,28 @@ export class Dispatcher extends DurableObject<Env> {
     // RPC wake-ups may arrive while remote APIs are pending. Share one batch
     // without holding blockConcurrencyWhile's 30-second initialization gate.
     if (this.activeDispatch) return this.activeDispatch;
-    const batch = this.dispatch().finally(() => {
+    const batch = this.pass().finally(() => {
       this.activeDispatch = undefined;
     });
     this.activeDispatch = batch;
     return batch;
+  }
+
+  /** While jobs only run, one read replaces the full pass unless a queued job is due. */
+  private async pass() {
+    if (this.nextFullPassAt !== undefined && Date.now() < this.nextFullPassAt) {
+      await this.ctx.storage.setAlarm(Math.min(Date.now() + BUSY_REARM_MS, this.nextFullPassAt));
+      const due = await createSupabaseAdminClient()
+        .from("agent_jobs")
+        .select("id")
+        .eq("status", "queued")
+        .or(`scheduled_at.is.null,scheduled_at.lte.${new Date().toISOString()}`)
+        .limit(1);
+      // A failed read must not hide a due job: let the full pass try to claim.
+      if (!due.error && !due.data.length) return;
+    }
+    this.nextFullPassAt = undefined;
+    await this.dispatch();
   }
 
   private async dispatch() {
@@ -161,6 +185,8 @@ export class Dispatcher extends DurableObject<Env> {
             });
           })
         : undefined;
+    // An undelivered attempt is a running job that has not started: retry it soon.
+    let deliveryIncomplete = true;
     try {
       const result = await dispatchWork(
         admin,
@@ -171,6 +197,7 @@ export class Dispatcher extends DurableObject<Env> {
           dispatchJobs: config.WALLIE_WORKER_DISPATCH_ENABLED === "true",
         },
       );
+      deliveryIncomplete = result.failed > 0;
       if (result.delivered || result.failed) console.log("[cloudflare-dispatch] batch", result);
     } catch (error) {
       console.error("[cloudflare-dispatch] batch failed; recovery alarm armed", {
@@ -231,17 +258,25 @@ export class Dispatcher extends DurableObject<Env> {
     const botTurnsBusy = this.botTurns?.busy() ?? false;
     if (botTurnWork?.queued || botTurnWork?.expired) this.runBotTurns(admin);
     // Session-event notices (no model call) drain on every dispatch, so they
-    // follow job activity within seconds and otherwise the per-minute alarm.
+    // follow job activity within about 10 seconds and otherwise the per-minute alarm.
     // Re-arm fast while the last drain left events behind. Dispatch-only.
     const botEventsPending = this.botSessionEvents?.hasMore() ?? false;
     if (config.WALLIE_WORKER_DISPATCH_ENABLED === "true") this.drainBotSessionEvents(admin);
-    if (
-      (config.WALLIE_WORKER_DISPATCH_ENABLED === "true" && active.data?.length) ||
+    const jobsActive =
+      config.WALLIE_WORKER_DISPATCH_ENABLED === "true" && Boolean(active.data?.length);
+    const fullPassSoon =
+      (jobsActive && deliveryIncomplete) ||
       auth.data?.length ||
       (botTurnWork?.queued && botTurnsBusy) ||
-      botEventsPending
-    )
-      await this.ctx.storage.setAlarm(Date.now() + 2000);
+      botEventsPending;
+    if (!jobsActive && !fullPassSoon) return;
+    const rearmAt = Date.now() + BUSY_REARM_MS;
+    // A kick that arrived during this pass already armed a sooner, full one.
+    const armed = await this.ctx.storage.getAlarm();
+    if (armed !== null && armed <= rearmAt) return;
+    // A running job needs nothing from a full pass: its Workflow kicks when it ends.
+    if (!fullPassSoon) this.nextFullPassAt = Date.now() + RUNNING_PASS_INTERVAL_MS;
+    await this.ctx.storage.setAlarm(rearmAt);
   }
 
   private drainPendingPullRequests(admin: ReturnType<typeof createSupabaseAdminClient>) {
@@ -261,7 +296,9 @@ export class Dispatcher extends DurableObject<Env> {
         this.activePrDrain = undefined;
         // After an empty drain, the recovery alarm is soon enough.
         if (!progressed) return;
-        const soon = Date.now() + 2000;
+        // Only a full pass starts a drain, even while jobs run.
+        this.nextFullPassAt = undefined;
+        const soon = Date.now() + BUSY_REARM_MS;
         const alarm = await this.ctx.storage.getAlarm();
         if (alarm === null || alarm > soon) await this.ctx.storage.setAlarm(soon);
       });
@@ -609,7 +646,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ["factory failure cohorts", () => processFactoryFailureCohorts(admin)],
       ["routing canary alerts", () => processFactoryRoutingCanaryAlerts(admin)],
       ["analytics export cleanup", () => pruneFactoryAnalyticsExports(admin)],
-      ["run exports", () => drainRunExports(admin)],
+      // Later tasks and the next cycle wait for this one, so it gets a shorter slice than on Node.
+      ["run exports", () => drainRunExports(admin, { sliceMs: 20_000 })],
       ["run export cleanup", () => cleanupRunExports(admin)],
       ["factory automation schedules", () => reconcileFactoryAutomationSchedules(admin)],
       ["factory automation occurrences", () => drainFactoryAutomationOccurrences(admin)],
@@ -624,6 +662,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ],
       ["factory monitoring incidents", () => drainFactoryMonitoringIncidents(admin)],
     ];
+    // One cycle a minute: drain a backlog, but let the rest of the cycle run soon.
+    const outboundOptions = { budgetMs: 10_000 };
     const connectors: MaintenanceTask[] = [
       ["GitHub deferred comments", () => drainGitHubConnectorCommentRetries(admin)],
       [
@@ -645,14 +685,24 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ],
       [
         "Slack connector outbox",
-        () => drainConnectorOutboundDeliveries(admin, createSlackConnectorOutboundAdapter(admin)),
+        () =>
+          drainConnectorOutboundDeliveries(
+            admin,
+            createSlackConnectorOutboundAdapter(admin),
+            outboundOptions,
+          ),
       ],
       [
         "GitHub connector outbound",
-        () => drainConnectorOutboundDeliveries(admin, createGitHubConnectorOutboundAdapter(admin)),
+        () =>
+          drainConnectorOutboundDeliveries(
+            admin,
+            createGitHubConnectorOutboundAdapter(admin),
+            outboundOptions,
+          ),
       ],
       ["Linear issue discovery", () => reconcileLinearIssueDiscovery(admin)],
-      ["Linear linked outcomes", () => reconcileLinearLinkedOutcomes(admin)],
+      ["Linear linked outcomes", () => reconcileLinearLinkedOutcomes(admin, outboundOptions)],
       [
         "runtime invariant monitor",
         async () => {
