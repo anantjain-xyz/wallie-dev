@@ -19,6 +19,7 @@ import {
   createWorkspaceInputSchema,
   slugifyWorkspaceName,
   workspaceSlugPattern,
+  workspaceSlugPreviewQuerySchema,
 } from "@/lib/workspaces";
 
 const workspaceAddressFormat =
@@ -38,10 +39,6 @@ type SlugPreviewRequest = (slug: string, signal: AbortSignal) => Promise<Respons
 
 const requestSlugPreview: SlugPreviewRequest = (slug, signal) =>
   fetch(`/api/workspaces/slug-preview?slug=${encodeURIComponent(slug)}`, { signal });
-
-function isWorkspaceSlug(value: string) {
-  return value.length <= 63 && workspaceSlugPattern.test(value);
-}
 
 const creationReceipt = z.object({
   redirectTo: z.string(),
@@ -81,7 +78,9 @@ export function WorkspaceOnboardingForm({
   const errorRef = useRef<HTMLParagraphElement>(null);
   const derivedSlug = slugifyWorkspaceName(name);
   const requestedSlug = customSlug === null ? derivedSlug : customSlug.trim();
-  const canPreview = isWorkspaceSlug(requestedSlug) && (customSlug !== null || name.trim() !== "");
+  const canPreview =
+    workspaceSlugPreviewQuerySchema.safeParse(requestedSlug).success &&
+    (customSlug !== null || name.trim() !== "");
   // A preview for an earlier address is stale; show the local address until the
   // current one resolves, and keep it if the preview fails.
   const resolvedSlug =

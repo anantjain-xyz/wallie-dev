@@ -5,7 +5,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useId,
   useLayoutEffect,
   useState,
@@ -13,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useUnloadWarning } from "@/components/app-shell/use-unload-warning";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { Button } from "@/components/ui/button";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
@@ -141,14 +141,6 @@ export function useFactoryManagementGuard(dirty: boolean, busy: boolean) {
     if (dirty || busy) return register?.(id, { dirty, busy });
     return undefined;
   }, [busy, dirty, id, register]);
-  useEffect(() => {
-    if (!dirty) return;
-    function preventUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    window.addEventListener("beforeunload", preventUnload);
-    return () => window.removeEventListener("beforeunload", preventUnload);
-  }, [dirty]);
+  useUnloadWarning(dirty);
   return navigation?.moving ?? false;
 }

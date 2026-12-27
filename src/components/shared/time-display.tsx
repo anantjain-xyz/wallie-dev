@@ -12,13 +12,6 @@ import {
   timestampMs,
 } from "@/components/shared/time-format";
 
-export {
-  formatLocalizedTimestamp,
-  formatRelativeTimestamp,
-  formatUtcTimestamp,
-  nextRelativeUpdateDelay,
-} from "@/components/shared/time-format";
-
 type TimeDisplayVariant = "absolute" | "elapsed" | "relative";
 
 type TimeDisplayProps = {

@@ -16,7 +16,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { z } from "zod/v4";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { useDictationAvailability } from "@/components/dictation/dictation-availability-context";
 import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
 import { FactoryIcon } from "@/components/shared/icons/factory-icon";
@@ -76,6 +75,7 @@ import {
   routingOverrideSchema,
   type RoutingOverrideOptions,
 } from "@/lib/model-routing/operation-contracts";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 import {
   allowedSessionAttachmentMimeTypes,
   maxSessionAttachmentBytes,

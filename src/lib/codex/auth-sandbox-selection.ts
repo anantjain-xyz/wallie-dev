@@ -1,12 +1,9 @@
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
-import { SANDBOX_PROVIDER_IDS, type SandboxProvider } from "@/lib/sandbox/types";
-
-// Kept local so client bundles don't pull in the provider contracts.
-const providerLabels: Record<SandboxProvider, string> = {
-  daytona: "Daytona",
-  e2b: "E2B",
-  vercel: "Vercel Sandbox",
-};
+import {
+  SANDBOX_PROVIDER_IDS,
+  SANDBOX_PROVIDER_LABELS,
+  type SandboxProvider,
+} from "@/lib/sandbox/types";
 
 const NO_SANDBOX_MESSAGE =
   "Connect a sandbox provider for this workspace before signing in with ChatGPT. A Codex access token or OpenAI API key doesn’t need a sandbox.";
@@ -49,7 +46,7 @@ export function codexAuthSandboxUnavailableMessage(settings: CodexAuthSandboxSet
   const provider = settings.activeProvider;
   const connection = settings.connections[provider];
   if (!connection) return NO_SANDBOX_MESSAGE;
-  const label = providerLabels[provider];
+  const label = SANDBOX_PROVIDER_LABELS[provider];
   const detail = !settings.enabledProviders.includes(provider)
     ? `${label} is disabled in this Wallie deployment.`
     : connection.status !== "connected"

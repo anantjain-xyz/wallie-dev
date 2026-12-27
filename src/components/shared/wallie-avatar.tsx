@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, useEffect, useState } from "react";
+import type { BotColor, BotLook } from "@/lib/bots/appearance";
 import { cn } from "@/lib/utils";
 import { startWallieAttention } from "./wallie-attention";
 import {
@@ -9,13 +10,7 @@ import {
   type WallieBotSim,
   type WallieEyeScale,
 } from "./wallie-bot-rig";
-import {
-  WALLIE_COLOR_VALUES,
-  WALLIE_LOOK_SHAPES,
-  type WallieColor,
-  type WallieLook,
-  type WallieLookShape,
-} from "./wallie-looks";
+import { WALLIE_COLOR_VALUES, WALLIE_LOOK_SHAPES, type WallieLookShape } from "./wallie-looks";
 import type { WallieNode } from "./wallie-loop";
 import type { WallieGeometry, WallieMood } from "./wallie-rig";
 import { Wallie, wallieParts } from "./wallie";
@@ -159,7 +154,7 @@ function sharedSim(key: string, mood: WallieMood, eye: WallieEyeScale) {
 }
 
 export type WallieBotProps = {
-  look?: WallieLook;
+  look?: BotLook;
   mood?: WallieMood;
   /** Head only, for avatars; the full body otherwise. */
   head?: boolean;
@@ -205,18 +200,15 @@ export function WallieBot({
 }
 
 export type WallieAvatarProps = Omit<WallieBotProps, "head"> & {
-  color?: WallieColor;
+  color?: BotColor;
   /** Width in pixels; the head is a little less tall than wide. */
   size?: number;
-  /** Accessible name. Without one the avatar is decorative and hidden from assistive tech. */
-  label?: string;
 };
 
-/** A bot's head as a small living avatar. */
+/** A bot's head as a small living avatar: decorative, so hidden from assistive tech. */
 export function WallieAvatar({
   color = "indigo",
   size = 32,
-  label,
   className,
   ...bot
 }: WallieAvatarProps) {
@@ -227,9 +219,7 @@ export function WallieAvatar({
   };
   return (
     <span
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
+      aria-hidden="true"
       className={cn("inline-block shrink-0 align-middle leading-none", className)}
       style={style}
     >

@@ -28,7 +28,6 @@ export type WallieBotView = WallieView & {
   eye?: WallieEyeScale;
   cx?: number;
   cy?: number;
-  measuredAt?: number;
 };
 
 const focus = { x: 0, y: 0, t: -Infinity };
@@ -67,11 +66,10 @@ function frame(dt: number, now: number) {
     let offset = null;
     if (attending && view.attentive) {
       // Reads only, before this frame writes anything, and staggered across avatars.
-      if (view.measuredAt === undefined || (frameCount + index) % MEASURE_EVERY === 0) {
+      if (view.cx === undefined || (frameCount + index) % MEASURE_EVERY === 0) {
         const box = view.el.getBoundingClientRect();
         view.cx = box.left + box.width / 2;
         view.cy = box.top + box.height / 2;
-        view.measuredAt = frameCount;
       }
       offset = { x: focus.x - view.cx!, y: focus.y - view.cy! };
     }

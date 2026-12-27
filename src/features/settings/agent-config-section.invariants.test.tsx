@@ -6,11 +6,11 @@ import userEvent from "@testing-library/user-event";
 import fc from "fast-check";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { AgentConfigSection } from "@/features/settings/agent-config-section";
 import { AGENT_PROVIDERS } from "@/lib/agent-config/contracts";
 import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommendations";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 beforeAll(() => {
   for (const name of ["hasPointerCapture", "setPointerCapture", "releasePointerCapture"]) {
