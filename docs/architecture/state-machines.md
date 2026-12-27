@@ -124,6 +124,8 @@ the same pull request.
 
 **Invariants**: 1. One run per job attempt (unique `agent_runs_job_attempt_idx`). 2. Terminal statuses are final (trigger using `internal.lifecycle_transition_allowed`). 3. A running run belongs to a running job (code; monitored). 4. Usage has a value exactly when its provenance is not `unavailable` (CHECK). 5. One terminal failure message per run (unique index).
 
+**Failure cause**: the `run_failure` message holds `{version, code, category}` from `internal.terminal_run_failure`, which recognizes the opening words of the recorded error; anything else is `unknown`. After adding or rewording an error with a known cause, add a migration for its text and a row in `supabase/tests/run_failure_guidance.sql`; `src/worker/run-failure-classification.test.ts` ties those rows to the runner and worker errors.
+
 **Retry, race and double-submit behaviour**: canceling a terminal run returns it unchanged. A sandbox attached after cancellation is stopped by the guarded attach path. Usage updates are accepted only while the run is `running`; measured values are not replaced by estimates.
 
 ### Execution budget
