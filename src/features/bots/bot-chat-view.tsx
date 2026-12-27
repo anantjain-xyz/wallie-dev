@@ -2,10 +2,14 @@
 
 import Link from "next/link";
 import {
+  createContext,
+  memo,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -63,6 +67,8 @@ import {
   botOpenEventKeys,
   botWaitingItems,
   buildBotThreadLayout,
+  sameBotThreadData,
+  type BotThreadItem,
 } from "./bot-thread-layout";
 import {
   botActiveTurnId,
@@ -269,6 +275,20 @@ function imagesOverLimit(drafts: readonly BotImageDraft[], pending: PendingBotMe
   return drafts.length + missing - BOT_MESSAGE_MAX_IMAGES;
 }
 
+/**
+ * A handler that keeps its identity and always runs the newest `callback`, so
+ * passing it to a memoized row does not render that row again.
+ */
+function useLatestCallback<Args extends unknown[]>(
+  callback: ((...args: Args) => void) | undefined,
+) {
+  const callbackRef = useRef(callback);
+  useLayoutEffect(() => {
+    callbackRef.current = callback;
+  });
+  return useCallback((...args: Args) => callbackRef.current?.(...args), []);
+}
+
 export function BotChatView({
   canManageWorkspace,
   className,
@@ -376,14 +396,22 @@ export function BotChatView({
   const counterId = useId();
   const errorId = useId();
 
-  const rows = buildBotThreadRows(state);
-  const retryableTurnId = onRetryTurn ? botRetryableTurnId(state) : null;
-  const retriedTurnIds = new Set(
-    Object.values(state.turns).flatMap(({ retryOfTurnId }) =>
-      retryOfTurnId ? [retryOfTurnId] : [],
-    ),
+  // Everything the rows are built from is memoized: this component renders on
+  // every key typed and every streamed piece of a reply, the rows must not.
+  const { messages, turns, pending, cardBoundaries } = state;
+  const rows = useMemo(
+    () => buildBotThreadRows({ messages, turns, pending, cardBoundaries }),
+    [messages, turns, pending, cardBoundaries],
   );
-  const forgottenNoteIds = botForgottenNoteIds(state.messages);
+  const retryableTurnId = onRetryTurn ? botRetryableTurnId(state) : null;
+  const retriedTurnIds = useMemo(
+    () =>
+      new Set(
+        Object.values(turns).flatMap(({ retryOfTurnId }) => (retryOfTurnId ? [retryOfTurnId] : [])),
+      ),
+    [turns],
+  );
+  const forgottenNoteIds = useMemo(() => botForgottenNoteIds(messages), [messages]);
   // Deleting a note works on an archived bot too, not once it is unreachable.
   const notesClosed = state.unavailable;
   const archived = state.bot.status === "archived";
@@ -452,26 +480,29 @@ export function BotChatView({
     };
   }, []);
 
-  const items = buildBotThreadLayout({
-    rows,
-    liveTurnId,
-    liveAt: liveTurn?.queuedAt ?? null,
-    streamTurnId: stream?.turnId ?? null,
-    streamAt: stream ? (state.turns[stream.turnId]?.queuedAt ?? null) : null,
-    dayOf: (iso) => botDayOf(iso, hydrated),
-  });
+  const liveAt = liveTurn?.queuedAt ?? null;
+  const streamTurnId = stream?.turnId ?? null;
+  const streamAt = streamTurnId ? (turns[streamTurnId]?.queuedAt ?? null) : null;
+  const items = useMemo(
+    () =>
+      buildBotThreadLayout({
+        rows,
+        liveTurnId,
+        liveAt,
+        streamTurnId,
+        streamAt,
+        dayOf: (iso) => botDayOf(iso, hydrated),
+      }),
+    [rows, liveTurnId, liveAt, streamTurnId, streamAt, hydrated],
+  );
 
   // What still waits for the member: the tray above the composer, and which
   // event rows still offer their questions.
-  const waitingInput = {
-    rows,
-    cards: state.cards,
-    closed: composerDisabled,
-    now,
-    sessions: state.sessionStates,
-  };
-  const waiting = botWaitingItems(waitingInput);
-  const openEventKeys = botOpenEventKeys(waitingInput);
+  const { cards, sessionStates } = state;
+  const { waiting, openEventKeys } = useMemo(() => {
+    const input = { rows, cards, closed: composerDisabled, now, sessions: sessionStates };
+    return { waiting: botWaitingItems(input), openEventKeys: botOpenEventKeys(input) };
+  }, [rows, cards, composerDisabled, now, sessionStates]);
 
   // Jump to latest: shown while the reader is scrolled up, counting what arrived below.
   const [pinned, setPinned] = useState(true);
@@ -797,32 +828,69 @@ export function BotChatView({
     .filter(Boolean)
     .join(" ");
 
-  const rowProps: Omit<RowProps, "row"> = {
-    botName,
-    canManageWorkspace,
-    cardsClosed: composerDisabled,
-    cardEdits,
-    cardStates: state.cards,
-    createdSessions: state.createdSessions,
-    disabled: composerDisabled,
-    forgottenNoteIds,
-    initialNow,
-    integrationsHref,
-    spendSettingsHref,
-    noteStates: state.notes,
-    now,
-    onConfirmCard,
-    onDismissCard,
-    onEditCard: editCard,
-    onForgetNote: notesClosed ? undefined : onForgetNote,
-    onRetryCardRecord,
-    onRetryTurn,
-    retries: state.retries,
-    retriedTurnIds,
-    retryableTurnId,
-    toolStepsOpen,
-  };
-  const renderRow = (row: BotThreadRow) => <BotThreadRowView {...rowProps} row={row} />;
+  const askFromRow = useLatestCallback((text: string) => send(text));
+  const editFromRow = useLatestCallback(editPending);
+  const retryFromRow = useLatestCallback(retryPending);
+  const confirmCard = useLatestCallback(onConfirmCard);
+  const dismissCard = useLatestCallback(onDismissCard);
+  const retryCardRecord = useLatestCallback(onRetryCardRecord);
+  const forgetNote = useLatestCallback(onForgetNote);
+  const retryTurn = useLatestCallback(onRetryTurn);
+  const canForgetNotes = Boolean(onForgetNote) && !notesClosed;
+  const canRetryTurns = Boolean(onRetryTurn);
+  const { createdSessions, notes, retries } = state;
+  const rowContext = useMemo(
+    (): RowContext => ({
+      botName,
+      canManageWorkspace,
+      cardsClosed: composerDisabled,
+      cardEdits,
+      cardStates: cards,
+      createdSessions,
+      forgottenNoteIds,
+      initialNow,
+      integrationsHref,
+      spendSettingsHref,
+      noteStates: notes,
+      now,
+      onConfirmCard: confirmCard,
+      onDismissCard: dismissCard,
+      onEditCard: editCard,
+      onForgetNote: canForgetNotes ? forgetNote : undefined,
+      onRetryCardRecord: retryCardRecord,
+      onRetryTurn: canRetryTurns ? retryTurn : undefined,
+      retries,
+      retriedTurnIds,
+      retryableTurnId,
+      toolStepsOpen,
+    }),
+    [
+      botName,
+      canForgetNotes,
+      canManageWorkspace,
+      canRetryTurns,
+      cardEdits,
+      cards,
+      composerDisabled,
+      confirmCard,
+      createdSessions,
+      dismissCard,
+      editCard,
+      forgetNote,
+      forgottenNoteIds,
+      initialNow,
+      integrationsHref,
+      notes,
+      now,
+      retriedTurnIds,
+      retries,
+      retryableTurnId,
+      retryCardRecord,
+      retryTurn,
+      spendSettingsHref,
+      toolStepsOpen,
+    ],
+  );
 
   return (
     <section aria-labelledby={titleId} className={cn("flex min-h-0 flex-col", className)}>
@@ -971,62 +1039,39 @@ export function BotChatView({
               />
             ) : (
               <ol aria-label={`Conversation with ${botName}`} aria-live="off" role="log">
-                {items.map((item, index) => (
-                  <li
-                    className={cn(
-                      "min-w-0",
-                      index === 0
-                        ? null
-                        : item.kind === "day"
-                          ? "mt-7"
-                          : item.kind === "event"
-                            ? items[index - 1]?.kind === "event"
-                              ? "mt-1"
-                              : "mt-2.5"
-                            : "mt-[18px]",
-                    )}
-                    key={item.key}
-                  >
-                    {item.kind === "day" ? (
-                      <BotDayLine at={item.at} hydrated={hydrated} now={now} />
-                    ) : item.kind === "member" ? (
-                      <BotMemberRow
-                        botId={state.bot.id}
-                        disabled={composerDisabled}
-                        hydrated={hydrated}
-                        onEdit={editPending}
-                        onRetry={retryPending}
-                        row={item.row}
-                      />
-                    ) : item.kind === "bot" ? (
-                      <BotMessageGroup
-                        bot={state.bot}
-                        hydrated={hydrated}
-                        item={item}
-                        liveLabel={liveLabel}
-                        renderRow={renderRow}
-                        stopping={stopPending}
-                        streamText={item.streaming ? (stream?.text ?? null) : null}
-                        toolStepsOpen={toolStepsOpen}
-                      />
-                    ) : item.row.type === "message" && item.row.message.view === "session_event" ? (
-                      <BotSessionEventRow
-                        at={item.row.message.createdAt}
-                        botName={botName}
-                        event={item.row.message.event}
-                        hydrated={hydrated}
-                        onAsk={composerDisabled ? undefined : send}
-                        rowKey={item.key}
-                        waiting={openEventKeys.has(item.key)}
-                      />
-                    ) : (
-                      <div className={BOT_ROW_GRID}>
-                        <span aria-hidden="true" />
-                        <div className="min-w-0">{renderRow(item.row)}</div>
-                      </div>
-                    )}
-                  </li>
-                ))}
+                <BotRowContext value={rowContext}>
+                  {items.map((item, index) => (
+                    <BotThreadItemView
+                      bot={state.bot}
+                      className={
+                        index === 0
+                          ? undefined
+                          : item.kind === "day"
+                            ? "mt-7"
+                            : item.kind === "event"
+                              ? items[index - 1]?.kind === "event"
+                                ? "mt-1"
+                                : "mt-2.5"
+                              : "mt-[18px]"
+                      }
+                      disabled={composerDisabled}
+                      hydrated={hydrated}
+                      item={item}
+                      key={item.key}
+                      liveLabel={item.kind === "bot" && item.live ? liveLabel : null}
+                      now={item.kind === "day" ? now : null}
+                      onAsk={askFromRow}
+                      onEdit={editFromRow}
+                      onRetry={retryFromRow}
+                      stopping={item.kind === "bot" && item.live && stopPending}
+                      streamText={
+                        item.kind === "bot" && item.streaming ? (stream?.text ?? null) : null
+                      }
+                      toolStepsOpen={toolStepsOpen}
+                      waiting={item.kind === "event" && openEventKeys.has(item.key)}
+                    />
+                  ))}
+                </BotRowContext>
               </ol>
             )}
           </div>
@@ -1144,6 +1189,89 @@ export function BotChatView({
   );
 }
 
+/**
+ * One item of the thread. Memoized on the data it shows (`sameBotThreadData`):
+ * a key typed in the composer renders none of them, a streamed piece of a
+ * reply only the one it lands in, and a new message only what it adds or
+ * changes. Cards, notices and outcomes read the rest from `BotRowContext`.
+ */
+const BotThreadItemView = memo(function BotThreadItemView({
+  bot,
+  className,
+  disabled,
+  hydrated,
+  item,
+  liveLabel,
+  now,
+  onAsk,
+  onEdit,
+  onRetry,
+  stopping,
+  streamText,
+  toolStepsOpen,
+  waiting,
+}: {
+  bot: BotThreadState["bot"];
+  className?: string;
+  disabled: boolean;
+  hydrated: boolean;
+  item: BotThreadItem;
+  /** For the working group; null elsewhere, so a new label renders only that one. */
+  liveLabel: string | null;
+  /** For a day line ("Today"); null elsewhere, so the clock renders only those. */
+  now: number | null;
+  onAsk: (text: string) => void;
+  onEdit: (pending: PendingBotMessage) => void;
+  onRetry: (pending: PendingBotMessage) => void;
+  stopping: boolean;
+  streamText: string | null;
+  toolStepsOpen: boolean;
+  waiting: boolean;
+}) {
+  return (
+    <li className={cn("min-w-0", className)}>
+      {item.kind === "day" ? (
+        <BotDayLine at={item.at} hydrated={hydrated} now={now ?? 0} />
+      ) : item.kind === "member" ? (
+        <BotMemberRow
+          botId={bot.id}
+          disabled={disabled}
+          hydrated={hydrated}
+          onEdit={onEdit}
+          onRetry={onRetry}
+          row={item.row}
+        />
+      ) : item.kind === "bot" ? (
+        <BotMessageGroup
+          bot={bot}
+          hydrated={hydrated}
+          item={item}
+          liveLabel={liveLabel ?? ""}
+          renderRow={renderThreadRow}
+          stopping={stopping}
+          streamText={streamText}
+          toolStepsOpen={toolStepsOpen}
+        />
+      ) : item.row.type === "message" && item.row.message.view === "session_event" ? (
+        <BotSessionEventRow
+          at={item.row.message.createdAt}
+          botName={bot.name}
+          event={item.row.message.event}
+          hydrated={hydrated}
+          onAsk={disabled ? undefined : onAsk}
+          rowKey={item.key}
+          waiting={waiting}
+        />
+      ) : (
+        <div className={BOT_ROW_GRID}>
+          <span aria-hidden="true" />
+          <div className="min-w-0">{renderThreadRow(item.row)}</div>
+        </div>
+      )}
+    </li>
+  );
+}, sameBotThreadData);
+
 type RowProps = {
   botName: string;
   canManageWorkspace: boolean;
@@ -1154,7 +1282,6 @@ type RowProps = {
   cardStates: Record<string, BotCardLocalState>;
   /** Sessions this tab started from new-session cards, by card message id. */
   createdSessions: Record<string, string>;
-  disabled: boolean;
   /** Notes a loaded notice says were forgotten. */
   forgottenNoteIds: ReadonlySet<string>;
   initialNow: string;
@@ -1180,8 +1307,17 @@ type RowProps = {
   toolStepsOpen: boolean;
 };
 
-function BotThreadRowView(props: RowProps) {
-  const { row } = props;
+/** What cards, notices and outcomes show beside their own row: the same for the whole thread. */
+type RowContext = Omit<RowProps, "row">;
+
+const BotRowContext = createContext<RowContext | null>(null);
+
+function renderThreadRow(row: BotThreadRow) {
+  return <BotThreadRowView row={row} />;
+}
+
+function BotThreadRowView({ row }: { row: BotThreadRow }) {
+  const props: RowProps = { ...useContext(BotRowContext)!, row };
   switch (row.type) {
     case "message":
       return <BotMessageView {...props} message={row.message} />;
