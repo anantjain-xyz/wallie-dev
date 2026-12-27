@@ -33,7 +33,7 @@ This example uses `default` and `team/service` as aliases in the caller's catalo
 }
 ```
 
-The caller supplies eligible pipelines, repositories, execution and delivery policy revisions, skills, tools, active human approvers, and sandbox providers. The compiler resolves an exact ID first, then a unique alias inside the workspace. It uses the existing pipeline, agent, and sandbox settings schemas and checks the chosen model, effort, and component support. A delivery policy revision must belong to the chosen pipeline.
+The caller supplies eligible pipelines, repositories, execution and delivery policy revisions, skills, tools, active human approvers, and sandbox providers. The compiler resolves an exact ID first, then a unique alias inside the workspace. It uses the existing pipeline, agent, and sandbox settings schemas and checks the chosen model and effort. A delivery policy revision must belong to the chosen pipeline.
 
 | Repository field          | Purpose                                  |
 | ------------------------- | ---------------------------------------- |
@@ -128,7 +128,6 @@ The compiler enforces these restrictions:
   With an OpenCode credential binding, the model must keep the same provider
   prefix (the text before `/`).
 - A definition can't combine `modelRouting` with a stage override.
-- Each selected skill must support every harness that any stage uses.
 
 A revision with a stage override can't be a benchmark comparison candidate. A
 trial replays one stage on the definition agent, so the comparison would not

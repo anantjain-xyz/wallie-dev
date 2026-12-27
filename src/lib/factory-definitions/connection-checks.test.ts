@@ -368,4 +368,10 @@ describe("factoryConnectionCheckStatus", () => {
   ] as const)("classifies %o as %s", (latest, status) => {
     expect(factoryConnectionCheckStatus(latest, connection)).toBe(status);
   });
+
+  it("treats a finished check as stale when the provider is not connected", () => {
+    expect(
+      factoryConnectionCheckStatus(check("success"), { provider: "e2b", revision: null }),
+    ).toBe("stale");
+  });
 });
