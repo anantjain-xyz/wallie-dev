@@ -274,7 +274,7 @@ admission, held reserves, and unavailable costs.
 
 - Choose published scorer revisions and an evaluation budget when freezing the
   comparison. The saved revision IDs and ceiling stay fixed when an operator
-  publishes a new rubric. Both freeze commands accept an optional
+  publishes a new rubric. The freeze command accepts an optional
   `evaluation` object with `scorerRevisionIds` and `budgetLimitUsd`.
 - The evaluation queue checks retained output and reserves each judge attempt
   against both the evaluation ceiling and the experiment budget. A zero
@@ -282,9 +282,6 @@ admission, held reserves, and unavailable costs.
 - The judge reads the exact retained artifact or validation output. Missing
   private diffs or media produce an explicit evidence disposition. The judge
   does not publish benchmark output to obtain evidence.
-- The evaluation projection keeps every eligible trial and selected revision
-  in its denominator. It exposes pending and unavailable results and reports
-  execution and evaluation spend, outstanding reserves, and unavailable costs.
 
 ## Inspect and export a comparison
 

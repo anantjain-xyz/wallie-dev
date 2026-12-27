@@ -4,10 +4,10 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { z } from "zod/v4";
 
-import { benchmarkFrontierSchema } from "@/lib/factory-benchmarks/frontier-contracts";
 import { routingDraftResponseSchema } from "@/lib/model-routing/draft-contracts";
 
 import { signInViaMagicLink } from "./helpers/auth";
+import { readFrontier } from "./helpers/benchmark-frontier";
 import { selectDropdownOption } from "./helpers/select";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { switchThemeOnPhone } from "./helpers/theme";
@@ -95,7 +95,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       );
     storagePaths = seeded.storagePaths;
     const comparisonPath = `${benchmarks}/${seeded.suiteId}/comparisons/${experimentId}?factory=${fixture.factoryId}&scorerRevisionId=${seeded.accuracyScorerRevisionId}`;
-    const endpoint = `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}/benchmarks/experiments/${experimentId}/frontier?scorerRevisionId=${seeded.accuracyScorerRevisionId}`;
+    const benchmarkApi = `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}/benchmarks/experiments/${experimentId}`;
     const section = page.locator("#cost-quality-frontier");
     await page.goto(comparisonPath.split("&scorerRevisionId=")[0]);
     await expect(
@@ -108,9 +108,12 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     await page.goto(comparisonPath);
 
     await expect(section.getByRole("heading", { name: "Quality against cost" })).toBeVisible();
-    const response = await page.request.get(endpoint);
-    expect(response.ok()).toBe(true);
-    const frontier = benchmarkFrontierSchema.parse(await response.json());
+    const frontier = await readFrontier(
+      admin,
+      fixture,
+      experimentId,
+      seeded.accuracyScorerRevisionId,
+    );
     expect(frontier.policy).toMatchObject({ qualityFloorBps: 8000, minimumResolved: 2 });
     expect(frontier.items.length).toBe(frontier.candidateCount);
     expect(frontier.cohort.plannedTrialCount).toBe(
@@ -166,9 +169,13 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     await expect(winnerRow).toBeVisible();
     await capture(page, section, info, "benchmark-frontier-desktop-light");
 
-    const pagedResponse = await page.request.get(`${endpoint}&limit=1`);
-    expect(pagedResponse.ok()).toBe(true);
-    const firstPage = benchmarkFrontierSchema.parse(await pagedResponse.json());
+    const firstPage = await readFrontier(
+      admin,
+      fixture,
+      experimentId,
+      seeded.accuracyScorerRevisionId,
+      1,
+    );
     expect(firstPage.items).toHaveLength(1);
     expect(firstPage.recommendation).toEqual(frontier.recommendation);
     expect(firstPage.nextCursor).not.toBeNull();
@@ -250,7 +257,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     await page.setViewportSize({ width: 390, height: 844 });
 
     await test.step("Create a reviewed draft from exact measured evidence", async () => {
-      const routingEndpoint = endpoint.replace(/frontier\?.*$/, "routing-drafts");
+      const routingEndpoint = `${benchmarkApi}/routing-drafts`;
       const readActivation = async () => {
         const { data, error } = await admin
           .from("factory_definition_activations")
@@ -394,12 +401,15 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       await captureRoutingFlow(page, info, "routing-draft-working-editor");
     });
 
+    const comparisonEndpoint = `${benchmarkApi}/comparison`;
     expect(
       (
-        await page.request.get(endpoint.replace(fixture.factoryId, fixture.siblingFactoryId))
+        await page.request.get(
+          comparisonEndpoint.replace(fixture.factoryId, fixture.siblingFactoryId),
+        )
       ).status(),
     ).toBe(404);
-    expect((await reader.request.get(endpoint)).status()).toBe(403);
+    expect((await reader.request.get(comparisonEndpoint)).status()).toBe(403);
   } finally {
     await viewer.close();
     await test.step("Clean up the loopback workspace", async () => {

@@ -6,9 +6,9 @@ import type { Database } from "@/lib/supabase/database.types";
 const mocks = vi.hoisted(() => ({ access: vi.fn(), admin: vi.fn(), freeze: vi.fn() }));
 vi.mock("@/lib/workspaces/access", () => ({ requireWorkspaceAccessById: mocks.access }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: mocks.admin }));
-vi.mock("@/lib/factory-benchmarks/experiment", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/factory-benchmarks/experiment")>()),
-  freezeBenchmarkExperiment: mocks.freeze,
+vi.mock("@/lib/factory-benchmarks/experiment-axes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/factory-benchmarks/experiment-axes")>()),
+  freezeBenchmarkExperimentAxes: mocks.freeze,
 }));
 
 import { POST } from "./route";
@@ -22,7 +22,10 @@ const command = {
   experimentId: id(4),
   suiteRevisionId: id(5),
   policyRevisionId: id(6),
-  definitionRevisionIds: [id(7), id(8)],
+  candidates: [
+    { definitionRevisionId: id(7), qualificationId: id(11), workerRuntime: "workerd" },
+    { definitionRevisionId: id(8), qualificationId: id(12), workerRuntime: "workerd" },
+  ],
   repetitions: 3,
   seed: 21,
   timeoutMs: 60_000,
@@ -63,7 +66,7 @@ function configureScope(visible = true) {
 
 function post(body: unknown) {
   return new Request(
-    `http://factory.test/api/workspaces/${workspaceId}/factories/${factoryId}/benchmarks/experiments`,
+    `http://factory.test/api/workspaces/${workspaceId}/factories/${factoryId}/benchmarks/experiment-axes`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
