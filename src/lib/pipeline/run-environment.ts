@@ -4,14 +4,12 @@ import { randomUUID } from "node:crypto";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { MIN_SENSITIVE_VALUE_LENGTH } from "@/lib/agent-runner/safety";
 import { shellQuote } from "@/lib/sandbox/command";
 import type { SandboxExecOptions, SandboxHandle } from "@/lib/sandbox/types";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import { isRunEnvironmentName } from "@/lib/secrets/run-environment-policy";
 import type { Database } from "@/lib/supabase/database.types";
-
-/** Matches the source checkpoint scan, which ignores shorter values. */
-export const MIN_SENSITIVE_RUN_VALUE_LENGTH = 8;
 
 /**
  * Workspace secrets passed to one attempt as environment variables.
@@ -79,7 +77,7 @@ export async function loadWorkspaceRunEnvironment(input: {
     reserved: reserved.sort(),
     values: entries
       .map(([, value]) => value)
-      .filter((value) => value.length >= MIN_SENSITIVE_RUN_VALUE_LENGTH),
+      .filter((value) => value.length >= MIN_SENSITIVE_VALUE_LENGTH),
   };
 }
 

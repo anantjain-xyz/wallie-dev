@@ -8,15 +8,8 @@ export const workspaceAvatarBucket = "workspace-avatars";
 export const maxWorkspaceAvatarBytes = 2 * 1024 * 1024;
 export const allowedWorkspaceAvatarMimeTypes = ["image/jpeg", "image/png", "image/webp"] as const;
 
+/** Uses the checked type only: the file name is user input and must not reach the object path. */
 function getFileExtension(file: File) {
-  const nameParts = file.name.split(".");
-  const fileNameExtension =
-    nameParts.length > 1 ? nameParts[nameParts.length - 1]?.toLowerCase() : null;
-
-  if (fileNameExtension) {
-    return fileNameExtension;
-  }
-
   switch (file.type) {
     case "image/jpeg":
       return "jpg";
