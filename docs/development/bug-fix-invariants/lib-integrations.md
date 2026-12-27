@@ -206,7 +206,7 @@ How to read this: [README](README.md).
 - Invariant: The SQL parity check accepts a model id pattern with a repetition bound of 255, the largest Postgres compiles, and refuses 256.
 - Root cause: validator-weaker-than-target
 - Test: `src/lib/factory-benchmarks/inference-providers.sql-parity.test.ts`, “benchmark inference provider SQL parity > allows only repetition bounds Postgres can compile”
-  - With the bug back: `AssertionError: expected '^gpt-[0-9]{256}$' not to match @@`
+  - With the bug back: `AssertionError: expected '^gpt-[0-9]{256}$' not to match /^\^(?:[a-z0-…`
 - Note: The pattern belongs to the parity check itself, so the test checks the two bounds next to it.
 
 ### 3e2dc560-3: Email links and metadata use a wrong or hard-coded origin
