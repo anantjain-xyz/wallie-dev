@@ -1,23 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
-
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    window.scrollTo({ top: 0, behavior: "instant" });
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ animations: "disabled", caret: "hide", fullPage: true, path });
-  await info.attach(name, { contentType: "image/png", path });
-}
+import { capture } from "./helpers/capture";
 
 function waitForAnalytics(page: Page) {
   return expect(

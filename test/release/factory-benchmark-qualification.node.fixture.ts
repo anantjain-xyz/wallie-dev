@@ -317,12 +317,9 @@ it.skipIf(process.env.WALLIE_M08_PHASE !== "prepare")(
       assert.notEqual(next.trial_id, first.trial_id);
       const witness: QualificationWitness = {
         ...scope,
-        sourceRunId: seed.sourceRunId,
         ownerEmail: seed.ownerEmail,
         workspaceSlug: workspace.slug,
         siblingFactoryId: seed.siblingFactoryId,
-        taskId: captured.taskId,
-        taskRevisionId: captured.taskRevisionId,
         suiteId: captured.suiteId,
         suiteRevisionId: frozenSuite.suiteRevisionId,
         archivedCommit: archive.archivedCommit,
@@ -511,7 +508,6 @@ it.skipIf(process.env.WALLIE_M08_PHASE !== "browser")(
       supabaseUrl: config.url,
       publishableKey: config.publishableKey,
       password: WALLIE_M08_FIXTURE_PASSWORD,
-      workspaceSlug: witness.workspaceSlug,
       proofDir: join(dirname(witnessPath), "browser"),
     });
   },

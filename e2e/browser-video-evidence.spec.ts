@@ -226,10 +226,7 @@ for (const profile of ["desktop", "mobile"] as const) {
 test("keeps invalid finding times and dismissed requests from opening private media", async ({
   page,
 }) => {
-  let deliverVideo!: () => void;
-  const waitForVideo = new Promise<void>((resolve) => {
-    deliverVideo = resolve;
-  });
+  const { promise: waitForVideo, resolve: deliverVideo } = Promise.withResolvers<void>();
   const requested = await stubEvidence(page, waitForVideo);
   await page.goto(previewPath + artifactQuery + anchor(availableId, 999));
   await expect(

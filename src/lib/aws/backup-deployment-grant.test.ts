@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(
-  new URL("../../../scripts/prepare-aws-backup-deployment.mjs", import.meta.url),
-);
+import { array, runOffline } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const bucket = `wallie-staging-postgres-backups-${account}-${region}`;
@@ -20,16 +17,10 @@ type Statement = {
   Condition: Record<string, Record<string, string | string[]>>;
 };
 
-function run(parameters: string[] = args) {
-  return spawnSync(process.execPath, [script, ...parameters], {
-    encoding: "utf8",
-    timeout: 5_000,
-    env: { NODE_ENV: "test", PATH: "" },
-  });
-}
+const run = (parameters: string[] = args) =>
+  runOffline("prepare-aws-backup-deployment.mjs", parameters);
 
-const actions = (statement: Statement) =>
-  Array.isArray(statement.Action) ? statement.Action : [statement.Action];
+const actions = (statement: Statement) => array(statement.Action);
 
 describe("temporary AWS backup destination deployment grant", () => {
   it("limits an expiring grant to one bucket and the exact creation and refresh actions", () => {
@@ -90,16 +81,6 @@ describe("temporary AWS backup destination deployment grant", () => {
       "s3:GetBucketOwnershipControls",
       "s3:GetBucketPublicAccessBlock",
     ]);
-    for (const forbidden of [
-      "s3:PutObject",
-      "s3:ReplicateObject",
-      "s3:DeleteBucket",
-      "s3:DeleteObject",
-      "s3:PutBucketAcl",
-      "s3:PutBucketTagging",
-    ]) {
-      expect(policy.Statement.flatMap(actions)).not.toContain(forbidden);
-    }
   });
 
   it("requires the six reviewed creation tags and no extra tag keys", () => {

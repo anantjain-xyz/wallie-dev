@@ -30,6 +30,7 @@ import {
   seedSharedWork,
 } from "./helpers/factory-shared-work";
 import { bindSlackConversationFixture } from "./helpers/slack-conversation";
+import { checked, loopbackUrl, row } from "./helpers/local-stack";
 
 type Session = FactoryResponse<"getFactorySession">;
 type Review = NonNullable<Session["review"]>;
@@ -61,15 +62,6 @@ const createdSchema = z.object({
   processScheduled: z.boolean(),
 });
 
-function localUrl(value: string | undefined, protocol: string) {
-  if (!value) throw new Error("Set the disposable app, Supabase and database URLs.");
-  const url = new URL(value);
-  if (url.protocol !== protocol || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-    throw new Error("Cross-surface qualification requires loopback services.");
-  }
-  return url;
-}
-
 function testCredential() {
   const id = randomUUID();
   const secret = randomBytes(32).toString("base64url");
@@ -78,18 +70,6 @@ function testCredential() {
     digest: createHash("sha256").update(secret).digest("hex"),
     token: `wallie_mt_${id}.${secret}`,
   };
-}
-
-async function row<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  if (data == null) throw new Error("A qualification fixture row is missing.");
-  return data;
-}
-
-async function checked(operation: PromiseLike<{ error: unknown }>) {
-  const { error } = await operation;
-  if (error) throw error;
 }
 
 async function mcpResult<T>(operation: Promise<FactoryMcpFixtureResult<T>>) {
@@ -130,9 +110,9 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
   );
   test.setTimeout(130_000);
 
-  const app = localUrl(baseURL, "http:").origin;
-  const supabaseUrl = localUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
-  const database = localUrl(process.env.WALLIE_CROSS_SURFACE_DATABASE_URL, "postgresql:");
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const supabaseUrl = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
+  const database = loopbackUrl(process.env.WALLIE_CROSS_SURFACE_DATABASE_URL, "postgresql:");
   const adminKey = process.env.SUPABASE_SECRET_KEY;
   if (!adminKey) throw new Error("Set the disposable Supabase service key.");
   if (process.env.WALLIE_WORKER_WAKE_URL || process.env.OPENROUTER_API_KEY) {

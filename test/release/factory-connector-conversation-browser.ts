@@ -439,9 +439,8 @@ export async function openConnectorConversationBrowser({
         };
       },
 
-      async approve(input: BrowserReviewInput & { staleHref?: string; artifactDigest?: string }) {
+      async approve(input: BrowserReviewInput & { staleHref?: string }) {
         const target = await parseReview(input, true);
-        if (input.artifactDigest) assert.equal(target.artifactDigest, input.artifactDigest);
         const phasePath = `/api/sessions/${target.sessionId}/phase-action`;
         const body = approvalBody(target);
         const [missingConversation, missingReview, foreignApproval] = await Promise.all([

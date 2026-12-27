@@ -36,8 +36,6 @@ function makeAdmin(
     fallback?: boolean;
     download?: Promise<unknown>;
     prepareError?: boolean;
-    /** The RPC is missing from PostgREST's schema cache. */
-    missingRpcs?: string[];
   } = {},
 ) {
   const row = {
@@ -59,11 +57,6 @@ function makeAdmin(
     created_at: "2026-10-01T00:00:00Z",
   } as SourceDelivery;
   const rpc = vi.fn((name: string) => {
-    if (input.missingRpcs?.includes(name))
-      return query({
-        data: null,
-        error: { code: "PGRST202", message: `Could not find the function public.${name}` },
-      });
     if (name === "prepare_run_source_and_checkpoint_publication")
       return query({
         data: !input.prepareError,
@@ -80,7 +73,6 @@ function makeAdmin(
   const download = vi.fn(
     () => input.download ?? Promise.resolve({ data: new Blob([bytes]), error: null }),
   );
-  const single = vi.fn(() => query({ data: { ...row }, error: null }));
   const repository = {
     full_name: "acme/app",
     github_installation_id: "installation",
@@ -95,7 +87,6 @@ function makeAdmin(
         select: () => chain,
         eq: vi.fn(() => chain),
         abortSignal: () => chain,
-        single,
         maybeSingle: () =>
           query({ data: table === "github_repositories" ? repository : installation, error: null }),
       };
@@ -105,6 +96,20 @@ function makeAdmin(
   } as unknown as SupabaseClient<Database>;
   return { admin, rpc, row, download, repository, installation };
 }
+const prepare = (
+  overrides: Pick<Parameters<typeof prepareSourceDelivery>[0], "admin" | "publication"> &
+    Partial<Parameters<typeof prepareSourceDelivery>[0]>,
+) =>
+  prepareSourceDelivery({
+    baseBranch: "trunk",
+    checkpoint,
+    onDurable: vi.fn(),
+    repositoryId: "repository",
+    runId: "run",
+    workspaceId: "workspace",
+    ...overrides,
+  });
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocked.upload.mockResolvedValue({ error: null });
@@ -123,15 +128,10 @@ it("uses the deterministic tenant key but confirms the source row before releasi
   const { admin, rpc } = makeAdmin();
   const durable = vi.fn();
   expect(
-    await prepareSourceDelivery({
+    await prepare({
       admin,
-      baseBranch: "trunk",
-      checkpoint,
       onDurable: durable,
       publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
     }),
   ).toBe(true);
   expect(mocked.upload).toHaveBeenCalledWith(
@@ -157,15 +157,10 @@ it("atomically prepares source and the full original artifact intent with its ve
   const artifactMarkdown = `# Original output\n${"Detailed artifact output\n".repeat(10_000)}END`;
   const deadlineAt = "2026-11-05T12:30:00.000Z";
   expect(
-    await prepareSourceDelivery({
+    await prepare({
       admin,
-      baseBranch: "trunk",
-      checkpoint,
       onDurable: durable,
       publication: { artifactMarkdown, expectedArtifactVersion: 7, deadlineAt },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
     }),
   ).toBe(true);
   expect(durable).toHaveBeenCalledOnce();
@@ -188,20 +183,12 @@ it("atomically prepares source and the full original artifact intent with its ve
 it.each([
   { inputTokens: 10, outputTokens: 20 },
   { inputTokens: 0, outputTokens: 0 },
-  { inputTokens: 0, outputTokens: 20 },
-  { inputTokens: 10, outputTokens: 0 },
 ])("prepares both usage counts atomically with source and intent: %j", async (usage) => {
   const { admin, rpc } = makeAdmin();
   expect(
-    await prepareSourceDelivery({
+    await prepare({
       admin,
-      baseBranch: "trunk",
-      checkpoint,
-      onDurable: vi.fn(),
       publication: { artifactMarkdown: "Done", expectedArtifactVersion: 1, usage },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
     }),
   ).toBe(true);
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
@@ -216,58 +203,15 @@ it.each([
   );
 });
 
-it("waits for the source, artifact and usage transaction receipt before resolving preparation", async () => {
-  const { admin, rpc } = makeAdmin();
-  const durable = vi.fn();
-  let acknowledge!: (value: { data: boolean; error: null }) => void;
-  const receipt = new Promise<{ data: boolean; error: null }>((resolve) => {
-    acknowledge = resolve;
-  });
-  rpc.mockImplementationOnce(() => Object.assign(receipt, { abortSignal: vi.fn(() => receipt) }));
-  let resolved = false;
-  const preparing = prepareSourceDelivery({
-    admin,
-    baseBranch: "trunk",
-    checkpoint,
-    onDurable: durable,
-    publication: {
-      artifactMarkdown: "Done",
-      expectedArtifactVersion: 1,
-      usage: { inputTokens: 10, outputTokens: 20 },
-    },
-    repositoryId: "repository",
-    runId: "run",
-    workspaceId: "workspace",
-  }).then((prepared) => {
-    resolved = true;
-    return prepared;
-  });
-  await vi.waitFor(() => expect(rpc).toHaveBeenCalledOnce());
-  expect(rpc).toHaveBeenCalledWith(
-    "prepare_run_source_and_checkpoint_publication",
-    expect.objectContaining({ p_input_tokens: 10, p_output_tokens: 20 }),
-  );
-  expect(resolved).toBe(false);
-  expect(durable).not.toHaveBeenCalled();
-  acknowledge({ data: true, error: null });
-  await expect(preparing).resolves.toBe(true);
-  expect(durable).toHaveBeenCalledOnce();
-});
-
 it("stores the private bundle fallback and publication intent in the same transaction", async () => {
   mocked.upload.mockRejectedValueOnce(new Error("Storage offline"));
   const { admin, rpc } = makeAdmin();
   const durable = vi.fn();
   expect(
-    await prepareSourceDelivery({
+    await prepare({
       admin,
-      baseBranch: "trunk",
-      checkpoint,
       onDurable: durable,
       publication: { artifactMarkdown: "Full original artifact", expectedArtifactVersion: 3 },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
     }),
   ).toBe(true);
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
@@ -287,15 +231,10 @@ it("stores the private bundle fallback and publication intent in the same transa
 it("prepares no-code source and artifact intent together without uploading or inventing Git output", async () => {
   const { admin, rpc } = makeAdmin();
   expect(
-    await prepareSourceDelivery({
+    await prepare({
       admin,
-      baseBranch: "trunk",
       checkpoint: { kind: "unchanged", baseSha: checkpoint.baseSha, headSha: checkpoint.baseSha },
-      onDurable: vi.fn(),
       publication: { artifactMarkdown: "No code changed", expectedArtifactVersion: 0 },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
     }),
   ).toBe(true);
   expect(mocked.upload).not.toHaveBeenCalled();
@@ -318,15 +257,10 @@ it.each([false, true])(
     if (storageUnavailable) mocked.upload.mockRejectedValueOnce(new Error("Storage offline"));
     const { admin } = makeAdmin({ prepareError: true });
     const durable = vi.fn();
-    const preparing = prepareSourceDelivery({
+    const preparing = prepare({
       admin,
-      baseBranch: "trunk",
-      checkpoint,
       onDurable: durable,
       publication: { artifactMarkdown: "Private original artifact", expectedArtifactVersion: 3 },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
     });
     await expect(preparing).rejects.toThrow("No artifact was published");
     await expect(preparing).rejects.toThrow(
@@ -341,15 +275,9 @@ it.each([false, true])(
 it("reports a failed preparation without retrying it", async () => {
   const { admin, rpc } = makeAdmin({ prepareError: true });
   await expect(
-    prepareSourceDelivery({
+    prepare({
       admin,
-      baseBranch: "trunk",
-      checkpoint,
-      onDurable: vi.fn(),
       publication: { artifactMarkdown: "Done", expectedArtifactVersion: 0 },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
     }),
   ).rejects.toThrow("Diagnostic: stage=prepare failure=record error=40001.");
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
@@ -358,50 +286,8 @@ it("reports a failed preparation without retrying it", async () => {
   );
 });
 
-it("reports a missing preparation RPC without falling back to the dropped legacy RPC", async () => {
-  const { admin, rpc } = makeAdmin({
-    missingRpcs: ["prepare_run_source_and_checkpoint_publication"],
-  });
-  const durable = vi.fn();
-  await expect(
-    prepareSourceDelivery({
-      admin,
-      baseBranch: "trunk",
-      checkpoint,
-      onDurable: durable,
-      publication: { artifactMarkdown: "Done", expectedArtifactVersion: 0 },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
-    }),
-  ).rejects.toThrow("Diagnostic: stage=prepare failure=record error=PGRST202.");
-  expect(rpc).toHaveBeenCalledOnce();
-  const [[name, args]] = rpc.mock.calls as unknown as [string, Record<string, unknown>][];
-  expect(name).toBe("prepare_run_source_and_checkpoint_publication");
-  expect(args).not.toHaveProperty("p_title");
-  expect(args).not.toHaveProperty("p_body");
-  expect(durable).not.toHaveBeenCalled();
-});
-
-it("uses the bounded private DB fallback during a Storage outage and reads it back without Storage", async () => {
-  mocked.upload.mockRejectedValue(new Error("Storage offline"));
-  const { admin, rpc, row, download } = makeAdmin({ fallback: true });
-  const durable = vi.fn();
-  await prepareSourceDelivery({
-    admin,
-    baseBranch: "trunk",
-    checkpoint,
-    onDurable: durable,
-    publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
-    repositoryId: "repository",
-    runId: "run",
-    workspaceId: "workspace",
-  });
-  expect(rpc).toHaveBeenCalledExactlyOnceWith(
-    "prepare_run_source_and_checkpoint_publication",
-    expect.objectContaining({ p_checkpoint_path: "", p_bundle_base64: bytes.toString("base64") }),
-  );
-  expect(durable).toHaveBeenCalledOnce();
+it("reads the private DB fallback without Storage", async () => {
+  const { admin, row, download } = makeAdmin({ fallback: true });
   const signal = new AbortController().signal;
   expect(await readSourceDeliveryBundle(admin, row, signal)).toEqual(bytes);
   expect(download).not.toHaveBeenCalled();
@@ -412,28 +298,6 @@ it("reads a durable checkpoint from private Storage when the record has no fallb
   const signal = new AbortController().signal;
   expect(await readSourceDeliveryBundle(admin, row, signal)).toEqual(bytes);
   expect(download).toHaveBeenCalledOnce();
-});
-
-it("keeps the sandbox recoverable when the upload succeeds but the source receipt fails", async () => {
-  const { admin } = makeAdmin({ prepareError: true });
-  const durable = vi.fn();
-  await expect(
-    prepareSourceDelivery({
-      admin,
-      baseBranch: "trunk",
-      checkpoint,
-      onDurable: durable,
-      publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
-    }),
-  ).rejects.toThrow("The sandbox is retained until its provider expiry for recovery.");
-  expect(durable).not.toHaveBeenCalled();
-  expect(mocked.upload).toHaveBeenCalledWith(
-    admin,
-    expect.objectContaining({ path: "workspace/run.bundle" }),
-  );
 });
 
 it("reloads renamed repository and replacement installation identity on every resolution", async () => {

@@ -166,7 +166,7 @@ begin
     'deliveredSessionId', delivered, 'deliveredSessionNumber', 71, 'producingRunId', producing_run,
     'failedRunId', failed_run, 'mergeId', canonical.id, 'mergeObservationId', canonical.observation_id,
     'requestObservationId', request_observation, 'deploymentObservationId', deployment->>'observationId',
-    'prUrl', pr_url, 'ownerMemberId', owner_member, 'pipelineId', pipeline, 'stageId', stage);
+    'ownerMemberId', owner_member, 'pipelineId', pipeline, 'stageId', stage);
 end;
 $$;
 

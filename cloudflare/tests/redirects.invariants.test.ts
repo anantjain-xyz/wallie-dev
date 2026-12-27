@@ -1,11 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { runFactoryJudge } from "@/lib/factory-evaluations/judge";
 import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
-
-const artifactId = "73400000-0000-4000-8000-000000000001";
-const model = "openai/gpt-4.1-mini";
+import { artifactId, judge, model } from "./judge-request";
 
 /** Answers after building the native request, which is where Workerd rejects a redirect mode. */
 function provider(answer: (request: Request) => Response) {
@@ -22,28 +19,6 @@ const redirectTo = (status: number, location: string) =>
   new Response(null, { status, headers: { Location: location } });
 const redirectStatus = fc.constantFrom(300, 301, 302, 303, 304, 307, 308);
 const location = fc.webUrl({ validSchemes: ["https"] });
-
-function judge(fetcher: typeof fetch) {
-  return runFactoryJudge({
-    definition: {
-      schemaVersion: 1,
-      rubric: "Confirm the retained artifact meets the acceptance conditions.",
-      requiredEvidence: ["artifact"],
-      scoring: { kind: "boolean", passValue: true },
-    },
-    evidence: [
-      {
-        reference: { kind: "artifact", id: artifactId },
-        mediaType: "text/plain",
-        text: "The retained artifact meets the acceptance conditions.",
-      },
-    ],
-    profile: { model, provider: "openai", allowImage: false, allowVideo: false },
-    apiKey: "synthetic-local-judge-key",
-    signal: new AbortController().signal,
-    fetcher,
-  });
-}
 
 const verdict = (score: boolean, explanation: string) =>
   Response.json({

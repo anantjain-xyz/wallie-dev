@@ -1,8 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(new URL("../../../scripts/prepare-aws-secrets.mjs", import.meta.url));
+import { array, runOffline, type Statement } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const args = ["--account-id", account, "--region", region];
@@ -10,21 +9,7 @@ const names = ["/wallie/staging/web/runtime", "/wallie/staging/worker/runtime"];
 const arns = names.map((name) => `arn:aws:secretsmanager:${region}:${account}:secret:${name}`);
 const marker = "wallie-staging-application";
 const tagKeys = ["WallieStack", "Project", "Environment", "ManagedBy", "Component", "Name"];
-type Statement = {
-  Sid: string;
-  Effect: string;
-  Action: string | string[];
-  Resource: string | string[];
-  Condition: Record<string, Record<string, string | string[]>>;
-};
-const array = (value: string | string[]) => (Array.isArray(value) ? value : [value]);
-function render(input = args) {
-  return spawnSync(process.execPath, [script, ...input], {
-    encoding: "utf8",
-    timeout: 5000,
-    env: { NODE_ENV: "test", PATH: "" },
-  });
-}
+const render = (input = args) => runOffline("prepare-aws-secrets.mjs", input);
 function statements() {
   const result = render();
   expect(result.status).toBe(0);

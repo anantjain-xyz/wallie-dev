@@ -5,6 +5,8 @@ import { join } from "node:path";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { registryResponses } from "./registry-responses.fixtures";
+
 type RunOptions = { env?: NodeJS.ProcessEnv; timeout?: number };
 type Runner = (command: string, args: string[], options?: RunOptions) => Promise<string>;
 type Publish = (
@@ -34,8 +36,7 @@ const region = "us-west-2";
 const revision = "a".repeat(40);
 const imageId = `sha256:${"b".repeat(64)}`;
 const repositoryName = "wallie-staging/web";
-const repositoryUri = `${account}.dkr.ecr.${region}.amazonaws.com/${repositoryName}`;
-const repositoryArn = `arn:aws:ecr:${region}:${account}:repository/${repositoryName}`;
+const registry = registryResponses(repositoryName);
 const manifest = JSON.stringify({
   config: { digest: imageId },
   layers: [],
@@ -69,36 +70,15 @@ function simulate({ durations, endedEarly, env = {}, lifetimes }: Plan) {
   const awsResponse = (operation: string): unknown => {
     switch (operation) {
       case "get-caller-identity":
-        return {
-          Account: account,
-          Arn: `arn:aws:iam::${account}:user/wallie-local`,
-          UserId: "AIDAABCDEFGHIJKLMNOPQ",
-        };
+        return registry.identity;
       case "describe-repositories":
-        return {
-          repositories: [
-            {
-              encryptionConfiguration: { encryptionType: "AES256" },
-              imageScanningConfiguration: { scanOnPush: true },
-              imageTagMutability: "IMMUTABLE",
-              registryId: account,
-              repositoryArn,
-              repositoryName,
-              repositoryUri,
-            },
-          ],
-        };
+        return { repositories: [registry.repo] };
       case "list-tags-for-resource":
-        return { tags: [{ Key: "WallieStack", Value: "wallie-staging-registry" }] };
+        return { tags: registry.tags };
       case "get-registry-scanning-configuration":
-        return { registryId: account, scanningConfiguration: { scanType: "BASIC" } };
+        return registry.registryScan;
       case "batch-get-repository-scanning-configuration":
-        return {
-          failures: [],
-          scanningConfigurations: [
-            { repositoryArn, repositoryName, scanFrequency: "SCAN_ON_PUSH", scanOnPush: true },
-          ],
-        };
+        return registry.effective;
       case "describe-images":
         throw Object.assign(new Error("absent"), { awsCode: "ImageNotFoundException" });
       case "get-login-password":

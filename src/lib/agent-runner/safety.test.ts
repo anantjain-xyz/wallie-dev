@@ -11,7 +11,8 @@ import { CursorRunner } from "./cursor";
 import { OpenCodeRunner } from "./opencode";
 import { PiRunner } from "./pi";
 import { AgentOutputSafety } from "./safety";
-import { isOpenCodeCatalogRefresh } from "./test-helpers";
+import { codexCredential, codexCredentialOptions } from "./runner-launch.fixtures";
+import { isOpenCodeCatalogRefresh, runnerCalls } from "./test-helpers";
 import type { AgentEvent, AgentRunner } from "./types";
 
 const providerSecret = "synthetic-provider-credential";
@@ -66,12 +67,6 @@ function textLine(provider: AgentProvider, text: string): string {
 const isAgentLaunch = (call: FakeExecCall) =>
   call.cmd === "bash" && !call.args[1]?.startsWith("mkdir -p ") && !isOpenCodeCatalogRefresh(call);
 
-async function collect(source: AsyncIterable<AgentEvent>): Promise<AgentEvent[]> {
-  const events: AgentEvent[] = [];
-  for await (const event of source) events.push(event);
-  return events;
-}
-
 async function* emit(...events: AgentEvent[]): AsyncIterable<AgentEvent> {
   yield* events;
 }
@@ -82,7 +77,7 @@ describe("runner credential boundary", () => {
     async (provider) => {
       const sandbox = new FakeSandbox();
       const values: string[] = [];
-      const events = await collect(
+      const events = await Array.fromAsync(
         runnerFor(provider).start({
           sandbox,
           prompt: "task",
@@ -152,7 +147,7 @@ describe("runner credential boundary", () => {
         await write;
       });
       const controller = new AbortController();
-      const run = collect(
+      const run = Array.fromAsync(
         runnerFor(provider).start({
           sandbox,
           prompt: "task",
@@ -182,7 +177,7 @@ describe("runner credential boundary", () => {
     const raw = `${textLine(provider, `${providerSecret} ${githubSecret}`)}\n`;
     const logs: SandboxLogEntry[] = [...raw].map((data) => ({ stream: "stdout", data }));
     sandbox.scriptExec(isAgentLaunch, logs);
-    const events = await collect(
+    const events = await Array.fromAsync(
       runnerFor(provider).start({
         sandbox,
         prompt: "task",
@@ -202,7 +197,7 @@ describe("runner credential boundary", () => {
       [{ stream: "stderr", data: `${"!".repeat(495)}${providerSecret} ${githubSecret}` }],
       { exitCode: 1 },
     );
-    const events = await collect(
+    const events = await Array.fromAsync(
       runnerFor(provider).start({
         sandbox,
         prompt: "task",
@@ -214,6 +209,122 @@ describe("runner credential boundary", () => {
     expect(error).toBeDefined();
     expect(JSON.stringify(error)).not.toContain(providerSecret.slice(0, 5));
   });
+
+  it.each(
+    Object.entries({
+      codex: "codex",
+      "claude-code": "claude",
+      cursor: "Cursor",
+      opencode: "opencode",
+      pi: "pi",
+    } satisfies Record<AgentProvider, string>).flatMap(([provider, cli]) =>
+      [500, 501].map((length) => ({ provider: provider as AgentProvider, cli, length })),
+    ),
+  )(
+    "marks $provider stderr clipping at the 500-character boundary ($length)",
+    async ({ provider, cli, length }) => {
+      const sandbox = new FakeSandbox();
+      sandbox.scriptExec(isAgentLaunch, [{ stream: "stderr", data: "x".repeat(length) }], {
+        exitCode: 1,
+      });
+      expect(
+        await Array.fromAsync(
+          runnerFor(provider).start({ sandbox, prompt: "task", sessionId: "session" }),
+        ),
+      ).toEqual([
+        {
+          type: "error",
+          message: `${cli} CLI exited with code 1: ${"x".repeat(500)}`,
+          ...(length > 500 ? { captureTruncated: true } : {}),
+        },
+      ]);
+    },
+  );
+
+  it.each(providers)(
+    "redacts unknown credential patterns before clipping %s stderr",
+    async (provider) => {
+      const sandbox = new FakeSandbox();
+      sandbox.scriptExec(
+        isAgentLaunch,
+        [{ stream: "stderr", data: `${"x".repeat(490)} sk-${"a".repeat(60)} ${"y".repeat(100)}` }],
+        { exitCode: 1 },
+      );
+      const events = await Array.fromAsync(
+        runnerFor(provider).start({ sandbox, prompt: "task", sessionId: "session" }),
+      );
+      expect(events[0]).toMatchObject({ type: "error", captureTruncated: true });
+      expect(JSON.stringify(events)).not.toContain("sk-");
+    },
+  );
+
+  type CredentialSource = {
+    credential: { readonly secret: string };
+    loadCredential: () => Promise<{ secret: string }>;
+  };
+  const cursorAccount = {
+    expiresAt: "2026-12-31T00:00:00.000Z",
+    generation: "generation",
+    userId: "user",
+  };
+  it.each<[AgentProvider, (source: CredentialSource) => AgentRunner]>([
+    ["claude-code", (source) => new ClaudeCodeRunner(source)],
+    [
+      "cursor",
+      ({ credential, loadCredential }) =>
+        new CursorRunner({
+          credential: {
+            ...cursorAccount,
+            get secret() {
+              return credential.secret;
+            },
+          },
+          loadCredential: async () => ({ ...cursorAccount, ...(await loadCredential()) }),
+        }),
+    ],
+  ])(
+    "does not load or inject %s credentials while a prompt write is pending",
+    async (_, createRunner) => {
+      const sandbox = new FakeSandbox();
+      const promptStarted = Promise.withResolvers<void>();
+      const promptWrite = Promise.withResolvers<void>();
+      const writeFile = sandbox.writeFile.bind(sandbox);
+      vi.spyOn(sandbox, "writeFile").mockImplementation(async (...args) => {
+        promptStarted.resolve();
+        await promptWrite.promise;
+        await writeFile(...args);
+      });
+      let activeMember = true;
+      const loadCredential = vi.fn(async () => {
+        if (!activeMember) throw new Error("Session creator is no longer active");
+        return { secret: "fresh-key" };
+      });
+      const readOriginalSecret = vi.fn(() => "stale-key");
+      const runner = createRunner({
+        credential: {
+          get secret() {
+            return readOriginalSecret();
+          },
+        },
+        loadCredential,
+      });
+      const run = Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
+      await promptStarted.promise;
+      expect(loadCredential).not.toHaveBeenCalled();
+      expect(readOriginalSecret).not.toHaveBeenCalled();
+      expect(runnerCalls(sandbox)).toHaveLength(0);
+
+      activeMember = false;
+      const rejected = expect(run).rejects.toThrow(/no longer active/);
+      promptWrite.resolve();
+      await rejected;
+
+      expect(loadCredential).toHaveBeenCalledOnce();
+      expect(readOriginalSecret).not.toHaveBeenCalled();
+      expect(runnerCalls(sandbox)).toHaveLength(0);
+      expect([...sandbox.files.values()].map((file) => file.data.toString())).toEqual(["p"]);
+    },
+  );
 
   it.each(providers)("sanitizes %s SDK errors after credential delivery", async (provider) => {
     const sandbox = new FakeSandbox();
@@ -227,7 +338,7 @@ describe("runner credential boundary", () => {
       return exec(...args);
     });
     await expect(
-      collect(
+      Array.fromAsync(
         runnerFor(provider).start({
           sandbox,
           prompt: "task",
@@ -250,7 +361,7 @@ describe("runner credential boundary", () => {
       }),
     );
     const secretText = `${accessToken} ${encodeURIComponent(accessToken)} ${refreshToken} ${idToken} ${githubSecret}`;
-    const events = await collect(
+    const events = await Array.fromAsync(
       safety.events(
         emit(
           { type: "tool_use", tool: secretText, input: secretText },
@@ -279,13 +390,15 @@ describe("runner credential boundary", () => {
     // Checked first: an empty registered secret would make events() loop forever.
     expect(safety.redact("development")).toBe("development");
     expect(
-      await collect(safety.events(emit({ type: "text", text: "development synthetic-api-key" }))),
+      await Array.fromAsync(
+        safety.events(emit({ type: "text", text: "development synthetic-api-key" })),
+      ),
     ).toEqual([{ type: "text", text: "development [REDACTED]" }]);
   });
 
   it("redacts fragmented text across interleaved progress and tool events", async () => {
     const safety = new AgentOutputSafety([githubSecret]);
-    const events = await collect(
+    const events = await Array.fromAsync(
       safety.events(
         emit(
           { type: "text", text: "Result: synthetic-git" },
@@ -314,13 +427,13 @@ describe("runner credential boundary", () => {
       { type: "text", text: "This is" },
       { type: "completion", taskComplete: true, summary: "done" },
     ];
-    expect(await collect(safety.events(emit(...original)))).toEqual(original);
+    expect(await Array.fromAsync(safety.events(emit(...original)))).toEqual(original);
   });
 
   it("redacts short active credentials instead of treating them as diagnostics", async () => {
     const safety = new AgentOutputSafety(["abc"]);
     expect(
-      await collect(
+      await Array.fromAsync(
         safety.events(
           emit(
             { type: "text", text: "ab" },
@@ -346,27 +459,10 @@ describe("runner credential boundary", () => {
         refresh_token: "synthetic-chatgpt-refresh-token",
       },
     });
-    const credential = {
-      authCacheLastRefresh: null,
-      credentialGeneration: "generation",
-      credentialVersion: 1,
-      expiresAt: null,
-      reconnectReason: null,
-      reconnectRequired: false,
-      secret: authJson,
-      type: "chatgpt_auth_json" as const,
-      userId: "user",
-    };
+    const credential = codexCredential("chatgpt_auth_json", authJson);
     const runners = [
       ...providers.map((provider) => runnerFor(provider)),
-      new CodexRunner({
-        loadCredential: async () => credential,
-        chatGptAuthStore: {
-          loadChatGptAuth: async () => credential,
-          markChatGptAuthReconnectRequired: async () => {},
-          persistChatGptAuthJson: async () => true,
-        },
-      }),
+      new CodexRunner(codexCredentialOptions(credential, true)),
     ];
     try {
       for (const runner of runners) {
@@ -375,7 +471,9 @@ describe("runner credential boundary", () => {
         if (runner.provider === "codex" || runner.provider === "opencode") {
           sandbox.scriptExec("bash", []);
         }
-        await collect(runner.start({ sandbox, prompt: "private task", sessionId: "session" }));
+        await Array.fromAsync(
+          runner.start({ sandbox, prompt: "private task", sessionId: "session" }),
+        );
       }
       directories.push(
         ...sandbox.calls.filter((call) => call.cmd === "mkdir").map((call) => call.args[2]!),

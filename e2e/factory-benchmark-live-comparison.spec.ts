@@ -1,26 +1,16 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
-import { promisify } from "node:util";
 
-import {
-  expect,
-  test,
-  type APIResponse,
-  type Locator,
-  type Page,
-  type TestInfo,
-} from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+import { expect, test, type APIResponse, type Locator } from "@playwright/test";
 import { z } from "zod/v4";
 
 import { benchmarkAxisSnapshotSchema } from "@/lib/factory-benchmarks/experiment-axes-contracts";
 import { compiledFactoryDefinitionSchema } from "@/lib/factory-definitions/schema";
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
-import type { Database } from "@/lib/supabase/database.types";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { expectDropdownValue, selectDropdownOption } from "./helpers/select";
+import { capture } from "./helpers/capture";
+import { checked } from "./helpers/factory-benchmark-results";
 
 const nativeModel = "gpt-4.1-2025-04-14";
 const canonicalModel = `openai/${nativeModel}`;
@@ -47,55 +37,12 @@ async function readResponse(response: Pick<APIResponse, "status" | "text">, stat
   return JSON.parse(text) as unknown;
 }
 
-function checked<T>(result: { data: T; error: unknown }): NonNullable<T> {
-  if (result.data == null) throw result.error ?? new Error("Missing fixture data.");
-  return result.data;
-}
-
-async function seedLiveReplay(fields: Record<string, string>) {
-  const database = new URL(z.url().parse(process.env.WALLIE_FACTORY_ANALYTICS_DATABASE_URL));
-  if (
-    !["localhost", "127.0.0.1", "[::1]"].includes(database.hostname) ||
-    database.protocol !== "postgresql:" ||
-    !database.port ||
-    database.pathname !== "/postgres" ||
-    database.search ||
-    database.hash
-  ) {
-    throw new Error("Benchmark browser fixtures require a disposable loopback database.");
-  }
-  const { stdout } = await promisify(execFile)(
-    "psql",
-    [
-      "-XqAt",
-      "--no-password",
-      `--host=${database.hostname.replace(/^\[|\]$/g, "")}`,
-      `--port=${database.port}`,
-      `--username=${decodeURIComponent(database.username)}`,
-      "--dbname=postgres",
-      "--set=ON_ERROR_STOP=1",
-      ...Object.entries(fields).map(([key, value]) => `--set=${key}=${value}`),
-      "--file",
-      resolve(__dirname, "helpers/factory-benchmark-live-seed.sql"),
-    ],
-    {
-      timeout: 20_000,
-      env: {
-        NODE_ENV: "test",
-        PATH: process.env.PATH,
-        PGPASSWORD: decodeURIComponent(database.password),
-      },
-    },
-  );
-  return z
-    .object({
-      suiteId: z.uuid(),
-      suiteRevisionId: z.uuid(),
-      taskRevisionId: z.uuid(),
-      policyRevisionId: z.uuid(),
-    })
-    .parse(JSON.parse(stdout.trim()));
-}
+const liveReplaySchema = z.object({
+  suiteId: z.uuid(),
+  suiteRevisionId: z.uuid(),
+  taskRevisionId: z.uuid(),
+  policyRevisionId: z.uuid(),
+});
 
 async function selectWorkerd(card: Locator, harness: "codex" | "opencode", definitionId: string) {
   await selectDropdownOption(
@@ -110,20 +57,6 @@ async function selectWorkerd(card: Locator, harness: "codex" | "opencode", defin
     card.getByRole("combobox", { name: "Factory revision", exact: true }),
     definitionId,
   );
-}
-
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    window.scrollTo({ top: 0, behavior: "instant" });
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
-  await info.attach(name, { path, contentType: "image/png" });
 }
 
 test("a manager freezes both Workerd harness pins and configures a live schedule", async ({
@@ -143,11 +76,7 @@ test("a manager freezes both Workerd harness pins and configures a live schedule
     throw new Error("Set the fake sandbox and explicitly disable remote worker wake.");
   }
   const fixture = await seedFactoryAnalytics(baseURL);
-  const admin = createClient<Database>(
-    z.url().parse(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    z.string().min(1).parse(process.env.SUPABASE_SECRET_KEY),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const { admin } = fixture;
   const { workspaceId, factoryId } = fixture;
 
   try {
@@ -199,19 +128,21 @@ test("a manager freezes both Workerd harness pins and configures a live schedule
         ],
       }),
     );
-    const suite = await seedLiveReplay({
-      workspace_id: workspaceId,
-      factory_id: factoryId,
-      owner_id: fixture.ownerId,
-      repository_id: repository.id,
-      source_run_id: fixture.producingRunId,
-      sandbox_revision: sandboxRevision,
-      definition_id: definitionId,
-      definition_json: definition.definitionJson,
-      definition_digest: definition.canonicalDigest,
-      codex_id: codexId,
-      opencode_id: opencodeId,
-    });
+    const suite = liveReplaySchema.parse(
+      await fixture.runFixtureFile("factory-benchmark-live-seed.sql", {
+        workspace_id: workspaceId,
+        factory_id: factoryId,
+        owner_id: fixture.ownerId,
+        repository_id: repository.id,
+        source_run_id: fixture.producingRunId,
+        sandbox_revision: sandboxRevision,
+        definition_id: definitionId,
+        definition_json: definition.definitionJson,
+        definition_digest: definition.canonicalDigest,
+        codex_id: codexId,
+        opencode_id: opencodeId,
+      }),
+    );
     const suitePath = `/w/${fixture.slug}/benchmarks/${suite.suiteId}?factory=${factoryId}&revision=${suite.suiteRevisionId}`;
     const endpoint = `/api/workspaces/${workspaceId}/factories/${factoryId}/benchmarks`;
 

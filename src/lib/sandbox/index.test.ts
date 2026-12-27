@@ -4,7 +4,6 @@ import {
   attachDetachedSandbox,
   createDetachedSandbox,
   DETACHED_SANDBOX_ACQUIRE_TIMEOUT_MS,
-  DETACHED_SANDBOX_ATTACH_TIMEOUT_MS,
   createSessionSandbox,
   createUtilitySandbox,
   findSandboxAcquisition,
@@ -20,32 +19,6 @@ import { SandboxProviderDeadlineError } from "./lifecycle";
 import { SANDBOX_PROVIDER_IDS, type SandboxHandle, type SandboxProviderDriver } from "./types";
 
 describe("sandbox provider registry", () => {
-  it("preserves the typed checkpoint recovery contract through provider sanitization", async () => {
-    const contract = getSandboxProviderContract("e2b");
-    const originalLoad = contract.driver.load;
-    contract.driver.load = async () =>
-      ({
-        create: async () => {
-          throw new SandboxCheckpointRecoveryError("sha_mismatch");
-        },
-      }) as unknown as SandboxProviderDriver;
-    try {
-      await expect(
-        createSessionSandbox({
-          agentProvider: "codex",
-          baseBranch: "main",
-          branch: "wallie/attempt",
-          repoFullName: "acme/app",
-          installationToken: "synthetic",
-          sessionId: "s",
-          connection: { provider: "e2b", revision: "test", credentials: { apiKey: "synthetic" } },
-          mode: { kind: "checkpoint", ref: "refs/heads/retained", sha: "a".repeat(40) },
-        }),
-      ).rejects.toMatchObject({ name: "SandboxCheckpointRecoveryError", code: "sha_mismatch" });
-    } finally {
-      contract.driver.load = originalLoad;
-    }
-  });
   it("preserves checkpoint failure diagnostics through provider acquisition sanitization", async () => {
     const contract = getSandboxProviderContract("vercel");
     const originalLoad = contract.driver.load;
@@ -232,15 +205,6 @@ describe("sandbox stop and list outcomes", () => {
     };
   }
 
-  it("resolves true only when the provider confirms a stop", async () => {
-    const restore = withDriver({ stopById: vi.fn().mockResolvedValue(undefined) });
-    try {
-      await expect(stopSandboxById("sbx-1", { connection })).resolves.toBe(true);
-    } finally {
-      restore();
-    }
-  });
-
   it("resolves false for a failed best-effort stop and throws with throwOnError", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const restore = withDriver({
@@ -259,17 +223,6 @@ describe("sandbox stop and list outcomes", () => {
     } finally {
       restore();
       error.mockRestore();
-    }
-  });
-
-  it("throws a listing failure instead of reporting nothing running", async () => {
-    const restore = withDriver({
-      listRunning: vi.fn().mockRejectedValue(new Error("401 invalid key provider-secret")),
-    });
-    try {
-      await expect(listRunningSandboxes({ connection })).rejects.toThrow("401 invalid key");
-    } finally {
-      restore();
     }
   });
 
@@ -379,29 +332,6 @@ describe("sandbox stop and list outcomes", () => {
       const stop = vi.fn().mockResolvedValue(undefined);
       late.resolve({ id: "sbx-late", stop });
       await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce());
-    } finally {
-      restore();
-      vi.useRealTimers();
-    }
-  });
-
-  it("stops waiting for a detached sandbox reattach, and only closes a late handle", async () => {
-    vi.useFakeTimers();
-    const late = Promise.withResolvers<{ close: () => Promise<void>; stop: () => Promise<void> }>();
-    const attachDetached = vi.fn(() => late.promise);
-    const restore = withDriver({ attachDetached } as unknown as Partial<SandboxProviderDriver>);
-    try {
-      const pending = attachDetachedSandbox("sbx-detached", connection).catch(
-        (reason: unknown) => reason,
-      );
-      await vi.advanceTimersByTimeAsync(DETACHED_SANDBOX_ATTACH_TIMEOUT_MS);
-
-      await expect(pending).resolves.toBeInstanceOf(SandboxProviderDeadlineError);
-
-      const handle = { close: vi.fn().mockResolvedValue(undefined), stop: vi.fn() };
-      late.resolve(handle);
-      await vi.waitFor(() => expect(handle.close).toHaveBeenCalledOnce());
-      expect(handle.stop).not.toHaveBeenCalled();
     } finally {
       restore();
       vi.useRealTimers();

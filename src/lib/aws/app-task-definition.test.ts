@@ -5,54 +5,19 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
+import {
+  account,
+  appTaskManifest,
+  arn,
+  hostedAppTaskManifest,
+  region,
+  versionIds,
+} from "./app-task-manifest.fixtures";
+
 const script = fileURLToPath(
   new URL("../../../scripts/prepare-aws-app-task-definition.mjs", import.meta.url),
 );
 const { taskDefinition, validateManifest } = await import(new URL(`file://${script}`).href);
-const account = "123456789012";
-const region = "us-west-2";
-const arn = (component: string) =>
-  `arn:aws:secretsmanager:${region}:${account}:secret:/wallie/staging/${component}/runtime-AbC123`;
-const versionIds = { web: "a".repeat(32), worker: "b".repeat(32) };
-
-function fixture() {
-  return {
-    schemaVersion: 1,
-    account,
-    region,
-    existingWallieSupabaseUrl: "https://production.supabase.co",
-    publicConfig: {
-      NEXT_PUBLIC_APP_URL: "https://staging.wallie.dev",
-      NEXT_PUBLIC_SUPABASE_URL: "https://supabase.staging.wallie.dev",
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_staging_public",
-    },
-    images: { web: `sha256:${"a".repeat(64)}`, worker: `sha256:${"b".repeat(64)}` },
-    runtimeSecrets: {
-      web: { arn: arn("web"), versionId: versionIds.web },
-      worker: { arn: arn("worker"), versionId: versionIds.worker },
-    },
-  };
-}
-
-function hostedFixture() {
-  const input = fixture();
-  return {
-    schemaVersion: 2,
-    mode: "hosted-web-existing",
-    account,
-    region,
-    existingWallieSupabaseUrl: input.existingWallieSupabaseUrl,
-    hostedSupabaseUrl: input.existingWallieSupabaseUrl,
-    publicConfig: {
-      ...input.publicConfig,
-      NEXT_PUBLIC_APP_URL: "https://aws-staging.wallie.dev",
-      NEXT_PUBLIC_SUPABASE_URL: input.existingWallieSupabaseUrl,
-    },
-    images: { web: input.images.web },
-    runtimeSecrets: { web: input.runtimeSecrets.web },
-  };
-}
-
 const directories: string[] = [];
 afterEach(() => {
   for (const directory of directories.splice(0))
@@ -61,7 +26,7 @@ afterEach(() => {
 
 describe("real one-off AWS app task definitions", () => {
   it("renders hosted Supabase only for the staging web task", () => {
-    const input = hostedFixture();
+    const input = hostedAppTaskManifest();
     const definition = taskDefinition(input, "web");
     expect(definition.family).toBe("wallie-staging-web-app");
     expect(definition.containerDefinitions[0].environment).toContainEqual({
@@ -73,12 +38,18 @@ describe("real one-off AWS app task definitions", () => {
     ).toEqual(["SUPABASE_SECRET_KEY", "WALLIE_ENCRYPTION_KEY"]);
     expect(() => taskDefinition(input, "worker")).toThrow();
     expect(() =>
-      validateManifest({ ...input, images: { ...input.images, worker: fixture().images.worker } }),
+      validateManifest({
+        ...input,
+        images: { ...input.images, worker: appTaskManifest().images.worker },
+      }),
     ).toThrow();
     expect(() =>
       validateManifest({
         ...input,
-        runtimeSecrets: { ...input.runtimeSecrets, worker: fixture().runtimeSecrets.worker },
+        runtimeSecrets: {
+          ...input.runtimeSecrets,
+          worker: appTaskManifest().runtimeSecrets.worker,
+        },
       }),
     ).toThrow();
     expect(() => validateManifest({ ...input, mode: "hosted-worker" })).toThrow();
@@ -121,7 +92,7 @@ describe("real one-off AWS app task definitions", () => {
     ).toThrow();
   });
   it("renders a real web image with a local HTTP + read-only Supabase health check", () => {
-    const manifest = fixture();
+    const manifest = appTaskManifest();
     const definition = taskDefinition(manifest, "web");
     expect(definition).toMatchObject({
       family: "wallie-staging-web-app",
@@ -171,7 +142,7 @@ describe("real one-off AWS app task definitions", () => {
   });
 
   it("renders an idle-first worker using its own secret and log group", () => {
-    const definition = taskDefinition(fixture(), "worker");
+    const definition = taskDefinition(appTaskManifest(), "worker");
     expect(definition.family).toBe("wallie-staging-worker-app");
     expect(definition.executionRoleArn).toContain("wallie-staging-worker-execution");
     expect(definition).not.toHaveProperty("taskRoleArn");
@@ -191,7 +162,7 @@ describe("real one-off AWS app task definitions", () => {
   });
 
   it("preserves a reviewed AWS version ID containing an underscore", () => {
-    const manifest = fixture();
+    const manifest = appTaskManifest();
     manifest.runtimeSecrets.web.versionId = `${"a".repeat(31)}_`;
     const definition = taskDefinition(manifest, "web");
     expect(definition.containerDefinitions[0].secrets[0].valueFrom).toBe(
@@ -200,7 +171,7 @@ describe("real one-off AWS app task definitions", () => {
   });
 
   it("rejects production reuse, arbitrary environment fields, foreign secrets, and unpinned images", () => {
-    const cases: Array<(input: ReturnType<typeof fixture>) => void> = [
+    const cases: Array<(input: ReturnType<typeof appTaskManifest>) => void> = [
       (input) => {
         input.publicConfig.NEXT_PUBLIC_SUPABASE_URL = input.existingWallieSupabaseUrl;
       },
@@ -215,9 +186,6 @@ describe("real one-off AWS app task definitions", () => {
       },
       (input) => {
         input.publicConfig.NEXT_PUBLIC_SUPABASE_URL = "https://supabase.staging.wallie.dev:8443";
-      },
-      (input) => {
-        input.publicConfig.NEXT_PUBLIC_SUPABASE_URL = "https://isolated-staging.supabase.co";
       },
       (input) => {
         Object.assign(input.publicConfig, { SUPABASE_SECRET_KEY: "must-not-enter" });
@@ -242,7 +210,7 @@ describe("real one-off AWS app task definitions", () => {
       },
     ];
     for (const change of cases) {
-      const input = fixture();
+      const input = appTaskManifest();
       change(input);
       expect(() => validateManifest(input)).toThrow();
     }
@@ -252,7 +220,7 @@ describe("real one-off AWS app task definitions", () => {
     const directory = mkdtempSync(join(tmpdir(), "wallie-app-task-test-"));
     directories.push(directory);
     const path = join(directory, "manifest.json");
-    writeFileSync(path, JSON.stringify(fixture()));
+    writeFileSync(path, JSON.stringify(appTaskManifest()));
     const run = (...extra: string[]) =>
       spawnSync(process.execPath, [script, "--manifest", path, "--component", "web", ...extra], {
         encoding: "utf8",

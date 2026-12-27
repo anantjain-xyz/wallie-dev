@@ -12,7 +12,10 @@ import {
   mapOnboardingResumeState,
 } from "@/features/onboarding/flow";
 import { onboardingSetupAction, shouldShowOnboardingResumeCta } from "@/features/onboarding/resume";
-import type { WorkspaceOnboardingState } from "@/lib/onboarding/contracts";
+import {
+  WORKSPACE_ONBOARDING_STEPS,
+  type WorkspaceOnboardingState,
+} from "@/lib/onboarding/contracts";
 
 function onboardingState(
   overrides: Partial<WorkspaceOnboardingState> = {},
@@ -106,7 +109,7 @@ describe("onboarding flow helpers", () => {
     });
   });
 
-  it("selects a repository and clears stale repository-dependent completion", () => {
+  it("clears repository-dependent progress when the repository changes before setup has finished", () => {
     expect(
       buildOnboardingRepositorySelectionPatch(
         onboardingState({
@@ -114,17 +117,33 @@ describe("onboarding flow helpers", () => {
           currentStep: "verify",
           selectedGithubRepositoryId: "repo-old",
           skippedSteps: ["linear", "runtime"],
-          status: "completed",
+          status: "in_progress",
         }),
         "repo-new",
       ),
     ).toEqual({
       completedSteps: ["github", "pipeline"],
-      currentStep: "repository",
       selectedGithubRepositoryId: "repo-new",
       skippedSteps: ["linear"],
       status: "in_progress",
     });
+  });
+
+  it("keeps finished setup finished when another repository is chosen", () => {
+    const onboarding = onboardingState({
+      completedSteps: [...WORKSPACE_ONBOARDING_STEPS],
+      currentStep: "verify",
+      selectedGithubRepositoryId: "repo-old",
+      status: "completed",
+    });
+    const patch = buildOnboardingRepositorySelectionPatch(onboarding, "repo-new");
+
+    expect(patch).toEqual({
+      currentStep: "repository",
+      selectedGithubRepositoryId: "repo-new",
+    });
+    // The new-session form and every other surface stay usable: there is nothing to resume.
+    expect(onboardingSetupAction({ ...onboarding, ...patch }, true)).toBeNull();
   });
 
   it("keeps the saved step when the repository changes before setup has finished", () => {

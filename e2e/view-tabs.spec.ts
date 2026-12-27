@@ -1,4 +1,3 @@
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -6,14 +5,6 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 // Runs against the database-free /dev/ui-primitives fixture, which renders the
 // same ViewTab primitive the Inbox item-type tabs use.
 const path = "/dev/ui-primitives";
-
-// Measurements are written as a review report when an evidence directory is set.
-const report: Record<string, unknown> = {};
-
-test.afterAll(() => {
-  const dir = process.env.WALLIE_EVIDENCE_DIR;
-  if (dir) writeFileSync(join(dir, "view-tabs.json"), `${JSON.stringify(report, null, 2)}\n`);
-});
 
 async function capture(target: Page | Locator, name: string) {
   const dir = process.env.WALLIE_EVIDENCE_DIR;
@@ -63,7 +54,6 @@ test.describe("phone", () => {
       await expect(all).toHaveAttribute("aria-current", "page");
 
       const tabs = await measure(nav);
-      report[`phone-390-${theme.toLowerCase()}`] = tabs;
       for (const tab of tabs) {
         expect(tab.linkHeight).toBeGreaterThanOrEqual(44);
         expect(tab.linkWidth).toBeGreaterThanOrEqual(44);
@@ -107,7 +97,6 @@ test.describe("desktop", () => {
   test("view tabs are 32px pills in a segmented track", async ({ page }) => {
     const nav = await openTabs(page, "Light");
     const tabs = await measure(nav);
-    report["desktop-1440"] = tabs;
     for (const tab of tabs) {
       expect(tab.linkHeight).toBe(32);
       expect(tab.pillHeight).toBe(32);
@@ -123,7 +112,6 @@ test.describe("touch tablet", () => {
   test("coarse pointers keep a 44px view-tab target", async ({ page }) => {
     const nav = await openTabs(page, "Light");
     const tabs = await measure(nav);
-    report["touch-1024"] = tabs;
     for (const tab of tabs) {
       expect(tab.linkHeight).toBeGreaterThanOrEqual(44);
       expect(tab.pillHeight).toBe(32);
