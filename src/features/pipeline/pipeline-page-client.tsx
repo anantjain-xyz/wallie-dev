@@ -596,6 +596,8 @@ function PipelinePageContent({
           setFilterError(undefined);
         } catch {
           if (current()) {
+            // The change behind this read is still not shown, so the next run update reads again.
+            liveRunStatuses.current.clear();
             setFilterError({ href: filterHref, revision: requestRevision });
           }
         }

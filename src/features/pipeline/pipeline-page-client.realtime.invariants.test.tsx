@@ -401,6 +401,43 @@ describe("pipeline page realtime invariants", () => {
     }
   });
 
+  it("reads a filtered board again on the next activity update after a read of it failed", async () => {
+    const database = new Database(stagesOf(1), 2, [2]);
+    const { id } = database.cardsIn(stagesOf(1)[0]!)[0]!;
+    const board = await openBoard(database.snapshot(), database.respond);
+    const emitRun = async (status: string) => {
+      await board.emit("agent_runs", {
+        eventType: "UPDATE",
+        new: { id: "run-1", session_id: id, status },
+      });
+      await board.wait(300);
+    };
+    try {
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "session" } });
+      fireEvent.click(screen.getByRole("button", { name: "Search" }));
+      await board.settle();
+      await emitRun("running");
+      await board.settle();
+
+      // The read for a status change fails, and so does its first retry.
+      await emitRun("error");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect(board.pending).toHaveLength(1);
+        await board.answer(0, 500);
+        await board.wait(300);
+        expect(screen.queryByText(/refresh matching sessions/)).not.toBeNull();
+        await emitRun("error");
+      }
+      await board.settle();
+      expect(screen.queryByText(/refresh matching sessions/)).toBeNull();
+
+      await emitRun("error");
+      expect(board.pending).toHaveLength(0);
+    } finally {
+      await board.close();
+    }
+  });
+
   // Fix: d5ba6e1f (#559). A factory's own board ignores deletes of sessions it has not loaded.
   it.each(CHANGES)(
     "converges to the database's lane counts and cards after realtime traffic that includes an unloaded session's %s, except for deletes on a one-factory board",
