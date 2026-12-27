@@ -27,8 +27,8 @@ How to read this: [README](README.md).
 - Root cause: divergent-derivations
 - Test: `supabase/tests/session_list_filter_invariants.sql`, “every session list row carries the status of the session's newest run, or none without a run”
   - With the bug back: `("latest run","all, stage any, search nothing, sorted by updated, 7 per page","{""id"": ""1a7e0000-0000-4000-8000-000000000101"", ""title"": ""alphabet"", ""number"": 1, ""createdAt"": ""2026-01-01T00:00:00+00:00"", ""u…`
-- Test: `src/features/sessions/display-status.invariants.test.tsx`, “the status of a session > reads the same in the sessions list and on the pipeline board for every phase and newest run”
-  - With the bug back: `AssertionError: {"latestRunStatus":"error","phaseStatus":"in_progress"}: expected [ 'In progress' ] to deeply equal [ 'Failed' ]`
+- Test: `src/features/sessions/display-status.invariants.test.tsx`, “the status of a session > shows a rejected session with a queued, started or running run as in progress on the list and the board, and otherwise lets only a failed run override the phase, or a canceled one a rejection”
+  - With the bug back: `AssertionError: {"latestRunStatus":"error","phaseStatus":"in_progress"}: expected { board: [ 'Failed' ], …(1) } to deeply equal { board: [ 'Failed' ], …(1) }`
 
 ### 047cf51d-1: Retry-unavailable reason shown on runs that did not fail
 
@@ -1099,9 +1099,7 @@ How to read this: [README](README.md).
 - Root cause: stale-query-parameter-carried-over
 - Test: `src/features/sessions/review/artifact-review-link.invariants.test.ts`, “reviewArtifactLink > drops the review decision target, carries exactly the requested artifact, and keeps every other parameter”
   - With the bug back: `Counterexample: [[],["reviewStageId","clarificationId"],{"id":" ","stage":" ","thread":null,"version":0}]`
-- Test: `src/features/sessions/review/review-panel.invariants.test.tsx`, “thread link > opens the thread without the review decision target of the page it was copied from, and keeps every other parameter”
-  - With the bug back: `Counterexample: [[],["reviewRevision"]]`
-- Note: One proof for each parameter the pre-fix helper kept, and one for the review panel's own Thread link, which built its URL inline before the fix (review-panel.invariants.test.tsx).
+- Note: One proof for each parameter the pre-fix helper kept. review-panel.test.tsx checks that the review panel's own Thread link, which built its URL inline before the fix, uses the helper.
 
 ### 479a439d-1: Mobile Board dropped the stage the user picked when it had no cards
 
@@ -1853,9 +1851,9 @@ How to read this: [README](README.md).
 - Root cause: message-assumes-single-cause
 - Test: `src/features/sessions/review/review-panel.invariants.test.tsx`, “read-only comments > say approved, and no other cause, for an unarchived, approved session”
   - With the bug back: `AssertionError: expected [ 'archived' ] to deeply equal [ 'approved' ]`
-- Test: `src/features/sessions/review/inline-artifact-review.invariants.test.tsx`, “inline artifact review > names approved, and only archived sessions as archived, beside the artifact”
-  - With the bug back: `AssertionError: expected 'CommentsArchived session · Comments a…' to match /completed session/`
-- Note: Every cause is enumerated for both surfaces; one proof each for the panel and the reader (inline-artifact-review.invariants.test.tsx).
+- Test: `src/features/sessions/review/inline-artifact-review.test.tsx`, “inline artifact review entry > disables keyboard and selection authoring for approved permissions”
+  - With the bug back: `TestingLibraryElementError: Unable to find an element with the text: Comments are read-only in this completed session..`
+- Note: Every cause is enumerated for both surfaces; one proof each for the panel and the reader (inline-artifact-review.test.tsx).
 
 ### 702864cf-2: Overlapping comment load hid a failed permission refresh
 
