@@ -112,7 +112,6 @@ describe("CursorRunner", () => {
     const runner = new CursorRunner({ credential, model: "composer-2" });
     const events = [];
     for await (const event of runner.start({
-      continueSessionId: "previous",
       prompt: "Implement this",
       sandbox,
       sessionId: "session-1",
@@ -126,7 +125,6 @@ describe("CursorRunner", () => {
     ]);
     expect(await sandbox.readFile(harnessPath(sandbox, "prompt.txt"))).toBe("Implement this");
     expect(runnerCalls(sandbox)[0]?.args[1]).toContain("'--model' 'composer-2'");
-    expect(runnerCalls(sandbox)[0]?.args[1]).toContain("'--resume' 'previous'");
     expect(runnerCalls(sandbox)[0]?.args[1]).toContain(
       `export HOME='${harnessPath(sandbox, "prompt.txt").replace(/\/prompt\.txt$/, "")}'`,
     );

@@ -25,7 +25,6 @@ const cursorKey = { expiresAt: "", generation: "generation", secret, userId: "us
 type Launch = {
   options: CreateAgentRunnerOptions;
   provider: AgentProvider;
-  resumes?: boolean;
   scoped?: boolean;
 };
 
@@ -34,7 +33,6 @@ const launches: Record<string, Launch> = {
   "claude-code": {
     options: { claudeCode: { credential: { secret } } },
     provider: "claude-code",
-    resumes: true,
   },
   "claude-code, scoped key": {
     options: { claudeCode: { credential: { secret } } },
@@ -64,7 +62,7 @@ const launches: Record<string, Launch> = {
     provider: "codex",
     scoped: true,
   },
-  cursor: { options: { cursor: { credential: cursorKey } }, provider: "cursor", resumes: true },
+  cursor: { options: { cursor: { credential: cursorKey } }, provider: "cursor" },
   "cursor, scoped key": {
     options: { cursor: { credential: cursorKey } },
     provider: "cursor",
@@ -73,7 +71,6 @@ const launches: Record<string, Launch> = {
   opencode: {
     options: { openCode: { credential: { secret }, model: "opencode/test" } },
     provider: "opencode",
-    resumes: true,
   },
   "opencode, scoped key": {
     options: { openCode: { credential: { secret }, model: "opencode/test" } },
@@ -106,35 +103,30 @@ describe("the environment of an agent process", () => {
   it.each(Object.keys(launches))(
     "makes the commits the agent creates itself authored and committed by a GitHub App bot account (%s)",
     async (name) => {
-      const { options, provider, resumes, scoped } = launches[name];
+      const { options, provider, scoped } = launches[name];
       await fc.assert(
-        fc.asyncProperty(
-          fc.string(),
-          resumes ? fc.option(fc.uuid(), { nil: undefined }) : fc.constant(undefined),
-          async (prompt, continueSessionId) => {
-            const sandbox = new FakeSandbox();
-            const events = createAgentRunner(provider, options).start({
-              continueSessionId,
-              prompt,
-              sandbox,
-              sessionId: "session",
-              ...(scoped ? { scopedCredential: true } : {}),
-            });
-            // The stand-in CLI prints nothing, which some runners report as an error.
-            try {
-              for await (const event of events) void event;
-            } catch {}
-            const processes = sandbox.calls.filter((call) =>
-              call.args.some((arg) => agentCommand[provider].test(arg)),
-            );
-            expect(processes).toHaveLength(1);
-            const env = processes[0].opts.env ?? {};
-            const author = `${env.GIT_AUTHOR_NAME} <${env.GIT_AUTHOR_EMAIL}>`;
-            // GitHub maps `<user id>+<login>@users.noreply.github.com` to that account.
-            expect(author).toMatch(/^([a-z0-9-]+\[bot\]) <\d+\+\1@users\.noreply\.github\.com>$/);
-            expect(`${env.GIT_COMMITTER_NAME} <${env.GIT_COMMITTER_EMAIL}>`).toBe(author);
-          },
-        ),
+        fc.asyncProperty(fc.string(), async (prompt) => {
+          const sandbox = new FakeSandbox();
+          const events = createAgentRunner(provider, options).start({
+            prompt,
+            sandbox,
+            sessionId: "session",
+            ...(scoped ? { scopedCredential: true } : {}),
+          });
+          // The stand-in CLI prints nothing, which some runners report as an error.
+          try {
+            for await (const event of events) void event;
+          } catch {}
+          const processes = sandbox.calls.filter((call) =>
+            call.args.some((arg) => agentCommand[provider].test(arg)),
+          );
+          expect(processes).toHaveLength(1);
+          const env = processes[0].opts.env ?? {};
+          const author = `${env.GIT_AUTHOR_NAME} <${env.GIT_AUTHOR_EMAIL}>`;
+          // GitHub maps `<user id>+<login>@users.noreply.github.com` to that account.
+          expect(author).toMatch(/^([a-z0-9-]+\[bot\]) <\d+\+\1@users\.noreply\.github\.com>$/);
+          expect(`${env.GIT_COMMITTER_NAME} <${env.GIT_COMMITTER_EMAIL}>`).toBe(author);
+        }),
         { numRuns: 20 },
       );
     },

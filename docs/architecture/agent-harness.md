@@ -409,9 +409,9 @@ These are current limitations, not desired contracts:
 - Session prompts and legacy reviewer feedback are not bounded by the prompt
   renderer. New feedback batches enforce a 40,000-code-point limit, but this and
   route limits on templates and operating rules do not bound the combined prompt.
-- Continuation IDs are not supplied by the generic processor. No current CLI
-  adapter has a verified max-output-token option; attempts, elapsed time, and
-  reactive usage checks remain the enforcement path.
+- Every run starts a fresh CLI session; runners cannot continue an earlier one.
+- No current CLI adapter has a verified max-output-token option; attempts,
+  elapsed time, and reactive usage checks remain the enforcement path.
 
 Remove a limitation from this section only in the pull request that establishes
 and proves the replacement contract.

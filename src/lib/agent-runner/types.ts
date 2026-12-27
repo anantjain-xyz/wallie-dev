@@ -103,8 +103,6 @@ export interface AgentRunnerStartInput {
    */
   sandbox?: SandboxHandle;
   prompt: string;
-  /** Optional session ID from a previous turn for continuation. */
-  continueSessionId?: string;
   /** Agent run row id, when the provider needs to associate work with a persisted run. */
   runId?: string;
   /** Delivers a factory API key via private files with bounded cleanup. */
