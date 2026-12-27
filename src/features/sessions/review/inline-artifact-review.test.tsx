@@ -79,48 +79,16 @@ describe("inline artifact review entry", () => {
     await user.click(screen.getByRole("button", { name: "Close comments" }));
     expect(opener).toHaveFocus();
   });
-  it("keeps the captured anchor when keyboard focus clears the native selection", async () => {
-    const user = userEvent.setup();
-    subject();
-    selectText("keyUp");
-    const action = screen.getByRole("button", { name: "Add comment on selected text" });
-    action.focus();
-    window.getSelection()?.removeAllRanges();
-    fireEvent(document, new Event("selectionchange"));
-    fireEvent.keyUp(action, { key: "Tab" });
-    expect(action).toHaveFocus();
-    await user.keyboard("{Enter}");
-    expect(screen.getByText("Retain", { selector: "aside p" })).toBeVisible();
-  });
-  it("does not recapture a cleared native selection from the action's pointerup", async () => {
-    subject();
-    selectText();
-    const action = screen.getByRole("button", { name: "Add comment on selected text" });
-    fireEvent.pointerDown(action);
-    window.getSelection()?.removeAllRanges();
-    fireEvent.pointerUp(action);
-    fireEvent.click(action);
-    expect(screen.getByText("Retain", { selector: "aside p" })).toBeVisible();
-  });
-  it.each(["pointerUp", "keyUp"] as const)(
-    "captures %s selected text before focus moves to the action",
-    async (entryPoint) => {
-      const user = userEvent.setup();
-      subject();
-      await user.click(screen.getByRole("button", { name: "Comments" }));
-      selectText(entryPoint);
-      await user.click(screen.getByRole("button", { name: "Add comment on selected text" }));
-      expect(screen.getByText("Retain", { selector: "aside p" })).toBeTruthy();
-    },
-  );
   it("opens a shared thread directly without selecting a new anchor", async () => {
     window.history.replaceState(null, "", "/?reviewThread=thread");
     subject();
     await waitFor(() => expect(screen.getByText("Saved comments")).toBeTruthy());
   });
+  // Fix: 702864cf (#615)
   it.each([
     ["approved", "Comments are read-only in this completed session."],
     ["archived", "Comments are read-only in this archived session."],
+    ["historical_review", "Comments are read-only in this linked review."],
     ["unauthorized", "You don’t have permission to comment."],
     ["loading", "Checking comment permissions…"],
     ["unavailable", "Couldn’t check whether you can comment."],

@@ -403,7 +403,8 @@ describe("a GitHub callback that fails", () => {
   it("logs once and redirects with the code of the actual cause, or none when it has no code, and leaks no provider text, code or token", async () => {
     await fc.assert(
       fc.asyncProperty(failedCallback, async ([kind, failure]) => {
-        const { href, reason } = await runFailingCallback(kind, failure);
+        const landed = await runFailingCallback(kind, failure);
+        const { href, reason } = landed;
 
         const expected = kind === "pick" ? (failure.pickReason ?? failure.reason) : failure.reason;
         expect(reason).toBe(expected);
@@ -412,6 +413,10 @@ describe("a GitHub callback that fails", () => {
         expect(logged[0]?.[1]).toMatchObject({ reason: expected ?? "unknown", workspaceId });
         expect(href).not.toContain("SECRET");
         expect(JSON.stringify(logged)).not.toContain("SECRET");
+        // The message names the retry of this flow, not of the other one. Fix: 903492b8 (#1273)
+        const flow = kind === "install" ? "install" : "link";
+        expect(landed.status).toBe(flow === "install" ? "failed" : "link_failed");
+        expectRetryFor(flow, landed);
       }),
       { numRuns: 200 },
     );
@@ -447,19 +452,6 @@ describe("the message after a failed GitHub connection", () => {
       expectRetryFor("link", { reason, status: "link_failed" });
     },
   );
-
-  // Fix: 903492b8 (#1273)
-  it("is worded for a link after every failed link callback and for an install after every failed install callback", async () => {
-    await fc.assert(
-      fc.asyncProperty(failedCallback, async ([kind, failure]) => {
-        const landed = await runFailingCallback(kind, failure);
-        const flow = kind === "install" ? "install" : "link";
-        expectRetryFor(flow, landed);
-        expect(landed.status).toBe(flow === "install" ? "failed" : "link_failed");
-      }),
-      { numRuns: 200 },
-    );
-  });
 
   // Fix: 903492b8 (#1273)
   it("is worded for a link after every refusal or error of the link route", async () => {

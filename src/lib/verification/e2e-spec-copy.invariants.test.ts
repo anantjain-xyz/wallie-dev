@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import { parseSource, walkSource } from "./e2e-spec-source.fixtures";
+
 /** Locator and matcher methods whose first argument is text the page must show. */
 const TEXT_METHODS = new Set([
   "getByAltText",
@@ -124,28 +126,13 @@ function isComposite(node: ts.Node) {
   );
 }
 
-function parse(file: string) {
-  return ts.createSourceFile(
-    file,
-    readFileSync(file, "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
-}
-
-function walk(node: ts.Node, visit: (node: ts.Node) => void) {
-  visit(node);
-  ts.forEachChild(node, (child) => walk(child, visit));
-}
-
 function literalText(node: ts.Node) {
   return ts.isStringLiteralLike(node) || ts.isJsxText(node) ? normalize(node.text).trim() : "";
 }
 
 function literalsOf(source: ts.SourceFile) {
   const literals: { node: ts.Node; text: string }[] = [];
-  walk(source, (node) => {
+  walkSource(source, (node) => {
     const text = literalText(node);
     if (text) literals.push({ node, text });
   });
@@ -163,7 +150,7 @@ function applicationCopy() {
   const compositions = new Map<string, Composition>();
   for (const file of tracked("src/**/*.ts", "src/**/*.tsx")) {
     if (/\.test\.tsx?$/u.test(file)) continue;
-    walk(parse(file), (node) => {
+    walkSource(parseSource(file), (node) => {
       const literal = literalText(node);
       if (literal) literals.add(literal);
       if (!isComposite(node)) return;
@@ -209,7 +196,7 @@ function expectedTexts(source: ts.SourceFile) {
     else if (ts.isArrayLiteralExpression(node)) node.elements.forEach(add);
     else if (ts.isConditionalExpression(node)) [node.whenTrue, node.whenFalse].forEach(add);
   };
-  walk(source, (node) => {
+  walkSource(source, (node) => {
     if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
     const method = node.expression.name.text;
     if (TEXT_METHODS.has(method)) add(node.arguments[0]);
@@ -254,7 +241,7 @@ describe("copy the browser specs expect", () => {
     const unresolved = new Set<string>();
     let checked = 0;
     for (const file of tracked("e2e/*.ts", "test/release/*-browser.ts")) {
-      const source = parse(file);
+      const source = parseSource(file);
       const expected = expectedTexts(source);
       const asserted = new Set<ts.Node>(expected.map(({ node }) => node));
       const own = literalsOf(source)

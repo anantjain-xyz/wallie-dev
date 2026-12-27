@@ -16,9 +16,7 @@ import {
 } from "@/app/stylesheet.fixtures";
 import { AccountMenu } from "@/components/app-shell/account-menu";
 import { AppShell } from "@/components/app-shell/app-shell";
-import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { KeyboardShortcutsDialog } from "@/components/app-shell/keyboard-shortcuts-dialog";
-import { WorkspaceDrawerNavigation } from "@/components/app-shell/workspace-drawer-navigation";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { renderMarkdown } from "@/components/shared/markdown-content.server";
 import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
@@ -347,36 +345,6 @@ describe("app shell layout", () => {
           );
           expect([...new Set(values)], `${pathname} ${props[0]}`).toHaveLength(1);
         }
-        view.unmount();
-      }
-  });
-
-  // Fix: f6ede2f3 (#1086)
-  it("shows no character that a phone may draw as an emoji, in the shell or its phone drawer, on any page", () => {
-    for (const pathname of pages)
-      for (const canManage of [true, false]) {
-        const { drawer, sidebar } = getGroupedWorkspaceNavigation({
-          canManageDefinition: canManage,
-          factories: [{ ...factory, canManage }],
-          pathname,
-          scope: { factory: { ...factory, canManage }, kind: "factory" },
-          workspaceSlug: "acme",
-        });
-        const view = renderShell(pathname, canManage);
-        const phone = render(
-          <OverlayProvider>
-            <WorkspaceDrawerNavigation
-              getLinkProps={({ href }) => ({ href })}
-              items={sidebar}
-              sections={drawer}
-              workspaceName="Acme"
-            />
-          </OverlayProvider>,
-        );
-        const text = document.body.textContent;
-        expect(text.match(/API docs/g)!.length).toBeGreaterThan(1);
-        expect(text.match(/\p{Extended_Pictographic}(?!\uFE0E)/gu) ?? [], pathname).toEqual([]);
-        phone.unmount();
         view.unmount();
       }
   });

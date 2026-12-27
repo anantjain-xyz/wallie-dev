@@ -66,13 +66,12 @@ export type BotProfile = Pick<BotListEntry, "id" | "name" | "job" | "look" | "co
 export type BotProfilePatch = Partial<Omit<BotProfile, "id">>;
 
 /**
- * A bot's page: the default bot stays at `/wallie`, another bot is
- * `/wallie/<botId>`. Here rather than in `src/lib/routes.ts`, which the
- * shared shell loads on every page.
+ * A bot's page, `/wallie/<botId>`; the default bot's is `workspaceBotPath`.
+ * Here rather than in `src/lib/routes.ts`, which the shared shell loads on
+ * every page.
  */
-export function workspaceBotDetailPath(workspaceSlug: string, botId: string | null) {
-  const base = workspaceBotPath(workspaceSlug);
-  return botId ? `${base}/${encodeURIComponent(botId)}` : base;
+export function workspaceBotDetailPath(workspaceSlug: string, botId: string) {
+  return `${workspaceBotPath(workspaceSlug)}/${encodeURIComponent(botId)}`;
 }
 
 export function botsApiPath() {

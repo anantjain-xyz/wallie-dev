@@ -19,6 +19,7 @@ const limit = fc.option(
   fc.oneof(fc.integer({ max: 4, min: 1 }), fc.integer({ max: MAX_RUN_RETENTION_DAYS, min: 1 })),
 );
 const policy = fc.record({ contextDays: limit, evidenceDays: limit, transcriptDays: limit });
+const limits: RunRetention = { contextDays: 120, evidenceDays: 90, transcriptDays: null };
 /** Days a limit keeps content for; a blank field keeps it forever. */
 const kept = (days: number | null) => days ?? Infinity;
 
@@ -132,7 +133,14 @@ describe("factory run retention invariants", () => {
           cleanup();
         }
       }),
-      { numRuns: 20 },
+      {
+        // Unchanged limits; then one extended and one made indefinite.
+        examples: [
+          [limits, limits, true],
+          [limits, { contextDays: null, evidenceDays: 180, transcriptDays: null }, true],
+        ],
+        numRuns: 20,
+      },
     );
   });
 
@@ -182,7 +190,7 @@ describe("factory run retention invariants", () => {
           cleanup();
         }
       }),
-      { numRuns: 30 },
+      { examples: [[limits, limits, limits, { kind: "malformed" }]], numRuns: 30 },
     );
   });
 });

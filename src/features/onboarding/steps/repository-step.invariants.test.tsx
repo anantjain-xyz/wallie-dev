@@ -7,9 +7,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
-import { onboardingData, profile, repository } from "@/features/onboarding/fixtures";
+import {
+  githubInstallationPreview,
+  onboardingData,
+  profile,
+  repository,
+  withRepositoryHealth as withHealth,
+} from "@/features/onboarding/fixtures";
 import type { OnboardingStepActionState } from "@/features/onboarding/footer-state";
-import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import RepositoryAnalysisStep from "@/features/onboarding/steps/repository-step";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import {
@@ -38,15 +43,7 @@ function stepData(repos: Repo[], selectedId: string | null): WorkspaceOnboarding
       selectedGithubRepositoryId: selectedId,
     },
   });
-  data.github.installation = {
-    id: "installation-1",
-    installationId: 1,
-    installationUrl: "https://github.com/settings/installations/1",
-    suspended: false,
-    targetName: "acme",
-    targetType: "Organization",
-    updatedAt: "2026-05-16T18:00:00.000Z",
-  };
+  data.github.installation = githubInstallationPreview;
   data.github.repositories = repos.map(({ archived, commands, id, skills }) => {
     const base = repository(id);
     const status = skills === "outdated" ? "ready" : skills;
@@ -67,14 +64,6 @@ function stepData(repos: Repo[], selectedId: string | null): WorkspaceOnboarding
   data.github.primaryProfile =
     data.github.repositories.find((repo) => repo.profile?.isPrimary)?.profile ?? null;
   return withHealth(data);
-}
-
-function withHealth(data: WorkspaceOnboardingData): WorkspaceOnboardingData {
-  const health = buildRepositorySetupHealth(
-    data.github,
-    data.onboarding.selectedGithubRepositoryId,
-  );
-  return { ...data, setupHealth: { ...data.setupHealth, ...health } };
 }
 
 let footer: OnboardingStepActionState | null = null;
@@ -166,6 +155,9 @@ describe("the Repository step's checklist as it opens, for an owner or admin", (
           const choose = screen.queryByRole("button", { name: `Use acme/${id}` });
           if (!choose || choose.matches(":disabled")) stuck.push({ choose: id, repos });
         }
+        for (const { id } of repos.filter(({ archived }) => archived))
+          expect(screen.queryByText(`acme/${id}`), "an archived repository").toBeNull();
+        expect(screen.getAllByText("Choose a repository first.")).toHaveLength(2);
       } else if (waitingFor) {
         const enabled = within(item(waitingFor))
           .queryAllByRole("button")

@@ -130,7 +130,7 @@ describe("POST /api/sessions/[sessionId]/cancel", () => {
           status: 400,
         });
       }),
-      { examples: [[""]], numRuns: 100 },
+      { examples: [[""], [JSON.stringify({ expectedRunId: running })]], numRuns: 100 },
     );
   });
 });

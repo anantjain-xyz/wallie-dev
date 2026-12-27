@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 
 import { BotNav } from "./bot-nav";
+import {
+  fakeBotSubscription as subscription,
+  stubAvatarObservers,
+  testBotEntry as entry,
+  testBotId as id,
+} from "./bot-list.fixtures";
 import { BotNavList, BotNavView } from "./bot-nav-list";
 import { botUnreadTotal, type BotListEntry } from "./bot-management-contracts";
 import { BotUnreadContext } from "./bot-unread-context";
@@ -21,20 +27,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
-beforeAll(() => {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
-  );
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
-});
+beforeAll(stubAvatarObservers);
 
 afterEach(() => {
   cleanup();
@@ -42,21 +35,6 @@ afterEach(() => {
 });
 
 const TAB = "/w/acme/wallie";
-const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
-const entry = (n: number, patch: Partial<BotListEntry> = {}): BotListEntry => ({
-  id: id(n),
-  name: `Bot ${n}`,
-  isDefault: false,
-  status: "active",
-  unread: 0,
-  lastActivityAt: "2026-12-19T10:00:00.000Z",
-  job: "",
-  look: "classic",
-  color: "indigo",
-  preview: null,
-  hasActiveTurn: false,
-  ...patch,
-});
 const BOTS = [
   entry(2, {
     name: "Research",
@@ -64,35 +42,15 @@ const BOTS = [
     hasActiveTurn: true,
     preview: { text: "Which sessions failed?", author: "user" },
   }),
-  entry(1, { name: "Wallie", isDefault: true, unread: 3, lastActivityAt: null }),
-  entry(3, { name: "Release manager", unread: 120, preview: { text: "Blocked.", author: "bot" } }),
+  entry(1, { name: "Wallie", isDefault: true, unread: 3 }),
+  entry(3, {
+    name: "Release manager",
+    unread: 120,
+    lastActivityAt: "2026-12-19T10:00:00.000Z",
+    preview: { text: "Blocked.", author: "bot" },
+  }),
   entry(4, { name: "Old triage", status: "archived" }),
 ];
-
-function subscription(snapshot: BotUnreadSnapshot) {
-  let current = snapshot;
-  const listeners = new Set<() => void>();
-  const value: BotUnreadSubscription = {
-    workspaceId: "w1",
-    workspaceSlug: "acme",
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getSnapshot: () => current,
-    getServerSnapshot: () => current,
-    reportVerifiedUnread: vi.fn(),
-    refresh: vi.fn(),
-    start: () => () => {},
-  };
-  return {
-    value,
-    publish(next: BotUnreadSnapshot) {
-      current = next;
-      act(() => listeners.forEach((listener) => listener()));
-    },
-  };
-}
 
 const ready = (bots: BotListEntry[]): BotUnreadSnapshot => ({
   status: "ready",

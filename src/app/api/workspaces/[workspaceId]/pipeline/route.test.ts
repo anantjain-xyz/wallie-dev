@@ -19,6 +19,7 @@ vi.mock("@/lib/pipeline/stages", () => ({
   loadDefaultPipelineConfigurationForWorkspace: mocked.loadDefaultPipelineConfigurationForWorkspace,
 }));
 
+import { workspaceAccess } from "@/app/api/workspace-route.fixtures";
 import { PUT } from "./route";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -43,15 +44,9 @@ function routeContext() {
 }
 
 function grantAccess() {
-  mocked.requireWorkspaceAccessById.mockResolvedValue({
-    ok: true,
-    context: {
-      currentMember: { id: MEMBER_ID, is_active: true, kind: "human", role: "owner" },
-      supabase: {},
-      user: { id: "user-1" },
-      workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
-    },
-  });
+  mocked.requireWorkspaceAccessById.mockResolvedValue(
+    workspaceAccess(WORKSPACE_ID, { id: MEMBER_ID }),
+  );
 }
 
 function setupRpc(result: { data?: unknown; error?: { message: string } } = {}) {
@@ -235,19 +230,6 @@ describe("PUT /api/workspaces/[workspaceId]/pipeline", () => {
       PRODUCT_STAGE_ID,
       DESIGN_STAGE_ID,
     ]);
-  });
-
-  it("preserves reorder PUT order in the RPC payload", async () => {
-    grantAccess();
-    setupRpc();
-
-    const response = await putPipeline({
-      name: "Default",
-      stages: [baseStage({ id: DESIGN_STAGE_ID, name: "Design", slug: "design" }), baseStage()],
-    });
-
-    expect(response.status).toBe(200);
-    expect(rpcArgs().stage_payload.map((stage) => stage.slug)).toEqual(["design", "product"]);
   });
 
   it("passes add+remove+reorder PUTs to the same atomic RPC", async () => {

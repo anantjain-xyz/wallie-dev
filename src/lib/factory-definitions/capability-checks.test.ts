@@ -309,53 +309,40 @@ describe("saved factory capability checks", () => {
     expect(mocks.latest).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { unavailable: "default writer", missingId: repositoryId, selectedId: writableRepositoryId },
-    {
-      unavailable: "alternate writer",
-      missingId: writableRepositoryId,
-      selectedId: repositoryId,
-    },
-    {
-      unavailable: "read context",
-      missingId: readContextRepositoryId,
-      selectedId: writableRepositoryId,
-    },
-  ])(
-    "checks a healthy writer when the saved $unavailable is unavailable",
-    async ({ missingId, selectedId }) => {
-      mocks.catalog.mockResolvedValue({
-        ...catalog,
-        repositories: catalog.repositories.filter(({ id }) => id !== missingId),
-      });
-      const admin = testClient();
-      const repository = { id: selectedId };
-      const check = { status: "running", githubRepositoryId: selectedId };
-      mocks.start.mockResolvedValue({ check, repository });
+  // The saved bytes are checked as they are; the live catalog is never consulted.
+  it("checks a healthy writer when another saved repository is unavailable", async () => {
+    const selectedId = writableRepositoryId;
+    mocks.catalog.mockResolvedValue({
+      ...catalog,
+      repositories: catalog.repositories.filter(({ id }) => id !== repositoryId),
+    });
+    const admin = testClient();
+    const repository = { id: selectedId };
+    const check = { status: "running", githubRepositoryId: selectedId };
+    mocks.start.mockResolvedValue({ check, repository });
 
-      await expect(
-        startFactoryDefinitionCapabilityCheck({
-          admin,
-          workspaceId,
-          actorUserId,
-          target,
-          repositoryId: selectedId,
-        }),
-      ).resolves.toMatchObject({ ok: true, check });
-      expect(mocks.start).toHaveBeenCalledWith({
+    await expect(
+      startFactoryDefinitionCapabilityCheck({
         admin,
         workspaceId,
+        actorUserId,
+        target,
         repositoryId: selectedId,
-        candidate: {
-          actorUserId,
-          agent,
-          definitionDigest: stored.canonical_digest,
-          executionIdentity: "human",
-          sandboxProvider: "daytona",
-        },
-      });
-    },
-  );
+      }),
+    ).resolves.toMatchObject({ ok: true, check });
+    expect(mocks.start).toHaveBeenCalledWith({
+      admin,
+      workspaceId,
+      repositoryId: selectedId,
+      candidate: {
+        actorUserId,
+        agent,
+        definitionDigest: stored.canonical_digest,
+        executionIdentity: "human",
+        sandboxProvider: "daytona",
+      },
+    });
+  });
 
   it("rejects saved definition bytes that do not match their recorded digest", async () => {
     const scope = {

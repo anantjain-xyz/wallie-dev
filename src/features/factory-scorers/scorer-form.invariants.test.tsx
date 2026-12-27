@@ -87,7 +87,9 @@ describe("ScorerForm", () => {
       expect(screen.queryAllByRole("link", { name: "Reload latest revision" })).toHaveLength(
         mustReload ? 1 : 0,
       );
-      expect((save as HTMLButtonElement).disabled).toBe(mustReload);
+      // Any other refusal leaves the whole form editable, unlike an unconfirmed save.
+      if (mustReload) expect(save).toBeDisabled();
+      else expect(save).toBeEnabled();
       if (kind === "create") {
         const identifier = screen.getByLabelText("Identifier");
         expect(identifier).toHaveValue("my-scorer");

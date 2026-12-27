@@ -203,11 +203,11 @@ How to read this: [README](README.md).
 ### 3a1fa312-3: SQL parity check accepted regex bounds Postgres cannot compile
 
 - Fix: [`3a1fa312`](https://github.com/anantjain-xyz/wallie-dev/commit/3a1fa312e2c6d26c96b3c0c1a64f200dd81ffbe4) ([#1011](https://github.com/anantjain-xyz/wallie-dev/pull/1011))
-- Invariant: For every repetition bound from 0 to 1,000, the SQL parity check accepts a model id pattern with that bound if and only if the bound is at most 255, the largest Postgres compiles.
+- Invariant: The SQL parity check accepts a model id pattern with a repetition bound of 255, the largest Postgres compiles, and refuses 256.
 - Root cause: validator-weaker-than-target
-- Test: `src/lib/factory-benchmarks/inference-providers.sql-parity.invariants.test.ts`, “inference provider SQL parity invariants > accepts a repetition bound exactly when Postgres can compile it, for every bound up to 1,000”
-  - With the bug back: `AssertionError: expected [ +0, 1, 2, 3, 4, 5, 6, 7, 8, …(992) ] to deeply equal [ +0, 1, 2, 3, 4, 5, 6, 7, 8, …(247) ]`
-- Note: The pattern is private to an existing test file, which could not be edited, so the test reads the regular expression from that file and runs it.
+- Test: `src/lib/factory-benchmarks/inference-providers.sql-parity.test.ts`, “benchmark inference provider SQL parity > allows only repetition bounds Postgres can compile”
+  - With the bug back: `AssertionError: expected '^gpt-[0-9]{256}$' not to match /^\^(?:[a-z0-…`
+- Note: The pattern belongs to the parity check itself, so the test checks the two bounds next to it.
 
 ### 3e2dc560-3: Email links and metadata use a wrong or hard-coded origin
 

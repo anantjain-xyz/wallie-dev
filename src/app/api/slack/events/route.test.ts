@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { rpc, enqueue } = vi.hoisted(() => ({ rpc: vi.fn(), enqueue: vi.fn() }));
@@ -9,23 +8,10 @@ vi.mock("@/env/server", () => ({
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({ rpc }) }));
 
 import { POST } from "./route";
+import { signedSlackEvent } from "./signed-request.fixtures";
 
-function signed(payload: unknown, options: { bodyChanged?: boolean; timestamp?: number } = {}) {
-  const timestamp = String(options.timestamp ?? Math.floor(Date.now() / 1000));
-  const body = JSON.stringify(payload);
-  const signature = createHmac("sha256", fixture.secret)
-    .update(`v0:${timestamp}:${body}`)
-    .digest("hex");
-  return new Request("https://wallie.test/api/slack/events", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Slack-Request-Timestamp": timestamp,
-      "X-Slack-Signature": `v0=${signature}`,
-    },
-    body: options.bodyChanged ? `${body} ` : body,
-  });
-}
+const signed = (payload: unknown, options?: { bodyChanged?: boolean; timestamp?: number }) =>
+  signedSlackEvent(fixture.secret, payload, options);
 
 function mention() {
   return {

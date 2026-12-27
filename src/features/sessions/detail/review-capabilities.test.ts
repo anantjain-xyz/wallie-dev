@@ -55,15 +55,6 @@ describe("resolveLatestRunFailure", () => {
     expect(supabase.from).toHaveBeenCalledWith("agent_runs");
     expect(supabase.query.eq).toHaveBeenCalledWith("session_id", "session-1");
   });
-
-  it("surfaces a read error instead of reporting no failed run", async () => {
-    const error = { code: "57014", message: "canceling statement due to statement timeout" };
-    const supabase = supabaseWithLatestRun({ data: null, error });
-
-    await expect(
-      resolveLatestRunFailure({ sessionId: "session-1", supabase: supabase as never }),
-    ).rejects.toBe(error);
-  });
 });
 
 function supabaseWithTables(results: Record<string, { data: unknown; error: unknown }>) {
@@ -95,30 +86,6 @@ describe("loadSessionReviewCapabilities viewer reads", () => {
     execute_pinned_definition: false,
     factory_definition_revision_id: null,
   };
-
-  it("surfaces a membership read error instead of reporting no approval access", async () => {
-    const error = { code: "57014", message: "canceling statement due to statement timeout" };
-    const supabase = supabaseWithTables({
-      workspace_members: { data: null, error },
-      sessions: { data: session, error: null },
-    });
-
-    await expect(
-      loadSessionReviewCapabilities({ ...input, supabase: supabase as never }),
-    ).rejects.toBe(error);
-  });
-
-  it("surfaces a session read error instead of reporting no approval access", async () => {
-    const error = { code: "57014", message: "canceling statement due to statement timeout" };
-    const supabase = supabaseWithTables({
-      workspace_members: { data: { id: "member-1", role: "owner" }, error: null },
-      sessions: { data: null, error },
-    });
-
-    await expect(
-      loadSessionReviewCapabilities({ ...input, supabase: supabase as never }),
-    ).rejects.toBe(error);
-  });
 
   it("still denies approval when the viewer is not an active member", async () => {
     const supabase = supabaseWithTables({

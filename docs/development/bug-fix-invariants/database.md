@@ -414,9 +414,9 @@ How to read this: [README](README.md).
 - Root cause: global-unique-key-on-tenant-scoped-resource
 - Test: `supabase/tests/shared_connector_installation_invariants.sql`, “a workspace configures a Linear organization unless another workspace has a row for it and its key is not an administrator's”
   - With the bug back: `(1,3,2,configure,f,t,PT403,P0002,"Connector installation is unavailable.") (1,6,2,configure,f,t,PT403,P0002,"Connector installation is unavailable.")`
-- Test: `src/lib/connectors/setup.invariants.test.ts`, “connects a Linear organization unless another workspace holds it and this workspace's key is not an administrator's”
-  - With the bug back: `Counterexample: [true,true,0]`
-- Note: The setup half is src/lib/connectors/setup.invariants.test.ts. The claims run one after another: the advisory lock for two simultaneous first claims was added by the fix, was never a bug on main, and is not covered.
+- Test: `src/lib/connectors/setup.test.ts`, “passes the Linear admin proof from the workspace's own key”
+  - With the bug back: `expected [ { …(10) } ] to deeply equal [ ObjectContaining{…} ]`
+- Note: The setup half is src/lib/connectors/setup.test.ts. The claims run one after another: the advisory lock for two simultaneous first claims was added by the fix, was never a bug on main, and is not covered.
 
 ### 575740cd-2: A saturated workspace hides ready work of all others
 

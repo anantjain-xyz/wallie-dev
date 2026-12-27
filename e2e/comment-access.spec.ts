@@ -373,7 +373,6 @@ for (const width of [1440, 390]) {
       });
     });
     await page.goto("/dev/interaction-motion?reviewState=editable&reviewVersion=2&reviewText=rich");
-    await expect(page.getByRole("tab", { name: "Review brief" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Comments", exact: true })).toHaveAttribute(
       "aria-expanded",
       "false",

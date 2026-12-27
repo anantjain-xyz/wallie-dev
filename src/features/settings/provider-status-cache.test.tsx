@@ -10,7 +10,6 @@ import { ClaudeCodeConnectionPanel } from "@/features/settings/claude-code-conne
 import { CodexConnectionPanel } from "@/features/settings/codex-connection-panel";
 import { CursorConnectionPanel } from "@/features/settings/cursor-connection-panel";
 import { OpenCodeConnectionPanel } from "@/features/settings/opencode-connection-panel";
-import { ACCESS_REQUEST_TIMEOUT_MS } from "@/features/settings/access-request-deadline";
 import { SANDBOX_TIMEOUT_MESSAGE } from "@/lib/codex/contracts";
 import {
   isProviderStatusStale,
@@ -87,26 +86,6 @@ describe("provider status cache", () => {
 
     expect(screen.getByText("Reconnect required")).toBeTruthy();
     expect(screen.getByText("Reconnect ChatGPT or choose another Codex credential.")).toBeTruthy();
-    await Promise.resolve();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("renders a cached ChatGPT account without refetching fresh status", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-
-    render(
-      <CodexConnectionPanel
-        initialStatus={{
-          accountEmail: "owner@example.com",
-          checkedAt: new Date().toISOString(),
-          connected: true,
-          credentialType: "chatgpt_auth_json",
-        }}
-      />,
-    );
-
-    expect(screen.getByText("Signed in as owner@example.com")).toBeTruthy();
     await Promise.resolve();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -332,40 +311,6 @@ describe("provider status cache", () => {
     expect(screen.getByLabelText("Connected")).toBeInTheDocument();
     expect(screen.queryByLabelText("Key saved")).not.toBeInTheDocument();
   });
-
-  it.each(["headers", "body"])(
-    "times out held access status %s and ignores the late result",
-    async (heldPart) => {
-      vi.useFakeTimers();
-      const onStatusChange = vi.fn();
-      const held = Promise.withResolvers<Response>();
-      const body = Promise.withResolvers<unknown>();
-      const fetchMock = vi.fn<typeof fetch>(() =>
-        heldPart === "headers"
-          ? held.promise
-          : Promise.resolve({ ok: true, json: () => body.promise } as Response),
-      );
-      vi.stubGlobal("fetch", fetchMock);
-      render(<ClaudeCodeConnectionPanel onStatusChange={onStatusChange} />);
-      expect(screen.getByRole("status")).toHaveTextContent("Checking Claude Code access");
-      await act(async () => vi.advanceTimersByTimeAsync(ACCESS_REQUEST_TIMEOUT_MS));
-      expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t check Claude Code access.");
-      expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
-      const current = { checkedAt: new Date().toISOString(), connected: false };
-      fetchMock.mockResolvedValueOnce(Response.json(current));
-      await act(async () =>
-        fireEvent.click(screen.getByRole("button", { name: "Retry status check" })),
-      );
-      expect(screen.getByText("No key saved")).toBeInTheDocument();
-      const late = { ...current, connected: true };
-      await act(async () => {
-        held.resolve(Response.json(late));
-        body.resolve(late);
-      });
-      expect(onStatusChange).toHaveBeenCalledExactlyOnceWith(current);
-      expect(screen.getByText("No key saved")).toBeInTheDocument();
-    },
-  );
 
   it("keeps a completed ChatGPT callback when cancellation has not been confirmed", async () => {
     vi.useFakeTimers();

@@ -600,16 +600,10 @@ describe("destructive settings dialogs", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({
         invitation: {
-          createdAt: timestamp,
+          ...pendingInvitation,
           email: "new@example.com",
-          expiresAt: timestamp,
           fullName: "New Person",
           id: "invitation-2",
-          lastSentAt: timestamp,
-          role: "member",
-          status: "pending",
-          updatedAt: timestamp,
-          workspaceId,
         },
       }),
     );

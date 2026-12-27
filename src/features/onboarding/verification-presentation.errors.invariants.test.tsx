@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import {
+  githubInstallationPreview,
   onboardingData,
   profile,
   repository,
@@ -93,15 +94,7 @@ function renderRepositoryStep(withCommands: boolean) {
     }),
   ];
   Object.assign(data.setupHealth, buildRepositorySetupHealth(data.github, "repo-a"));
-  data.github.installation = {
-    id: "installation-1",
-    installationId: 1,
-    installationUrl: "https://github.com/settings/installations/1",
-    suspended: false,
-    targetName: "acme",
-    targetType: "Organization",
-    updatedAt: "2026-05-16T18:00:00.000Z",
-  };
+  data.github.installation = githubInstallationPreview;
   render(
     <OverlayProvider>
       <RepositoryAnalysisStep {...stepProps(data)} />

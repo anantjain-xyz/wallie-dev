@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import type { SupabasePublicConfig } from "@/lib/supabase/config";
 import type { Database } from "@/lib/supabase/database.types";
+import { realtimeClient } from "./supabase-realtime.fixtures";
 import { useSessionPrMerge } from "./use-session-pr-merge";
 
 const mocked = vi.hoisted(() => ({
@@ -21,26 +22,6 @@ vi.mock("@/lib/supabase/deferred-browser", async (importOriginal) => ({
   loadSupabaseBrowserClient: mocked.loadClient,
 }));
 
-function realtimeClient(rpc: ReturnType<typeof vi.fn>) {
-  const channel = {
-    on: vi.fn().mockReturnThis(),
-    subscribe: vi.fn().mockReturnThis(),
-  };
-  const client = {
-    auth: {
-      getSession: vi.fn().mockResolvedValue({
-        data: { session: { access_token: "session-token" } },
-        error: null,
-      }),
-    },
-    realtime: { setAuth: vi.fn().mockResolvedValue(undefined) },
-    channel: vi.fn(() => channel),
-    removeChannel: vi.fn(),
-    rpc,
-  };
-  return { client: client as unknown as SupabaseClient<Database>, calls: client, channel };
-}
-
 afterEach(() => {
   cleanup();
   mocked.config = null;
@@ -54,7 +35,7 @@ it("re-reads merge eligibility when the session's PR is published", async () => 
     .fn()
     .mockResolvedValueOnce({ data: { mergesOnFinalApproval: false, request: null }, error: null })
     .mockResolvedValue({ data: { mergesOnFinalApproval: true, request: null }, error: null });
-  const realtime = realtimeClient(rpc);
+  const realtime = realtimeClient({ rpc });
   mocked.loadClient.mockResolvedValue(realtime.client);
 
   const { result, unmount } = renderHook(() => useSessionPrMerge("session", "build:awaiting"));
@@ -82,7 +63,7 @@ it("re-reads merge eligibility when a manager changes the merge setting", async 
     .fn()
     .mockResolvedValueOnce({ data: { mergesOnFinalApproval: false, request: null }, error: null })
     .mockResolvedValue({ data: { mergesOnFinalApproval: true, request: null }, error: null });
-  const realtime = realtimeClient(rpc);
+  const realtime = realtimeClient({ rpc });
   mocked.loadClient.mockResolvedValue(realtime.client);
 
   const { result } = renderHook(() => useSessionPrMerge("session", "build:awaiting"));

@@ -1,7 +1,7 @@
-// Skill lint (audit I5): repository skills under .agents/skills are loaded by
+// Skill lint: repository skills under .agents/skills are loaded by
 // agent runners, including Wallie's Pi runner when it works on this
 // repository, so they must stay well-formed and must not point agents at
-// commands, scripts or remote instructions that do not exist or are unpinned.
+// commands or skills that do not exist.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";

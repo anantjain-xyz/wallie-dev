@@ -174,8 +174,7 @@ describe("bot management contracts", () => {
 });
 
 describe("workspaceBotDetailPath", () => {
-  it("keeps the default bot at /wallie and puts other bots under it", () => {
-    expect(workspaceBotDetailPath("acme", null)).toBe("/w/acme/wallie");
+  it("puts a bot's page under /wallie", () => {
     expect(workspaceBotDetailPath("acme", "00000000-0000-4000-8000-000000000002")).toBe(
       "/w/acme/wallie/00000000-0000-4000-8000-000000000002",
     );

@@ -38,16 +38,12 @@ vi.mock("@/lib/supabase/server", () => ({
 import LoginPage, { generateMetadata } from "@/app/login/page";
 import { emailCodeAuthCookieName, emailSignInRetryCookieName } from "@/lib/auth-email-code-cookie";
 
-const originalVercelEnv = process.env.VERCEL_ENV;
-
 async function readTitle(searchParams: Record<string, string | string[]>) {
   const metadata = await generateMetadata({ searchParams: Promise.resolve(searchParams) });
   return (metadata.title as { absolute: string }).absolute;
 }
 
 function setupAuthenticatedUser() {
-  mocked.cookies.mockResolvedValue({ get: vi.fn(() => undefined) });
-  mocked.createSupabaseServerClient.mockResolvedValue({});
   mocked.getSupabaseUserOrNull.mockResolvedValue({
     email: "new@example.com",
     id: "user-1",
@@ -58,19 +54,12 @@ function setupAuthenticatedUser() {
 
 describe("/login page", () => {
   beforeEach(() => {
-    process.env.VERCEL_ENV = "production";
     mocked.cookies.mockResolvedValue({ get: vi.fn(() => undefined) });
     mocked.createSupabaseServerClient.mockResolvedValue({});
     mocked.getSupabaseUserOrNull.mockResolvedValue(null);
   });
 
   afterEach(() => {
-    if (originalVercelEnv === undefined) {
-      delete process.env.VERCEL_ENV;
-    } else {
-      process.env.VERCEL_ENV = originalVercelEnv;
-    }
-
     mocked.cookies.mockReset();
     mocked.createSupabaseServerClient.mockReset();
     mocked.ensureProfileForUser.mockReset();

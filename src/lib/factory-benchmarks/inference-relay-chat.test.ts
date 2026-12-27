@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { BENCHMARK_INFERENCE_PROVIDERS } from "./inference-providers";
-import { relayBenchmarkInference, type BenchmarkInferenceRelayStore } from "./inference-relay";
+import { relayBenchmarkInference } from "./inference-relay";
+import { relayStore } from "./inference-relay.fixtures";
 import { chatCompletionsRequestSchema } from "./inference-relay-chat";
 
 // The OpenRouter chat-completions relay. The fixtures are responses captured
@@ -51,21 +52,7 @@ function fixture(
   } = {},
 ) {
   const model = input.model ?? streamedModel;
-  const store = {
-    bind: vi.fn<BenchmarkInferenceRelayStore["bind"]>().mockResolvedValue(true),
-    begin: vi.fn<BenchmarkInferenceRelayStore["begin"]>().mockResolvedValue({
-      requestId,
-      model,
-      deadlineAt: new Date(Date.now() + 30_000).toISOString(),
-      encryptedApiKey: "sealed-fixture",
-      providerId: input.providerId ?? "openrouter",
-    }),
-    finish: vi.fn<BenchmarkInferenceRelayStore["finish"]>().mockResolvedValue(true),
-    isOpen: vi.fn<BenchmarkInferenceRelayStore["isOpen"]>().mockResolvedValue(true),
-    recordModelConflict: vi
-      .fn<BenchmarkInferenceRelayStore["recordModelConflict"]>()
-      .mockResolvedValue(true),
-  };
+  const store = relayStore({ requestId, model, providerId: input.providerId ?? "openrouter" });
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockImplementation(
@@ -107,7 +94,7 @@ function settlement(store: { finish: ReturnType<typeof vi.fn> }) {
 }
 
 describe("OpenRouter chat-completions relay", () => {
-  it("relays a captured stream and settles its model, upstream, and usage", async () => {
+  it("relays a captured stream and settles its model and usage", async () => {
     const proof = fixture();
 
     const response = await proof.relay();

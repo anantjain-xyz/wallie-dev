@@ -149,11 +149,7 @@ function costMeasure(
 
 export function costSummary(
   window: AnalyticsWindow,
-  overrides: {
-    delivery?: Partial<Ready<"cost">["costs"]["delivery"]>;
-    operating?: Partial<Ready<"cost">["costs"]["delivery"]>;
-    summary?: Partial<Ready<"cost">>;
-  } = {},
+  overrides: { delivery?: Partial<Ready<"cost">["costs"]["delivery"]> } = {},
 ): Ready<"cost"> {
   return {
     ...window,
@@ -177,13 +173,11 @@ export function costSummary(
         pendingAttempts: 3,
         unlinkedAttempts: 11,
         knownCostPerObservedMergeUsd: 10.97,
-        ...overrides.operating,
       }),
     },
     unavailableCostCategories: [
       { category: "evaluation", state: "unavailable", reason: "not recorded" },
     ],
-    ...overrides.summary,
   };
 }
 

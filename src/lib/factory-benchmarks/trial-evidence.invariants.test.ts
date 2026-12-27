@@ -6,103 +6,21 @@ import { describe, expect, it } from "vitest";
 
 import { BenchmarkComparisonError } from "./comparison";
 import { readBenchmarkTrialPageEvidence } from "./trial-evidence";
-import type { BenchmarkTrialEvidence } from "./trial-evidence-contracts";
+import { trialEvidence, trialScore, uuid } from "./trial-evidence.fixtures";
 
-const uuid = (value: number) => `83600000-0000-4000-8000-${String(value).padStart(12, "0")}`;
-const commit = "a".repeat(40);
-const digest = "c".repeat(64);
 const patch = "+approved change";
 
-function evidence(runStatus: "running" | "success"): BenchmarkTrialEvidence {
-  const noMedia = {
-    availability: "unavailable" as const,
-    owner: null,
-    mediaPlanMatched: false,
-    transcriptExpiredAt: null,
+function evidence(runStatus: "running" | "success") {
+  const detail = trialEvidence();
+  detail.trial.status = runStatus === "running" ? "running" : "succeeded";
+  detail.output.owner!.runStatus = runStatus;
+  detail.diff = {
+    availability: "available",
+    patch,
+    sha256: createHash("sha256").update(patch).digest("hex"),
   };
-  return {
-    workspaceId: uuid(1),
-    factoryId: uuid(2),
-    experimentId: uuid(3),
-    suite: { id: uuid(4), revisionId: uuid(5), revisionNumber: 1, name: "Fixture suite" },
-    trial: {
-      id: uuid(6),
-      repetition: 1,
-      seed: 0,
-      timeoutMs: 60_000,
-      eligibility: "eligible",
-      eligibilityReason: null,
-      status: runStatus === "running" ? "running" : "succeeded",
-      reason: null,
-      admitted: true,
-      started: true,
-    },
-    task: {
-      id: uuid(7),
-      revisionId: uuid(8),
-      revisionNumber: 1,
-      name: "Fixture task",
-      acceptanceCriteria: "Keep the exact fixture.",
-      acceptanceTruncated: false,
-      tags: [],
-    },
-    candidate: {
-      key: digest,
-      position: 1,
-      definitionRevisionId: uuid(9),
-      definitionDigest: digest,
-      harness: "codex",
-      model: "fixture",
-      workerRuntime: "workerd",
-      sandboxProvider: "vercel",
-    },
-    frozenInputs: {
-      policyRevisionId: uuid(10),
-      policyDigest: digest,
-      checkoutSha: commit,
-      inputSha: commit,
-      sourceDefinitionRevisionId: null,
-      sourceDefinitionDigest: null,
-      contextManifestSha256: null,
-    },
-    source: noMedia,
-    output: {
-      ...noMedia,
-      availability: "available",
-      owner: {
-        sessionId: uuid(13),
-        runId: uuid(14),
-        jobId: uuid(15),
-        attemptCount: 1,
-        runStatus,
-        commitSha: commit,
-        treeSha: commit,
-      },
-      inputCommitSha: commit,
-      inputTreeSha: commit,
-      resultDigest: digest,
-      validation: null,
-    },
-    diff: {
-      availability: "available",
-      patch,
-      sha256: createHash("sha256").update(patch).digest("hex"),
-    },
-    scores: [
-      {
-        scorerRevisionId: uuid(17),
-        scorerId: uuid(18),
-        name: "Fixture scorer",
-        revisionNumber: 1,
-        status: "pass",
-        reason: null,
-        score: { kind: "boolean", value: true },
-        explanation: "The evidence supports the score.",
-        evidenceAvailability: "available",
-        evidenceLocations: [],
-      },
-    ],
-  };
+  detail.scores = [trialScore];
+  return detail;
 }
 
 type Answer = { status: number; code?: string };

@@ -4,10 +4,15 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { verificationCheck, verificationData } from "@/features/onboarding/fixtures";
+import {
+  githubInstallationPreview,
+  verificationCheck,
+  verificationData,
+} from "@/features/onboarding/fixtures";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import { WORKSPACE_ONBOARDING_STEPS } from "@/lib/onboarding/contracts";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
+import { stepFooter } from "@/features/onboarding/step-footer.fixtures";
 import VerifyStep from "@/features/onboarding/steps/verify-step";
 import type { OnboardingStepProps } from "@/features/onboarding/steps/types";
 
@@ -36,12 +41,6 @@ afterEach(() => {
 
 function verifyPanel() {
   return within(screen.getByRole("region", { name: "Verify setup" }));
-}
-
-function stepFooter() {
-  const element = document.querySelector<HTMLElement>("[data-onboarding-step-footer]");
-  if (!element) throw new Error("The step footer was not rendered.");
-  return within(element);
 }
 
 /**
@@ -471,15 +470,7 @@ describe("onboarding verification", () => {
       const data = verificationData();
       data.onboarding.status = "completed";
       data.onboarding.selectedGithubRepositoryId = null;
-      data.github.installation = {
-        id: "installation-1",
-        installationId: 123,
-        installationUrl: "https://github.com/settings/installations/123",
-        suspended: false,
-        targetName: "wallie",
-        targetType: "Organization",
-        updatedAt: "2026-09-06T19:00:00.000Z",
-      };
+      data.github.installation = githubInstallationPreview;
       data.github.repositories[0]!.isArchived = archived;
       data.github.primaryProfile = null;
       Object.assign(data.setupHealth, buildRepositorySetupHealth(data.github));

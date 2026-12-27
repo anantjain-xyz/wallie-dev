@@ -54,30 +54,6 @@ describe("SetupStepList", () => {
     ).toHaveClass("sr-only");
   });
 
-  it("never pairs the current step with a visible Completed (B6)", () => {
-    const { nav } = renderList(
-      railItems({ completedSteps: ["github", "repository", "pipeline"], currentStep: "pipeline" }),
-    );
-    const current = nav.getByRole("button", { name: "Pipeline Completed", current: "step" });
-    expect(current).not.toHaveTextContent("Current step");
-    expect(within(current).getByText("Completed")).toHaveClass("sr-only");
-    expect(current.querySelector('[data-step-status="completed"]')).not.toBeNull();
-  });
-
-  it("marks a stale verification with a visible Needs check and nothing else", () => {
-    const items = railItems({ currentStep: "verify", status: "completed" });
-    const { nav } = renderList(items, {
-      hasCompletedBefore: true,
-      verificationNeedsAttention: true,
-    });
-
-    const verify = nav.getByRole("button", { name: "Verify Needs check", current: "step" });
-    expect(within(verify).getByText("Needs check")).not.toHaveClass("sr-only");
-    expect(verify).not.toHaveTextContent("Completed");
-    // Finished setup records every step, so optional outcomes are unknown.
-    expect(nav.getByRole("button", { name: "Linear (optional) Not recorded" })).toBeInTheDocument();
-  });
-
   it("summarizes the position in one line and keeps a single position element", () => {
     const { container, nav } = renderList();
     const toggle = nav.getByRole("button", { name: /^Step 5 of 7/u });

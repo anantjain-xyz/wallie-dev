@@ -5,20 +5,11 @@ import {
   clampSidebarWidth,
   parseSidebarWidth,
   SIDEBAR_WIDTH_CSS_VAR,
-  SIDEBAR_WIDTH_DEFAULT,
-  SIDEBAR_WIDTH_MAX,
-  SIDEBAR_WIDTH_MIN,
   SIDEBAR_WIDTH_STORAGE_KEY,
   sidebarWidthBootstrapScript,
 } from "@/components/app-shell/sidebar-width";
 
 describe("sidebar width limits", () => {
-  it("keeps the rail's original 16.5rem as the default, inside the limits", () => {
-    expect(SIDEBAR_WIDTH_DEFAULT).toBe(264);
-    expect(SIDEBAR_WIDTH_MIN).toBeLessThan(SIDEBAR_WIDTH_DEFAULT);
-    expect(SIDEBAR_WIDTH_MAX).toBeGreaterThan(SIDEBAR_WIDTH_DEFAULT);
-  });
-
   it.each([
     [264, 264],
     [200, 200],

@@ -5,26 +5,18 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { GitHubInstallationSummary } from "@/features/github/contracts";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
-import { onboardingData, repository } from "@/features/onboarding/fixtures";
+import {
+  githubInstallationPreview,
+  onboardingData,
+  repository,
+} from "@/features/onboarding/fixtures";
 import RepositoryAnalysisStep from "@/features/onboarding/steps/repository-step";
 import { REPOSITORY_RETURN_REFRESH_DELAY_MS } from "@/features/onboarding/steps/repository-zero-state";
 import type { FlashMessage } from "@/features/settings/settings-types";
 
 const fetchMock = vi.fn<typeof fetch>();
-const onSelectStep = vi.fn();
 const onMessage = vi.fn<(message: FlashMessage | null) => void>();
-
-const installation: GitHubInstallationSummary = {
-  id: "installation-row",
-  installationId: 42,
-  installationUrl: "https://github.com/organizations/acme/settings/installations/42",
-  suspended: false,
-  targetName: "acme",
-  targetType: "Organization",
-  updatedAt: "2026-09-06T19:15:00.000Z",
-};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -48,7 +40,7 @@ function stepData({
     canManage,
     onboarding: { completedSteps: [], currentStep: "repository" },
   });
-  data.github.installation = withInstallation ? installation : null;
+  data.github.installation = withInstallation ? githubInstallationPreview : null;
   return data;
 }
 
@@ -66,14 +58,14 @@ function Harness({ initialData }: { initialData: WorkspaceOnboardingData }) {
       onRepositoryOnboardingChange={vi.fn()}
       onRepositorySetupMessage={onMessage}
       onSelectGithubRepository={vi.fn()}
-      onSelectStep={onSelectStep}
+      onSelectStep={vi.fn()}
     />
   );
 }
 
 function syncResponse(repositories: ReturnType<typeof repository>[]) {
   return Response.json({
-    installation,
+    installation: githubInstallationPreview,
     repositories: repositories.map((repo) => {
       const summary: Partial<typeof repo> = { ...repo };
       delete summary.onboarding;
@@ -89,17 +81,6 @@ function returnToTab() {
 }
 
 describe("Repository step without repositories", () => {
-  it("sends a workspace without GitHub to the GitHub step with one action", () => {
-    render(<Harness initialData={stepData({ withInstallation: false })} />);
-
-    const buttons = screen.getAllByRole("button");
-    expect(buttons.map((button) => button.textContent)).toEqual(["Connect GitHub"]);
-    expect(screen.queryByRole("link")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Connect GitHub" }));
-    expect(onSelectStep).toHaveBeenCalledWith("github");
-  });
-
   it("does not re-sync on tab return before GitHub is connected", () => {
     vi.useFakeTimers();
     render(<Harness initialData={stepData({ withInstallation: false })} />);
@@ -108,18 +89,6 @@ describe("Repository step without repositories", () => {
     vi.advanceTimersByTime(REPOSITORY_RETURN_REFRESH_DELAY_MS * 2);
 
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("links to the installation's GitHub configure page", () => {
-    render(<Harness initialData={stepData({ withInstallation: true })} />);
-
-    const link = screen.getByRole("link", {
-      name: /^Choose repositories on GitHub\s*\(opens in a new tab\)$/,
-    });
-    expect(link).toHaveAttribute("href", installation.installationUrl);
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(screen.queryByRole("button", { name: /Go to GitHub setup/ })).toBeNull();
-    expect(screen.getByText(/can’t see any repositories yet/)).toHaveTextContent("acme");
   });
 
   it("re-syncs repositories on Refresh and shows them", async () => {

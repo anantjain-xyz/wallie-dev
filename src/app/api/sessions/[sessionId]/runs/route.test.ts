@@ -55,8 +55,10 @@ describe("GET /api/sessions/[sessionId]/runs", () => {
     mocked.loadWallieRunPage.mockResolvedValue({ nextCursor: null, runs: [] });
   });
 
-  it("returns a typed older page for a complete stable cursor", async () => {
-    const createdAt = "2026-07-18T12:00:00.000Z";
+  it.each([
+    ["a UTC", "2026-07-18T12:00:00.000Z"],
+    ["a PostgREST offset", "2026-07-18T12:00:00.000+00:00"],
+  ])("returns a typed older page for a stable cursor with %s timestamp", async (_, createdAt) => {
     const response = await GET(
       new Request(
         `http://localhost/api/sessions/${sessionId}/runs?createdAt=${encodeURIComponent(createdAt)}&id=${runId}`,
@@ -69,21 +71,6 @@ describe("GET /api/sessions/[sessionId]/runs", () => {
       expect.objectContaining({ cursor: { createdAt, id: runId }, sessionId }),
     );
     await expect(response.json()).resolves.toEqual({ nextCursor: null, runs: [] });
-  });
-
-  it("accepts PostgREST offset timestamps in the stable cursor", async () => {
-    const createdAt = "2026-07-18T12:00:00.000+00:00";
-    const response = await GET(
-      new Request(
-        `http://localhost/api/sessions/${sessionId}/runs?createdAt=${encodeURIComponent(createdAt)}&id=${runId}`,
-      ),
-      { params: Promise.resolve({ sessionId }) },
-    );
-
-    expect(response.status).toBe(200);
-    expect(mocked.loadWallieRunPage).toHaveBeenCalledWith(
-      expect.objectContaining({ cursor: { createdAt, id: runId }, sessionId }),
-    );
   });
 
   it("rejects partial cursors", async () => {
