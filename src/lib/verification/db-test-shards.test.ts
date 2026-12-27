@@ -55,7 +55,7 @@ describe("partitionDbTests", () => {
 
   it("weighs unrecorded or invalid entries as the median recorded weight", () => {
     const weights = { a: 1, b: 2, c: 9, bad: Number.NaN };
-    // Median of 1, 2, 9 is 2: c alone, then a + new + bad (1 + 2 + 2) vs b (2).
+    // The median of 1, 2 and 9 is 2, so the loads are c = 9, b + new = 4 and a + bad = 3.
     expect(partitionDbTests(["a", "b", "c", "new", "bad"], weights, 3)).toEqual([
       ["c"],
       ["b", "new"],
