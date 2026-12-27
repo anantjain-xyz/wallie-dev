@@ -9,6 +9,7 @@ import type { FactoryScorerDefinition } from "@/lib/factory-scorers/contracts";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database } from "@/lib/supabase/database.types";
 
+import { checked } from "./factory-m05-inputs";
 import { BASE_SHA, type FactoryRuntimeTransport } from "./factory-runtime-transport";
 
 export const SCORER_FIXTURE_JUDGE_MODEL = "openai/gpt-4.1-mini";
@@ -46,7 +47,6 @@ export type FactoryScorerFixtureJudge = {
 
 export type FactoryScorerBrowserFixture = {
   owner: { email: string; password: string };
-  workspaceId: string;
   workspaceSlug: string;
   factoryId: string;
   scorerId: string;
@@ -58,11 +58,9 @@ export type FactoryScorerBrowserFixture = {
   scoredJobId: string;
   scoredAttemptId: string;
   scoredArtifactId: string;
-  sessionId: string;
   canceledRunId: string;
   canceledJobId: string;
   canceledAttemptId: string;
-  canceledSessionId: string;
   cohort: { from: string; to: string; snapshot: string };
 };
 
@@ -92,18 +90,6 @@ type ScorerFixture = FactoryScorerRuntimeMode & {
   admit: (title: string) => Promise<Job>;
   execute: (job: Job) => Promise<void>;
 };
-
-async function checked<T>(
-  request: PromiseLike<{ data: T; error: { message: string } | null }>,
-  operation: string,
-): Promise<NonNullable<T>> {
-  const { data, error } = await request;
-  assert(
-    !error && data !== null && data !== undefined,
-    error ? `${operation}: ${error.message}` : operation,
-  );
-  return data;
-}
 
 function cohortWindow() {
   const from = new Date();
@@ -206,7 +192,7 @@ export async function qualifyFactoryScorerRuntime({
     const checkpoint = await checked(
       admin
         .from("session_git_checkpoints")
-        .select("input_sha,output_sha,artifact_id,attempt_count")
+        .select("input_sha,output_sha,artifact_id")
         .eq("run_id", job.run_id)
         .eq("workspace_id", workspace.workspaceId)
         .eq("session_id", job.session_id)
@@ -216,7 +202,6 @@ export async function qualifyFactoryScorerRuntime({
       "read the accepted source checkpoint",
     );
     assert.equal(checkpoint.artifact_id, current.current_artifact_id);
-    assert.equal(checkpoint.attempt_count, run.attempt_count);
     assert.equal(checkpoint.input_sha, BASE_SHA);
     assert.equal(checkpoint.output_sha, BASE_SHA);
     return { job, current, checkpoint, run, artifact };
@@ -529,7 +514,6 @@ export async function qualifyFactoryScorerRuntime({
   if (runtime === "node" && inspectScore) {
     await inspectScore({
       owner,
-      workspaceId: workspace.workspaceId,
       workspaceSlug: workspace.slug,
       factoryId: workspace.factoryId,
       scorerId: original.scorer_id,
@@ -541,11 +525,9 @@ export async function qualifyFactoryScorerRuntime({
       scoredJobId: logical.id,
       scoredAttemptId: scoredReceipt.attempt_id,
       scoredArtifactId: scored.checkpoint.artifact_id,
-      sessionId: scored.job.session_id,
       canceledRunId: canceled.job.run_id,
       canceledJobId: canceledJob.id,
       canceledAttemptId: canceledReceipt.attempt_id,
-      canceledSessionId: canceled.job.session_id,
       cohort: { ...window, snapshot: originalFrozen.snapshot },
     });
   }

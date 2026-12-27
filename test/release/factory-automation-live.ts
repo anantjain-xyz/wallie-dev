@@ -332,7 +332,7 @@ async function run(signal: AbortSignal) {
     replay({
       stack,
       appDirectory,
-      rawTag: fixtureTagSchema.parse(values.tag),
+      tag: fixtureTagSchema.parse(values.tag),
       effectlessSmokeTag: values["effectless-smoke-tag"],
       signal,
     }),
@@ -342,13 +342,13 @@ async function run(signal: AbortSignal) {
 async function replay({
   stack,
   appDirectory,
-  rawTag,
+  tag,
   effectlessSmokeTag,
   signal,
 }: {
   stack: ReturnType<typeof readStack>;
   appDirectory: string;
-  rawTag: string;
+  tag: string;
   effectlessSmokeTag: boolean;
   signal: AbortSignal;
 }) {
@@ -361,7 +361,7 @@ async function replay({
     !before.error && before.count === 0,
     "Use an exclusive local database reset without demo data.",
   );
-  const github = await openLiveGitHubFixture({ rawTag, signal, effectlessSmokeTag });
+  const github = await openLiveGitHubFixture({ tag, signal, effectlessSmokeTag });
   const key = randomBytes(32).toString("hex");
   const signingSecret = randomBytes(24).toString("base64url");
   const token = issueFactoryMachineTokenSecret();
@@ -438,12 +438,11 @@ async function replay({
       p_factory_id: seed.factoryId,
       p_command_id: seed.commandId,
     };
-    const fixture = seed;
     const readDelivery = async () =>
       factoryDeliveryCommandSchema.parse(
         rpcValue(
           await admin
-            .rpc("read_factory_delivery_command", { ...scope, p_actor_user_id: fixture.ownerId })
+            .rpc("read_factory_delivery_command", { ...scope, p_actor_user_id: seed.ownerId })
             .abortSignal(signal),
         ),
       );
@@ -556,12 +555,12 @@ async function replay({
       expectedStatus: number,
     ) {
       const body = JSON.stringify({
-        sourceId: fixture.sourceId,
+        sourceId: seed.sourceId,
         environment: fixtureEnvironment,
         externalDeploymentId: commandId,
         revision,
         outcome,
-        sourceRevision: fixture.sourceRevision,
+        sourceRevision: seed.sourceRevision,
         providerOccurredAt: evidence.completedAt,
       });
       const response = await post(
@@ -580,7 +579,7 @@ async function replay({
       );
       const receipt = factoryDeploymentObservationRoute.response.parse(await response.json());
       assert.equal(receipt.outcome, outcome);
-      assert.equal(receipt.sourceRevision, fixture.sourceRevision);
+      assert.equal(receipt.sourceRevision, seed.sourceRevision);
       assert(receipt.authoritativeOccurredAt);
       assert.equal(Date.parse(receipt.authoritativeOccurredAt), Date.parse(evidence.completedAt));
       return receipt;
@@ -644,7 +643,7 @@ async function replay({
       env,
     );
     const incident = await waitFor(worker, 85_000, signal, async () =>
-      readIncident(stack.database, fixture, queued.incidentId),
+      readIncident(stack.database, seed, queued.incidentId),
     );
     await worker.stop();
     worker = undefined;

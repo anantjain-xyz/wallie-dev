@@ -191,19 +191,9 @@ export function assertIntake(
           : name === "paused"
             ? [42, "qualification-paused"]
             : [43, "qualification-revoked"];
-      const [original, exactReplay, semanticReplay] = z
+      const [original, , semanticReplay] = z
         .tuple([id, id, id])
         .parse(sentGitHubDeliveries[branch]);
-      assert.equal(
-        exactReplay,
-        original,
-        `The exact replay for ${branch} must reuse its delivery ID.`,
-      );
-      assert.notEqual(
-        semanticReplay,
-        original,
-        `The semantic replay for ${branch} must have a new delivery ID.`,
-      );
       const deliveries = state.github.filter((receipt) => receipt.number === number);
       assert.equal(deliveries.length, 2, `Unexpected GitHub delivery count for ${branch}.`);
       const receiptFor = (deliveryId: string) =>

@@ -23,10 +23,8 @@ import {
   publishImprovementLoop,
   readImprovementLoopGitHubInstallation,
 } from "../test/release/factory-improvement-loop-publication";
-import {
-  assertImprovementLoopProject,
-  prepareImprovementLoopSource,
-} from "../test/release/factory-improvement-loop-source";
+import { assertImprovementLoopProject } from "../test/release/factory-improvement-loop-project";
+import { prepareImprovementLoopSource } from "../test/release/factory-improvement-loop-source";
 import { qualifyImprovementLoopValidation } from "../test/release/factory-improvement-loop-validation";
 
 const statusSchema = z.object({
