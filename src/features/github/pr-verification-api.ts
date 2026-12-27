@@ -643,7 +643,8 @@ export async function collectPrVerification(input: {
       source: "policy",
     }));
     let protection: "verified" | "unknown" = "verified";
-    let minimumApprovals = config.requirements.minimumApprovals;
+    // Approvals GitHub's own rules require; the policy can only raise the minimum.
+    let ruleApprovals = 0;
     let codeOwnersRequired = false;
     let requireResolvedThreads = config.requirements.requireResolvedThreads;
     let strictChecks = false;
@@ -686,7 +687,7 @@ export async function collectPrVerification(input: {
         );
       } else if (rule.type === "pull_request") {
         const parameters = parse(pullRequestRuleSchema, rule.parameters);
-        minimumApprovals = Math.max(minimumApprovals, parameters.required_approving_review_count);
+        ruleApprovals = Math.max(ruleApprovals, parameters.required_approving_review_count);
         codeOwnersRequired ||= parameters.require_code_owner_review;
         requireResolvedThreads ||= parameters.required_review_thread_resolution;
       } else if (!["deletion", "non_fast_forward", "creation"].includes(rule.type)) {
@@ -816,8 +817,8 @@ export async function collectPrVerification(input: {
           addClassicChecks(classic.required_status_checks);
         }
         if (classic.required_pull_request_reviews) {
-          minimumApprovals = Math.max(
-            minimumApprovals,
+          ruleApprovals = Math.max(
+            ruleApprovals,
             classic.required_pull_request_reviews.required_approving_review_count,
           );
           codeOwnersRequired ||= classic.required_pull_request_reviews.require_code_owner_reviews;
@@ -974,6 +975,7 @@ export async function collectPrVerification(input: {
         )
         .map((review) => review.author!.login.toLowerCase()),
     ).size;
+    const minimumApprovals = Math.max(config.requirements.minimumApprovals, ruleApprovals);
     let reviewOutcome: Outcome = "passed";
     if (
       graph.reviewDecision === "CHANGES_REQUESTED" ||
@@ -988,7 +990,9 @@ export async function collectPrVerification(input: {
       reviewOutcome = "blocked";
       add("github_approvals_required");
     }
-    if ((minimumApprovals > 0 || codeOwnersRequired) && graph.reviewDecision === null) {
+    // GitHub leaves the decision null when its rules require no review, even on
+    // an approved PR, so a minimum set only by the policy rests on the count.
+    if ((ruleApprovals > 0 || codeOwnersRequired) && graph.reviewDecision === null) {
       reviewOutcome = "unknown";
       add("github_review_decision_unknown");
     }
