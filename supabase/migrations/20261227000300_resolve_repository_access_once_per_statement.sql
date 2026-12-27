@@ -5,13 +5,14 @@
 -- 3,000 repositories of a large GitHub organization made thousands of helper
 -- calls. Like sessions and agent_runs since 20261226190100, both policies now
 -- compare the row with the caller's factories, which Postgres resolves once per
--- statement.
+-- statement. The next migration does the same for workspace_repository_profiles.
 --
 -- Visible rows do not change.
 --
--- Both policy changes need an exclusive lock, held until commit. While one waits
--- for running queries, new reads of that table wait too, for at most the lock
--- timeout.
+-- The change needs an exclusive lock. While it waits for running queries, new
+-- reads of the table wait too, for at most the lock timeout. Each table has its
+-- own migration, so neither lock is held while waiting for the other: a profile
+-- save, which locks profiles and then repositories, cannot deadlock with them.
 
 set lock_timeout = '5s';
 
@@ -19,15 +20,4 @@ set lock_timeout = '5s';
 -- foreign key to factories, and factories.id is its primary key.
 alter policy github_repositories_select_membership on public.github_repositories using (
   factory_id = any ((select internal.current_user_factory_ids())::uuid[])
-);
-
--- Keep the scalar subquery: it stays a primary-key probe per profile. As EXISTS
--- or IN, the planner may hash every tenant's repositories instead.
-alter policy workspace_repository_profiles_select_membership on public.workspace_repository_profiles using (
-  (
-    select repository.factory_id
-    from public.github_repositories repository
-    where repository.id = workspace_repository_profiles.github_repository_id
-      and repository.workspace_id = workspace_repository_profiles.workspace_id
-  ) = any ((select internal.current_user_factory_ids())::uuid[])
 );
