@@ -484,6 +484,8 @@ function PipelinePageContent({
   const refreshInFlight = useRef(false);
   const refreshGeneration = useRef(0);
   const recoveryChanges = useRef<PipelineRecoveryChanges | null>(null);
+  // The last status seen in realtime for each run, by run ID.
+  const liveRunStatuses = useRef(new Map<string, string>());
   const leaveUnavailableWorkspace = useCallback(
     (status: number) => {
       if (accessLostRef.current) return;
@@ -587,6 +589,8 @@ function PipelinePageContent({
           setFilterError(undefined);
         } catch {
           if (current()) {
+            // The change behind this read is still not shown, so the next run update reads again.
+            liveRunStatuses.current.clear();
             setFilterError({ href: filterHref, revision: requestRevision });
           }
         }
@@ -624,6 +628,8 @@ function PipelinePageContent({
         pullRequests: new Map(),
       };
       recoveryChanges.current = changes;
+      // Changes can have been missed before this read, so no status seen earlier is proof of "unchanged".
+      liveRunStatuses.current.clear();
       try {
         const response = await fetch(dashboardHref, { cache: "no-store", signal });
         if (signal.aborted || generation !== refreshGeneration.current) return;
@@ -925,10 +931,13 @@ function PipelinePageContent({
                 },
                 (payload) => {
                   if (!isCurrent()) return;
-                  if (filterHrefRef.current) invalidateFilters();
                   if (payload.eventType === "DELETE") {
+                    if (filterHrefRef.current) invalidateFilters();
                     const deletedRun = payload.old as { id?: string } | null;
-                    if (deletedRun?.id) pageChanges.current?.deletedRunIds.add(deletedRun.id);
+                    if (deletedRun?.id) {
+                      liveRunStatuses.current.delete(deletedRun.id);
+                      pageChanges.current?.deletedRunIds.add(deletedRun.id);
+                    }
                     return;
                   }
 
@@ -936,6 +945,13 @@ function PipelinePageContent({
                     Tables<"agent_runs">,
                     "id" | "session_id" | "status"
                   >;
+                  // Each agent event updates its run's activity time. A filtered board matches and
+                  // shows only the run's status, so other updates do not reload it.
+                  const changed =
+                    payload.eventType === "INSERT" ||
+                    liveRunStatuses.current.get(run.id) !== run.status;
+                  liveRunStatuses.current.set(run.id, run.status);
+                  if (filterHrefRef.current && changed) invalidateFilters();
                   const priorRun = recoveryChanges.current?.runs.get(run.session_id);
                   recoveryChanges.current?.runs.set(run.session_id, {
                     runId: run.id,
