@@ -55,12 +55,7 @@ import {
   mapActivityEvent,
   mapRealtimeWorkerMessage,
 } from "@/features/wallie/activity-events";
-import type {
-  WallieRun,
-  WallieRunMessage,
-  WallieRunMode,
-  WallieSessionData,
-} from "@/features/wallie/types";
+import type { WallieRun, WallieRunMessage, WallieSessionData } from "@/features/wallie/types";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import {
   loadSupabaseBrowserClient,
@@ -700,22 +695,24 @@ function SessionWalliePanelContent({
   ]);
 
   const blockingReasonsFor = useCallback(
-    (mode: WallieRunMode) =>
+    (action: "start" | "retry") =>
       buildWallieBlockingReasons({
         hasActiveRun: false,
-        mode,
+        mode: initialData.mode,
         repository: initialData.repository,
+        requiresRepository: action === "retry",
         requiresVercelSandbox: initialData.requiresVercelSandbox,
         vercelSandboxConnection: initialData.vercelSandboxConnection,
       }),
     [
+      initialData.mode,
       initialData.repository,
       initialData.requiresVercelSandbox,
       initialData.vercelSandboxConnection,
     ],
   );
 
-  const blockingReasons = blockingReasonsFor(initialData.mode);
+  const blockingReasons = blockingReasonsFor("start");
   const isArchived = Boolean(session.archivedAt);
   const historicalRuns = useMemo(
     () => displayRuns.filter((run) => run.id !== summaryRunId),
@@ -744,10 +741,12 @@ function SessionWalliePanelContent({
   }, [historicalRuns, runs]);
   const retryConfiguration = initialData.factoryPinned
     ? "Uses the session’s pinned factory configuration."
-    : "Execution uses code mode if a repository is linked when the attempt starts, otherwise project mode.";
+    : initialData.repository
+      ? "Uses the session’s repository and the current workspace settings."
+      : undefined;
   const retryDescription = (run: WallieRun) => {
     // A disabled Retry explains what blocks it instead of describing an action it can't take.
-    const blockers = blockingReasonsFor(run.runType);
+    const blockers = blockingReasonsFor("retry");
     if (blockers.length > 0) {
       return `Retry is unavailable. ${blockers.map((reason) => reason.message).join(" ")}`;
     }
@@ -770,7 +769,7 @@ function SessionWalliePanelContent({
         actionPendingRef.current ||
         retryUnavailableReason ||
         !source?.canRetry ||
-        blockingReasonsFor(source.runType).length > 0
+        blockingReasonsFor("retry").length > 0
       ) {
         return;
       }
@@ -1031,7 +1030,7 @@ function SessionWalliePanelContent({
       onRetry={handleRetryRun}
       onToggle={handleToggleRun}
       renderNow={renderNow}
-      retryLocked={pendingActionId !== null || blockingReasonsFor(run.runType).length > 0}
+      retryLocked={pendingActionId !== null || blockingReasonsFor("retry").length > 0}
       retryStageName={presentation?.currentStage.name}
       retryDescription={retryDescription(run)}
       retryConfiguration={retryConfiguration}
@@ -1126,9 +1125,7 @@ function SessionWalliePanelContent({
               onRetry={handleRetryRun}
               onToggle={handleToggleRun}
               renderNow={renderNow}
-              retryLocked={
-                pendingActionId !== null || blockingReasonsFor(summaryRun.runType).length > 0
-              }
+              retryLocked={pendingActionId !== null || blockingReasonsFor("retry").length > 0}
               retryStageName={presentation?.currentStage.name}
               retryDescription={retryDescription(summaryRun)}
               retryConfiguration={retryConfiguration}

@@ -76,6 +76,20 @@ describe("buildWallieBlockingReasons", () => {
     expect(reasons[0]!.code).toBe("repository_unavailable");
   });
 
+  it.each(["code", "project"] as const)(
+    "blocks a retry without a repository in %s mode",
+    (mode) => {
+      const reasons = buildWallieBlockingReasons({
+        hasActiveRun: false,
+        mode,
+        repository: null,
+        requiresRepository: true,
+        vercelSandboxConnection: connectedVercel,
+      });
+      expect(reasons.map(({ code }) => code)).toEqual(["repository_unavailable"]);
+    },
+  );
+
   it("no reasons when project mode is configured", () => {
     const reasons = buildWallieBlockingReasons({
       hasActiveRun: false,

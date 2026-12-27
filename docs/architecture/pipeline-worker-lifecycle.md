@@ -288,6 +288,28 @@ request produces a conflict. Browser creation uses default factory admission.
 Existing browser cancels still require an in-progress phase and use the same
 cancellation and cleanup operations.
 
+### Session repository
+
+A session writes only to the repository it records at creation. A request that
+names neither a factory nor a repository records the workspace default at that
+moment: the primary repository profile, then the onboarding selection, then the
+first active repository. The New session dialog sends the repository it shows,
+or none when no active repository exists. A session on a pinned factory definition follows
+its admission receipt; see
+[Repository bindings](factory-session-inputs.md#repository-bindings).
+
+`resolveEffectiveSessionRepository` and `get_session_detail_page` read the
+recorded repository and nothing else. A session without one never takes one that
+the workspace links, selects or names in a pull request later. Its attempt fails
+before a sandbox starts, and a retry is refused with `repository_unavailable`
+before anything is queued, whatever `run_type` the earlier run stored. The way
+on is a new session. Disconnecting a repository clears it from the unpinned
+sessions that recorded it, so they are refused in the same way.
+
+Migration `20261228002100` recorded a repository for older sessions that had
+found one through their Git lineage, latest pull request, primary profile or
+onboarding selection.
+
 ## Shared conversation
 
 Each session owns one conversation. The initial request, review-ready

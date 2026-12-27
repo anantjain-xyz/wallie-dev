@@ -677,7 +677,9 @@ async function runStage(input: {
       throw new Error(
         priorGitInput
           ? "The pinned Git input's repository connection is unavailable. Restore the original repository connection before retrying."
-          : "No GitHub installation or repository found for workspace. Connect a GitHub repository in workspace settings.",
+          : repository.repositoryId
+            ? "No GitHub installation or repository found for workspace. Connect a GitHub repository in workspace settings."
+            : "Session has no GitHub repository. Start a new session with one.",
       );
     }
     // The saved name is history: a renamed repository keeps its row.

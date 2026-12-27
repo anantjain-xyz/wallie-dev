@@ -370,9 +370,10 @@ describe("SessionWalliePanel run history lifecycle", () => {
 
   it.each([
     { sessionMode: "project", sourceMode: "code", blocked: true },
+    { sessionMode: "project", sourceMode: "project", blocked: true },
     { sessionMode: "code", sourceMode: "project", blocked: false },
   ] as const)(
-    "checks setup for the selected $sourceMode run rather than current $sessionMode mode",
+    "checks a retry of a $sourceMode run against the repository of a $sessionMode session",
     ({ sessionMode, sourceMode, blocked }) => {
       const fake = fakeSupabase();
       const view = panel(
@@ -388,7 +389,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
             }),
           ],
           false,
-          { mode: sessionMode, repository: null },
+          { mode: sessionMode, ...(blocked ? { repository: null } : {}) },
         ),
         fake.supabase,
         {
@@ -409,7 +410,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       if (blocked) {
         // A disabled Retry says what blocks it, not what it would do.
         expect(description?.textContent).toBe(
-          "Retry is unavailable. This run requires a linked repository. Link a GitHub repository before retrying.",
+          "Retry is unavailable. This session has no GitHub repository. Start a new session with one.",
         );
       } else {
         expect(description?.textContent).toContain("Queues another attempt for Build.");
@@ -420,9 +421,11 @@ describe("SessionWalliePanel run history lifecycle", () => {
         );
       }
       fireEvent.click(history.getByText("Run details"));
-      expect(history.getByText(/Requires setup for this run/).textContent).toContain(
-        `Requires setup for this run’s ${sourceMode} mode. Execution uses code mode if a repository is linked when the attempt starts, otherwise project mode.`,
-      );
+      expect(
+        Boolean(
+          history.queryByText("Uses the session’s repository and the current workspace settings."),
+        ),
+      ).toBe(!blocked);
     },
   );
 

@@ -55,11 +55,14 @@ export function buildWallieBlockingReasons(input: {
   hasActiveRun: boolean;
   mode: WallieRunMode;
   repository: WallieSessionRepository | null;
+  /** Set for a retry: a session can be created without a repository, but no run works without one. */
+  requiresRepository?: boolean;
   requiresVercelSandbox?: boolean;
   vercelSandboxConnection: WallieVercelSandboxConnectionStatus;
 }) {
   const reasons: WallieBlockingReason[] = [];
   const repositoryIsArchived = input.repository ? input.repository.isArchived : false;
+  const requiresRepository = input.requiresRepository || input.mode === "code";
   const requiresVercelSandbox = input.requiresVercelSandbox ?? true;
   const sandboxConnection = input.vercelSandboxConnection;
   const sandboxLabel = sandboxConnection.providerLabel ?? "Sandbox provider";
@@ -72,14 +75,18 @@ export function buildWallieBlockingReasons(input: {
     });
   }
 
-  if (input.mode === "code" && !input.repository) {
+  if (requiresRepository && !input.repository) {
     reasons.push({
       code: "repository_unavailable",
-      message: "This run requires a linked repository. Link a GitHub repository before retrying.",
+      // Without a recorded repository, linking one now would not reach the session.
+      message:
+        input.mode === "code"
+          ? "This run requires a linked repository. Link a GitHub repository before retrying."
+          : "This session has no GitHub repository. Start a new session with one.",
     });
   }
 
-  if (input.mode === "code" && repositoryIsArchived) {
+  if (requiresRepository && repositoryIsArchived) {
     reasons.push({
       code: "repository_archived",
       message: "Wallie cannot start a run against an archived repository.",

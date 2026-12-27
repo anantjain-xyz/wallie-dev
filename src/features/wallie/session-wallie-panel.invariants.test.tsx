@@ -152,8 +152,7 @@ describe("session run panel retry copy", () => {
                   const description =
                     document.getElementById(retry.getAttribute("aria-describedby") ?? "")
                       ?.textContent ?? "";
-                  const repositoryBlocks =
-                    runType === "code" && (!repositoryState || repositoryState.isArchived);
+                  const repositoryBlocks = !repositoryState || repositoryState.isArchived;
                   const blocked = !vercelSandboxConnection.connected || repositoryBlocks;
                   expect(retry.hasAttribute("disabled")).toBe(blocked);
                   expect({

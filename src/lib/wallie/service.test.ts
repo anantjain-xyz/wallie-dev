@@ -728,7 +728,9 @@ function buildSupabaseMocks(opts: {
   enqueueReceipt?: { created: boolean; job_id: string | null; run_id: string | null };
   receiptRun?: AgentRunRow | null;
   existingRun?: AgentRunRow | null;
+  /** The workspace's primary repository, which is not the session's. */
   primaryRepositoryId?: string | null;
+  sessionRepositoryId?: string | null;
   humanCredentialStatus?: string;
   repositories?: Array<{
     default_branch?: string | null;
@@ -749,7 +751,8 @@ function buildSupabaseMocks(opts: {
     current_stage_id: "stage-product",
     creator_member_id: "original-owner",
     factory_id: "factory-1",
-    github_repository_id: null,
+    github_repository_id:
+      opts.sessionRepositoryId === undefined ? "repo-1" : opts.sessionRepositoryId,
     id: "sess-1",
     workspace_id: "ws-1",
     number: 1,
@@ -902,7 +905,7 @@ function buildSupabaseMocks(opts: {
                 return builder;
               },
               maybeSingle: async () => {
-                const row = (opts.repositories ?? []).find(
+                const row = (opts.repositories ?? [{ full_name: "acme/app", id: "repo-1" }]).find(
                   (candidate) =>
                     candidate.id === filters.get("id") &&
                     (candidate.workspace_id ?? "ws-1") === filters.get("workspace_id") &&
@@ -1004,7 +1007,7 @@ describe("retryWallieRun queued run configuration", () => {
       agentConfig: [{ key: "agent_provider", value_json: "live-provider-unavailable" }],
       enqueueCalls,
       humanCredentialStatus,
-      primaryRepositoryId: "repo-live",
+      sessionRepositoryId: "repo-live",
       repositories: [{ full_name: "acme/pinned", id: "repo-pinned" }],
     });
     return {
@@ -1115,7 +1118,6 @@ describe("retryWallieRun queued run configuration", () => {
         status: "error",
       }),
       enqueueCalls,
-      primaryRepositoryId: "repo-1",
       repositories: [{ full_name: "acme/app", id: "repo-1" }],
     });
 
@@ -1135,7 +1137,6 @@ describe("retryWallieRun queued run configuration", () => {
     const { admin, supabase } = buildSupabaseMocks({
       agentConfig: [],
       enqueueCalls,
-      primaryRepositoryId: "repo-1",
       repositories: [{ full_name: "acme/app", id: "repo-1" }],
     });
 
@@ -1157,7 +1158,7 @@ describe("retryWallieRun queued run configuration", () => {
         status: "error",
       }),
       enqueueCalls,
-      primaryRepositoryId: "repo-missing",
+      sessionRepositoryId: "repo-missing",
       repositories: [],
     });
 
@@ -1166,6 +1167,66 @@ describe("retryWallieRun queued run configuration", () => {
       statusCode: 422,
     });
 
+    expect(enqueueCalls).toHaveLength(0);
+  });
+
+  it.each(["project", "code"] as const)(
+    "refuses to retry a %s run when the session has no repository, even if the workspace has since linked one",
+    async (runType) => {
+      const enqueueCalls: Array<Record<string, unknown>> = [];
+      const { admin, supabase } = buildSupabaseMocks({
+        agentConfig: [],
+        existingRun: buildAgentRunRow({
+          finished_at: baseTimestamp,
+          run_type: runType,
+          status: "error",
+        }),
+        enqueueCalls,
+        primaryRepositoryId: "repo-later",
+        sessionRepositoryId: null,
+        repositories: [{ full_name: "acme/later", id: "repo-later" }],
+      });
+
+      await expect(
+        retryWallieRun({
+          admin,
+          runId: "run-1",
+          requestedByMemberId: "mem-1",
+          supabase,
+          workspace: { id: "ws-1", name: "Acme", slug: "acme" },
+        }),
+      ).rejects.toMatchObject({
+        code: "repository_unavailable",
+        message: "This session has no GitHub repository. Start a new session with one.",
+        statusCode: 422,
+      });
+      expect(enqueueCalls).toHaveLength(0);
+    },
+  );
+
+  it("refuses to retry a project run when no repository is linked anywhere", async () => {
+    const enqueueCalls: Array<Record<string, unknown>> = [];
+    const { admin, supabase } = buildSupabaseMocks({
+      agentConfig: [],
+      existingRun: buildAgentRunRow({
+        finished_at: baseTimestamp,
+        run_type: "project",
+        status: "error",
+      }),
+      enqueueCalls,
+      repositories: [],
+      sessionRepositoryId: null,
+    });
+
+    await expect(
+      retryWallieRun({
+        admin,
+        runId: "run-1",
+        requestedByMemberId: "mem-1",
+        supabase,
+        workspace: { id: "ws-1", name: "Acme", slug: "acme" },
+      }),
+    ).rejects.toMatchObject({ code: "repository_unavailable", statusCode: 422 });
     expect(enqueueCalls).toHaveLength(0);
   });
 
@@ -1197,7 +1258,6 @@ describe("retryWallieRun queued run configuration", () => {
     const { admin, supabase } = buildSupabaseMocks({
       agentConfig: [],
       enqueueCalls,
-      primaryRepositoryId: "repo-1",
       repositories: [{ full_name: "acme/app", id: "repo-1" }],
     });
 
@@ -1235,7 +1295,6 @@ describe("retryWallieRun queued run configuration", () => {
     const { admin, supabase } = buildSupabaseMocks({
       agentConfig: [],
       enqueueCalls,
-      primaryRepositoryId: "repo-1",
       repositories: [{ full_name: "acme/app", id: "repo-1" }],
     });
 
@@ -1249,7 +1308,7 @@ describe("retryWallieRun queued run configuration", () => {
   });
 
   it("allows queued runs without a Vercel connection when fake sandbox execution is selected", async () => {
-    mocks.resolveSandboxImplementation.mockReturnValueOnce("fake");
+    mocks.resolveSandboxImplementation.mockReturnValueOnce("fake").mockReturnValueOnce("fake");
     mocks.loadWorkspaceSandboxOverview.mockResolvedValueOnce({
       activeProvider: "vercel",
       connections: { daytona: null, e2b: null, vercel: null },

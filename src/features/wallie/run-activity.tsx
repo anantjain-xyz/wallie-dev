@@ -481,7 +481,7 @@ export const WallieRunCard = memo(function WallieRunCard({
                   <MetadataItem
                     className="basis-full"
                     label="Retry configuration"
-                    value={`Requires setup for this run’s ${run.runType} mode. ${retryConfiguration}`}
+                    value={retryConfiguration}
                   />
                 ) : null}
                 <MetadataItem label="Agent" value={`${run.modelProvider}/${run.modelName}`} />

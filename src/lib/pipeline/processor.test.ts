@@ -308,7 +308,7 @@ function baseSession(overrides: Partial<Tables<"sessions">> = {}): Tables<"sessi
     prompt_md: "Add SSO via Google Workspace",
     creator_member_id: null,
     creator_service_principal_id: null,
-    github_repository_id: null,
+    github_repository_id: "repo-1",
     linear_issue_id: "TEAM-1",
     linear_issue_url: "https://linear.app/team/issue/TEAM-1",
     pipeline_id: "pipe-1",
@@ -460,7 +460,6 @@ interface MockOptions {
     private?: boolean;
     workspace_id?: string;
   }>;
-  onboardingRepositoryId?: string | null;
   primaryRepositoryProfile?: { github_repository_id: string } | null;
   sessionPullRequestRepositoryId?: string | null;
   executionBudget?: {
@@ -792,10 +791,7 @@ function buildAdminMock(opts: MockOptions) {
     select: () => ({
       eq: () => ({
         maybeSingle: async () => ({
-          data:
-            opts.onboardingRepositoryId === null
-              ? null
-              : { selected_github_repository_id: opts.onboardingRepositoryId ?? "repo-1" },
+          data: { selected_github_repository_id: "repo-1" },
           error: null,
         }),
       }),
@@ -3938,7 +3934,7 @@ describe("processPipelineJob (generic stage runner)", () => {
 
   it("refuses a missing selected repository even when another primary repository is available", async () => {
     const { admin, insertedArtifacts, insertedMessages } = buildAdminMock({
-      session: baseSession(),
+      session: baseSession({ github_repository_id: null }),
       priorGitInput: { repository_id: "removed-original-repository" },
       primaryRepositoryProfile: { github_repository_id: "repo-1" },
     });
@@ -6579,8 +6575,8 @@ describe("processPipelineJob (generic stage runner)", () => {
     expect(call).not.toHaveProperty("body");
   });
 
-  it("uses the selected saved repository profile before alphabetical fallback", async () => {
-    const session = baseSession();
+  it("uses the repository the session records instead of the one the workspace selects", async () => {
+    const session = baseSession({ github_repository_id: "repo-z" });
     const job = baseJob();
     const { admin } = buildAdminMock({
       session,
@@ -6600,7 +6596,7 @@ describe("processPipelineJob (generic stage runner)", () => {
           is_archived: false,
         },
       ],
-      primaryRepositoryProfile: { github_repository_id: "repo-z" },
+      primaryRepositoryProfile: { github_repository_id: "repo-a" },
     });
 
     await processPipelineJob({ admin, job });
@@ -6610,8 +6606,8 @@ describe("processPipelineJob (generic stage runner)", () => {
     expect(call.repositoryId).toBe("repo-z");
   });
 
-  it("does not fall back to another repository when the selected saved repository is archived", async () => {
-    const session = baseSession();
+  it("does not fall back to another repository when the session's repository is archived", async () => {
+    const session = baseSession({ github_repository_id: "repo-archived" });
     const job = baseJob();
     const { admin } = buildAdminMock({
       session,
@@ -6638,7 +6634,7 @@ describe("processPipelineJob (generic stage runner)", () => {
           is_archived: true,
         },
       ],
-      primaryRepositoryProfile: { github_repository_id: "repo-archived" },
+      primaryRepositoryProfile: { github_repository_id: "repo-a" },
     });
 
     const result = await processPipelineJob({ admin, job });
@@ -7867,7 +7863,7 @@ interface ReviewMockOptions {
   existingBatchId?: string;
   batchLookupError?: { message: string };
   /** Repository the session's pull request resolves to; drives the run mode. */
-  sessionPullRequestRepositoryId?: string | null;
+  sessionRepositoryId?: string | null;
   /** A session pinned to this compiled definition, currently at `currentStageId`. */
   pinned?: {
     definition_json: string;
@@ -7949,40 +7945,19 @@ function buildReviewMock(opts: ReviewMockOptions = {}) {
     .fn()
     .mockResolvedValue(opts.rpcResult ?? { data: [rejectedSessionRow()], error: null });
 
-  const sessionPullRequestsTable = {
-    select: () => ({
-      eq: () => ({
-        eq: () => ({
-          order: () => ({
-            limit: () => ({
-              maybeSingle: async () => ({
-                data:
-                  opts.sessionPullRequestRepositoryId === undefined ||
-                  opts.sessionPullRequestRepositoryId === null
-                    ? null
-                    : { github_repository_id: opts.sessionPullRequestRepositoryId },
-                error: null,
-              }),
-            }),
-          }),
-        }),
-      }),
-    }),
-  };
-
   const githubRepositoriesTable = {
     select: () => {
       const chain = {
         eq: () => chain,
         maybeSingle: async () => ({
-          data: opts.sessionPullRequestRepositoryId
+          data: opts.sessionRepositoryId
             ? {
                 default_branch: "main",
                 default_programming_language: null,
                 full_name: "acme/app",
                 github_installation_id: "inst-1",
                 html_url: "https://github.com/acme/app",
-                id: opts.sessionPullRequestRepositoryId,
+                id: opts.sessionRepositoryId,
                 is_archived: false,
                 private: false,
                 workspace_id: "ws-1",
@@ -7993,24 +7968,6 @@ function buildReviewMock(opts: ReviewMockOptions = {}) {
       };
       return chain;
     },
-  };
-
-  const workspaceRepositoryProfilesTable = {
-    select: () => ({
-      eq: () => ({
-        eq: () => ({
-          maybeSingle: async () => ({ data: null, error: null }),
-        }),
-      }),
-    }),
-  };
-
-  const workspaceOnboardingTable = {
-    select: () => ({
-      eq: () => ({
-        maybeSingle: async () => ({ data: null, error: null }),
-      }),
-    }),
   };
 
   // Only the effective-repository lookup reads the session now; the RPC owns
@@ -8028,7 +7985,10 @@ function buildReviewMock(opts: ReviewMockOptions = {}) {
                 factory_id: "factory-1",
                 workspace_id: "ws-1",
               }
-            : { factory_id: "factory-1", github_repository_id: null },
+            : {
+                factory_id: "factory-1",
+                github_repository_id: opts.sessionRepositoryId ?? null,
+              },
           error: null,
         }),
       };
@@ -8060,10 +8020,7 @@ function buildReviewMock(opts: ReviewMockOptions = {}) {
     },
     factory_definition_revisions: definitionRevisionsTable,
     github_repositories: githubRepositoriesTable,
-    session_pull_requests: sessionPullRequestsTable,
     sessions: sessionsTable,
-    workspace_onboarding: workspaceOnboardingTable,
-    workspace_repository_profiles: workspaceRepositoryProfilesTable,
   };
 
   return {
@@ -8254,8 +8211,8 @@ describe("followUpSessionCommand", () => {
     });
   });
 
-  it("stamps the code run mode when the session's pull request resolves to a repository", async () => {
-    const { admin, rpc } = buildReviewMock({ sessionPullRequestRepositoryId: "repo-1" });
+  it("stamps the code run mode when the session records a repository", async () => {
+    const { admin, rpc } = buildReviewMock({ sessionRepositoryId: "repo-1" });
 
     const result = await followUpSessionCommand({
       admin,
