@@ -13,7 +13,7 @@ implementation.
 | See what a past bug broke                  | [Bug-fix invariants](development/bug-fix-invariants/README.md)                                                                     |
 | See which tests have caught a real mistake | [Good tests](development/good-tests.md)                                                                                            |
 | Build a UI consistent with Wallie          | [Design contracts](design/) and the [design reference suite](development/verification.md#current-design-reference)                 |
-| Measure performance                        | [Navigation benchmark](performance/navigation-bench.md) and [performance reports](performance/)                                    |
+| Measure performance                        | [Navigation benchmark](performance/navigation-bench.md)                                                                            |
 
 ## Task map
 
