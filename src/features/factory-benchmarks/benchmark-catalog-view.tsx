@@ -15,6 +15,7 @@ import {
   workspaceBenchmarkSuitePath,
   workspaceRunDetailPath,
 } from "@/lib/routes";
+import type { Database } from "@/lib/supabase/database.types";
 import { cn } from "@/lib/utils";
 
 import {
@@ -55,14 +56,8 @@ export const trialLegend = (
   />
 );
 
-export type BenchmarkSuiteRow = {
-  suite_id: string;
-  name: string;
-  purpose: string;
-  revision_number: number;
-  task_count: number;
-  created_at: string;
-};
+export type BenchmarkSuiteRow =
+  Database["public"]["Functions"]["list_factory_benchmark_suites"]["Returns"][number];
 
 export function comparisonName(comparison: Pick<BenchmarkComparisonItem, "createdAt">) {
   return `Comparison saved ${formatUtcDateTime(comparison.createdAt, { year: true })}`;
@@ -186,24 +181,22 @@ export function catalogVerdict({
     };
   }
   if (newestState === "running" && newest) {
-    const current = newest;
     return {
-      action: link(current, "Watch progress"),
+      action: link(newest, "Watch progress"),
       detail: "Results come once its trials finish.",
-      headline: `A comparison on ${current.suite.name} is running: ${current.counts.terminal} of ${plural(current.counts.eligible, "trial")} finished.`,
+      headline: `A comparison on ${newest.suite.name} is running: ${newest.counts.terminal} of ${plural(newest.counts.eligible, "trial")} finished.`,
     };
   }
   if ((newestState === "not_started" || newestState === "paused") && newest) {
-    const plan = newest;
-    const paused = plan.scheduleState === "paused";
+    const paused = newest.scheduleState === "paused";
     return {
-      action: link(plan, "Open the comparison"),
+      action: link(newest, "Open the comparison"),
       detail: paused
         ? "Paused trials do not start until the schedule resumes."
         : "Nothing runs, and nothing is spent, until its trials start.",
       headline: paused
-        ? `The comparison on ${plan.suite.name} is paused at ${plan.counts.terminal} of ${plural(plan.counts.eligible, "trial")}.`
-        : `The comparison plan on ${plan.suite.name}, saved ${formatUtcDate(plan.createdAt)}, has not started.`,
+        ? `The comparison on ${newest.suite.name} is paused at ${newest.counts.terminal} of ${plural(newest.counts.eligible, "trial")}.`
+        : `The comparison plan on ${newest.suite.name}, saved ${formatUtcDate(newest.createdAt)}, has not started.`,
       tone: "warn",
     };
   }

@@ -32,7 +32,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("identifies the live revision and explains the scheduled consequence next to Resume", () => {
+it("identifies the live revision and explains the consequence next to Resume", () => {
   render(
     <AutomationAdmissionPanel
       activeRevision
@@ -40,7 +40,6 @@ it("identifies the live revision and explains the scheduled consequence next to 
       endpoint="/admission-control"
       publishedRevision={2}
       scheduleTimeZone="Etc/UTC"
-      catchUp={{ through: "2030-01-07T10:00:00Z", occurrenceAt: "2030-01-07T09:00:00Z" }}
     />,
   );
   expect(screen.getByRole("status")).toHaveTextContent(/^Published revision 2 Paused$/);
@@ -48,7 +47,6 @@ it("identifies the live revision and explains the scheduled consequence next to 
   expect(
     screen.getByText("Pending events may be checked again. No session is guaranteed to start."),
   ).toBeVisible();
-  expect(screen.getByText(/resuming would queue one missed event/)).toHaveTextContent("9:00 AM");
 });
 
 it("displays recovered control and later changes from the server for the same automation", () => {

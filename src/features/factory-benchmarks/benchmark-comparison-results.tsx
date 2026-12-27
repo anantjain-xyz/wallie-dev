@@ -29,13 +29,6 @@ const scoreStates = {
   pending: { label: "Scoring", value: "queued" },
 } satisfies Record<Score["status"], { label: string; value: StatusValue }>;
 
-/** Replay policy profiles, named so that "blocked" doesn't read as a failure. */
-export const replayPolicyNames: Record<string, string> = {
-  blocked: "Tool calls blocked",
-  recorded_fixtures: "Recorded fixtures",
-  isolated_test: "Isolated test",
-};
-
 function selectedScore(trial: BenchmarkComparisonTrial, scorerRevisionId: string | null) {
   if (scorerRevisionId)
     return trial.scores.find((score) => score.scorerRevisionId === scorerRevisionId);

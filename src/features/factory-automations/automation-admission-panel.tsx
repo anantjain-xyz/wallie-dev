@@ -25,8 +25,6 @@ export function AutomationAdmissionPanel({
   activeRevision,
   publishedRevision,
   scheduleTimeZone,
-  catchUp,
-  lastResume,
   schedule,
 }: {
   initial: Control | null;
@@ -34,8 +32,6 @@ export function AutomationAdmissionPanel({
   activeRevision: boolean;
   publishedRevision?: number;
   scheduleTimeZone?: string;
-  catchUp?: { through: string; occurrenceAt: string | null } | null;
-  lastResume?: { through: string; occurrenceAt: string | null } | null;
   /**
    * Schedule evidence still loading. The control renders without waiting for it;
    * the catch-up and last-resume lines fill in when it arrives.
@@ -53,7 +49,6 @@ export function AutomationAdmissionPanel({
     lastResume: ScheduleEvent;
   } | null>(null);
 
-  // The control never waits for schedule evidence; its lines fill in when it arrives.
   useEffect(() => {
     if (!schedule) return;
     let current = true;
@@ -147,8 +142,8 @@ export function AutomationAdmissionPanel({
             </p>
             {scheduleTimeZone ? (
               <ScheduleLines
-                catchUp={evidence ? evidence.catchUp : catchUp}
-                lastResume={evidence ? evidence.lastResume : lastResume}
+                catchUp={evidence?.catchUp}
+                lastResume={evidence?.lastResume}
                 paused={control.paused}
                 timeZone={scheduleTimeZone}
               />

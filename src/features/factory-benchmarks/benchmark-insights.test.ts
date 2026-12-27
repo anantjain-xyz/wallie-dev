@@ -72,15 +72,14 @@ describe("comparisonState", () => {
     expect(comparisonState(comparison(1))).toBe("running");
   });
 
-  it("counts states", () => {
+  it("counts finished and running comparisons", () => {
     const items = [
       comparison(1, { counts: { terminal: 4 } }),
       comparison(2, { scheduleState: "unconfigured" }),
       comparison(3, { suiteId: id(101) }),
     ];
-    expect(countComparisonStates(items)).toMatchObject({
+    expect(countComparisonStates(items)).toEqual({
       complete: 1,
-      not_started: 1,
       running: 1,
     });
   });
@@ -115,15 +114,12 @@ describe("suite tasks", () => {
     member("unknown", null),
   ];
 
-  it("counts replay eligibility and source dates without inventing missing sources", () => {
+  it("counts replayable tasks and source dates without inventing missing sources", () => {
     expect(suiteTaskStats(members)).toEqual({
       total: 4,
       replayable: 2,
-      cannotReplay: 1,
-      notChecked: 1,
       newestSource: "2026-11-20T00:00:00Z",
       oldestSource: "2026-11-03T00:00:00Z",
-      withoutSource: 1,
     });
     expect(suiteTaskStats([])).toMatchObject({ total: 0, newestSource: null });
   });

@@ -105,10 +105,6 @@ export function passRate(bps: number | null, digits = 1) {
   return formatPercent(bps === null ? null : bps / 10_000, { digits });
 }
 
-export function usd(value: string | null) {
-  return formatUsd(value);
-}
-
 export function qualityRange(candidate: BenchmarkFrontierCandidate) {
   const { minPassRateBps, maxPassRateBps, qualityRepetitions } = candidate.spread;
   if (minPassRateBps === null || maxPassRateBps === null || qualityRepetitions < 2) return null;
@@ -135,7 +131,7 @@ export function costRangeText({ spread }: BenchmarkFrontierCandidate) {
     spread.costRepetitions < 2
   )
     return null;
-  return `${usd(spread.minMeanCostUsd)}–${usd(spread.maxMeanCostUsd)} across ${spread.costRepetitions} repeats`;
+  return `${formatUsd(spread.minMeanCostUsd)}–${formatUsd(spread.maxMeanCostUsd)} across ${spread.costRepetitions} repeats`;
 }
 
 export function exclusionLabel(

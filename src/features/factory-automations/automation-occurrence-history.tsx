@@ -7,6 +7,7 @@ import type { AutomationHistory } from "@/lib/factory-automations/operator-contr
 import { workspaceSessionDetailPath } from "@/lib/routes";
 
 import { automationStatuses } from "./automation-labels";
+import { automationTimeFormatter } from "./automation-schedule-preview";
 
 type Reason = NonNullable<AutomationHistory["occurrences"][number]["reason"]>;
 const reasons: Record<Reason, string> = {
@@ -24,15 +25,7 @@ const reasons: Record<Reason, string> = {
   factory_unavailable: "Factory unavailable",
 };
 
-const formatter = new Intl.DateTimeFormat("en-US", {
-  timeZone: "UTC",
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZoneName: "short",
-});
+const formatter = automationTimeFormatter("UTC");
 
 function OccurrenceTime({ value }: { value: string }) {
   return <time dateTime={value}>{formatter.format(new Date(value))}</time>;

@@ -5,6 +5,7 @@ import {
   automationPullRequestActionLabel,
   automationScheduleLabel,
   automationTriggerLabels,
+  count,
 } from "./automation-labels";
 
 /** One setting that differs; `before`/`after` are null when the page cannot name the value. */
@@ -15,12 +16,6 @@ export type AutomationSettingChange = {
 };
 
 type Names = Pick<AutomationSetupOptions, "repositories" | "workflows"> | null;
-
-function count(values: readonly string[], noun: string) {
-  return values.length
-    ? `${values.length} ${noun}${values.length === 1 ? "" : "s"}`
-    : `Any ${noun}`;
-}
 
 function target(definition: FactoryAutomationDefinition, names: Names) {
   const { target } = definition;
@@ -98,7 +93,8 @@ export function automationSettingChanges(
         ["projectIds", "project", "Linear projects"],
       ] as const) {
         if (!same(before[key], after[key])) {
-          add(label, count(before[key], noun), count(after[key], noun));
+          const text = (ids: readonly string[]) => count(ids.length, noun, `Any ${noun}`);
+          add(label, text(before[key]), text(after[key]));
         }
       }
     }
