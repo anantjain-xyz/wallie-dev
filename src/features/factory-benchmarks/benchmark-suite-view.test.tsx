@@ -89,7 +89,7 @@ it("names the revision's window under a capped revision-scoped list", () => {
   expect(screen.getByText("Showing this revision’s newest 500 comparisons.")).toBeVisible();
 });
 
-it("links comparison titles without a resting underline", () => {
+it("links comparison titles to the comparison", () => {
   render(
     <SuiteResultsTable
       comparisonHref={() => "/comparison"}
@@ -97,8 +97,8 @@ it("links comparison titles without a resting underline", () => {
       empty={null}
     />,
   );
-  const titleLink = screen.getByRole("link", { name: /Comparison saved/ });
-  expect(titleLink).toHaveAttribute("href", "/comparison");
-  expect(titleLink.className).not.toMatch(/\bunderline\b/);
-  expect(titleLink).toHaveClass("hover:text-accent");
+  expect(screen.getByRole("link", { name: /Comparison saved/ })).toHaveAttribute(
+    "href",
+    "/comparison",
+  );
 });

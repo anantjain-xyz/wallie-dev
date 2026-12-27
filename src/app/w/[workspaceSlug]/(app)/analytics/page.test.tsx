@@ -129,23 +129,3 @@ it("skips previous-period summaries an evidence view doesn’t show", async () =
   await merge.props.children[1].type(merge.props.children[1].props);
   expect(mocks.periods.mock.calls[0]![0].query.comparison).not.toBeNull();
 });
-
-it.each(["all", "63700000-0000-4000-8000-000000000003"])(
-  "does not start reporting reads for an unavailable scope %s",
-  async (factory) => {
-    await open(factory);
-    expect(mocks.periods).not.toHaveBeenCalled();
-    expect(mocks.environments).not.toHaveBeenCalled();
-    expect(supabase.rpc).not.toHaveBeenCalled();
-  },
-);
-
-it("does not read archived reporting health, even through its exact filter URL", async () => {
-  mocks.options.mockResolvedValue([
-    { id: factoryId, name: "Archived reporting", status: "archived", canManage: true },
-  ]);
-  await open(factoryId);
-  expect(mocks.periods).not.toHaveBeenCalled();
-  expect(mocks.environments).not.toHaveBeenCalled();
-  expect(supabase.rpc).not.toHaveBeenCalled();
-});

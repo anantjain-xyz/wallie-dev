@@ -3,6 +3,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -15,8 +16,9 @@ import {
   testNewSessionCard,
   testResolution,
 } from "./bot-card.fixtures";
+import { chatViewProps, testBot as bot, testPage as page } from "./bot-chat-view.fixtures";
 import { BotChatView, BOT_STARTER_PROMPTS } from "./bot-chat-view";
-import type { BotThreadMessage, BotThreadPage, BotTurnView } from "./bot-thread-contracts";
+import type { BotThreadMessage, BotTurnView } from "./bot-thread-contracts";
 import {
   botThreadReducer,
   initialBotThreadState,
@@ -26,15 +28,6 @@ import {
 
 afterEach(cleanup);
 
-const bot = {
-  id: "bot",
-  name: "Wallie",
-  status: "active",
-  isDefault: true,
-  job: "",
-  look: "classic",
-  color: "indigo",
-} as const;
 const user: BotThreadMessage = {
   id: "m1",
   sequence: 1,
@@ -44,49 +37,27 @@ const user: BotThreadMessage = {
   view: "user",
   text: "<b>hello</b>",
 };
-const page = (messages: BotThreadMessage[], extra: Partial<BotThreadPage> = {}): BotThreadPage => ({
-  bot,
-  messages,
-  turns: [],
-  hasOlder: false,
-  hasMoreNewer: false,
+const turn = (
+  id: string,
+  status: BotTurnView["status"],
+  extra: Partial<BotTurnView> = {},
+): BotTurnView => ({
+  id,
+  status,
+  errorCode: null,
+  errorDetail: null,
+  queuedAt: "2026-12-19T10:00:00.000Z",
+  retryOfTurnId: null,
+  updatedAt: "2026-12-19T10:00:00.000Z",
   ...extra,
 });
 
 function renderView(
   state: BotThreadState,
-  props: {
-    canManageWorkspace?: boolean;
-    detailsOpen?: boolean;
-    onToggleDetails?: () => void;
-    onRetryTurn?: (turnId: string) => void;
-    onStop?: () => void;
-    onUnarchive?: () => Promise<string | null>;
-    takeComposerFocus?: () => boolean;
-  } = {},
+  props: Partial<ComponentProps<typeof BotChatView>> = {},
 ) {
   const onSend = vi.fn();
-  render(
-    <BotChatView
-      canManageWorkspace={props.canManageWorkspace ?? true}
-      detailsOpen={props.detailsOpen}
-      initialNow="2026-12-19T10:00:00.000Z"
-      olderStatus="idle"
-      onDismissPending={vi.fn()}
-      onConfirmCard={vi.fn()}
-      onDismissCard={vi.fn()}
-      onRetryCardRecord={vi.fn()}
-      onLoadOlder={vi.fn()}
-      onRetryTurn={props.onRetryTurn}
-      onSend={onSend}
-      onStop={props.onStop}
-      onToggleDetails={props.onToggleDetails}
-      onUnarchive={props.onUnarchive}
-      state={state}
-      takeComposerFocus={props.takeComposerFocus}
-      workspaceSlug="acme"
-    />,
-  );
+  render(<BotChatView {...chatViewProps} onSend={onSend} {...props} state={state} />);
   return {
     onSend,
     get composer() {
@@ -136,17 +107,7 @@ describe("BotChatView", () => {
     renderView(
       initialBotThreadState(
         page([user], {
-          turns: [
-            {
-              id: "t1",
-              status: "failed",
-              errorCode: "message_conflict",
-              errorDetail: "<img src=x onerror=alert(1)>",
-              queuedAt: "2026-12-19T09:59:00.000Z",
-              retryOfTurnId: null,
-              updatedAt: "2026-12-19T10:00:00.000Z",
-            },
-          ],
+          turns: [failedTurn("message_conflict", "<img src=x onerror=alert(1)>")],
         }),
       ),
     );
@@ -156,15 +117,8 @@ describe("BotChatView", () => {
     expect(screen.queryByRole("button", { name: /try again/iu })).toBeNull();
   });
 
-  const failedTurn = (errorCode: string, errorDetail: string | null = null) => ({
-    id: "t1",
-    status: "failed" as const,
-    errorCode,
-    errorDetail,
-    queuedAt: "2026-12-19T09:59:00.000Z",
-    retryOfTurnId: null,
-    updatedAt: "2026-12-19T10:00:00.000Z",
-  });
+  const failedTurn = (errorCode: string, errorDetail: string | null = null) =>
+    turn("t1", "failed", { errorCode, errorDetail, queuedAt: "2026-12-19T09:59:00.000Z" });
   const notice = (
     kind: "openrouter_key_required" | "openrouter_payment_required" | "bot_turn_failed",
     errorCode: string,
@@ -342,28 +296,13 @@ describe("BotChatView", () => {
   });
 
   it("offers Retry only for a send that can be retried with the same request", () => {
-    const onSend = vi.fn();
     const state = {
       ...initialBotThreadState(page([user])),
       pending: [
         { requestId: "req", text: "again", status: "failed" as const, error: "network" as const },
       ],
     };
-    render(
-      <BotChatView
-        canManageWorkspace
-        initialNow="2026-12-19T10:00:00.000Z"
-        olderStatus="idle"
-        onDismissPending={vi.fn()}
-        onConfirmCard={vi.fn()}
-        onDismissCard={vi.fn()}
-        onRetryCardRecord={vi.fn()}
-        onLoadOlder={vi.fn()}
-        onSend={onSend}
-        state={state}
-        workspaceSlug="acme"
-      />,
-    );
+    const { onSend } = renderView(state);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onSend).toHaveBeenCalledWith("again", "req");
   });
@@ -376,22 +315,7 @@ describe("BotChatView", () => {
         { requestId: "req", text: "first", status: "failed" as const, error: "network" as const },
       ],
     };
-    render(
-      <BotChatView
-        canManageWorkspace
-        initialNow="2026-12-19T10:00:00.000Z"
-        olderStatus="idle"
-        onDismissPending={onDismissPending}
-        onConfirmCard={vi.fn()}
-        onDismissCard={vi.fn()}
-        onRetryCardRecord={vi.fn()}
-        onLoadOlder={vi.fn()}
-        onSend={vi.fn()}
-        state={state}
-        workspaceSlug="acme"
-      />,
-    );
-    const composer = screen.getByRole("textbox", { name: "Message Wallie" });
+    const { composer } = renderView(state, { onDismissPending });
     fireEvent.change(composer, { target: { value: "second \n" } });
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(composer).toHaveValue("second\n\nfirst");
@@ -419,16 +343,12 @@ describe("BotChatView briefs", () => {
     html: "<p>Ready for review.</p>" as Extract<BotThreadMessage, { view: "bot" }>["html"],
     brief: { event: "review_ready", session },
   };
-  const briefTurn = (status: BotTurnView["status"], errorCode: string | null = null) => ({
-    id: "b1",
-    status,
-    errorCode,
-    errorDetail: errorCode ? "The model provider did not answer." : null,
-    queuedAt: "2026-12-19T10:00:00.000Z",
-    retryOfTurnId: null,
-    briefOfMessageId: "m1",
-    updatedAt: "2026-12-19T10:00:00.000Z",
-  });
+  const briefTurn = (status: BotTurnView["status"], errorCode: string | null = null) =>
+    turn("b1", status, {
+      errorCode,
+      errorDetail: errorCode ? "The model provider did not answer." : null,
+      briefOfMessageId: "m1",
+    });
 
   it("labels a brief and links the session it is about", () => {
     renderView(initialBotThreadState(page([brief], { turns: [briefTurn("succeeded")] })));
@@ -482,17 +402,7 @@ describe("BotChatView action cards", () => {
       page([user, ...messages], archived ? { bot: { ...bot, status: "archived" } } : {}),
     );
     const view = render(
-      <BotChatView
-        canManageWorkspace
-        initialNow="2026-12-19T10:00:00.000Z"
-        olderStatus="idle"
-        onDismissPending={vi.fn()}
-        onLoadOlder={vi.fn()}
-        onSend={vi.fn()}
-        state={{ ...base, cards, createdSessions }}
-        workspaceSlug="acme"
-        {...handlers}
-      />,
+      <BotChatView {...chatViewProps} {...handlers} state={{ ...base, cards, createdSessions }} />,
     );
     return { ...handlers, view };
   }
@@ -572,21 +482,7 @@ describe("BotChatView action cards", () => {
     const base = initialBotThreadState(
       page([user, approve, testResolution(approve.id, "confirmed", 4)]),
     );
-    view.rerender(
-      <BotChatView
-        canManageWorkspace
-        initialNow="2026-12-19T10:00:00.000Z"
-        olderStatus="idle"
-        onConfirmCard={vi.fn()}
-        onDismissCard={vi.fn()}
-        onDismissPending={vi.fn()}
-        onLoadOlder={vi.fn()}
-        onRetryCardRecord={vi.fn()}
-        onSend={vi.fn()}
-        state={base}
-        workspaceSlug="acme"
-      />,
-    );
+    view.rerender(<BotChatView {...chatViewProps} state={base} />);
     expect(document.activeElement).toHaveTextContent(/Approved Plan v2 of #12\./u);
   });
 
@@ -615,8 +511,6 @@ describe("BotChatView action cards", () => {
       expect(text.tagName).toBe("TEXTAREA");
       expect(text).toBeEnabled();
       expect(text).not.toHaveAttribute("aria-invalid");
-      expect(text.className).toMatch(/overflow-y-auto/u);
-      expect(text.className).toMatch(/max-h-64/u);
       expect(
         screen.getByText(`${Array.from(TEST_FEEDBACK).length} of 4,000 characters`),
       ).toBeInTheDocument();
@@ -738,13 +632,6 @@ describe("BotChatView action cards", () => {
       const type = (value: string) =>
         fireEvent.change(field("Feedback Wallie drafted"), { target: { value } });
 
-      it("confirms untouched text without an edit", () => {
-        const { onConfirmCard } = renderCards([requestChanges]);
-        fireEvent.click(confirmButton());
-        expect(onConfirmCard).toHaveBeenCalledTimes(1);
-        expect(onConfirmCard.mock.calls[0]).toEqual([requestChanges, requestChanges.card]);
-      });
-
       it("confirms an edit as the normalized text, and counts what is typed", () => {
         const { onConfirmCard } = renderCards([requestChanges]);
         type("  Keep the old handler.\n\nAdd a retry test.\n ");
@@ -816,16 +703,10 @@ describe("BotChatView action cards", () => {
         };
         view.rerender(
           <BotChatView
-            canManageWorkspace
-            initialNow="2026-12-19T10:00:00.000Z"
-            olderStatus="idle"
-            onDismissPending={vi.fn()}
-            onLoadOlder={vi.fn()}
-            onSend={vi.fn()}
+            {...chatViewProps}
+            {...handlers}
             // A fresh state object with the same card and a newer message, as a merge makes.
             state={initialBotThreadState(page([user, { ...requestChanges }, later]))}
-            workspaceSlug="acme"
-            {...handlers}
           />,
         );
         expect(screen.getByText("And another thing")).toBeInTheDocument();
@@ -1200,19 +1081,7 @@ describe("BotChatView action cards", () => {
   describe("read marking", () => {
     function renderSeen(state: BotThreadState) {
       const onSeen = vi.fn();
-      const props = {
-        canManageWorkspace: true,
-        initialNow: "2026-12-19T10:00:00.000Z",
-        olderStatus: "idle" as const,
-        onConfirmCard: vi.fn(),
-        onDismissCard: vi.fn(),
-        onDismissPending: vi.fn(),
-        onLoadOlder: vi.fn(),
-        onRetryCardRecord: vi.fn(),
-        onSeen,
-        onSend: vi.fn(),
-        workspaceSlug: "acme",
-      };
+      const props = { ...chatViewProps, onSeen };
       const view = render(<BotChatView {...props} state={state} />);
       return { onSeen, props, view };
     }
@@ -1264,16 +1133,7 @@ describe("BotChatView action cards", () => {
 
 describe("BotChatView Try again", () => {
   const failedTurn = (id: string, errorCode: string, extra: Partial<BotTurnView> = {}) =>
-    ({
-      id,
-      status: "failed",
-      errorCode,
-      errorDetail: null,
-      queuedAt: "2026-12-19T09:59:00.000Z",
-      retryOfTurnId: null,
-      updatedAt: "2026-12-19T10:00:00.000Z",
-      ...extra,
-    }) satisfies BotTurnView;
+    turn(id, "failed", { errorCode, queuedAt: "2026-12-19T09:59:00.000Z", ...extra });
   const failureNotice = (errorCode: string): BotThreadMessage => ({
     id: "m2",
     sequence: 2,
@@ -1350,15 +1210,11 @@ describe("BotChatView Try again", () => {
     const state = botThreadReducer(failedState(), {
       type: "retry-succeeded",
       turnId: "t1",
-      turn: {
-        id: "t2",
-        status: "queued",
-        errorCode: null,
-        errorDetail: null,
+      turn: turn("t2", "queued", {
         queuedAt: "2026-12-19T10:01:00.000Z",
         retryOfTurnId: "t1",
         updatedAt: "2026-12-19T10:01:00.000Z",
-      },
+      }),
     });
     renderView(state, { onRetryTurn: vi.fn() });
     expect(screen.queryByRole("button", { name: /try again/iu })).toBeNull();
@@ -1401,16 +1257,6 @@ describe("BotChatView Try again", () => {
 });
 
 describe("BotChatView conversation layout", () => {
-  const turn = (id: string, status: BotTurnView["status"], extra: Partial<BotTurnView> = {}) => ({
-    id,
-    status,
-    errorCode: null,
-    errorDetail: null,
-    queuedAt: "2026-12-19T10:00:00.000Z",
-    retryOfTurnId: null,
-    updatedAt: "2026-12-19T10:00:00.000Z",
-    ...extra,
-  });
   const step = (sequence: number, turnId: string, summary: string): BotThreadMessage => ({
     id: `s${sequence}`,
     sequence,
@@ -1562,22 +1408,10 @@ describe("BotChatView conversation layout", () => {
   });
 
   it("puts the jump button in the corner once the reader scrolls up, counting new messages", () => {
-    const props = {
-      canManageWorkspace: true,
-      initialNow: "2026-12-19T10:00:00.000Z",
-      olderStatus: "idle" as const,
-      onConfirmCard: vi.fn(),
-      onDismissCard: vi.fn(),
-      onDismissPending: vi.fn(),
-      onLoadOlder: vi.fn(),
-      onRetryCardRecord: vi.fn(),
-      onSend: vi.fn(),
-      workspaceSlug: "acme",
-    };
     const first = initialBotThreadState(
       page([user, answer(2, "t1")], { turns: [turn("t1", "succeeded")] }),
     );
-    const view = render(<BotChatView {...props} state={first} />);
+    const view = render(<BotChatView {...chatViewProps} state={first} />);
     expect(document.querySelector("[data-bot-jump]")).toBeNull();
     const scroller = document.querySelector<HTMLElement>("[data-bot-thread-scroller]")!;
     Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 2_000 });
@@ -1591,53 +1425,14 @@ describe("BotChatView conversation layout", () => {
         turns: [turn("t1", "succeeded"), turn("t2", "succeeded")],
       }),
     );
-    view.rerender(<BotChatView {...props} state={next} />);
+    view.rerender(<BotChatView {...chatViewProps} state={next} />);
     fireEvent.click(screen.getByRole("button", { name: "2 new, jump to latest" }));
     expect(scroller.scrollTo).toHaveBeenCalled();
   });
 });
 
-describe("BotChatView thread scroller", () => {
-  it("contains its visually hidden text, so a long thread cannot stretch the page", () => {
-    render(
-      <BotChatView
-        canManageWorkspace
-        initialNow="2026-12-19T12:00:00.000Z"
-        olderStatus="idle"
-        onConfirmCard={vi.fn()}
-        onDismissCard={vi.fn()}
-        onDismissPending={vi.fn()}
-        onLoadOlder={vi.fn()}
-        onRetryCardRecord={vi.fn()}
-        onSend={vi.fn()}
-        state={initialBotThreadState(page([user]))}
-        workspaceSlug="acme"
-      />,
-    );
-    const scroller = document.querySelector<HTMLElement>("[data-bot-thread-scroller]")!;
-    expect(scroller.querySelector(".sr-only")).not.toBeNull();
-    // Absolutely positioned text is only clipped by a scroller that positions it.
-    expect(scroller).toHaveClass("relative", "overflow-y-auto");
-  });
-});
-
 describe("BotChatView Stop", () => {
-  const running = () =>
-    initialBotThreadState(
-      page([user], {
-        turns: [
-          {
-            id: "t1",
-            status: "running",
-            errorCode: null,
-            errorDetail: null,
-            queuedAt: "2026-12-19T10:00:00.000Z",
-            retryOfTurnId: null,
-            updatedAt: "2026-12-19T10:00:00.000Z",
-          },
-        ],
-      }),
-    );
+  const running = () => initialBotThreadState(page([user], { turns: [turn("t1", "running")] }));
 
   it("turns Send into Stop while a reply is in progress and nothing is typed", () => {
     const onStop = vi.fn();
@@ -1667,12 +1462,11 @@ describe("BotChatView Stop", () => {
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
-  it("offers no Stop without a handler or once the reply is done", () => {
+  it("offers no Stop without a handler, and offers it before any read returns the turn", () => {
     renderView(running());
     expect(screen.queryByRole("button", { name: "Stop replying" })).toBeNull();
     cleanup();
     renderView(initialBotThreadState(page([user], { turns: [] })), { onStop: vi.fn() });
-    // The newest message's turn before any read: still stoppable.
     expect(screen.getByRole("button", { name: "Stop replying" })).toBeInTheDocument();
   });
 
@@ -1731,15 +1525,7 @@ describe("BotChatView header", () => {
     color: "orange",
   } as const;
   const header = () => document.querySelector("[data-bot-header]") as HTMLElement;
-  const queued: BotTurnView = {
-    id: "t1",
-    status: "queued",
-    errorCode: null,
-    errorDetail: null,
-    queuedAt: "2026-12-19T10:00:00.000Z",
-    retryOfTurnId: null,
-    updatedAt: "2026-12-19T10:00:00.000Z",
-  };
+  const queued = turn("t1", "queued");
 
   it("names the bot and shows its whole job on one line, cut by CSS", () => {
     renderView(initialBotThreadState({ ...page([user]), bot: custom }));
@@ -1824,15 +1610,7 @@ describe("BotChatView reply stream", () => {
   const T = "11111111-1111-4111-8111-111111111111";
   const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
   const question: BotThreadMessage = { ...user, turnId: T, text: "Why?" };
-  const runningTurn: BotTurnView = {
-    id: T,
-    status: "running",
-    errorCode: null,
-    errorDetail: null,
-    queuedAt: "2026-12-19T10:00:00.000Z",
-    retryOfTurnId: null,
-    updatedAt: "2026-12-19T10:00:00.000Z",
-  };
+  const runningTurn = turn(T, "running");
   const streaming = (text: string) =>
     botThreadReducer(initialBotThreadState(page([question], { turns: [runningTurn] })), {
       type: "reply-delta",
@@ -1852,19 +1630,7 @@ describe("BotChatView reply stream", () => {
   };
 
   function view(state: BotThreadState, onStop?: () => void) {
-    const props = {
-      canManageWorkspace: true,
-      initialNow: "2026-12-19T10:00:00.000Z",
-      olderStatus: "idle" as const,
-      onConfirmCard: vi.fn(),
-      onDismissCard: vi.fn(),
-      onDismissPending: vi.fn(),
-      onLoadOlder: vi.fn(),
-      onRetryCardRecord: vi.fn(),
-      onSend: vi.fn(),
-      onStop,
-      workspaceSlug: "acme",
-    };
+    const props = { ...chatViewProps, onStop };
     const result = render(<BotChatView {...props} state={state} />);
     return (next: BotThreadState) => result.rerender(<BotChatView {...props} state={next} />);
   }
@@ -1906,11 +1672,5 @@ describe("BotChatView reply stream", () => {
     rerender(botThreadReducer(streaming("It timed"), { type: "stop-started", turnId: T }));
     expect(document.querySelector("[data-bot-stream]")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("Stopping…");
-  });
-
-  it("shows the working line as before when no stream arrives (or its channel failed)", () => {
-    view(initialBotThreadState(page([question], { turns: [runningTurn] })));
-    expect(document.querySelector("[data-bot-stream]")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent("Thinking it through");
   });
 });

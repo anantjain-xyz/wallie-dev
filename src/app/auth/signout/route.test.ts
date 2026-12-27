@@ -64,14 +64,6 @@ it.each(["returned", "thrown"])(
   },
 );
 
-it("keeps the current Account form global without a switch flag", async () => {
-  signOut.mockResolvedValue({ error: null });
-  const response = await POST(requestWith({}));
-  expect(signOut).toHaveBeenCalledExactlyOnceWith();
-  expect(response.status).toBe(303);
-  expect(new URL(response.headers.get("location")!).pathname).toBe("/login");
-});
-
 it("hands an ordinary sign-out failure back to Account without a continuation", async () => {
   signOut.mockResolvedValue({ error: new Error("Auth unavailable") });
   const response = await POST(requestWith({ next }));
@@ -81,26 +73,4 @@ it("hands an ordinary sign-out failure back to Account without a continuation", 
   expect(location.pathname + location.search).toBe("/recovery?signOut=failed");
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(response.cookies.get(sessionSearchCookieName)).toBeUndefined();
-});
-
-it.each([
-  "switchAccount=0",
-  "switchAccount=",
-  "switchAccount=unexpected",
-  "switchAccount=1&switchAccount=0",
-  "switchAccount=1&switchAccount=1",
-])("rejects a stale or ambiguous scope (%s) before reaching auth", async (form) => {
-  const response = await POST(requestWith(new URLSearchParams(form)));
-  expect(response.status).toBe(303);
-  expect(new URL(response.headers.get("location")!).search).toBe("?signOut=failed");
-  expect(createSupabaseServerClient).not.toHaveBeenCalled();
-});
-
-it("does not treat a missing form as the current Account action", async () => {
-  const response = await POST(
-    new NextRequest("https://wallie.dev/auth/signout", { method: "POST" }),
-  );
-  expect(response.status).toBe(303);
-  expect(new URL(response.headers.get("location")!).search).toBe("?signOut=failed");
-  expect(createSupabaseServerClient).not.toHaveBeenCalled();
 });

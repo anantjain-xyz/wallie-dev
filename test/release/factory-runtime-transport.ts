@@ -42,7 +42,7 @@ function commandResult(stdout = "", stderr = "", code = 0): SandboxExecHandle {
 }
 
 export function createFactoryRuntimeTransport() {
-  const sandboxes: { repo: string; provider: string; revision: string; stopped: boolean }[] = [];
+  const sandboxes: { repo: string; stopped: boolean }[] = [];
   const invocations: {
     repo: string;
     prompt: string;
@@ -59,8 +59,6 @@ export function createFactoryRuntimeTransport() {
       const sandbox = {
         id: randomUUID(),
         repo: request.repoFullName,
-        provider: connection.provider,
-        revision: connection.revision,
         stopped: false,
       };
       sandboxes.push(sandbox);

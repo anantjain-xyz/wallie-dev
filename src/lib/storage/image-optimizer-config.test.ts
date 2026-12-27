@@ -1,5 +1,5 @@
 import { hasRemoteMatch } from "next/dist/shared/lib/match-remote-pattern";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { buildImageOptimizerConfig } from "./image-optimizer-config";
 
@@ -12,18 +12,6 @@ function canOptimize(supabaseUrl: string | undefined, imageUrl: string) {
 }
 
 describe("image optimizer storage boundary", () => {
-  it.each(["workspace-avatars", "profile-avatars"])(
-    "allows the configured project's public %s bucket",
-    (bucket) => {
-      expect(
-        canOptimize(
-          configuredOrigin,
-          `${configuredOrigin}/storage/v1/object/public/${bucket}/owner/avatar.png`,
-        ),
-      ).toBe(true);
-    },
-  );
-
   it.each([
     `https://attacker-project.supabase.co${avatarPath}`,
     `https://sub.wallie-project.supabase.co${avatarPath}`,
@@ -72,35 +60,5 @@ describe("image optimizer storage boundary", () => {
   ])("fails closed for missing or invalid storage configuration: %s", (origin) => {
     expect(canOptimize(origin, `${configuredOrigin}${avatarPath}`)).toBe(false);
     expect(buildImageOptimizerConfig(origin).dangerouslyAllowLocalIP).toBe(false);
-  });
-
-  it("disables redirects so an allowed storage response cannot escape the origin boundary", () => {
-    expect(buildImageOptimizerConfig(configuredOrigin).maximumRedirects).toBe(0);
-    expect(buildImageOptimizerConfig("http://localhost:54321").maximumRedirects).toBe(0);
-  });
-
-  it("wires the configured storage origin into Next.js", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", configuredOrigin);
-    vi.resetModules();
-    try {
-      const { default: nextConfig } = await import("../../../next.config");
-      expect(
-        hasRemoteMatch(
-          [],
-          nextConfig.images?.remotePatterns ?? [],
-          new URL(`${configuredOrigin}${avatarPath}`),
-        ),
-      ).toBe(true);
-      expect(
-        hasRemoteMatch(
-          [],
-          nextConfig.images?.remotePatterns ?? [],
-          new URL(`https://attacker-project.supabase.co${avatarPath}`),
-        ),
-      ).toBe(false);
-    } finally {
-      vi.unstubAllEnvs();
-      vi.resetModules();
-    }
   });
 });

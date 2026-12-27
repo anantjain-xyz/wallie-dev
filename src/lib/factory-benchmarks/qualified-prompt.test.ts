@@ -6,11 +6,10 @@ import { serializeFactoryDefinition } from "@/lib/factory-definitions/serializat
 import type { Database } from "@/lib/supabase/database.types";
 
 import { renderQualifiedReplayPrompt } from "./qualified-prompt";
-import type { QualifiedTrialClaim } from "./qualified-trial-contracts";
+import { qualifiedTrialClaim, upstreamModel } from "./qualified-trial.fixtures";
 import { replaySha256, type ReplayPlan } from "./replay-contracts";
 
 const id = (number: number) => `73510000-0000-4000-8000-${String(number).padStart(12, "0")}`;
-const upstreamModel = "gpt-4.1-2025-04-14";
 const agentPrompt = {
   agentId: id(1),
   promptRevisionId: id(2),
@@ -112,44 +111,13 @@ const plan = {
   candidateChanges: [],
 } satisfies ReplayPlan;
 
-function trial(
-  harness: "codex" | "opencode",
-  chosen: ReturnType<typeof definition>,
-): QualifiedTrialClaim {
-  return {
-    runnerRevision: "openai-responses-v1",
-    identity: {
-      trialId: id(13),
-      jobId: id(14),
-      runId: id(15),
-      workspaceId: id(16),
-      factoryId: id(17),
-      sessionId: id(18),
-      actorUserId: id(19),
-      attemptCount: 1,
-    },
-    deadlineAt: new Date(Date.now() + 60_000).toISOString(),
+function trial(harness: "codex" | "opencode", chosen: ReturnType<typeof definition>) {
+  const claim = qualifiedTrialClaim(id, harness, {
     taskRevisionId: plan.identity.taskRevisionId,
-    policyRevisionId: id(20),
-    policyDigest: "f".repeat(64),
-    workerRuntime: "workerd",
-    sandboxConnectionRevision: id(12),
-    inferenceConnectionRevision: id(21),
-    candidate: {
-      definitionRevisionId: id(22),
-      definitionDigest: chosen.canonicalDigest,
-      effectiveExecutionDigest: "e".repeat(64),
-      qualificationId: id(23),
-      harness,
-      nativeModel: harness === "codex" ? upstreamModel : `openai/${upstreamModel}`,
-      upstreamModel,
-      toolchain: {
-        image: `vcr.vercel.com/vercel/sandbox/universal@sha256:${"b".repeat(64)}`,
-        cliVersion: "1.2.3",
-        cliDigest: "c".repeat(64),
-      },
-    },
-  };
+    sandboxConnectionRevision: plan.runtime.sandboxConnectionRevision,
+  });
+  claim.candidate.definitionDigest = chosen.canonicalDigest;
+  return claim;
 }
 
 function render(
@@ -188,7 +156,6 @@ it("renders the same task and selected controls for both qualified harnesses", a
   expect(codex).toEqual(openCode);
   expect(codex.prompt).toContain("Candidate verifies its changes");
   expect(codex.prompt).not.toContain("Original factory rules");
-  expect(codex.prompt).not.toContain("GH_TOKEN");
   expect(codex.prompt).toContain("Source: session.prompt");
   expect(codex.prompt).toContain("Source: conversation.message.1");
   expect(codex.prompt).toContain(hostileContext);

@@ -39,40 +39,7 @@ beforeEach(() => {
 });
 
 describe("Vercel qualified benchmark inference policy", () => {
-  it("routes only the exact inference host through the relay", async () => {
-    const native = nativeSandbox();
-    mocked.sandboxCreate.mockResolvedValueOnce(native);
-    const signal = new AbortController().signal;
-    const handle = await createVercelQualifiedBenchmarkReplaySandbox(
-      { workspaceId: "workspace", ownerId: "trial", timeoutMs: 60_000, onSandboxCreated: vi.fn() },
-      connection,
-      {
-        image: `vcr.vercel.com/fixture/sandbox@sha256:${"a".repeat(64)}`,
-        proxyUrl,
-        inferenceHost: "api.openai.com",
-      },
-    );
-
-    await handle.sealBenchmarkInference(signal);
-
-    expect(native.update.mock.calls).toEqual([
-      [{ networkPolicy: "deny-all" }, { signal }],
-      [
-        {
-          networkPolicy: {
-            allow: {
-              "api.openai.com": [
-                { forwardURL: "https://wallie.test/api/internal/benchmark-openai" },
-              ],
-            },
-          },
-        },
-        { signal },
-      ],
-    ]);
-  });
-
-  it("routes the trial provider's own host, not a fixed one", async () => {
+  it("routes only the trial provider's own host, and only through its relay", async () => {
     const native = nativeSandbox();
     mocked.sandboxCreate.mockResolvedValueOnce(native);
     const signal = new AbortController().signal;
@@ -85,17 +52,24 @@ describe("Vercel qualified benchmark inference policy", () => {
         inferenceHost: "api.fixture-provider.test",
       },
     );
-    // The sandbox reaches only the trial provider's host, routed to its relay.
-    await expect(handle.sealBenchmarkInference(signal)).resolves.toBeUndefined();
-    expect(native.update.mock.calls.at(-1)?.[0]).toEqual({
-      networkPolicy: {
-        allow: {
-          "api.fixture-provider.test": [
-            { forwardURL: "https://wallie.test/api/internal/benchmark-fixture" },
-          ],
+
+    await handle.sealBenchmarkInference(signal);
+
+    expect(native.update.mock.calls).toEqual([
+      [{ networkPolicy: "deny-all" }, { signal }],
+      [
+        {
+          networkPolicy: {
+            allow: {
+              "api.fixture-provider.test": [
+                { forwardURL: "https://wallie.test/api/internal/benchmark-fixture" },
+              ],
+            },
+          },
         },
-      },
-    });
+        { signal },
+      ],
+    ]);
   });
 
   it("refuses an inference host that is not a DNS name", async () => {

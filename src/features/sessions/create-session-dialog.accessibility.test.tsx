@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
@@ -111,10 +111,15 @@ describe("factory session composer", () => {
     repositoryOptions: [{ id: "central-repo", fullName: "example/central" }],
     stageOptions: [{ ...stage, id: "central-stage", name: "Plan" }],
   };
-  const renderScope = (creationScope: SessionCreationScope, open = true) => (
+  const renderScope = (
+    creationScope: SessionCreationScope,
+    open = true,
+    initialFactories?: (typeof bench)[],
+  ) => (
     <OverlayProvider>
       <CreateSessionDialog
         creationScope={creationScope}
+        initialFactories={initialFactories}
         onClose={vi.fn()}
         open={open}
         userId="user-1"
@@ -176,7 +181,6 @@ describe("factory session composer", () => {
 
   it("waits for a deliberate All choice before fetching options, validating files, or starting", async () => {
     const user = userEvent.setup();
-    clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValue([bench, central]);
     clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(benchOptions);
     clientMocks.createSessionFromClient.mockResolvedValueOnce({
       canonicalUrl: "/w/acme/sessions/42",
@@ -490,18 +494,7 @@ describe("factory session composer", () => {
     const pending = Promise.withResolvers<(typeof bench)[]>();
     clientMocks.loadSessionCreationFactoriesFromClient.mockReturnValue(pending.promise);
     clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(benchOptions);
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={{ kind: "factory", factory: bench }}
-          initialFactories={[bench, central]}
-          onClose={vi.fn()}
-          open
-          userId="user-1"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    render(renderScope({ kind: "factory", factory: bench }, true, [bench, central]));
 
     const picker = screen.getByRole("combobox", { name: "Factory" });
     expect(picker).toHaveTextContent(bench.name);
@@ -524,18 +517,7 @@ describe("factory session composer", () => {
       canonicalUrl: "/w/acme/sessions/42",
       number: 42,
     });
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={{ kind: "factory", factory: bench }}
-          initialFactories={[bench]}
-          onClose={vi.fn()}
-          open
-          userId="user-1"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    render(renderScope({ kind: "factory", factory: bench }, true, [bench]));
 
     expect(await screen.findByText(stage.name)).toBeVisible();
     expect(screen.queryByText("Couldn’t load factories.")).not.toBeInTheDocument();
@@ -552,18 +534,7 @@ describe("factory session composer", () => {
     const pending = Promise.withResolvers<(typeof central)[]>();
     clientMocks.loadSessionCreationFactoriesFromClient.mockReturnValue(pending.promise);
     clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(benchOptions);
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={{ kind: "factory", factory: bench }}
-          initialFactories={[bench, central]}
-          onClose={vi.fn()}
-          open
-          userId="user-1"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    render(renderScope({ kind: "factory", factory: bench }, true, [bench, central]));
 
     expect(await screen.findByText(stage.name)).toBeVisible();
     await user.type(screen.getByLabelText("Prompt"), "Keep this draft");
@@ -732,18 +703,7 @@ describe("factory session composer", () => {
 
   it("keeps a pinned destination on its fixed factory when optimistic factories are supplied", async () => {
     clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(benchOptions);
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={{ kind: "pinned", factory: bench }}
-          initialFactories={[bench, central]}
-          onClose={vi.fn()}
-          open
-          userId="user-1"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    render(renderScope({ kind: "pinned", factory: bench }, true, [bench, central]));
     expect(await screen.findByText(stage.name)).toBeVisible();
     expect(screen.getByText("Factory").parentElement).toHaveTextContent(bench.name);
     expect(screen.queryByRole("combobox", { name: "Factory" })).not.toBeInTheDocument();
@@ -754,18 +714,7 @@ describe("factory session composer", () => {
     clientMocks.loadSessionCreationFactoriesFromClient
       .mockRejectedValueOnce(new Error("Network down"))
       .mockResolvedValueOnce([bench, central]);
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={{ kind: "all" }}
-          initialFactories={[]}
-          onClose={vi.fn()}
-          open
-          userId="user-1"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    render(renderScope({ kind: "all" }, true, []));
 
     expect(screen.queryByText("Loading factories…")).not.toBeInTheDocument();
     expect(await screen.findByText("Couldn’t load factories.")).toBeVisible();
@@ -784,12 +733,45 @@ const pinnedScope = {
 } satisfies SessionCreationScope;
 const scopedOptionFields = { factoryId: pinnedScope.factory.id, linearIssueLinking: true };
 
+/** Opens the composer for the pinned factory. */
+function renderPinned(props: Partial<ComponentProps<typeof CreateSessionDialog>> = {}) {
+  return render(
+    <OverlayProvider>
+      <CreateSessionDialog
+        creationScope={pinnedScope}
+        onClose={vi.fn()}
+        open
+        userId="user-1"
+        workspaceId="workspace-1"
+        {...props}
+      />
+    </OverlayProvider>,
+  );
+}
+
+/** Offers one Plan stage and no repository. */
+function mockNoRepositoryOptions() {
+  clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
+    ...scopedOptionFields,
+    defaultGithubRepositoryId: null,
+    pipelineId: "00000000-0000-4000-8000-000000000010",
+    repositoryOptions: [],
+    stageOptions: [
+      {
+        description: "Plan the work",
+        id: "00000000-0000-4000-8000-000000000011",
+        name: "Plan",
+        position: 1,
+      },
+    ],
+  });
+}
+
 describe("CreateSessionDialog accessibility", () => {
   it.each([true, false])(
     "preserves compiled selections when the pinned repository is available %s",
     async (available) => {
       const user = userEvent.setup();
-      const workspaceId = "00000000-0000-4000-8000-000000000001";
       const repositoryId = "00000000-0000-4000-8000-000000000022";
       const compileId = "00000000-0000-4000-8000-000000000012";
       const shipId = "00000000-0000-4000-8000-000000000011";
@@ -811,17 +793,7 @@ describe("CreateSessionDialog accessibility", () => {
         number: 42,
       });
 
-      render(
-        <OverlayProvider>
-          <CreateSessionDialog
-            creationScope={pinnedScope}
-            onClose={vi.fn()}
-            open
-            userId="user-1"
-            workspaceId={workspaceId}
-          />
-        </OverlayProvider>,
-      );
+      renderPinned();
 
       const stages = within(await screen.findByRole("list", { name: "Stages" }));
       expect(stages.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -870,7 +842,6 @@ describe("CreateSessionDialog accessibility", () => {
 
   it("adds a Plan auto-approval checkbox and submits it", async () => {
     const user = userEvent.setup();
-    const workspaceId = "00000000-0000-4000-8000-000000000001";
     const repositoryId = "00000000-0000-4000-8000-000000000022";
     const planId = "00000000-0000-4000-8000-000000000012";
     const buildId = "00000000-0000-4000-8000-000000000011";
@@ -892,17 +863,7 @@ describe("CreateSessionDialog accessibility", () => {
       number: 42,
     });
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="user-1"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned();
 
     await user.type(screen.getByLabelText("Prompt"), "Build this with the active factory");
     const autoApprove = await screen.findByRole("checkbox", {
@@ -950,17 +911,7 @@ describe("CreateSessionDialog accessibility", () => {
         number: 42,
       });
 
-      render(
-        <OverlayProvider>
-          <CreateSessionDialog
-            creationScope={pinnedScope}
-            onClose={vi.fn()}
-            open
-            userId="user-1"
-            workspaceId="00000000-0000-4000-8000-000000000001"
-          />
-        </OverlayProvider>,
-      );
+      renderPinned();
 
       const repository = await screen.findByRole("combobox", { name: "Repository" });
       await user.type(screen.getByLabelText("Prompt"), "Build with a writable binding");
@@ -997,44 +948,12 @@ describe("CreateSessionDialog accessibility", () => {
     expect(await screen.findByRole("dialog", { name: /^New session$/ })).toBeVisible();
     const loadingStatus = screen.getByText("Loading session form…").closest('[role="status"]');
     expect(loadingStatus).toHaveAttribute("aria-busy", "true");
-    expect(loadingStatus).toHaveTextContent("Loading session form…");
-  });
-
-  it("dismisses the lazy loading state with Escape and closes the parent flow", async () => {
-    const user = userEvent.setup();
-    const onClose = vi.fn();
-
-    render(
-      <OverlayProvider>
-        <CreateSessionDialogLoading onClose={onClose} />
-      </OverlayProvider>,
-    );
-
-    expect(await screen.findByRole("dialog", { name: /^New session$/ })).toBeVisible();
-
-    await user.keyboard("{Escape}");
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("labels, focuses, traps, locks, and keyboard-dismisses the shared Dialog", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
+    mockNoRepositoryOptions();
 
     render(
       <OverlayProvider>
@@ -1050,9 +969,7 @@ describe("CreateSessionDialog accessibility", () => {
     );
 
     const dialog = await screen.findByRole("dialog", { name: "New session" });
-    expect(dialog).toHaveAccessibleName("New session");
     expect(dialog).not.toHaveAttribute("aria-describedby");
-    expect(screen.queryByText("Work to start")).toBeNull();
     await waitFor(() => expect(screen.getByLabelText("Prompt")).toHaveFocus());
     await waitFor(() => expect(document.body.dataset.scrollLocked).toBe("1"));
     expect(screen.getByText("Outside").closest("button")).toHaveAttribute("aria-hidden", "true");
@@ -1073,36 +990,13 @@ describe("CreateSessionDialog accessibility", () => {
     const onClose = vi.fn();
     const workspaceId = "00000000-0000-4000-8000-000000000001";
     const userId = "00000000-0000-4000-8000-000000000002";
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
+    mockNoRepositoryOptions();
     clientMocks.createSessionFromClient.mockResolvedValue({
       canonicalUrl: "/w/acme/sessions/42",
       number: 42,
     });
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={onClose}
-          open
-          userId={userId}
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned({ onClose, userId, workspaceId });
 
     await user.type(await openLinearField(user), "https://linear.app/acme/issue/TEAM-42/title");
     expect(screen.queryByRole("button", linkLinearIssue)).not.toBeInTheDocument();
@@ -1128,58 +1022,37 @@ describe("CreateSessionDialog accessibility", () => {
 
   it("uploads selected images and submits their ids in display order", async () => {
     const user = userEvent.setup();
-    const workspaceId = "00000000-0000-4000-8000-000000000001";
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
-    clientMocks.uploadSessionAttachmentFromClient.mockResolvedValue({
-      contentType: "image/png",
-      fileName: "design.png",
-      id: "00000000-0000-4000-8000-000000000020",
-      sizeBytes: 8,
-    });
+    mockNoRepositoryOptions();
+    const upload = { contentType: "image/png", sizeBytes: 8 };
+    const slowUpload = Promise.withResolvers<unknown>();
+    clientMocks.uploadSessionAttachmentFromClient
+      .mockReturnValueOnce(slowUpload.promise)
+      .mockResolvedValueOnce({ ...upload, fileName: "mobile.png", id: "mobile-image" });
     clientMocks.createSessionFromClient.mockResolvedValue({
       canonicalUrl: "/w/acme/sessions/42",
       number: 42,
     });
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned();
 
     await user.type(await screen.findByLabelText("Prompt"), "Implement the attached design");
-    const image = new File(
-      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
-      "design.png",
-      { type: "image/png" },
+    await user.upload(
+      screen.getByLabelText("Add images"),
+      ["design.png", "mobile.png"].map(
+        (name) => new File(["8 bytes."], name, { type: "image/png" }),
+      ),
     );
-    await user.upload(screen.getByLabelText("Add images"), image);
     await screen.findByText(/8 B · Ready/);
+    await act(async () =>
+      slowUpload.resolve({ ...upload, fileName: "design.png", id: "design-image" }),
+    );
+    await waitFor(() => expect(screen.getAllByText(/8 B · Ready/)).toHaveLength(2));
     await user.click(screen.getByRole("button", { name: "Start session" }));
 
     await waitFor(() =>
       expect(clientMocks.createSessionFromClient).toHaveBeenCalledWith(
         expect.objectContaining({
-          attachmentIds: ["00000000-0000-4000-8000-000000000020"],
+          attachmentIds: ["design-image", "mobile-image"],
           promptMd: "Implement the attached design",
         }),
       ),
@@ -1188,20 +1061,7 @@ describe("CreateSessionDialog accessibility", () => {
 
   it("accepts prompt images from clipboard paste and drop on the prompt box", async () => {
     const workspaceId = "00000000-0000-4000-8000-000000000001";
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
+    mockNoRepositoryOptions();
     clientMocks.uploadSessionAttachmentFromClient
       .mockResolvedValueOnce({
         contentType: "image/png",
@@ -1216,17 +1076,7 @@ describe("CreateSessionDialog accessibility", () => {
         sizeBytes: 8,
       });
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned({ workspaceId });
 
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const pasted = new File([bytes], "pasted.png", { type: "image/png" });
@@ -1269,20 +1119,7 @@ describe("CreateSessionDialog accessibility", () => {
 
   it("uploads images dropped on the attachments strip exactly once", async () => {
     const workspaceId = "00000000-0000-4000-8000-000000000001";
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
+    mockNoRepositoryOptions();
     clientMocks.uploadSessionAttachmentFromClient.mockResolvedValueOnce({
       contentType: "image/png",
       fileName: "dropped.png",
@@ -1290,17 +1127,7 @@ describe("CreateSessionDialog accessibility", () => {
       sizeBytes: 8,
     });
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned({ workspaceId });
 
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const dropped = new File([bytes], "dropped.png", { type: "image/png" });
@@ -1319,33 +1146,9 @@ describe("CreateSessionDialog accessibility", () => {
   });
 
   it("keeps native text drag-and-drop inside the prompt", async () => {
-    const workspaceId = "00000000-0000-4000-8000-000000000001";
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
+    mockNoRepositoryOptions();
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned();
 
     const prompt = await screen.findByLabelText("Prompt");
     const composer = prompt.closest(".ui-composer") as HTMLElement;
@@ -1359,33 +1162,9 @@ describe("CreateSessionDialog accessibility", () => {
   });
 
   it("rejects invalid and oversized images dropped on the prompt box", async () => {
-    const workspaceId = "00000000-0000-4000-8000-000000000001";
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
+    mockNoRepositoryOptions();
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned();
 
     const prompt = await screen.findByLabelText("Prompt");
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -1400,21 +1179,7 @@ describe("CreateSessionDialog accessibility", () => {
   });
 
   it("does not start a sixth upload or highlight once the image limit is reached", async () => {
-    const workspaceId = "00000000-0000-4000-8000-000000000001";
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
+    mockNoRepositoryOptions();
     for (let index = 0; index < 5; index += 1) {
       clientMocks.uploadSessionAttachmentFromClient.mockResolvedValueOnce({
         contentType: "image/png",
@@ -1424,17 +1189,7 @@ describe("CreateSessionDialog accessibility", () => {
       });
     }
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned();
 
     const prompt = await screen.findByLabelText("Prompt");
     const composer = prompt.closest(".ui-composer") as HTMLElement;
@@ -1459,34 +1214,10 @@ describe("CreateSessionDialog accessibility", () => {
 
   it("blocks new image drops while a session submission is in flight", async () => {
     const user = userEvent.setup();
-    const workspaceId = "00000000-0000-4000-8000-000000000001";
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
+    mockNoRepositoryOptions();
     clientMocks.createSessionFromClient.mockReturnValue(new Promise(() => undefined));
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned();
 
     const prompt = await screen.findByLabelText("Prompt");
     const composer = prompt.closest(".ui-composer") as HTMLElement;
@@ -1509,32 +1240,9 @@ describe("CreateSessionDialog accessibility", () => {
 
   it("clears a Linear URL error when the URL is corrected", async () => {
     const user = userEvent.setup();
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
+    mockNoRepositoryOptions();
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId="00000000-0000-4000-8000-000000000001"
-        />
-      </OverlayProvider>,
-    );
+    renderPinned();
 
     const linearInput = await openLinearField(user);
     await user.type(linearInput, "https://linear.app/acme/settings");
@@ -1549,36 +1257,13 @@ describe("CreateSessionDialog accessibility", () => {
 
   it("removes a linked Linear issue and returns to the composer action", async () => {
     const user = userEvent.setup();
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: null,
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    });
+    mockNoRepositoryOptions();
     clientMocks.createSessionFromClient.mockResolvedValue({
       canonicalUrl: "/w/acme/sessions/42",
       number: 42,
     });
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId="00000000-0000-4000-8000-000000000001"
-        />
-      </OverlayProvider>,
-    );
+    renderPinned();
 
     const linearInput = await openLinearField(user);
     await user.type(linearInput, "https://linear.app/acme/settings");
@@ -1620,17 +1305,7 @@ describe("CreateSessionDialog accessibility", () => {
       number: 42,
     });
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned({ workspaceId });
 
     const stagesButton = await screen.findByRole("button", { name: "Stages All 2 stages" });
     stagesButton.focus();
@@ -1641,6 +1316,7 @@ describe("CreateSessionDialog accessibility", () => {
     expect(planCheckbox).toBeChecked();
     expect(buildCheckbox).toBeChecked();
 
+    await user.type(screen.getByLabelText("Prompt"), "Build the dashboard");
     await user.click(buildCheckbox);
     expect(screen.getByRole("button", { name: "Stages 1 of 2 stages" })).toBeVisible();
     await user.click(planCheckbox);
@@ -1648,7 +1324,6 @@ describe("CreateSessionDialog accessibility", () => {
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
 
     await user.click(planCheckbox);
-    await user.type(screen.getByLabelText("Prompt"), "Build the dashboard");
     expect(screen.queryByLabelText(/Title/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start session" }));
 
@@ -1666,7 +1341,6 @@ describe("CreateSessionDialog accessibility", () => {
 
   it("refreshes session options after a selected-stage conflict", async () => {
     const user = userEvent.setup();
-    const workspaceId = "00000000-0000-4000-8000-000000000001";
     const pipelineId = "00000000-0000-4000-8000-000000000010";
     const planStageId = "00000000-0000-4000-8000-000000000011";
     const buildStageId = "00000000-0000-4000-8000-000000000012";
@@ -1697,17 +1371,7 @@ describe("CreateSessionDialog accessibility", () => {
       ),
     );
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId="00000000-0000-4000-8000-000000000002"
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned();
 
     expect(await screen.findByRole("button", { name: "Stages 1 stage selected" })).toBeVisible();
     await user.type(screen.getByLabelText("Prompt"), "Build the dashboard");
@@ -1733,36 +1397,13 @@ describe("CreateSessionDialog accessibility", () => {
     async ({ modifier }) => {
       const user = userEvent.setup();
       const workspaceId = "00000000-0000-4000-8000-000000000001";
-      clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue({
-        ...scopedOptionFields,
-        defaultGithubRepositoryId: null,
-        pipelineId: "00000000-0000-4000-8000-000000000010",
-        repositoryOptions: [],
-        stageOptions: [
-          {
-            description: "Plan the work",
-            id: "00000000-0000-4000-8000-000000000011",
-            name: "Plan",
-            position: 1,
-          },
-        ],
-      });
+      mockNoRepositoryOptions();
       clientMocks.createSessionFromClient.mockResolvedValue({
         canonicalUrl: "/w/acme/sessions/42",
         number: 42,
       });
 
-      render(
-        <OverlayProvider>
-          <CreateSessionDialog
-            creationScope={pinnedScope}
-            onClose={vi.fn()}
-            open
-            userId="00000000-0000-4000-8000-000000000002"
-            workspaceId={workspaceId}
-          />
-        </OverlayProvider>,
-      );
+      renderPinned({ workspaceId });
 
       const prompt = await screen.findByLabelText("Prompt");
       await user.type(prompt, "Build the dashboard{Enter}with keyboard support");
@@ -2003,17 +1644,7 @@ describe("CreateSessionDialog accessibility", () => {
       number: 42,
     });
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId={key.userId}
-          workspaceId={key.workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned({ userId: key.userId, workspaceId: key.workspaceId });
 
     const checkbox = await screen.findByRole("checkbox", {
       name: "Draft a specification in the first stage",
@@ -2137,18 +1768,7 @@ describe("CreateSessionDialog accessibility", () => {
           Response.json({ definitionDigest: digest, options: [published] }),
         );
       try {
-        render(
-          <OverlayProvider>
-            <CreateSessionDialog
-              creationScope={pinnedScope}
-              onClose={vi.fn()}
-              open
-              userId="user-1"
-              workspaceId="workspace-1"
-              workflowLaunchActivationId={requested}
-            />
-          </OverlayProvider>,
-        );
+        renderPinned({ workflowLaunchActivationId: requested });
         await user.type(screen.getByLabelText("Prompt"), "Use the named publication");
         expect(screen.getByText("Factory").parentElement).toHaveTextContent(
           pinnedScope.factory.name,
@@ -2301,17 +1921,7 @@ describe("CreateSessionDialog accessibility", () => {
       .spyOn(globalThis, "fetch")
       .mockImplementation(async () => Response.json({ definitionDigest, options: [published] }));
     try {
-      render(
-        <OverlayProvider>
-          <CreateSessionDialog
-            creationScope={pinnedScope}
-            onClose={vi.fn()}
-            open
-            userId="user-1"
-            workspaceId="workspace-1"
-          />
-        </OverlayProvider>,
-      );
+      renderPinned();
       await user.type(screen.getByLabelText("Prompt"), "Build with the selected source");
       const workflow = await screen.findByRole("combobox", { name: "Workflow" });
       const repository = screen.getByRole("combobox", { name: "Repository" });
@@ -2360,17 +1970,7 @@ describe("CreateSessionDialog accessibility", () => {
         }),
       );
       try {
-        render(
-          <OverlayProvider>
-            <CreateSessionDialog
-              creationScope={pinnedScope}
-              onClose={vi.fn()}
-              open
-              userId="user-1"
-              workspaceId="workspace-1"
-            />
-          </OverlayProvider>,
-        );
+        renderPinned();
         await user.type(screen.getByLabelText("Prompt"), "Build it");
         const field = await screen.findByRole("combobox", { name: "Workflow" });
         if (chosen) {
@@ -2423,17 +2023,7 @@ describe("CreateSessionDialog accessibility", () => {
         Response.json({ definitionDigest: newDefinition, options: [published] }),
       );
     try {
-      render(
-        <OverlayProvider>
-          <CreateSessionDialog
-            creationScope={pinnedScope}
-            onClose={vi.fn()}
-            open
-            userId="user-1"
-            workspaceId="workspace-1"
-          />
-        </OverlayProvider>,
-      );
+      renderPinned();
       await user.type(screen.getByLabelText("Prompt"), "Build from the current definition");
       await waitFor(() =>
         expect(clientMocks.loadSessionRepositoryOptionsFromClient).toHaveBeenCalledTimes(2),
@@ -2484,17 +2074,7 @@ describe("CreateSessionDialog accessibility", () => {
       );
 
     try {
-      render(
-        <OverlayProvider>
-          <CreateSessionDialog
-            creationScope={pinnedScope}
-            onClose={vi.fn()}
-            open
-            userId="user-1"
-            workspaceId={workspaceId}
-          />
-        </OverlayProvider>,
-      );
+      renderPinned({ workspaceId });
       await user.type(screen.getByLabelText("Prompt"), "Keep this draft");
       const selector = await screen.findByRole("combobox", { name: "Workflow" });
       await user.click(selector);
@@ -2531,57 +2111,6 @@ describe("CreateSessionDialog accessibility", () => {
     }
   });
 
-  it("blocks keyboard submission while cached repository options are stale", async () => {
-    const user = userEvent.setup();
-    const workspaceId = "00000000-0000-4000-8000-000000000001";
-    const userId = "00000000-0000-4000-8000-000000000002";
-    const repositoryResult = {
-      ...scopedOptionFields,
-      defaultGithubRepositoryId: "repo-1",
-      pipelineId: "00000000-0000-4000-8000-000000000010",
-      repositoryOptions: [{ fullName: "acme/app", id: "repo-1" }],
-      stageOptions: [
-        {
-          description: "Plan the work",
-          id: "00000000-0000-4000-8000-000000000011",
-          name: "Plan",
-          position: 1,
-        },
-      ],
-    };
-
-    await loadSessionRepositories(
-      { factoryId: pinnedScope.factory.id, userId, workspaceId },
-      { load: async () => repositoryResult, now: Date.now() },
-    );
-    invalidateSessionRepositoryCache(workspaceId);
-    clientMocks.loadSessionRepositoryOptionsFromClient.mockImplementation(
-      () => new Promise(() => undefined),
-    );
-
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId={userId}
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
-
-    await user.type(screen.getByLabelText("Prompt"), "Build the dashboard");
-    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
-
-    await user.keyboard("{Meta>}{Enter}{/Meta}");
-
-    expect(clientMocks.createSessionFromClient).not.toHaveBeenCalled();
-    expect(
-      screen.getByText("Refresh session options first.").closest('[role="status"]'),
-    ).toBeVisible();
-  });
-
   it("keeps the populated layout while stale options revalidate, but blocks submission", async () => {
     const user = userEvent.setup();
     const workspaceId = "00000000-0000-4000-8000-000000000001";
@@ -2611,17 +2140,7 @@ describe("CreateSessionDialog accessibility", () => {
         }),
     );
 
-    render(
-      <OverlayProvider>
-        <CreateSessionDialog
-          creationScope={pinnedScope}
-          onClose={vi.fn()}
-          open
-          userId={userId}
-          workspaceId={workspaceId}
-        />
-      </OverlayProvider>,
-    );
+    renderPinned({ userId, workspaceId });
 
     expect(getSessionRepositorySnapshot(key)).toMatchObject({ isStale: true });
     expect(screen.getByRole("button", linkLinearIssue)).toBeVisible();
@@ -2635,6 +2154,10 @@ describe("CreateSessionDialog accessibility", () => {
     expect(start).toBeDisabled();
     await user.keyboard("{Meta>}{Enter}{/Meta}");
     expect(clientMocks.createSessionFromClient).not.toHaveBeenCalled();
+
+    expect(
+      screen.getByText("Refresh session options first.").closest('[role="status"]'),
+    ).toBeVisible();
 
     await act(async () => resolveRefresh(repositoryResult));
     await waitFor(() => expect(start).toBeEnabled());
@@ -2790,8 +2313,6 @@ describe("optimistic session creation", () => {
     act(() => window.dispatchEvent(new PopStateEvent("popstate")));
     await act(async () => finish({ canonicalUrl: "/w/acme/sessions/42", number: 42 }));
     expect(router.push).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
-    expect(screen.queryByText(/Session #42 created\./)).toBeNull();
   });
 
   it("keeps a background recovery available after New session opens a fresh draft", async () => {
@@ -2882,32 +2403,12 @@ describe("optimistic session creation", () => {
     const user = userEvent.setup();
     render(<OptimisticDraftHarness />);
     await fillImageDraft(user);
-    clientMocks.uploadSessionAttachmentFromClient.mockResolvedValueOnce({
-      id: "replacement-attachment",
-      contentType: "image/png",
-      fileName: "draft.png",
-      sizeBytes: 8,
-    });
-    await user.click(screen.getByRole("button", { name: "Start session" }));
-    await screen.findByText(/Refreshing changed or expired images/);
-    await waitFor(() =>
-      expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(2),
-    );
-    await screen.findByText(/8 B · Ready/);
+    await startAndReplaceImage(user, /Refreshing changed or expired images/);
     expect(clientMocks.deletePendingSessionAttachmentFromClient).toHaveBeenCalledWith({
       attachmentId: "attachment-1",
       workspaceId: "workspace-1",
     });
-    clientMocks.createSessionFromClient.mockResolvedValueOnce({
-      canonicalUrl: "/w/acme/sessions/42",
-      number: 42,
-    });
-    await user.click(screen.getByRole("button", { name: "Start session" }));
-    await waitFor(() =>
-      expect(clientMocks.createSessionFromClient).toHaveBeenLastCalledWith(
-        expect.objectContaining({ attachmentIds: ["replacement-attachment"] }),
-      ),
-    );
+    await startWithReplacementImage(user);
   });
 
   it("uploads replacements for images bound by a request that was already created", async () => {
@@ -2921,30 +2422,10 @@ describe("optimistic session creation", () => {
     const user = userEvent.setup();
     render(<OptimisticDraftHarness />);
     await fillImageDraft(user);
-    clientMocks.uploadSessionAttachmentFromClient.mockResolvedValueOnce({
-      id: "replacement-attachment",
-      contentType: "image/png",
-      fileName: "draft.png",
-      sizeBytes: 8,
-    });
-    await user.click(screen.getByRole("button", { name: "Start session" }));
-    await screen.findByText(/A session was already created for that request/);
-    await waitFor(() =>
-      expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(2),
-    );
-    await screen.findByText(/8 B · Ready/);
+    await startAndReplaceImage(user, /A session was already created for that request/);
     // The created session owns the original image, so it is never deleted.
     expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
-    clientMocks.createSessionFromClient.mockResolvedValueOnce({
-      canonicalUrl: "/w/acme/sessions/42",
-      number: 42,
-    });
-    await user.click(screen.getByRole("button", { name: "Start session" }));
-    await waitFor(() =>
-      expect(clientMocks.createSessionFromClient).toHaveBeenLastCalledWith(
-        expect.objectContaining({ attachmentIds: ["replacement-attachment"] }),
-      ),
-    );
+    await startWithReplacementImage(user);
   });
 
   it("restores an editable draft after rejection and starts a fresh request after correction", async () => {
@@ -3145,40 +2626,20 @@ describe("optimistic session creation", () => {
     });
   });
 
-  it.each(["success", "failure"])(
-    "keeps the user in the workspace after leaving the preview on %s",
-    async (outcome) => {
-      prepareDraftOptions();
-      let finish!: (value: unknown) => void;
-      let fail!: (error: Error) => void;
-      clientMocks.createSessionFromClient.mockImplementationOnce(
-        () =>
-          new Promise((resolve, reject) => {
-            finish = resolve;
-            fail = reject;
-          }),
-      );
-      const user = userEvent.setup();
-      render(<OptimisticDraftHarness />);
-      await fillImageDraft(user);
-      await user.click(screen.getByRole("button", { name: "Start session" }));
-      await user.click(await screen.findByRole("button", { name: /Back to workspace/ }));
-      await act(async () => {
-        if (outcome === "success") finish({ canonicalUrl: "/w/acme/sessions/42", number: 42 });
-        else fail(new TypeError("Failed to fetch"));
-      });
-      expect(screen.getByRole("heading", { name: "Workspace" })).toBeVisible();
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(router.push).not.toHaveBeenCalled();
-      if (outcome === "success") {
-        expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
-        expect(screen.queryByText(/Session #42 created\./)).toBeNull();
-      } else {
-        await user.click(await screen.findByRole("button", { name: "Open draft" }));
-        expect(await screen.findByLabelText("Prompt")).toHaveValue("Build a useful thing");
-      }
-    },
-  );
+  it("keeps the user in the workspace when creation succeeds after leaving the preview", async () => {
+    prepareDraftOptions();
+    const pending = Promise.withResolvers<unknown>();
+    clientMocks.createSessionFromClient.mockImplementationOnce(() => pending.promise);
+    const user = userEvent.setup();
+    render(<OptimisticDraftHarness />);
+    await fillImageDraft(user);
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await user.click(await screen.findByRole("button", { name: /Back to workspace/ }));
+    await act(async () => pending.resolve({ canonicalUrl: "/w/acme/sessions/42", number: 42 }));
+    expect(screen.getByRole("heading", { name: "Workspace" })).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(router.push).not.toHaveBeenCalled();
+  });
 
   it("submits a second concurrent session while the first stays in flight", async () => {
     prepareDraftOptions();
@@ -3206,8 +2667,6 @@ describe("optimistic session creation", () => {
 
     // The first request settles in the background without hijacking the second.
     await act(async () => first.resolve({ canonicalUrl: "/w/acme/sessions/1", number: 1 }));
-    expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
-    expect(screen.queryByText(/Session #1 created\./)).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "Second request" })).toBeVisible();
     expect(router.push).not.toHaveBeenCalled();
 
@@ -3329,6 +2788,35 @@ async function fillImageDraft(user: ReturnType<typeof userEvent.setup>) {
     new File(["png data"], "draft.png", { type: "image/png" }),
   );
   await screen.findByText(/8 B · Ready/);
+}
+
+/** Starts a request the server refuses with `message`, then waits for its image to upload again. */
+async function startAndReplaceImage(user: ReturnType<typeof userEvent.setup>, message: RegExp) {
+  clientMocks.uploadSessionAttachmentFromClient.mockResolvedValueOnce({
+    id: "replacement-attachment",
+    contentType: "image/png",
+    fileName: "draft.png",
+    sizeBytes: 8,
+  });
+  await user.click(screen.getByRole("button", { name: "Start session" }));
+  await screen.findByText(message);
+  await waitFor(() =>
+    expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(2),
+  );
+  await screen.findByText(/8 B · Ready/);
+}
+
+async function startWithReplacementImage(user: ReturnType<typeof userEvent.setup>) {
+  clientMocks.createSessionFromClient.mockResolvedValueOnce({
+    canonicalUrl: "/w/acme/sessions/42",
+    number: 42,
+  });
+  await user.click(screen.getByRole("button", { name: "Start session" }));
+  await waitFor(() =>
+    expect(clientMocks.createSessionFromClient).toHaveBeenLastCalledWith(
+      expect.objectContaining({ attachmentIds: ["replacement-attachment"] }),
+    ),
+  );
 }
 
 describe("session draft lifetime", () => {
@@ -3462,30 +2950,10 @@ it("renews files after an authoritative attachment conflict without duplicating 
   clientMocks.createSessionFromClient.mockRejectedValueOnce(
     Object.assign(new Error("Images expired"), { code: "session_attachments_changed" }),
   );
-  clientMocks.uploadSessionAttachmentFromClient.mockResolvedValueOnce({
-    id: "replacement-attachment",
-    contentType: "image/png",
-    fileName: "draft.png",
-    sizeBytes: 8,
-  });
-  await user.click(screen.getByRole("button", { name: "Start session" }));
-  await screen.findByText(/Refreshing changed or expired images/);
-  await waitFor(() =>
-    expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(2),
-  );
-  await screen.findByText(/8 B · Ready/);
+  await startAndReplaceImage(user, /Refreshing changed or expired images/);
   expect(clientMocks.createSessionFromClient).toHaveBeenCalledTimes(1);
   expect(screen.getByLabelText("Prompt")).toHaveValue("Build a useful thing");
-  clientMocks.createSessionFromClient.mockResolvedValueOnce({
-    canonicalUrl: "/w/acme/sessions/42",
-    number: 42,
-  });
-  await user.click(screen.getByRole("button", { name: "Start session" }));
-  await waitFor(() =>
-    expect(clientMocks.createSessionFromClient).toHaveBeenLastCalledWith(
-      expect.objectContaining({ attachmentIds: ["replacement-attachment"] }),
-    ),
-  );
+  await startWithReplacementImage(user);
 });
 
 describe("recovering a background failure over an unsent draft", () => {

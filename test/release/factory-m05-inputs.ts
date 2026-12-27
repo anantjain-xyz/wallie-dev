@@ -58,7 +58,7 @@ function managementScope(workspace: M05Workspace) {
   return { ...scope(workspace), p_actor_user_id: workspace.actorId };
 }
 
-async function checked<T>(
+export async function checked<T>(
   request: PromiseLike<{ data: T; error: unknown }>,
   operation: string,
 ): Promise<NonNullable<T>> {
@@ -119,7 +119,6 @@ export function createM05ContextProvider() {
   let head = "";
   let access: "available" | "revoked" = "available";
   const resources = new Map<string, () => Response>();
-  const requests: string[] = [];
 
   function bind(value: M05ContextRepository) {
     assert(!repository, "The fixture already has a scoped context repository.");
@@ -199,7 +198,6 @@ export function createM05ContextProvider() {
     );
     (init?.signal ?? request?.signal)?.throwIfAborted();
     const resource = url.pathname.slice(prefix.length);
-    requests.push(resource);
     if (access === "revoked") return new Response("Repository access revoked.", { status: 403 });
     if (resource === "commits/HEAD") {
       assert.equal(headers.get("Accept"), "application/vnd.github.sha");
@@ -217,7 +215,7 @@ export function createM05ContextProvider() {
     return reply();
   }
 
-  return { bind, setHead, setAccess, requests, mintToken, fixtureFetch };
+  return { bind, setHead, setAccess, mintToken, fixtureFetch };
 }
 
 export async function registerM05BrowserTools(admin: Client, workspace: M05Workspace) {
@@ -426,18 +424,17 @@ export async function correctM05Memory(
   viewer: Client,
   workspace: M05Workspace,
   approval: M05MemoryApproval,
-  newBody = M05_UPDATED_MEMORY,
 ) {
   const pending = await checked(
     viewer.rpc("correct_factory_memory", {
       ...scope(workspace),
       p_memory_id: approval.memoryId,
-      p_body_md: newBody,
+      p_body_md: M05_UPDATED_MEMORY,
       p_expected_current_revision_id: approval.revisionId,
     }),
     "replace the former approval with a fresh pending memory revision",
   );
   assert.equal(pending.current_revision_id, null);
   assert.notEqual(pending.pending_revision_id, approval.revisionId);
-  return approvePendingMemory(viewer, workspace, pending, newBody);
+  return approvePendingMemory(viewer, workspace, pending, M05_UPDATED_MEMORY);
 }

@@ -126,6 +126,18 @@ describe("POST /api/workspaces/[workspaceId]/session-attachments", () => {
     ]);
   });
 
+  it("records no attachment when the image cannot be stored", async () => {
+    grantAccess();
+    const calls = mockAdmin({ uploadError: { message: "storage down" } });
+
+    const response = await POST(makeRequest(makePngFile()), {
+      params: Promise.resolve({ workspaceId: WORKSPACE_ID }),
+    });
+
+    expect(response.status).toBe(500);
+    expect(calls.insert).not.toHaveBeenCalled();
+  });
+
   it("returns the configured rate-limit response before reading or storing the image", async () => {
     grantAccess();
     const rateLimitResponse = Response.json({ error: "Rate limit exceeded." }, { status: 429 });

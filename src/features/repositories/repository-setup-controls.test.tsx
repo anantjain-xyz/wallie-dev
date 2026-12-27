@@ -54,13 +54,9 @@ function statusMarkup(status: RepositoryOnboardingStatus) {
   return renderToStaticMarkup(createElement(RepositorySetupStatus, { status }));
 }
 
-function cardMarkup(
-  status: RepositoryOnboardingStatus,
-  overrides: Partial<WorkspaceGitHubRepository> = {},
-) {
+function cardMarkup(status: RepositoryOnboardingStatus) {
   const selectedId = "app";
   const repo = repository(selectedId, {
-    ...overrides,
     onboarding: {
       conflictReport:
         status === "conflict"
@@ -78,7 +74,6 @@ function cardMarkup(
       setupPrUrl: status === "pr_open" ? "https://github.com/acme/app/pull/12" : null,
       status,
       updatedAt: null,
-      ...overrides.onboarding,
     },
   });
 
@@ -108,31 +103,24 @@ function cardMarkup(
 }
 
 describe("RepositoryMetadata", () => {
-  it("renders a borderless wrapping line in language, branch, visibility order", () => {
+  it("renders language, branch, visibility in order without a border", () => {
     const html = metadataMarkup();
 
-    expect(html).toContain('class="flex flex-wrap items-center gap-x-3 gap-y-1"');
     expect(html).not.toContain("border");
     expect(html).not.toContain("bg-canvas");
     expect(html).toMatch(
       /aria-label="Language: TypeScript"[\s\S]*aria-label="Default branch: main"[\s\S]*aria-label="Visibility: Public"/,
     );
-    expect(html).toContain(
-      'class="min-w-0 break-words text-[13px] font-medium leading-5 text-foreground font-mono"',
-    );
     expect(html).not.toContain("Archived");
-    expect(html).not.toContain('aria-label="Status: Archived"');
   });
 
-  it("renders Archived as a fourth item only when the repository is archived", () => {
+  it("renders Archived as a fourth item when the repository is archived", () => {
     const archived = metadataMarkup({ isArchived: true });
-    const active = metadataMarkup({ isArchived: false });
 
     expect(archived).toMatch(
       /aria-label="Language: TypeScript"[\s\S]*aria-label="Default branch: main"[\s\S]*aria-label="Visibility: Public"[\s\S]*aria-label="Status: Archived"/,
     );
     expect(archived).toContain(">Archived</dd>");
-    expect(active).not.toContain("Archived");
   });
 });
 

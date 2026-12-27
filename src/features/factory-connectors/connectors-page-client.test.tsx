@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BrowserHistory } from "@/components/app-shell/browser-history.fixtures";
 import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-navigation-guard";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 
@@ -82,34 +83,17 @@ function renderPage() {
   );
 }
 
-/** A Navigation API stand-in: Back leaves the page, the edited entry is `connectors`. */
+/** Back leaves the page; the edited entry is `connectors`. */
 function stubHistory() {
-  const urls = {
-    back: "https://wallie.test/w/demo/sessions",
-    connectors: `https://wallie.test/w/demo/connectors?factory=${factoryId}`,
+  const back = { key: "back", url: "https://wallie.test/w/demo/sessions" };
+  const connectors = {
+    key: "connectors",
+    url: `https://wallie.test/w/demo/connectors?factory=${factoryId}`,
   };
-  type Key = keyof typeof urls;
-  function move(key: Key) {
-    history.currentEntry = { key, url: urls[key] };
-    window.dispatchEvent(new PopStateEvent("popstate", { state: key }));
-  }
-  const history = Object.assign(new EventTarget(), {
-    currentEntry: { key: "connectors" as Key, url: urls.connectors },
-    requestTraversal(key: Key) {
-      const event = Object.assign(new Event("navigate", { cancelable: true }), {
-        destination: { key, url: urls[key], sameDocument: true },
-        navigationType: "traverse",
-      });
-      if (history.dispatchEvent(event)) move(key);
-      return event;
-    },
-    traverseTo: vi.fn((key: Key) => {
-      const committed = Promise.resolve().then(() => move(key));
-      return { committed, finished: committed };
-    }),
-  });
+  const history = new BrowserHistory([back, connectors], connectors);
+  vi.spyOn(history, "traverseTo");
   vi.stubGlobal("navigation", history);
-  return history;
+  return { back, history };
 }
 
 async function editReworkStage() {
@@ -207,16 +191,16 @@ describe("Factory → Connectors stage routing and leave guard", () => {
   });
 
   it("holds browser Back on unsaved routing edits and replays it only after discard", async () => {
-    const history = stubHistory();
+    const { back, history } = stubHistory();
     stubApi();
     renderPage();
     const user = await editReworkStage();
 
-    let traversal!: Event;
+    let left!: boolean;
     await act(async () => {
-      traversal = history.requestTraversal("back");
+      left = history.traverse(back);
     });
-    expect(traversal.defaultPrevented).toBe(true);
+    expect(left).toBe(false);
     expect(history.currentEntry.key).toBe("connectors");
     const dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
     await user.click(within(dialog).getByRole("button", { name: "Discard and leave" }));

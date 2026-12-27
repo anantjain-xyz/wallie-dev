@@ -60,7 +60,7 @@ function chatProps(element: unknown) {
 }
 
 describe("BotPageContent", () => {
-  it("opens the default bot at /wallie through ensure_my_bot; the sidebar lists the bots", async () => {
+  it("opens the default bot at /wallie through ensure_my_bot", async () => {
     mocks.readBotThread.mockResolvedValue(page(DEFAULT_ID, true));
     const props = chatProps(await BotPageContent({ workspaceSlug: "acme" }));
     expect(rpc).toHaveBeenCalledWith("ensure_my_bot", { p_workspace_id: "w1" });
@@ -69,7 +69,6 @@ describe("BotPageContent", () => {
       expect.objectContaining({ botId: DEFAULT_ID }),
     );
     expect(props.workspaceSlug).toBe("acme");
-    expect(props).not.toHaveProperty("initialBots");
   });
 
   it("opens another bot by id without provisioning anything", async () => {

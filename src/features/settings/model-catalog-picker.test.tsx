@@ -5,25 +5,12 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-import type { ProviderModelCatalogEntry } from "@/lib/agent-config/provider-model-catalog";
-
+import { catalogEntry as entry } from "./model-catalog.fixtures";
 import {
   ModelCatalogPicker,
   ModelCatalogWarning,
   primeProviderModelCatalogFixture,
 } from "./model-catalog-picker";
-
-const entry = (id: string, overrides: Partial<ProviderModelCatalogEntry> = {}) => ({
-  id: `openrouter/${id}`,
-  name: id,
-  contextLength: 200_000,
-  inputPerMillion: 3,
-  outputPerMillion: 15,
-  foremanCapable: true,
-  toolCalling: true,
-  delisted: false,
-  ...overrides,
-});
 
 beforeEach(() => {
   primeProviderModelCatalogFixture([

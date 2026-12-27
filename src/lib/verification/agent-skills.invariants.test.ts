@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { deniedBashReason } from "../../../.claude/hooks/guards.mjs";
 
 import { withoutRepositoryGitEnv } from "./git-environment";
+import { git } from "./git-fixture.fixtures";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const gitEnv = withoutRepositoryGitEnv(process.env);
@@ -38,14 +39,6 @@ const skills = execFileSync("git", ["ls-files", "*SKILL.md"], {
     const commands = blocks.map((block) => block.replace(/\\\n\s*/g, " "));
     return { path, text, blocks, commands };
   });
-
-function git(cwd: string, ...args: string[]) {
-  return execFileSync(
-    "git",
-    ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args],
-    { cwd, encoding: "utf8", env: gitEnv, stdio: ["ignore", "pipe", "pipe"] },
-  );
-}
 
 function withDirectory<T>(run: (directory: string) => T): T {
   const directory = mkdtempSync(join(tmpdir(), "wallie-skill-"));
@@ -92,7 +85,7 @@ describe("agent skill commands", () => {
       writeFileSync(join(directory, shot), "png\n");
       git(directory, "add", ".");
       git(directory, "commit", "--quiet", "-m", "temporary screenshots");
-      const tip = git(directory, "rev-parse", "HEAD").trim();
+      const tip = git(directory, "rev-parse", "HEAD");
       // So a reset to the base branch resolves here too.
       git(directory, "update-ref", "refs/remotes/origin/main", "HEAD~1");
 

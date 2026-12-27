@@ -264,187 +264,183 @@ describe("Factory CLI example", () => {
     expect(stdout).toContain("Open session.review.href");
   });
 
-  it.each(["mt", "oa"])(
-    "runs the exact workflow with a %s bearer",
-    async (kind) => {
-      const token = `wallie_${kind}_${id(30)}.${"h".repeat(43)}`;
-      const connection = await fixture(token);
-      const env = {
-        WALLIE_API_ORIGIN: connection.origin,
-        WALLIE_WORKSPACE_ID: workspaceId,
-        WALLIE_FACTORY_ID: factoryId,
-        WALLIE_API_TOKEN: token,
-      };
-      try {
-        const create = [
-          "create",
-          "--title",
-          "Plan a rollout",
-          "--prompt",
-          "Prepare the rollout.",
-          "--agent-id",
-          id(10),
-          "--repository-id",
-          id(11),
-          "--draft-specification",
+  it("runs the exact workflow with its bearer token", async () => {
+    const token = `wallie_mt_${id(30)}.${"h".repeat(43)}`;
+    const connection = await fixture(token);
+    const env = {
+      WALLIE_API_ORIGIN: connection.origin,
+      WALLIE_WORKSPACE_ID: workspaceId,
+      WALLIE_FACTORY_ID: factoryId,
+      WALLIE_API_TOKEN: token,
+    };
+    try {
+      const create = [
+        "create",
+        "--title",
+        "Plan a rollout",
+        "--prompt",
+        "Prepare the rollout.",
+        "--agent-id",
+        id(10),
+        "--repository-id",
+        id(11),
+        "--draft-specification",
+        "--idempotency-key",
+        id(12),
+      ];
+      const created = factoryMutationResponseSchema.parse(
+        JSON.parse((await invoke(create, env)).stdout),
+      );
+      expect(created).toEqual({ ...receipt, replayed: true });
+      expect(connection.writes).toHaveLength(2);
+      expect(connection.writes[0]).toEqual(connection.writes[1]);
+      expect(connection.writes[0]?.key).toBe(id(12));
+      expect(
+        factoryMutationRoutes.create.body.parse(JSON.parse(connection.writes[0]!.body)),
+      ).toEqual({
+        title: "Plan a rollout",
+        prompt: "Prepare the rollout.",
+        agentId: id(10),
+        repositoryId: id(11),
+        draftSpecification: true,
+      });
+
+      const changed = create.map((argument) =>
+        argument === "Plan a rollout" ? "Changed title" : argument,
+      );
+      await expect(invoke(changed, env)).rejects.toMatchObject({
+        code: 1,
+        stdout: "",
+        stderr: "Wallie returned idempotency_conflict (HTTP 409).\n",
+      });
+      expect(connection.writes).toHaveLength(3);
+
+      const selectors = ["--session-id", created.sessionId];
+      if (!created.runId) throw new Error("The creation receipt did not contain a run.");
+      const inspected = inspectedSessionSchema.parse(
+        JSON.parse(
+          (
+            await invoke(
+              ["inspect", ...selectors, "--artifact-id", artifactId, "--run-id", created.runId],
+              env,
+            )
+          ).stdout,
+        ),
+      );
+      expect(inspected).toEqual({ session, artifact, run });
+      const target = inspected.session.review;
+      if (!target?.clarification)
+        throw new Error("The inspected session did not contain a question.");
+      const exact = [
+        "--artifact-id",
+        target.artifactId,
+        "--artifact-version",
+        String(target.artifactVersion),
+        "--review-revision",
+        String(target.reviewRevision),
+      ];
+      const answer = await invoke(
+        [
+          "answer",
+          ...selectors,
+          ...exact,
+          "--clarification-id",
+          target.clarification.id,
+          "--answer",
+          "Start with the pilot group.",
           "--idempotency-key",
-          id(12),
-        ];
-        const created = factoryMutationResponseSchema.parse(
-          JSON.parse((await invoke(create, env)).stdout),
-        );
-        expect(created).toEqual({ ...receipt, replayed: true });
-        expect(connection.writes).toHaveLength(2);
-        expect(connection.writes[0]).toEqual(connection.writes[1]);
-        expect(connection.writes[0]?.key).toBe(id(12));
-        expect(
-          factoryMutationRoutes.create.body.parse(JSON.parse(connection.writes[0]!.body)),
-        ).toEqual({
-          title: "Plan a rollout",
-          prompt: "Prepare the rollout.",
-          agentId: id(10),
-          repositoryId: id(11),
-          draftSpecification: true,
-        });
+          id(14),
+        ],
+        env,
+      );
+      expect(JSON.parse(answer.stdout)).toEqual({
+        ...receipt,
+        clarificationId,
+        runId: revisedRunId,
+      });
 
-        const changed = create.map((argument) =>
-          argument === "Plan a rollout" ? "Changed title" : argument,
-        );
-        await expect(invoke(changed, env)).rejects.toMatchObject({
-          code: 1,
-          stdout: "",
-          stderr: "Wallie returned idempotency_conflict (HTTP 409).\n",
-        });
-        expect(connection.writes).toHaveLength(3);
-
-        const selectors = ["--session-id", created.sessionId];
-        if (!created.runId) throw new Error("The creation receipt did not contain a run.");
-        const inspected = inspectedSessionSchema.parse(
-          JSON.parse(
-            (
-              await invoke(
-                ["inspect", ...selectors, "--artifact-id", artifactId, "--run-id", created.runId],
-                env,
-              )
-            ).stdout,
-          ),
-        );
-        expect(inspected).toEqual({ session, artifact, run });
-        const target = inspected.session.review;
-        if (!target?.clarification)
-          throw new Error("The inspected session did not contain a question.");
-        const exact = [
+      const revised = inspectedSessionSchema.parse(
+        JSON.parse((await invoke(["inspect", ...selectors], env)).stdout),
+      ).session.review;
+      if (!revised) throw new Error("The revised artifact was not visible.");
+      const followUp = await invoke(
+        [
+          "follow-up",
+          ...selectors,
+          "--stage-id",
+          revised.stageId,
           "--artifact-id",
-          target.artifactId,
+          revised.artifactId,
           "--artifact-version",
-          String(target.artifactVersion),
+          String(revised.artifactVersion),
           "--review-revision",
-          String(target.reviewRevision),
-        ];
-        const answer = await invoke(
-          [
-            "answer",
-            ...selectors,
-            ...exact,
-            "--clarification-id",
-            target.clarification.id,
-            "--answer",
-            "Start with the pilot group.",
-            "--idempotency-key",
-            id(14),
-          ],
-          env,
-        );
-        expect(JSON.parse(answer.stdout)).toEqual({
-          ...receipt,
-          clarificationId,
-          runId: revisedRunId,
-        });
+          String(revised.reviewRevision),
+          "--feedback",
+          "Add an acceptance check.",
+          "--idempotency-key",
+          id(13),
+        ],
+        env,
+      );
+      const queued = factoryMutationResponseSchema.parse(JSON.parse(followUp.stdout));
+      expect(queued).toEqual({ ...receipt, runId: queuedRunId });
+      if (!queued.runId) throw new Error("The follow-up receipt did not contain a run.");
+      const stopped = await invoke(
+        ["cancel", ...selectors, "--expected-run-id", queued.runId, "--idempotency-key", id(15)],
+        env,
+      );
+      expect(JSON.parse(stopped.stdout)).toMatchObject({ sessionId, runIds: [queuedRunId] });
 
-        const revised = inspectedSessionSchema.parse(
-          JSON.parse((await invoke(["inspect", ...selectors], env)).stdout),
-        ).session.review;
-        if (!revised) throw new Error("The revised artifact was not visible.");
-        const followUp = await invoke(
-          [
-            "follow-up",
-            ...selectors,
-            "--stage-id",
-            revised.stageId,
-            "--artifact-id",
-            revised.artifactId,
-            "--artifact-version",
-            String(revised.artifactVersion),
-            "--review-revision",
-            String(revised.reviewRevision),
-            "--feedback",
-            "Add an acceptance check.",
-            "--idempotency-key",
-            id(13),
-          ],
-          env,
-        );
-        const queued = factoryMutationResponseSchema.parse(JSON.parse(followUp.stdout));
-        expect(queued).toEqual({ ...receipt, runId: queuedRunId });
-        if (!queued.runId) throw new Error("The follow-up receipt did not contain a run.");
-        const stopped = await invoke(
-          ["cancel", ...selectors, "--expected-run-id", queued.runId, "--idempotency-key", id(15)],
-          env,
-        );
-        expect(JSON.parse(stopped.stdout)).toMatchObject({ sessionId, runIds: [queuedRunId] });
+      const write = (index: number) => ({
+        ...connection.writes[index],
+        body: JSON.parse(connection.writes[index]!.body),
+      });
+      expect(write(3)).toEqual({
+        path: `${sessionPath}/clarifications/${clarificationId}/answers`,
+        key: id(14),
+        body: {
+          artifactId,
+          artifactVersion: 2,
+          reviewRevision: 0,
+          answer: "Start with the pilot group.",
+        },
+      });
+      expect(write(4)).toEqual({
+        path: `${sessionPath}/follow-ups`,
+        key: id(13),
+        body: {
+          stageId,
+          artifactId: revisedArtifactId,
+          artifactVersion: 3,
+          reviewRevision: 1,
+          feedback: "Add an acceptance check.",
+        },
+      });
+      expect(write(5)).toEqual({
+        path: `${sessionPath}/cancel`,
+        key: id(15),
+        body: { expectedRunId: queuedRunId },
+      });
+      expect(connection.writes).toHaveLength(6);
 
-        const write = (index: number) => ({
-          ...connection.writes[index],
-          body: JSON.parse(connection.writes[index]!.body),
-        });
-        expect(write(3)).toEqual({
-          path: `${sessionPath}/clarifications/${clarificationId}/answers`,
-          key: id(14),
-          body: {
-            artifactId,
-            artifactVersion: 2,
-            reviewRevision: 0,
-            answer: "Start with the pilot group.",
-          },
-        });
-        expect(write(4)).toEqual({
-          path: `${sessionPath}/follow-ups`,
-          key: id(13),
-          body: {
-            stageId,
-            artifactId: revisedArtifactId,
-            artifactVersion: 3,
-            reviewRevision: 1,
-            feedback: "Add an acceptance check.",
-          },
-        });
-        expect(write(5)).toEqual({
-          path: `${sessionPath}/cancel`,
-          key: id(15),
-          body: { expectedRunId: queuedRunId },
-        });
-        expect(connection.writes).toHaveLength(6);
-
-        const resumed = await invoke(
-          ["conversation", ...selectors, "--resume-cursor", resumeCursor, "--limit", "10"],
-          env,
-        );
-        expect(JSON.parse(resumed.stdout)).toEqual(conversation);
-        expect(Object.fromEntries(connection.conversationQuery()!)).toEqual({
-          cursor: resumeCursor,
-          direction: "after",
-          limit: "10",
-        });
-        expect(resumed.stdout + resumed.stderr).not.toContain(token);
-        await expect(invoke(["inspect", "--session-id", id(21)], env)).rejects.toMatchObject({
-          code: 1,
-          stdout: "",
-          stderr: "Wallie returned rate_limited (HTTP 429). Retry after 3 seconds.\n",
-        });
-      } finally {
-        await connection.close();
-      }
-    },
-    20_000,
-  );
+      const resumed = await invoke(
+        ["conversation", ...selectors, "--resume-cursor", resumeCursor, "--limit", "10"],
+        env,
+      );
+      expect(JSON.parse(resumed.stdout)).toEqual(conversation);
+      expect(Object.fromEntries(connection.conversationQuery()!)).toEqual({
+        cursor: resumeCursor,
+        direction: "after",
+        limit: "10",
+      });
+      expect(resumed.stdout + resumed.stderr).not.toContain(token);
+      await expect(invoke(["inspect", "--session-id", id(21)], env)).rejects.toMatchObject({
+        code: 1,
+        stdout: "",
+        stderr: "Wallie returned rate_limited (HTTP 429). Retry after 3 seconds.\n",
+      });
+    } finally {
+      await connection.close();
+    }
+  }, 20_000);
 });

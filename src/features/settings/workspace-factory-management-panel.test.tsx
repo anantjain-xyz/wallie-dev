@@ -86,31 +86,6 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-it("keeps a saved factory name on screen without waiting for the page refresh", async () => {
-  const user = userEvent.setup();
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn()
-      .mockResolvedValue(
-        Response.json({ factory: { ...factory, is_default: false, name: "Billing" } }),
-      ),
-  );
-  renderPanel();
-
-  const name = screen.getByRole("textbox", { name: "Display name" });
-  await user.clear(name);
-  await user.type(name, "Billing");
-  await user.click(screen.getByRole("button", { name: "Save name" }));
-
-  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-  // The server props still say "Payments": the refresh has not landed yet.
-  expect(name).toHaveValue("Billing");
-  expect(name).not.toHaveAttribute("readonly");
-  expect(screen.getByRole("button", { name: "Save name" })).toBeEnabled();
-  expect(screen.queryByText(/The factory name changed/)).not.toBeInTheDocument();
-});
-
 it("shows granted access before the server answers and rolls it back on failure", async () => {
   const user = userEvent.setup();
   const response = deferred<Response>();

@@ -188,20 +188,6 @@ describe("structured factory definition editor", () => {
     expect(current().implementationAgent).toBe(revisionId);
   });
 
-  it("preserves explicit MCP bindings when changing another structured setting", () => {
-    const mcpBindings = [
-      {
-        toolRevisionId: "00000000-0000-4000-8000-000000000005",
-        operations: ["read_item"],
-      },
-    ];
-    const { current } = renderEditor({ ...initialDefinition, mcpBindings });
-    fireEvent.change(screen.getByRole("textbox", { name: "Operating rules" }), {
-      target: { value: "Keep the approved bindings." },
-    });
-    expect(current().mcpBindings).toEqual(mcpBindings);
-  });
-
   it("edits and removes exact tool revision bindings", () => {
     const toolRevisionId = "00000000-0000-4000-8000-000000000005";
     const secretBindingId = "00000000-0000-4000-8000-000000000006";

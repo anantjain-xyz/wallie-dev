@@ -1167,6 +1167,19 @@ export async function normalizeWorkspaceOnboardingUpdatePayload(input: {
     };
   }
 
+  // Same rule as buildOnboardingRepositorySelectionPatch: choosing another repository never
+  // reopens finished setup, whatever progress the page sent.
+  if (input.currentRow.status === "completed") {
+    const { currentStep } = input.payload;
+    return {
+      ok: true,
+      payload: {
+        ...(currentStep ? { currentStep } : {}),
+        selectedGithubRepositoryId: selectedRepositoryId,
+      },
+    };
+  }
+
   return {
     ok: true,
     payload: {

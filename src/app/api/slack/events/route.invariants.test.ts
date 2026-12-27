@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,23 +9,9 @@ vi.mock("@/env/server", () => ({
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({ rpc }) }));
 
 import { POST } from "./route";
+import { signedSlackEvent } from "./signed-request.fixtures";
 
-function signed(payload: unknown) {
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const body = JSON.stringify(payload);
-  const signature = createHmac("sha256", fixture.secret)
-    .update(`v0:${timestamp}:${body}`)
-    .digest("hex");
-  return new Request("https://wallie.test/api/slack/events", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Slack-Request-Timestamp": timestamp,
-      "X-Slack-Signature": `v0=${signature}`,
-    },
-    body,
-  });
-}
+const signed = (payload: unknown) => signedSlackEvent(fixture.secret, payload);
 
 const slackId = (prefix: string) =>
   fc.stringMatching(/^[A-Z0-9]{2,10}$/).map((tail) => prefix + tail);

@@ -22,8 +22,6 @@ export const migrationsDirectory = fileURLToPath(
 export type MigrationSource = Readonly<{ file: string; sql: string }>;
 
 export type RoutineDefinition = Readonly<{
-  /** Migration file the definition is in. */
-  file: string;
   /** The whole CREATE statement, through its closing dollar quote and semicolon. */
   statement: string;
   /** The routine body between its dollar quotes. */
@@ -58,7 +56,6 @@ export function routineDefinitions(name: string): RoutineDefinition[] {
       if (bodyEnd < 0) throw new Error(`${file}: ${name} has an unterminated body.`);
       const statementEnd = sql.indexOf(";", bodyEnd + quote[1].length);
       definitions.push({
-        file,
         statement: sql.slice(match.index, statementEnd + 1),
         body: sql.slice(bodyStart, bodyEnd),
       });

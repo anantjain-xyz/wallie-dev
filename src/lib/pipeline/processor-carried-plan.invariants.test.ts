@@ -1,17 +1,12 @@
-import { createHash } from "node:crypto";
-
-import type { SupabaseClient } from "@supabase/supabase-js";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentRunner } from "@/lib/agent-runner/types";
 import type { CreateSessionSandboxInput, SandboxHandle } from "@/lib/sandbox/types";
-import type { Database, Tables } from "@/lib/supabase/database.types";
 import type { ValidationPlan } from "@/lib/validation-evidence/contracts";
 
 import { processPipelineJob } from "./processor";
-
-type Row = Record<string, unknown>;
+import { PipelineWorld } from "./processor-world.fixtures";
 
 const edge = vi.hoisted(() => ({
   files: new Map<string, string>(),
@@ -67,173 +62,28 @@ vi.mock("./source-checkpoint", async (importOriginal) => ({
   readSourceBase: async () => "a".repeat(40),
 }));
 
-const workspace = { workspace_id: "workspace" };
-const agentId = "00000000-0000-4000-8000-000000000001";
-const promptId = "00000000-0000-4000-8000-000000000002";
-const agentPrompt = "Follow the house style.";
-const job: Tables<"agent_jobs"> = {
-  ...workspace,
-  attempt_count: 1,
-  claimed_worker_runtime: null,
-  created_at: "2026-12-10T10:00:00.000Z",
-  dedupe_key: "pipeline:session:active",
-  finished_at: null,
-  git_continuity_release_revision: null,
-  id: "job",
-  is_repair: true,
-  last_error: null,
-  requested_by_member_id: null,
-  scheduled_at: null,
-  session_id: "session",
-  stage_id: "stage",
-  stage_name: "Build",
-  stage_slug: "build",
-  started_at: null,
-  status: "running",
-  trigger_type: "manual_run",
-  updated_at: "2026-12-10T10:00:00.000Z",
-};
-
-/** The rows of an automatic CI repair whose failed version was validated with `plan`. */
-const rowsWith = (plan: ValidationPlan): Record<string, Row[]> => ({
-  agent_runs: [
+/** An automatic CI repair whose failed version was validated with `plan`. */
+function repairOf(plan: ValidationPlan): PipelineWorld {
+  const world = new PipelineWorld();
+  world.job.is_repair = true;
+  world.session.current_artifact_version = 1;
+  const scope = { session_id: "sess-1", workspace_id: "ws-1" };
+  world.database.tables.session_review_repairs = [
     {
-      ...workspace,
-      agent_id: agentId,
-      agent_prompt_revision_id: promptId,
-      attempt_count: 1,
-      id: "run",
-      session_id: "session",
-      status: "running",
-    },
-  ],
-  factory_agent_prompt_revisions: [
-    {
-      ...workspace,
-      agent_id: agentId,
-      factory_id: "factory",
-      id: promptId,
-      prompt_md: agentPrompt,
-      prompt_sha256: createHash("sha256").update(agentPrompt).digest("hex"),
-    },
-  ],
-  github_installations: [
-    { ...workspace, id: "installation", installation_id: 42, suspended: false },
-  ],
-  github_repositories: [
-    {
-      ...workspace,
-      default_branch: "main",
-      factory_id: "factory",
-      full_name: "acme/app",
-      github_installation_id: "installation",
-      github_installations: { ...workspace, suspended: false },
-      id: "repository",
-      is_archived: false,
-    },
-  ],
-  pipeline_stages: [
-    {
-      ...workspace,
-      approver_member_ids: [],
-      archived_at: null,
-      description: "",
-      id: "stage",
-      name: "Build",
-      pipeline_id: "pipeline",
-      position: 1,
-      prompt_template_md: "Build {{session.title}}",
-      slug: "build",
-    },
-  ],
-  pipelines: [{ ...workspace, id: "pipeline", operating_rules_md: "" }],
-  session_review_repairs: [
-    {
-      ...workspace,
+      ...scope,
       head_sha: "b".repeat(40),
       id: "repair",
-      job_id: "job",
+      job_id: world.job.id,
       reason: "ci",
       rendered_feedback_text: "lint failed",
       repair_number: 1,
       review_threads: null,
-      session_id: "session",
       source_run_id: "failed-run",
-      stage_id: "stage",
+      stage_id: world.job.stage_id,
     },
-  ],
-  session_validation_plans: [{ ...workspace, plan, run_id: "failed-run", session_id: "session" }],
-  sessions: [
-    {
-      ...workspace,
-      archived_at: null,
-      current_artifact_version: 1,
-      current_stage_id: "stage",
-      execute_pinned_definition: false,
-      factory_id: "factory",
-      github_repository_id: "repository",
-      id: "session",
-      phase_status: "in_progress",
-      pipeline_id: "pipeline",
-      prompt_md: "Add single sign-on",
-      rejection_count: 0,
-      title: "Sign-on",
-    },
-  ],
-  workspace_agent_config: [{ ...workspace, key: "agent_provider", value_json: "claude-code" }],
-});
-
-/** PostgREST over in-memory rows, with the few functions whose answers matter here. */
-function database(tables: Record<string, Row[]>) {
-  const value = (row: Row, column: string) =>
-    column.split(".").reduce<unknown>((part, key) => (part as Row | undefined)?.[key], row);
-  const respond = (rows: Row[]) => {
-    let matches = rows;
-    let single = false;
-    const keep = (test: (row: Row) => boolean) => ((matches = matches.filter(test)), query);
-    const query = {
-      abortSignal: () => query,
-      eq: (column: string, expected: unknown) => keep((row) => value(row, column) === expected),
-      in: (column: string, expected: unknown[]) =>
-        keep((row) => expected.includes(value(row, column))),
-      insert: () => query,
-      limit: () => query,
-      lt: () => keep(() => false),
-      maybeSingle: () => ((single = true), query),
-      neq: (column: string, expected: unknown) => keep((row) => value(row, column) !== expected),
-      order: () => query,
-      select: () => query,
-      single: () => ((single = true), query),
-      then: (resolve: (result: unknown) => unknown) =>
-        Promise.resolve({ data: single ? (matches[0] ?? null) : matches, error: null }).then(
-          resolve,
-        ),
-      update: () => query,
-    };
-    return query;
-  };
-  const functions: Record<string, unknown> = {
-    fail_session_job_attempt: "error",
-    get_session_execution_budget: [],
-    get_session_retry_checkpoint: [],
-    load_attempt_predecessor_approvals: [],
-    pin_session_job_git_input: [
-      { base_branch: "main", input_ref: null, input_sha: "a".repeat(40) },
-    ],
-    start_session_job_attempt: "run",
-  };
-  return {
-    from: (table: string) => respond(tables[table] ?? []),
-    rpc: (name: string) => {
-      const query = {
-        abortSignal: () => query,
-        maybeSingle: () => query,
-        then: (resolve: (result: unknown) => unknown) =>
-          Promise.resolve({ data: functions[name] ?? true, error: null }).then(resolve),
-      };
-      return query;
-    },
-  } as unknown as SupabaseClient<Database>;
+  ];
+  world.database.tables.session_validation_plans = [{ ...scope, plan, run_id: "failed-run" }];
+  return world;
 }
 
 beforeEach(() => {
@@ -277,7 +127,8 @@ describe("the prompt of an automatic CI repair", () => {
         edge.files.clear();
         const plan: ValidationPlan = { commands: planned, version: 1 };
 
-        await processPipelineJob({ admin: database(rowsWith(plan)), job });
+        const { database, job } = repairOf(plan);
+        await processPipelineJob({ admin: database.client, job });
 
         // The repair starts from the failed version's plan, so its proofs must be named.
         expect([...edge.files.values()].map((text) => JSON.parse(text) as unknown)).toEqual([plan]);

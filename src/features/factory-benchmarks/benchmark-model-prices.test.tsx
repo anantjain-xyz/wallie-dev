@@ -80,6 +80,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function saveOutput(output: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
+  fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
+    target: { value: output },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+  return dialog;
+}
+
 describe("model prices section", () => {
   it("explains pinning and shows prices read-only to members who cannot manage", () => {
     renderPrices(false);
@@ -233,12 +243,7 @@ describe("model prices section", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     renderPrices(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
-    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
-      target: { value: "12" },
-    });
-    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    const dialog = saveOutput("12");
     expect(
       await dialog.findByText(
         "The saved price is now revision 2. Check it, then save again to replace it. Your entries are kept.",
@@ -289,12 +294,7 @@ describe("model prices section", () => {
     renderPrices(true);
 
     const trigger = screen.getByRole("button", { name: "Update price for openai/model-small" });
-    fireEvent.click(trigger);
-    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
-    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
-      target: { value: "12" },
-    });
-    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    saveOutput("12");
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -323,12 +323,7 @@ describe("model prices section", () => {
     vi.stubGlobal("fetch", fetchPrice);
     renderPrices(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
-    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
-      target: { value: "12" },
-    });
-    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    const dialog = saveOutput("12");
     expect(await dialog.findByText(/The saved price is now revision 3/)).toBeVisible();
 
     // The peer's rates appear in the note only; the form still holds the operator's draft.
@@ -364,12 +359,7 @@ describe("model prices section", () => {
     vi.stubGlobal("fetch", fetchPrice);
     renderPrices(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
-    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
-      target: { value: "12" },
-    });
-    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    const dialog = saveOutput("12");
 
     expect(
       await dialog.findByText(
@@ -390,12 +380,7 @@ describe("model prices section", () => {
     vi.stubGlobal("fetch", fetchPrice);
     renderPrices(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Update price for openai/model-small" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Update model price" }));
-    fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {
-      target: { value: "12" },
-    });
-    fireEvent.click(dialog.getByRole("button", { name: "Save price" }));
+    const dialog = saveOutput("12");
     expect(await dialog.findByText("Checking the saved price…")).toBeVisible();
     await waitFor(() => expect(dialog.getByRole("textbox", { name: "Output" })).toBeEnabled());
     fireEvent.change(dialog.getByRole("textbox", { name: "Output" }), {

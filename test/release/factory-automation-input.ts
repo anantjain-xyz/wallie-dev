@@ -30,7 +30,6 @@ const fixtureScope = z.strictObject({
     revoked: rule,
   }),
   linear: z.strictObject({
-    linkedSessionId: id,
     issueId: id,
     identifier: z.string().min(1),
     teamId: z.string().min(1),

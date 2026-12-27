@@ -172,6 +172,35 @@ function listView(initialData: SessionListPageData) {
   return createElement(OverlayProvider, null, createElement(SessionsPage, { initialData }));
 }
 
+function detailView(
+  initialData = makeDetailData(),
+  props: Partial<Parameters<typeof SessionDetailPageClient>[0]> = {},
+) {
+  return createElement(
+    OverlayProvider,
+    null,
+    createElement(SessionDetailPageClient, {
+      activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
+      initialData,
+      initialFormattedArtifact: null,
+      initialFormattedArtifactKey: null,
+      ...props,
+    }),
+  );
+}
+
+function chooseRowAction(name: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
+    key: "ArrowDown",
+  });
+  fireEvent.click(screen.getByRole("menuitem", { name }));
+}
+
+function archiveRow() {
+  chooseRowAction("Archive session");
+  fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
+}
+
 describe("optimistic session interactions", () => {
   beforeEach(() => {
     class ResizeObserverStub {
@@ -234,14 +263,7 @@ describe("optimistic session interactions", () => {
         createdAt: data.session.updatedAt,
       },
     ];
-    render(
-      createElement(SessionDetailPageClient, {
-        activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
-        initialData: data,
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
-      }),
-    );
+    render(detailView(data));
 
     fireEvent.click(screen.getByRole("button", { name: "Approve Plan" }));
 
@@ -309,14 +331,7 @@ describe("optimistic session interactions", () => {
       ],
     };
 
-    render(
-      createElement(SessionDetailPageClient, {
-        activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
-        initialData: data,
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
-      }),
-    );
+    render(detailView(data));
 
     fireEvent.click(screen.getByRole("button", { name: "Approve Build" }));
 
@@ -364,11 +379,7 @@ describe("optimistic session interactions", () => {
     };
 
     render(
-      createElement(SessionDetailPageClient, {
-        activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
-        initialData: data,
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
+      detailView(data, {
         latestRun: {
           id: displayedRunId,
           stageId: data.session.currentStageId,
@@ -415,25 +426,6 @@ describe("optimistic session interactions", () => {
     expect(screen.getByLabelText(/^Archived\./)).toBeTruthy();
   });
 
-  it("hides an unarchived row optimistically before the response settles", () => {
-    mocked.fetch.mockImplementation(() => new Promise<Response>(() => undefined));
-    const archived = {
-      ...session,
-      archivedAt: "2026-07-17T12:00:00.000Z",
-      updatedAt: "2026-07-17T12:00:00.000Z",
-    };
-    render(listView(makeListData(archived, "archived")));
-
-    fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
-      key: "ArrowDown",
-    });
-    const unarchiveItem = screen.getByRole("menuitem", { name: "Unarchive session" });
-    expect(unarchiveItem.querySelector("svg")).not.toBeNull();
-    fireEvent.click(unarchiveItem);
-
-    expect(screen.queryByRole("link", { name: /Open session #1/ })).toBeNull();
-  });
-
   it("removes an archived row immediately and restores it through the seven-second Undo toast", async () => {
     let releaseArchive!: () => void;
     mocked.fetch
@@ -460,19 +452,9 @@ describe("optimistic session interactions", () => {
         }),
       );
 
-    render(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionsPage, { initialData: makeListData(session, "all") }),
-      ),
-    );
+    render(listView(makeListData(session, "all")));
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
-      key: "ArrowDown",
-    });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Archive session" }));
-    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
+    archiveRow();
     expect(screen.queryByRole("link", { name: /Open session #1/ })).toBeNull();
     expect(screen.getByText("Nothing left on this page")).toBeTruthy();
     expect(screen.getByText("Archiving session #1…", { exact: true })).toBeTruthy();
@@ -494,10 +476,7 @@ describe("optimistic session interactions", () => {
     };
     render(listView(makeListData(archived, "archived")));
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
-      key: "ArrowDown",
-    });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Unarchive session" }));
+    chooseRowAction("Unarchive session");
 
     expect(screen.getByText("Nothing left on this page")).toBeTruthy();
     expect(screen.getByRole("link", { name: "View all sessions" })).toBeTruthy();
@@ -534,10 +513,7 @@ describe("optimistic session interactions", () => {
     );
     const view = render(listView(makeListData(archived, "archived")));
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
-      key: "ArrowDown",
-    });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Unarchive session" }));
+    chooseRowAction("Unarchive session");
     view.rerender(
       listView(makeListData({ ...archived, updatedAt: "2026-07-17T12:30:00.000Z" }, "archived")),
     );
@@ -571,11 +547,7 @@ describe("optimistic session interactions", () => {
     );
     render(listView(makeListData(session, "all")));
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
-      key: "ArrowDown",
-    });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Archive session" }));
-    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
+    archiveRow();
 
     await screen.findByText("Session #1 is not archived.");
     expect(screen.getByRole("link", { name: /Open session #1/ })).toBeTruthy();
@@ -594,11 +566,7 @@ describe("optimistic session interactions", () => {
     render(listView(makeListData({ ...session, phaseStatus: "in_progress" }, "all", "running")));
     expect(document.querySelectorAll('.ui-status[data-status="in_progress"]')).toHaveLength(1);
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
-      key: "ArrowDown",
-    });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Archive session" }));
-    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
+    archiveRow();
 
     await screen.findByText("Session #1 is not archived.");
     const stopped = document.querySelectorAll('.ui-status[data-status="rejected"]');
@@ -616,18 +584,7 @@ describe("optimistic session interactions", () => {
         updatedAt: "2026-07-17T13:00:00.000Z",
       }),
     );
-    render(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
-          initialData: makeDetailData(),
-          initialFormattedArtifact: null,
-          initialFormattedArtifactKey: null,
-        }),
-      ),
-    );
+    render(detailView());
 
     fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
 
@@ -646,29 +603,13 @@ describe("optimistic session interactions", () => {
         updatedAt: archivedAt,
       }),
     );
-    const view = render(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionsPage, { initialData: makeListData(session, "all") }),
-      ),
-    );
+    const view = render(listView(makeListData(session, "all")));
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
-      key: "ArrowDown",
-    });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Archive session" }));
-    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
+    archiveRow();
     await waitFor(() => expect(mocked.fetch).toHaveBeenCalledTimes(1));
 
     view.rerender(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionsPage, {
-          initialData: makeListData({ ...session, archivedAt, updatedAt: archivedAt }, "archived"),
-        }),
-      ),
+      listView(makeListData({ ...session, archivedAt, updatedAt: archivedAt }, "archived")),
     );
 
     expect(screen.getByRole("link", { name: /Open session #1/ })).toBeTruthy();
@@ -702,18 +643,7 @@ describe("optimistic session interactions", () => {
         }),
       );
 
-    render(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
-          initialData: makeDetailData(),
-          initialFormattedArtifact: null,
-          initialFormattedArtifactKey: null,
-        }),
-      ),
-    );
+    render(detailView());
 
     fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
     await screen.findByRole("button", { name: "Unarchive session" });
@@ -749,40 +679,20 @@ describe("optimistic session interactions", () => {
         }),
       );
     const data = makeDetailData();
-    const view = render(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
-          initialData: data,
-          initialFormattedArtifact: null,
-          initialFormattedArtifactKey: null,
-        }),
-      ),
-    );
+    const view = render(detailView(data));
 
     fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
     const undo = await screen.findByRole("button", { name: "Undo" });
     view.rerender(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
-          initialData: {
-            ...data,
-            session: {
-              ...data.session,
-              archivedAt,
-              title: "Renamed while archived",
-              updatedAt: "2026-07-17T13:00:00.000Z",
-            },
-          },
-          initialFormattedArtifact: null,
-          initialFormattedArtifactKey: null,
-        }),
-      ),
+      detailView({
+        ...data,
+        session: {
+          ...data.session,
+          archivedAt,
+          title: "Renamed while archived",
+          updatedAt: "2026-07-17T13:00:00.000Z",
+        },
+      }),
     );
     await screen.findByText("Renamed while archived");
     fireEvent.click(undo);
@@ -803,14 +713,7 @@ describe("optimistic session interactions", () => {
       }),
     );
 
-    render(
-      createElement(SessionDetailPageClient, {
-        activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
-        initialData: makeDetailData(),
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
-      }),
-    );
+    render(detailView());
 
     fireEvent.click(screen.getByRole("button", { name: "Optimistic session" }));
     const input = screen.getByRole("textbox", { name: "Session #1 title" });
@@ -852,29 +755,12 @@ describe("optimistic session interactions", () => {
         }),
       );
 
-    const view = render(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
-          initialData: makeDetailData(),
-          initialFormattedArtifact: null,
-          initialFormattedArtifactKey: null,
-        }),
-      ),
-    );
+    const view = render(detailView());
     fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
     const undo = await screen.findByRole("button", { name: "Undo" });
 
     view.rerender(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionsPage, {
-          initialData: makeListData({ ...session, archivedAt, updatedAt: archivedAt }, "archived"),
-        }),
-      ),
+      listView(makeListData({ ...session, archivedAt, updatedAt: archivedAt }, "archived")),
     );
     fireEvent.click(undo);
 
@@ -920,28 +806,13 @@ describe("optimistic session interactions", () => {
       );
 
     const view = render(listView(makeListData(session, "all")));
-    fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
-      key: "ArrowDown",
-    });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Archive session" }));
-    fireEvent.click(screen.getByRole("button", { name: "Archive session" }));
+    archiveRow();
     await screen.findByRole("button", { name: "Undo" });
 
     const detailData = makeDetailData();
     detailData.session.archivedAt = firstArchivedAt;
     detailData.session.updatedAt = firstArchivedAt;
-    view.rerender(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionDetailPageClient, {
-          activity: createElement(SessionActivityPlaceholder, null, "Loading run history…"),
-          initialData: detailData,
-          initialFormattedArtifact: null,
-          initialFormattedArtifactKey: null,
-        }),
-      ),
-    );
+    view.rerender(detailView(detailData));
 
     fireEvent.click(screen.getByRole("button", { name: "Unarchive session" }));
     await screen.findByRole("button", { name: "Archive session" });
@@ -976,10 +847,7 @@ describe("optimistic session interactions", () => {
     );
     const view = render(listView(makeListData(session, "all")));
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Actions for session #1" }), {
-      key: "ArrowDown",
-    });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    chooseRowAction("Rename");
     fireEvent.change(screen.getByRole("textbox", { name: "Session #1 title" }), {
       target: { value: "Older saved title" },
     });

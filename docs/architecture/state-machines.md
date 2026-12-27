@@ -247,6 +247,7 @@ Lock order: workspace (share, where taken) → `public.sessions` → `public.age
 3. A new input starts from the current session head, or from the root when there is no head. (trigger, session lock)
 4. A checkpoint row exists only for a successful run whose retained remote ref was verified under a live publication lease. (trigger)
 5. The base branch survives a default-branch rename. (stored on the root)
+6. A session survives a rename of its repository. The repository is identified by its row and GitHub's numeric ID; the saved name is history, and GitHub is called with the current name. (lineage, publication, cleanup and PR guards)
 
 **Retry, race and double-submit behaviour**: a job retry advances `attempt_count` and reuses the input. A second prepare for the same job is a no-op, or 23514 if it names another checkpoint. A second pin with other values fails with 23514.
 
@@ -256,14 +257,14 @@ Lock order: workspace (share, where taken) → `public.sessions` → `public.age
 **Owners**: `prepare_run_source_and_checkpoint_publication` (`source-delivery.ts`), `claim_session_checkpoint_publication`, `release_session_checkpoint_publication`, `adopt_session_checkpoint_publication` (`checkpoint-publication.ts`; worker timer, reconciliation, Cloudflare maintenance).
 **States**: `pending`; `claimed` (two-minute lease, never past the deadline); `adopted` (terminal); `stale` (terminal).
 
-| From                                          | Event / function                                | To                                                                                    | Guard                                                                                                                           |
-| --------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| none                                          | `prepare_run_source_and_checkpoint_publication` | `pending`                                                                             | current job attempt and artifact version; source and artifact intent saved in the same transaction                              |
-| `pending`, or `claimed` with an expired lease | claim                                           | `claimed`                                                                             | before the deadline; execution still current; due                                                                               |
-| `pending`, `claimed`                          | claim or release, execution replaced            | `stale` (`stale_execution`)                                                           | session, job, run or artifact version moved on; session archived or exhausted; repository renamed or its installation suspended |
-| `pending`, `claimed`                          | claim, past `deadline_at`                       | `stale` (`publication_deadline_exceeded`); job failed                                 | default deadline 30 minutes                                                                                                     |
-| `claimed`                                     | release after a remote failure                  | `pending` with backoff                                                                | claim matches                                                                                                                   |
-| `claimed`                                     | `adopt_session_checkpoint_publication`          | `adopted`; run and job complete, artifact and checkpoint inserted, session head moved | claim and lease valid; retained ref verified at the exact commit                                                                |
+| From                                          | Event / function                                | To                                                                                    | Guard                                                                                                                            |
+| --------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| none                                          | `prepare_run_source_and_checkpoint_publication` | `pending`                                                                             | current job attempt and artifact version; source and artifact intent saved in the same transaction                               |
+| `pending`, or `claimed` with an expired lease | claim                                           | `claimed`                                                                             | before the deadline; execution still current; due                                                                                |
+| `pending`, `claimed`                          | claim or release, execution replaced            | `stale` (`stale_execution`)                                                           | session, job, run or artifact version moved on; session archived or exhausted; repository archived or its installation suspended |
+| `pending`, `claimed`                          | claim, past `deadline_at`                       | `stale` (`publication_deadline_exceeded`); job failed                                 | default deadline 30 minutes                                                                                                      |
+| `claimed`                                     | release after a remote failure                  | `pending` with backoff                                                                | claim matches                                                                                                                    |
+| `claimed`                                     | `adopt_session_checkpoint_publication`          | `adopted`; run and job complete, artifact and checkpoint inserted, session head moved | claim and lease valid; retained ref verified at the exact commit                                                                 |
 
 **Invariants**
 
@@ -304,7 +305,7 @@ Lock order: workspace (share, where taken) → `public.sessions` → `public.age
 | any                  | session head moved, current epoch closed or merged    | `successor_required`                                                              |                                                                                                |
 | `pending`, `error`   | claim                                                 | unchanged; operation `claimed`                                                    | due; continuity release enabled and session enrolled; workspace not being deleted              |
 | `pending`, `error`   | claim, no code to publish                             | `not_needed`                                                                      | no epoch                                                                                       |
-| `pending`, `error`   | claim, repository archived, renamed or disconnected   | `error` (`repository_unavailable`)                                                |                                                                                                |
+| `pending`, `error`   | claim, repository archived or disconnected            | `error` (`repository_unavailable`)                                                |                                                                                                |
 | `pending`, `error`   | claim, open legacy PR                                 | `error` (`legacy_pr_cutover_required`)                                            |                                                                                                |
 | `pending`, `error`   | finish, PR open                                       | `synced`, or `pending` when a newer generation exists                             | claim, observation token, exact head and fence                                                 |
 | any                  | finish or observation, PR closed or merged            | `successor_required`                                                              | the epoch is current; an event of a predecessor epoch settles only that epoch's own operations |
@@ -2583,12 +2584,15 @@ E2B and Daytona settle a killed or aborted command with exit code 137 once the p
 | `not_started`, `dismissed`   | save a step or resume     | `in_progress`                                                                  | `updated_at` CAS                           |
 | `not_started`, `in_progress` | exit                      | `dismissed`                                                                    | `updated_at` CAS                           |
 | any                          | complete route            | `completed`                                                                    | no verification blockers; `updated_at` CAS |
-| `completed`                  | choose another repository | `in_progress`; repository, runtime and verify steps reset, `completed_at` kept | `updated_at` CAS                           |
+| any but `completed`          | choose another repository | `in_progress`; repository, runtime and verify steps reset                      | `updated_at` CAS                           |
+| `completed`                  | choose another repository | `completed`; the wizard opens on the repository step, and Verify needs a check | `updated_at` CAS                           |
 
 **Invariants**:
 
-1. Verification before completion is checked in the complete route only (code only); status controls the UI and gates no execution.
-2. The complete route records every step as completed except the skipped optional ones (Linear, Agent settings), which stay in `skipped_steps`. Settings → Verify setup accepts a missing Linear key only when Linear is there. (`completeWorkspaceOnboarding`)
+1. Verification before completion is checked in the complete route only (code only).
+2. `POST /api/sessions` needs `completed`, and choosing another repository keeps it (code only).
+3. A repository chosen after completion is not trusted by status: the Verify checks read its own profile, setup and sandbox check, and `assertSessionSandboxCapabilityReady` refuses to create a session or queue a run in it without a passing sandbox check for that repository (code only).
+4. The complete route records every step as completed except the skipped optional ones (Linear, Agent settings), which stay in `skipped_steps`. Settings → Verify setup accepts a missing Linear key only when Linear is there. (`completeWorkspaceOnboarding`)
 
 **Retry, race and double-submit behaviour**: a stale save gets 409 with the current state. The client allows one save at a time with `saveInFlightRef`. Workspace creation has no idempotency key; the form guards with `inFlightRef` and shows an unconfirmed state after a network failure.
 
@@ -3098,7 +3102,8 @@ Selection is an onboarding PATCH with `expectedUpdatedAt`; a conflict response r
 | step   | Continue, Skip            | next step                                                                | `saveInFlightRef`, `expectedUpdatedAt`; blocked while a step reports a pending or invalid draft |
 | step   | rail click                | selected step at once; saved in the background unless setup is completed | `saveInFlightRef`; a dirty step asks before its edits are discarded                             |
 | step   | exit                      | dismissed                                                                | not completed                                                                                   |
-| step   | another repository chosen | repository, runtime and verify steps cleared; `in_progress`              | `saveInFlightRef`, `expectedUpdatedAt`                                                          |
+| step   | another repository chosen | repository, runtime and verify steps cleared; `in_progress`              | `saveInFlightRef`, `expectedUpdatedAt`; setup not completed                                     |
+| step   | another repository chosen | repository step; still completed, and Verify needs a check               | `saveInFlightRef`, `expectedUpdatedAt`; setup completed                                         |
 | saving | conflict                  | server data replaces local data                                          | none                                                                                            |
 | verify | Finish                    | completed                                                                | checklist passed on the server                                                                  |
 | verify | response lost             | completion unconfirmed; refresh required                                 | none                                                                                            |

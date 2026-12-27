@@ -5,14 +5,6 @@ import { describe, expect, it } from "vitest";
 
 const onboardingRoot = join(process.cwd(), "src/features/onboarding");
 
-/**
- * Onboarding files that still render a raw `<summary>`. Each entry is waiting
- * on another change that owns the file; migrate it to `Disclosure`
- * (`@/components/ui/disclosure`) and delete the entry. This list only shrinks:
- * the second test fails once an entry no longer needs it.
- */
-const RAW_SUMMARY_ALLOWLIST = new Set<string>([]);
-
 function sourceFilesWithRawSummary() {
   return readdirSync(onboardingRoot, { recursive: true, withFileTypes: true })
     .filter(
@@ -27,20 +19,9 @@ function sourceFilesWithRawSummary() {
 
 describe("onboarding disclosures", () => {
   it("uses the Disclosure primitive instead of raw <summary> elements", () => {
-    const unexpected = sourceFilesWithRawSummary().filter(
-      (path) => !RAW_SUMMARY_ALLOWLIST.has(path),
-    );
-
     expect(
-      unexpected,
+      sourceFilesWithRawSummary(),
       "Render collapsible content with <Disclosure> from @/components/ui/disclosure",
     ).toEqual([]);
-  });
-
-  it("keeps the raw <summary> allowlist free of migrated files", () => {
-    const remaining = new Set(sourceFilesWithRawSummary());
-    const stale = [...RAW_SUMMARY_ALLOWLIST].filter((path) => !remaining.has(path));
-
-    expect(stale, "Remove migrated files from RAW_SUMMARY_ALLOWLIST").toEqual([]);
   });
 });

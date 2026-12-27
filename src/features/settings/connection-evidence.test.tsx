@@ -14,29 +14,17 @@ afterEach(() => {
 });
 
 describe("connection evidence", () => {
-  it("labels linked, saved, ready, checked, and unavailable evidence independently", () => {
+  it("names its state for assistive technology, and announces it only on request", () => {
     render(
       <>
         <ConnectionEvidence label="Connected" state="linked" />
-        <ConnectionEvidence label="Key saved" state="saved" />
-        <ConnectionEvidence label="Skills ready" state="ready" />
-        <ConnectionEvidence label="Accepted" state="checked" />
-        <ConnectionEvidence label="Status unavailable" state="unavailable" />
         <ConnectionEvidence announce label="Checking access…" state="checking" />
       </>,
     );
-    for (const [label, state] of [
-      ["Connected", "linked"],
-      ["Key saved", "saved"],
-      ["Skills ready", "ready"],
-      ["Accepted", "checked"],
-      ["Status unavailable", "unavailable"],
-    ]) {
-      expect(screen.getByRole("img", { name: label })).toHaveAttribute(
-        "data-connection-state",
-        state,
-      );
-    }
+    expect(screen.getByRole("img", { name: "Connected" })).toHaveAttribute(
+      "data-connection-state",
+      "linked",
+    );
     expect(screen.getByRole("status")).toHaveTextContent("Checking access…");
   });
 

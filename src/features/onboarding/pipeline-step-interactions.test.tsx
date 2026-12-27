@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { onboardingData } from "@/features/onboarding/fixtures";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
+import { stepFooter as footer } from "@/features/onboarding/step-footer.fixtures";
 import PipelineStep from "@/features/onboarding/steps/pipeline-step";
 import type { OnboardingStepProps } from "@/features/onboarding/steps/types";
 import type { SessionPipeline } from "@/features/sessions/types";
@@ -52,12 +53,6 @@ function planBuildPipeline(): SessionPipeline {
     operatingRulesMd: "",
     stages: [stage("plan", "Plan", 1), stage("build", "Build", 2)],
   };
-}
-
-function footer() {
-  const element = document.querySelector<HTMLElement>("[data-onboarding-step-footer]");
-  if (!element) throw new Error("The step footer was not rendered.");
-  return within(element);
 }
 
 function mutation(data: ReturnType<typeof onboardingData>, currentStep: string) {
@@ -218,12 +213,6 @@ describe("onboarding pipeline step", () => {
     );
     expect(footer().getByRole("button", { name: "Continue with Plan → Build" })).toBeEnabled();
     expect(fetchMock).not.toHaveBeenCalled();
-
-    // The draft was discarded: customizing again starts from the saved prompt.
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Customize stages" })),
-    );
-    expect(document.getElementById("pipeline-stage-0-prompt")).toHaveValue("Plan prompt");
   });
 
   it("offers inline Edit stages and the Runtime & Releases editor on a revisit", async () => {

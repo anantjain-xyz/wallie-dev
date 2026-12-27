@@ -420,6 +420,7 @@ export default function RepositoryAnalysisStep({
         }}
         open={switchRequest !== null}
         restoreFocusRef={switchFocusRef}
+        setupCompleted={data.onboarding.status === "completed"}
       />
     </>
   );

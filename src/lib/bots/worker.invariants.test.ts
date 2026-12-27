@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { BOT_TURN_LIMITS, type BotTurnClaim } from "./contracts";
+import { answerBotMessagesRead } from "./messages-read.fixtures";
 import { runClaimedBotTurn, type BotTurnDependencies } from "./worker";
 
 const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(12, "0");
@@ -119,25 +120,6 @@ function botDatabase(log: readonly Row[], memberSequence: number, rpc: Rpc = () 
     }
   };
 
-  const matches = (message: Row, params: URLSearchParams) => {
-    const values: Record<string, unknown> = { ...message, bot_id: botId };
-    return [...params].every(([column, filter]) => {
-      if (["select", "order", "limit"].includes(column)) return true;
-      const [operator, operand] = filter.split(/\.([\s\S]*)/) as [string, string];
-      const value = values[column];
-      if (operator === "eq") return String(value) === operand;
-      // In SQL a null value matches neither.
-      if (operator === "neq") return value !== null && String(value) !== operand;
-      if (operator === "not" && operand === "is.null") return value !== null;
-      if (operator === "in") return operand.slice(1, -1).split(",").includes(String(value));
-      if (operator === "lte") return Number(value) <= Number(operand);
-      if (operator === "gte") return Number(value) >= Number(operand);
-      if (operator === "lt") return Number(value) < Number(operand);
-      if (operator === "gt") return Number(value) > Number(operand);
-      throw new Error(`Unexpected filter ${column}=${filter}`);
-    });
-  };
-
   const admin = createClient<Database>("https://bots.fixture.test", "service-fixture", {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
@@ -153,12 +135,7 @@ function botDatabase(log: readonly Row[], memberSequence: number, rpc: Rpc = () 
         // No other queued turn, and no turn that retries one.
         if (name === "bot_turns") return Response.json([]);
         if (name !== "bot_messages") throw new Error(`Unexpected read of ${name}`);
-        const found = messages.filter((message) => matches(message, url.searchParams));
-        if (request.method === "HEAD")
-          return new Response(null, { headers: { "Content-Range": `*/${String(found.length)}` } });
-        const direction = url.searchParams.get("order")?.includes("desc") ? -1 : 1;
-        found.sort((left, right) => direction * (left.sequence - right.sequence));
-        return Response.json(found.slice(0, Number(url.searchParams.get("limit") ?? Infinity)));
+        return answerBotMessagesRead(messages, botId, request);
       },
     },
   });

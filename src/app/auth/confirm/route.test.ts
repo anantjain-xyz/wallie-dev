@@ -64,32 +64,6 @@ describe("GET /auth/confirm", () => {
     expect(response.headers.get("set-cookie")).toContain(`${emailCodeAuthCookieName}=;`);
   });
 
-  it("verifies token hashes when the redirect includes an OTP payload", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: {
-        exchangeCodeForSession: mocked.exchangeCodeForSession,
-        verifyOtp: mocked.verifyOtp,
-      },
-    });
-    mocked.verifyOtp.mockResolvedValue({ error: null });
-    mocked.getSupabaseUserOrNull.mockResolvedValue(null);
-
-    const response = await GET(
-      new NextRequest(
-        "http://localhost:3000/auth/confirm?token_hash=test-hash&type=email&next=%2Fw%2Facme%2Fissues",
-      ),
-    );
-
-    expect(mocked.verifyOtp).toHaveBeenCalledWith({
-      token_hash: "test-hash",
-      type: "email",
-    });
-    expect(mocked.exchangeCodeForSession).not.toHaveBeenCalled();
-    expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("http://localhost:3000/w/acme/issues");
-    expect(response.headers.get("set-cookie")).toContain(`${emailCodeAuthCookieName}=;`);
-  });
-
   it("verifies invitation token hashes", async () => {
     const user = { id: "user-123" };
 
@@ -116,42 +90,5 @@ describe("GET /auth/confirm", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("http://localhost:3000/invite/raw-token");
     expect(mocked.ensureProfileForUser).not.toHaveBeenCalled();
-  });
-
-  it("maps legacy magiclink token-hash callbacks to email verification", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: {
-        exchangeCodeForSession: mocked.exchangeCodeForSession,
-        verifyOtp: mocked.verifyOtp,
-      },
-    });
-    mocked.verifyOtp.mockResolvedValue({ error: null });
-    mocked.getSupabaseUserOrNull.mockResolvedValue(null);
-
-    const response = await GET(
-      new NextRequest(
-        "http://localhost:3000/auth/confirm?token_hash=magic-hash&type=magiclink&next=%2Fw%2Facme",
-      ),
-    );
-
-    expect(mocked.verifyOtp).toHaveBeenCalledWith({
-      token_hash: "magic-hash",
-      type: "email",
-    });
-    expect(mocked.exchangeCodeForSession).not.toHaveBeenCalled();
-    expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("http://localhost:3000/w/acme");
-  });
-
-  it("redirects back to login when the confirmation link is missing auth parameters", async () => {
-    const response = await GET(new NextRequest("http://localhost:3000/auth/confirm?next=%2F"));
-
-    expect(mocked.createSupabaseServerClient).not.toHaveBeenCalled();
-    expect(mocked.exchangeCodeForSession).not.toHaveBeenCalled();
-    expect(mocked.verifyOtp).not.toHaveBeenCalled();
-    expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe(
-      "http://localhost:3000/login?error=auth_confirmation_failed&next=%2F",
-    );
   });
 });

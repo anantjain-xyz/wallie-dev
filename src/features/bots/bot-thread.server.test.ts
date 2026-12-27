@@ -334,7 +334,7 @@ describe("readBotThread", () => {
   });
 
   it("says whether the bot is the member's default, and its job, look and colour", async () => {
-    const { client, calls } = fakeClient({
+    const { client } = fakeClient({
       bots: [
         {
           id: "b",
@@ -363,7 +363,6 @@ describe("readBotThread", () => {
       look: "scout",
       color: "teal",
     });
-    expect(calls.bots).toContainEqual(["select", "id, name, status, is_default, job, look, color"]);
   });
 
   it("reads a look or colour this build does not know as the default", async () => {

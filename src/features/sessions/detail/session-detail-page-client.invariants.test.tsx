@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
 import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
-import { OverlayProvider } from "@/components/ui/overlay-provider";
-import type { SessionReviewData } from "@/features/sessions/detail/data";
 import { SessionActivityPlaceholder } from "@/features/sessions/detail/session-activity-presentation";
-import { SessionDetailPageClient } from "@/features/sessions/detail/session-detail-page-client";
+import {
+  minute,
+  openPage,
+  reviewableSession,
+  serve,
+  sessionId,
+  settle,
+  stages,
+} from "./session-detail-page.fixtures";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -27,63 +33,31 @@ vi.mock("@/lib/supabase/browser", () => ({
 
 setUpOverlayDom();
 
-const stage = { description: "", id: "stage-1", name: "Plan", position: 0, slug: "plan" };
-const at = "2026-06-07T10:00:00.000Z";
-const sessionId = "11111111-1111-4111-8111-111111111111";
-const session: SessionReviewData["session"] = {
-  archivedAt: null,
-  artifacts: [],
-  attachments: [],
-  createdAt: at,
-  currentArtifactId: null,
-  currentArtifactVersion: 0,
-  currentStageId: stage.id,
-  currentStageSlug: stage.slug,
-  id: sessionId,
-  linearIssueId: null,
-  linearIssueUrl: null,
-  number: 7,
-  phaseCompletions: [],
-  phaseStatus: "in_progress",
-  pipeline: { stages: [stage] },
-  promptMd: "Build it",
-  pullRequests: [],
-  rejectionCount: 0,
-  title: "Session",
-  updatedAt: at,
-};
-
-const settle = () => act(async () => void (await new Promise(setImmediate)));
-
-/** Opens the session; `answer` replies to its writes and every read stays empty. */
-async function open(answer: () => Response, title = session.title) {
-  cleanup();
-  vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) =>
-    init?.method && init.method !== "GET" ? answer() : Response.json({}),
+/** Opens the session while its first stage runs; `answer` replies to its writes. */
+async function open(answer: () => Response, title = reviewableSession.title) {
+  serve(answer);
+  await openPage(
+    {
+      ...reviewableSession,
+      artifacts: [],
+      currentArtifactId: null,
+      currentArtifactVersion: 0,
+      phaseStatus: "in_progress",
+      title,
+    },
+    {
+      activity: <SessionActivityPlaceholder>Loading</SessionActivityPlaceholder>,
+      initialFormattedArtifact: null,
+      initialFormattedArtifactKey: null,
+      latestRun: {
+        createdAt: minute(0),
+        id: "run-1",
+        stageId: stages[0]!.id,
+        status: "running",
+        updatedAt: minute(0),
+      },
+    },
   );
-  render(
-    <OverlayProvider>
-      <SessionDetailPageClient
-        activity={<SessionActivityPlaceholder>Loading</SessionActivityPlaceholder>}
-        canReview
-        initialData={{
-          creatorDisplayName: null,
-          session: { ...session, title },
-          workspaceSlug: "acme",
-        }}
-        initialFormattedArtifact={null}
-        initialFormattedArtifactKey={null}
-        latestRun={{
-          createdAt: at,
-          id: "run-1",
-          stageId: stage.id,
-          status: "running",
-          updatedAt: at,
-        }}
-      />
-    </OverlayProvider>,
-  );
-  await settle();
 }
 
 describe("session page", () => {
@@ -97,12 +71,12 @@ describe("session page", () => {
             Response.json({
               archivedAt: null,
               artifactVersion: 0,
-              currentStage: stage,
-              currentStageId: stage.id,
+              currentStage: stages[0],
+              currentStageId: stages[0]!.id,
               id: named,
               phaseStatus: "rejected",
               rejectionCount: rejections,
-              updatedAt: "2026-06-07T12:00:00.000Z",
+              updatedAt: minute(9),
             }),
           );
           fireEvent.click(screen.getByRole("button", { name: "Stop run" }));

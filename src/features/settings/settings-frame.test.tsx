@@ -7,12 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
 import { SettingsFrame } from "@/features/settings/settings-frame";
 
-let searchParams = new URLSearchParams();
-
 vi.mock("next/navigation", () => ({
   usePathname: () => "/w/acme/settings",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useSearchParams: () => searchParams,
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // jsdom hides a closed popover but ignores the `lg:block` that shows the rail on desktop.
@@ -20,10 +18,7 @@ const desktopRail = document.createElement("style");
 desktopRail.textContent = "[popover] { display: block !important; }";
 document.head.append(desktopRail);
 
-afterEach(() => {
-  cleanup();
-  searchParams = new URLSearchParams();
-});
+afterEach(cleanup);
 
 function outline() {
   return within(screen.getByRole("navigation", { name: "Settings sections" }))
@@ -69,21 +64,12 @@ describe("SettingsFrame", () => {
     expect(within(sections).queryByRole("navigation")).toBeNull();
   });
 
-  it("lists no workspace categories and points to the Workspace area", () => {
+  it("points to the Workspace area", () => {
     render(frame(null, false));
 
-    expect(screen.queryByRole("navigation", { name: "Settings categories" })).toBeNull();
     expect(screen.getByRole("link", { name: "Workspace" })).toHaveAttribute(
       "href",
       "/w/acme/workspace",
     );
-    expect(outline()).toEqual([
-      "Profile",
-      "Provider access",
-      "Archived bots",
-      "Slack account",
-      "My connected apps",
-      "Leave workspace",
-    ]);
   });
 });

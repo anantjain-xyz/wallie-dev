@@ -5,10 +5,7 @@ import { signIn } from "./helpers/auth";
 const workspacePath = "/w/acme-corp";
 
 function delayedResponse() {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
   return { gate, release };
 }
 

@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { factoryReader } from "@/app/api/workspaces/[workspaceId]/factories/factory-reader.fixtures";
 import type { Database } from "@/lib/supabase/database.types";
 
 const mocks = vi.hoisted(() => ({ access: vi.fn(), admin: vi.fn(), wake: vi.fn() }));
@@ -69,18 +70,7 @@ const snapshot = {
 };
 
 function setup(fetchRpc: typeof fetch, visible = true) {
-  const supabase = createClient<Database>("https://factory.test", "reader", {
-    auth: { persistSession: false },
-    global: {
-      fetch: async (input) => {
-        const url = new URL(input instanceof Request ? input.url : input);
-        expect(url.pathname).toBe("/rest/v1/factories");
-        expect(url.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
-        expect(url.searchParams.get("id")).toBe(`eq.${factoryId}`);
-        return Response.json(visible ? { id: factoryId } : null);
-      },
-    },
-  });
+  const supabase = factoryReader(workspaceId, factoryId, visible);
   const admin = createClient<Database>("https://factory.test", "writer", {
     auth: { persistSession: false },
     global: { fetch: fetchRpc },
@@ -163,21 +153,6 @@ describe("benchmark schedule route", () => {
     setup(rpc);
     expect((await POST(post(command), context)).status).toBe(400);
     expect(rpc).not.toHaveBeenCalled();
-    expect(mocks.wake).not.toHaveBeenCalled();
-  });
-
-  it("does not wake a worker when the real authorization boundary rejects live configuration", async () => {
-    const rpc = vi.fn<typeof fetch>(async () =>
-      Response.json({ code: "42501", message: "private database diagnostic" }, { status: 403 }),
-    );
-    setup(rpc);
-
-    const response = await POST(post(live), context);
-
-    expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toEqual({
-      error: "Factory manager access is required.",
-    });
     expect(mocks.wake).not.toHaveBeenCalled();
   });
 

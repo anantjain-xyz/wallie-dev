@@ -2,18 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createWorkerLifecycle } from "./lifecycle";
 
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
 function setup() {
-  const jobs = deferred();
-  const auxiliary = deferred();
-  const maintenance = deferred();
+  const jobs = Promise.withResolvers<void>();
+  const auxiliary = Promise.withResolvers<void>();
+  const maintenance = Promise.withResolvers<void>();
   const input = {
     stopClaiming: vi.fn(),
     stopMaintenance: vi.fn(),

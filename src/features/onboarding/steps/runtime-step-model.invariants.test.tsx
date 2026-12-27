@@ -4,8 +4,9 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import fc from "fast-check";
 import { useState } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { onboardingData } from "@/features/onboarding/fixtures";
@@ -16,17 +17,7 @@ import { AGENT_PROVIDERS } from "@/lib/agent-config/contracts";
 import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommendations";
 import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
-beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: () => undefined,
-  });
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+setUpOverlayDom();
 
 let footer: OnboardingStepActionState | null = null;
 
@@ -93,6 +84,9 @@ describe("runtime step", () => {
             expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent(
               `Recommended (currently ${AGENT_MODEL_RECOMMENDATIONS[current].id})`,
             );
+            expect(
+              screen.getByRole("heading", { name: `Connect ${AGENT_PROVIDER_LABELS[current]}` }),
+            ).toBeInTheDocument();
           }
           await act(async () => {
             await footer?.onBeforeContinue?.();

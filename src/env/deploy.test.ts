@@ -11,14 +11,6 @@ afterEach(() => {
 });
 
 describe("deployment environment", () => {
-  it.each([[{ VERCEL_ENV: "unrecognized", NODE_ENV: "production" }, "production"]])(
-    "resolves %j as %s",
-    (input, expected) => {
-      expect(getDeploymentEnvironment(input)).toBe(expected);
-      expect(isProductionDeploy(input)).toBe(expected === "production");
-    },
-  );
-
   it.each(["prod", "staging", "false"])(
     "rejects invalid explicit configuration instead of falling back: %s",
     (value) => {

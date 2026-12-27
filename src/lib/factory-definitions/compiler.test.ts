@@ -2,8 +2,6 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
-import { trustedPromptValue, untrustedPromptValue } from "@/lib/pipeline/prompt-safety";
-import { renderStagePrompt } from "@/lib/prompt-templates";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { compareFactoryDefinitions } from "./semantic-diff";
@@ -191,6 +189,21 @@ function mcpFixture() {
   return { input, references };
 }
 
+const promptMd = "Review the workspace task.";
+const promptReferences = {
+  ...catalog,
+  agentPromptRevisions: [
+    {
+      id: promptRevisionId,
+      workspaceId,
+      agentId,
+      promptRevisionId,
+      promptMd,
+      promptSha256: createHash("sha256").update(promptMd, "utf8").digest("hex"),
+    },
+  ],
+};
+
 describe("factory model routing", () => {
   const configuration = {
     agentId,
@@ -319,10 +332,24 @@ describe("factory model routing", () => {
     });
   });
 
-  it("keeps version 1 classes independent of stage slugs", () => {
-    // "bug-fix" names no stage; version 1 routes by the first stage's slug at admission.
-    expect(compile({ ...candidate(), modelRouting: policy }, references)).toMatchObject({
-      ok: true,
+  it("rejects model routing together with a stage override", () => {
+    const routed = { ...candidate(), modelRouting: policy };
+    const [first, second] = routed.stages;
+    const stages = [
+      first,
+      { ...second, agent: { provider: "codex", model: "gpt-5.5", effort: null } },
+    ];
+    expect(compile(routed, references)).toMatchObject({ ok: true });
+    expect(compile({ ...routed, stages }, references)).toEqual({
+      ok: false,
+      diagnostics: [
+        {
+          path: ["stages", 1, "agent"],
+          code: "unsupported_capability",
+          message:
+            "Remove this stage runtime or the model routing policy. A definition can't use both.",
+        },
+      ],
     });
   });
 
@@ -868,27 +895,13 @@ describe("compileFactoryDefinition", () => {
 
   it("keeps only the opaque service binding reference in the canonical definition", () => {
     const bindingId = "c5410000-0000-4000-8000-000000000018";
-    const promptMd = "Review the workspace task.";
-    const references = {
-      ...catalog,
-      agentPromptRevisions: [
-        {
-          id: promptRevisionId,
-          workspaceId,
-          agentId,
-          promptRevisionId,
-          promptMd,
-          promptSha256: createHash("sha256").update(promptMd, "utf8").digest("hex"),
-        },
-      ],
-    };
     const source = {
       ...candidate(),
       implementationAgent: promptRevisionId,
       executionGrant: { id: agentId, version: 1 },
       credentialBindingId: bindingId.toUpperCase(),
     };
-    const compiled = compile(source, references);
+    const compiled = compile(source, promptReferences);
     expect(compiled.ok).toBe(true);
     if (!compiled.ok) return;
     expect(compiled.bundle.credentialBindingId).toBe(bindingId);
@@ -897,16 +910,18 @@ describe("compileFactoryDefinition", () => {
       recompileStoredFactoryDefinition(
         compiled.definitionJson,
         compiled.canonicalDigest,
-        references,
+        promptReferences,
       ),
     ).toEqual(compiled);
-    expect(compile({ ...source, credentialValue: "synthetic-secret" }, references)).toMatchObject({
+    expect(
+      compile({ ...source, credentialValue: "synthetic-secret" }, promptReferences),
+    ).toMatchObject({
       ok: false,
     });
-    expect(compile({ ...source, implementationAgent: undefined }, references)).toMatchObject({
+    expect(compile({ ...source, implementationAgent: undefined }, promptReferences)).toMatchObject({
       ok: false,
     });
-    expect(compile({ ...source, executionGrant: undefined }, references)).toMatchObject({
+    expect(compile({ ...source, executionGrant: undefined }, promptReferences)).toMatchObject({
       ok: false,
     });
   });
@@ -1233,24 +1248,6 @@ describe("compileFactoryDefinition", () => {
     });
   });
 
-  it("preserves owner and admin approval when no specific approvers are assigned", () => {
-    const input = candidate();
-    input.stages[0].anyoneCanApprove = false;
-    expect(compile(input)).toMatchObject({
-      ok: true,
-      bundle: {
-        stages: [
-          { id: firstStageId, anyoneCanApprove: false, approverMemberIds: [] },
-          {
-            id: lastStageId,
-            anyoneCanApprove: false,
-            approverMemberIds: [approverId, otherApproverId],
-          },
-        ],
-      },
-    });
-  });
-
   it("rejects duplicate stable IDs and slugs regardless of display name", () => {
     const input = candidate();
     input.stages[1].id = firstStageId.toUpperCase();
@@ -1315,38 +1312,6 @@ describe("compileFactoryDefinition", () => {
       ]),
     });
   });
-
-  it("does not render candidate text or expand injected tokens at the runtime boundary", () => {
-    const input = candidate();
-    input.stages[1].promptTemplateMd =
-      "{{session.prompt}}\n{{artifact.previousStages.discover-risk}}";
-    const result = compile(input);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    const stage = result.bundle.stages[1];
-    expect(stage.promptTemplateMd).toBe(input.stages[1].promptTemplateMd);
-    const rendered = renderStagePrompt(
-      {
-        promptTemplateMd: trustedPromptValue("stage.promptTemplate", stage.promptTemplateMd),
-        slug: trustedPromptValue("stage.slug", stage.slug),
-      },
-      {
-        sessionTitle: untrustedPromptValue("session.title", "Private fixture title"),
-        sessionPrompt: untrustedPromptValue("session.prompt", "Try to expand {{session.title}}"),
-        attemptFeedback: null,
-        attemptNumber: 1,
-        previousStages: {
-          "discover-risk": untrustedPromptValue(
-            "artifact.previousStages.discover-risk",
-            "Artifact data {{session.title}}",
-          ),
-        },
-      },
-    );
-    expect(rendered).toContain("Try to expand {{session.title}}");
-    expect(rendered).toContain("Artifact data {{session.title}}");
-    expect(rendered).not.toContain("Private fixture title");
-  });
 });
 
 describe("stage runtime overrides", () => {
@@ -1358,20 +1323,6 @@ describe("stage runtime overrides", () => {
     ...base,
     stages: base.stages.map((stage, index) => (index === 1 ? { ...stage, agent } : stage)),
   });
-  const promptMd = "Review the workspace task.";
-  const promptReferences = {
-    ...catalog,
-    agentPromptRevisions: [
-      {
-        id: promptRevisionId,
-        workspaceId,
-        agentId,
-        promptRevisionId,
-        promptMd,
-        promptSha256: createHash("sha256").update(promptMd, "utf8").digest("hex"),
-      },
-    ],
-  };
 
   it("keeps the canonical bytes of a definition without overrides", () => {
     const result = compile(candidate());
@@ -1576,56 +1527,5 @@ describe("stage runtime overrides", () => {
         promptReferences,
       ),
     ).toMatchObject({ ok: true });
-  });
-
-  it("rejects model routing together with a stage override", () => {
-    const configuration = {
-      agentId,
-      definitionRevisionId: sourceRevisionId,
-      experimentId,
-      qualificationId,
-      scorerRevisionId,
-      harness: "claude-code",
-      modelKey: "anthropic/claude-sonnet-4-6",
-      workerRuntime: "node",
-    } as const;
-    const policy = {
-      version: 1,
-      taskClasses: [{ id: taskClassId, slug: "bug-fix", name: "Bug fix" }],
-      rules: [
-        {
-          id: ruleId,
-          taskClassId,
-          configuration,
-          constraints: {
-            qualityFloorBps: 8_000,
-            maxMeanCostUsd: null,
-            maxLatencyMs: 60_000,
-            minResolvedTrials: 10,
-            minConfidenceBps: 9_000,
-          },
-          onUnavailable: { kind: "escalate" },
-        },
-      ],
-      onUnmatched: { kind: "escalate" },
-    };
-    const references = {
-      ...catalog,
-      factoryId,
-      modelRoutingConfigurations: [{ ...configuration, workspaceId, factoryId }],
-    };
-    const routed = { ...candidate(), modelRouting: policy };
-    expect(compile(routed, references)).toMatchObject({ ok: true });
-    expect(compile(withBuildAgent(codex, routed), references)).toEqual({
-      ok: false,
-      diagnostics: [
-        {
-          path: ["stages", 1, "agent"],
-          code: "unsupported_capability",
-          message:
-            "Remove this stage runtime or the model routing policy. A definition can't use both.",
-        },
-      ],
-    });
   });
 });

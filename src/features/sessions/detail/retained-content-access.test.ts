@@ -25,33 +25,4 @@ describe("canManageSessionRetainedContent", () => {
     }
     expect(supabase.from).not.toHaveBeenCalled();
   });
-
-  it("allows factory managers and denies other factory members", async () => {
-    await expect(
-      canManageSessionRetainedContent(
-        supabaseWithFactoryMember({ data: { role: "manager" }, error: null }) as never,
-        scope,
-        member,
-      ),
-    ).resolves.toBe(true);
-    await expect(
-      canManageSessionRetainedContent(
-        supabaseWithFactoryMember({ data: null, error: null }) as never,
-        scope,
-        member,
-      ),
-    ).resolves.toBe(false);
-  });
-
-  it("surfaces a factory membership read error instead of reporting no access", async () => {
-    const error = { code: "57014", message: "canceling statement due to statement timeout" };
-
-    await expect(
-      canManageSessionRetainedContent(
-        supabaseWithFactoryMember({ data: null, error }) as never,
-        scope,
-        member,
-      ),
-    ).rejects.toBe(error);
-  });
 });

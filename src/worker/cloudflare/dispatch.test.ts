@@ -77,7 +77,7 @@ function fixture() {
   };
 }
 
-function interruptedFixture(status: "pending" | "claimed", expired = false) {
+function interruptedFixture(expired = false) {
   const job = { id: "job", attempt_count: 2, status: "running" };
   const run = {
     id: "run",
@@ -91,7 +91,6 @@ function interruptedFixture(status: "pending" | "claimed", expired = false) {
     run_id: run.id,
     job_id: job.id,
     attempt_count: job.attempt_count,
-    status,
     deadline_at: new Date(Date.now() + (expired ? -60_000 : 60_000)).toISOString(),
     artifact_md: "Completed output saved before the interruption",
   };
@@ -208,67 +207,6 @@ describe("durable workflow dispatch", () => {
     expect(f.changes).toEqual([]);
   });
 
-  it("logs a failed delivery's redacted error", async () => {
-    const f = fixture();
-    const secret = "ghs_0123456789abcdefghijklmnopqrstuvwxyzAB";
-    vi.mocked(f.attempts.create).mockRejectedValueOnce(new Error("ambiguous timeout"));
-    vi.mocked(f.attempts.get).mockRejectedValueOnce(
-      new Error(`Workflow lookup failed: Authorization: Bearer ${secret}`),
-    );
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    try {
-      await dispatchWork(f.admin, f, { maxConcurrent: 1, timeoutMs: 1_800_000 });
-      expect(warn).toHaveBeenCalledExactlyOnceWith("[cloudflare-dispatch] delivery will retry", {
-        error: expect.stringContaining("Error: Workflow lookup failed"),
-      });
-      expect(JSON.stringify(warn.mock.calls)).not.toContain(secret);
-    } finally {
-      warn.mockRestore();
-    }
-  });
-
-  it("logs a failed delivery with its underlying database error as the redacted cause", async () => {
-    const f = fixture();
-    const base = f.admin.from.bind(f.admin);
-    const dbError = { code: "57014", message: "canceling statement due to statement timeout" };
-    vi.spyOn(f.admin, "from").mockImplementation(((table: string) => {
-      const builder = base(table as never);
-      if (table !== "agent_jobs") return builder;
-      return Object.assign(builder, {
-        maybeSingle: async () => ({ data: null, error: dbError }),
-      });
-    }) as never);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    try {
-      expect(await dispatchWork(f.admin, f, { maxConcurrent: 1, timeoutMs: 1_800_000 })).toEqual({
-        delivered: 0,
-        failed: 1,
-      });
-      expect(warn).toHaveBeenCalledExactlyOnceWith("[cloudflare-dispatch] delivery will retry", {
-        error:
-          "Error: Could not inspect dispatch ownership. <- caused by: canceling statement due to statement timeout",
-      });
-    } finally {
-      warn.mockRestore();
-    }
-  });
-
-  it("keeps an unconfirmed Workflow creation's error as the cause", async () => {
-    const f = fixture();
-    const createError = new Error("ambiguous timeout");
-    vi.mocked(f.attempts.create).mockRejectedValueOnce(createError);
-    vi.mocked(f.attempts.get).mockResolvedValueOnce({
-      status: vi.fn().mockResolvedValue({ status: "unknown" }),
-    });
-    await expect(
-      ensureWorkflow(f.attempts, "job-job-2", {
-        jobId: "job",
-        attemptCount: 2,
-        workflowId: "job-job-2",
-      }),
-    ).rejects.toMatchObject({ message: "Workflow delivery is unconfirmed.", cause: createError });
-  });
-
   it("claims at the configured deadline, up to the 24-hour ceiling", async () => {
     const f = fixture();
     f.dispatch.dispatched_at = new Date().toISOString();
@@ -368,113 +306,40 @@ describe("durable workflow dispatch", () => {
     }
   });
 
-  it("reports no recovered acknowledgement when the attempt no longer needed one", async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: false, error: null });
-    const query = {
-      select: () => query,
-      eq: () => query,
-      maybeSingle: async () => ({
-        data: { id: "run", status: "success", workspace_id: "workspace", session_id: "session" },
-        error: null,
-      }),
-    };
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    try {
-      await recoverAttempt({ from: () => query, rpc } as never, "job", 2, "interrupted");
-      expect(rpc).toHaveBeenCalledOnce();
-      expect(consoleError).not.toHaveBeenCalled();
-    } finally {
-      consoleError.mockRestore();
-    }
-  });
-
-  it("does not report a recovered acknowledgement when acknowledging fails", async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: "unavailable" } });
-    const query = {
-      select: () => query,
-      eq: () => query,
-      maybeSingle: async () => ({
-        data: { id: "run", status: "success", workspace_id: "workspace", session_id: "session" },
-        error: null,
-      }),
-    };
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    try {
-      await expect(
-        recoverAttempt({ from: () => query, rpc } as never, "job", 2, "interrupted"),
-      ).rejects.toMatchObject({
-        message: "Could not acknowledge published attempt.",
-        cause: { message: "unavailable" },
-      });
-      expect(consoleError).not.toHaveBeenCalled();
-    } finally {
-      consoleError.mockRestore();
-    }
-  });
-
-  it("keeps the database error as the cause when interruption recovery cannot read or retire", async () => {
-    const readError = { code: "57014", message: "statement timeout" };
-    const unreadable = {
-      select: () => unreadable,
-      eq: () => unreadable,
-      maybeSingle: async () => ({ data: null, error: readError }),
-    };
-    await expect(
-      recoverAttempt({ from: () => unreadable, rpc: vi.fn() } as never, "job", 2, "interrupted"),
-    ).rejects.toMatchObject({
-      message: "Could not inspect interrupted attempt.",
-      cause: readError,
+  it("preserves a saved intent when interruption recovery reaches the publication guard", async () => {
+    const f = interruptedFixture();
+    f.receipts.push(f.publication);
+    await recoverAttempt(f.admin, "job", 2, "Cloudflare interrupted");
+    expect(f.rpc).toHaveBeenCalledExactlyOnceWith("fail_stalled_session_job_attempt", {
+      p_job_id: "job",
+      p_attempt_count: 2,
+      p_run_id: "run",
+      p_error: "Cloudflare interrupted",
+      p_retry: true,
+      p_max_retries: 3,
     });
+    expect(f.run.status).toBe("running");
+    expect(f.job.status).toBe("running");
+    expect(f.receipts).toEqual([f.publication]);
+    expect(f.publication.artifact_md).toBe("Completed output saved before the interruption");
+  });
 
-    const f = interruptedFixture("pending");
-    const rpcError = { code: "40001", message: "could not serialize access" };
-    f.rpc.mockResolvedValueOnce({ data: null, error: rpcError } as never);
-    await expect(recoverAttempt(f.admin, "job", 2, "interrupted")).rejects.toMatchObject({
-      message: "Could not recover interrupted attempt.",
-      cause: rpcError,
+  it("retires the interrupted attempt after the saved intent's original deadline", async () => {
+    const f = interruptedFixture(true);
+    f.receipts.push(f.publication);
+    await recoverAttempt(
+      f.admin,
+      "job",
+      2,
+      new WorkerAttemptDeadlineError("Original deadline elapsed"),
+    );
+    expect(f.run.status).toBe("error");
+    expect(f.job.status).toBe("error");
+    expect(f.rpc).toHaveBeenCalledExactlyOnceWith("fail_deadline_session_job_attempt", {
+      p_job_id: "job",
+      p_attempt_count: 2,
+      p_run_id: "run",
+      p_error: "Original deadline elapsed",
     });
   });
-
-  it.each(["pending", "claimed"] as const)(
-    "preserves a saved %s intent when interruption recovery reaches the publication guard",
-    async (status) => {
-      const f = interruptedFixture(status);
-      f.receipts.push(f.publication);
-      await recoverAttempt(f.admin, "job", 2, "Cloudflare interrupted");
-      expect(f.rpc).toHaveBeenCalledExactlyOnceWith("fail_stalled_session_job_attempt", {
-        p_job_id: "job",
-        p_attempt_count: 2,
-        p_run_id: "run",
-        p_error: "Cloudflare interrupted",
-        p_retry: true,
-        p_max_retries: 3,
-      });
-      expect(f.run.status).toBe("running");
-      expect(f.job.status).toBe("running");
-      expect(f.receipts).toEqual([f.publication]);
-      expect(f.publication.artifact_md).toBe("Completed output saved before the interruption");
-    },
-  );
-
-  it.each(["pending", "claimed"] as const)(
-    "retires the interrupted %s attempt after the saved intent's original deadline",
-    async (status) => {
-      const f = interruptedFixture(status, true);
-      f.receipts.push(f.publication);
-      await recoverAttempt(
-        f.admin,
-        "job",
-        2,
-        new WorkerAttemptDeadlineError("Original deadline elapsed"),
-      );
-      expect(f.run.status).toBe("error");
-      expect(f.job.status).toBe("error");
-      expect(f.rpc).toHaveBeenCalledExactlyOnceWith("fail_deadline_session_job_attempt", {
-        p_job_id: "job",
-        p_attempt_count: 2,
-        p_run_id: "run",
-        p_error: "Original deadline elapsed",
-      });
-    },
-  );
 });

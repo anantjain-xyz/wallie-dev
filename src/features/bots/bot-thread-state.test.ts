@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content";
 
 import { testCard, testCardMessage, testNewSessionCard, testResolution } from "./bot-card.fixtures";
-import type { BotThreadMessage, BotThreadPage, BotTurnView } from "./bot-thread-contracts";
+import { testBot as bot, testPage as page } from "./bot-chat-view.fixtures";
+import type { BotThreadMessage, BotTurnView } from "./bot-thread-contracts";
 import {
   botCardStatus,
   botThreadReducer,
@@ -20,15 +21,6 @@ import {
   sendableBotMessage,
 } from "./bot-thread-state";
 
-const bot = {
-  id: "bot",
-  name: "Wallie",
-  status: "active",
-  isDefault: true,
-  job: "",
-  look: "classic",
-  color: "indigo",
-} as const;
 const meta = (sequence: number, turnId: string | null = "t1", requestId = `r${sequence}`) => ({
   id: `m${sequence}`,
   sequence,
@@ -71,6 +63,13 @@ const notice = (sequence: number, turnId: string | null = "t1") =>
     },
     text: "This workspace has no OpenRouter API key.",
   }) as BotThreadMessage;
+const failureNotice = (sequence: number, turnId: string) =>
+  ({
+    ...meta(sequence, turnId),
+    view: "notice",
+    notice: { kind: "bot_turn_failed", errorCode: "provider_unavailable", secretName: null },
+    text: "The model provider did not answer.",
+  }) as BotThreadMessage;
 const turn = (
   id: string,
   status: BotTurnView["status"],
@@ -84,14 +83,6 @@ const turn = (
   queuedAt: updatedAt,
   retryOfTurnId: null,
   updatedAt,
-});
-const page = (messages: BotThreadMessage[], extra: Partial<BotThreadPage> = {}): BotThreadPage => ({
-  bot,
-  messages,
-  turns: [],
-  hasOlder: false,
-  hasMoreNewer: false,
-  ...extra,
 });
 
 describe("bot thread state", () => {
@@ -179,16 +170,6 @@ describe("bot thread state", () => {
     ]);
     state = botThreadReducer(state, { type: "pending-dismissed", requestId: "req-1" });
     expect(state.pending).toEqual([]);
-  });
-
-  it("takes the owner's rename and archive at once, keeping the rest of the bot", () => {
-    let state = initialBotThreadState(page([]));
-    state = botThreadReducer(state, { type: "bot-updated", bot: { name: "Research" } });
-    expect(state.bot).toEqual({ ...bot, name: "Research" });
-    state = botThreadReducer(state, { type: "bot-updated", bot: { status: "archived" } });
-    expect(state.bot).toEqual({ ...bot, name: "Research", status: "archived" });
-    state = botThreadReducer(state, { type: "bot-updated", bot: { status: "active" } });
-    expect(state.bot.status).toBe("active");
   });
 
   it("shows a saved job, look and colour at once, and lets the next read replace them", () => {
@@ -531,13 +512,6 @@ describe("Try again", () => {
     retryOfTurnId,
     updatedAt: queuedAt,
   });
-  const failureNotice = (sequence: number, turnId: string) =>
-    ({
-      ...meta(sequence, turnId),
-      view: "notice",
-      notice: { kind: "bot_turn_failed", errorCode: "provider_unavailable", secretName: null },
-      text: "The model provider did not answer.",
-    }) as BotThreadMessage;
   const opened = (turns: BotTurnView[], messages = [user(1, "t1"), failureNotice(2, "t1")]) =>
     initialBotThreadState(page(messages, { turns }));
   const t1 = failed("t1", "provider_unavailable", "2026-12-19T10:00:00.000Z");
@@ -717,16 +691,7 @@ describe("briefs in the thread", () => {
         reason: null,
       },
     }) as BotThreadMessage;
-  const failedMember = {
-    ...turn("t1", "failed", "2026-12-19T10:00:00.000Z", "provider_unavailable"),
-  };
-  const memberNotice = (sequence: number) =>
-    ({
-      ...meta(sequence, "t1"),
-      view: "notice",
-      notice: { kind: "bot_turn_failed", errorCode: "provider_unavailable", secretName: null },
-      text: "The model provider did not answer.",
-    }) as BotThreadMessage;
+  const failedMember = turn("t1", "failed", "2026-12-19T10:00:00.000Z", "provider_unavailable");
 
   it("never shows a failed or canceled brief turn's outcome, even after its tool steps", () => {
     const state = initialBotThreadState(
@@ -742,7 +707,7 @@ describe("briefs in the thread", () => {
 
   it("keeps Try again on the member's failed turn when a brief failed after it", () => {
     const state = initialBotThreadState(
-      page([user(1, "t1"), memberNotice(2), sessionEvent(3)], {
+      page([user(1, "t1"), failureNotice(2, "t1"), sessionEvent(3)], {
         turns: [
           failedMember,
           briefTurn("b1", "failed", "2026-12-19T10:05:00.000Z", "provider_unavailable"),
@@ -753,7 +718,7 @@ describe("briefs in the thread", () => {
   });
 
   it("offers Try again while briefs wait, not while one runs, as retry_bot_turn decides", () => {
-    const base = [user(1, "t1"), memberNotice(2), sessionEvent(3)];
+    const base = [user(1, "t1"), failureNotice(2, "t1"), sessionEvent(3)];
     const queued = initialBotThreadState(
       page(base, {
         turns: [failedMember, briefTurn("b1", "queued", "2026-12-19T10:05:00.000Z")],
@@ -802,43 +767,12 @@ describe("Stop", () => {
   });
   const at = (second: number) => `2026-12-19T10:00:${String(second).padStart(2, "0")}.000Z`;
 
-  it("orders turns queued in the same millisecond as the database does", () => {
-    // Ids sort against the time order, so only the microseconds can decide.
-    const briefs = (earlier: string, later: string) =>
-      initialBotThreadState(
-        page([user(1, "t1"), reply(2, "t1")], {
-          turns: [
-            turn("t1", "succeeded", at(1)),
-            { ...turn("b2", "queued", earlier), briefOfMessageId: "n1" },
-            { ...turn("b1", "queued", later), briefOfMessageId: "n2" },
-          ],
-        }),
-      );
-    expect(
-      botStoppableTurnId(
-        briefs("2026-12-19T10:00:05.1231+00:00", "2026-12-19T10:00:05.1239+00:00"),
-      ),
-    ).toBe("b1");
-    // Trailing zeros are not printed: .123 is .123000, before .123004.
-    expect(
-      botStoppableTurnId(
-        briefs("2026-12-19T10:00:05.123+00:00", "2026-12-19T10:00:05.123004+00:00"),
-      ),
-    ).toBe("b1");
-    // The same instant falls back to the id, as `(queued_at, id)` does.
-    expect(
-      botStoppableTurnId(
-        briefs("2026-12-19T10:00:05.1231+00:00", "2026-12-19T10:00:05.1231+00:00"),
-      ),
-    ).toBe("b2");
-  });
-
   it("applies to the newest queued or running turn, brief and retry turns included", () => {
     const state = initialBotThreadState(
       page([user(1, "t1"), tool(2, "t1"), user(3, "t2")], {
         turns: [
-          { ...turn("t1", "running", at(1)) },
-          { ...turn("t2", "queued", at(3)) },
+          turn("t1", "running", at(1)),
+          turn("t2", "queued", at(3)),
           { ...turn("b1", "queued", at(0)), briefOfMessageId: "n1" },
         ],
       }),
@@ -928,7 +862,7 @@ describe("Stop", () => {
     const late = botThreadReducer(read, {
       type: "stop-succeeded",
       turnId: "t1",
-      turns: [{ ...turn("t1", "running", at(1)) }],
+      turns: [turn("t1", "running", at(1))],
     });
     expect(late.turns.t1!.status).toBe("canceled");
   });

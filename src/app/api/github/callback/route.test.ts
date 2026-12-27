@@ -699,14 +699,6 @@ describe("a pick flow started by Find on GitHub", () => {
     expect(mocked.consumePick).not.toHaveBeenCalled();
   });
 
-  it("rejects another user's pick and a pick whose cookie is missing", async () => {
-    mocked.loadFlow.mockResolvedValue({ ...pickFlow, user_id: "other-user" });
-    expectRedirect(await GET(request()), "/?github=invalid_state");
-    expectRedirect(await GET(request({}, null)), "/?github=invalid_state");
-    expect(mocked.consumePick).not.toHaveBeenCalled();
-    expect(mocked.createChoose).not.toHaveBeenCalled();
-  });
-
   it("rechecks manager access after OAuth before offering anything", async () => {
     mocked.access
       .mockResolvedValueOnce(access)

@@ -18,6 +18,7 @@ vi.mock("@/lib/workspaces/access", () => ({
   requireWorkspaceAccessById: mocked.requireWorkspaceAccessById,
 }));
 
+import { queryResult } from "@/app/api/workspace-route.fixtures";
 import { GET, PUT } from "./route";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
@@ -69,17 +70,6 @@ function putRequest(body: unknown = update) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-}
-
-function queryResult(data: unknown, error: unknown = null) {
-  const query = {
-    select: vi.fn(),
-    eq: vi.fn(),
-    maybeSingle: vi.fn().mockResolvedValue({ data, error }),
-  };
-  query.select.mockReturnValue(query);
-  query.eq.mockReturnValue(query);
-  return query;
 }
 
 function grantAccess(from = vi.fn(), role = "owner") {

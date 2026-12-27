@@ -39,8 +39,6 @@ describe("AuthEntryPanel", () => {
     expect(html).toContain('aria-describedby="email-delivery"');
     expect(html).toContain('autoComplete="email"');
     expect(html).toContain('inputMode="email"');
-    expect(html).toContain('class="grid gap-4"');
-    expect(html).toContain("ui-button-primary min-h-11 w-full");
     expect(html).toContain("Back to Wallie");
   });
 
@@ -128,7 +126,6 @@ describe("AuthEntryPanel", () => {
     expect(html).toContain("Sign-in code");
     expect(html).toContain('aria-label="Six-digit sign-in code"');
     expect(html).toContain("Verify code");
-    expect(html).toContain("ui-button-primary min-h-11 w-full");
     expect(html).toContain("Use a different email");
     expect(html).toContain('href="/login?next=%2Fw%2Facme"');
     expect(html).not.toContain('name="mode"');

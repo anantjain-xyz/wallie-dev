@@ -1,22 +1,11 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+import { expect, test } from "@playwright/test";
 import { z } from "zod/v4";
 
-import type { Database } from "@/lib/supabase/database.types";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { selectDropdownOption } from "./helpers/select";
 import { switchThemeOnPhone } from "./helpers/theme";
-
-async function screenshot(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(() => document.fonts.ready);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
-  await info.attach(name, { path, contentType: "image/png" });
-}
+import { captureAsShown } from "./helpers/capture";
 
 test("a factory manager curates distinct suites and preserves the earlier task criteria", async ({
   baseURL,
@@ -28,11 +17,7 @@ test("a factory manager curates distinct suites and preserves the earlier task c
   );
   test.setTimeout(90_000);
   const fixture = await seedFactoryAnalytics(baseURL);
-  const admin = createClient<Database>(
-    z.url().parse(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    z.string().min(1).parse(process.env.SUPABASE_SECRET_KEY),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const { admin } = fixture;
   const listPath = `/w/${fixture.slug}/benchmarks?factory=${fixture.factoryId}`;
   const originalCriteria = "Check the saved invoice after a duplicate import.";
   const revisedCriteria = "Check the saved invoice and the retry audit record.";
@@ -76,7 +61,7 @@ test("a factory manager curates distinct suites and preserves the earlier task c
     await expect(
       page.getByRole("heading", { name: /has captured tasks, but no suite groups them yet\.$/ }),
     ).toBeVisible();
-    await screenshot(page, info, "01-benchmarks-empty-desktop-light");
+    await captureAsShown(page, info, "01-benchmarks-empty-desktop-light");
 
     const regression = "Invoice UI regression";
     const holdout = "Invoice triage holdout";
@@ -88,7 +73,7 @@ test("a factory manager curates distinct suites and preserves the earlier task c
     await include.focus();
     await page.keyboard.press("Space");
     await expect(include).toBeChecked();
-    await screenshot(page, info, "02-benchmark-explicit-curation-desktop-light");
+    await captureAsShown(page, info, "02-benchmark-explicit-curation-desktop-light");
     await page.getByRole("button", { name: "Save suite", exact: true }).click();
     await expect(page.getByRole("heading", { name: regression, exact: true })).toBeVisible();
     const suitePath = page.url();
@@ -112,7 +97,7 @@ test("a factory manager curates distinct suites and preserves the earlier task c
     await triageDetails.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByText(imageReason, { exact: true })).toBeVisible();
-    await screenshot(page, info, "03-benchmark-ineligible-holdout-mobile-dark");
+    await captureAsShown(page, info, "03-benchmark-ineligible-holdout-mobile-dark");
 
     await page.goto(listPath);
     const nameFilter = page.getByRole("searchbox", { name: "Suite name" });
@@ -134,7 +119,7 @@ test("a factory manager curates distinct suites and preserves the earlier task c
     await page.getByRole("link", { name: "Clear filters", exact: true }).click();
     await expect(page).toHaveURL(new URL(listPath, fixture.app).href);
     await expect(page.getByRole("link", { name: holdout, exact: true })).toBeVisible();
-    await screenshot(page, info, "04-benchmark-catalog-mobile-dark");
+    await captureAsShown(page, info, "04-benchmark-catalog-mobile-dark");
     await page.goBack();
     await expect(nameFilter).toHaveValue("Invoice UI");
     await expect(holdoutFilter).toHaveAttribute("aria-pressed", "true");

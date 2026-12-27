@@ -86,7 +86,10 @@ describe("the Repository step", () => {
             expect(onSelectStep).toHaveBeenCalledWith("github");
             return;
           }
-          expect(enabled("a", /on GitHub/)?.getAttribute("href")).toBe(installationUrl);
+          const choose = enabled("a", /on GitHub/);
+          expect(choose?.getAttribute("href")).toBe(installationUrl);
+          // Setup stays open, so returning to this tab refreshes the list.
+          expect(choose?.getAttribute("target")).toBe("_blank");
           fetchMock.mockResolvedValue({
             json: async () => ({
               installation: { ...installation, suspended: false },

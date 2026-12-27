@@ -67,7 +67,7 @@ async function mockConnectors(page: Page) {
             id: resourceId,
             installationId,
             provider: "linear",
-            kind: url.searchParams.get("kind") ?? "team",
+            kind: "team",
             externalId: command.resource?.id,
             label: "Platform",
             mappingRevision: 1,

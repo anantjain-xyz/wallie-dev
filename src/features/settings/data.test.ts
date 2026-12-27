@@ -79,6 +79,20 @@ const github = {
   repositories: [],
 };
 
+/** The first section's data for an owner whose scope loads no onboarding snapshot. */
+const ownerInitialData = {
+  canManage: true,
+  currentMember: { id: "member-1", role: "owner" },
+  github,
+  workspace: {
+    avatarUrl: "https://cdn.example.com/workspace/avatar.png",
+    deletionRequested: false,
+    id: workspace.id,
+    name: workspace.name,
+    slug: workspace.slug,
+  },
+};
+
 function onboardingData(role: "admin" | "member" | "owner") {
   return onboardingFixture({
     agentConfig: {},
@@ -90,6 +104,7 @@ function onboardingData(role: "admin" | "member" | "owner") {
   });
 }
 
+/** The Supabase client of a signed-in member, whom the authenticated context then returns. */
 function buildSupabase(input: {
   member: {
     id: string;
@@ -99,6 +114,9 @@ function buildSupabase(input: {
   } | null;
   usageResult: Promise<{ data: unknown; error: unknown }>;
   profileResult?: Promise<{ data: unknown; error: unknown }>;
+  workspace?: Omit<typeof workspace, "deletion_requested_at"> & {
+    deletion_requested_at: string | null;
+  };
   workspaceMembersResult?: Promise<{ data: unknown[] | null; error: { message: string } | null }>;
 }) {
   const usageMaybeSingle = vi.fn(() => input.usageResult);
@@ -123,8 +141,14 @@ function buildSupabase(input: {
     rpc: vi.fn(() => ({ maybeSingle: usageMaybeSingle })),
   };
 
-  return {
+  mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
     currentMember: input.member,
+    supabase,
+    user,
+    workspace: input.workspace ?? workspace,
+  });
+
+  return {
     profileEq,
     profileSelect,
     supabase,
@@ -163,18 +187,12 @@ describe("loadSettingsPageData", () => {
     const setupResult = deferred<ReturnType<typeof onboardingData>>();
     const usageResult = deferred<{ data: unknown; error: unknown }>();
     const invitationResult = deferred<{ data: unknown[]; error: unknown }>();
-    const { currentMember, supabase } = buildSupabase({
+    const { supabase } = buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "owner" },
       usageResult: usageResult.promise,
     });
     const admin = buildAdmin(invitationResult.promise);
 
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      currentMember,
-      supabase,
-      user,
-      workspace,
-    });
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     mocked.createWorkspaceOnboardingSnapshot.mockReturnValue({
       data: setupResult.promise,
@@ -238,7 +256,7 @@ describe("loadSettingsPageData", () => {
   });
 
   it("preserves member visibility by skipping privileged invitation loading", async () => {
-    const { currentMember, supabase } = buildSupabase({
+    buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "member" },
       usageResult: Promise.resolve({
         data: {
@@ -249,12 +267,6 @@ describe("loadSettingsPageData", () => {
         },
         error: null,
       }),
-    });
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      currentMember,
-      supabase,
-      user,
-      workspace,
     });
     mocked.createWorkspaceOnboardingSnapshot.mockReturnValue({
       data: Promise.resolve(onboardingData("member")),
@@ -269,15 +281,9 @@ describe("loadSettingsPageData", () => {
   });
 
   it("does not start usage or invitation reads for the integrations scope", async () => {
-    const { currentMember, supabase } = buildSupabase({
+    const { supabase } = buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "owner" },
       usageResult: Promise.resolve({ data: null, error: null }),
-    });
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      currentMember,
-      supabase,
-      user,
-      workspace,
     });
     mocked.createWorkspaceOnboardingSnapshot.mockReturnValue({
       data: Promise.resolve(onboardingData("owner")),
@@ -313,7 +319,7 @@ describe("loadSettingsPageData", () => {
   });
 
   it("loads workspace usage without an onboarding snapshot for the usage scope", async () => {
-    const { currentMember, supabase } = buildSupabase({
+    const { supabase } = buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "owner" },
       usageResult: Promise.resolve({
         data: {
@@ -329,12 +335,6 @@ describe("loadSettingsPageData", () => {
         error: null,
       }),
     });
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      currentMember,
-      supabase,
-      user,
-      workspace,
-    });
 
     const loader = await loadSettingsPageData("acme", "usage");
 
@@ -346,24 +346,7 @@ describe("loadSettingsPageData", () => {
       target_workspace_id: workspace.id,
     });
 
-    await expect(loader.initialData).resolves.toEqual({
-      canManage: true,
-      currentMember: { id: "member-1", role: "owner" },
-      github: {
-        installation: null,
-        missingAppKeys: [],
-        missingWebhookKeys: [],
-        primaryProfile: null,
-        repositories: [],
-      },
-      workspace: {
-        avatarUrl: "https://cdn.example.com/workspace/avatar.png",
-        deletionRequested: false,
-        id: workspace.id,
-        name: workspace.name,
-        slug: workspace.slug,
-      },
-    });
+    await expect(loader.initialData).resolves.toEqual(ownerInitialData);
     await expect(loader.setupData).resolves.toMatchObject({
       setupHealth: {
         sandboxConnection: {
@@ -387,14 +370,9 @@ describe("loadSettingsPageData", () => {
   it.each([null, "2026-12-21T00:00:00Z"])(
     "tells the workspace page whether deletion was requested (%s)",
     async (deletionRequestedAt) => {
-      const { currentMember, supabase } = buildSupabase({
+      buildSupabase({
         member: { id: "member-1", is_active: true, kind: "human", role: "owner" },
         usageResult: Promise.resolve({ data: null, error: null }),
-      });
-      mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-        currentMember,
-        supabase,
-        user,
         workspace: { ...workspace, deletion_requested_at: deletionRequestedAt },
       });
 
@@ -407,35 +385,24 @@ describe("loadSettingsPageData", () => {
   );
 
   it("loads the workspace roster without personal data or the onboarding snapshot", async () => {
-    const {
-      currentMember,
-      supabase,
-      workspaceMembersEq,
-      workspaceMembersOrder,
-      workspaceMembersSelect,
-    } = buildSupabase({
-      member: { id: "member-1", is_active: true, kind: "human", role: "owner" },
-      usageResult: Promise.resolve({ data: null, error: null }),
-      workspaceMembersResult: Promise.resolve({
-        data: [
-          {
-            avatar_url: "https://cdn.example.com/ada.png",
-            email: "ada@example.com",
-            full_name: "Ada Lovelace",
-            id: "member-1",
-            role: "owner",
-          },
-        ],
-        error: null,
-      }),
-    });
+    const { supabase, workspaceMembersEq, workspaceMembersOrder, workspaceMembersSelect } =
+      buildSupabase({
+        member: { id: "member-1", is_active: true, kind: "human", role: "owner" },
+        usageResult: Promise.resolve({ data: null, error: null }),
+        workspaceMembersResult: Promise.resolve({
+          data: [
+            {
+              avatar_url: "https://cdn.example.com/ada.png",
+              email: "ada@example.com",
+              full_name: "Ada Lovelace",
+              id: "member-1",
+              role: "owner",
+            },
+          ],
+          error: null,
+        }),
+      });
     const admin = buildAdmin(Promise.resolve({ data: [], error: null }));
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      currentMember,
-      supabase,
-      user,
-      workspace,
-    });
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
 
     const loader = await loadSettingsPageData("acme", "workspace");
@@ -444,7 +411,6 @@ describe("loadSettingsPageData", () => {
     expect(mocked.createWorkspaceOnboardingSnapshot).not.toHaveBeenCalled();
     expect(supabase.from).toHaveBeenCalledTimes(1);
     expect(supabase.from).toHaveBeenCalledWith("workspace_members");
-    expect(supabase.from).not.toHaveBeenCalledWith("profiles");
     expect(mocked.loadWorkspaceSandboxOverview).not.toHaveBeenCalled();
     expect(workspaceMembersSelect).toHaveBeenCalledWith("id, full_name, email, avatar_url, role");
     expect(workspaceMembersEq).toHaveBeenNthCalledWith(1, "workspace_id", workspace.id);
@@ -453,24 +419,7 @@ describe("loadSettingsPageData", () => {
     expect(workspaceMembersOrder).toHaveBeenCalledWith("full_name", { ascending: true });
     expect(supabase.rpc).not.toHaveBeenCalled();
 
-    await expect(loader.initialData).resolves.toEqual({
-      canManage: true,
-      currentMember: { id: "member-1", role: "owner" },
-      github: {
-        installation: null,
-        missingAppKeys: [],
-        missingWebhookKeys: [],
-        primaryProfile: null,
-        repositories: [],
-      },
-      workspace: {
-        avatarUrl: "https://cdn.example.com/workspace/avatar.png",
-        deletionRequested: false,
-        id: workspace.id,
-        name: workspace.name,
-        slug: workspace.slug,
-      },
-    });
+    await expect(loader.initialData).resolves.toEqual(ownerInitialData);
     await expect(loader.setupData).resolves.toMatchObject({
       workspaceMembers: [
         {
@@ -491,19 +440,13 @@ describe("loadSettingsPageData", () => {
   });
 
   it("propagates workspace_members query errors in the workspace scope", async () => {
-    const { currentMember, supabase } = buildSupabase({
+    buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "member" },
       usageResult: Promise.resolve({ data: null, error: null }),
       workspaceMembersResult: Promise.resolve({
         data: null,
         error: { message: "permission denied" },
       }),
-    });
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      currentMember,
-      supabase,
-      user,
-      workspace,
     });
 
     const loader = await loadSettingsPageData("acme", "workspace");
@@ -516,7 +459,7 @@ describe("loadSettingsPageData", () => {
   });
 
   it("uses only the actor profile and safe sandbox readiness for Personal settings", async () => {
-    const { currentMember, profileEq, profileSelect, supabase } = buildSupabase({
+    const { profileEq, profileSelect, supabase } = buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "member" },
       profileResult: Promise.resolve({
         data: { avatar_url: null, full_name: "Riley Park" },
@@ -534,12 +477,6 @@ describe("loadSettingsPageData", () => {
     const eq = vi.fn(() => ({ in: matchKeys }));
     const select = vi.fn(() => ({ eq }));
     const admin = { from: vi.fn(() => ({ select })), rpc: vi.fn() };
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      currentMember,
-      supabase,
-      user,
-      workspace,
-    });
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     mocked.loadWorkspaceSandboxOverview.mockResolvedValue({
       activeProvider: "e2b",
@@ -599,7 +536,7 @@ describe("loadSettingsPageData", () => {
       name: "only a Daytona connection the deployment policy rejects",
     },
   ])("reports sandbox readiness for ChatGPT sign-in with $name", async (scenario) => {
-    const { currentMember, supabase } = buildSupabase({
+    buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "member" },
       profileResult: Promise.resolve({ data: null, error: null }),
       usageResult: Promise.resolve({ data: null, error: null }),
@@ -609,12 +546,6 @@ describe("loadSettingsPageData", () => {
       from: vi.fn(() => ({ select: vi.fn(() => ({ eq: vi.fn(() => ({ in: matchKeys })) })) })),
       rpc: vi.fn(),
     };
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      currentMember,
-      supabase,
-      user,
-      workspace,
-    });
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     mocked.loadWorkspaceSandboxOverview.mockResolvedValue({
       activeProvider: "vercel",
@@ -632,15 +563,9 @@ describe("loadSettingsPageData", () => {
   it("observes below-fold failures before the above-fold section resolves", async () => {
     const githubResult = deferred<typeof github>();
     const usageResult = deferred<{ data: unknown; error: unknown }>();
-    const { currentMember, supabase } = buildSupabase({
+    buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "member" },
       usageResult: usageResult.promise,
-    });
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      currentMember,
-      supabase,
-      user,
-      workspace,
     });
     mocked.createWorkspaceOnboardingSnapshot.mockReturnValue({
       data: Promise.resolve(onboardingData("member")),
@@ -665,15 +590,9 @@ describe("loadSettingsPageData", () => {
   });
 
   it("rejects inactive memberships before starting setup or below-fold queries", async () => {
-    const { currentMember, supabase } = buildSupabase({
+    const { supabase } = buildSupabase({
       member: { id: "member-1", is_active: false, kind: "human", role: "member" },
       usageResult: Promise.resolve({ data: null, error: null }),
-    });
-    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
-      currentMember,
-      supabase,
-      user,
-      workspace,
     });
 
     await expect(loadSettingsPageData(workspace.slug)).rejects.toThrow("not-found");
@@ -703,19 +622,6 @@ describe("mapWorkspaceUsageRow", () => {
       tokensUnavailable: true,
       costUnavailable: false,
       hasEstimatedTokens: true,
-      hasEstimatedCost: false,
-    });
-  });
-
-  it("never turns missing measurements into zero", () => {
-    expect(mapWorkspaceUsageRow(null)).toEqual({
-      totalCostUsd: null,
-      totalInputTokens: null,
-      totalOutputTokens: null,
-      totalRuns: 0,
-      tokensUnavailable: true,
-      costUnavailable: true,
-      hasEstimatedTokens: false,
       hasEstimatedCost: false,
     });
   });

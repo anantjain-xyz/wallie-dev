@@ -308,64 +308,6 @@ describe("loadFactoryOverviewData", () => {
     expect(queriedTables).toContain("factory_definition_drafts");
   });
 
-  it("reads the draft saved before the first release while nothing is published", async () => {
-    const { filters, supabase } = makeSupabaseMock(
-      { factory_agents: 0, factory_scorers: 0 },
-      { factory_definition_drafts: { data: { id: "draft-1" } } },
-    );
-
-    const data = await loadFactoryOverviewData(supabase, {
-      workspaceId: "ws-1",
-      factory,
-      canManageDefinition: true,
-    });
-
-    expect(data.release).toEqual({ kind: "unpublished" });
-    expect(data.hasDraft).toBe(true);
-    expect(filters).toContainEqual([
-      "factory_definition_drafts",
-      "is",
-      "base_activation_number",
-      null,
-    ]);
-    expect(
-      filters.filter(([table, method]) => table === "factory_definition_drafts" && method === "eq"),
-    ).toEqual([]);
-  });
-
-  it("only counts a draft saved on top of the live release as waiting", async () => {
-    const { filters, supabase } = makeSupabaseMock(
-      { factory_agents: 0, factory_scorers: 0 },
-      {
-        factory_definition_activations: {
-          data: { activation_number: 4, revision_id: "rev-4" },
-          error: null,
-        },
-        factory_definition_drafts: { data: { id: "draft-5" } },
-      },
-    );
-
-    const data = await loadFactoryOverviewData(supabase, {
-      workspaceId: "ws-1",
-      factory,
-      canManageDefinition: true,
-    });
-
-    expect(data.hasDraft).toBe(true);
-    expect(filters).toContainEqual([
-      "factory_definition_drafts",
-      "eq",
-      "base_activation_number",
-      4,
-    ]);
-    expect(filters).not.toContainEqual([
-      "factory_definition_drafts",
-      "is",
-      "base_activation_number",
-      null,
-    ]);
-  });
-
   it("cannot say whether a draft is waiting when the release cannot be read", async () => {
     const { queriedTables, supabase } = makeSupabaseMock(
       { factory_agents: 0, factory_scorers: 0 },

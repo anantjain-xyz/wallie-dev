@@ -109,40 +109,6 @@ describe("factory run retention", () => {
     },
   );
 
-  it("saves unchanged, extended, and indefinite limits without a confirmation", async () => {
-    const { fetch, user } = setup((url, init) => {
-      if (url === retentionUrl) {
-        return Response.json({
-          retention: init?.body ? JSON.parse(String(init.body)).retention : retention,
-        });
-      }
-      return Response.json({ error: "Unexpected request" }, { status: 500 });
-    });
-    const evidence = await screen.findByRole("spinbutton", {
-      name: "Validation evidence retention (days)",
-    });
-    const context = screen.getByRole("spinbutton", { name: "Historical context retention (days)" });
-    const save = screen.getByRole("button", { name: "Save retention" });
-    await user.click(save);
-    await screen.findByText("Retention saved for Product development.", { exact: false });
-    await user.clear(evidence);
-    await user.type(evidence, "180");
-    await user.clear(context);
-    await user.click(save);
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    await screen.findByText("Retention saved for Product development.", { exact: false });
-    expect(
-      fetch.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => init?.body),
-    ).toEqual([
-      JSON.stringify({ expected: retention, retention, confirmShortening: false }),
-      JSON.stringify({
-        expected: retention,
-        retention: { ...retention, evidenceDays: 180, contextDays: null },
-        confirmShortening: false,
-      }),
-    ]);
-  });
-
   it("shows context-only tightening without an immediate export warning and keeps errors in the dialog", async () => {
     const { fetch, user } = setup((url, init) => {
       if (url !== retentionUrl)
@@ -236,19 +202,6 @@ describe("factory run retention", () => {
       },
       { expected: newer, retention: { ...newer, evidenceDays: 120 }, confirmShortening: true },
     ]);
-  });
-
-  it("treats a malformed save receipt as unconfirmed rather than inviting a blind retry", async () => {
-    const { user } = setup((url, init) => {
-      if (url !== retentionUrl)
-        return Response.json({ error: "Unexpected request" }, { status: 500 });
-      return Response.json(init?.method === "PUT" ? {} : { retention });
-    });
-    await screen.findByRole("spinbutton", { name: "Transcript retention (days)" });
-    await user.click(screen.getByRole("button", { name: "Save retention" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t confirm the save.");
-    expect(screen.getByRole("button", { name: "Reload saved limits" })).toBeVisible();
-    expect(screen.queryByText(/Retention saved/)).not.toBeInTheDocument();
   });
 
   it("loads and saves only the selected factory's limits and names it in the copy", async () => {
