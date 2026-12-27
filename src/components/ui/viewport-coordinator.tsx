@@ -1,12 +1,39 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
-const VIEWPORT_CENTER_PROPERTY = "--wallie-visual-viewport-center";
 const VIEWPORT_HEIGHT_PROPERTY = "--wallie-visual-viewport-height";
 const VIEWPORT_OFFSET_TOP_PROPERTY = "--wallie-visual-viewport-offset-top";
 const VIEWPORT_BOTTOM_OFFSET_PROPERTY = "--wallie-visual-viewport-bottom-offset";
 const FOCUS_GUTTER = 16;
+
+/**
+ * Every element whose style reads one of the properties above. They do not inherit (see their
+ * `@property` rules in globals.css), so a phone keyboard or URL bar restyles only these elements
+ * and not the whole page. An element that is not listed reads nothing, not even the default.
+ *
+ * - A Tailwind class that reads a property is covered by the last entry.
+ * - A rule in a CSS module covers its element with `:where([data-visual-viewport])`, and the
+ *   component sets that attribute.
+ * - A class in globals.css needs its own entry. viewport-coordinator.readers.test.ts checks this.
+ */
+export const VISUAL_VIEWPORT_READERS = [
+  ".ui-dialog-content",
+  ".ui-dialog-content > header",
+  ".ui-dialog-sheet",
+  ".ui-dialog-sheet-header",
+  ".ui-drawer-content",
+  ".ui-toast-viewport",
+  ".ui-select-sheet",
+  ".ui-multi-select-options",
+  ".ui-menu-sheet",
+  "[data-radix-popper-content-wrapper]",
+  "[data-visual-viewport]",
+  '[class*="--wallie-visual-viewport-"]',
+];
+
+/** One rule: the values until the page has loaded its scripts, then the ones measured below. */
+export const VISUAL_VIEWPORT_CSS = `:where(${VISUAL_VIEWPORT_READERS.join()}){${VIEWPORT_HEIGHT_PROPERTY}:100dvh;${VIEWPORT_OFFSET_TOP_PROPERTY}:0px;${VIEWPORT_BOTTOM_OFFSET_PROPERTY}:0px}`;
 
 function isTextEntryControl(element: Element | null): element is HTMLElement {
   return (
@@ -92,26 +119,25 @@ function changesDescription(record: MutationRecord, described: readonly HTMLElem
 }
 
 export function ViewportCoordinator() {
+  const styleRef = useRef<HTMLStyleElement>(null);
+
   useEffect(() => {
     const viewport = window.visualViewport;
-    if (!viewport) return;
+    const rule = styleRef.current?.sheet?.cssRules[0];
+    if (!viewport || !rule) return;
+    const { style } = rule as CSSStyleRule;
     const activeViewport: VisualViewport = viewport;
 
     let frame = 0;
     function syncViewport() {
       window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
-        const root = document.documentElement;
-        root.style.setProperty(
-          VIEWPORT_CENTER_PROPERTY,
-          `${activeViewport.offsetTop + activeViewport.height / 2}px`,
-        );
-        root.style.setProperty(VIEWPORT_HEIGHT_PROPERTY, `${activeViewport.height}px`);
-        root.style.setProperty(VIEWPORT_OFFSET_TOP_PROPERTY, `${activeViewport.offsetTop}px`);
-        root.style.setProperty(
-          VIEWPORT_BOTTOM_OFFSET_PROPERTY,
-          `${Math.max(0, window.innerHeight - activeViewport.offsetTop - activeViewport.height)}px`,
-        );
+        // Each read can lay the page out, so all of them come before the first write.
+        const { height, offsetTop } = activeViewport;
+        const bottomOffset = Math.max(0, window.innerHeight - offsetTop - height);
+        style.setProperty(VIEWPORT_HEIGHT_PROPERTY, `${height}px`);
+        style.setProperty(VIEWPORT_OFFSET_TOP_PROPERTY, `${offsetTop}px`);
+        style.setProperty(VIEWPORT_BOTTOM_OFFSET_PROPERTY, `${bottomOffset}px`);
         keepFocusedContentVisible(activeViewport);
       });
     }
@@ -138,12 +164,8 @@ export function ViewportCoordinator() {
       validationObserver.disconnect();
       activeViewport.removeEventListener("resize", syncViewport);
       activeViewport.removeEventListener("scroll", syncViewport);
-      document.documentElement.style.removeProperty(VIEWPORT_CENTER_PROPERTY);
-      document.documentElement.style.removeProperty(VIEWPORT_HEIGHT_PROPERTY);
-      document.documentElement.style.removeProperty(VIEWPORT_OFFSET_TOP_PROPERTY);
-      document.documentElement.style.removeProperty(VIEWPORT_BOTTOM_OFFSET_PROPERTY);
     };
   }, []);
 
-  return null;
+  return <style ref={styleRef}>{VISUAL_VIEWPORT_CSS}</style>;
 }

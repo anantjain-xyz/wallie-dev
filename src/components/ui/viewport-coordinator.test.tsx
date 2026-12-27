@@ -16,7 +16,86 @@ afterEach(() => {
   document.documentElement.removeAttribute("style");
 });
 
+/** Height, top offset and bottom offset of the visual viewport, as an element reads them. */
+function valuesSeenBy(className: string) {
+  const element = document.createElement("div");
+  element.className = className;
+  document.body.append(element);
+  const style = getComputedStyle(element);
+  const values = ["height", "offset-top", "bottom-offset"].map((name) =>
+    style.getPropertyValue(`--wallie-visual-viewport-${name}`),
+  );
+  element.remove();
+  return values;
+}
+
 describe("ViewportCoordinator", () => {
+  // Every phone keyboard and URL bar step used to restyle the whole page once per value.
+  it("reads every viewport value before it writes one, and writes nothing to an element", () => {
+    const steps: string[] = [];
+    const viewport = new VisualViewportStub();
+    const read = (name: string, value: number) => ({
+      configurable: true,
+      get: () => {
+        steps.push(`read ${name}`);
+        return value;
+      },
+    });
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+    const view = render(<ViewportCoordinator />);
+    const styled = () =>
+      [...document.querySelectorAll("[style]")].map((element) => element.getAttribute("style"));
+    expect(styled()).toEqual([]);
+
+    const innerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight")!;
+    Object.defineProperty(viewport, "height", read("height", 300));
+    Object.defineProperty(viewport, "offsetTop", read("offsetTop", 40));
+    Object.defineProperty(window, "innerHeight", read("innerHeight", 700));
+    const { cssRules } = view.container.querySelector("style")!.sheet!;
+    const { style } = cssRules[0] as CSSStyleRule;
+    const setProperty = style.setProperty.bind(style);
+    vi.spyOn(style, "setProperty").mockImplementation((name, value) => {
+      steps.push("write");
+      setProperty(name, value);
+    });
+    try {
+      viewport.dispatchEvent(new Event("resize"));
+    } finally {
+      Object.defineProperty(window, "innerHeight", innerHeight);
+    }
+
+    expect(cssRules).toHaveLength(1);
+    expect(steps.lastIndexOf("write") - steps.indexOf("write")).toBe(2);
+    expect(steps.slice(0, steps.indexOf("write")).sort()).toEqual([
+      "read height",
+      "read innerHeight",
+      "read offsetTop",
+    ]);
+    expect(steps).toHaveLength(6);
+    expect(styled()).toEqual([]);
+    expect(valuesSeenBy("ui-toast-viewport")).toEqual(["300px", "40px", "360px"]);
+    expect(valuesSeenBy("")).toEqual(["", "", ""]);
+  });
+
+  it("gives readers the full page height until the first measurement", () => {
+    vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+    Object.defineProperty(window, "visualViewport", {
+      configurable: true,
+      value: new VisualViewportStub(),
+    });
+    render(<ViewportCoordinator />);
+    expect(valuesSeenBy("h-[calc(var(--wallie-visual-viewport-height)-1rem)]")).toEqual([
+      "100dvh",
+      "0px",
+      "0px",
+    ]);
+  });
+
   it("tracks the visual viewport and scrolls linked validation content above the keyboard", () => {
     const viewport = new VisualViewportStub();
     Object.defineProperty(window, "visualViewport", {
@@ -59,18 +138,7 @@ describe("ViewportCoordinator", () => {
     viewport.height = 300;
     viewport.dispatchEvent(new Event("resize"));
 
-    expect(document.documentElement.style.getPropertyValue("--wallie-visual-viewport-center")).toBe(
-      "150px",
-    );
-    expect(document.documentElement.style.getPropertyValue("--wallie-visual-viewport-height")).toBe(
-      "300px",
-    );
-    expect(
-      document.documentElement.style.getPropertyValue("--wallie-visual-viewport-offset-top"),
-    ).toBe("0px");
-    expect(
-      document.documentElement.style.getPropertyValue("--wallie-visual-viewport-bottom-offset"),
-    ).toBe("468px");
+    expect(valuesSeenBy("ui-dialog-content")).toEqual(["300px", "0px", "468px"]);
     expect(scrollBy).toHaveBeenLastCalledWith({ behavior: "instant", top: 56 });
   });
 

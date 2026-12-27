@@ -315,10 +315,6 @@
   );
   --overlay-gutter-inline-end: max(var(--overlay-gutter), env(safe-area-inset-right));
   --shell-scroll-padding: calc(3rem + env(safe-area-inset-top));
-  --wallie-visual-viewport-center: 50dvh;
-  --wallie-visual-viewport-height: 100dvh;
-  --wallie-visual-viewport-offset-top: 0px;
-  --wallie-visual-viewport-bottom-offset: 0px;
   /* Motion tokens; src/components/ui/motion.ts mirrors these values (motion.test.ts checks).
      Entrances decelerate on --motion-ease-out; exits run --motion-duration-fast on
      --motion-ease-in so dismissing never lags. --motion-ease-spring is the sampled
@@ -3542,6 +3538,23 @@
 
 .ui-session-creation-enter {
   animation: wallie-session-creation-enter var(--motion-duration-base) var(--motion-ease-out);
+}
+
+/* The visible part of the page, set by viewport-coordinator.tsx on the elements it lists as
+   readers. Not inherited: a change must not restyle everything below them. */
+@property --wallie-visual-viewport-height {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --wallie-visual-viewport-offset-top {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --wallie-visual-viewport-bottom-offset {
+  syntax: "*";
+  inherits: false;
 }
 
 @property --artifact-table-fade-start {
