@@ -8,6 +8,8 @@ import { chromium, type BrowserContext, type Locator, type Page } from "playwrig
 import { workspaceRunDetailPath, workspaceScorerDetailPath } from "@/lib/routes";
 import type { Database } from "@/lib/supabase/database.types";
 
+import { switchThemeOnPhone } from "../../e2e/helpers/theme";
+
 import type { FactoryScorerBrowserFixture } from "./factory-scorer-runtime-fixture";
 
 type BrowserQualificationOptions = {
@@ -153,14 +155,18 @@ export async function runFactoryScorerQualificationBrowser(
     const trend = page.locator("#scorer-trends:visible");
     const results = trend.getByRole("region", { name: "Cohort results" });
     const table = trend.getByRole("table", { name: "Scorer trend totals" });
-    const revisionHeading = (version: number) =>
-      page.getByRole("heading", { name: `Revision ${version}`, exact: true });
+    // The rubric form names the latest revision too, so read the one the history marks as open.
+    const openRevision = (version: number) =>
+      page
+        .getByRole("list", { name: "Revisions", exact: true })
+        .getByRole("link", { name: `Revision ${version}`, exact: true })
+        .and(page.locator('[aria-current="true"]'));
     const cohortPicker = trend.getByRole("combobox", { name: "Sampling cohort" });
 
     assert.equal((await page.goto(oldCohort))?.status(), 200);
     await page.getByRole("heading", { name: scorerName, exact: true }).waitFor();
-    await revisionHeading(1).waitFor();
-    assert.equal(await cohortPicker.inputValue(), fixture.oldPolicyId);
+    await openRevision(1).waitFor();
+    assert.equal(await cohortPicker.getAttribute("data-value"), fixture.oldPolicyId);
     await page.locator('html[data-theme="light"]').waitFor({ state: "attached" });
     const point = trend.getByRole("link", { name: /1 passed of 1 decided, open cohort results/ });
     const href = await point.getAttribute("href");
@@ -194,7 +200,7 @@ export async function runFactoryScorerQualificationBrowser(
     assert.equal(artifactUrl.searchParams.get("artifactId"), fixture.scoredArtifactId);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Theme: System", exact: true }).click();
+    await switchThemeOnPhone(page, "dark");
     await page.locator('html[data-theme="dark"]').waitFor({ state: "attached" });
     await capture(
       page,
@@ -209,8 +215,8 @@ export async function runFactoryScorerQualificationBrowser(
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
     assert.equal((await page.goto(revisedCohort))?.status(), 200);
-    await revisionHeading(2).waitFor();
-    assert.equal(await cohortPicker.inputValue(), fixture.newPolicyId);
+    await openRevision(2).waitFor();
+    assert.equal(await cohortPicker.getAttribute("data-value"), fixture.newPolicyId);
     await results.getByText("Canceled", { exact: true }).waitFor();
     await page.locator('html[data-theme="light"]').waitFor({ state: "attached" });
     await capture(page, trend, proofDir, "03-scorer-revised-canceled-cohort-desktop-light");

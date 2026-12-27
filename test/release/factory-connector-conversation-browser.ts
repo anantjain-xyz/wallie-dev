@@ -90,6 +90,16 @@ function postResponse(page: Page, path: string) {
   );
 }
 
+/** A linked review only gets this heading once its link is confirmed as the current one. */
+function reviewHeading(page: Page, version: number) {
+  return page.getByRole("heading", { name: new RegExp(`^Review .+ v${version}$`) });
+}
+
+/** The button names the stage it approves. */
+function approveButton(page: Page) {
+  return page.getByRole("button", { name: /^Approve / });
+}
+
 async function openConversation(page: Page) {
   const toggle = page.getByRole("button", { name: "Conversation", exact: true });
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
@@ -276,7 +286,7 @@ export async function openConnectorConversationBrowser({
         const source = await readSource("linear", target.sessionId);
         const reviewPath = `/api/sessions/${target.sessionId}/reviews`;
         await owner.goto(target.url.href);
-        await expect(owner.getByText("Viewing a linked review.", { exact: true })).toBeVisible();
+        await expect(reviewHeading(owner, target.artifactVersion)).toBeVisible();
         const comments = owner.getByRole("button", { name: "Comments", exact: true });
         if ((await comments.getAttribute("aria-expanded")) !== "true") await comments.click();
         const passage = owner
@@ -290,10 +300,12 @@ export async function openConnectorConversationBrowser({
           window.getSelection()?.addRange(range);
         });
         await passage.dispatchEvent("pointerup");
-        await owner.getByRole("button", { name: "Comment on selection", exact: true }).click();
+        await owner
+          .getByRole("button", { name: "Add comment on selected text", exact: true })
+          .click();
         await owner.getByRole("textbox", { name: "Comment", exact: true }).fill(question);
         const threadRequest = postResponse(owner, reviewPath);
-        await owner.getByRole("button", { name: "Save", exact: true }).click();
+        await owner.getByRole("button", { name: "Post comment", exact: true }).click();
         const created = await threadRequest;
         assert.equal(
           created.status(),
@@ -459,10 +471,8 @@ export async function openConnectorConversationBrowser({
           );
           assert(stale.artifactVersion < target.artifactVersion);
           await owner.goto(stale.url.href);
-          await expect(owner.getByText("This review link is no longer current.")).toBeVisible();
-          await expect(
-            owner.getByRole("button", { name: "Approve stage", exact: true }),
-          ).toHaveCount(0);
+          await expect(owner.getByText("This link points to an older review.")).toBeVisible();
+          await expect(approveButton(owner)).toHaveCount(0);
           const denied = await owner.request.post(phasePath, {
             ...negativeProbe,
             data: approvalBody(stale),
@@ -472,8 +482,8 @@ export async function openConnectorConversationBrowser({
         }
 
         await owner.goto(target.url.href);
-        await expect(owner.getByText("Viewing a linked review.", { exact: true })).toBeVisible();
-        const approval = owner.getByRole("button", { name: "Approve stage", exact: true });
+        await expect(reviewHeading(owner, target.artifactVersion)).toBeVisible();
+        const approval = approveButton(owner);
         await expect(approval).toBeEnabled();
         await capture(owner, input.staleHref ? "linear-exact-review" : "github-exact-review");
         const action = postResponse(owner, phasePath);
