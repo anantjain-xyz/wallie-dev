@@ -40,7 +40,12 @@ echo "$seconds $code $now \${VT_STEP_LIMIT:-0}" >>"$VT_DIR/log"
 exit "$code"
 `;
 const tools: Record<string, string> = {
-  "apt-get": network,
+  // A download leaves its package in apt's archive folder. Like the real one, it
+  // rejects --no-download for package files given by path.
+  "apt-get": network.replace(
+    "\n",
+    `\n[[ $* == *--no-download*/*.deb* ]] && exit 100\n[[ $* == *--download-only* && -n \${APT_ARCHIVES-} ]] && echo downloaded >"$APT_ARCHIVES/fonts.deb"\n`,
+  ),
   date: `#!/usr/bin/bash\n[[ $1 == +%s ]] && cat "$VT_DIR/clock"\n`,
   ffmpeg: "#!/usr/bin/bash\n",
   ffprobe: "#!/usr/bin/bash\n",
@@ -226,7 +231,6 @@ describe("CI provisioning time limits", () => {
     const directory = mkdtempSync(join(bin, "cache-"));
     const [cache, archives] = [join(directory, "cache"), join(directory, "archives")];
     mkdirSync(archives);
-    writeFileSync(join(archives, "fonts.deb"), "downloaded");
     if (cached.length) mkdirSync(cache);
     for (const name of cached) writeFileSync(join(cache, name), "cached");
     const result = runJob([packages], queue, { APT_ARCHIVES: archives, BROWSER_DEB_CACHE: cache });

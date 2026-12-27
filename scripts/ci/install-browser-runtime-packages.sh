@@ -70,8 +70,11 @@ nothing_missing() {
 cache=${BROWSER_DEB_CACHE-}
 if [[ -n $cache ]] && compgen -G "$cache/*.deb" >/dev/null; then
   echo "::group::Install cached packages"
+  # Without package sources apt cannot reach a mirror. --no-download would do the
+  # same, but apt rejects it for package files given by path.
   if BOUNDED_RETRY_ATTEMPTS=1 "${retry[@]}" 300 env DEBIAN_FRONTEND=noninteractive \
-    "${apt[@]}" install --no-download --no-install-recommends "$cache"/*.deb && nothing_missing; then
+    "${apt[@]}" -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/dev/null \
+    install --no-install-recommends "$cache"/*.deb && nothing_missing; then
     echo "::endgroup::"
     exit 0
   fi
