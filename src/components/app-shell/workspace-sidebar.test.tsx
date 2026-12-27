@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceSidebar } from "@/components/app-shell/workspace-sidebar";
+import { stubAvatarObservers } from "@/features/bots/bot-list.fixtures";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
 vi.mock("next/link", () => ({
@@ -91,19 +92,7 @@ beforeEach(() => {
       disconnect() {}
     },
   );
-  // For the bot list's avatars.
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
-  );
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
+  stubAvatarObservers();
 });
 
 afterEach(() => {
