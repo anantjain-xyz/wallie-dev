@@ -33,7 +33,6 @@ import {
   updateAgentConfigInSettingsData,
   updateCursorConnectionInSettingsData,
   updateGithubInSettingsData,
-  updateLinearRoutingInSettingsData,
   updateSecretsInSettingsData,
 } from "@/features/settings/settings-data-updates";
 import {
@@ -165,19 +164,11 @@ export function VercelIntegrationIsland({ initialData }: { initialData: Settings
   );
 }
 
-export function LinearIntegrationIsland({
-  initialData,
-  stageRoutingHref,
-}: {
-  initialData: SettingsPageData;
-  /** Where Linear stage routing is edited; built on the server to keep its routes out of this bundle. */
-  stageRoutingHref?: string;
-}) {
-  const [routing, setRouting] = useState(initialData.linearRouting);
+/** The workspace's secret previews, kept in step between the Linear and Workspace secrets sections. */
+function useSharedSecrets(initialData: SettingsPageData) {
   const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
   const broadcastSecrets = useRef(false);
   const router = useRouter();
-  const saved = useSavedSettingsChange(initialData.workspace.id);
   const updateSecrets: Dispatch<SetStateAction<SecretsChangedDetail>> = (update) => {
     broadcastSecrets.current = true;
     setSecrets(update);
@@ -198,15 +189,29 @@ export function LinearIntegrationIsland({
       updateSecretsInSettingsData(current, secrets),
     );
   }, [initialData.workspace.id, secrets]);
+  return [secrets, updateSecrets] as const;
+}
+
+export function LinearIntegrationIsland({
+  initialData,
+  stageRoutingHref,
+}: {
+  initialData: SettingsPageData;
+  /** Where Linear stage routing is edited; built on the server to keep its routes out of this bundle. */
+  stageRoutingHref?: string;
+}) {
+  const [routing, setRouting] = useState(initialData.linearRouting);
+  const [secrets, updateSecrets] = useSharedSecrets(initialData);
+  const router = useRouter();
   const linearSecret = secrets.find((secret) => secret.key === "LINEAR_API_KEY") ?? null;
   return (
     <LinearConfigurationSection
       canManage={initialData.canManage}
-      isLoadingSecrets={false}
       linearSecret={linearSecret}
       onRoutingSaved={(nextRouting) => {
         setRouting(nextRouting);
-        saved((current) => updateLinearRoutingInSettingsData(current, nextRouting));
+        // No other section shows routing, so only the router's kept pages are out of date.
+        router.refresh();
       }}
       routing={routing}
       setSecrets={updateSecrets}
@@ -221,30 +226,8 @@ export function WorkspaceSecretsIntegrationIsland({
 }: {
   initialData: SettingsPageData;
 }) {
-  const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
-  const broadcastSecrets = useRef(false);
-  const router = useRouter();
-  const updateSecrets: Dispatch<SetStateAction<SecretsChangedDetail>> = (update) => {
-    broadcastSecrets.current = true;
-    setSecrets(update);
-    // Not in the effect below, which doesn’t run for an answer that arrives after leaving.
-    router.refresh();
-  };
+  const [secrets, updateSecrets] = useSharedSecrets(initialData);
   const { feedback, setMessage } = useIslandFeedback();
-  useEffect(() => {
-    const handleSecretsChange = (event: Event) =>
-      setSecrets((event as CustomEvent<SecretsChangedDetail>).detail);
-    window.addEventListener(SETTINGS_SECRETS_CHANGED, handleSecretsChange);
-    return () => window.removeEventListener(SETTINGS_SECRETS_CHANGED, handleSecretsChange);
-  }, []);
-  useEffect(() => {
-    if (!broadcastSecrets.current) return;
-    broadcastSecrets.current = false;
-    dispatchSettingsEvent(SETTINGS_SECRETS_CHANGED, secrets);
-    dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
-      updateSecretsInSettingsData(current, secrets),
-    );
-  }, [initialData.workspace.id, secrets]);
 
   return (
     <Section
@@ -260,7 +243,6 @@ export function WorkspaceSecretsIntegrationIsland({
       {feedback}
       <WorkspaceSecretsPanel
         canManage={initialData.canManage}
-        isLoadingSecrets={false}
         secrets={secrets}
         setFlashMessage={setMessage}
         setSecrets={updateSecrets}
@@ -288,7 +270,6 @@ export function RuntimeIntegrationIsland({
     <>
       {feedback}
       <AgentConfigSection
-        anchorId="runtime"
         canManage={initialData.canManage}
         defaultFactoryName={defaultFactoryName}
         extraContent={
@@ -334,19 +315,7 @@ export function RuntimeIntegrationIsland({
           </>
         }
         initialAgentConfig={initialData.agentConfig}
-        initialCursorStatus={
-          initialData.setupHealth.cursorConnection
-            ? {
-                accountEmail: initialData.setupHealth.cursorConnection.accountEmail,
-                checkedAt: initialData.setupHealth.cursorConnection.checkedAt,
-                connected: initialData.setupHealth.cursorConnection.connected,
-                expired: initialData.setupHealth.cursorConnection.status === "expired",
-                expiresAt: initialData.setupHealth.cursorConnection.expiresAt,
-                reconnectRequired: initialData.setupHealth.cursorConnection.reconnectRequired,
-                updatedAt: initialData.setupHealth.cursorConnection.updatedAt,
-              }
-            : undefined
-        }
+        initialCursorConnected={initialData.setupHealth.cursorConnection?.connected}
         onAgentConfigSaved={(entries) =>
           saved((current) => updateAgentConfigInSettingsData(current, entries))
         }
@@ -356,7 +325,6 @@ export function RuntimeIntegrationIsland({
           )
         }
         setFlashMessage={setMessage}
-        title="Agent runtime"
         workspaceId={initialData.workspace.id}
         workspaceSlug={initialData.workspace.slug}
       />

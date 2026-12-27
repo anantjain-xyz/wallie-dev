@@ -51,7 +51,6 @@ export function Section({
   className,
   disclosure,
   heading: Heading = "h2",
-  statusBadge,
   tagline,
   title,
 }: {
@@ -61,7 +60,6 @@ export function Section({
   className?: string;
   disclosure?: SectionDisclosure;
   heading?: "h2" | "h3";
-  statusBadge?: ReactNode;
   tagline?: ReactNode;
   title: string;
 }) {
@@ -83,12 +81,7 @@ export function Section({
         </Heading>
         {tagline ? <p className="type-secondary break-words text-muted">{tagline}</p> : null}
       </div>
-      {statusBadge || actions ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {statusBadge}
-          {actions}
-        </div>
-      ) : null}
+      {actions ? <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
   );
 

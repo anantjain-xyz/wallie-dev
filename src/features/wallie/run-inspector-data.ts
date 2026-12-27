@@ -47,7 +47,6 @@ export type RunInspectorArtifact =
       id: string;
       stageSlug: string;
       version: number;
-      createdAt: string;
       href: string;
     }
   | { kind: "none" | "unrecorded" | "unavailable" };
@@ -71,7 +70,6 @@ export type RunInspectorSkills =
   | { kind: "unavailable" };
 
 export type RunInspectorCredential = {
-  bindingId: string;
   bindingVersion: number;
   materialRevision: number;
   servicePrincipalId: string;
@@ -186,7 +184,7 @@ export async function loadRunInspectorCredential(input: {
   if (run.attemptCount === null) return null;
   const { data, error } = await supabase
     .from("factory_run_credential_receipts")
-    .select("binding_id, binding_version, material_revision, service_principal_id, resolved_at")
+    .select("binding_version, material_revision, service_principal_id, resolved_at")
     .eq("workspace_id", workspaceId)
     .eq("session_id", run.sessionId)
     .eq("run_id", run.id)
@@ -194,7 +192,6 @@ export async function loadRunInspectorCredential(input: {
     .maybeSingle();
   if (error || !data) return null;
   return {
-    bindingId: data.binding_id,
     bindingVersion: data.binding_version,
     materialRevision: data.material_revision,
     servicePrincipalId: data.service_principal_id,
@@ -243,7 +240,7 @@ export async function loadRunInspectorArtifact(input: {
 
   const artifact = await supabase
     .from("session_artifacts")
-    .select("id, stage_slug, version, created_at")
+    .select("id, stage_slug, version")
     .eq("workspace_id", workspaceId)
     .eq("session_id", run.sessionId)
     .eq("id", checkpoint.data.artifact_id)
@@ -254,7 +251,6 @@ export async function loadRunInspectorArtifact(input: {
     id: artifact.data.id,
     stageSlug: artifact.data.stage_slug,
     version: artifact.data.version,
-    createdAt: artifact.data.created_at,
     href: workspaceSessionDetailPath(workspaceSlug, run.sessionNumber, {
       artifactStage: artifact.data.stage_slug,
       artifactVersion: artifact.data.version,
@@ -427,26 +423,12 @@ export async function loadRunInspectorBudget({
   };
 }
 
-export type RunTranscriptCoverage = {
-  toolCalls: number;
-  toolResults: number;
-  unresolvedToolCalls: number;
-};
-
 /** Tool counts come from the capture-end record, which closes a finished transcript. */
-export function runTranscriptCoverage(
-  page: Pick<RunTranscriptPage, "entries"> | null,
-): RunTranscriptCoverage | null {
-  const end = page?.entries.findLast((entry) => entry.kind === "capture_end");
-  const coverage = end?.kind === "capture_end" ? end.payload.coverage : undefined;
-  return coverage
-    ? {
-        toolCalls: coverage.toolCalls,
-        toolResults: coverage.toolResults,
-        unresolvedToolCalls: coverage.unresolvedToolCalls,
-      }
-    : null;
+export function runTranscriptCoverage(page: Pick<RunTranscriptPage, "entries"> | null) {
+  return page?.entries.findLast((entry) => entry.kind === "capture_end")?.payload.coverage ?? null;
 }
+
+export type RunTranscriptCoverage = ReturnType<typeof runTranscriptCoverage>;
 
 export async function loadRunInspectorData(
   workspaceSlug: string,

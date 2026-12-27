@@ -36,27 +36,6 @@ export function isRunActivityStalled(input: {
   return input.nowMs - activityMs >= input.stallTimeoutMs;
 }
 
-export function formatMessageSourceLabel(kind: string) {
-  const normalized = kind.trim().toLowerCase();
-
-  switch (normalized) {
-    case "progress":
-      return "Progress";
-    case "error":
-      return "Error";
-    case "completion":
-      return "Completion";
-    case "tool_call":
-      return "Tool use";
-    case "tool_result":
-      return "Tool result";
-    default: {
-      if (!normalized) return "Message";
-      return `${normalized.charAt(0).toUpperCase()}${normalized.slice(1)}`;
-    }
-  }
-}
-
 export function compactActivityText(text: string, limit = 180) {
   const preview = text
     .replace(/^\*\*Error:\*\*\s*/, "")
@@ -110,12 +89,10 @@ function previewMessage(message: WallieRunMessage) {
         return "Using a tool";
     }
   }
-  const preview = message.messageMd.replace(/\s+/g, " ").trim();
-  if (!preview) {
-    return formatMessageSourceLabel(message.kind);
-  }
-
-  return preview.length > 96 ? `${preview.slice(0, 93)}…` : preview;
+  return (
+    compactActivityText(message.messageMd, 96) ||
+    `${message.kind.charAt(0).toUpperCase()}${message.kind.slice(1)}`
+  );
 }
 
 /** Keep the session execution summary's startup/progress copy independent of the compact run label. */
@@ -143,10 +120,6 @@ export function connectionStateCopy(state: WallieRealtimeConnectionState) {
     case "recovered":
       return "Live updates restored";
   }
-}
-
-export function messagesFailedCopy() {
-  return "Couldn’t load this run’s messages. Close and reopen it to retry.";
 }
 
 export function lastActivityTimestamp(run: WallieRun) {

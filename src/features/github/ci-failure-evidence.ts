@@ -114,7 +114,6 @@ const checkRunSchema = z.object({
     .object({
       title: z.string().nullish(),
       summary: z.string().nullish(),
-      text: z.string().nullish(),
       annotations_count: z.number().int().nonnegative().nullish(),
     })
     .nullish(),
@@ -446,7 +445,7 @@ export async function collectCiFailureEvidence(input: {
       );
     if (!body.success) throw new CiEvidenceError("github_invalid_response");
     const annotations: CiEvidenceAnnotation[] = [];
-    let truncated = (run.output.annotations_count ?? 0) > limits.maxAnnotationsPerCheck;
+    let truncated = run.output.annotations_count > limits.maxAnnotationsPerCheck;
     for (const raw of body.data.slice(0, limits.maxAnnotationsPerCheck)) {
       const parsed = annotationSchema.safeParse(raw);
       if (!parsed.success || budget <= 0) {

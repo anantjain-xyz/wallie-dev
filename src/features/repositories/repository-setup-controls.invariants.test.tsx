@@ -40,6 +40,7 @@ it("counts skills as current only for a ready repository at exactly the current 
           <RepositorySetupControls
             canManage
             onChange={() => undefined}
+            setMessage={() => undefined}
             repository={{
               defaultBranch: "main",
               defaultProgrammingLanguage: null,
@@ -50,7 +51,6 @@ it("counts skills as current only for a ready repository at exactly the current 
               isArchived: false,
               isPrivate: false,
               name: "app",
-              repoId: 1,
               onboarding,
               profile: null,
             }}

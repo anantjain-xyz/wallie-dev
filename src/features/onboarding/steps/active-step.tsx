@@ -59,14 +59,7 @@ export class StepErrorBoundary extends Component<
         role="alert"
       >
         <h3 className="text-[14px] font-semibold text-danger">This setup step couldn’t load</h3>
-        <Button
-          className="ui-button mt-4"
-          onClick={() => {
-            this.setState({ error: null });
-            this.props.onRetry();
-          }}
-          type="button"
-        >
+        <Button className="ui-button mt-4" onClick={this.props.onRetry} type="button">
           Reload step
         </Button>
       </div>
@@ -81,12 +74,7 @@ export function nextPreloadableStep(
   items: RailItems,
 ): WorkspaceOnboardingStep | null {
   const activeIndex = items.findIndex((item) => item.id === step);
-  return (
-    items
-      .slice(activeIndex + 1)
-      .find((item) => item.displayState !== "blocked" && item.displayState !== "skipped")?.id ??
-    null
-  );
+  return items.slice(activeIndex + 1).find((item) => item.displayState !== "skipped")?.id ?? null;
 }
 
 export function ActiveOnboardingStep(

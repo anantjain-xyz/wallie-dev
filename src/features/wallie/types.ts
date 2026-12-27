@@ -2,8 +2,6 @@ import type { WorkspaceMember } from "@/features/workspace-members/types";
 import type { Enums } from "@/lib/supabase/database.types";
 import type { RunFailure } from "@/lib/pipeline/run-failure";
 
-// --- Types migrated from lib/wallie/types.ts (Phase 0.2) ---
-
 export type WallieRunMode = "code" | "project";
 
 export type WallieBlockingCode =
@@ -34,14 +32,10 @@ export type WallieBlockingReason = {
 export type WallieVercelSandboxConnectionStatus = {
   connected: boolean;
   connectionRevision?: string | null;
-  displayName?: string | null;
   lastValidationError: string | null;
   provider?: "vercel" | "e2b" | "daytona";
   providerLabel?: string;
-  projectId: string | null;
-  projectName: string | null;
   status: "connected" | "error" | "missing";
-  teamId: string | null;
 };
 
 export type WallieSessionRepository = {
@@ -115,8 +109,6 @@ export type WallieRunPage = {
 };
 
 export type WallieSessionData = {
-  blockingReasons: WallieBlockingReason[];
-  canEnqueue: boolean;
   factoryPinned?: boolean;
   loadedMessageRunIds: string[];
   mode: WallieRunMode;

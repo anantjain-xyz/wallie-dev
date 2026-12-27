@@ -92,10 +92,7 @@ describe("Wallie run history data", () => {
       vercelSandboxConnection: {
         connected: false,
         lastValidationError: null,
-        projectId: null,
-        projectName: null,
         status: "missing",
-        teamId: null,
       },
     });
   }
@@ -120,7 +117,6 @@ describe("Wallie run history data", () => {
       ]);
       expect(data.runs[0]?.failure).toMatchObject({ category, code });
       expect(data.runs[0]?.messages).toEqual([]);
-      expect(data.loadedMessageRunIds).toEqual([]);
     },
   );
 

@@ -116,7 +116,7 @@ export function RunInspector({
   benchmarkCapture?: ReactNode;
   evaluations?: ReactNode;
   transcript: ReactNode;
-  transcriptCoverage?: RunTranscriptCoverage | null;
+  transcriptCoverage?: RunTranscriptCoverage;
   workflowInspection?: WorkflowInspectionHeader;
   returnTo?: { href: string; label: string };
   newerRunHref?: string;
@@ -671,7 +671,7 @@ type UsageTile = { label: string; note?: ReactNode; value: string | null };
 /** The four numbers this attempt used, shared by the desktop tiles and the phone strip. */
 function usageTiles(
   run: WorkspaceRunCatalogItem,
-  coverage: RunTranscriptCoverage | null,
+  coverage: RunTranscriptCoverage,
   now: string,
 ): UsageTile[] {
   const active = isRunActive(run.status);
@@ -699,9 +699,7 @@ function usageTiles(
               ? formatUtcDay(run.finishedAt) === formatUtcDay(run.startedAt)
                 ? `${formatUtcTime(run.finishedAt)} UTC`
                 : formatUtcDateTime(run.finishedAt)
-              : active
-                ? "now"
-                : "not recorded"
+              : "not recorded"
           }`
         ) : (
           `Queued ${formatUtcDateTime(run.createdAt)}`
@@ -822,7 +820,7 @@ function budgetSummary(budget: RunInspectorBudget) {
   return budget.exhaustionCode ? "A limit was reached" : "Session limits";
 }
 
-function transcriptSummary(run: WorkspaceRunCatalogItem, coverage: RunTranscriptCoverage | null) {
+function transcriptSummary(run: WorkspaceRunCatalogItem, coverage: RunTranscriptCoverage) {
   const { transcript } = run;
   const capture = transcript.expiredAt
     ? "Expired"
@@ -1311,7 +1309,7 @@ function RunNextSteps({
                 ) : null}
               </div>
               <p className="type-body text-foreground">{cause}</p>
-              {stalled && gap !== null && threshold !== null ? (
+              {stalled ? (
                 <p className="type-secondary text-muted">
                   Here it stopped reporting: no activity was saved for the last{" "}
                   {formatDurationMs(gap, { style: "precise" })}, past the{" "}
@@ -1555,7 +1553,6 @@ function recoveryNotice(
   title: string;
   description: string;
   scheduledAt?: string | null;
-  href?: string;
   sessionAction?: boolean;
 } | null {
   const recovery = run.recovery;
@@ -1589,7 +1586,6 @@ function recoveryNotice(
     return {
       title: "A newer attempt exists",
       description: "The activity and outcome here still belong to the selected attempt.",
-      href: newerRunHref,
     };
   if (!recovery?.metadataAvailable)
     return {

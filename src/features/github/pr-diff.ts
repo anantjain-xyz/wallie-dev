@@ -49,10 +49,7 @@ export type PrDiffErrorCode =
 
 /** Fixed codes only; provider bodies, URLs, and credentials never escape here. */
 export class PrDiffApiError extends Error {
-  constructor(
-    readonly code: PrDiffErrorCode,
-    readonly status?: number,
-  ) {
+  constructor(readonly code: PrDiffErrorCode) {
     super("The pull request diff could not be confirmed.");
     this.name = "PrDiffApiError";
   }
@@ -168,13 +165,10 @@ export async function loadPrDiff(input: {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   const request = async (path: string) => {
-    const requestController = new AbortController();
-    const requestSignal = AbortSignal.any([signal, requestController.signal]);
-    const requestTimer = setTimeout(() => requestController.abort(), REQUEST_TIMEOUT_MS);
     try {
-      requestSignal.throwIfAborted();
+      signal.throwIfAborted();
       const response = await fetch(`${prefix}/${path}`, {
-        signal: requestSignal,
+        signal,
         redirect: "manual",
         headers: {
           Authorization: `Bearer ${value.token}`,
@@ -183,7 +177,7 @@ export async function loadPrDiff(input: {
           "X-GitHub-Api-Version": "2022-11-28",
         },
       });
-      requestSignal.throwIfAborted();
+      signal.throwIfAborted();
       if (response.status !== 200) {
         void response.body?.cancel().catch(() => undefined);
         const rateLimited =
@@ -199,21 +193,17 @@ export async function loadPrDiff(input: {
               : response.status === 404
                 ? "github_not_found"
                 : "github_unavailable",
-          response.status,
         );
       }
       return {
-        data: await readJson(response, requestSignal),
+        data: await readJson(response, signal),
         link: response.headers.get("link"),
       };
     } catch (error) {
       if (error instanceof PrDiffApiError) throw error;
       throw new PrDiffApiError(
-        requestSignal.aborted ? "github_request_aborted" : "github_invalid_response",
+        signal.aborted ? "github_request_aborted" : "github_invalid_response",
       );
-    } finally {
-      clearTimeout(requestTimer);
-      requestController.abort();
     }
   };
 

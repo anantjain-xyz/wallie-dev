@@ -38,6 +38,7 @@ it("counts proposals to review from a read filtered by review state", async () =
                 proposal(3, "open"),
               ],
               nextProposalId: null,
+              nextRevisionId: null,
             },
       error: null,
     }),

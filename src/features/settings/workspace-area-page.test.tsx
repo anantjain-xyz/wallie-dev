@@ -159,7 +159,7 @@ describe("WorkspaceAreaPageView", () => {
     },
   );
 
-  it("passes members the same roster and invitation promises as Settings", async () => {
+  it("passes members the same roster and invitation promises", async () => {
     const { data, find, initialData } = await view("members", "member");
     expect(find(mocked.WorkspaceMemberSettings)?.props).toEqual({
       initialData,
@@ -168,7 +168,7 @@ describe("WorkspaceAreaPageView", () => {
     });
   });
 
-  it("forwards ?manageFactory= for an active factory to its Access page, as Settings does", async () => {
+  it("forwards ?manageFactory= for an active factory to its Access page", async () => {
     const id = "56800000-0000-4000-8000-00000000000b";
     mocked.loadWorkspaceFactoryOptions.mockResolvedValue([
       { canManage: true, id, isDefault: false, name: "Mobile", status: "active" },

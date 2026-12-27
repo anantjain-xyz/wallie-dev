@@ -51,17 +51,6 @@ import {
 // `disclosure` puts its header inside a `<details>`).
 export const categorySectionsClass = `${SETTINGS_SECTION_LIST_SPACING} [&>section>.settings-section-header]:items-center [&>section>.settings-section-header]:border-b-0 [&>section>.settings-section-header]:pb-0 [&>section>.settings-section-header]:mb-3 [&>section>header_p]:max-w-[72ch] [&>section>details>.settings-section-header]:items-center [&>section>details>.settings-section-header]:border-b-0 [&>section>details>.settings-section-header]:pb-0 [&>section>details>.settings-section-header]:mb-3 [&>section>details>header_p]:max-w-[72ch]`;
 
-const EMPTY_USAGE: WorkspaceUsageData = {
-  totalCostUsd: 0,
-  totalInputTokens: 0,
-  totalOutputTokens: 0,
-  totalRuns: 0,
-  tokensUnavailable: false,
-  costUnavailable: false,
-  hasEstimatedTokens: false,
-  hasEstimatedCost: false,
-};
-
 export function completeSettingsData(
   initialData: SettingsInitialData,
   setupData: SettingsSetupData,
@@ -69,8 +58,6 @@ export function completeSettingsData(
   return {
     ...initialData,
     ...setupData,
-    usage: EMPTY_USAGE,
-    workspaceInvitations: [],
   };
 }
 
@@ -375,7 +362,7 @@ export function WorkspaceUsageSections(props: {
           </Section>
           <Section anchorId="maintenance" disclosure={{}} title="Maintenance">
             <MaintenanceIsland
-              canManage
+              key={workspace.id}
               workspaceId={workspace.id}
               workspaceName={workspace.name}
             />

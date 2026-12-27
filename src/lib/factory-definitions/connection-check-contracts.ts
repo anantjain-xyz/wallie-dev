@@ -16,7 +16,6 @@ export type FactoryConnectionCheckRuntime = {
   isDefinitionAgent: boolean;
   stageNames: string[];
   latestCheck: SandboxCapabilityCheckState | null;
-  status: FactoryConnectionCheckStatus;
 };
 
 export type FactoryConnectionCheckDefinition = {
@@ -32,12 +31,10 @@ export type FactoryConnectionCheckDefinition = {
 export type FactoryConnectionCheckFactory = {
   id: string;
   name: string;
-  isDefault: boolean;
   definitions: FactoryConnectionCheckDefinition[];
 };
 
 export type SandboxConnectionFactoryChecksResponse = {
-  provider: SandboxProvider;
   /** The connected revision checks must match; null when the provider is not connected. */
   connectionRevision: string | null;
   /** False for a legacy workspace whose factories have no saved definition yet. */

@@ -11,16 +11,11 @@ import {
 } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
-import {
-  archivedFactoryManagementHref,
-  factoryListRowHref,
-  factoryMembersHref,
-} from "@/features/factories/factory-management-links";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { useFactoryManagementGuard } from "@/features/settings/islands/factory-management-navigation";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -37,6 +32,7 @@ import {
   factorySlugSchema,
 } from "@/lib/factories/contracts";
 import type { FactoryManagementCommand, FactoryRecord } from "@/lib/factories/scope";
+import { workspaceArchivedFactoryPath, workspaceFactoryRowPath } from "@/lib/routes";
 
 const roleLabel = { manager: "Manager", member: "Member" } as const;
 const unconfirmed = "Couldn’t confirm the update. Reload the page before trying again.";
@@ -82,7 +78,7 @@ function factoryEndpoint(workspaceId: string, factoryId: string) {
 /**
  * Workspace → Factories, for an archived factory: who had access, its reporting
  * controls, and restore. An active factory's members, name, slug and archive are edited on its
- * Factory → Access page, so this panel only points there.
+ * Factory → Access page.
  */
 export function WorkspaceFactoryManagementPanel({
   factory,
@@ -94,31 +90,9 @@ export function WorkspaceFactoryManagementPanel({
   const [reportingBusy, setReportingBusy] = useState(false);
   const endpoint = factoryEndpoint(workspaceId, factory.id);
 
-  if (factory.status === "active") {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-[68ch] flex-[1_1_20rem] type-secondary text-muted">
-          This factory’s members, name, slug and archive are managed on its Access page.
-        </p>
-        <ButtonLink
-          className="ui-button min-h-11 sm:min-h-9"
-          href={factoryMembersHref(workspaceSlug, factory.id)}
-        >
-          Open factory access
-        </ButtonLink>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4">
-      <FactoryMembers
-        archived
-        endpoint={endpoint}
-        factoryId={factory.id}
-        heading
-        members={members}
-      />
+      <FactoryMembers archived endpoint={endpoint} factoryId={factory.id} members={members} />
       <ArchivedReportingDisclosure
         busy={reportingBusy}
         disabled={lifecycleBusy}
@@ -127,7 +101,7 @@ export function WorkspaceFactoryManagementPanel({
         workspaceId={workspaceId}
       />
       <FactoryLifecycle
-        afterHref={factoryListRowHref(workspaceSlug, factory.id)}
+        afterHref={workspaceFactoryRowPath(workspaceSlug, factory.id)}
         archived
         endpoint={endpoint}
         factory={factory}
@@ -160,13 +134,6 @@ export function FactoryMembersPanel({
  */
 export function FactoryDetailsPanel({ factory, workspaceId, workspaceSlug }: FactoryPanelProps) {
   const endpoint = factoryEndpoint(workspaceId, factory.id);
-  if (factory.status === "archived") {
-    return (
-      <p className="type-secondary text-muted">
-        This factory is archived. Restore it in Workspace → Factories before editing it.
-      </p>
-    );
-  }
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -179,7 +146,7 @@ export function FactoryDetailsPanel({ factory, workspaceId, workspaceSlug }: Fac
         <p className="type-secondary text-muted">The workspace default cannot be archived.</p>
       ) : (
         <FactoryLifecycle
-          afterHref={archivedFactoryManagementHref(workspaceSlug, factory.id)}
+          afterHref={workspaceArchivedFactoryPath(workspaceSlug, factory.id)}
           archived={false}
           endpoint={endpoint}
           factory={factory}
@@ -514,14 +481,11 @@ function FactoryMembers({
   archived,
   endpoint,
   factoryId,
-  heading = false,
   members: serverMembers,
 }: {
   archived: boolean;
   endpoint: string;
   factoryId: string;
-  /** Settings shows its own subheading; the Access page's section already has one. */
-  heading?: boolean;
   members: FactoryManagementMember[];
 }) {
   const router = useRouter();
@@ -647,7 +611,8 @@ function FactoryMembers({
 
   return (
     <div className="space-y-3">
-      {heading ? <h3 className={settingsSubheadingClass}>Factory members</h3> : null}
+      {/* The Access page's section already has this heading. */}
+      {archived ? <h3 className={settingsSubheadingClass}>Factory members</h3> : null}
       <p className="type-secondary text-muted">
         Workspace owners and admins can manage this factory without an assigned role.
       </p>

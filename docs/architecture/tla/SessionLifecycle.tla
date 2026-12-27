@@ -319,7 +319,7 @@ TypeOK ==
   /\ \A j \in JobIds : jobs[j].status \in Statuses /\ jobs[j].attempt \in 0..MaxAttempts
   /\ \A r \in RunIds : runs[r].status \in Statuses /\ runs[r].job \in JobIds
 
-\* The partial unique index agent_jobs_active_dedupe_key_idx.
+\* The partial unique index agent_jobs_active_session_idx.
 OneActiveJob == Cardinality(ActiveJobs) <= 1
 
 \* A reviewer is never shown an artifact while a generation is running.

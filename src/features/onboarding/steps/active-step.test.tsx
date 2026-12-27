@@ -24,14 +24,12 @@ function onboarding(overrides: Partial<WorkspaceOnboardingState> = {}): Workspac
 }
 
 describe("deferred onboarding steps", () => {
-  it("preloads the next valid branch without loading skipped or blocked steps", () => {
+  it("preloads the next step without loading skipped steps", () => {
     const items = getOnboardingStepRailItems(
-      onboarding({ currentStep: "repository", skippedSteps: ["linear"] }),
-    ).map((item) =>
-      item.id === "pipeline" ? { ...item, displayState: "blocked" as const } : item,
+      onboarding({ currentStep: "pipeline", skippedSteps: ["linear"] }),
     );
 
-    expect(nextPreloadableStep("repository", items)).toBe("sandbox");
+    expect(nextPreloadableStep("pipeline", items)).toBe("sandbox");
   });
 
   it("does not preload after the final valid step", () => {

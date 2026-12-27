@@ -22,6 +22,7 @@ flowchart LR
 | Claude Code | In scope       | In scope | In scope |
 | Cursor      | In scope       | In scope | In scope |
 | OpenCode    | In scope       | In scope | In scope |
+| Pi          | In scope       | In scope | In scope |
 
 - Existing workspace selections, model settings, capability checks, and connection revisions apply.
 - Agent CLIs run in provider sandboxes. Workers handle orchestration and persist live events.
@@ -61,7 +62,7 @@ just because a PR merged, or race it against Cloudflare's automatic deployment.
 
 ## Configuration
 
-Apply the forward dispatch migration before enabling the worker. Generate types
+Apply the database migrations before enabling the worker. Generate types
 from the migrated database; never edit `database.types.ts` manually.
 
 | Where                  | Setting                                                                  | Value                                                               |
@@ -123,7 +124,7 @@ remains available through `pnpm worker`.
 - Scheduled maintenance recovers stalls, delivers durable source, reconciles Linear, reaps sandboxes, cleans attachments, and resumes workspace deletion. One maintenance Workflow runs at a time.
 - Cursor flows retain a fifteen-second renewable lease and a four-flow concurrency cap. A failed renewal request is retried until the lease is about to lapse; the flow then returns to `starting` with a new sign-in link instead of expiring. Superseded or canceled claims cannot publish credentials.
 - During credential reconnection, enable only `WALLIE_WORKER_AUTH_ENABLED`. Agent claims and maintenance remain paused until `WALLIE_WORKER_DISPATCH_ENABLED` is enabled. Normal processing also enables sign-in dispatch.
-- Cloudflare-specific HTTP pooling and WebSocket adapters keep Node socket implementations out of provider request paths. Native tests exercise every provider's HTTP validation path and all twelve runner/setup combinations.
+- Cloudflare-specific HTTP pooling and WebSocket adapters keep Node socket implementations out of provider request paths. Native tests exercise every provider's HTTP validation path and every agent and sandbox combination.
 
 ## Dispatcher location
 
@@ -153,10 +154,10 @@ live provider parity.** Keep dispatch disabled on production until these pass:
 
 1. Run `pnpm check`, database regressions, generated-type verification, the production build, and route-budget checks.
 2. Deploy an isolated qualification Worker with separate binding names and test database credentials. Connect a test repository and all three sandbox providers.
-3. Run one source-changing stage for each of the twelve combinations. Record Worker deployment ID, agent/model, sandbox/revision, session/run URL, artifact version, checkpoint publication result, canonical PR URL, and cleanup result. Do not record credentials.
+3. Run one source-changing stage for every agent and sandbox combination. Record Worker deployment ID, agent/model, sandbox/revision, session/run URL, artifact version, checkpoint publication result, canonical PR URL, and cleanup result. Do not record credentials.
 4. Exercise approval, rejection/retry, cancellation, an interrupted Workflow, expired delivery leases, Codex refresh, Cursor login/cancel/reconnect, and OpenCode custom credentials.
 5. Verify source checkpoints survive sandbox loss and that delivery retries reuse the existing PR or recovery branch. Confirm helper reservations clear after cleanup.
-6. Configure the production Worker secrets and Vercel wake URL, recover old Railway work through cancellation/stall recovery, then enable dispatch for a limited production canary.
+6. Configure the production Worker secrets and Vercel wake URL, recover work left by an old Node worker through cancellation/stall recovery, then enable dispatch for a limited production canary.
 
 Enable explicitly after qualification through the production deployment
 configuration, and ensure subsequent automatic deployments preserve that choice.
@@ -166,9 +167,6 @@ Worker, the equivalent CLI override is:
 ```bash
 pnpm worker:deploy --var WALLIE_WORKER_DISPATCH_ENABLED:true
 ```
-
-This is not an extra step for routine releases of the automatically deployed
-hosted worker. Changing a dispatch flag does not replace live qualification.
 
 Watch Cloudflare logs for dispatch failures, queue age, failed attempts, and auth
 flow failures. Inspect `worker_dispatches`, `worker_auth_dispatches`,

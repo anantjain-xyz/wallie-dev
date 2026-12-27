@@ -10,15 +10,9 @@ import { untrustedPromptValue, verifyPromptBoundary } from "@/lib/pipeline/promp
 
 import type { WorkflowOccurrencePin } from "./deterministic-command";
 import { openRouterForemanModelId } from "./foreman-provider-route";
-import type { ForemanInferenceProvider, ForemanUsage } from "./foreman-runtime";
+import { unavailableForemanUsage, type ForemanInferenceProvider } from "./foreman-runtime";
 
 export type ForemanProviderOutcome = Awaited<ReturnType<ForemanInferenceProvider>>;
-
-export const unavailableForemanUsage: ForemanUsage = {
-  inputTokens: null,
-  outputTokens: null,
-  costUsd: null,
-};
 
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const boundedText = (max: number) => z.string().max(max).refine(isFactoryDefinitionText);
@@ -65,9 +59,7 @@ const issuanceFields = {
 // it is decided here, never in SQL.
 export const openAiForemanIssuanceSchema = z.strictObject({
   ...issuanceFields,
-  // Absent on tickets from a database that predates OpenRouter foremen: those
-  // are always Codex, and the run is already issued when the worker reads them.
-  agentProvider: z.literal("codex").optional(),
+  agentProvider: z.literal("codex"),
   model: z.string().regex(/^[a-z][a-z0-9._-]{0,199}$/),
 });
 

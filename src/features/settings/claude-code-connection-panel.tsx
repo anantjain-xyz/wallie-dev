@@ -8,7 +8,9 @@ import { useOptionalToast } from "@/components/ui/toast";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
+  type ConnectionStatus,
   type CredentialDraftState,
+  formatStatusDate,
   ProviderAccessStatusFeedback,
   providerActionError,
   readProviderJson,
@@ -25,12 +27,7 @@ import { ProviderRemovalMenu, useProviderRemoval } from "@/features/settings/pro
 
 const endpoint = "/api/claude-code/connection";
 
-export interface ClaudeCodeConnectionStatus {
-  checkedAt: string;
-  connected: boolean;
-  credentialTag?: string;
-  updatedAt?: string | null;
-}
+export type ClaudeCodeConnectionStatus = ConnectionStatus;
 
 interface ClaudeCodeConnectionPanelProps {
   /** Server-loaded status used immediately and revalidated only after its freshness window. */
@@ -45,7 +42,7 @@ export function ClaudeCodeConnectionPanel({
   initialStatus,
   onDraftStateChange,
   onStatusChange,
-}: ClaudeCodeConnectionPanelProps = {}) {
+}: ClaudeCodeConnectionPanelProps) {
   const { applyStatus, check, refresh, status, updateStatus } = useProviderAccessStatus(
     endpoint,
     initialStatus,
@@ -136,7 +133,7 @@ export function ClaudeCodeConnectionPanel({
           label="Key saved"
           meta={
             status.updatedAt ? (
-              <time dateTime={status.updatedAt}>Updated {formatDate(status.updatedAt)}</time>
+              <time dateTime={status.updatedAt}>Updated {formatStatusDate(status.updatedAt)}</time>
             ) : null
           }
           state="saved"
@@ -175,7 +172,7 @@ export function ClaudeCodeConnectionPanel({
                         successMessage: "Anthropic API key removed.",
                         subject: current.updatedAt ? (
                           <time dateTime={current.updatedAt}>
-                            Updated {formatDate(current.updatedAt)}
+                            Updated {formatStatusDate(current.updatedAt)}
                           </time>
                         ) : undefined,
                         title: "Remove your Anthropic API key?",
@@ -229,14 +226,4 @@ export function ClaudeCodeConnectionPanel({
       {removal.dialog}
     </div>
   );
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }

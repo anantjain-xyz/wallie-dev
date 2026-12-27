@@ -5,7 +5,6 @@ import {
   resolveFactorySelection,
   type FactorySelectionOption,
 } from "@/features/factories/factory-selection";
-import { factoryMembersHref } from "@/features/factories/factory-management-links";
 import { CreateFactoryDialog } from "@/features/settings/create-factory-dialog";
 import type { SettingsInitialData } from "@/features/settings/data";
 import { FactoryManagementToggle } from "@/features/settings/islands/factory-management-navigation";
@@ -16,6 +15,7 @@ import { WorkspaceFactoryManagement } from "@/features/settings/workspace-factor
 import {
   workspaceFactoryDefinitionPath,
   workspaceFactoryListPath,
+  workspaceFactoryMembersPath,
   workspaceSessionsPath,
 } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -51,7 +51,7 @@ async function FactoryList({
           requestedSetup,
         );
   const setup = selection?.kind === "factory" ? selection.factory : null;
-  // Active factories are managed on their own Access page (the Settings page forwards
+  // Active factories are managed on their own Access page (`WorkspaceAreaPageView` forwards
   // `?manageFactory=` there); only an archived factory's restore panel opens in this list.
   const requestedFactory = options.find(
     ({ canManage, id }) => canManage && id === requestedManagement,
@@ -187,7 +187,7 @@ async function FactoryList({
                     <ButtonLink
                       aria-label={`Manage ${factory.name}`}
                       className="ui-button min-h-11 touch-manipulation sm:min-h-9"
-                      href={factoryMembersHref(workspaceSlug, factory.id)}
+                      href={workspaceFactoryMembersPath(workspaceSlug, factory.id)}
                       prefetch={false}
                     >
                       Manage

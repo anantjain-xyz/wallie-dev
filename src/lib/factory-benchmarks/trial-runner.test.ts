@@ -159,20 +159,11 @@ beforeEach(() => {
       inputPath: "/tmp/private.json",
       originalPrompt,
       snapshot: {
-        version: 1,
-        taskRevisionId: trial.task_revision_id,
-        sourceRunId: id(13),
-        definitionRevisionId: id(14),
-        definitionDigest: "4".repeat(64),
-        contextManifestSha256: "5".repeat(64),
         checkoutSha: baseSha,
         treeSha,
         inputBundleSha256: bundleSha,
         restorationReceiptSha256: receiptSha,
-        limits: [],
-        candidateChanges: [],
       },
-      readContext: [],
       broker: {
         permit: {
           version: 1,

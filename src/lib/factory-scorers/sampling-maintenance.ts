@@ -27,6 +27,7 @@ export async function processFactoryScorerSampling(
     .abortSignal(AbortSignal.timeout(15_000))
     .single();
   const result = sampleBatch.safeParse(data);
-  if (error || !result.success) throw new Error("Could not process factory scorer sampling.");
+  if (error || !result.success)
+    throw new Error("Could not process factory scorer sampling.", { cause: error ?? result.error });
   return result.data;
 }

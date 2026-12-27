@@ -1,6 +1,6 @@
 "use client";
 
-import { createRealtimeRecovery } from "@/features/wallie/realtime-recovery";
+import { createRealtimeRecovery, isOnline, isVisible } from "@/features/wallie/realtime-recovery";
 import type { SupabasePublicConfig } from "@/lib/supabase/config";
 import {
   loadSupabaseBrowserClient,
@@ -38,21 +38,11 @@ const HIDDEN = {
 
 const INITIAL_SNAPSHOT: BotUnreadSnapshot = HIDDEN.loading;
 
-export class BotUnreadFetchError extends Error {}
-
 /** The rows `list_my_bots` returns; throws on anything it cannot read. */
 export function parseBotUnreadRows(data: unknown): BotListEntry[] {
   const bots = parseBotSummaryRows(data);
-  if (!bots) throw new BotUnreadFetchError("The unread counts were invalid.");
+  if (!bots) throw new Error("The unread counts were invalid.");
   return bots;
-}
-
-function defaultOnline() {
-  return typeof navigator === "undefined" || navigator.onLine;
-}
-
-function defaultVisible() {
-  return typeof document === "undefined" || document.visibilityState === "visible";
 }
 
 /** `list_my_bots` through the browser client: the caller's own bots, nobody else's. */
@@ -65,7 +55,7 @@ async function fetchBotUnread(
   const { data, error } = await supabase
     .rpc("list_my_bots", { p_workspace_id: workspaceId })
     .abortSignal(signal);
-  if (error) throw new BotUnreadFetchError(error.message);
+  if (error) throw new Error(error.message);
   return parseBotUnreadRows(data);
 }
 
@@ -76,9 +66,6 @@ export type BotUnreadSubscriptionOptions = {
   memberId: string;
   config: SupabasePublicConfig | null;
   fetchUnread?: (signal: AbortSignal) => Promise<readonly BotListEntry[]>;
-  online?: () => boolean;
-  visible?: () => boolean;
-  now?: () => number;
 };
 
 export type BotUnreadSubscription = {
@@ -92,7 +79,6 @@ export type BotUnreadSubscription = {
   /** Reads the list again: after creating, renaming, archiving or unarchiving a bot. */
   refresh: () => void;
   start: () => () => void;
-  dispose: () => void;
 };
 
 function sameBots(left: readonly BotListEntry[] | null, right: readonly BotListEntry[] | null) {
@@ -136,9 +122,6 @@ export function createBotUnreadSubscription(
   options: BotUnreadSubscriptionOptions,
 ): BotUnreadSubscription {
   const { workspaceId, memberId, config } = options;
-  const online = options.online ?? defaultOnline;
-  const visible = options.visible ?? defaultVisible;
-  const now = options.now ?? Date.now;
   const loadUnread =
     options.fetchUnread ??
     ((signal: AbortSignal) =>
@@ -158,32 +141,32 @@ export function createBotUnreadSubscription(
 
   function publishVerified(bots: readonly BotListEntry[]) {
     revision++;
-    lastVerifiedAt = now();
+    lastVerifiedAt = Date.now();
     publish(bots.length ? { status: "ready", bots, unread: botUnreadTotal(bots) } : HIDDEN.none);
   }
 
-  const recovery = createRealtimeRecovery({ available: () => online() });
+  const recovery = createRealtimeRecovery({ available: isOnline });
 
   async function refresh(signal: AbortSignal) {
     const requestRevision = revision;
     const current = () => requestRevision === revision;
-    if (!online()) {
+    if (!isOnline()) {
       publish(HIDDEN.offline);
       return;
     }
     if (snapshot.status !== "ready") publish(HIDDEN.loading);
     const hideUnverified = () => {
-      if (current()) publish(online() ? HIDDEN.loading : HIDDEN.offline);
+      if (current()) publish(isOnline() ? HIDDEN.loading : HIDDEN.offline);
     };
     signal.addEventListener("abort", hideUnverified, { once: true });
     try {
       const value = await loadUnread(signal);
-      if (!current() || signal.aborted || !online()) return;
+      if (!current() || signal.aborted || !isOnline()) return;
       publishVerified(value);
     } catch (error) {
       if (!current() || signal.aborted) throw error;
-      publish(online() ? HIDDEN.error : HIDDEN.offline);
-      if (online()) throw error;
+      publish(isOnline() ? HIDDEN.error : HIDDEN.offline);
+      if (isOnline()) throw error;
     } finally {
       signal.removeEventListener("abort", hideUnverified);
     }
@@ -279,18 +262,18 @@ export function createBotUnreadSubscription(
     }
     // Another tab may have read the conversation; bots rows send no realtime events.
     function recheck() {
-      if (!visible()) return;
-      if (!online()) {
+      if (!isVisible()) return;
+      if (!isOnline()) {
         offline();
         return;
       }
-      if (now() - lastVerifiedAt >= BOT_UNREAD_RECHECK_MS) recovery.invalidate();
+      if (Date.now() - lastVerifiedAt >= BOT_UNREAD_RECHECK_MS) recovery.invalidate();
     }
     function onlineAgain() {
-      if (online()) recovery.invalidate();
+      if (isOnline()) recovery.invalidate();
     }
     function visibilityChanged() {
-      if (visible()) recheck();
+      if (isVisible()) recheck();
     }
 
     const interval = window.setInterval(recheck, BOT_UNREAD_RECHECK_MS);
@@ -298,7 +281,7 @@ export function createBotUnreadSubscription(
     window.addEventListener("online", onlineAgain);
     window.addEventListener("offline", offline);
     document.addEventListener("visibilitychange", visibilityChanged);
-    if (!online()) offline();
+    if (!isOnline()) offline();
     recovery.readFirst();
 
     return () => {
@@ -326,7 +309,7 @@ export function createBotUnreadSubscription(
     getSnapshot: () => snapshot,
     getServerSnapshot: () => INITIAL_SNAPSHOT,
     reportVerifiedUnread(value) {
-      if (!online()) return;
+      if (!isOnline()) return;
       const known = snapshot.status === "ready" ? snapshot.bots : null;
       // A bot the list does not hold yet (just created): read the list again.
       if (!known?.some(({ id }) => id === value.botId)) {
@@ -348,9 +331,6 @@ export function createBotUnreadSubscription(
         cleanup = null;
       };
       return cleanup;
-    },
-    dispose() {
-      cleanup?.();
     },
   };
 }

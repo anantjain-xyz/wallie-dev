@@ -499,7 +499,9 @@ describe("GitHub repository sync", () => {
       );
 
     const result = await sync();
-    expect(result.repositories.map(({ repoId }) => repoId)).toEqual(repos.map(({ id }) => id));
+    expect(result.repositories.map(({ fullName }) => fullName)).toEqual(
+      repos.map(({ full_name }) => full_name),
+    );
 
     granted = repos.slice(0, 1);
     expect((await sync()).repositories).toHaveLength(1);

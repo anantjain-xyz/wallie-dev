@@ -50,7 +50,7 @@ const evidenceSchema = z.object({
   reason: z.string().max(100).optional(),
 });
 
-const candidateSmokeTestSchema = z.object({
+export const candidateSmokeTestSchema = z.object({
   id: candidateSmokeIdSchema,
   target: targetSchema,
   definitionDigest: candidateSmokeDigestSchema,
@@ -67,14 +67,13 @@ export const candidateSmokeEligibilitySchema = z.object({
   eligible: z.boolean(),
   reason: z.string().nullable(),
   activationNumber: factoryDefinitionExpectedActivationSchema,
-  testId: candidateSmokeIdSchema.nullable().optional(),
-  canTest: z.boolean().optional(),
+  testId: candidateSmokeIdSchema.nullable(),
+  canTest: z.boolean(),
   /**
    * Which gate blocks activation: the candidate itself, a prerequisite such as a
-   * current capability check, or only a passing configuration test. Optional so
-   * the app tolerates a database that predates it.
+   * current capability check, or only a passing configuration test.
    */
-  blocker: z.enum(["candidate", "prerequisite", "test"]).nullable().optional(),
+  blocker: z.enum(["candidate", "prerequisite", "test"]).nullable(),
 });
 
 export const candidateSmokeTestResponseSchema = z.object({ test: candidateSmokeTestSchema });
@@ -84,6 +83,5 @@ export const candidateSmokeHistoryResponseSchema = z.object({
 });
 
 export type CandidateSmokeEligibility = z.infer<typeof candidateSmokeEligibilitySchema>;
-export { candidateSmokeTestSchema };
 export type CandidateSmokeStart = z.infer<typeof candidateSmokeStartSchema>;
 export type CandidateSmokeTest = z.infer<typeof candidateSmokeTestSchema>;

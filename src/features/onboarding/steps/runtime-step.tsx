@@ -21,7 +21,6 @@ import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
   buildRuntimeReadiness,
   resolveAgentConfigValue,
-  withSavedAgentConfigKeys,
   type AgentConfigMap,
 } from "@/features/onboarding/runtime-readiness";
 import { buildAgentCheckRows } from "@/features/onboarding/setup-check-rows";
@@ -30,7 +29,6 @@ import { useReportStepActionState } from "@/features/onboarding/use-report-step-
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
 import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
-import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
 import {
   ModelCatalogPicker,
   ModelCatalogWarning,
@@ -39,12 +37,15 @@ import {
 import type { OpenCodeConnectionStatus } from "@/features/settings/opencode-connection-panel";
 import { ProviderAccessPanel } from "@/features/settings/provider-access-panel";
 import type { CredentialDraftState } from "@/features/settings/provider-access-status";
+import {
+  updateAgentConfigInSettingsData,
+  updateCursorConnectionInSettingsData,
+} from "@/features/settings/settings-data-updates";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import {
   type AgentConfigKey,
   AGENT_CONFIG_LIMITS,
   AGENT_PROVIDER_DISPLAY_ORDER,
-  ALLOWED_AGENT_CONFIG_KEYS,
   NEW_WORKSPACE_AGENT_PROVIDER,
   RECOMMENDED_AGENT_CONFIG_DEFAULTS,
   STALL_TIMEOUT_MINUTE_LIMITS,
@@ -58,6 +59,7 @@ import {
 } from "@/lib/agent-config/contracts";
 import {
   type AgentConfigDrafts,
+  type AgentConfigFieldType,
   agentConfigValueToDraft,
   applyAgentConfigDraftChange,
   draftFollowsRecommendedModel,
@@ -67,12 +69,11 @@ import {
 import { agentModelCatalogEntries } from "@/lib/agent-config/model-catalog";
 import { selectCodexAuthSandboxProvider } from "@/lib/codex/auth-sandbox-selection";
 import { discoverCursorModels } from "@/lib/cursor/client";
+import type { CursorConnectionStatus } from "@/lib/cursor/contracts";
 import { cn } from "@/lib/utils";
 
 import { runtimeStepActionState } from "./action-states";
 import type { OnboardingStepProps } from "./types";
-
-type FieldType = "number" | "select" | "text";
 
 type FieldDescriptor = {
   configKey: AgentConfigKey;
@@ -80,7 +81,7 @@ type FieldDescriptor = {
   label: string;
   options?: readonly SelectOption[];
   placeholder?: string;
-  type: FieldType;
+  type: AgentConfigFieldType;
 };
 
 /** One line per provider card: what the agent runs on and what it asks for. */
@@ -93,31 +94,15 @@ const AGENT_PROVIDER_CARD_DESCRIPTIONS = {
 } as const satisfies Record<AgentProvider, string>;
 
 function buildAgentConfigDrafts(agentConfig: AgentConfigMap): AgentConfigDrafts {
+  const draft = (key: AgentConfigKey) =>
+    agentConfigValueToDraft(key, resolveAgentConfigValue(key, agentConfig));
   return {
-    agent_provider: agentConfigValueToDraft(
-      "agent_provider",
-      resolveAgentConfigValue("agent_provider", agentConfig),
-    ),
-    agent_model: agentConfigValueToDraft(
-      "agent_model",
-      resolveAgentConfigValue("agent_model", agentConfig),
-    ),
-    agent_effort: agentConfigValueToDraft(
-      "agent_effort",
-      resolveAgentConfigValue("agent_effort", agentConfig),
-    ),
-    concurrency_limit: agentConfigValueToDraft(
-      "concurrency_limit",
-      resolveAgentConfigValue("concurrency_limit", agentConfig),
-    ),
-    stall_timeout_ms: agentConfigValueToDraft(
-      "stall_timeout_ms",
-      resolveAgentConfigValue("stall_timeout_ms", agentConfig),
-    ),
-    max_retries: agentConfigValueToDraft(
-      "max_retries",
-      resolveAgentConfigValue("max_retries", agentConfig),
-    ),
+    agent_provider: draft("agent_provider"),
+    agent_model: draft("agent_model"),
+    agent_effort: draft("agent_effort"),
+    concurrency_limit: draft("concurrency_limit"),
+    stall_timeout_ms: draft("stall_timeout_ms"),
+    max_retries: draft("max_retries"),
   };
 }
 
@@ -139,7 +124,7 @@ function draftValueToConfigMap(drafts: AgentConfigDrafts, fields: readonly Field
 
 export function isAgentConfigDraftDirty(
   configKey: AgentConfigKey,
-  type: FieldType,
+  type: AgentConfigFieldType,
   draft: string,
   savedDraft: string,
 ): boolean {
@@ -160,36 +145,6 @@ function runtimeReadinessFromData(data: WorkspaceOnboardingData, agentConfig = d
     primaryRepositoryId: data.setupHealth.primaryRepositoryProfile.repositoryId,
     repositorySetup: data.setupHealth.repositorySetup,
   });
-}
-
-function updateAgentConfigInData(
-  currentData: WorkspaceOnboardingData,
-  entries: Array<{ key: string; value: unknown }>,
-): WorkspaceOnboardingData {
-  const agentConfig = { ...currentData.agentConfig };
-  for (const entry of entries) {
-    if (ALLOWED_AGENT_CONFIG_KEYS.includes(entry.key as AgentConfigKey)) {
-      agentConfig[entry.key as AgentConfigKey] = entry.value;
-    }
-  }
-  const configuredKeys = withSavedAgentConfigKeys(
-    currentData.setupHealth.agentConfig.configuredKeys,
-    entries,
-  );
-
-  return {
-    ...currentData,
-    agentConfig,
-    setupHealth: {
-      ...currentData.setupHealth,
-      agentConfig: {
-        configured: configuredKeys.length > 0,
-        configuredKeys,
-        status: configuredKeys.length > 0 ? "present" : "missing",
-        values: agentConfig,
-      },
-    },
-  };
 }
 
 function updateCodexConnectionInData(
@@ -233,31 +188,6 @@ function updateClaudeCodeConnectionInData(
   };
 }
 
-function updateCursorConnectionInData(
-  currentData: WorkspaceOnboardingData,
-  status: CursorConnectionStatus,
-): WorkspaceOnboardingData {
-  return {
-    ...currentData,
-    setupHealth: {
-      ...currentData.setupHealth,
-      cursorConnection: {
-        accountEmail: status.accountEmail ?? null,
-        checkedAt: status.checkedAt,
-        connected: status.connected,
-        expiresAt: status.expiresAt ?? null,
-        reconnectRequired: status.reconnectRequired ?? false,
-        status: status.connected
-          ? "connected"
-          : status.expired || status.reconnectRequired
-            ? "expired"
-            : "missing",
-        updatedAt: status.updatedAt ?? null,
-      },
-    },
-  };
-}
-
 function updateOpenCodeConnectionInData(
   currentData: WorkspaceOnboardingData,
   status: OpenCodeConnectionStatus,
@@ -288,7 +218,6 @@ const AGENT_CONFIG_FIELDS: FieldDescriptor[] = [
     configKey: "agent_model",
     description: AGENT_CONFIG_VISIBLE_FIELDS.agent_model.description,
     label: AGENT_CONFIG_VISIBLE_FIELDS.agent_model.label,
-    placeholder: RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_model,
     type: "text",
   },
   {
@@ -373,7 +302,7 @@ export default function RuntimeStep({
   );
   const handleCursorStatusChange = useCallback(
     (status: CursorConnectionStatus) =>
-      onDataChange((current) => updateCursorConnectionInData(current, status)),
+      onDataChange((current) => updateCursorConnectionInSettingsData(current, status)),
     [onDataChange],
   );
   const handleOpenCodeStatusChange = useCallback(
@@ -443,7 +372,6 @@ export default function RuntimeStep({
   const draftConfig = useMemo(() => draftValueToConfigMap(drafts, fields), [drafts, fields]);
   const readiness = useMemo(() => runtimeReadinessFromData(data, draftConfig), [data, draftConfig]);
   const selectedProvider = readiness.provider;
-  const sandboxConnectionHref = "#sandbox";
   // Only a typed credential counts: a provider ID edit on its own has nothing to save or lose.
   const hasUnsavedCredential = credentialDraft?.unsavedCredential === true;
   const fieldsDisabled = !data.canManage || saving || isSaving;
@@ -530,13 +458,11 @@ export default function RuntimeStep({
       setDrafts((current) => {
         const next = { ...current };
         for (const entry of body.entries) {
-          if (!ALLOWED_AGENT_CONFIG_KEYS.includes(entry.key as AgentConfigKey)) continue;
-          const key = entry.key as AgentConfigKey;
-          next[key] = agentConfigValueToDraft(key, entry.value);
+          next[entry.key] = agentConfigValueToDraft(entry.key, entry.value);
         }
         return next;
       });
-      onDataChange((current) => updateAgentConfigInData(current, body.entries));
+      onDataChange((current) => updateAgentConfigInSettingsData(current, body.entries));
       return true;
     } catch {
       setRuntimeError(SAVE_FAILED);
@@ -578,48 +504,23 @@ export default function RuntimeStep({
         ) : null}
       </section>
 
-      <section
-        aria-labelledby={accessHeadingId}
-        data-sandbox-connection-href={sandboxConnectionHref}
-      >
+      <section aria-labelledby={accessHeadingId}>
         <h3 className="text-base font-semibold" id={accessHeadingId}>
           Connect {AGENT_PROVIDER_LABELS[selectedProvider]}
         </h3>
         <ProviderAccessPanel
-          initialClaudeCodeStatus={{
-            checkedAt: data.setupHealth.claudeCodeConnection.checkedAt,
-            connected: data.setupHealth.claudeCodeConnection.connected,
-            updatedAt: data.setupHealth.claudeCodeConnection.updatedAt,
-          }}
+          initialClaudeCodeStatus={data.setupHealth.claudeCodeConnection}
           initialCodexStatus={{
-            accountEmail: data.setupHealth.codexConnection.accountEmail,
-            checkedAt: data.setupHealth.codexConnection.checkedAt,
-            connected: data.setupHealth.codexConnection.connected,
-            credentialType: data.setupHealth.codexConnection.credentialType,
+            ...data.setupHealth.codexConnection,
             expired: data.setupHealth.codexConnection.status === "expired",
-            expiresAt: data.setupHealth.codexConnection.expiresAt,
-            reconnectRequired: data.setupHealth.codexConnection.reconnectRequired,
-            updatedAt: data.setupHealth.codexConnection.updatedAt,
           }}
           initialCursorStatus={
-            data.setupHealth.cursorConnection
-              ? {
-                  accountEmail: data.setupHealth.cursorConnection.accountEmail,
-                  checkedAt: data.setupHealth.cursorConnection.checkedAt,
-                  connected: data.setupHealth.cursorConnection.connected,
-                  expired: data.setupHealth.cursorConnection.status === "expired",
-                  expiresAt: data.setupHealth.cursorConnection.expiresAt,
-                  reconnectRequired: data.setupHealth.cursorConnection.reconnectRequired,
-                  updatedAt: data.setupHealth.cursorConnection.updatedAt,
-                }
-              : undefined
+            data.setupHealth.cursorConnection && {
+              ...data.setupHealth.cursorConnection,
+              expired: data.setupHealth.cursorConnection.status === "expired",
+            }
           }
-          initialOpenCodeStatus={{
-            checkedAt: data.setupHealth.openCodeConnection.checkedAt,
-            connected: data.setupHealth.openCodeConnection.connected,
-            providers: data.setupHealth.openCodeConnection.providers,
-            updatedAt: data.setupHealth.openCodeConnection.updatedAt,
-          }}
+          initialOpenCodeStatus={data.setupHealth.openCodeConnection}
           onClaudeCodeStatusChange={handleClaudeCodeStatusChange}
           onCodexStatusChange={handleCodexStatusChange}
           onCursorStatusChange={handleCursorStatusChange}
@@ -627,8 +528,7 @@ export default function RuntimeStep({
           onCredentialDraftStateChange={setCredentialDraft}
           onSandboxConnectionSelect={() => onSelectStep("sandbox")}
           provider={selectedProvider}
-          returnTo={`/w/${data.workspace.slug}/onboarding?step=runtime`}
-          sandboxConnectionHref={sandboxConnectionHref}
+          sandboxConnectionHref="#sandbox"
           selectedModel={drafts.agent_model}
           sandboxConnectionReady={selectCodexAuthSandboxProvider(data.sandboxSettings) !== null}
           variant="embedded"
@@ -861,7 +761,6 @@ function RuntimeModelField({
             value={value}
             disabled={disabled}
             showCurated={false}
-            showWarning={false}
             onChange={(next) => {
               setCustom(false);
               onChange(next);

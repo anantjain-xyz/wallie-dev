@@ -82,14 +82,10 @@ export async function publishClaimedRepositoryCheckpoint(
   store: PublicationStore,
   publisher: RetainedCheckpointPublisher,
   lease: PublicationLease,
-  signal?: AbortSignal,
 ): Promise<string> {
   const remainingMs = Date.parse(lease.expiresAt) - Date.now();
-  if (!Number.isFinite(remainingMs) || remainingMs <= 0 || signal?.aborted) {
-    return "stale_lease";
-  }
-  const expiry = AbortSignal.timeout(Math.min(remainingMs, 120_000));
-  const operation = signal ? AbortSignal.any([expiry, signal]) : expiry;
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return "stale_lease";
+  const operation = AbortSignal.timeout(Math.min(remainingMs, 120_000));
   const { target } = lease;
   const settle = (request: Settlement) => {
     operation.throwIfAborted();

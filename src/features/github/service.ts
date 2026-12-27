@@ -6,12 +6,15 @@ import { App } from "@octokit/app";
 
 import { resolveGitHubAppConfig } from "@/features/github/config";
 import { GitHubConnectError } from "@/features/github/connect-errors";
-import type {
-  GitHubInstallationSummary,
-  GitHubRepositorySummary,
-} from "@/features/github/contracts";
+import {
+  installationSelect,
+  mapInstallation,
+  mapRepository,
+  repositorySelect,
+  type RepositoryRow,
+} from "@/features/github/data";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { Database, Tables } from "@/lib/supabase/database.types";
+import type { Database } from "@/lib/supabase/database.types";
 import { readAllRows, sortByFullName } from "@/lib/supabase/read-all-rows";
 
 type GitHubRepository = {
@@ -25,25 +28,7 @@ type GitHubRepository = {
   name: string;
   private: boolean;
 };
-type RepositoryRow = Pick<
-  Tables<"github_repositories">,
-  | "default_branch"
-  | "default_programming_language"
-  | "description"
-  | "full_name"
-  | "html_url"
-  | "id"
-  | "is_archived"
-  | "name"
-  | "private"
-  | "repo_id"
->;
 type RepositoryInsert = Database["public"]["Tables"]["github_repositories"]["Insert"];
-
-const installationSelect =
-  "id, app_id, installation_id, installation_url, permissions, suspended, target_name, target_type, updated_at, workspace_id";
-const repositorySelect =
-  "id, repo_id, name, full_name, private, html_url, description, default_programming_language, default_branch, is_archived";
 
 const REMOVAL_BATCH_SIZE = 200;
 
@@ -115,48 +100,6 @@ export async function fetchGitHubInstallationFromApp(
   });
 
   return data;
-}
-
-function mapInstallationSummary(
-  row: Pick<
-    Tables<"github_installations">,
-    | "app_id"
-    | "id"
-    | "installation_id"
-    | "installation_url"
-    | "permissions"
-    | "suspended"
-    | "target_name"
-    | "target_type"
-    | "updated_at"
-  >,
-): GitHubInstallationSummary {
-  return {
-    appId: row.app_id,
-    id: row.id,
-    installationId: row.installation_id,
-    installationUrl: row.installation_url,
-    permissions: (row.permissions ?? {}) as Record<string, unknown>,
-    suspended: row.suspended,
-    targetName: row.target_name,
-    targetType: row.target_type,
-    updatedAt: row.updated_at,
-  };
-}
-
-function mapRepositorySummary(row: RepositoryRow): GitHubRepositorySummary {
-  return {
-    defaultBranch: row.default_branch,
-    defaultProgrammingLanguage: row.default_programming_language,
-    description: row.description,
-    fullName: row.full_name,
-    htmlUrl: row.html_url,
-    id: row.id,
-    isArchived: row.is_archived,
-    isPrivate: row.private,
-    name: row.name,
-    repoId: row.repo_id,
-  };
 }
 
 type UpsertGitHubInstallationInput = {
@@ -232,7 +175,7 @@ export async function upsertGitHubInstallationForWorkspace(
       throw error;
     }
 
-    return mapInstallationSummary(data);
+    return mapInstallation(data);
   }
 
   if (existingInstallation) {
@@ -263,7 +206,7 @@ export async function upsertGitHubInstallationForWorkspace(
     throw error;
   }
 
-  return mapInstallationSummary(data!);
+  return mapInstallation(data);
 }
 
 /**
@@ -392,7 +335,7 @@ export async function syncGitHubRepositoriesForWorkspace(
   });
 
   return {
-    installation: mapInstallationSummary(installationRow),
-    repositories: sortByFullName(syncedRepos).map(mapRepositorySummary),
+    installation: mapInstallation(installationRow),
+    repositories: sortByFullName(syncedRepos).map(mapRepository),
   };
 }

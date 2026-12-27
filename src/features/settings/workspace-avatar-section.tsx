@@ -251,9 +251,7 @@ function EditableWorkspaceName({
     onSuccess: (payload) => {
       if (!payload.name) throw new Error("Missing saved workspace name");
       onNameSaved(payload.name);
-      setDraftName(payload.name);
-      restoreEditFocusRef.current = true;
-      setIsEditing(false);
+      returnToReadView();
     },
     setFlashMessage,
     successText: "Workspace name saved.",
@@ -270,12 +268,6 @@ function EditableWorkspaceName({
     setIsEditing(false);
   }
 
-  function cancelEditing() {
-    setDraftName(name);
-    setError(null);
-    returnToReadView();
-  }
-
   function submit() {
     if (saveName.isBusy) return;
 
@@ -287,7 +279,6 @@ function EditableWorkspaceName({
     }
 
     if (normalizedName === name) {
-      setError(null);
       returnToReadView();
       return;
     }
@@ -317,7 +308,7 @@ function EditableWorkspaceName({
                 submit();
               } else if (event.key === "Escape") {
                 event.preventDefault();
-                cancelEditing();
+                returnToReadView();
               }
             }}
           />
@@ -342,7 +333,7 @@ function EditableWorkspaceName({
               className="ui-icon-button h-8 w-8"
               aria-label="Discard name change"
               disabled={saveName.isBusy}
-              onClick={cancelEditing}
+              onClick={returnToReadView}
             >
               <XIcon className="h-4 w-4" />
             </button>

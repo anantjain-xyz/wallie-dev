@@ -123,10 +123,7 @@ type OperationResult =
 
 export type BenchmarkReplayBroker = Readonly<{
   permit: BenchmarkReplayPolicyPermit;
-  invoke(
-    request: unknown,
-    options?: { operationId?: string; signal?: AbortSignal },
-  ): Promise<OperationResult>;
+  invoke(request: unknown, options?: { signal?: AbortSignal }): Promise<OperationResult>;
 }>;
 
 function authorizationError() {
@@ -203,9 +200,7 @@ export async function openBenchmarkReplayPolicy(
           ? AbortSignal.any([signal, options.signal])
           : (signal ?? options?.signal);
       deadline?.throwIfAborted();
-      const parsedOperationId = id.safeParse(options?.operationId ?? crypto.randomUUID());
-      if (!parsedOperationId.success) throw authorizationError();
-      const operationId = parsedOperationId.data;
+      const operationId = crypto.randomUUID();
       const parsedRequest = requestSchema.safeParse(request);
       const method = parsedRequest.success
         ? parsedRequest

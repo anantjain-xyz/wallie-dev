@@ -17,6 +17,7 @@ import { createOpenAiForemanProvider } from "./foreman-openai";
 import { createOpenRouterForemanProvider } from "./foreman-openrouter";
 import {
   runFactoryWorkflowForeman,
+  unavailableForemanUsage,
   type ForemanInferencePermit,
   type ForemanInferenceProvider,
   type ForemanRunSnapshot,
@@ -191,7 +192,6 @@ const beginSchema = z.union([
 ]);
 
 type Projection = z.output<typeof runSchema>;
-type Issue = ForemanIssuance;
 type BeginBlocked = z.output<typeof beginSchema> & { status: "blocked" };
 type FreshIssueBlocker =
   | BeginBlocked["code"]
@@ -216,7 +216,7 @@ function ownerArgs(pin: WorkflowOccurrencePin) {
   };
 }
 
-function matchesPin(row: Projection | Issue, pin: WorkflowOccurrencePin) {
+function matchesPin(row: Projection | ForemanIssuance, pin: WorkflowOccurrencePin) {
   return (
     row.rootSessionId === pin.p_root_session_id &&
     row.workspaceId === pin.p_workspace_id &&
@@ -288,7 +288,7 @@ function toSnapshot(run: Projection): ForemanRunSnapshot {
   };
 }
 
-function toPermit(issue: Issue): ForemanInferencePermit {
+function toPermit(issue: ForemanIssuance): ForemanInferencePermit {
   return {
     identity: {
       foremanRunId: issue.foremanRunId,
@@ -331,7 +331,7 @@ function toPermit(issue: Issue): ForemanInferencePermit {
 }
 
 /** Each ticket reaches only the transport its profile's agent configuration selected. */
-function bindForemanProvider(input: { issued: Issue; pin: WorkflowOccurrencePin }) {
+function bindForemanProvider(input: { issued: ForemanIssuance; pin: WorkflowOccurrencePin }) {
   return foremanIssuanceRoute(input.issued) === "openrouter"
     ? createOpenRouterForemanProvider(input)
     : createOpenAiForemanProvider(input);
@@ -430,11 +430,7 @@ export async function executeFactoryWorkflowForeman(
     const bound = state.invoke;
     state.invoke = undefined;
     if (!bound)
-      return {
-        status: "blocked",
-        code: "provider_unavailable",
-        usage: { inputTokens: null, outputTokens: null, costUsd: null },
-      };
+      return { status: "blocked", code: "provider_unavailable", usage: unavailableForemanUsage };
     return bound(request);
   };
   let progress: Awaited<ReturnType<typeof runFactoryWorkflowForeman>>;

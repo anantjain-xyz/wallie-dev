@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 
 import {
-  retryAgentRunParamsSchema,
-  retryAgentRunSchema,
+  agentRunActionParamsSchema,
+  agentRunActionSchema,
   type AgentRunActionResponse,
 } from "@/features/wallie/contracts";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -20,8 +20,8 @@ type RetryAgentRunRouteProps = {
 
 export async function POST(request: Request, { params }: RetryAgentRunRouteProps) {
   const [payload, rawParams] = await Promise.all([request.json().catch(() => null), params]);
-  const parsedBody = retryAgentRunSchema.safeParse(payload);
-  const parsedParams = retryAgentRunParamsSchema.safeParse(rawParams);
+  const parsedBody = agentRunActionSchema.safeParse(payload);
+  const parsedParams = agentRunActionParamsSchema.safeParse(rawParams);
 
   if (!parsedBody.success || !parsedParams.success) {
     const firstIssue = parsedBody.error?.issues[0] ?? parsedParams.error?.issues[0];

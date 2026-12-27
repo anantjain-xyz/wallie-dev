@@ -15,5 +15,5 @@ export const WORKSPACE_AREA_PAGE_LABELS = {
   usage: "Usage & retention",
 } as const satisfies Record<WorkspaceAreaPage, string>;
 
-/** The one page only workspace owners and admins can open (Settings hides its sections from others). */
+/** The one page only workspace owners and admins can open. */
 export const WORKSPACE_AREA_MANAGERS_ONLY_PAGE = "access" satisfies WorkspaceAreaPage;

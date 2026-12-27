@@ -31,12 +31,13 @@ import {
   type OnboardingStepActionState,
 } from "@/features/onboarding/footer-state";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
-import {
-  applyGitHubSetupHealth,
-  repositoryZeroState,
-} from "@/features/onboarding/github-setup-health";
+import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
+import { applyGitHubSetupHealth } from "@/features/onboarding/repository-health";
 import { ActiveOnboardingStep } from "@/features/onboarding/steps/active-step";
-import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
+import type {
+  OnboardingDataUpdate,
+  OnboardingStepDraftState,
+} from "@/features/onboarding/steps/types";
 import { SetupStepList } from "@/features/onboarding/setup-step-list";
 import { StepFooter } from "@/features/onboarding/step-footer";
 import {
@@ -78,10 +79,6 @@ type OnboardingPageClientProps = {
   initialData: WorkspaceOnboardingData;
   initialNow?: string;
 };
-
-type OnboardingDataUpdate =
-  | WorkspaceOnboardingData
-  | ((currentData: WorkspaceOnboardingData) => WorkspaceOnboardingData);
 
 type PersistOnboardingAction = {
   action: WorkspaceOnboardingMutationAction;
@@ -137,13 +134,6 @@ function selectOnboardingStepInData(
           : currentData.onboarding.status,
     },
   };
-}
-
-export function scrollOnboardingSetupToTop(target?: {
-  scrollTo: (options: ScrollToOptions) => void;
-}) {
-  const scrollTarget = target ?? (typeof window === "undefined" ? null : window);
-  scrollTarget?.scrollTo({ behavior: "auto", left: 0, top: 0 });
 }
 
 export function OnboardingPageClient({
@@ -243,7 +233,7 @@ export function OnboardingPageClient({
   useEffect(() => {
     if (previousStepRef.current === onboarding.currentStep) return;
     previousStepRef.current = onboarding.currentStep;
-    scrollOnboardingSetupToTop();
+    window.scrollTo({ behavior: "auto", left: 0, top: 0 });
     headingRef.current?.focus({ preventScroll: true });
   }, [onboarding.currentStep]);
 

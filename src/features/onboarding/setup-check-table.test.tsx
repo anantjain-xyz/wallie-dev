@@ -33,7 +33,6 @@ function row(
     label: SETUP_CHECK_LABELS[id],
     status,
     statusLabel: SETUP_CHECK_STATUS_LABELS[status],
-    statusTone: "neutral",
     statusValue: SETUP_CHECK_STATUS_VALUES[status],
     step,
     waitingOn: [],

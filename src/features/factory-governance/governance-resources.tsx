@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { plural } from "@/components/insights/format";
 import { ButtonAnchor, ButtonLink } from "@/components/ui/button";
 import { ListRow, SectionPanel } from "@/components/ui/page-sections";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
@@ -40,10 +41,6 @@ type Credential = GovernanceData["bindings"][number];
 /** A grant this close to expiry shows "Expires in N days" and a warning on the page. */
 export const GRANT_EXPIRY_WARNING_DAYS = 14;
 const day = 24 * 60 * 60 * 1000;
-
-function plural(count: number, one: string, many = `${one}s`) {
-  return `${count} ${count === 1 ? one : many}`;
-}
 
 function listPhrase(parts: string[]) {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];

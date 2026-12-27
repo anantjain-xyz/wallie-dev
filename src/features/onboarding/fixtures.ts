@@ -91,7 +91,6 @@ export function repository(id: string, overrides: Partial<WorkspaceGitHubReposit
       updatedAt: null,
     },
     profile: null,
-    repoId: 100,
     ...overrides,
   } satisfies WorkspaceGitHubRepository;
 }

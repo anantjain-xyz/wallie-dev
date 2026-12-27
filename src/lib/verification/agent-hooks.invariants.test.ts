@@ -209,8 +209,19 @@ function changedCheckout(directory: string) {
     lock,
     overlap,
     started,
-    /** Starts the hook with a check that exits with `status`, or hangs without one. */
-    stop({ status, timeoutMs = 60_000 }: { status?: number; timeoutMs?: number }) {
+    /**
+     * Starts the hook with a check that exits with `status`, or hangs without
+     * one. `stallMs` holds the hook up right after it starts the check.
+     */
+    stop({
+      stallMs,
+      status,
+      timeoutMs = 60_000,
+    }: {
+      stallMs?: number;
+      status?: number;
+      timeoutMs?: number;
+    }) {
       cpSync(join(root, ".claude/hooks"), hooks, { recursive: true });
       const source = readFileSync(join(hooks, "stop.mjs"), "utf8");
       const limit = /CHECK_TIMEOUT_MS = [\d_]+;/;
@@ -219,6 +230,19 @@ function changedCheckout(directory: string) {
         join(hooks, "stop.mjs"),
         source.replace(limit, `CHECK_TIMEOUT_MS = ${timeoutMs};`),
       );
+      if (stallMs) {
+        const library = readFileSync(join(hooks, "lib.mjs"), "utf8");
+        const started = /detached: true,.*\n\s*\}\);\n/;
+        expect(library).toMatch(started);
+        writeFileSync(
+          join(hooks, "lib.mjs"),
+          library.replace(
+            started,
+            (start) =>
+              `${start}Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${stallMs});\n`,
+          ),
+        );
+      }
       const hook = spawn(process.execPath, [join(hooks, "stop.mjs")], {
         env: {
           ...gitEnv,
@@ -277,6 +301,18 @@ describe("stop check", () => {
     },
     30_000,
   );
+
+  it("ends the check and frees the lock when the signal arrives right after the check starts", async () => {
+    await withCheckout(async (checkout) => {
+      const { hook, ended } = checkout.stop({ stallMs: 1_000 });
+      await expect.poll(() => existsSync(checkout.started), { timeout: 10_000 }).toBe(true);
+      hook.kill("SIGTERM");
+      expect(await ended).toBe("");
+      expect(existsSync(checkout.lock)).toBe(false);
+      await sleep(300);
+      expect(existsSync(checkout.overlap)).toBe(false);
+    });
+  }, 30_000);
 
   it("sends back exactly the checks that fail with status 1, and frees the lock whatever the status", async () => {
     for (const status of [0, 1, 2, 127]) {

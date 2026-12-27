@@ -7,6 +7,7 @@ import {
   formatUsd,
   formatUtcDate,
   formatUtcDateTime,
+  plural,
 } from "@/components/insights/format";
 import { Dumbbell, Meter } from "@/components/insights/marks";
 import { compareMeasures } from "@/components/insights/stat-tiles";
@@ -383,14 +384,12 @@ export function RoutingCanaryComparison({
 
 function shortfall(baseline: number, candidate: number) {
   if (baseline > 0 && candidate > 0)
-    return `Too early to call. The baseline needs ${plural(baseline)} more and the candidate ${plural(candidate)} more.`;
-  if (candidate > 0) return `Too early to call. The candidate needs ${plural(candidate)} more.`;
-  if (baseline > 0) return `Too early to call. The baseline needs ${plural(baseline)} more.`;
+    return `Too early to call. The baseline needs ${plural(baseline, "session")} more and the candidate ${plural(candidate, "session")} more.`;
+  if (candidate > 0)
+    return `Too early to call. The candidate needs ${plural(candidate, "session")} more.`;
+  if (baseline > 0)
+    return `Too early to call. The baseline needs ${plural(baseline, "session")} more.`;
   return null;
-}
-
-function plural(value: number, noun = "session") {
-  return `${count(value)} ${value === 1 ? noun : `${noun}s`}`;
 }
 
 function pair({

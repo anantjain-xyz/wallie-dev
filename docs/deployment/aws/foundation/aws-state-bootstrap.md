@@ -2,7 +2,7 @@
 
 > **Historical AWS staging runbook:** The canary was torn down September 27, 2026. Account-specific status and instructions below are not current; see the [milestone](../aws-staging-milestone.md) before reuse.
 
-**Create one private S3 bucket for Terraform state. Review and merge this PR before running the AWS steps.**
+**Create one private S3 bucket for Terraform state.** Run the AWS steps only from reviewed, merged code.
 
 ```mermaid
 flowchart LR

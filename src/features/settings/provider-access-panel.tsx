@@ -5,10 +5,10 @@ import type { ReactNode } from "react";
 
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
 import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
-import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
 import type { OpenCodeConnectionStatus } from "@/features/settings/opencode-connection-panel";
 import type { CredentialDraftState } from "@/features/settings/provider-access-status";
 import type { AgentProvider } from "@/lib/agent-config/contracts";
+import type { CursorConnectionStatus } from "@/lib/cursor/contracts";
 
 type ProviderAccessPanelProps = {
   connectFlash?: string | null;
@@ -24,7 +24,6 @@ type ProviderAccessPanelProps = {
   onCredentialDraftStateChange?: (state: CredentialDraftState) => void;
   onSandboxConnectionSelect?: () => void;
   provider: AgentProvider;
-  returnTo?: string;
   sandboxConnectionHref?: string;
   sandboxConnectionReady?: boolean;
   sandboxConnectionUnavailable?: boolean;
@@ -33,17 +32,21 @@ type ProviderAccessPanelProps = {
   workspaceId?: string;
 };
 
+function AccessLoading({ name }: { name: string }) {
+  return (
+    <p className="text-xs text-muted" role="status">
+      {`Loading ${name} access…`}
+    </p>
+  );
+}
+
 const CodexConnectionPanel = dynamic(
   () =>
     import("@/features/settings/codex-connection-panel").then(
       (module) => module.CodexConnectionPanel,
     ),
   {
-    loading: () => (
-      <p className="text-xs text-muted" role="status">
-        Loading Codex access…
-      </p>
-    ),
+    loading: () => <AccessLoading name="Codex" />,
     ssr: false,
   },
 );
@@ -54,11 +57,7 @@ const ClaudeCodeConnectionPanel = dynamic(
       (module) => module.ClaudeCodeConnectionPanel,
     ),
   {
-    loading: () => (
-      <p className="text-xs text-muted" role="status">
-        Loading Claude Code access…
-      </p>
-    ),
+    loading: () => <AccessLoading name="Claude Code" />,
     ssr: false,
   },
 );
@@ -68,11 +67,7 @@ const CursorConnectionPanel = dynamic(
       (module) => module.CursorConnectionPanel,
     ),
   {
-    loading: () => (
-      <p className="text-xs text-muted" role="status">
-        Loading Cursor access…
-      </p>
-    ),
+    loading: () => <AccessLoading name="Cursor" />,
     ssr: false,
   },
 );
@@ -82,11 +77,7 @@ const OpenCodeConnectionPanel = dynamic(
       (module) => module.OpenCodeConnectionPanel,
     ),
   {
-    loading: () => (
-      <p className="text-xs text-muted" role="status">
-        Loading OpenCode access…
-      </p>
-    ),
+    loading: () => <AccessLoading name="OpenCode" />,
     ssr: false,
   },
 );
@@ -129,7 +120,6 @@ export function ProviderAccessPanel({
   onCredentialDraftStateChange,
   onSandboxConnectionSelect,
   provider,
-  returnTo,
   sandboxConnectionHref,
   sandboxConnectionReady,
   sandboxConnectionUnavailable,
@@ -150,7 +140,6 @@ export function ProviderAccessPanel({
             onDraftStateChange={onCredentialDraftStateChange}
             onSandboxConnectionSelect={onSandboxConnectionSelect}
             onStatusChange={onCodexStatusChange}
-            returnTo={returnTo}
             sandboxConnectionHref={sandboxConnectionHref}
             sandboxConnectionReady={sandboxConnectionReady}
             sandboxConnectionUnavailable={sandboxConnectionUnavailable}

@@ -1,6 +1,6 @@
 "use client";
 
-import { createRealtimeRecovery } from "@/features/wallie/realtime-recovery";
+import { createRealtimeRecovery, isOnline } from "@/features/wallie/realtime-recovery";
 import type { SupabasePublicConfig } from "@/lib/supabase/config";
 import {
   loadSupabaseBrowserClient,
@@ -67,10 +67,6 @@ async function fetchSidebarSessions(
   return list;
 }
 
-function defaultOnline() {
-  return typeof navigator === "undefined" || navigator.onLine;
-}
-
 export type SessionSidebarSubscriptionOptions = {
   config: SupabasePublicConfig | null;
   fetchPage?: (request: SidebarPageRequest) => Promise<SidebarSessionList>;
@@ -108,7 +104,7 @@ export function createSessionSidebarSubscription(
   options: SessionSidebarSubscriptionOptions,
 ): SessionSidebarSubscription {
   const { config, workspaceId } = options;
-  const online = options.online ?? defaultOnline;
+  const online = options.online ?? isOnline;
   const loadPage =
     options.fetchPage ??
     ((request: SidebarPageRequest) =>

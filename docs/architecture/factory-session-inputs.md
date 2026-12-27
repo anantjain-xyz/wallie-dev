@@ -14,7 +14,7 @@ A completion from before approval receipts is recorded as `legacy_unverified`. T
 
 ## Execution and retries
 
-- Factory Definition shows the effective harness, model, supported options, sandbox provider, and credential authority for the selected saved definition. Current readiness checks the exact saved connection, repository capability receipt, and credential binding or human owner.
+- **Runtime & Releases** shows the effective harness, model, supported options, sandbox provider, and credential authority for the selected saved definition. Current readiness checks the exact saved connection, repository capability receipt, and credential binding or human owner.
 - Starting a session confirms the checked definition digest or the absence of an active revision at admission. Retry checks the original session owner or pinned service binding. The worker resolves the same model and sandbox provider from the admitted revision.
 - Run Inspector reads the recorded profile from the exact attempt manifest and scoped credential receipt. It shows the actual worker runtime and preserves historical authority after revocation.
 
@@ -32,7 +32,7 @@ Packing reserves the required title, original prompt, applicable feedback and ex
 
 Before a pinned attempt publishes its artifact, Wallie measures it against the room later attempts have left: the budget less the title, the original prompt, the approved artifacts of the other stages, the read-context repositories and the accepted scope. An artifact that cannot fit ends the attempt before publication, without an automatic retry. The error reports the artifact size and the remaining room. Retry runs the stage again. The final stage is exempt because no later stage carries its artifact, unless it is the specification stage, whose revisions carry the prior draft. As with a missing final deliverable, the source of a code stage stays in its retained sandbox for recovery and is not checkpointed.
 
-Rollout of the 131,072-token budget: apply the database migration first, then replace the app and every worker together, leaving no earlier worker to claim jobs. The earlier validator accepts at most 32,768 estimated tokens and rejects every manifest that records the larger limit, and the earlier app cannot read such a manifest. An attempt that stops for either reason is not retried automatically; use Retry once the versions agree. Recover by rolling forward: reverting the app after a manifest records the larger limit strands that attempt's retries and its Frozen inputs view. Manifests pinned under the earlier limit stay valid and replay unchanged.
+Do not roll the app back to a build from before the 131,072-token budget once a manifest records the larger limit: the older build accepts at most 32,768 estimated tokens, so that attempt's retries and its Frozen inputs view stop working. Manifests pinned under the earlier limit stay valid and replay unchanged.
 
 A retry restores the exact manifest selected by its job lineage. Current access is checked before reading private revisions. Wallie verifies the retained conversation messages and the exact required inputs against their recorded digests. If an input is missing, inaccessible, or changed, the retry reports that dependency and stops before launching the agent. New conversation messages, replacement source revisions, and other artifact versions cannot change a frozen attempt.
 

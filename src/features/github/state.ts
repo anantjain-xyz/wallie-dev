@@ -234,9 +234,7 @@ export async function consumeGitHubPickFlow(flow: GitHubInstallFlow) {
 
 /**
  * Moves a choose flow to the authorize phase with one of its own installations,
- * once. The caller has checked that `installationId` is among the flow's
- * choices; the guards here make the transition single-use, bound to the user
- * and workspace, and unexpired.
+ * once: single-use, bound to the user and workspace, and unexpired.
  */
 export async function chooseGitHubLinkInstallation(
   flow: GitHubInstallFlow,

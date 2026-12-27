@@ -71,7 +71,6 @@ export type FactoryJudgeOutcome = {
     usage?: {
       inputTokens?: number;
       outputTokens?: number;
-      totalTokens?: number;
       costUsd?: number;
     };
   };
@@ -102,7 +101,6 @@ const tokenCount = z.number().int().nonnegative().optional().catch(undefined);
 const usageSchema = z.object({
   prompt_tokens: tokenCount,
   completion_tokens: tokenCount,
-  total_tokens: tokenCount,
   cost: z.number().nonnegative().optional().catch(undefined),
 });
 

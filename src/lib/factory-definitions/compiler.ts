@@ -2,7 +2,6 @@ import {
   agentProviderSupportsEffort,
   modelMatchesProvider,
   parseOpenCodeModelId,
-  type AgentProvider,
 } from "@/lib/agent-config/contracts";
 import {
   mcpBindingsFromManifest,
@@ -20,7 +19,6 @@ import { inspectFactoryPromptReferences } from "./prompt-references";
 import {
   normalizeFactoryId,
   resolveFactoryReference,
-  supportsFactoryComponent,
   type FactoryDefinitionCatalog,
   type FactoryReferenceEntry,
 } from "./references";
@@ -316,13 +314,6 @@ function compileSerialDefinition(
       });
     });
   }
-  // Every harness a stage can run on must support the selected components.
-  const harnesses = [
-    ...new Set<AgentProvider>([
-      agent.provider,
-      ...stageAgentOverrides.flatMap((override) => (override ? [override.provider] : [])),
-    ]),
-  ];
 
   const selectedSkills = new Set<string>();
   definition.skills.forEach((reference, index) => {
@@ -334,17 +325,6 @@ function compileSerialDefinition(
       `Skill revision "${reference}" is unavailable in this factory. Choose an active revision.`,
     );
     if (!entry) return;
-    const unsupported = harnesses.find(
-      (provider) => !supportsFactoryComponent(entry, provider, sandboxProvider),
-    );
-    if (unsupported) {
-      diagnostics.push({
-        path,
-        code: "unsupported_capability",
-        message: `"${reference}" is unavailable for ${unsupported} on ${sandboxProvider}.`,
-      });
-      return;
-    }
     selectedSkills.add(normalizeFactoryId(entry.id));
   });
 
@@ -492,7 +472,6 @@ function stageAgentOverride(
   } else if (
     definition.credentialBindingId &&
     override.provider === "opencode" &&
-    agent.provider === "opencode" &&
     parseOpenCodeModelId(override.model)?.providerId !==
       parseOpenCodeModelId(agent.model)?.providerId
   ) {

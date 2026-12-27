@@ -42,11 +42,10 @@ container deployments.
 - With `pnpm start`, set these values at startup; the same build can run against different installations. Keep `next.config.ts` and its imports available.
 - `NEXT_PUBLIC_APP_URL` must use the scheme people open in the browser: with an `https://` value the server marks session cookies `Secure`, and a browser drops those on an `http://` page.
 - The server passes only the public Supabase URL/key to React clients. Private keys stay on the server.
-- Pages render at request time so HTML, hydration, metadata, and telemetry use the current deployment configuration. Public pages no longer use build-time prerendering.
+- Pages render at request time so HTML, hydration, metadata, and telemetry use the current deployment configuration.
 - Image optimization retains the exact configured origin and avatar buckets; redirects and arbitrary remote hosts remain blocked.
 - Uploaded workspace and profile avatars load through `/_next/image` in sizes for 1x and 2x screens. Next.js caches each result for at least 4 hours. Vercel bills image transformations and cache use; under `next start` the web server does the resizing and caches on its own disk. There, a removed photo's resized copies stay available at their optimizer URLs for as long as someone keeps requesting them; delete `.next/cache/images` to drop them.
 - **Supported runtime:** `next start`. Standalone output embeds Next.js configuration and needs a separate solution before cross-installation promotion.
-- On Vercel, keep the existing environment settings. No variable renaming is required.
 
 See [Next.js runtime environment guidance](https://nextjs.org/docs/app/guides/self-hosting#environment-variables).
 
@@ -140,7 +139,7 @@ For the packaged Docker image and runtime configuration smoke check, see [Web co
 ## 4. Deploy the worker
 
 Use the [native Cloudflare worker guide](cloudflare-worker.md) for configuration,
-migrations, all twelve agent/sandbox combinations, live qualification, and rollback.
+migrations, every agent and sandbox combination, live qualification, and rollback.
 The web app remains on Vercel; all durable state and encrypted credentials remain
 in Supabase. The checked-in `wrangler.jsonc` keeps dispatch disabled until qualification.
 
@@ -198,27 +197,16 @@ If you add permissions to an existing App, each installation owner must approve 
 
 After creating it: copy the **App ID** → `GITHUB_APP_ID` and **Client ID** → `GITHUB_APP_CLIENT_ID`, generate a client secret → `GITHUB_APP_CLIENT_SECRET`, generate a private key and put its PEM contents in `GITHUB_APP_PRIVATE_KEY` (PKCS#1 and PKCS#8 are both accepted; escape newlines as `\n` if you inline it), and redeploy both services so the new env vars take effect.
 
-### GitHub ownership verification upgrade
+### GitHub ownership verification
 
-Before deploying the callback changes:
+A workspace links at most one installation, and the database refuses to change
+an existing connection's workspace or installation ID.
 
-1. Check existing installation rows for ambiguous workspace ownership:
+1. Configure `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`, the exact callback and setup URLs above, and Organization Members read permission. Keep OAuth-during-install **off**. Redeploy. Missing OAuth configuration disables new connections; existing worker access and repository refresh still use the App ID/private key.
+2. Start a fresh connection from Wallie's workspace GitHub settings, using the same signed-in browser. Flows expire after ten minutes and are consumed before code exchange; after an error or expiry, start again.
+3. Verify a personal-account owner or active organization owner can connect, and an ordinary repository collaborator cannot. Only Wallie workspace owners/admins may initiate or complete this flow. Confirm the same installation reconnects to its existing workspace, and that another workspace can link it only after the same owner check (migration `20261220201500_shared_github_installations` allows one installation in several workspaces). "Already installed on GitHub? Link it" (`POST /api/github/link`) links an installation without GitHub's install page and uses the same callback URL, so it needs no extra App setting. Its Find on GitHub button runs one extra GitHub authorization that only lists the installations the person owns or administers (migration `20261220201700_github_install_flow_picker` stores that list on the ten-minute flow row); linking the one they choose runs the full owner check again.
 
-   ```sql
-   select workspace_id, array_agg(id) as installation_rows
-   from public.github_installations
-   group by workspace_id
-   having count(*) > 1;
-   ```
-
-   The migration fails if this returns rows. Investigate and explicitly resolve the connections with their workspace owners before retrying; it does not delete or transfer existing installations automatically.
-
-2. Apply the migrations. The GitHub installation ownership change (migration `20260908004716_secure_github_installation_ownership`, now in the schema baseline) adds a service-only OAuth flow table, enforces one installation per workspace, and forbids changing an existing connection's workspace or installation ID, including through the service role.
-3. Configure `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`, the exact callback and setup URLs above, and Organization Members read permission. Keep OAuth-during-install **off**. Redeploy. Missing OAuth configuration disables new connections; existing worker access and repository refresh still use the App ID/private key.
-4. Start a fresh connection from Wallie's workspace GitHub settings, using the same signed-in browser. Old signed callback links are invalidated by this upgrade. New flows expire after ten minutes and are consumed before code exchange; after an error or expiry, start again.
-5. Verify a personal-account owner or active organization owner can connect, and an ordinary repository collaborator cannot. Only Wallie workspace owners/admins may initiate or complete this flow. Confirm the same installation reconnects to its existing workspace, and that another workspace can link it only after the same owner check (migration `20261220201500_shared_github_installations` allows one installation in several workspaces). "Already installed on GitHub? Link it" (`POST /api/github/link`) links an installation without GitHub's install page and uses the same callback URL, so it needs no extra App setting. Its Find on GitHub button runs one extra GitHub authorization that only lists the installations the person owns or administers (migration `20261220201700_github_install_flow_picker` stores that list on the ten-minute flow row); linking the one they choose runs the full owner check again.
-
-The ownership check uses a short-lived GitHub user authorization solely during the callback; Wallie persists neither access nor refresh tokens. Installations already connected before this upgrade retain their mappings and are not retrospectively reauthorized. Review existing mappings if the vulnerable callback was exposed. To change installations, a workspace owner or admin uses Disconnect in Workspace → Integrations → GitHub, which removes only that workspace's link, repository copies and repository settings, then connects the new installation. Other workspaces linked to the same installation keep it. Automatic replacement and cross-workspace transfer are no longer supported. Uninstalling the App on GitHub disconnects it from every linked workspace.
+The ownership check uses a short-lived GitHub user authorization solely during the callback; Wallie persists neither access nor refresh tokens. Installations connected before this check existed (migration `20260908004716_secure_github_installation_ownership`, now in the schema baseline) retain their mappings and are not retrospectively reauthorized. Review existing mappings if the vulnerable callback was exposed. To change installations, a workspace owner or admin uses Disconnect in Workspace → Integrations → GitHub, which removes only that workspace's link, repository copies and repository settings, then connects the new installation. Other workspaces linked to the same installation keep it. Automatic replacement and cross-workspace transfer are no longer supported. Uninstalling the App on GitHub disconnects it from every linked workspace.
 
 ## 6. Per-workspace setup (in the app, not env vars)
 

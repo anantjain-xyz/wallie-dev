@@ -53,7 +53,6 @@ export function RunsListFilters({
   promptFilterLabel,
   invalidQuery,
   loadedAt,
-  canRefresh = true,
 }: {
   workspaceId: string;
   workspaceSlug: string;
@@ -65,7 +64,6 @@ export function RunsListFilters({
   invalidQuery: boolean;
   /** When the server read the rows below; shown as the caption under the controls. */
   loadedAt?: string;
-  canRefresh?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -107,7 +105,7 @@ export function RunsListFilters({
       <p className="text-xs text-muted">Stage choices couldn’t load. Refresh to try again.</p>
     ) : null;
   const freshness = loadedAt ? (
-    <Freshness action={canRefresh ? <RunsListRefresh variant="link" /> : undefined}>
+    <Freshness action={<RunsListRefresh variant="link" />}>
       Updated {formatUtcDateTime(loadedAt)}
     </Freshness>
   ) : null;
@@ -187,7 +185,7 @@ export function RunsListFilters({
               Failed
             </FilterChip>
           )}
-          {loadedAt && canRefresh ? (
+          {loadedAt ? (
             <span className="ms-auto">
               <RunsListRefresh variant="link" />
             </span>
@@ -243,7 +241,6 @@ export function RunsListFilters({
         label="Run filters"
       >
         <FilterSelect
-          className="max-sm:flex-1"
           label="Status"
           name="status"
           onValueChange={(value) => {
@@ -254,7 +251,7 @@ export function RunsListFilters({
           value={status ?? ""}
         />
         <FilterSelect
-          className="max-w-full max-sm:flex-1 sm:max-w-[22rem]"
+          className="max-w-[22rem]"
           label="Stage"
           name="stageId"
           onValueChange={(value) => {
@@ -264,7 +261,6 @@ export function RunsListFilters({
           value={stageId ?? ""}
         />
         <FilterSelect
-          className="max-sm:flex-1"
           label="Harness"
           name="provider"
           onValueChange={(value) => {

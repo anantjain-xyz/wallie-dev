@@ -160,7 +160,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[],[1],0,0] Got AssertionError: timer tasks still running at deregistration: expected [ 'heartbeat 0' ] to deeply equal []`
 - Test: `src/worker/shutdown.invariants.test.ts`, “graceful shutdown > deregisters a drained worker only after every maintenance task started before the drain has settled”
   - With the bug back: `Counterexample: [[{"durationMs":1,"ends":"resolves","reason":""}],0,null,0] Got AssertionError: maintenance tasks still running at deregistration: expected [ +0 ] to deeply equal []`
-- Note: Tasks started by another task while shutdown is already waiting are outside this invariant; HEAD does not wait for them (see elsewhere).
 
 ### 68c67523-4: Unread Linear issues were counted as checked
 

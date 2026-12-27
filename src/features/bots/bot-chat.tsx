@@ -88,7 +88,7 @@ export function BotChat({
   initialNow: string;
   initialPage: BotThreadPage;
   /** Session changes in this workspace re-check the notices still waiting. */
-  workspaceId?: string;
+  workspaceId: string;
   workspaceSlug: string;
 }) {
   const router = useRouter();
@@ -193,8 +193,8 @@ export function BotChat({
         const filter = `bot_id=eq.${botId}`;
         return subscribeDeferredAuthenticatedChannel(
           () => loadSupabaseBrowserClient(config),
-          (supabase) => {
-            const channel = supabase
+          (supabase) =>
+            supabase
               .channel(key)
               .on(
                 "postgres_changes",
@@ -205,21 +205,18 @@ export function BotChat({
                 "postgres_changes",
                 { event: "*", schema: "public", table: "bot_turns", filter },
                 invalidate,
-              );
-            // A session approved, rejected or archived anywhere: its notice may stop waiting.
-            return workspaceId
-              ? channel.on(
-                  "postgres_changes",
-                  {
-                    event: "UPDATE",
-                    schema: "public",
-                    table: "sessions",
-                    filter: `workspace_id=eq.${workspaceId}`,
-                  },
-                  invalidate,
-                )
-              : channel;
-          },
+              )
+              // A session approved, rejected or archived anywhere: its notice may stop waiting.
+              .on(
+                "postgres_changes",
+                {
+                  event: "UPDATE",
+                  schema: "public",
+                  table: "sessions",
+                  filter: `workspace_id=eq.${workspaceId}`,
+                },
+                invalidate,
+              ),
           onStatus,
           isCurrent,
         );
@@ -483,8 +480,6 @@ export function BotChat({
   // (an edit made in another tab) replaces them rather than being masked. A
   // read already in flight may carry the bot as it was: its summary is dropped
   // and the thread is read again.
-  const currentBot = state.bot;
-
   function botChanged(change: BotDetailsChange) {
     const bot = Object.fromEntries(
       Object.entries(change).filter(([, value]) => value !== undefined),
@@ -536,7 +531,7 @@ export function BotChat({
       />
       {details === "unmounted" ? null : (
         <BotDetailsPanel
-          bot={currentBot}
+          bot={state.bot}
           closeRef={closeDetailsRef}
           onBotChanged={botChanged}
           onOpenChange={(open) => setDetails(open ? "open" : "closed")}

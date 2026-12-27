@@ -16,6 +16,7 @@ import {
 } from "@/features/repository-profile/repository-profile-editor";
 import { useRepositorySetupActions } from "@/features/repositories/repository-setup-controls";
 import type { FlashMessage } from "@/features/settings/settings-types";
+import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
 
@@ -347,12 +348,7 @@ export default function RepositoryAnalysisStep({
           title="Setup commands"
         >
           {profileError && profileError.repositoryId === selectedRepository?.id ? (
-            <div
-              className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
-              role="alert"
-            >
-              {profileError.message}
-            </div>
+            <InlineActionMessage message={{ kind: "error", text: profileError.message }} />
           ) : null}
           {!selectedRepository ? null : showCommandsEditor && profileDraft ? (
             <>

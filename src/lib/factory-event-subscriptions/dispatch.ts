@@ -150,16 +150,19 @@ export async function drainFactoryEventDeliveries(admin: AdminClient) {
   let probed: boolean;
   try {
     probed = await dispatchOne(admin);
-  } catch {
-    throw new Error("A factory event delivery will resume on maintenance.");
+  } catch (error) {
+    throw new Error("A factory event delivery will resume on maintenance.", { cause: error });
   }
   if (!probed) return;
   for (let round = 0; round < batchRounds && performance.now() < deadline; round += 1) {
     const results = await Promise.allSettled(
       Array.from({ length: dispatchConcurrency }, () => dispatchOne(admin)),
     );
-    if (results.some((result) => result.status === "rejected")) {
-      throw new Error("A factory event delivery will resume on maintenance.");
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure) {
+      throw new Error("A factory event delivery will resume on maintenance.", {
+        cause: failure.reason,
+      });
     }
     if (results.every((result) => result.status === "fulfilled" && !result.value)) break;
   }

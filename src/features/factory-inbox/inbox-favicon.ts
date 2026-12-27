@@ -10,11 +10,6 @@ const WALLIE_MARK = `
   <path stroke="#1D2027" stroke-linecap="round" stroke-width="32" d="M204 296c13.333 16 30.667 24 52 24s38.667-8 52-24" />
 `;
 
-export function formatFaviconBadgeCount(total: number): string {
-  const value = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0;
-  return value >= 100 ? "99+" : String(value);
-}
-
 const BADGE_RADIUS = 72;
 const BADGE_HEIGHT = 288;
 // Nudge the mark into its unused top margin so the larger badge matches Gmail's

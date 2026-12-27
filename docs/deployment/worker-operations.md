@@ -132,6 +132,12 @@ slot and stops advertising the job; the stall sweeper handles a database outage.
 Late setup and iterator results check cancellation before starting or publishing
 work, while the database ownership guards protect replacement attempts.
 
+The worker passes its absolute attempt deadline into the publication RPC.
+Postgres checks wall-clock time after ownership locks and after writes, and
+rolls back the artifact and success transition if a lock wait crosses the
+deadline; aborting the HTTP request alone is not enough. Timed-out runs keep
+the controlled deadline reason in their visible run history.
+
 For policy-pinned sessions, the processor also applies the remaining summed
 execution-time budget. Its earlier deadline records `elapsed_execution` and does
 not queue another repair; inactivity stalls and the infrastructure attempt
@@ -515,15 +521,13 @@ running `WALLIE_REQUIRE_BROWSER_VIDEO_TESTS=1 pnpm test src/lib/validation-evide
   step (a crash, or a retired host) leaves a stale row. Readers ignore rows
   outside the 60-second freshness window, so a stale row only shows up when
   you list `worker_heartbeats`. Nothing prunes these rows automatically.
-  Migration `20261220182200_prune_stale_worker_heartbeats` (now in the schema
-  baseline) removed the ones that had built up before it.
 
 During an out-of-order heartbeat window, freshness alone does not prove that
 every live job appears in the stored snapshot. A long-running setup or runner
 that emits no activity can therefore be treated as unowned and recovered once
 its activity exceeds the stall timeout.
 
-There is no public worker health endpoint. The optional [local control socket](worker-container.md#drain-before-a-planned-stop) reports drain status, not application readiness. Service-role-only
+There is no public worker health endpoint. The optional [local control socket](worker-container.md#drain-before-a-planned-stop) reports drain status, not application readiness. No code/schema compatibility marker exists either. Service-role-only
 `worker_heartbeats`, worker logs, and durable job/run activity are the health
 evidence.
 
@@ -625,7 +629,8 @@ cleanup can't stop the sandbox, so the reaper retries that stop.
 
 A process death after provider allocation but before `onSandboxCreated` records
 the ID leaves no Wallie-known row for the reaper to match. Such an unrecorded
-resource relies on provider TTL or operator cleanup.
+resource is bounded by provider TTL, and maintenance looks it up by its reserved
+operation ID after `recovery_after`.
 
 The reaper counts a sandbox as reaped only when the provider confirms the stop.
 Each connection reports `listed` (with `stopped` and `stopFailed`) or
@@ -734,7 +739,7 @@ flowchart LR
 | `workspace_resource_operations` contains a sandbox | Allocation was reserved before calling the provider. Its connection revision is fixed. Changes to that provider's credentials wait until ownership transfers or cleanup succeeds; until then the save answers `409`. A replacement for revoked credentials of the same project or account clears settled and recovery-due acquisitions itself. |
 | A recorded sandbox ID cannot be stopped            | Keep its ownership and credentials. Provider errors, missing credentials, or revision mismatches prevent hard deletion, even after the recovery deadline.                                                                                                                                                                                      |
 | An exact sandbox cleanup receipt exists            | Rotation/disconnect verified the stop before discarding credentials. Deletion accepts only the receipt for the same workspace, provider, credential revision, and sandbox ID; audit IDs remain intact.                                                                                                                                         |
-| An acquisition has no recorded ID                  | Wait through the provider acquisition deadline, requested sandbox lifetime, and a ten-minute allowance. Recovery relies on provider-enforced expiry for this crash window; it cannot discover an arbitrary unreturned ID.                                                                                                                      |
+| An acquisition has no recorded ID                  | Wait through the provider acquisition deadline, requested sandbox lifetime, and a ten-minute allowance. Recovery then looks the sandbox up by its reserved operation ID; provider-enforced expiry bounds it until then.                                                                                                                        |
 | An upload has an ambiguous outcome                 | Retain its exact bucket/path for five minutes before retry cleanup. Storage metadata writes also honor the deletion fence.                                                                                                                                                                                                                     |
 
 - Both avatar and attachment prefixes are drained in pages, including nested paths, before the database cascade. A failed list/remove keeps deletion pending.
@@ -746,7 +751,7 @@ flowchart LR
 
 ### Outbound factory delivery
 
-Open **Governance → Event subscriptions → Inspect deliveries** for the affected
+Open **Factory → Access → Event subscriptions → Inspect deliveries** for the affected
 factory and subscription. Compare the stable event ID, current state, last HTTP
 status, and next attempt time with the receiving system.
 
@@ -830,11 +835,8 @@ still rely on stale-heartbeat detection, retries, provider TTLs, and the reaper.
 ## Deployment and scaling
 
 - Deploy the web app and worker from compatible code and schema versions.
-- The hosted worker is automatically deployed by Cloudflare from its connected
-  repository. Routine merges do not need a separate manual worker deployment.
-  Verify the Cloudflare deployment's commit/version and effective configuration;
-  Vercel deployment and GitHub CI are not evidence of a successful worker deploy.
-  See [Production deployment](cloudflare-worker.md#production-deployment).
+- Cloudflare deploys the hosted worker from its connected repository. See
+  [Production deployment](cloudflare-worker.md#production-deployment).
 - Give both runtimes the required shared environment; keep service-role and
   encryption values server-side.
 - For the Node daemon, use an always-on host with restart-on-exit.
@@ -860,16 +862,13 @@ verify the exact worker before asking a host with a shorter stop budget to repla
 | Job remains running                             | Fresh heartbeat ownership, run status, `last_activity_at`, messages                                                                              | Fresh ownership means wait; stale ownership is handled by the stall timeout                                                                                    |
 | Session remains `in_progress`                   | Latest job/run status and error, provider connection, capability readiness                                                                       | Fix readiness; cancel active work through the session action when needed                                                                                       |
 | Session is `rejected` without reviewer feedback | Latest run error/cancel message and queued retry                                                                                                 | Distinguish recovery parking from human rejection before rerunning                                                                                             |
-| Orphan sandbox suspected                        | Recorded provider/revision/ID and reaper/provider logs                                                                                           | Use cancellation or the maintenance path; preserve ownership rows until cleanup                                                                                |
+| Orphan sandbox suspected                        | Recorded provider/revision/ID and reaper/provider logs                                                                                           | Use cancellation or wait for the worker's reaper; preserve ownership rows until cleanup                                                                        |
 | Linear state is stale                           | Reconciler errors/rate-limit messages                                                                                                            | Run one manager maintenance tick or wait for the next sweep                                                                                                    |
 | Connection cannot rotate                        | Active jobs/runs/checks/device-auth or mutation-lock evidence                                                                                    | Finish or cancel related work; do not delete the lock or credential row                                                                                        |
 
-The manager maintenance endpoint runs workspace-scoped stall cleanup and Linear
-reconciliation, but its sandbox-reaper call is currently global. A manager can
-therefore trigger reaping of eligible Wallie-known resources belonging to other
-workspaces. It does not process queued jobs. Treat this cross-workspace reaper
-scope as an implementation gap, and do not use the endpoint as a replacement
-worker loop.
+The manager maintenance endpoint runs stall recovery, Linear reconciliation and
+GitHub PR verification for its own workspace only. It does not reap sandboxes
+or process queued jobs, so it does not replace the worker loop.
 
 ## Unsafe manual repairs
 
@@ -900,22 +899,3 @@ A healthy deployment should provide:
    latency.
 7. Recovery of a deliberately interrupted job through stale heartbeat and retry
    in a safe test environment.
-
-## Known operational gaps
-
-- No public worker readiness/health endpoint or code/schema compatibility
-  marker exists.
-- Periodic recovery sweeps can overlap.
-- Heartbeat writes are not serialized, so a stale snapshot can overwrite a
-  newer in-flight job set.
-- Manager-triggered maintenance invokes the sandbox reaper without a workspace
-  filter.
-- The reaper cannot discover a sandbox whose provider ID was never recorded on
-  a run or capability-check row.
-- Native Cloudflare SDK transports and all twelve combinations still require
-  live qualification before production dispatch is enabled.
-
-Keep these visible during deployment work; do not silently describe the desired
-future state as current behavior.
-
-The worker passes its absolute attempt deadline into the publication RPC. PostgreSQL checks wall-clock time after ownership locks and after writes, rolling back the artifact and success transition if a lock wait crosses the deadline. Aborting the HTTP request alone is insufficient. Timed-out runs retain the controlled deadline reason in their visible run history. Deploy the forward deadline migration before updated workers; the optional RPC argument permits older workers during rollout.

@@ -70,7 +70,6 @@ definition, not by the copy in the baseline.
 ## Execution ownership
 
 Workers and control paths use these service-role-only APIs for state transitions.
-The ownerless publication and retry APIs have been removed.
 
 An execution owner is the captured `(agent_jobs.id, attempt_count)` from queue
 claim. A started run stores that attempt in `agent_runs.attempt_count`; historical
@@ -108,44 +107,6 @@ finish, while nonfinal execution cannot advance. Missing finalized token/cost
 telemetry is `unavailable`, never zero or proof of compliance. See
 [Execution budgets](execution-budgets.md) for policy revisions, metric semantics,
 and provider limitations.
-
-## Cutover rollout
-
-This change requires a coordinated deployment; old and new workers must not run
-at the same time.
-
-1. Pause web/Linear queue producers, drain in-flight old control requests,
-   and stop/drain old workers.
-2. Confirm that no job or run is `started` or `running`. Finish or explicitly
-   cancel remaining executions; queued work can remain for the new worker.
-3. Inspect the unpublished artifact report below. For each row, verify whether
-   it was ever reviewed. Restore the correct pointer for reviewed output;
-   export genuinely unpublished rows to a durable backup and remove only those
-   verified IDs in a transaction. Never bulk-delete or overwrite markdown.
-4. Apply the migrations (the worker ownership cutover, migration
-   `20261003003927_worker_ownership_cutover`, is in the schema baseline), deploy matching web and
-   worker code, then restart workers and producers.
-
-The migration freezes writes while checking readiness and removing the two old
-APIs. It fails without dropping either API when claimed work or unpublished
-current-stage artifacts remain. It does not repair or delete existing data.
-
-```sql
-select 'job' as kind, id, workspace_id, session_id, status::text
-from public.agent_jobs where status in ('started', 'running')
-union all
-select 'run', id, workspace_id, session_id, status::text
-from public.agent_runs where status in ('started', 'running');
-
-select artifact.id, artifact.workspace_id, artifact.session_id,
-       artifact.stage_slug, artifact.version, session.current_artifact_version,
-       artifact.artifact_json
-from public.session_artifacts artifact
-join public.sessions session on session.id = artifact.session_id
-join public.pipeline_stages stage on stage.id = session.current_stage_id
-where artifact.stage_slug = stage.slug
-  and artifact.version > session.current_artifact_version;
-```
 
 ## The three status domains
 
@@ -294,14 +255,10 @@ identity, predecessor ownership, and retained history) and
 `approval_handoff_concurrency.sql` (simultaneous duplicate decisions and both
 approval/rejection lock orders).
 
-### Review API deployment
-
-Apply the review-identity migration before deploying the matching web code.
-The old approval and rejection signatures are removed from the public API, so
-old clients fail closed until refreshed. Both actions require `stageId`,
-`artifactId`, and `version` from the artifact displayed to the reviewer. The
-initial detail payload includes that artifact ID; the rejection dialog keeps
-its opening snapshot even if a newer artifact arrives through realtime.
+Both actions require `stageId`, `artifactId`, and `version` from the artifact
+displayed to the reviewer. The initial detail payload includes that artifact
+ID; the rejection dialog keeps its opening snapshot even if a newer artifact
+arrives through realtime.
 
 ## Session commands
 
@@ -500,9 +457,7 @@ stable stage IDs once the factory has a published definition.
   routing. Its mappings save alone (`PUT /api/workspaces/<id>/linear-routing`
   → `save_linear_status_mappings`); that endpoint refuses a payload that also
   carries stage targets. Onboarding does not edit Linear routing: new
-  workspaces start from the defaults. The former combined save
-  (`save_linear_routing_config`, mappings plus the default factory's stage
-  routing) was dropped once no client sent it.
+  workspaces start from the defaults.
 
 ## Linear transition receipts
 
@@ -542,14 +497,9 @@ stable stage IDs once the factory has a published definition.
   and reject ambiguous latest versions. Stale downstream history remains visible
   but is excluded from `artifact.previousStages`.
 - Session creation atomically seeds a baseline receipt. Its preexisting Linear
-  stage intent is consumed without undoing explicit session creation. Migration
-  adopts existing work the same way. Canceled and manual Done are enforced even
+  stage intent is consumed without undoing explicit session creation. Canceled and manual Done are enforced even
   on the first poll; a verified Done can complete a concurrently archived session
   while preserving its archive timestamp. Routing never unarchives a session.
-- Before deploying this migration and worker together, stop/drain old workers:
-  their old reconciler performs separate writes and does not honor receipts.
-  Resume workers only with the matching implementation. No Linear backfill is
-  replayed automatically; this describes rollout requirements, not deployment.
 
 Proof: `supabase test db --local` includes sequential receipt and overlapping
 transition tests; `pnpm test src/worker/reconciler.test.ts
@@ -564,7 +514,7 @@ corruption:
 - A job is claimed by another worker first.
 - A session is archived or approved before a queued job claims it.
 - An approval or rejection observes a stale artifact version.
-- A second rejection loses the rejection-count CAS.
+- A second rejection finds the session no longer awaiting review.
 - Cancellation wins while a worker is inserting an artifact or recording a
   sandbox ID.
 - A retry collides with an existing active dedupe key.
@@ -590,7 +540,9 @@ When adding or changing a transition:
 
 ## Review promotion after canonical PR synchronization
 
-A successful code-producing attempt now has two committed phases. Checkpoint adoption durably records the artifact, checkpoint, successful run and completed job while leaving the session `in_progress` with a `session_pr_sync` pending-review gate. `processPipelineJob()` immediately calls `drainCanonicalPullRequests({ sessionId, limit: 1 })` after adoption, completion logging, and sandbox cleanup, so the canonical branch and PR are created without waiting for the 60-second maintenance tick. The worker runs a dedicated single-flight PR retry task and the Cloudflare dispatcher checks due PR work on a short alarm, so retries do not wait for the next reconciliation tick or block stall recovery. When synchronization settles, `finish_session_pr_sync` (or its merge variant) promotes the session to `awaiting_review` in the same transaction that records the PR. A 5-minute/5-attempt bounded fallback, plus `release_expired_pending_pr_reviews` during batch drains, guarantees a GitHub outage cannot strand a session in progress.
+A code-producing attempt stays `in_progress` after checkpoint adoption until its
+canonical PR synchronizes. See
+[Review gate follows canonical PR creation](git-checkpoint-lineage.md#review-gate-follows-canonical-pr-creation).
 
 ## Merge on approval
 

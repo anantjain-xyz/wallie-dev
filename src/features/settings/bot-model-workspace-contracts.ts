@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { responseCode } from "@/features/bots/response-code";
 import { BOT_MODEL_ID_MAX_LENGTH, BOT_MODEL_ID_PATTERN } from "@/lib/bots/contracts";
 import type { WorkspaceBotModel } from "@/lib/bots/workspace-model-contracts";
 
@@ -49,10 +50,7 @@ export function workspaceBotModelErrorFromResponse(
   status: number,
   body: unknown,
 ): WorkspaceBotModelErrorCode {
-  const code =
-    body && typeof body === "object" && "code" in body && typeof body.code === "string"
-      ? body.code
-      : null;
+  const code = responseCode(body);
   if (code && code in WORKSPACE_BOT_MODEL_ERROR_STATUS) return code as WorkspaceBotModelErrorCode;
   if (status === 401) return "unauthenticated";
   // `enforceRateLimit` answers 429 without a code.

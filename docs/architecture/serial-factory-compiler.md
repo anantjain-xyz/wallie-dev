@@ -33,7 +33,7 @@ This example uses `default` and `team/service` as aliases in the caller's catalo
 }
 ```
 
-The caller supplies eligible pipelines, repositories, execution and delivery policy revisions, skills, tools, active human approvers, and sandbox providers. The compiler resolves an exact ID first, then a unique alias inside the workspace. It uses the existing pipeline, agent, and sandbox settings schemas and checks the chosen model, effort, and component support. A delivery policy revision must belong to the chosen pipeline.
+The caller supplies eligible pipelines, repositories, execution and delivery policy revisions, skills, tools, active human approvers, and sandbox providers. The compiler resolves an exact ID first, then a unique alias inside the workspace. It uses the existing pipeline, agent, and sandbox settings schemas and checks the chosen model and effort. A delivery policy revision must belong to the chosen pipeline.
 
 | Repository field          | Purpose                                  |
 | ------------------------- | ---------------------------------------- |
@@ -103,8 +103,7 @@ setting (Workspace → Integrations → Run concurrency, stored in
 `workspace_agent_config`) that the job claim applies to every job in the
 workspace. The compiler still accepts and validates the field (1–20) and
 preserves it when present, so older revisions keep their digests and can be
-republished or rolled back; nothing reads it. Settings drafts no longer write
-it, and the structured editor no longer offers it.
+republished or rolled back; nothing reads it.
 
 The compiler validates each override with the same model and effort rules as
 the definition agent. It drops an override that matches the definition agent's
@@ -128,7 +127,6 @@ The compiler enforces these restrictions:
   With an OpenCode credential binding, the model must keep the same provider
   prefix (the text before `/`).
 - A definition can't combine `modelRouting` with a stage override.
-- Each selected skill must support every harness that any stage uses.
 
 A revision with a stage override can't be a benchmark comparison candidate. A
 trial replays one stage on the definition agent, so the comparison would not

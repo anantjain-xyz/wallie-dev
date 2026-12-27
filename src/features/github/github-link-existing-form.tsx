@@ -90,11 +90,7 @@ export async function GitHubLinkExistingForm({
                   method="post"
                 >
                   <input name="workspaceId" type="hidden" value={workspaceId} />
-                  <input
-                    name="installationId"
-                    type="hidden"
-                    value={String(installation.installationId)}
-                  />
+                  <input name="installationId" type="hidden" value={installation.installationId} />
                   <input name="source" type="hidden" value={source} />
                   <div className="min-w-0 flex-1 basis-48">
                     <p

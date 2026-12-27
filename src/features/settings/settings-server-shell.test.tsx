@@ -57,12 +57,10 @@ vi.mock("@/features/settings/workspace-settings-load-error", () => ({
 }));
 
 import type { SettingsSetupData, WorkspaceUsageData } from "@/features/settings/data";
+import { SettingsServerShell } from "@/features/settings/settings-server-shell";
 import {
-  SettingsServerShell,
   SettingsSectionError,
   SettingsSectionFallback,
-} from "@/features/settings/settings-server-shell";
-import {
   WorkspaceUsageSections,
   WorkspaceIntegrationsSections,
 } from "@/features/settings/settings-shared-sections";

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { AgentProvider } from "@/lib/agent-config/contracts";
 import { compileFactoryDefinition } from "@/lib/factory-definitions/compiler";
-import { workflowAuthoringGraphSchema } from "@/lib/factory-workflows/authoring-contracts";
+import { workflowDraftGraphSchema } from "@/lib/factory-definitions/workflow-schema";
 import { foremanProviderRoute } from "@/lib/factory-workflows/foreman-provider-route";
 import { loadWorkflowEditorChoices } from "@/lib/factory-workflows/reference-catalog";
 import type { Database } from "@/lib/supabase/database.types";
@@ -133,7 +133,7 @@ describe("workflow diagnostics", () => {
               join: [{ repositoryId: uuid(2, 1), writerGrant: grant, branchEdgeIds: branches }],
             },
           };
-          const issues = workflowAuthoringGraphSchema.safeParse(graph).error?.issues ?? [];
+          const issues = workflowDraftGraphSchema.safeParse(graph).error?.issues ?? [];
           const diagnostics = issues.map(({ path, message }) => ({ path, message }));
           cleanup();
           render(

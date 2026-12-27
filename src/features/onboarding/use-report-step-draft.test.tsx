@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
 import {
   applyStepDraftReport,
-  useClearStepDraftOnUnmount,
   useReportStepDraft,
   type KeyedOnboardingStepDraft,
 } from "@/features/onboarding/use-report-step-draft";
@@ -55,14 +54,6 @@ describe("useReportStepDraft", () => {
     expect(report).toHaveBeenLastCalledWith({ dirty: true, pending: true });
 
     report.mockClear();
-    unmount();
-    expect(report).toHaveBeenCalledExactlyOnceWith(clean);
-  });
-
-  it("clears without a report when only clearing on unmount", () => {
-    const report = vi.fn<(state: OnboardingStepDraftState) => void>();
-    const { unmount } = renderHook(() => useClearStepDraftOnUnmount(report));
-    expect(report).not.toHaveBeenCalled();
     unmount();
     expect(report).toHaveBeenCalledExactlyOnceWith(clean);
   });

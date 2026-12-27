@@ -84,7 +84,6 @@ function subscription(snapshot: BotUnreadSnapshot) {
     reportVerifiedUnread: vi.fn(),
     refresh: vi.fn(),
     start: () => () => {},
-    dispose: vi.fn(),
   };
   return {
     value,

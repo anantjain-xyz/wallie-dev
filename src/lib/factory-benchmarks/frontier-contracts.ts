@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   benchmarkComparisonIdSchema as id,
+  benchmarkRevisionSchema,
   MAX_BENCHMARK_COMPARISON_TRIALS,
   MAX_BENCHMARK_INFERENCE_REQUESTS_PER_TRIAL,
 } from "./comparison-contracts";
@@ -67,7 +68,7 @@ const candidateCounts = z
       counts.resolved === counts.scored + counts.nonPassFailure,
   );
 
-/** Cost derived from measured tokens and a pinned workspace price. Never measured. */
+/** `priced` is a cost derived from measured tokens and a pinned workspace price. */
 export const benchmarkCostProvenanceSchema = z.enum(["measured", "priced"]);
 
 const priceRevision = z.strictObject({
@@ -196,12 +197,7 @@ export const benchmarkFrontierSchema = z
   .strictObject({
     experimentId: id,
     snapshotAt: z.string().datetime({ offset: true }),
-    suite: z.strictObject({
-      id,
-      revisionId: id,
-      revisionNumber: z.number().int().positive(),
-      name: z.string(),
-    }),
+    suite: benchmarkRevisionSchema,
     policy: z.strictObject({
       revision: z.literal("measured-or-priced-usd-v2"),
       qualityFloorBps: basisPoints,

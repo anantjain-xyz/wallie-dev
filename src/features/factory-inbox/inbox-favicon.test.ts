@@ -3,22 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   badgedFaviconSvgDataUrl,
   buildBadgedWallieFaviconSvg,
-  formatFaviconBadgeCount,
   renderBadgedFaviconDataUrl,
 } from "./inbox-favicon";
 
 describe("Inbox favicon rendering", () => {
-  it.each([
-    [0, "0"],
-    [1, "1"],
-    [42, "42"],
-    [99, "99"],
-    [100, "99+"],
-    [1234, "99+"],
-  ])("formats %i as %s", (total, label) => {
-    expect(formatFaviconBadgeCount(total)).toBe(label);
-  });
-
   it("cuts a transparent rounded badge with the count", () => {
     const svg = buildBadgedWallieFaviconSvg("12");
     expect(svg).toContain('width="512"');

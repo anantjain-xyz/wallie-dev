@@ -13,7 +13,7 @@ import type { BotThreadSummaryState } from "./bot-summary-state";
 export type BotSummaryPanelProps = {
   botName: string;
   className?: string;
-  /** The time the summary was read at, so the first render matches the server's clock. */
+  /** The time the summary was read at: the clock its times are shown against. */
   initialNow: string;
   onAskClear: () => void;
   onCancelClear: () => void;

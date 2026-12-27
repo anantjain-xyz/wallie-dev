@@ -392,13 +392,11 @@ it("names each foreman profile's model and disables profiles that cannot run the
     id: "655d0000-0000-4000-8000-000000000021",
     digest: "b".repeat(64),
     label: "Triage · Codex gpt-6.3-astra",
-    agent: { provider: "codex", model: "gpt-6.3-astra" },
   };
   const unsupported = {
     id: "655d0000-0000-4000-8000-000000000022",
     digest: "c".repeat(64),
     label: "Build · Codex gpt-5.3-codex",
-    agent: { provider: "codex", model: "gpt-5.3-codex" },
     foremanBlocker: "model not supported by the foreman",
   };
   const routeChoices = { ...choices, profiles: [supported, unsupported] };

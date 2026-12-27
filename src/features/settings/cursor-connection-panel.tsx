@@ -8,6 +8,7 @@ import { useOptionalToast } from "@/components/ui/toast";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
+  formatStatusDate,
   isUnconfirmedRequest,
   ProviderAccessStatusFeedback,
   providerActionError,
@@ -16,8 +17,6 @@ import {
 } from "@/features/settings/provider-access-status";
 import { ProviderRemovalMenu, useProviderRemoval } from "@/features/settings/provider-removal";
 import type { CursorAuthFlowStatus, CursorConnectionStatus } from "@/lib/cursor/contracts";
-
-export type { CursorConnectionStatus } from "@/lib/cursor/contracts";
 
 const endpoint = "/api/cursor/connection";
 const activeStatuses: CursorAuthFlowStatus[] = ["starting", "processing", "prompted"];
@@ -227,7 +226,8 @@ export function CursorConnectionPanel({
           meta={
             status.expiresAt ? (
               <time dateTime={status.expiresAt}>
-                {status.expired ? "Expired on" : "Access expires"} {formatDate(status.expiresAt)}
+                {status.expired ? "Expired on" : "Access expires"}{" "}
+                {formatStatusDate(status.expiresAt)}
               </time>
             ) : null
           }
@@ -308,12 +308,4 @@ export function CursorConnectionPanel({
       {removal.dialog}
     </div>
   );
-}
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }

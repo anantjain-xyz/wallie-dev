@@ -13,17 +13,12 @@ const claimSchema = z.object({
   session_id: z.string().uuid(),
   workspace_id: z.string().uuid(),
   claim_token: z.string().uuid(),
-  policy_revision_id: z.string().uuid(),
   requirements: deliveryRequirementsSchema,
-  artifact_review_revision: z.number().int().nonnegative().safe(),
-  checkpoint_run_id: z.string().uuid(),
-  repository_id: z.string().uuid(),
   repository_full_name: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
   github_repository_id: z.number().int().positive().safe(),
   installation_id: z.number().int().positive().safe(),
   installation_suspended: z.boolean(),
   repository_archived: z.boolean(),
-  pr_epoch_id: z.string().uuid(),
   pr_number: z.number().int().positive().safe(),
   branch_name: z.string().min(1),
   base_branch: z.string().min(1),
@@ -95,7 +90,7 @@ export async function reconcileGitHubPrVerification(
         completion = {
           p_head_sha: snapshot.headSha,
           p_base_sha: snapshot.baseSha,
-          p_payload: snapshot.payload as Json,
+          p_payload: snapshot.payload,
         };
       } catch (error) {
         completion = {

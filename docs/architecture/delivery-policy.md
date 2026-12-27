@@ -1,11 +1,12 @@
 # Versioned delivery policy and verification records
 
-OP-505 establishes the configuration and persistence contract for milestone 7.
-It does not collect GitHub state or execute validation by itself. [OP-506 collects GitHub observations](github-pr-verification.md), OP-507
-captures execution evidence, and OP-508 evaluates readiness and enforces the
-final-approval delivery gate. Approving the final stage then squash-merges the
-canonical PR unless the pipeline opts out; see
-[Merge on approval](pipeline-worker-lifecycle.md#merge-on-approval).
+A delivery policy pins what must be true of a session's canonical PR before
+its final approval can deliver it. The
+[GitHub collector](github-pr-verification.md) observes the PR, the harness
+records [execution evidence](validation-evidence.md), and the
+[evaluator and gate](#readiness-evaluation-and-the-delivery-gate) enforce the
+policy. Approving the final stage then squash-merges the PR unless the pipeline
+opts out; see [Merge on approval](pipeline-worker-lifecycle.md#merge-on-approval).
 
 ## Configure a pipeline
 
@@ -65,9 +66,8 @@ known state.
 
 ## Policy decision table
 
-These are the semantics that the collectors and the readiness evaluator
-honor. Persisting this policy alone does not implement the decision algorithm;
-the table below is enforced by the evaluator and gate described above.
+The collectors, the readiness evaluator and the delivery gate enforce this
+table.
 
 | Condition                                                                                       | Required interpretation                                                                              |
 | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -96,7 +96,7 @@ absent from the readiness inputs, avoiding a circular approval gate.
 only stored state — the completed GitHub observation behind
 `session_pr_refresh_queue.last_observation_id`, the accepted checkpoint and
 canonical PR epoch, the current policy revision, the session's artifact review
-revision, open blocking review threads, and the OP-507 harness receipts bound to
+revision, open blocking review threads, and the harness receipts bound to
 the accepted commit — and derives one decision per dimension:
 
 | Dimension                    | Derived from                                                                                     | Unknown fails closed as                                                                                      |
@@ -454,8 +454,8 @@ the root comment's author type (`Bot`, `User`, other) and id, and the newest
 few comments' authors and ids. A thread is **automated** when a GitHub `Bot`
 account wrote its root comment and that Bot is not Wallie's own App (matched
 by the installation's App slug). Threads a person opened are human-only: never
-repaired, replied to, or resolved, and they keep their step-2 semantics (they
-block only when branch protection requires resolution).
+repaired, replied to, or resolved, and they
+block only when branch protection requires resolution.
 
 ### Addressed tracking
 

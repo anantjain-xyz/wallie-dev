@@ -23,7 +23,6 @@ export function AccessFormSection({
   actionLabel,
   after,
   children,
-  count,
   description,
   form,
   formId,
@@ -39,7 +38,6 @@ export function AccessFormSection({
   /** A read-only `SectionPanel` placed after the sheet. */
   after?: ReactNode;
   children?: ReactNode;
-  count?: number;
   description?: ReactNode;
   /** The create form, or null when the section is blocked or read-only. */
   form: ReactNode;
@@ -130,7 +128,6 @@ export function AccessFormSection({
         ) : null
       }
       className="scroll-mt-24"
-      count={count}
       description={description}
       headingId={`${id}-heading`}
       id={id}

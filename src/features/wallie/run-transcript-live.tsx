@@ -20,7 +20,6 @@ import { cn } from "@/lib/utils";
 
 import { TranscriptList, TranscriptRow } from "./run-transcript-row";
 
-type TranscriptState = RunTranscriptPage;
 /**
  * Where the transcript sits. The activity itself reads the same everywhere:
  * "sheet" draws its own surface, "record" fills a section of the exact run page,
@@ -231,7 +230,7 @@ function TranscriptPanel({
         (position === "older" && !isWallieRunTerminalStatus(page.runStatus))
           ? before.runStatus
           : page.runStatus;
-      let next: TranscriptState;
+      let next: RunTranscriptPage;
       if (position === "replace") {
         repairedOlderCursor.current = null;
         next = { ...page, runStatus };
@@ -463,7 +462,7 @@ export function mergeTranscriptEntries(
   return Array.from(byId.values()).sort((a, b) => a.sequence - b.sequence);
 }
 
-function TranscriptCoverage({ state }: { state: TranscriptState }) {
+function TranscriptCoverage({ state }: { state: RunTranscriptPage }) {
   if (state.expiredAt || !state.entries.length) return null;
   const end = state.entries.findLast((entry) => entry.kind === "capture_end");
   const coverage = end?.payload.coverage;

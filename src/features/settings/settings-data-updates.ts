@@ -1,15 +1,18 @@
 import type { AgentConfigEntry } from "@/app/api/agent-config/route";
-import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
+import { applyGitHubSetupHealth } from "@/features/onboarding/repository-health";
 import { withSavedAgentConfigKeys } from "@/features/onboarding/runtime-readiness";
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
-import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
 import type { SettingsPageData } from "@/features/settings/data";
+import type { CursorConnectionStatus } from "@/lib/cursor/contracts";
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
 
-export function applySandboxSettingsToData(
-  current: SettingsPageData,
+// Settings and onboarding keep these fields in the same shape, so the generic updaters serve both.
+type SetupData = Pick<SettingsPageData, "agentConfig" | "sandboxSettings" | "setupHealth">;
+
+export function applySandboxSettingsToData<Data extends SetupData>(
+  current: Data,
   settings: SandboxSettingsResponse,
-): SettingsPageData {
+): Data {
   return {
     ...current,
     sandboxSettings: settings,
@@ -27,65 +30,43 @@ export function updateGithubInSettingsData(
   return {
     ...currentData,
     github,
-    setupHealth: {
-      ...currentData.setupHealth,
-      githubInstallation: {
-        connected: Boolean(github.installation && !github.installation.suspended),
-        installationId: github.installation?.installationId ?? null,
-        status: github.installation ? "present" : "missing",
-        suspended: github.installation?.suspended ?? null,
-        targetName: github.installation?.targetName ?? null,
-        updatedAt: github.installation?.updatedAt ?? null,
-      },
-      ...buildRepositorySetupHealth(github, currentData.onboarding.selectedGithubRepositoryId),
-    },
+    setupHealth: applyGitHubSetupHealth(
+      currentData.setupHealth,
+      github,
+      currentData.onboarding.selectedGithubRepositoryId,
+    ),
   };
 }
 
-export function updateLinearRoutingInSettingsData(
-  currentData: SettingsPageData,
-  routing: SettingsPageData["linearRouting"],
-): SettingsPageData {
-  return { ...currentData, linearRouting: routing };
-}
-
+/** Only owners and admins save or delete secrets, so `secrets` is always the full list. */
 export function updateSecretsInSettingsData(
   currentData: SettingsPageData,
   secrets: SettingsPageData["workspaceSecrets"],
 ): SettingsPageData {
-  const managedLinearSecret = secrets.find((secret) => secret.key === "LINEAR_API_KEY") ?? null;
-  const linearSecret = currentData.canManage
-    ? managedLinearSecret
-    : (managedLinearSecret ?? currentData.linearSecret);
-  const linearKeyHealth: SettingsPageData["setupHealth"]["linearKey"] = currentData.canManage
-    ? {
-        configured: Boolean(linearSecret),
-        status: linearSecret ? "present" : "missing",
-        updatedAt: linearSecret?.updatedAt ?? null,
-      }
-    : currentData.setupHealth.linearKey;
-  const workspaceSecretKeys = currentData.canManage
-    ? [...new Set(secrets.map((secret) => secret.key))].sort()
-    : currentData.setupHealth.workspaceSecrets.configuredKeys;
+  const linearSecret = secrets.find((secret) => secret.key === "LINEAR_API_KEY") ?? null;
 
   return {
     ...currentData,
     linearSecret,
     setupHealth: {
       ...currentData.setupHealth,
-      linearKey: linearKeyHealth,
+      linearKey: {
+        configured: Boolean(linearSecret),
+        status: linearSecret ? "present" : "missing",
+        updatedAt: linearSecret?.updatedAt ?? null,
+      },
       workspaceSecrets: {
-        configuredKeys: workspaceSecretKeys,
+        configuredKeys: [...new Set(secrets.map((secret) => secret.key))].sort(),
       },
     },
     workspaceSecrets: secrets,
   };
 }
 
-export function updateAgentConfigInSettingsData(
-  currentData: SettingsPageData,
+export function updateAgentConfigInSettingsData<Data extends SetupData>(
+  currentData: Data,
   entries: AgentConfigEntry[],
-): SettingsPageData {
+): Data {
   const agentConfig = { ...currentData.agentConfig };
   for (const entry of entries) agentConfig[entry.key] = entry.value;
   const configuredKeys = withSavedAgentConfigKeys(
@@ -108,10 +89,10 @@ export function updateAgentConfigInSettingsData(
   };
 }
 
-export function updateCursorConnectionInSettingsData(
-  currentData: SettingsPageData,
+export function updateCursorConnectionInSettingsData<Data extends SetupData>(
+  currentData: Data,
   status: CursorConnectionStatus,
-): SettingsPageData {
+): Data {
   return {
     ...currentData,
     setupHealth: {

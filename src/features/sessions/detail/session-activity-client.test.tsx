@@ -16,8 +16,6 @@ vi.mock("@/features/wallie/session-wallie-panel", () => ({
 }));
 
 const initialData: WallieSessionData = {
-  blockingReasons: [],
-  canEnqueue: true,
   loadedMessageRunIds: [],
   mode: "project",
   nextRunCursor: null,
@@ -28,10 +26,7 @@ const initialData: WallieSessionData = {
   vercelSandboxConnection: {
     connected: true,
     lastValidationError: null,
-    projectId: "project-1",
-    projectName: "Wallie",
     status: "connected",
-    teamId: "team-1",
   },
   workspaceMembers: [],
 };

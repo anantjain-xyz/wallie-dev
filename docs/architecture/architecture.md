@@ -29,7 +29,7 @@ flowchart LR
   worker -- "Trusted checkpoint and PR publication" --> github["GitHub repository and pull request"]
   sandbox -- "Read-only checkout" --> github
   worker --> linear["Linear API"]
-  worker --> agent["Codex, Claude Code, Cursor, or OpenCode"]
+  worker --> agent["Codex, Claude Code, Cursor, OpenCode, or Pi"]
   db -. "Realtime changes" .-> user
 ```
 
@@ -57,20 +57,20 @@ not edit it by hand.
 
 ## Semantic ownership
 
-| Concept                                     | Semantic owner                                         | Important projections and consumers                     |
-| ------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------- |
-| Workspace membership and tenant isolation   | Postgres schema and RLS policies                       | Server/browser Supabase clients, route authorization    |
-| Pipeline and stage definitions              | `pipelines` and `pipeline_stages`                      | Runtime & Releases editor, session loaders, prompts     |
-| Session pinning and current stage           | `sessions.pipeline_id` and `sessions.current_stage_id` | Dashboard, worker, review route                         |
-| Atomic session creation                     | `create_session_with_first_job` RPC                    | Session creation service and initial run UI             |
-| Approval, advancement, and next-job enqueue | `approve_session_stage` RPC                            | Phase-action route and pipeline processor               |
-| Rejection and rerun orchestration           | Pipeline processor                                     | Artifact feedback, job/run rows, review UI              |
-| Active-job deduplication                    | Database partial unique index plus key builders        | Session/stage enqueue, retry, and Linear reconciliation |
-| Worker capacity and claims                  | `claim_next_agent_job` RPC plus worker scheduler       | Heartbeats and stall detector                           |
-| Sandbox lifecycle                           | Sandbox interface and provider adapters                | Pipeline processor, cancellation, reaper, Workspace UI  |
-| Agent prompt and execution                  | Prompt templates, pipeline processor, agent runners    | Workspace stage templates and versioned artifacts       |
-| Workspace secrets                           | Secret crypto and encrypted database rows              | Privileged server services and worker                   |
-| Environment configuration                   | `src/env/` plus documented runtime-only exceptions     | Web deployment and worker deployment                    |
+| Concept                                     | Semantic owner                                                        | Important projections and consumers                     |
+| ------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------- |
+| Workspace membership and tenant isolation   | Postgres schema and RLS policies                                      | Server/browser Supabase clients, route authorization    |
+| Pipeline and stage definitions              | `pipelines` and `pipeline_stages`                                     | Runtime & Releases editor, session loaders, prompts     |
+| Session pinning and current stage           | `sessions.pipeline_id` and `sessions.current_stage_id`                | Dashboard, worker, review route                         |
+| Atomic session creation                     | `create_session_with_first_job` RPC                                   | Session creation service and initial run UI             |
+| Approval, advancement, and next-job enqueue | `approve_session_stage` RPC                                           | Phase-action route and pipeline processor               |
+| Rejection and rerun orchestration           | `reject_session_stage` RPC, called through `followUpSessionCommand()` | Artifact feedback, job/run rows, review UI              |
+| Active-job deduplication                    | Database partial unique index plus key builders                       | Session/stage enqueue, retry, and Linear reconciliation |
+| Worker capacity and claims                  | `claim_next_agent_job` RPC plus worker scheduler                      | Heartbeats and stall detector                           |
+| Sandbox lifecycle                           | Sandbox interface and provider adapters                               | Pipeline processor, cancellation, reaper, Workspace UI  |
+| Agent prompt and execution                  | Prompt templates, pipeline processor, agent runners                   | Workspace stage templates and versioned artifacts       |
+| Workspace secrets                           | Secret crypto and encrypted database rows                             | Privileged server services and worker                   |
+| Environment configuration                   | `src/env/` plus documented runtime-only exceptions                    | Web deployment and worker deployment                    |
 
 When a fact appears in several surfaces, change its semantic owner first and
 derive or verify the projections. Do not solve drift by adding another copied
@@ -101,20 +101,15 @@ Use these rules when placing code:
 2. Browser code uses the browser client and public contracts. It must not reach
    service-role clients, server environment values, or secret decryption.
 3. RLS-backed server reads use the server client. The privileged-import lint
-   approves the admin client for the worker (`src/worker/**`), any route
-   handler (`src/app/**/route.ts`), and any module that imports `server-only`.
-   The lint is a direct-import restriction plus a browser-reachability check:
-   it flags unapproved modules that import a privileged module directly, and
-   it flags privileged modules reachable from configured browser entry points.
-   An ordinary server module that imports a `server-only` service which itself
-   imports admin is not flagged unless that module is also reachable from the
-   browser. It does not distinguish, within server code, between routes that
-   need service-role and routes that could use the RLS client. The choice
-   between the admin client and the RLS server client inside route handlers is
-   a code-review convention: prefer the RLS server client and
-   `requireWorkspaceAccessById` for user-scoped operations; use the admin
-   client only when bypassing RLS is required (webhooks, worker-equivalent
-   mutations, maintenance endpoints).
+   allows the admin client only in the worker runtimes and in the exact modules
+   listed in `scripts/privileged-admin-allowlist.ts`; being a route handler or
+   importing `server-only` does not qualify a module. The lint is a
+   direct-import restriction plus a browser-reachability check: a server module
+   that imports an allowlisted service is not flagged unless it is also
+   reachable from a configured browser entry point. Prefer the RLS server
+   client and `requireWorkspaceAccessById` for user-scoped operations; add an
+   allowlist entry only when bypassing RLS is required (webhooks,
+   worker-equivalent mutations, maintenance endpoints).
 4. The worker may call pipeline and integration services, but domain services
    must not depend on UI components or route response shapes.
 5. Provider-specific SDK calls stay behind agent or sandbox adapters. Generic
@@ -134,9 +129,11 @@ that consumes typed codes.
   boundary for user-session clients.
 - Stages are data. Generic pipeline execution must not assign special behavior
   to seeded stage slugs or positions.
-- Sessions are pinned to a pipeline ID when created. Editing that pipeline's
-  existing stage rows can still change prompts or ordering observed by pinned
-  sessions; pinning does not snapshot the stage rows.
+- Sessions are pinned to a pipeline ID when created. A session with
+  `execute_pinned_definition` runs the stages of its immutable factory
+  definition revision. For other sessions, pinning does not snapshot the stage
+  rows: editing the pipeline's existing stages can still change their prompts
+  or ordering.
 - Job claims, artifact publication, approval, and cancellation use scoped
   status, version, or archive guards. Callers must treat a guard miss as a
   normal race outcome.
@@ -165,7 +162,9 @@ that consumes typed codes.
 5. A guarded session update exposes the artifact as `awaiting_review`.
 6. Rejection records version-specific feedback and queues another attempt of
    the same stage. Approval records completion and advances by stage position.
-7. Approval of the final stage archives the completed session.
+7. Approval of the final stage archives the completed session, except a
+   Linear-linked one without a land stage, which stays unarchived until Linear
+   reports Done.
 
 The precise atomic and multi-step boundaries are documented in
 [Pipeline and worker lifecycle](pipeline-worker-lifecycle.md).

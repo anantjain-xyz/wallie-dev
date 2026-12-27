@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 
 import {
-  cancelAgentRunParamsSchema,
-  cancelAgentRunSchema,
+  agentRunActionParamsSchema,
+  agentRunActionSchema,
   type AgentRunCancelResponse,
 } from "@/features/wallie/contracts";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -19,8 +19,8 @@ type CancelAgentRunRouteProps = {
 
 export async function POST(request: Request, { params }: CancelAgentRunRouteProps) {
   const [payload, rawParams] = await Promise.all([request.json().catch(() => null), params]);
-  const parsedBody = cancelAgentRunSchema.safeParse(payload);
-  const parsedParams = cancelAgentRunParamsSchema.safeParse(rawParams);
+  const parsedBody = agentRunActionSchema.safeParse(payload);
+  const parsedParams = agentRunActionParamsSchema.safeParse(rawParams);
 
   if (!parsedBody.success || !parsedParams.success) {
     const firstIssue = parsedBody.error?.issues[0] ?? parsedParams.error?.issues[0];

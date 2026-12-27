@@ -103,8 +103,6 @@ function data(
   overrides: Partial<WallieSessionData> = {},
 ): WallieSessionData {
   return {
-    blockingReasons: [],
-    canEnqueue: true,
     loadedMessageRunIds: [],
     mode: "code",
     nextRunCursor: hasOlder
@@ -126,10 +124,7 @@ function data(
     vercelSandboxConnection: {
       connected: false,
       lastValidationError: null,
-      projectId: null,
-      projectName: null,
       status: "missing",
-      teamId: null,
     },
     workspaceMembers: [],
     ...overrides,

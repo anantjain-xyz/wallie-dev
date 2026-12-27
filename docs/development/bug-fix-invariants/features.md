@@ -219,15 +219,6 @@ How to read this: [README](README.md).
 - Test: `src/features/sessions/sidebar/session-sidebar-subscription.invariants.test.ts`, “holds every session exactly once after any order of live updates and page loads while all are shown”
   - With the bug back: `Counterexample: [31,0,[]]`
 
-### 12218569-2: Unfinished onboarding steps are labelled Blocked
-
-- Fix: [`12218569`](https://github.com/anantjain-xyz/wallie-dev/commit/12218569950ae249acd25a53112c9ed2b275e5e9) ([#211](https://github.com/anantjain-xyz/wallie-dev/pull/211))
-- Invariant: For every state of the pipeline, Linear and runtime steps and every readiness of their setup, buildVerifyChecklist in onboarding mode labels an unfinished step "Not finished" in the neutral tone and never "Blocked".
-- Root cause: negation-conflates-states
-- Test: `src/features/onboarding/runtime-readiness.invariants.test.ts`, “setup step items > labels every unfinished step Not finished in neutral, never Blocked, however ready its setup is”
-  - With the bug back: `AssertionError: runtime of {"linear":"completed","pipeline":"completed","runtime":"unfinished"}, ready false: expected [ 'Blocked', 'warning' ] to deeply equal [ 'Not finished', 'neutral' ]`
-- Note: The invariant covers buildVerifyChecklist. getSetupVerificationChecklist later overrides an item on purpose when the server refused to finish setup or no pipeline exists.
-
 ### 14bdb171-1: "Review execution grants" link opens the top of the Access page
 
 - Fix: [`14bdb171`](https://github.com/anantjain-xyz/wallie-dev/commit/14bdb1717d7ac551725dcb01355cfdd273c7717f) ([#976](https://github.com/anantjain-xyz/wallie-dev/pull/976))
@@ -235,7 +226,7 @@ How to read this: [README](README.md).
 - Root cause: link-misses-target-section
 - Test: `src/features/factory-definition/definition-editor.reads.invariants.test.tsx`, “definition editor reads > links Review execution grants to the grants section of the Access page, for every factory and definition”
   - With the bug back: `Counterexample: [undefined,"aa",undefined]`
-- Note: The section title is read from the page's source because the page is an async server component. The same link in workflow-editor.tsx:451 carries the fragment too.
+- Note: The section title is read from the page's source because the page is an async server component. The same link in workflow-editor.tsx (`grantsHref`) carries the fragment too.
 
 ### 15ae8c1c-1: Stage filters are ordered by session arrival
 
@@ -288,7 +279,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[],"aaa"]`
 - Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > names every visible form error in the description of the prompt and Linear fields, and announces the Linear error”
   - With the bug back: `Counterexample: [[],"https://linear.app/acme/issue/WAL-1/aaa","https://linear.app/acme/project/aaa"]`
-- Note: The title half is tested in src/features/sessions/detail/session-detail-page-client.invariants.test.tsx ("session page > names every title error, whether the title is empty or refused, in the description of the title field and announces it"). The fix covered the session page title editor, which is intact at HEAD; the List row editor was never covered (see elsewhere).
 
 ### 16f26250-1: Moving a card in realtime lost keyboard focus
 
@@ -424,14 +414,14 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [{"lifetime":83992494,"asleep":83992495,"awake":83992493,"clientSkew":-152172122,"link":2}]`
 - Note: Lifetime, awake time, sleep and clock skew are generated.
 
-### 1c52a740-3: Repeating an export after a lost response created a second export
+### 1c52a740-3: An export with a lost response offered a new creation
 
 - Fix: [`1c52a740`](https://github.com/anantjain-xyz/wallie-dev/commit/1c52a740b0bb26af41f3e95450c08fc719e7bfd2) ([#928](https://github.com/anantjain-xyz/wallie-dev/pull/928))
 - Invariant: After any sequence of lost, 5xx or unreadable answers, the snapshot form says the request is unconfirmed and offers to retry it under the same request id, until a receipt or an expired answer settles it.
 - Root cause: boolean-hides-unknown-outcome
 - Test: `src/features/factory-benchmarks/benchmark-comparison-exports.invariants.test.tsx`, “benchmark snapshot requests > say they are unconfirmed after a lost or unreadable answer, and offer to retry under the same id until a receipt or an expiry settles it”
   - With the bug back: `Counterexample: [[{"kind":"unconfirmed","reply":() => Response.json(body, { status })}]]`
-- Note: Correction to the entry: the code before the fix already kept the request id after a lost answer, so no duplicate was created. What was wrong, and what the proofs restore, is that the button still offered a new creation and a 5xx was shown as a definite failure.
+- Note: The code before the fix already kept the request id after a lost answer, so no duplicate was created. What was wrong, and what the proofs restore, is that the button still offered a new creation and a 5xx was shown as a definite failure.
 
 ### 1c52a740-4: Trial transcript showed pages from another attempt
 
@@ -563,7 +553,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["00000000-0000-1000-8000-000000000000",{"after":"00000000-0000-1000-8000-000000000000","grantAfter":"00000000-0000-1000-8000-000000000000","repoAfter":"00000000-0000-1000-8000-000000000000"},"00000000-0…`
 - Test: `src/features/factory-content/context-page-view.invariants.test.tsx`, “Context paging > leads from every empty sources page back to the first one, keeping the factory and the repository choices”
   - With the bug back: `Counterexample: ["00000000-0000-1000-8000-000000000000",{"after":"00000000-0000-1000-8000-000000000000"},false]`
-- Note: The entry says every paging link was built from the full query. The diff fixed two: "Back to first repository choices" and the missing way back from an empty sources page. "More repositories" was already right. "More sources" was not fixed and still drops the repository position at HEAD, so the invariant names the covered links and the rest is in elsewhere.
+- Note: The diff fixed two links: "Back to first repository choices" and the missing way back from an empty sources page. "More repositories" was already right; the link to more sources was fixed later and has its own test.
 
 ### 2343fa71-1: New session offered repositories of other factories and suspended installations
 
@@ -583,7 +573,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["'''\n'''","| a |\n| --- |",[],false,280]`
 - Test: `src/features/pipeline/pipeline-page-client.scroll-region.invariants.test.tsx`, “pipeline board > lets a keyboard scroll the lanes, and names what scrolls them, on every screen where the board has its own scrollbars”
   - With the bug back: `Counterexample: [[1,0],[{"height":320,"width":280},{"height":320,"width":280},{"height":320,"width":280},{"height":320,"width":280},{"height":320,"width":280},{"height":320,"width":280},{"height":320,"width":280},{"heig…`
-- Note: The third element the fix named, the session inspector's "Run input" pre, was removed in 785dc659 (#451) and nothing at HEAD renders it. Other scrolling blocks without a name are listed under elsewhere.
+- Note: The third element the fix named, the session inspector's "Run input" pre, was removed in 785dc659 (#451) and nothing at HEAD renders it.
 
 ### 23ac211f-2: Settings nested a second main landmark
 
@@ -628,7 +618,7 @@ How to read this: [README](README.md).
 - Root cause: test-waits-on-cold-import
 - Test: `src/lib/verification/code-split-test-waits.invariants.test.ts`, “onboarding tests > load a code-split component before they wait for text only it renders, or set that wait's own timeout”
   - With the bug back: `AssertionError: expected [ { line: 26, safe: false, …(1) } ] to deeply equal []`
-- Note: The race itself needs a loaded machine, so the test checks the rule instead: it builds the module graph of all onboarding tests, step loaders included, and classifies every such wait; a findBy whose text cannot be read from the call fails the scan. Limited to src/features/onboarding because other directories break the rule today (see elsewhere).
+- Note: The race itself needs a loaded machine, so the test checks the rule instead: it builds the module graph of all onboarding tests, step loaders included, and classifies every such wait; a findBy whose text cannot be read from the call fails the scan. Limited to src/features/onboarding because other directories break the rule today.
 
 ### 259681fe-1: Submitting with Enter skipped Linear URL validation
 
@@ -817,7 +807,7 @@ How to read this: [README](README.md).
 - Root cause: wrong-viewport-reference
 - Test: `src/components/ui/select-popup.invariants.test.tsx`, “SelectPopup invariants > keeps its top and bottom inside its scroll boundary and the visual viewport for every trigger position”
   - With the bug back: `Counterexample: [{"align":"end","border":{"bottom":0,"left":0,"right":0,"top":0},"bounds":{"bottom":182,"left":0,"right":270,"top":22},"listHeight":40,"scroll":{"left":0,"top":0},"trigger":{"bottom":137,"left":8,"right"…`
-- Note: Block axis only: the inline axis breaks the same rule on main (see elsewhere).
+- Note: Block axis only: the inline axis breaks the same rule on main.
 
 ### 3594552e-1: Sessions command bar and settings menus overflow narrow windows
 
@@ -859,7 +849,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[{"dismissals":[],"failure":"network"}],false]`
 - Test: `src/components/ui/destructive-confirmation-dialog.invariants.test.tsx`, “destructive confirmation invariants > keeps the 'Delete secret' confirmation open while pending and after every failure, until success or an idle cancel”
   - With the bug back: `Counterexample: [[{"dismissals":[],"failure":{"body":"{\"error\":\"Unavailable\"}","status":400}}],false]`
-- Note: The invariant names four actions because other confirmations break it on main (see elsewhere). Each action has its own test and its own proof.
+- Note: The invariant names four actions because other confirmations break it on main. Each action has its own test and its own proof.
 
 ### 3c1d60dd-1: Verify step marked completed although its check is out of date
 
@@ -1039,7 +1029,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["00000000-0000-1000-8000-000000000000",{"after":"00000000-0000-1000-8000-000000000000"}]`
 - Test: `src/app/w/[workspaceSlug]/(app)/automations/page.position.invariants.test.tsx`, “Automations page > leads from every unavailable automation or revision back to the same factory and list page”
   - With the bug back: `Counterexample: [["00000000-0000-1000-8000-000000000000"],0,{"afterId":undefined,"automation":"00000000-0000-1000-8000-000000000000","revision":undefined}]`
-- Note: A malformed automation link (query that does not parse) returns to the factory's first page by design, since its cursor cannot be trusted; it is not part of the invariant. The remaining "More sources" link is recorded under 1dc0e119-6.
+- Note: A malformed automation link (query that does not parse) returns to the factory's first page by design, since its cursor cannot be trusted; it is not part of the invariant.
 
 ### 42bfc8c2-1: Run failure cause inferred from agent activity
 
@@ -1050,7 +1040,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[{"kind":"worker_error","message_md":"tests failed: 2 of 9 #0"}],null,0,false]`
 - Test: `src/features/wallie/server.invariants.test.ts`, “run page loader > returns each failed run with its recorded failure, or none, although no activity is loaded”
   - With the bug back: `Counterexample: [[{"status":"error","recorded":"credentials","workerErrors":0},{"status":"queued","recorded":null,"workerErrors":0}]]`
-- Note: Second test in src/features/wallie/server.invariants.test.ts: 'run page loader > returns each failed run with its recorded failure, or none, although no activity is loaded'.
 
 ### 42bfc8c2-2: Error message bodies rendered without redaction
 
@@ -1068,7 +1057,7 @@ How to read this: [README](README.md).
 - Root cause: ui-server-rule-drift
 - Test: `src/features/github/github-connection-panel.invariants.test.tsx`, “names as write access every repository permission the setup guide requires with write access”
   - With the bug back: `AssertionError: expected [ 'contents' ] to deeply equal []`
-- Note: All documented permissions are enumerated and compared with the rendered sentence. Permissions required read-only are not covered: the panel omits some of them, see elsewhere.
+- Note: All documented permissions are enumerated and compared with the rendered sentence.
 
 ### 444b8fe2-1: Realtime stage change moved a card to the Other lane when its stage was not in the default pipeline snapshot
 
@@ -1154,7 +1143,7 @@ How to read this: [README](README.md).
 - Root cause: no-recovery-from-poll-error
 - Test: `src/features/settings/sandbox-capability-section.settings.invariants.test.tsx`, “sandbox check progress > follows a check that is already running through any failed polls to its result, then offers a new one”
   - With the bug back: `Counterexample: [[],"success"]`
-- Note: Corrected: at HEAD a failed poll does not end the check, so the action stays disabled until the check has a result.
+- Note: A failed poll does not end the check, so the action stays disabled until the check has a result.
 
 ### 49f27336-1: Restoring an archived stage dropped its own agent runtime
 
@@ -1197,7 +1186,7 @@ How to read this: [README](README.md).
 - Root cause: progress-kept-only-in-client-state
 - Test: `src/features/onboarding/steps/linear-step.invariants.test.tsx`, “linear step across visits > lets Continue through on a fresh visit exactly when the server holds a key, so a reload never blocks a Continue that was allowed”
   - With the bug back: `Counterexample: [false,[]]`
-- Note: The cluster entry overstates the symptom: just before this fix the shared footer already allowed Continue with a saved key. What depended on client state was the step's own completion, which needed a key test and saved routing from the same mount. A key that failed its test counts as saved after a reload; the PR documents that.
+- Note: Just before this fix the shared footer already allowed Continue with a saved key. What depended on client state was the step's own completion, which needed a key test and saved routing from the same mount. A key that failed its test counts as saved after a reload; the PR documents that.
 
 ### 4b180b85-2: Continue on a skipped Linear step marked it completed without a key
 
@@ -1216,7 +1205,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [{"status":"queued","finishedAt":null},{"data":null,"error":{"code":"08000","message":"read failed"},"status":400}]`
 - Test: `src/features/wallie/run-inspector-data.invariants.test.ts`, “run page data > answers not found for every access denial of the transcript's owner check or event read”
   - With the bug back: `Counterexample: [{"status":"queued","finishedAt":null},{"data":null,"error":{"code":"PGRST301","message":"read failed"},"status":401},false]`
-- Note: Second test for denials: 'run page data > answers not found for every access denial of the transcript's owner check or event read'. A transient failure of the owner check itself is not isolated, see elsewhere.
 
 ### 4b93c559-2: Runs filter options came only from the current page
 
@@ -1324,7 +1312,7 @@ How to read this: [README](README.md).
 - Root cause: stale-result-not-invalidated
 - Test: `src/features/onboarding/verification-presentation.invariants.test.ts`, “getSetupVerificationChecklist > asks to reconnect after an expired-credential failure exactly while the credential was not renewed since”
   - With the bug back: `Counterexample: [{"connected":true,"expired":true,"provider":"codex","suffix":"Z","updatedAfterMs":1}]`
-- Note: The record overstates the bug: 50b65470^ kept showing the old 'credential has expired, update it' text after a reconnect, but still let the check run again. The recovery step came with the same fix, so its guard has its own proof.
+- Note: 50b65470^ kept showing the old 'credential has expired, update it' text after a reconnect, but still let the check run again. The recovery step came with the same fix, so its guard has its own proof.
 
 ### 50b65470-3: Duplicate runtime variable names were silently merged
 
@@ -1352,7 +1340,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["other","repo-b",[]]`
 - Test: `src/features/onboarding/steps/repository-step.invariants.test.tsx`, “the Repository step while analyses and selections interleave > accepts a save of the setup commands only when the answer is for the repository that was saved”
   - With the bug back: `Counterexample: ["repo-a","another","not_set_up"]`
-- Note: The record is partly wrong: 50b65470^ already dropped a late answer when the selection had moved (selectedRepositoryIdRef). What it lacked was the check of the answer's own repository id, and the editor and save rendered any existing draft under the newly selected repository. Each part has its own proof.
+- Note: 50b65470^ already dropped a late answer when the selection had moved (selectedRepositoryIdRef). What it lacked was the check of the answer's own repository id, and the editor and save rendered any existing draft under the newly selected repository. Each part has its own proof.
 
 ### 50b65470-8: Setup steps displayed raw server error text
 
@@ -1428,7 +1416,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[],"receipt"]`
 - Test: `src/features/factory-definition/definition-editor.writes.invariants.test.tsx`, “definition editor writes > announces changed session repositories for the workspace once per rollback it confirmed by reading the release back, before saying so, and never for a rejected one”
   - With the bug back: `Counterexample: [[],"receipt"]`
-- Note: Covers the definition editor's own activations. Setup writes and other pages are outside the invariant; one other page violates it (see elsewhere).
+- Note: Covers the definition editor's own activations. Setup writes and other pages are outside the invariant.
 
 ### 53bcfe7f-1: Invisible link covered session row controls
 
@@ -1457,7 +1445,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[{"canManage":true,"id":"factory-0","isDefault":true,"name":"aaaa","status":"active"},{"canManage":true,"id":"factory-1","isDefault":false,"name":"aaab","status":"active"}],() => Promise.reject(new Type…`
 - Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > reads the factory list again after a refusal exactly when it says the factory is archived, denied or missing, and stops offering a factory that is gone”
   - With the bug back: `Counterexample: [[],{"code":"factory_archived","status":409}]`
-- Note: The other parts of the fix have their own tests and proofs: the shell passes its factories (src/components/app-shell/shell-header.invariants.test.tsx, "New session in the application shell > offers every active factory the shell knows while the dialog's own list is loading or has failed"), and an archived, denied or missing factory reloads the list (src/features/sessions/create-session-dialog.invariants.test.tsx, "New session dialog > reads the factory list again after a refusal exactly when it says the factory is archived, denied or missing, and stops offering a factory that is gone").
 
 ### 56699755-1: Route progress ends before the new page is usable
 
@@ -1571,7 +1558,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [0]`
 - Test: `src/features/settings/access-request-deadline.invariants.test.tsx`, “provider access requests > end an app disconnect at the deadline, wherever the server stalls”
   - With the bug back: `Counterexample: ["response",200,0]`
-- Note: Saves and sign-in starts are outside the invariant: they still have no deadline (see elsewhere).
 
 ### 5cb4f7de-4: Older provider status response overwrites a newer one
 
@@ -1619,7 +1605,7 @@ How to read this: [README](README.md).
 - Root cause: weak-response-validation
 - Test: `src/features/sessions/client.invariants.test.ts`, “isSessionPhaseMutationResult > accepts a complete result and rejects it once any one required field is missing or mistyped, including an unknown phase status or a non-string archive time”
   - With the bug back: `Counterexample: [{"archivedAt":null,"artifactVersion":0,"currentStage":{"description":"00000000-0000-1000-8000-000000000000","id":"","name":"","position":0,"slug":""},"id":"","phaseStatus":"in_progress","rejectionCount"…`
-- Note: The entry claimed archivedAt must be a valid timestamp; HEAD (and the fix) only require null or a string, so the invariant says that. Optional receipt fields (feedbackBatchId, revision\*) are not checked by the guard and not claimed.
+- Note: archivedAt only has to be null or a string, not a valid timestamp. Optional receipt fields (feedbackBatchId, revision\*) are not checked by the guard and not claimed.
 
 ### 602aa53a-4: Archive and Stop accepted a response for a different session
 
@@ -1630,7 +1616,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["00000000-0000-1000-8000-000000000000","00000000-0000-1000-8000-000000000001",null,"in_progress","2000-01-01T00:00:00.000Z"]`
 - Test: `src/features/sessions/detail/session-detail-page-client.invariants.test.tsx`, “session page > treats a run as stopped only when the answer to Stop names the open session”
   - With the bug back: `Counterexample: ["","00000000-0000-1000-8000-000000000000",0]`
-- Note: Two tests, one per part of the fix: the archive client and, in src/features/sessions/detail/session-detail-page-client.invariants.test.tsx ("session page > treats a run as stopped only when the answer to Stop names the open session"), the Stop button. The claim is limited to these mutations; approve and reject already compared the id, title and stage reads still do not (see elsewhere).
+- Note: Two tests, one per part of the fix: the archive client and, in src/features/sessions/detail/session-detail-page-client.invariants.test.tsx ("session page > treats a run as stopped only when the answer to Stop names the open session"), the Stop button. The claim is limited to these mutations; approve and reject already compared the id, title and stage reads still do not.
 
 ### 602aa53a-5: Approval success was shown although the session had not advanced
 
@@ -1655,7 +1641,7 @@ How to read this: [README](README.md).
 - Root cause: unconfirmed-state-cleared-early
 - Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > keeps replaying one unconfirmed request, in the foreground and in the background, until a conflict or a changed-options or changed-images answer releases it”
   - With the bug back: `Counterexample: [[],"denied"]`
-- Note: The entry named only success and conflict as releases; HEAD also releases on session_options_changed and session_attachments_changed, so those are in the invariant. Success closes the dialog and is not in the generated sequences.
+- Note: Besides success and conflict, session_options_changed and session_attachments_changed also release. Success closes the dialog and is not in the generated sequences.
 
 ### 602aa53a-8: Lost verification acknowledgement stopped evidence polling
 
@@ -1999,7 +1985,7 @@ How to read this: [README](README.md).
 - Root cause: wrong-layout-reference
 - Test: `src/components/ui/select-popup.invariants.test.tsx`, “SelectPopup invariants > keeps its top and bottom inside every portal container that clips its overflow”
   - With the bug back: `Counterexample: [{"align":"end","border":{"bottom":0,"left":0,"right":0,"top":0},"bounds":{"bottom":160,"left":0,"right":535,"top":0},"listHeight":40,"scroll":{"left":0,"top":0},"trigger":{"bottom":115,"left":8,"right":…`
-- Note: Block axis only: the inline axis breaks the same rule on main (see elsewhere).
+- Note: Block axis only: the inline axis breaks the same rule on main.
 
 ### 76c75ce2-2: Select popup origin ignores container border and scroll offset
 
@@ -2045,7 +2031,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [null]`
 - Test: `src/features/settings/administrative-writes.invariants.test.tsx`, “administrative writes > say the outcome of leaving a workspace is unconfirmed after a lost or malformed answer, but not after a 401, 403 or 404”
   - With the bug back: `Counterexample: [null]`
-- Note: Every handler has its own proof, as do the registration lock and the receipt checks. A 5xx answer to a factory access change is outside the invariant because the code at HEAD breaks it there (see elsewhere).
+- Note: Every handler has its own proof, as do the registration lock and the receipt checks. A 5xx answer to a factory access change is outside the invariant because the code at HEAD breaks it there.
 
 ### 77aba72d-2: Pipeline cards showed a raw Linear UUID as the issue label
 
@@ -2279,7 +2265,7 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: {"connections":{"daytona":"none","e2b":"none","vercel":"none"},"defaultProvider":"vercel","enabled":["vercel"]}: Connect Vercel Sandbox before running Wallie sessions.: expected 'Connect Vercel Sandbox b…`
 - Test: `src/features/wallie/utils.invariants.test.ts`, “wallie blocking reasons > asks for any sandbox provider, naming none, whenever the default provider has no saved connection”
   - With the bug back: `AssertionError: {"chosen":{"provider":"vercel","providerLabel":"Vercel Sandbox"},"hasActiveRun":false,"mode":"code","status":"missing"}: expected 'Connect Vercel Sandbox in workspace s…' to match /^Connect a sandbox pro…`
-- Note: Two proofs: the setup checklist and buildWallieBlockingReasons. The cluster entry omitted the disabled default, which the detail names on purpose.
+- Note: Two proofs: the setup checklist and buildWallieBlockingReasons. The detail also names the disabled default on purpose.
 
 ### 864994ac-1: Unknown status rendered an empty label
 
@@ -2350,7 +2336,7 @@ How to read this: [README](README.md).
 - Root cause: undefined-css-class
 - Test: `src/app/globals.class-names.invariants.test.ts`, “class names > are defined by the Tailwind theme or a stylesheet wherever a component writes one, apart from the listed names”
   - With the bug back: `AssertionError: expected [ [ 'bg-surface', …(1) ] ] to deeply equal []`
-- Note: Compiles globals.css with Tailwind and checks each class emits a rule. Names that emit nothing today are listed in the test: hook classes, and the live defects given in elsewhere.
+- Note: Compiles globals.css with Tailwind and checks each class emits a rule. Names that emit nothing today are listed in the test.
 
 ### 8a2d574e-2: Native title tooltips hid information from keyboard and touch users
 
@@ -2369,7 +2355,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [{"answers":[{"failure":null,"status":"queued","tick":1},{"failure":null,"status":"queued","tick":1}],"order":[1,0]}]`
 - Test: `src/features/wallie/session-wallie-panel.live.invariants.test.tsx`, “SessionWalliePanel live updates > applies the runs of a pending run history read unless the page was hidden before it settled”
   - With the bug back: `Counterexample: ["queued","success",1]`
-- Note: After pagehide only the data is covered: the failure of such a read still reaches the panel at HEAD, see elsewhere.
+- Note: After pagehide only the data is covered: the failure of such a read still reaches the panel at HEAD.
 
 ### 8c267802-1: The account menu overlaps the header divider
 
@@ -2521,7 +2507,7 @@ How to read this: [README](README.md).
 - Root cause: stale-conflated-with-missing
 - Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > lays out the same fields, workflow choice aside, for fresh, refreshing and out-of-date options, and enables Start only for fresh ones”
   - With the bug back: `Counterexample: [{"canAutoApprovePlanStage":false,"canDraftSpecification":false,"linearIssueLinking":false,"repositories":1,"stages":1},null]`
-- Note: The workflow choice is excluded because HEAD still violates the rule there (see elsewhere).
+- Note: The workflow choice is excluded because HEAD still violates the rule there.
 
 ### 9140d2c4-2: New session options were preloaded only once per page
 
@@ -2639,10 +2625,10 @@ How to read this: [README](README.md).
 ### 99c42313-1: Sandbox check shown as Blocked while running, not started or failed
 
 - Fix: [`99c42313`](https://github.com/anantjain-xyz/wallie-dev/commit/99c42313b72bf7bee40b1badbc1c6d30d042beaf) ([#153](https://github.com/anantjain-xyz/wallie-dev/pull/153))
-- Invariant: For every checklist mode, check state, connection and repository, the sandbox check item shows Blocked exactly without a sandbox connection, Unavailable with a connection but no repository, and otherwise the label and tone of its check state; and with both, the setup-check row status differs for never run, running, passed and failed.
+- Invariant: For every checklist mode, check state, connection and repository, the sandbox check item shows Blocked exactly without a sandbox connection, Unavailable with a connection but no repository, and otherwise the label of its check state; and with both, the setup-check row status differs for never run, running, passed and failed.
 - Root cause: enum-not-exhaustive
-- Test: `src/features/onboarding/runtime-readiness.invariants.test.ts`, “sandbox capability check item > gives every check state its own label, tone and row status, and says Blocked only without a sandbox connection”
-  - With the bug back: `AssertionError: onboarding, null, connected true, repository false: expected [ 'Blocked', 'warning' ] to deeply equal [ 'Unavailable', 'neutral' ]`
+- Test: `src/features/onboarding/runtime-readiness.invariants.test.ts`, “sandbox capability check item > gives every check state its own label and row status, and says Blocked only without a sandbox connection”
+  - With the bug back: `AssertionError: onboarding, null, connected true, repository false: expected 'Blocked' to be 'Unavailable' // Object.is equality`
 - Note: Two proofs: the checklist item, and the row status that both tables now show.
 
 ### 9b1ae914-1: New session dialog hung on Loading when its chunk failed
@@ -2774,7 +2760,7 @@ How to read this: [README](README.md).
 - Root cause: state-guard-race
 - Test: `src/features/wallie/session-wallie-panel.retry.invariants.test.tsx`, “SessionWalliePanel retries > sends one retry request for any clicks made before that request settles”
   - With the bug back: `Counterexample: [["run-1","run-1"],"failed"]`
-- Note: Limited to retry requests: Stop has no synchronous guard, see elsewhere.
+- Note: Limited to retry requests: Stop has no synchronous guard.
 
 ### ad11305b-2: A link to a missing screenshot said no screenshots were recorded or nothing
 
@@ -2939,7 +2925,7 @@ How to read this: [README](README.md).
 ### b87bb1d1-1: Route progress never finishes on pages with an active run
 
 - Fix: [`b87bb1d1`](https://github.com/anantjain-xyz/wallie-dev/commit/b87bb1d14c93c762c58ed988225fc667a539336e) ([#429](https://github.com/anantjain-xyz/wallie-dev/pull/429))
-- Invariant: For every mix of busy status regions, a page with a heading counts as usable unless a route skeleton is mounted; no loading.tsx counts as usable on its own, and none does beside a heading except the seven unmarked files listed under elsewhere.
+- Invariant: For every mix of busy status regions, a page with a heading counts as usable unless a route skeleton is mounted; no loading.tsx counts as usable on its own, and none does beside a heading except the seven unmarked files.
 - Root cause: overbroad-selector
 - Test: `src/components/ui/route-progress.invariants.test.tsx`, “route progress invariants > counts a page as usable for every mix of busy regions unless one is a route skeleton”
   - With the bug back: `Counterexample: [[{"busy":false,"marker":true,"role":"status"}]]`
@@ -3036,7 +3022,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [[],false]`
 - Test: `src/features/onboarding/pipeline-stage-editor.invariants.test.tsx`, “onboarding stage approvers > tells apart approvers who share a name by their details, unless two of them have no email”
   - With the bug back: `Counterexample: [[]]`
-- Note: Two proofs, for the label and for the details. Narrowed: at HEAD two members with the same name and role and no email still read the same, and the onboarding editor replaces the label of unnamed approvers (see elsewhere).
+- Note: Two proofs, for the label and for the details. Narrowed: at HEAD two members with the same name and role and no email still read the same, and the onboarding editor replaces the label of unnamed approvers.
 
 ### be866a24-4: A failed Linear policy load could not be retried
 
@@ -3434,7 +3420,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [false,[5,4],{"kind":"move","offPage":true,"pick":0,"stage":0},[]]`
 - Test: `src/features/pipeline/pipeline-page-client.realtime.invariants.test.tsx`, “pipeline page realtime invariants > converges to the database's lane counts and cards after realtime traffic that includes an unloaded session's restore, except for deletes on a one-factory board”
   - With the bug back: `Counterexample: [false,[5,4],{"kind":"restore","offPage":true,"pick":0,"stage":0},[]]`
-- Note: One-factory boards ignore deletes of unloaded sessions at HEAD, so the title and generator exclude them; see elsewhere.
+- Note: One-factory boards ignore deletes of unloaded sessions at HEAD, so the title and generator exclude them.
 
 ### d5ba6e1f-3: A slow "load more" response brought moved or deleted cards back
 
@@ -3445,7 +3431,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [false,4,0,[{"kind":"edit","offPage":true,"pick":0,"stage":0}]]`
 - Test: `src/features/pipeline/pipeline-page-client.realtime.invariants.test.tsx`, “pipeline page realtime invariants > pages the workspace that is open, unaffected by a page still loading for the previous one”
   - With the bug back: `Counterexample: [4,4,false]`
-- Note: One-factory boards ignore deletes of unloaded sessions at HEAD, so the title and generator exclude them; see elsewhere.
+- Note: One-factory boards ignore deletes of unloaded sessions at HEAD, so the title and generator exclude them.
 
 ### d5ba6e1f-4: An in-flight read repopulated the repository cache after it was invalidated
 
@@ -3806,7 +3792,6 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["missing",{"completed_steps":[],"current_step":"github","status":"not_started"}]`
 - Test: `src/features/onboarding/flow.invariants.test.ts`, “onboardingSetupAction > setup is offered to every role until it is completed, also in a workspace without an onboarding row”
   - With the bug back: `AssertionError: {"canManage":true,"row":null}: expected 'nothing' to be 'Resume setup' // Object.is equality`
-- Note: The second half is proven by "onboardingSetupAction > setup is offered to every role until it is completed, also in a workspace without an onboarding row" in src/features/onboarding/flow.invariants.test.ts.
 
 ### e624ff5e-1: Approve button collapsed below its padded width beside Request changes
 
@@ -3988,12 +3973,12 @@ How to read this: [README](README.md).
 ### f6c14ea8-1: Verify setup ignored changes made in other sections
 
 - Fix: [`f6c14ea8`](https://github.com/anantjain-xyz/wallie-dev/commit/f6c14ea8383d2ea6effc00d995675744cdec715f) ([#344](https://github.com/anantjain-xyz/wallie-dev/pull/344))
-- Invariant: On first mount, Verify setup reflects every change that another Settings section saved, and Repository every GitHub change, once and in order, wherever the mount falls among the changes.
+- Invariant: On first mount, Verify setup reflects every saved change from a Settings section that affects it, and Repository every GitHub change, once and in order, wherever the mount falls among the changes.
 - Root cause: missed-event-no-reconcile
 - Test: `src/features/settings/islands/settings-islands.invariants.test.tsx`, “Settings islands > Verify setup shows every settings change and Repository every GitHub change, once and in order, whether made before or after the island mounts”
   - With the bug back: `Counterexample: [[{"kind":"other"}],1,0]`
-- Test: `src/features/settings/islands/settings-islands.invariants.test.tsx`, “Settings islands > Verify setup shows what every other Settings section last saved, whether that was before or after the island mounts”
-  - With the bug back: `Counterexample: [["sandbox","github","linearRouting","agentConfig","repository","workspaceSecrets"],0]`
+- Test: `src/features/settings/islands/settings-islands.invariants.test.tsx`, “Settings islands > Verify setup shows what every section that affects it last saved, whether that was before or after the island mounts”
+  - With the bug back: `Counterexample: [["sandbox","github","agentConfig","repository","workspaceSecrets"],0]`
 - Note: The second test in the same file covers each section that must announce its change; the first covers replay, order and isolation between workspaces. Cursor status, added later, is not generated.
 
 ### f6c14ea8-2: Links to a still-loading settings section did not scroll
@@ -4013,7 +3998,7 @@ How to read this: [README](README.md).
 - Root cause: emoji-presentation-text-glyph
 - Test: `src/components/app-shell/app-shell.layout.invariants.test.tsx`, “app shell layout > shows no character that a phone may draw as an emoji, in the shell or its phone drawer, on any page”
   - With the bug back: `AssertionError: /w/acme: expected [ '↗', '↗' ] to deeply equal []`
-- Note: Limited to the shell because other components still use such characters; they are listed as live.
+- Note: Limited to the shell because other components still use such characters.
 
 ### f70cf2b7-1: Archived sessions show a 'Wallie is not ready to run' warning
 
@@ -4171,7 +4156,7 @@ How to read this: [README](README.md).
 - Invariant: For every assertion on state set by an effect or a later render, the test uses a retrying assertion.
 - Root cause: test-asserts-before-settled
 - Outcome: **no-test**
-- Reason: The defect was only in tests. The product code these assertions check did not change for this item (the one product change of #1200, the freshness link name, is another item). Taking the two waitFor wrappers out of a copy of capability-probe.test.tsx gave 3 passing and 2 failing runs out of 5, so the old defect cannot be caught on every run. The five opt-in Analytics specs need a real browser, a production build and a seeded Supabase with the WALLIE*FACTORY*\*\_E2E flags, which neither CI nor this container provides, and a scan for assertions that should retry cannot tell a settled state from an unsettled one.
+- Reason: The defect was only in tests. The product code these assertions check did not change for this item (the one product change of #1200, the freshness link name, is another item). Taking the two waitFor wrappers out of a copy of capability-probe.test.tsx gave 3 passing and 2 failing runs out of 5, so the old defect cannot be caught on every run. The five opt-in Analytics specs need a real browser, a production build and a seeded Supabase with the `WALLIE_FACTORY_*_E2E` flags, which neither CI nor this container provides, and a scan for assertions that should retry cannot tell a settled state from an unsettled one.
 
 ### ff0c2ff4-1: Automation edits were lost on navigation, including browser Back
 

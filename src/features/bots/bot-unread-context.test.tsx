@@ -38,7 +38,6 @@ describe("BotUnreadProvider", () => {
       reportVerifiedUnread: vi.fn(),
       refresh: vi.fn(),
       start: () => mocks.stop,
-      dispose: vi.fn(),
     });
     const view = render(
       <BotUnreadProvider memberId="m" workspaceId="w" workspaceSlug="acme">

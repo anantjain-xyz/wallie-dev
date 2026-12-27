@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CandidateSmokeTest } from "@/lib/factory-definitions/candidate-smoke-contracts";
 
-import { SANDBOX_CHECK_REASON, publishBadge, publishReadiness } from "./publish-readiness";
+import { publishBadge, publishReadiness } from "./publish-readiness";
 
 const capabilityReason =
   "A current capability check is required for this repository, sandbox, and agent.";
@@ -29,7 +29,6 @@ const base: Input = {
   conflict: false,
   dirty: false,
   busy: false,
-  sandboxCurrent: true,
   activationNumber: 2,
   tests: {
     eligible: false,
@@ -37,6 +36,7 @@ const base: Input = {
       eligible: false,
       reason: "A current passing smoke test is required for the exact factory candidate.",
       activationNumber: 2,
+      testId: null,
       canTest: true,
       blocker: "test",
     },
@@ -46,8 +46,8 @@ const base: Input = {
     error: null,
   },
 };
-const withTests = (tests: Partial<Input["tests"]>, input: Partial<Input> = {}) =>
-  publishReadiness({ ...base, ...input, tests: { ...base.tests, ...tests } });
+const withTests = (tests: Partial<Input["tests"]>) =>
+  publishReadiness({ ...base, tests: { ...base.tests, ...tests } });
 
 describe("publishReadiness", () => {
   it("names a missing sandbox check as the blocker and links to it, not to a test", () => {
@@ -56,6 +56,7 @@ describe("publishReadiness", () => {
         eligible: false,
         reason: capabilityReason,
         activationNumber: 2,
+        testId: null,
         canTest: false,
         blocker: "prerequisite",
       },
@@ -68,30 +69,6 @@ describe("publishReadiness", () => {
       recovery: { href: "#capability-check", label: "Go to sandbox check" },
     });
     expect(publishBadge(result.state)).toEqual({ tone: "neutral", text: "Blocked" });
-  });
-
-  it("falls back to the page's sandbox check when the database doesn't name a blocker", () => {
-    const eligibility = { eligible: false, reason: capabilityReason, activationNumber: 2 };
-    expect(withTests({ eligibility }, { sandboxCurrent: false })).toMatchObject({
-      state: "blocked",
-      reason: SANDBOX_CHECK_REASON,
-      recovery: { href: "#capability-check" },
-    });
-    expect(withTests({ eligibility }, { sandboxCurrent: true }).state).toBe("needs-test");
-  });
-
-  it("trusts the database over a stale local sandbox check", () => {
-    expect(withTests({}, { sandboxCurrent: false }).state).toBe("needs-test");
-    expect(
-      withTests(
-        {
-          eligible: true,
-          eligibility: { eligible: true, reason: null, activationNumber: 2, blocker: null },
-          tests: [receipt("passed")],
-        },
-        { sandboxCurrent: false },
-      ).state,
-    ).toBe("ready");
   });
 
   it("offers a test only when a passing receipt is all that's missing", () => {
@@ -134,7 +111,14 @@ describe("publishReadiness", () => {
   it("is ready only when the database confirms a passing receipt", () => {
     const result = withTests({
       eligible: true,
-      eligibility: { eligible: true, reason: null, activationNumber: 2, blocker: null },
+      eligibility: {
+        eligible: true,
+        reason: null,
+        activationNumber: 2,
+        testId: receipt("passed").id,
+        canTest: true,
+        blocker: null,
+      },
       tests: [receipt("passed")],
     });
     expect(result).toMatchObject({ state: "ready", reason: null, recovery: null });
@@ -148,13 +132,16 @@ describe("publishReadiness", () => {
           eligible: false,
           reason: "A newer draft is available. Reload the definition before publishing.",
           activationNumber: 2,
+          testId: null,
           canTest: false,
           blocker: "candidate",
         },
       }),
     ).toMatchObject({ state: "blocked", recovery: { href: "#definition-edit-controls" } });
     expect(
-      withTests({ eligibility: { eligible: false, reason: null, activationNumber: 3 } }),
+      withTests({
+        eligibility: { ...base.tests.eligibility!, reason: null, activationNumber: 3 },
+      }),
     ).toMatchObject({ state: "blocked", reason: expect.stringMatching(/revision changed/) });
     expect(publishReadiness({ ...base, writeRecovery: true }).recovery?.href).toBe(
       "#definition-write-status",

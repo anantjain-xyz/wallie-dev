@@ -404,10 +404,7 @@ async function completeCandidateSmoke({
             error instanceof SandboxConnectionInvalidError;
           throw error;
         }
-        if (
-          connection.provider !== profile ||
-          connection.revision !== reserved.sandbox_connection_revision
-        ) {
+        if (connection.revision !== reserved.sandbox_connection_revision) {
           blocked = true;
           throw new Error("The sandbox connection changed after this test was reserved.");
         }

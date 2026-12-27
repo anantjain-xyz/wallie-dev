@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import { useHistoryLeaveGuard } from "@/components/app-shell/history-traversal-guard";
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
@@ -124,16 +124,13 @@ export function useFactoryPageLeaveGuard(
   { description, keepsEdits }: { description: string; keepsEdits?: KeepsEdits },
 ) {
   const { confirmDiscard, dialog } = useDiscardChangesDialog();
-  const confirmLeave = useCallback(
-    (leave: () => void) =>
-      confirmDiscard({
-        actionLabel: "Discard and leave",
-        description,
-        onDiscard: leave,
-        title: "Leave without saving?",
-      }),
-    [confirmDiscard, description],
-  );
+  const confirmLeave = (leave: () => void) =>
+    confirmDiscard({
+      actionLabel: "Discard and leave",
+      description,
+      onDiscard: leave,
+      title: "Leave without saving?",
+    });
   const historyNotice = usePageLeaveGuard(dirty, {
     confirmLeave,
     keepsEdits: keepsEdits ?? ((destination) => isSameFactoryPageLink(destination, factoryId)),

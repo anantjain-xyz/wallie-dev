@@ -361,21 +361,10 @@ MCP configuration.
 
 ## Continuity release contract
 
-The database release control starts paused. Fresh-session enrollment is explicit
-and immutable; pre-release sessions require a new session rather than a guessed
-head import. Admission/revision checks span claim, execution start and canonical
-promotion; pause defers unstarted claims without failing their generation. Durable
-checkpoint recovery remains available while paused. See
-[Worker operations](../deployment/worker-operations.md#controlled-checkpoint-continuity-release)
-for operator enable/disable, legacy recovery and retention steps.
-
-The opt-in `pnpm check:continuity` fixture exercises the actual processor and DB
-with deterministic runner/provider boundaries; real-provider qualification uses
-`scripts/smoke-continuity-release.ts`. Both record exact input/output lineage,
-review transitions, restart recovery and stable canonical PR identity. Ordinary
-`pnpm test` remains independent of a local database. Candidate cleanup retires
-only unadopted, expired owned refs after seven days and cannot delete referenced
-lineage; private payload-retention exceptions are documented in Worker operations.
+See [Worker operations](../deployment/worker-operations.md#controlled-checkpoint-continuity-release)
+for enrollment, pause behavior, operator commands, recovery and retention, and
+[its isolated release proof](../deployment/worker-operations.md#isolated-release-proof)
+for qualification.
 
 ## Factory qualification
 

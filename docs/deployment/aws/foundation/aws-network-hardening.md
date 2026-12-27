@@ -47,7 +47,7 @@ node scripts/prepare-aws-network-hardening.mjs \
 
 ## Plan and apply
 
-Run after this PR is merged, using the existing backend configuration and AWS login profile.
+Run from reviewed, merged configuration, using the existing backend configuration and AWS login profile.
 
 ```sh
 export AWS_PROFILE=wallie-staging

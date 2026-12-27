@@ -35,7 +35,7 @@ export function BotSpendAllowance({ spend }: { spend: BotMemberSpend }) {
     <section
       aria-labelledby={headingId}
       className="rounded-content border border-border p-3"
-      data-bot-spend-allowance={limitUsd === null ? "no-limit" : (spendLevel ?? "under")}
+      data-bot-spend-allowance={spendLevel ?? "no-limit"}
     >
       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted" id={headingId}>
         Your last 24 hours, all your bots

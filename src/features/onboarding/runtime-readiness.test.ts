@@ -463,25 +463,6 @@ describe("buildVerifyChecklist", () => {
     expect(sandboxItem({ latestSandboxCapabilityCheck: null })).toMatchObject({
       passed: false,
       statusLabel: "Not started",
-      statusTone: "neutral",
-    });
-    const legacyPending = {
-      ...currentCheck,
-      agentModel: null,
-      agentProvider: null,
-      sandboxConnectionRevision: null,
-      sandboxProvider: null,
-      sandboxVercelProjectId: null,
-      sandboxVercelTeamId: null,
-      status: "running" as const,
-    };
-    expect(
-      capabilityCheckMatchesCurrentSetup(health({ latestSandboxCapabilityCheck: legacyPending })),
-    ).toBe(false);
-    expect(sandboxItem({ latestSandboxCapabilityCheck: legacyPending })).toMatchObject({
-      passed: false,
-      statusLabel: "Running",
-      statusTone: "accent",
     });
     expect(
       sandboxItem({
@@ -491,7 +472,7 @@ describe("buildVerifyChecklist", () => {
           status: "error",
         },
       }),
-    ).toMatchObject({ passed: false, statusLabel: "Failed", statusTone: "danger" });
+    ).toMatchObject({ passed: false, statusLabel: "Failed" });
     expect(
       sandboxItem({
         latestSandboxCapabilityCheck: null,
@@ -502,7 +483,7 @@ describe("buildVerifyChecklist", () => {
           status: "missing",
         },
       }),
-    ).toMatchObject({ passed: false, statusLabel: "Unavailable", statusTone: "neutral" });
+    ).toMatchObject({ passed: false, statusLabel: "Unavailable" });
   });
 
   it("shows a current reservation without agent metadata as running, not ready", () => {
@@ -526,26 +507,7 @@ describe("buildVerifyChecklist", () => {
     expect(checklist.find((item) => item.id === "sandbox")).toMatchObject({
       passed: false,
       statusLabel: "Running",
-      statusTone: "accent",
     });
-  });
-
-  it("keeps Settings-mode readiness vocabulary (no step-completion override)", () => {
-    const checklist = buildVerifyChecklist({
-      agentConfig: health().agentConfig.values,
-      health: health({
-        defaultPipeline: { configured: false, pipelineId: null, stageCount: 0, status: "missing" },
-      }),
-      mode: "settings",
-      onboarding: onboarding({ completedSteps: [], skippedSteps: [] }),
-    });
-    const pipeline = checklist.find((entry) => entry.id === "pipeline");
-
-    // Settings mode tracks readiness, so an unconfigured pipeline keeps the default
-    // Ready/Blocked vocabulary (no statusLabel override) consistent with Health.
-    expect(pipeline?.passed).toBe(false);
-    expect(pipeline?.statusLabel).toBeUndefined();
-    expect(pipeline?.statusTone).toBeUndefined();
   });
 
   it("treats skipped optional steps as satisfied", () => {
@@ -673,7 +635,6 @@ describe("buildVerifyChecklist", () => {
       detail: "Run a sandbox capability check for the connected Vercel Sandbox account.",
       passed: false,
       statusLabel: "Stale",
-      statusTone: "warning",
     });
   });
 
@@ -700,7 +661,6 @@ describe("buildVerifyChecklist", () => {
     expect(checklist.find((item) => item.id === "sandbox")).toMatchObject({
       passed: false,
       statusLabel: "Stale",
-      statusTone: "warning",
     });
   });
 

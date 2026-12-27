@@ -8,13 +8,7 @@ import { canSkipOnboardingStep, type OnboardingStepRailItem } from "@/features/o
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 import { cn } from "@/lib/utils";
 
-type StepStatus =
-  | "available"
-  | "blocked"
-  | "completed"
-  | "needs-check"
-  | "not-recorded"
-  | "skipped";
+type StepStatus = "available" | "completed" | "needs-check" | "not-recorded" | "skipped";
 
 /**
  * One status signal per row: a glyph, plus this word for screen readers. Only
@@ -22,7 +16,6 @@ type StepStatus =
  */
 const statusWords: Record<StepStatus, { visible: boolean; word: string }> = {
   available: { visible: false, word: "Not finished" },
-  blocked: { visible: false, word: "Blocked" },
   completed: { visible: false, word: "Completed" },
   "needs-check": { visible: true, word: "Needs check" },
   "not-recorded": { visible: false, word: "Not recorded" },
@@ -31,7 +24,6 @@ const statusWords: Record<StepStatus, { visible: boolean; word: string }> = {
 
 const segmentTones: Record<StepStatus, string> = {
   available: "bg-border-strong",
-  blocked: "bg-border-strong",
   completed: "bg-success",
   "needs-check": "bg-warning",
   "not-recorded": "bg-border-strong",
@@ -67,7 +59,7 @@ function StepGlyph({
         status === "completed" && "bg-success-soft text-success",
         status === "needs-check" && "bg-warning-soft text-warning",
         status === "skipped" && "border border-dashed border-border-strong text-muted",
-        (status === "available" || status === "blocked" || status === "not-recorded") &&
+        (status === "available" || status === "not-recorded") &&
           (isActive
             ? "border border-current text-accent"
             : "border border-border-strong text-muted"),
@@ -170,7 +162,7 @@ export function SetupStepList({
                   "settings-anchor w-full justify-start text-left disabled:cursor-not-allowed disabled:opacity-60",
                   step.isActive && "settings-anchor-active",
                 )}
-                disabled={!canSelect || !step.isNavigable}
+                disabled={!canSelect}
                 // The list collapses once the step actually changes: a discard
                 // prompt returns focus here, so it must stay visible until then.
                 onClick={(event) => onSelect(step.id, event.currentTarget)}

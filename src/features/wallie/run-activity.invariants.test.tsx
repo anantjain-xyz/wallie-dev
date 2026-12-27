@@ -332,10 +332,7 @@ describe("wallie run card invariants", () => {
             vercelSandboxConnection: {
               connected: false,
               lastValidationError: null,
-              projectId: null,
-              projectName: null,
               status: "missing",
-              teamId: null,
             },
           }).runs;
           const live = messages.map((row, index) => ({

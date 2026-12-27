@@ -28,6 +28,7 @@ import {
   isUnconfirmedSessionWrite,
   sessionWriteRejection,
 } from "@/features/sessions/write-outcome";
+import { buildWorkspaceMemberIndex } from "@/features/workspace-members/model";
 import type { WorkspaceMember } from "@/features/workspace-members/types";
 import type {
   AgentRunActionErrorResponse,
@@ -54,7 +55,12 @@ import {
   mapActivityEvent,
   mapRealtimeWorkerMessage,
 } from "@/features/wallie/activity-events";
-import type { WallieRun, WallieRunMessage, WallieSessionData } from "@/features/wallie/types";
+import type {
+  WallieRun,
+  WallieRunMessage,
+  WallieRunMode,
+  WallieSessionData,
+} from "@/features/wallie/types";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import {
   loadSupabaseBrowserClient,
@@ -341,21 +347,10 @@ function SessionWalliePanelContent({
     nowMs,
     stallTimeoutMs: initialData.stallTimeoutMs,
   });
-  const memberIndex = useMemo(() => {
-    const nextIndex = new Map<string, WorkspaceMember>();
-
-    for (const member of initialData.workspaceMembers) {
-      nextIndex.set(member.id, member);
-    }
-
-    for (const run of initialData.runs) {
-      if (run.requestedByMember) {
-        nextIndex.set(run.requestedByMember.id, run.requestedByMember);
-      }
-    }
-
-    return nextIndex;
-  }, [initialData.runs, initialData.workspaceMembers]);
+  const memberIndex = useMemo(
+    () => buildWorkspaceMemberIndex(initialData.workspaceMembers),
+    [initialData.workspaceMembers],
+  );
   useEffect(() => {
     if (appliedSessionIdRef.current === session.id) {
       setRuns((current) => mergeWallieRuns(current, initialData.runs));
@@ -704,19 +699,11 @@ function SessionWalliePanelContent({
     recovery,
   ]);
 
-  const blockingReasons = buildWallieBlockingReasons({
-    hasActiveRun,
-    mode: initialData.mode,
-    repository: initialData.repository,
-    requiresVercelSandbox: initialData.requiresVercelSandbox,
-    vercelSandboxConnection: initialData.vercelSandboxConnection,
-  }).filter((reason) => reason.code !== "active_run");
-
-  const runBlockingReasons = useCallback(
-    (run: WallieRun) =>
+  const blockingReasonsFor = useCallback(
+    (mode: WallieRunMode) =>
       buildWallieBlockingReasons({
         hasActiveRun: false,
-        mode: run.runType,
+        mode,
         repository: initialData.repository,
         requiresVercelSandbox: initialData.requiresVercelSandbox,
         vercelSandboxConnection: initialData.vercelSandboxConnection,
@@ -728,6 +715,7 @@ function SessionWalliePanelContent({
     ],
   );
 
+  const blockingReasons = blockingReasonsFor(initialData.mode);
   const isArchived = Boolean(session.archivedAt);
   const historicalRuns = useMemo(
     () => displayRuns.filter((run) => run.id !== summaryRunId),
@@ -759,7 +747,7 @@ function SessionWalliePanelContent({
     : "Execution uses code mode if a repository is linked when the attempt starts, otherwise project mode.";
   const retryDescription = (run: WallieRun) => {
     // A disabled Retry explains what blocks it instead of describing an action it can't take.
-    const blockers = runBlockingReasons(run);
+    const blockers = blockingReasonsFor(run.runType);
     if (blockers.length > 0) {
       return `Retry is unavailable. ${blockers.map((reason) => reason.message).join(" ")}`;
     }
@@ -782,7 +770,7 @@ function SessionWalliePanelContent({
         actionPendingRef.current ||
         retryUnavailableReason ||
         !source?.canRetry ||
-        runBlockingReasons(source).length > 0
+        blockingReasonsFor(source.runType).length > 0
       ) {
         return;
       }
@@ -852,7 +840,7 @@ function SessionWalliePanelContent({
       memberIndex,
       recovery,
       retryUnavailableReason,
-      runBlockingReasons,
+      blockingReasonsFor,
       session.workspaceId,
       summaryRun,
     ],
@@ -990,18 +978,15 @@ function SessionWalliePanelContent({
   const handleLoadOlderRuns = useCallback(async () => {
     if (!nextRunCursor || isLoadingOlderRuns) return;
 
-    const requestSessionId = session.id;
-    const requestCursor = nextRunCursor;
-
     setIsLoadingOlderRuns(true);
     setOlderRunsError(null);
 
     try {
       const searchParams = new URLSearchParams({
-        createdAt: requestCursor.createdAt,
-        id: requestCursor.id,
+        createdAt: nextRunCursor.createdAt,
+        id: nextRunCursor.id,
       });
-      const response = await fetch(`/api/sessions/${requestSessionId}/runs?${searchParams}`);
+      const response = await fetch(`/api/sessions/${session.id}/runs?${searchParams}`);
       const payload = (await response.json().catch(() => null)) as
         | RunHistoryResponse
         | RunHistoryErrorResponse
@@ -1013,23 +998,13 @@ function SessionWalliePanelContent({
         );
       }
 
-      if (sessionIdRef.current !== requestSessionId) {
-        return;
-      }
-
       setRuns((currentRuns) => mergeWallieRuns(currentRuns, payload.runs));
       pagedRunsRef.current = true;
       setNextRunCursor(payload.nextCursor);
     } catch (error) {
-      if (sessionIdRef.current !== requestSessionId) {
-        return;
-      }
-
       setOlderRunsError(error instanceof Error ? error.message : "Could not load older runs.");
     } finally {
-      if (sessionIdRef.current === requestSessionId) {
-        setIsLoadingOlderRuns(false);
-      }
+      setIsLoadingOlderRuns(false);
     }
   }, [isLoadingOlderRuns, nextRunCursor, session.id]);
 
@@ -1056,7 +1031,7 @@ function SessionWalliePanelContent({
       onRetry={handleRetryRun}
       onToggle={handleToggleRun}
       renderNow={renderNow}
-      retryLocked={pendingActionId !== null || runBlockingReasons(run).length > 0}
+      retryLocked={pendingActionId !== null || blockingReasonsFor(run.runType).length > 0}
       retryStageName={presentation?.currentStage.name}
       retryDescription={retryDescription(run)}
       retryConfiguration={retryConfiguration}
@@ -1102,12 +1077,9 @@ function SessionWalliePanelContent({
       ) : null}
 
       {runs.length === 0 && !sessionRunBlock && blockingReasons.length > 0 ? (
-        <details
-          className="ui-sheet p-4 text-sm leading-6 text-muted"
-          open={runs.length === 0 || Boolean(summaryRun?.canRetry)}
-        >
+        <details className="ui-sheet p-4 text-sm leading-6 text-muted" open>
           <summary className="cursor-pointer font-medium text-foreground">
-            Setup needed before {runs.length === 0 ? "the first run" : "another run"}
+            Setup needed before the first run
           </summary>
           <ul className="mt-3 space-y-2">
             {blockingReasons.map((reason) => (
@@ -1154,7 +1126,9 @@ function SessionWalliePanelContent({
               onRetry={handleRetryRun}
               onToggle={handleToggleRun}
               renderNow={renderNow}
-              retryLocked={pendingActionId !== null || runBlockingReasons(summaryRun).length > 0}
+              retryLocked={
+                pendingActionId !== null || blockingReasonsFor(summaryRun.runType).length > 0
+              }
               retryStageName={presentation?.currentStage.name}
               retryDescription={retryDescription(summaryRun)}
               retryConfiguration={retryConfiguration}

@@ -2,14 +2,12 @@
 
 Workspace remains the tenant boundary. A factory is a named child of exactly one
 workspace that owns a scoped set of sessions, pipelines and GitHub repositories.
-The M02 default factory is the compatibility anchor: the migration backfills
-every existing workspace resource into the workspace default factory without
-rewriting the resource ID, workspace number, pipeline pin, artifact history or
-URL.
+Each workspace has one default factory, which owns every resource that is not in
+a named factory.
 
 | Record              | What it records                                                                                                                                                                                                                                                              |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Factory             | Stable UUID, workspace ownership, name, workspace-unique slug, `active`/`archived` status and archive attribution. `is_default` marks the migration target.                                                                                                                  |
+| Factory             | Stable UUID, workspace ownership, name, workspace-unique slug, `active`/`archived` status and archive attribution. `is_default` marks the workspace default factory.                                                                                                         |
 | Factory membership  | A workspace member's `manager` or `member` grant for one factory, with grant attribution, revocation attribution and append-only history. Active grants are unique per factory/member.                                                                                       |
 | Factory audit event | Immutable `factory.created`, `factory.renamed`, `factory.slug_changed`, `factory.archived`, `factory.restored`, `membership.granted`, `membership.revoked`, `membership.suspended` and `membership.reinstated` events. Actor and subject attribution survive member removal. |
 | Scoped resource     | `sessions.factory_id`, `pipelines.factory_id` and `github_repositories.factory_id`. A resource stays in its factory for its full lifetime.                                                                                                                                   |

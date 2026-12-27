@@ -263,18 +263,10 @@ function fixture(
     },
   });
   const snapshot = {
-    version: 1 as const,
-    taskRevisionId: trial.taskRevisionId,
-    sourceRunId: id(15),
-    definitionRevisionId: id(16),
-    definitionDigest: "f".repeat(64),
-    contextManifestSha256: "1".repeat(64),
     checkoutSha: base,
     treeSha: tree,
     inputBundleSha256: "2".repeat(64),
     restorationReceiptSha256: "3".repeat(64),
-    limits: [],
-    candidateChanges: [],
   };
   vi.mocked(withQualifiedBenchmarkReplay).mockImplementation(async (input, execute) => {
     if (problem === "missing-source") throw new Error(privateDiagnostic);

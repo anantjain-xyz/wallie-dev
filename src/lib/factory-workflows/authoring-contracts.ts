@@ -28,8 +28,7 @@ const workflowIdentitySchema = z.strictObject({
   displayName: z.string().trim().min(1).max(120),
 });
 
-export const workflowAuthoringGraphSchema = workflowDraftGraphSchema;
-export type WorkflowAuthoringGraph = z.output<typeof workflowAuthoringGraphSchema>;
+export type WorkflowAuthoringGraph = z.output<typeof workflowDraftGraphSchema>;
 
 export const createWorkflowAuthoringSchema = workflowIdentitySchema.extend({
   template: workflowTemplateRevisionSchema.optional(),
@@ -44,7 +43,7 @@ export const workflowAuthoringSnapshotSchema = workflowIdentitySchema
   .extend({
     baseDefinition: nullableWorkflowBaseSchema,
     draftBaseDefinition: nullableWorkflowBaseSchema,
-    graph: workflowAuthoringGraphSchema.nullable(),
+    graph: workflowDraftGraphSchema.nullable(),
     draftDigest: digest.nullable(),
     recentDrafts: z
       .strictObject({ id, revision: z.number().int().positive().safe() })
@@ -54,7 +53,7 @@ export const workflowAuthoringSnapshotSchema = workflowIdentitySchema
     publishedGraphRevisionId: id.nullable(),
     template: workflowTemplateRevisionSchema.nullish(),
     selectedDraftId: id.nullable(),
-    selectedDraftGraph: workflowAuthoringGraphSchema.nullable(),
+    selectedDraftGraph: workflowDraftGraphSchema.nullable(),
     selectedDraftDigest: digest.nullable(),
     selectedDraftBaseDefinition: nullableWorkflowBaseSchema,
   });
@@ -121,8 +120,7 @@ const referenceChoice = z.strictObject({ id, label: z.string() });
 const profileChoice = referenceChoice.extend({
   digest,
   templateRole: z.strictObject({ promptRevisionId: id, canRunForeman: z.boolean() }).optional(),
-  agent: z.strictObject({ provider: z.string().max(64), model: z.string().max(200) }).optional(),
-  /** Why this profile cannot run the foreman; absent when it can or when `agent` is absent. */
+  /** Why this profile cannot run the foreman; absent when it can. */
   foremanBlocker: z.string().max(200).optional(),
 });
 const writerChoice = referenceChoice.extend({

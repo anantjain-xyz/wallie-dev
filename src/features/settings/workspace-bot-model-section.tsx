@@ -157,14 +157,6 @@ export function WorkspaceBotModelSectionView({
   );
 }
 
-async function readJson(response: Response) {
-  try {
-    return (await response.json()) as unknown;
-  } catch {
-    return null;
-  }
-}
-
 /** Loads and saves the workspace's default bot model through its route. */
 export function WorkspaceBotModelSection({ workspaceId }: { workspaceId: string }) {
   const [load, setLoad] = useState<WorkspaceBotModelSectionViewProps["load"]>("loading");
@@ -185,7 +177,7 @@ export function WorkspaceBotModelSection({ workspaceId }: { workspaceId: string 
           cache: "no-store",
           signal: controller.signal,
         });
-        const body = await readJson(response);
+        const body: unknown = await response.json().catch(() => null);
         if (controller.signal.aborted) return;
         if (!response.ok) {
           setLoad("failed");
@@ -233,7 +225,7 @@ export function WorkspaceBotModelSection({ workspaceId }: { workspaceId: string 
           expectedRevision: botModel.revision,
         } satisfies WorkspaceBotModelUpdate),
       });
-      const body = await readJson(response);
+      const body: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         const code = workspaceBotModelErrorFromResponse(response.status, body);
         const failure: FlashMessage = {

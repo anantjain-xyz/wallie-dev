@@ -163,7 +163,6 @@ function renderSettingsDestructiveFlows() {
       />
       <WorkspaceSecretsPanel
         canManage
-        isLoadingSecrets={false}
         secrets={[
           {
             id: "deploy-secret",

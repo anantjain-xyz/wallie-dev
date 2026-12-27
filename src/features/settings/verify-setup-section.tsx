@@ -40,22 +40,20 @@ type VerifySetupSectionProps = {
   setFlashMessage: (message: FlashMessage) => void;
 };
 
-const stepAnchor: Record<Exclude<WorkspaceOnboardingStep, "pipeline">, string> = {
+const stepAnchor: Record<Exclude<WorkspaceOnboardingStep, "pipeline" | "verify">, string> = {
   github: "github",
   linear: "linear",
   repository: "repository",
   runtime: "runtime",
   sandbox: "sandbox",
-  verify: "verify",
 };
 
-const stepLabel: Record<Exclude<WorkspaceOnboardingStep, "pipeline">, string> = {
+const stepLabel: Record<Exclude<WorkspaceOnboardingStep, "pipeline" | "verify">, string> = {
   github: "GitHub",
   linear: "Linear",
   repository: "Repository",
   runtime: "Agent runtime",
   sandbox: "Sandbox",
-  verify: "Verify setup",
 };
 
 /** The checklist item about the viewer's own credentials, which Settings → Provider access checks. */
@@ -236,7 +234,6 @@ export function VerifySetupSection({
               onCheckChange={(check) =>
                 setData((current) => ({
                   ...current,
-                  latestSandboxCapabilityCheck: check,
                   setupHealth: {
                     ...current.setupHealth,
                     latestSandboxCapabilityCheck: check,

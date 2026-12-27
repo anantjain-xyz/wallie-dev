@@ -17,19 +17,11 @@ export const runHistoryQuerySchema = runCursorSchema
     message: "Run history cursor requires both createdAt and id.",
   });
 
-export const retryAgentRunSchema = z.object({
+export const agentRunActionSchema = z.object({
   workspaceId: workspaceIdSchema,
 });
 
-export const retryAgentRunParamsSchema = z.object({
-  runId: runIdSchema,
-});
-
-export const cancelAgentRunSchema = z.object({
-  workspaceId: workspaceIdSchema,
-});
-
-export const cancelAgentRunParamsSchema = z.object({
+export const agentRunActionParamsSchema = z.object({
   runId: runIdSchema,
 });
 

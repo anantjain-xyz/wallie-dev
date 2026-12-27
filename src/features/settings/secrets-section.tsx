@@ -24,7 +24,6 @@ const WORKSPACE_SECRETS_RUN_NOTE =
 
 type SecretsSectionProps = {
   canManage: boolean;
-  isLoadingSecrets: boolean;
   secrets: WorkspaceSecretPreview[];
   setFlashMessage: (message: FlashMessage) => void;
   setSecrets: Dispatch<SetStateAction<WorkspaceSecretPreview[]>>;
@@ -33,7 +32,6 @@ type SecretsSectionProps = {
 
 export function WorkspaceSecretsPanel({
   canManage,
-  isLoadingSecrets,
   secrets,
   setFlashMessage,
   setSecrets,
@@ -191,9 +189,7 @@ export function WorkspaceSecretsPanel({
         ) : null}
       </form>
 
-      {isLoadingSecrets ? (
-        <p className="text-[13px] text-muted">Loading secret previews…</p>
-      ) : otherSecrets.length === 0 ? (
+      {otherSecrets.length === 0 ? (
         <EmptyState
           density="compact"
           description={

@@ -68,7 +68,7 @@ function WorkspaceAreaGuards() {
   // the latest workspace navigation guard and is the one asked.
   const confirmFactoryLeave = useEffectEvent(confirmLeave);
   useEffect(() => {
-    const unregister = registerSettingsLeaveGuard((_target, leave) => confirmFactoryLeave(leave));
+    const unregister = registerSettingsLeaveGuard((leave) => confirmFactoryLeave(leave));
     const unregisterNavigation = registerWorkspaceNavigationGuard((navigate) => {
       if (confirmFactoryLeave(navigate)) navigate();
     });

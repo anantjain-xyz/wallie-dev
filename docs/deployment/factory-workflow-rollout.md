@@ -48,7 +48,7 @@ pending remote reconciliation with its exact blocker and receipt. [Repository de
 
 ## Roll back intake or workers
 
-- Use **Roll back to this revision** in Factory Definition history and confirm
+- Use **Roll back to this revision** in **Runtime & Releases** history and confirm
   **Activate revision**. Rollback appends a new activation. Rebase and publish a
   compatible graph against that activation if new sessions should use it.
   Existing sessions keep their admission and graph pins, lineage, artifacts,

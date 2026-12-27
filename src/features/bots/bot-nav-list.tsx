@@ -8,6 +8,7 @@ import { WALLIE_POKE_HOST } from "@/components/shared/wallie-attention";
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
 import { shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
+import { formatBadgeCount } from "@/lib/badge-count";
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_LOOK } from "@/lib/bots/appearance";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +22,6 @@ import {
 } from "./bot-list-order";
 import type { BotListEntry } from "./bot-management-contracts";
 import { BotNavFrame, BotNavRow, type BotNavProps } from "./bot-nav-row";
-import { formatBotUnreadCount } from "./bot-unread";
 import { useOptionalBotUnread } from "./bot-unread-context";
 
 /** The default bot's own copy when it has no job and no messages yet. */
@@ -60,7 +60,7 @@ function RowEnd({ bot, verified }: { bot: BotListEntry; verified: boolean }) {
       className="type-annotation inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 font-semibold tabular-nums text-primary-foreground"
       data-bot-unread-badge=""
     >
-      {formatBotUnreadCount(bot.unread)}
+      {formatBadgeCount(bot.unread)}
     </span>
   );
 }

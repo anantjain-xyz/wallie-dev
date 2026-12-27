@@ -82,11 +82,9 @@ const moment = fc.date({
 describe("saved dates in settings", () => {
   const github = (updatedAt: string): WorkspaceGitHubData => ({
     installation: {
-      appId: 1,
       id: "installation",
       installationId: 1,
       installationUrl: "https://github.com/apps/wallie",
-      permissions: {},
       suspended: false,
       targetName: "acme",
       targetType: "Organization",

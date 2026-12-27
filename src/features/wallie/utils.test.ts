@@ -11,10 +11,7 @@ import type { WallieVercelSandboxConnectionStatus } from "@/features/wallie/type
 const connectedVercel: WallieVercelSandboxConnectionStatus = {
   connected: true,
   lastValidationError: null,
-  projectId: "prj_123",
-  projectName: "wallie-sandboxes",
   status: "connected",
-  teamId: "team_123",
 };
 
 describe("inferWallieRunMode", () => {
@@ -99,10 +96,7 @@ describe("buildWallieBlockingReasons", () => {
         lastValidationError: null,
         provider: "e2b",
         providerLabel: "E2B",
-        projectId: null,
-        projectName: null,
         status: "missing",
-        teamId: null,
       },
     });
 
@@ -123,10 +117,7 @@ describe("buildWallieBlockingReasons", () => {
       vercelSandboxConnection: {
         connected: false,
         lastValidationError: null,
-        projectId: null,
-        projectName: null,
         status: "missing",
-        teamId: null,
       },
     });
 
@@ -141,10 +132,7 @@ describe("buildWallieBlockingReasons", () => {
       vercelSandboxConnection: {
         connected: false,
         lastValidationError: "Vercel rejected the token.",
-        projectId: "prj_123",
-        projectName: null,
         status: "error",
-        teamId: "team_123",
       },
     });
 

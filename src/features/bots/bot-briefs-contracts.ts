@@ -1,5 +1,7 @@
 import { BOT_BRIEF_LIMITS } from "@/lib/bots/brief-contracts";
 
+import { responseCode } from "./response-code";
+
 /**
  * The Briefs switch of the default bot's settings (docs/architecture/bots.md,
  * "Briefs"): `GET`/`PUT /api/bots/<botId>/briefs`. Client-safe.
@@ -47,10 +49,7 @@ export function botBriefsApiPath(botId: string) {
 
 /** Reads a failure on the client; anything unrecognised is a server error. */
 export function botBriefsErrorFromResponse(status: number, body: unknown): BotBriefsErrorCode {
-  const code =
-    body && typeof body === "object" && "code" in body && typeof body.code === "string"
-      ? body.code
-      : null;
+  const code = responseCode(body);
   if (code && code in BOT_BRIEFS_ERROR_STATUS) return code as BotBriefsErrorCode;
   if (status === 401) return "unauthenticated";
   // `enforceRateLimit` answers 429 without a code.
