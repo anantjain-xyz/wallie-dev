@@ -1,11 +1,11 @@
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SANDBOX_CONNECTIONS } from "@/lib/sandbox/connections.fixtures";
 import {
   SANDBOX_PROVIDER_IDS,
   type CreateSessionSandboxInput,
   type SandboxConnection,
-  type SandboxProvider,
 } from "@/lib/sandbox/types";
 
 import { processPipelineJob } from "./processor";
@@ -35,16 +35,6 @@ vi.mock("@/features/github/sandbox-token", () => ({
   mintSandboxRepositoryToken: async () => "synthetic-token",
 }));
 
-const CONNECTIONS = {
-  daytona: { credentials: { apiKey: "daytona-key" }, provider: "daytona", revision: "daytona-1" },
-  e2b: { credentials: { apiKey: "e2b-key" }, provider: "e2b", revision: "e2b-1" },
-  vercel: {
-    credentials: { projectId: "prj_1", teamId: "team_1", token: "vercel-token" },
-    provider: "vercel",
-    revision: "vercel-1",
-  },
-} satisfies { [Provider in SandboxProvider]: Extract<SandboxConnection, { provider: Provider }> };
-
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
 beforeEach(() => {
@@ -62,7 +52,7 @@ describe("the run that owns a stage sandbox", () => {
         fc.uuid(),
         fc.nat({ max: 3 }),
         async (provider, sandboxId, writeTurns) => {
-          const connection = CONNECTIONS[provider];
+          const connection = SANDBOX_CONNECTIONS[provider];
           const world = new PipelineWorld();
           // A row update lands only after `writeTurns` turns.
           world.onStep = async (name) => {
@@ -82,7 +72,7 @@ describe("the run that owns a stage sandbox", () => {
             () => undefined,
           );
 
-          const vercel = provider === "vercel" ? CONNECTIONS.vercel.credentials : null;
+          const vercel = provider === "vercel" ? SANDBOX_CONNECTIONS.vercel.credentials : null;
           expect(ownersAtSetup).toEqual([
             expect.objectContaining({
               sandbox_connection_revision: connection.revision,
