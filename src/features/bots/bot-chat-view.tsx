@@ -1058,7 +1058,7 @@ export function BotChatView({
                       hydrated={hydrated}
                       item={item}
                       key={item.key}
-                      liveLabel={liveLabel}
+                      liveLabel={item.kind === "bot" && item.live ? liveLabel : null}
                       now={item.kind === "day" ? now : null}
                       onAsk={askFromRow}
                       onEdit={editFromRow}
@@ -1216,7 +1216,8 @@ const BotThreadItemView = memo(function BotThreadItemView({
   disabled: boolean;
   hydrated: boolean;
   item: BotThreadItem;
-  liveLabel: string;
+  /** For the working group; null elsewhere, so a new label renders only that one. */
+  liveLabel: string | null;
   /** For a day line ("Today"); null elsewhere, so the clock renders only those. */
   now: number | null;
   onAsk: (text: string) => void;
@@ -1245,7 +1246,7 @@ const BotThreadItemView = memo(function BotThreadItemView({
           bot={bot}
           hydrated={hydrated}
           item={item}
-          liveLabel={liveLabel}
+          liveLabel={liveLabel ?? ""}
           renderRow={renderThreadRow}
           stopping={stopping}
           streamText={streamText}

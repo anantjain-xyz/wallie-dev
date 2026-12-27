@@ -79,6 +79,19 @@ const answer = (sequence: number, turnId: string | null = null): BotThreadMessag
   view: "bot",
   html: `<p>Answer ${sequence}</p>` as Extract<BotThreadMessage, { view: "bot" }>["html"],
 });
+const sessionEvent: BotThreadMessage = {
+  ...base(2 * PAIRS + 1),
+  view: "session_event",
+  event: {
+    event: "review_ready",
+    sentence: "Plan is ready for review",
+    session: { id: NOTE, number: 1, title: "Fix login", path: "/w/acme/sessions/1" },
+    stageName: "Plan",
+    reason: null,
+    artifactId: NOTE,
+    clarificationId: null,
+  },
+};
 const turn = (overrides: Partial<BotTurnView> = {}): BotTurnView => ({
   id: TURN,
   status: "running",
@@ -198,6 +211,19 @@ describe("BotChatView row renders", () => {
     expect(screen.getByText(`Answer ${2 * PAIRS + 2}`)).toBeInTheDocument();
     // The member's message, the working line, then the answer in its place.
     expect(renders.length).toBeLessThanOrEqual(4);
+  });
+
+  it("renders only the brief while the bot writes one on a session event", () => {
+    const { dispatch } = mount(thread([...history, sessionEvent]));
+    const brief = { briefOfMessageId: sessionEvent.id };
+    dispatch(arrived([], [turn(brief)]));
+    expect(screen.getByText("Writing a brief")).toBeInTheDocument();
+    expect(renders).toHaveLength(1);
+    dispatch(arrived([answer(2 * PAIRS + 2, TURN)], [turn({ ...brief, status: "succeeded" })]));
+    expect(screen.queryByText("Writing a brief")).not.toBeInTheDocument();
+    expect(screen.getByText(`Answer ${2 * PAIRS + 2}`)).toBeInTheDocument();
+    expect(new Set(renders).size).toBeLessThanOrEqual(2);
+    expect(renders.length).toBeLessThanOrEqual(3);
   });
 });
 
