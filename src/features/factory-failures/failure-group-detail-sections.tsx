@@ -23,9 +23,8 @@ import { failureMemberLabel } from "./failure-member-labels";
 import { pluralize } from "./failure-group-summary";
 import {
   failureCellClass,
-  failureFirstCellClass,
+  failureEdgeCellClass,
   failureHeadRowClass,
-  failureLastCellClass,
   failureLinkClass,
   failureRowClass,
   failureSecondaryClass,
@@ -110,7 +109,7 @@ type ConfigurationLabels = {
 };
 
 function revisionName(option: FailureRevisionOption | undefined) {
-  return option ? option.label.replace(/^Factory revision · /, "") : "Revision unavailable";
+  return option ? option.label : "Revision unavailable";
 }
 
 function agentRevisionName(labels: ConfigurationLabels, promptRevisionId: string) {
@@ -208,7 +207,7 @@ export function FailureGroupConfiguration({
   labels: ConfigurationLabels;
 }) {
   const breakdown = complete && members.length ? configurationBreakdown(members) : null;
-  const runs = complete ? distinctRuns(members) : cohort.failure_count;
+  const runs = distinctRuns(members);
   if (cohort.version_count === 1 && members[0]) {
     const stages = breakdown?.stage;
     const stage =
@@ -363,7 +362,7 @@ export function FailureEvidenceTable({
             const evidence = evidenceHref(member);
             return (
               <tr className={failureRowClass} key={member.id}>
-                <td className={failureFirstCellClass}>
+                <td className={failureEdgeCellClass}>
                   <Link className={failureLinkClass} href={runHref(member)} prefetch={false}>
                     {session || (number ? `Session ${number}` : "Session title not recorded")}
                     <span className="sr-only">
@@ -389,7 +388,7 @@ export function FailureEvidenceTable({
                 <td className={cn(failureCellClass, "text-muted")}>
                   {evidenceStates[member.source.evidence_state]}
                 </td>
-                <td className={cn(failureLastCellClass, "whitespace-nowrap text-right")}>
+                <td className={cn(failureEdgeCellClass, "whitespace-nowrap text-right")}>
                   {evidence ? (
                     <Link
                       aria-label={`${

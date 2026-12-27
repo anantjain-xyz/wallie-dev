@@ -11,14 +11,11 @@ export function InboxFaviconBadge() {
   const controller = useRef<InboxFaviconController | null>(null);
   const loading = useRef(false);
   const desired = useRef<string | null>(null);
-  const mounted = useRef(true);
 
   useEffect(() => {
-    mounted.current = true;
     return () => {
-      mounted.current = false;
       desired.current = null;
-      controller.current?.dispose();
+      controller.current?.clear();
     };
   }, []);
 
@@ -35,7 +32,7 @@ export function InboxFaviconBadge() {
       void import("./inbox-favicon-controller")
         .then(({ createInboxFaviconController }) => {
           loading.current = false;
-          if (!mounted.current || desired.current === null) return;
+          if (desired.current === null) return;
           const current = (controller.current ??= createInboxFaviconController());
           void current.show(desired.current);
         })

@@ -113,7 +113,6 @@ function setup({
       workspaceId,
       workspaceSlug: "atlas",
       actorUserId: id(10),
-      actorMemberId: id(12),
       factory: { id: factoryId, name: "Design", isDefault: true, status: "active" as const },
       isOperator: false,
     },

@@ -93,13 +93,12 @@ export function ProjectionControls({
     successText: (_, [action]) => confirmations[action],
     setFlashMessage: setMessage,
     onSuccess: (receipt, [action]) => {
+      const health = projectionHealthSchema.safeParse(receipt);
       if (onHealthChange) {
-        const health = projectionHealthSchema.safeParse(receipt);
         if (!health.success)
           throw new Error("Could not confirm reporting status. Reopen Reporting to check it.");
         onHealthChange(health.data);
       } else {
-        const health = projectionHealthSchema.safeParse(receipt);
         save(
           health.success
             ? {

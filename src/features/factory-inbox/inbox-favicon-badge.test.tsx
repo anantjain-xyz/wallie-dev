@@ -11,7 +11,6 @@ const state = vi.hoisted(() => ({
 }));
 const controller = vi.hoisted(() => ({
   clear: vi.fn(),
-  dispose: vi.fn(),
   show: vi.fn(async () => {}),
 }));
 const createController = vi.hoisted(() => vi.fn(() => controller));
@@ -36,7 +35,6 @@ function ready(total: number): PendingInboxState {
 
 beforeEach(() => {
   controller.clear.mockClear();
-  controller.dispose.mockClear();
   controller.show.mockClear();
   createController.mockClear();
   state.current = {
@@ -83,7 +81,7 @@ describe("InboxFaviconBadge", () => {
     await waitFor(() => expect(controller.show).toHaveBeenCalledWith("99+"));
   });
 
-  it("defers loading while unverified, clears after becoming unverified, and disposes on unmount", async () => {
+  it("defers loading while unverified, clears after becoming unverified, and clears on unmount", async () => {
     const view = render(<InboxFaviconBadge />);
     expect(createController).not.toHaveBeenCalled();
     expect(controller.show).not.toHaveBeenCalled();
@@ -102,7 +100,7 @@ describe("InboxFaviconBadge", () => {
     expect(controller.clear).toHaveBeenCalledOnce();
 
     view.unmount();
-    expect(controller.dispose).toHaveBeenCalledOnce();
+    expect(controller.clear).toHaveBeenCalledTimes(2);
   });
 
   it("ignores an unmounted render whose controller import finishes afterwards", async () => {

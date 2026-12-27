@@ -160,7 +160,6 @@ export async function loadAgentsList(
       };
     }),
     releaseNumber: published?.releaseNumber ?? null,
-    implementationAgentId: binding?.agentId ?? null,
     usesFactoryDefault,
   };
 }
@@ -230,7 +229,6 @@ export async function loadAgentDetail(
     ...page,
     latest: (first ?? page).revisions[0] ?? null,
     selected: requested?.data ?? (!before ? publishedPrompt : null) ?? page.revisions[0] ?? null,
-    hasPublishedDefinition: Boolean(published),
     releaseNumber: published?.releaseNumber ?? null,
     usesFactoryDefault,
     publishedPrompt,

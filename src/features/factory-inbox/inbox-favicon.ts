@@ -11,8 +11,7 @@ const WALLIE_MARK = `
 `;
 
 export function formatFaviconBadgeCount(total: number): string {
-  const value = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0;
-  return value >= 100 ? "99+" : String(value);
+  return total >= 100 ? "99+" : String(total);
 }
 
 const BADGE_RADIUS = 72;
@@ -61,9 +60,6 @@ export function badgedFaviconSvgDataUrl(label: string) {
 }
 
 async function rasterize(svg: string) {
-  if (typeof document === "undefined" || typeof Image === "undefined") {
-    return svgDataUrl(svg);
-  }
   const source = svgDataUrl(svg);
   const image = new Image();
   await new Promise<void>((resolve, reject) => {

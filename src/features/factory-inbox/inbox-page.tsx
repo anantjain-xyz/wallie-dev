@@ -127,7 +127,6 @@ export function FactoryInboxPage({
   };
   const inboxShortcuts: RegisteredShortcut[] = [
     {
-      ariaKeyShortcuts: "[",
       enabled: Boolean(previousInboxView),
       id: "previous-inbox-view",
       keys: ["["],
@@ -137,7 +136,6 @@ export function FactoryInboxPage({
       sequence: ["["],
     },
     {
-      ariaKeyShortcuts: "]",
       enabled: Boolean(nextInboxView),
       id: "next-inbox-view",
       keys: ["]"],
@@ -167,10 +165,9 @@ export function FactoryInboxPage({
       async refresh(signal) {
         const request = ++requestSequence;
         const isCurrent = () => active && request === requestSequence;
-        const hideIfCurrent = (kind: HiddenInboxKind) => {
-          if (isCurrent()) setView({ kind });
+        const clearIfCurrent = () => {
+          if (isCurrent()) setView({ kind: isOnline() ? "checking" : "offline" });
         };
-        const clearIfCurrent = () => hideIfCurrent(isOnline() ? "checking" : "offline");
         signal.addEventListener("abort", clearIfCurrent, { once: true });
         // Hidden views move to checking while a read runs; fresh rows stay
         // visible so a revalidation never flashes the list empty.

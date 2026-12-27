@@ -22,10 +22,9 @@ import {
 } from "./failure-group-summary";
 import {
   failureCellClass,
-  failureFirstCellClass,
   failureFootClass,
+  failureEdgeCellClass,
   failureHeadRowClass,
-  failureLastCellClass,
   failureLinkClass,
   failureRowClass,
   failureSecondaryClass,
@@ -290,7 +289,7 @@ function GroupRow({
   const href = groupHref(cohort.id);
   return (
     <tr className={failureRowClass}>
-      <td className={failureFirstCellClass}>
+      <td className={failureEdgeCellClass}>
         <Link
           className={cn(failureLinkClass, titleIsCode(cohort) && "font-mono")}
           href={href}
@@ -326,7 +325,7 @@ function GroupRow({
         {pluralize(cohort.support_count, "session")}
         <span className={failureSecondaryClass}>{cohort.minimum_support} needed</span>
       </td>
-      <td className={failureLastCellClass}>
+      <td className={failureEdgeCellClass}>
         <FailureGroupStatus cohort={cohort} proposalToReview={proposal} />
         <span className={failureSecondaryClass}>
           {cohort.partition || cohort.review.disposition !== "open" ? (

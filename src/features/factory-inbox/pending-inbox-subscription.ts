@@ -20,12 +20,7 @@ export type PendingInboxSnapshot =
     }
   | { status: "ready"; counts: PendingInboxCounts; total: number };
 
-const INITIAL_SNAPSHOT: PendingInboxSnapshot = {
-  status: "loading",
-  counts: null,
-  total: null,
-};
-const HIDDEN = {
+export const HIDDEN_INBOX_SNAPSHOTS = {
   loading: { status: "loading", counts: null, total: null },
   offline: { status: "offline", counts: null, total: null },
   unavailable: { status: "unavailable", counts: null, total: null },
@@ -45,8 +40,8 @@ function defaultOnline() {
   return typeof navigator === "undefined" || navigator.onLine;
 }
 
-function defaultVisible() {
-  return typeof document === "undefined" || document.visibilityState === "visible";
+function visible() {
+  return document.visibilityState === "visible";
 }
 
 /**
@@ -74,8 +69,6 @@ export type PendingInboxSubscriptionOptions = {
   config: SupabasePublicConfig | null;
   fetchCounts?: (signal: AbortSignal) => Promise<PendingInboxCounts>;
   online?: () => boolean;
-  visible?: () => boolean;
-  now?: () => number;
 };
 
 export type PendingInboxSubscription = {
@@ -106,14 +99,12 @@ export function createPendingInboxSubscription(
 ): PendingInboxSubscription {
   const { workspaceId, memberId, config } = options;
   const online = options.online ?? defaultOnline;
-  const visible = options.visible ?? defaultVisible;
-  const now = options.now ?? Date.now;
   const loadCounts =
     options.fetchCounts ??
     ((signal: AbortSignal) => fetchPendingInboxCounts(config, workspaceId, signal));
   const topic = `inbox-pending:${workspaceId}:${memberId}`;
 
-  let snapshot: PendingInboxSnapshot = INITIAL_SNAPSHOT;
+  let snapshot: PendingInboxSnapshot = HIDDEN_INBOX_SNAPSHOTS.loading;
   let revision = 0;
   let lastVerifiedAt = 0;
   const listeners = new Set<() => void>();
@@ -126,7 +117,7 @@ export function createPendingInboxSubscription(
 
   function publishReady(counts: PendingInboxCounts) {
     revision++;
-    lastVerifiedAt = now();
+    lastVerifiedAt = Date.now();
     publish({
       status: "ready",
       counts: { clarification: counts.clarification, review: counts.review },
@@ -140,15 +131,16 @@ export function createPendingInboxSubscription(
     const requestRevision = revision;
     const current = () => requestRevision === revision;
     if (!online()) {
-      publish(HIDDEN.offline);
+      publish(HIDDEN_INBOX_SNAPSHOTS.offline);
       return;
     }
-    if (snapshot.status !== "ready") publish(HIDDEN.loading);
+    if (snapshot.status !== "ready") publish(HIDDEN_INBOX_SNAPSHOTS.loading);
     // A read that recovery abandons (a hung request hits its deadline) can no
     // longer vouch for the count on screen, so hide it until a read succeeds.
     // A newer verified report supersedes this request and keeps its count.
     const hideUnverified = () => {
-      if (current()) publish(online() ? HIDDEN.loading : HIDDEN.offline);
+      if (current())
+        publish(online() ? HIDDEN_INBOX_SNAPSHOTS.loading : HIDDEN_INBOX_SNAPSHOTS.offline);
     };
     signal.addEventListener("abort", hideUnverified, { once: true });
     try {
@@ -158,14 +150,14 @@ export function createPendingInboxSubscription(
     } catch (error) {
       if (!current() || signal.aborted) throw error;
       if (!online()) {
-        publish(HIDDEN.offline);
+        publish(HIDDEN_INBOX_SNAPSHOTS.offline);
         return;
       }
       if (error instanceof PendingInboxFetchError && [401, 403, 404].includes(error.status)) {
-        publish(HIDDEN.unavailable);
+        publish(HIDDEN_INBOX_SNAPSHOTS.unavailable);
         return;
       }
-      publish(HIDDEN.error);
+      publish(HIDDEN_INBOX_SNAPSHOTS.error);
       throw error;
     } finally {
       signal.removeEventListener("abort", hideUnverified);
@@ -174,7 +166,7 @@ export function createPendingInboxSubscription(
 
   function start() {
     if (!config) {
-      publish(HIDDEN.unavailable);
+      publish(HIDDEN_INBOX_SNAPSHOTS.unavailable);
       return () => {};
     }
 
@@ -231,7 +223,7 @@ export function createPendingInboxSubscription(
     });
 
     function offline() {
-      publish(HIDDEN.offline);
+      publish(HIDDEN_INBOX_SNAPSHOTS.offline);
     }
     function recheck() {
       if (!visible()) return;
@@ -239,7 +231,7 @@ export function createPendingInboxSubscription(
         offline();
         return;
       }
-      if (now() - lastVerifiedAt >= PENDING_INBOX_ACCESS_RECHECK_MS) recovery.invalidate();
+      if (Date.now() - lastVerifiedAt >= PENDING_INBOX_ACCESS_RECHECK_MS) recovery.invalidate();
     }
     function onlineAgain() {
       if (online()) recovery.invalidate();
@@ -277,7 +269,7 @@ export function createPendingInboxSubscription(
       };
     },
     getSnapshot: () => snapshot,
-    getServerSnapshot: () => INITIAL_SNAPSHOT,
+    getServerSnapshot: () => HIDDEN_INBOX_SNAPSHOTS.loading,
     reportVerifiedCounts(counts) {
       if (!online()) return;
       publishReady(counts);

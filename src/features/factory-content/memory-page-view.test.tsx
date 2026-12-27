@@ -488,7 +488,7 @@ it("renders the note as Markdown and lists every revision's decisions in History
 
 it("keeps an archived view read-only and offers retry for active proposal errors", () => {
   const query = { proposal: id("09"), version: 3 };
-  const data = listData({ proposalAvailability: "archived" });
+  const data = listData({ proposalAvailability: "unavailable" });
   const fixture = render(
     <MemoryPageView
       data={data}

@@ -4,11 +4,7 @@ import {
   resolveFactorySelection,
   type FactorySelectionOption,
 } from "@/features/factories/factory-selection";
-import {
-  workspaceAgentDetailPath,
-  workspaceFactoryDefinitionPath,
-  workspaceRunsPath,
-} from "@/lib/routes";
+import { workspaceAgentDetailPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 export const agentIdParam = z
   .string()
@@ -59,13 +55,4 @@ export function agentPinPath(workspaceSlug: string, factory: string, promptRevis
     factory,
     implementationAgent: promptRevisionId,
   })}#definition-section-agent`;
-}
-
-export function agentRevisionRunsPath(
-  workspaceSlug: string,
-  factory: string,
-  agentId: string,
-  agentPromptRevisionId: string,
-) {
-  return workspaceRunsPath(workspaceSlug, { factory, agentId, agentPromptRevisionId });
 }

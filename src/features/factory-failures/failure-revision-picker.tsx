@@ -68,11 +68,10 @@ export function FailureRevisionPicker({
         }}
         options={[
           { label: "Any", value: "" },
-          ...options.map(({ id, label, detail }) => {
-            // The control already says "Factory revision".
-            const name = label.replace(/^Factory revision · /, "");
-            return { label: detail ? `${name} · ${detail}` : name, value: id };
-          }),
+          ...options.map(({ id, label, detail }) => ({
+            label: detail ? `${label} · ${detail}` : label,
+            value: id,
+          })),
           ...(next
             ? [
                 {

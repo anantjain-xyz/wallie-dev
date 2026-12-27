@@ -687,7 +687,6 @@ export function MemoryReviewActions({
   memory: MemoryIdentity;
   /** What approving changes for new sessions. */
   approveEffect: string;
-  /** What rejecting changes. */
   rejectEffect: string;
   /** Set when this edit withdrew an earlier approval. */
   withdrawnNote?: string;
