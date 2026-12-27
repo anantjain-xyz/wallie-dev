@@ -968,7 +968,6 @@ describe("Runs in flight", () => {
   it("counts what is unfinished and marks a count that hit its read limit", () => {
     expect(summarizeRunsInFlight([quiet, busy, starting, waiting], complete)).toEqual({
       running: 3,
-      starting: 1,
       queued: 1,
       quiet: 1,
       unassessed: 0,
@@ -1021,7 +1020,6 @@ describe("Runs in flight", () => {
       status: "running",
       factory: FACTORY_ID,
     });
-    expect(running).toHaveTextContent("1 still starting");
     // The queued read hit its limit, so the count is a lower bound and the oldest is unknown.
     const queued = tiles.getByRole("link", { name: /Queued/ });
     expect(queued).toHaveTextContent("1+");

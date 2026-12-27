@@ -13,7 +13,6 @@ export type StageTimelineStatus =
   | "completed"
   | "current"
   | "queued"
-  | "starting"
   | "waiting"
   | "upcoming"
   | "failed"
@@ -73,12 +72,7 @@ export function buildStageTimeline(
           return {
             phaseStatus: session.phaseStatus,
             stage,
-            status:
-              run.status === "queued"
-                ? ("queued" as const)
-                : run.status === "started"
-                  ? ("starting" as const)
-                  : ("current" as const),
+            status: run.status === "queued" ? ("queued" as const) : ("current" as const),
           };
         }
         const terminalIsCurrent =
@@ -149,8 +143,6 @@ export function stageTimelineLabel(entry: StageTimelineEntry): string {
       return "Completed";
     case "queued":
       return "Queued";
-    case "starting":
-      return "Starting";
     case "waiting":
       // Only a rejected current stage without a known rerun is "waiting".
       return "Changes requested";

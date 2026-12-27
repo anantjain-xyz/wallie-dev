@@ -10,20 +10,11 @@ import { usePublishExecution } from "@/features/sessions/detail/execution-summar
 import type { WallieRun } from "@/features/wallie/types";
 
 const now = "2026-11-08T12:00:00.000Z";
-const scenarios = [
-  "loading",
-  "queued",
-  "started",
-  "running",
-  "success",
-  "error",
-  "canceled",
-] as const;
+const scenarios = ["loading", "queued", "running", "success", "error", "canceled"] as const;
 type Scenario = (typeof scenarios)[number];
 const actions: Array<[Scenario, string]> = [
   ["loading", "Delay activity loading"],
   ["queued", "Queue Plan rerun"],
-  ["started", "Worker pickup"],
   ["running", "Start agent"],
   ["success", "Ready for review"],
   ["error", "Fail run"],
@@ -41,7 +32,7 @@ function fixtureRun(scenario: Scenario, revision: number): WallieRun {
     updatedAt: new Date(Date.parse(now) + revision * 1000).toISOString(),
     startedAt: ["loading", "queued"].includes(scenario) ? null : now,
     finishedAt: ["success", "error", "canceled"].includes(scenario) ? now : null,
-    isActive: ["loading", "queued", "started", "running"].includes(scenario),
+    isActive: ["loading", "queued", "running"].includes(scenario),
     isTerminal: ["success", "error", "canceled"].includes(scenario),
     attemptCount: 2,
     branchName: null,
