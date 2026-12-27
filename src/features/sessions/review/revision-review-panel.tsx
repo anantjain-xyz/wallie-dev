@@ -24,11 +24,7 @@ async function read<T>(url: string, signal?: AbortSignal): Promise<T> {
 
 function RunIdentity({ run, label }: { run: ReviewRun; label: string }) {
   return (
-    <div
-      id={`review-run-${label === "Producing run" ? "producing" : "revision"}-${run.id}`}
-      tabIndex={-1}
-      className="mt-2 rounded-content border border-border p-3 text-xs [overflow-wrap:anywhere]"
-    >
+    <div className="mt-2 rounded-content border border-border p-3 text-xs [overflow-wrap:anywhere]">
       <p className="font-semibold">
         {label} · {run.status}
       </p>
@@ -328,7 +324,7 @@ export function RevisionReviewPanel({
             <p className="border-b border-border p-3 text-xs text-muted">
               Exact Markdown source · Removed from selected version / Added in version {version}
             </p>
-            {comparison.rows.map((row, index) => (
+            {comparison.map((row, index) => (
               <div
                 key={index}
                 className={`min-w-0 border-b border-border p-3 ${row.kind === "added" ? "bg-success-soft" : row.kind === "removed" ? "bg-warning-soft" : ""}`}

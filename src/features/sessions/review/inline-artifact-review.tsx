@@ -30,7 +30,6 @@ import {
   type ReviewReadOnlyReason,
   type ReviewSessionReadOnlyReason,
 } from "./comment-access";
-import { OPEN_REVIEW_COMMENTS_EVENT } from "./open-comments";
 import type { PassageThreadRequest } from "./review-panel";
 import { selectedArtifactSourceAnchor } from "./selection";
 import { type ArtifactSourceAnchor, validateArtifactSourceAnchor } from "./source-anchor";
@@ -101,7 +100,7 @@ export function InlineArtifactReview({
   source: string;
   historical: boolean;
   initiallyOpen?: boolean;
-  commentControlHost?: HTMLElement | null;
+  commentControlHost: HTMLElement | null;
   readOnlyReason?: ReviewSessionReadOnlyReason | null;
   displayMode?: "rendered" | "raw";
   onShowRaw?: () => void;
@@ -166,9 +165,6 @@ export function InlineArtifactReview({
     if (new URLSearchParams(window.location.search).has("reviewThread")) {
       queueMicrotask(() => setPanelState("open"));
     }
-    const openComments = () => setPanelState("open");
-    window.addEventListener(OPEN_REVIEW_COMMENTS_EVENT, openComments);
-    return () => window.removeEventListener(OPEN_REVIEW_COMMENTS_EVENT, openComments);
   }, []);
 
   const captureSelection = useCallback(() => {
@@ -319,9 +315,7 @@ export function InlineArtifactReview({
       aria-controls="artifact-review-panel"
       className={cn(
         "min-h-11 rounded-full text-xs font-medium focus-visible:outline-accent hover:bg-control-muted",
-        commentControlHost === undefined
-          ? "border border-border px-3"
-          : "min-w-11 px-2 sm:min-h-8 sm:px-3",
+        "min-w-11 px-2 sm:min-h-8 sm:px-3",
         open ? "border-accent bg-accent-soft text-accent" : "text-muted hover:text-foreground",
       )}
       onClick={(event) => {
@@ -355,11 +349,7 @@ export function InlineArtifactReview({
       }}
     >
       <div className="min-w-0">
-        {commentControlHost === undefined ? (
-          <div className="mb-3">{commentsControl}</div>
-        ) : commentControlHost ? (
-          createPortal(commentsControl, commentControlHost)
-        ) : null}
+        {commentControlHost ? createPortal(commentsControl, commentControlHost) : null}
         {readOnlyReason && (open || selection || selectionIssue || readOnlyReason !== "loading") ? (
           <p id={permissionNoticeId} className="mb-2 text-xs text-muted">
             {reviewReadOnlyMessage(readOnlyReason)}
