@@ -1587,6 +1587,18 @@ function recoveryNotice(
       title: "A newer attempt exists",
       description: "The activity and outcome here still belong to the selected attempt.",
     };
+  // The deadline is read on its own, so other missing details do not hide it.
+  if (
+    (run.status === "running" || run.status === "started") &&
+    recovery?.worker.state === "deadline_expired"
+  )
+    return {
+      title: "Worker deadline exceeded",
+      sessionAction: true,
+      description:
+        "The recorded worker deadline has passed." +
+        (archivedFactory ? "" : " Check the session before retrying."),
+    };
   if (!recovery?.metadataAvailable)
     return {
       title: "Recovery details unavailable",
@@ -1596,14 +1608,6 @@ function recoveryNotice(
         : "Current recovery details could not be loaded. Open the session to check its available actions.",
     };
   if (run.status === "running" || run.status === "started") {
-    if (recovery.worker.state === "deadline_expired")
-      return {
-        title: "Worker deadline exceeded",
-        sessionAction: true,
-        description:
-          "The recorded worker deadline has passed." +
-          (archivedFactory ? "" : " Check the session before retrying."),
-      };
     if (recovery.activity.state === "stale")
       return {
         title: "No recent activity",

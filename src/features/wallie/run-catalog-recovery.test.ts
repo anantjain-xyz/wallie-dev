@@ -369,7 +369,7 @@ describe("loadRunCatalogRecovery", () => {
     const result = await loadRunCatalogRecovery({ supabase, workspaceId, rows: [run, other] });
     expect(result.get(run.run_id)).toMatchObject({
       metadataAvailable: false,
-      activity: { state: "unknown" },
+      activity: { state: "unknown", thresholdMs: null },
     });
     expect(result.get(other.run_id)).toMatchObject({
       metadataAvailable: true,

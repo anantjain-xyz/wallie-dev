@@ -1082,6 +1082,34 @@ describe("Runs in flight", () => {
     expect(screen.queryByText(/30m/)).toBeNull();
   });
 
+  it("names no limit for a partly read list whose quiet runs have different ones", () => {
+    const longer = active({
+      id: "d0000000-0000-4000-8000-000000000027",
+      sessionTitle: "Long build",
+      recovery: {
+        ...staleRecovery,
+        activity: { ...staleRecovery.activity, thresholdMs: 1_800_000 },
+      },
+    });
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: {
+            kind: "ready",
+            runs: [longer, quiet],
+            truncated: { ...complete, running: true },
+          },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(screen.queryByText(/limit is/i)).toBeNull();
+  });
+
   it("says nothing is quiet, or that the summary failed, without inventing counts", () => {
     const view = render(
       <RunsList

@@ -38,9 +38,7 @@ function plural(count: number, one: string, many = `${one}s`) {
 
 /** The stall limit these runs share. Factories can set their own, so mixed limits return null. */
 function stallThreshold(runs: readonly WorkspaceRunCatalogItem[]) {
-  const limits = new Set(
-    runs.flatMap((run) => (run.recovery ? [run.recovery.activity.thresholdMs] : [])),
-  );
+  const limits = new Set(runs.flatMap((run) => run.recovery?.activity.thresholdMs ?? []));
   return limits.size === 1 ? [...limits][0]! : null;
 }
 
@@ -217,8 +215,10 @@ function InFlightSheet({
   const { workspaceSlug, query, factoryQuery, now } = scope;
   const counts = summarizeRunsInFlight(inFlight.runs, inFlight.truncated);
   const ordered = orderRunsInFlight(inFlight.runs, now);
-  const quietest = ordered.find(runIsQuiet);
-  const threshold = stallThreshold(quietest ? [quietest] : inFlight.runs);
+  const quiet = ordered.filter(runIsQuiet);
+  const quietest = quiet[0];
+  const quietestLimit = quietest?.recovery?.activity.thresholdMs ?? null;
+  const threshold = stallThreshold(quiet.length ? quiet : inFlight.runs);
   const quietFor = quietest ? runQuietMs(quietest, now) : null;
   const queued = ordered.filter((run) => run.status === "queued");
   // Queued runs are ordered oldest first.
@@ -252,7 +252,7 @@ function InFlightSheet({
           label="No recent activity"
           note={
             quietFor !== null && !counts.runningTruncated
-              ? `Quiet for ${formatDurationMs(quietFor)}${threshold === null ? "" : `, limit is ${formatDurationMs(threshold)}`}`
+              ? `Quiet for ${formatDurationMs(quietFor)}${quietestLimit === null ? "" : `, limit is ${formatDurationMs(quietestLimit)}`}`
               : threshold === null
                 ? undefined
                 : `Limit is ${formatDurationMs(threshold)}`

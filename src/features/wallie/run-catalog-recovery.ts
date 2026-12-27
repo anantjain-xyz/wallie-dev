@@ -39,7 +39,8 @@ export type RunCatalogRecovery = {
   activity: {
     state: "recent" | "stale" | "unknown";
     observedAt: string | null;
-    thresholdMs: number;
+    /** Null when the limit that applies to this run could not be read. */
+    thresholdMs: number | null;
   };
   worker: {
     state:
@@ -236,9 +237,9 @@ export async function loadRunCatalogRecovery(input: {
       const observedAt = row.last_activity_at ?? row.created_at;
       const observedMs = Date.parse(observedAt);
       const pinnedLimitMs = pinnedLimits.get(row.session_id);
-      const thresholdMs = pinnedLimitMs ?? workspaceLimitMs;
       const thresholdKnown =
         pinnedLimitMs === undefined ? !configuration.error : pinnedLimitMs !== null;
+      const thresholdMs = thresholdKnown ? (pinnedLimitMs ?? workspaceLimitMs) : null;
       const active = row.status === "started" || row.status === "running";
       return [
         row.run_id,
@@ -270,7 +271,7 @@ export async function loadRunCatalogRecovery(input: {
             : row.attempt_count !== null && checkpoint?.source_attempt_count === row.attempt_count,
           activity: {
             state:
-              active && thresholdKnown && Number.isFinite(observedMs) && observedMs <= now
+              active && thresholdMs !== null && Number.isFinite(observedMs) && observedMs <= now
                 ? now - observedMs >= thresholdMs
                   ? "stale"
                   : "recent"
