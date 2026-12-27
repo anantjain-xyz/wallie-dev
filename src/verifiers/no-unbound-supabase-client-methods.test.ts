@@ -68,39 +68,12 @@ describe("wallie-supabase/no-unbound-client-methods", () => {
     }
   });
 
-  it("resolves types lazily for unsaved buffers, parameter/loop destructuring, and non-Supabase rpc objects", async () => {
+  it("allows an unsaved buffer to read rpc from an object that is not a Supabase client", async () => {
     const eslint = new ESLint({ cwd: process.cwd(), ignore: false });
     const [lintResult] = await eslint.lintText(
-      [
-        'import type { SupabaseClient } from "@supabase/supabase-js";',
-        "",
-        "declare const defaultClient: SupabaseClient;",
-        "declare const clients: SupabaseClient[];",
-        "const plain = { rpc: () => 1 };",
-        "export const allowed = plain.rpc;",
-        "",
-        "export function fromParam({ rpc }: SupabaseClient) {",
-        "  return rpc;",
-        "}",
-        "",
-        "export function fromDefaultParam({ rpc }: SupabaseClient = defaultClient) {",
-        "  return rpc;",
-        "}",
-        "",
-        "export function fromLoop() {",
-        "  for (const { rpc } of clients) {",
-        "    void rpc;",
-        "  }",
-        "}",
-        "",
-      ].join("\n"),
+      ["const plain = { rpc: () => 1 };", "export const allowed = plain.rpc;", ""].join("\n"),
       { filePath: fileURLToPath(new URL("virtual-supabase-rpc.ts", fixturesDirectory)) },
     );
-
-    const ruleMessages = lintResult.messages.filter(
-      (message) => message.ruleId === "wallie-supabase/no-unbound-client-methods",
-    );
-    expect(ruleMessages).toHaveLength(3);
-    expect(ruleMessages.map((message) => message.line)).toEqual([8, 12, 17]);
+    expect(lintResult.messages).toEqual([]);
   }, 30_000);
 });

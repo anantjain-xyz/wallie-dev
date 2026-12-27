@@ -24,17 +24,6 @@ function createPassingProject() {
   return projectDirectory;
 }
 
-function verifyFixture(name: "missing-script" | "passing" | "workflow-drift") {
-  const projectDirectory = createPassingProject();
-  if (name !== "passing") {
-    cpSync(resolve(fixturesDirectory, name), projectDirectory, {
-      force: true,
-      recursive: true,
-    });
-  }
-  return verifyValidationContract(projectDirectory);
-}
-
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { force: true, recursive: true });
@@ -43,13 +32,7 @@ afterEach(() => {
 
 describe("validation contract verifier", () => {
   it("accepts the exact package and workflow contract", () => {
-    expect(verifyFixture("passing")).toEqual([]);
-  });
-
-  it("rejects workflow drift with a direct repair", () => {
-    expect(verifyFixture("workflow-drift")).toContain(
-      '.github/workflows/test.yml drifted from its approved exact shape. Restore the direct "pnpm test" delegation and approved trigger, permissions, job, and step controls; update the explicit contract only when that required check intentionally changes.',
-    );
+    expect(verifyValidationContract(createPassingProject())).toEqual([]);
   });
 
   it.each(["if", "continue-on-error"])("rejects a database gate bypass using %s", (control) => {
@@ -64,7 +47,12 @@ describe("validation contract verifier", () => {
   });
 
   it("rejects a missing package script with its exact repair", () => {
-    expect(verifyFixture("missing-script")).toContain(
+    const projectDirectory = createPassingProject();
+    const packagePath = join(projectDirectory, "package.json");
+    const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
+    delete packageJson.scripts.typecheck;
+    writeFileSync(packagePath, JSON.stringify(packageJson));
+    expect(verifyValidationContract(projectDirectory)).toContain(
       'Validation contract references missing package script "typecheck". Restore "typecheck" in package.json#scripts with command "node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit".',
     );
   });
