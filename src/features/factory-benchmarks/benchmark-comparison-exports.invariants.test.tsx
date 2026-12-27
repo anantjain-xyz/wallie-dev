@@ -95,7 +95,12 @@ describe("benchmark snapshot downloads", () => {
           vi.useRealTimers();
         }
       }),
-      { endOnFailure: true, numRuns: 60 },
+      {
+        endOnFailure: true,
+        // Asleep exactly until the deadline: its timer has not run yet.
+        examples: [[{ lifetime: hour, asleep: hour, awake: 0, clientSkew: 0, link: 0 }]],
+        numRuns: 60,
+      },
     );
   });
 

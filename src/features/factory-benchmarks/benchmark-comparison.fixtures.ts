@@ -18,7 +18,6 @@ export const fixtureKey = (n: number) => String(n).repeat(64).slice(0, 64);
 type Spec = {
   position: number;
   model: string;
-  harness?: string;
   pass: number;
   resolved?: number;
   terminal?: number;
@@ -28,8 +27,6 @@ type Spec = {
   status: "excluded" | "dominated" | "frontier";
   recommended?: boolean;
   exclusions?: BenchmarkFrontier["items"][number]["exclusions"];
-  /** Only for a provider-unpinned model. */
-  modelIdentity?: BenchmarkFrontier["items"][number]["modelIdentity"];
   dominatedBy?: number;
   medianMs?: number | null;
   p95Ms?: number | null;
@@ -45,11 +42,11 @@ type Spec = {
 
 const slots = 12;
 
-function identity(spec: Pick<Spec, "position" | "model" | "harness">) {
+function identity(spec: Pick<Spec, "position" | "model">) {
   return {
     candidateKey: fixtureKey(spec.position),
     position: spec.position,
-    plannedHarness: spec.harness ?? "codex",
+    plannedHarness: "codex",
     plannedModel: spec.model,
   };
 }
@@ -102,10 +99,7 @@ export const finishedSpecs: Spec[] = [
   },
 ];
 
-export function buildFrontier(
-  specs: Spec[] = finishedSpecs,
-  recommendation?: Partial<BenchmarkFrontier["recommendation"]>,
-): BenchmarkFrontier {
+export function buildFrontier(specs: Spec[] = finishedSpecs): BenchmarkFrontier {
   const recommended = specs.filter((spec) => spec.recommended);
   const byPosition = new Map(specs.map((spec) => [spec.position, spec]));
   return benchmarkFrontierSchema.parse({
@@ -141,7 +135,6 @@ export function buildFrontier(
           costProvenance: recommended.some(({ pricedTrials }) => pricedTrials)
             ? "priced"
             : "measured",
-          ...recommendation,
         }
       : {
           status: "unavailable",
@@ -151,7 +144,6 @@ export function buildFrontier(
           meanCostUsd: null,
           passRateBps: null,
           costProvenance: null,
-          ...recommendation,
         },
     items: specs.map((spec) => {
       const resolved = spec.resolved ?? slots;
@@ -207,7 +199,6 @@ export function buildFrontier(
         isRecommended: spec.recommended ?? false,
         exclusions: spec.exclusions ?? [],
         dominatedBy: spec.dominatedBy ? identity(byPosition.get(spec.dominatedBy)!) : null,
-        ...(spec.modelIdentity ? { modelIdentity: spec.modelIdentity } : {}),
       };
     }),
     nextCursor: null,

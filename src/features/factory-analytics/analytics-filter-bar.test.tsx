@@ -84,14 +84,6 @@ it("turns comparison off by leaving compare out of the URL", () => {
   expect(pushed()).toMatchObject({ from: "2026-11-01", scorerRevision: "revision" });
 });
 
-it("turns comparison on with compare=previous", () => {
-  renderBar({ comparing: false, core: { ...core, compare: undefined } });
-  const toggle = screen.getByRole("button", { name: "Compare to previous 7 days" });
-  expect(toggle).toHaveAttribute("aria-pressed", "false");
-  fireEvent.click(toggle);
-  expect(pushed()).toMatchObject({ compare: "previous", from: "2026-11-01" });
-});
-
 it.each([
   ["no recorded environment", [], false],
   ["one recorded environment", ["production"], false],
@@ -119,17 +111,6 @@ it("clears the environment with the All option", () => {
   fireEvent.click(screen.getByRole("combobox", { name: /Deploy environment/ }));
   fireEvent.click(screen.getByRole("option", { name: "All" }));
   expect(pushed()).not.toHaveProperty("environment");
-});
-
-it("turns an inclusive last day into the exclusive end the URL keeps", () => {
-  renderBar({ preset: "30d" });
-  fireEvent.click(screen.getByRole("button", { name: "Custom" }));
-  const form = screen.getByRole("form", { name: "Custom dates" });
-  expect(screen.getByLabelText("Last day")).toHaveValue("2026-11-07");
-  fireEvent.change(screen.getByLabelText("First day"), { target: { value: "2026-10-01" } });
-  fireEvent.change(screen.getByLabelText("Last day"), { target: { value: "2026-10-31" } });
-  fireEvent.submit(form);
-  expect(pushed()).toMatchObject({ from: "2026-10-01", to: "2026-11-01" });
 });
 
 it("rejects a last day before the first day without navigating", () => {

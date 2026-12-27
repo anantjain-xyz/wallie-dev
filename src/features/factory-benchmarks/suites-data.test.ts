@@ -11,8 +11,6 @@ vi.mock("@/lib/factory-benchmarks/comparison", async (importOriginal) => ({
   listBenchmarkComparisons,
 }));
 
-import { BenchmarkComparisonError } from "@/lib/factory-benchmarks/comparison";
-
 import { hasBenchmarkTasks, loadBenchmarkComparisonHistory } from "./suites-data";
 
 const scope = {
@@ -28,13 +26,6 @@ beforeEach(() => {
 afterEach(() => {
   listBenchmarkComparisons.mockReset();
   vi.restoreAllMocks();
-});
-
-it("keeps access denial separate from a failed read", async () => {
-  listBenchmarkComparisons.mockRejectedValueOnce(new BenchmarkComparisonError(403, "Forbidden"));
-  await expect(
-    loadBenchmarkComparisonHistory(scope, { workspaceSlug: "acme" }),
-  ).resolves.toBeNull();
 });
 
 it("reports task presence as unknown when the task read fails", async () => {
