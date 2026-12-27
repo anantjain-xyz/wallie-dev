@@ -67,6 +67,7 @@ const mocked = vi.hoisted(() => {
     rpc: vi.fn(),
     handlers: new Map<string, (payload: unknown) => void>(),
     approvalReview: { reviewRevision: 7, blockingCount: 0 },
+    searchParams: new URLSearchParams(),
     prMerge: null as { mergesOnFinalApproval: boolean; request: null } | null,
   };
 });
@@ -83,7 +84,7 @@ vi.mock("@/components/ui/toast", () => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => "/w/acme/sessions/7",
   useRouter: () => mocked.router,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => mocked.searchParams,
 }));
 
 vi.mock("@/lib/supabase/browser", () => ({
@@ -274,6 +275,7 @@ afterEach(() => {
   mocked.pushToast.mockReset();
   mocked.rpc.mockReset();
   mocked.prMerge = null;
+  mocked.searchParams = new URLSearchParams();
   vi.mocked(createSupabaseBrowserClient).mockClear();
   mocked.statuses.clear();
   mocked.handlers.clear();
@@ -528,6 +530,123 @@ describe("SessionDetailPageClient", () => {
     expect(screen.getByRole("region", { name: "Session context" })).toBe(context);
     expect(screen.getByRole("region", { name: "Original request" })).toBeTruthy();
     window.history.replaceState(window.history.state, "", "/");
+  });
+
+  describe("artifact links across a stage change", () => {
+    const createdAt = "2026-06-07T11:00:00.000Z";
+    const artifact = (id: string, stageSlug: string, version: number) => ({
+      id,
+      stageSlug,
+      version,
+      payload: `${id} body`,
+      sanitizedHtml: `<p>${id} body</p>`,
+      createdAt,
+    });
+    const productV1 = artifact("product-v1", "product", 1);
+    const productV2 = artifact("product-v2", "product", 2);
+    const buildV1 = artifact("build-v1", "build", 1);
+
+    function openLink(query: string, currentStageSlug: "product" | "build") {
+      const data = makeSessionDetailData();
+      data.session.pipeline.stages.push({
+        id: "stage-2",
+        slug: "build",
+        name: "Build",
+        description: "Build",
+        position: 1,
+      });
+      const onBuild = currentStageSlug === "build";
+      data.session.currentStageId = onBuild ? "stage-2" : "stage-1";
+      data.session.currentStageSlug = currentStageSlug;
+      data.session.currentArtifactId = onBuild ? null : productV2.id;
+      data.session.currentArtifactVersion = onBuild ? 0 : 2;
+      data.session.phaseStatus = onBuild ? "in_progress" : "awaiting_review";
+      data.session.artifacts = [productV2];
+      // Like Next, the hook keeps the loaded query while replaceState moves the address on.
+      mocked.searchParams = new URLSearchParams(query);
+      window.history.replaceState(null, "", `/w/acme/sessions/7?${query}`);
+      const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = new URL(String(input), "http://localhost");
+        if (!url.pathname.endsWith("/artifacts")) return Response.json({});
+        const match = [productV1, productV2, buildV1].find(
+          (row) =>
+            row.stageSlug === url.searchParams.get("stage") &&
+            row.id === (url.searchParams.get("artifactId") ?? row.id),
+        );
+        return match
+          ? Response.json({ artifact: match })
+          : Response.json({ error: "Artifact not found." }, { status: 404 });
+      });
+      const detail = (initialData: SessionReviewData) =>
+        createElement(SessionDetailPageClient, {
+          activity: null,
+          initialData,
+          initialFormattedArtifact: null,
+          initialFormattedArtifactKey: null,
+        });
+      const view = render(detail(data), { wrapper: OverlayProvider });
+      const moveToBuild = (withArtifact: boolean) => {
+        const next = structuredClone(data);
+        next.session.currentStageId = "stage-2";
+        next.session.currentStageSlug = "build";
+        next.session.currentArtifactId = withArtifact ? buildV1.id : null;
+        next.session.currentArtifactVersion = withArtifact ? 1 : 0;
+        next.session.phaseStatus = withArtifact ? "awaiting_review" : "in_progress";
+        next.session.artifacts = withArtifact ? [productV2, buildV1] : [productV2];
+        next.session.updatedAt = withArtifact
+          ? "2026-06-07T13:00:00.000Z"
+          : "2026-06-07T12:00:00.000Z";
+        view.rerender(detail(next));
+      };
+      return { moveToBuild, request };
+    }
+
+    async function expectBuildReview(request: { mock: { calls: unknown[][] } }) {
+      expect(await screen.findByText("build-v1 body")).toBeVisible();
+      expect(screen.queryByText("Artifact not found.")).toBeNull();
+      expect(screen.queryByText(/^Older version/)).toBeNull();
+      const urls = request.mock.calls.map(([url]) => String(url));
+      expect(urls.filter((url) => /stage=build.*artifactId=product/.test(url))).toEqual([]);
+    }
+
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    it.each(["artifactId=product-v1&artifactStage=product", "artifactId=product-v1"])(
+      "opens the next stage's first artifact after the session advances from %s",
+      async (query) => {
+        const { moveToBuild, request } = openLink(query, "product");
+        expect(await screen.findByText("product-v1 body")).toBeVisible();
+
+        moveToBuild(false);
+        await waitFor(() => expect(screen.queryByText("product-v1 body")).toBeNull());
+
+        moveToBuild(true);
+        await expectBuildReview(request);
+        expect(window.location.search).toBe("");
+      },
+    );
+
+    it.each(["", "&browserScreenshotEvidence=1"])(
+      "forgets the linked artifact once another stage is selected%s",
+      async (suffix) => {
+        const { moveToBuild, request } = openLink(
+          `artifactId=product-v1&artifactVersion=1&artifactStage=product${suffix}`,
+          "build",
+        );
+        expect(await screen.findByText("product-v1 body")).toBeVisible();
+
+        fireEvent.click(screen.getByRole("button", { name: "Build: In progress" }));
+        expect(screen.queryByRole("region", { name: "Build artifact" })).toBeNull();
+
+        moveToBuild(true);
+        await expectBuildReview(request);
+        expect(new URLSearchParams(window.location.search).has("artifactId")).toBe(false);
+
+        fireEvent.click(screen.getByRole("button", { name: /^Product: / }));
+        expect(await screen.findByText("product-v2 body")).toBeVisible();
+        expect(screen.queryByText("product-v1 body")).toBeNull();
+      },
+    );
   });
 
   it("does not send a decision if the displayed version differs from the current artifact", () => {
