@@ -618,8 +618,7 @@ went through), `expired`, or `not_confirmable` (a card this build cannot
 act on, shown without buttons). Tool steps are not records. A
 `card_outcome` is only written for a card that is itself in the window.
 
-**Bounds** (`BOT_CONTEXT_RECORD_LIMITS` in `contracts.ts`, pinned by
-`contracts.test.ts`):
+**Bounds** (`BOT_CONTEXT_RECORD_LIMITS` in `contracts.ts`):
 
 - Drafted text (feedback, answer, prompt) keeps its first 280 code points
   and then says `… (N more characters)`: the model only needs to know what
@@ -1744,7 +1743,7 @@ of the owner's instructions) also asks it to check its notes and follow any
 that bear on the answer unless the newest message asks otherwise, without
 repeating their text: in the live run a small model saved "summaries in three
 bullet points" and ignored it in the next answer until this line was added. At 30 notes of 300 code points the
-block stays under 11,500 characters (checked in `contracts.test.ts`); it is
+block stays under 11,500 characters (checked in `prompt.test.ts`); it is
 not counted against the 60,000-character window.
 
 Memory notices become `memory` thread records with the note id and whether

@@ -2484,7 +2484,7 @@ How to read this: [README](README.md).
 - Fix: [`903492b8`](https://github.com/anantjain-xyz/wallie-dev/commit/903492b84b4eace620284a44740ec5e93a2da8b3) ([#1273](https://github.com/anantjain-xyz/wallie-dev/pull/1273))
 - Invariant: For every failure reason, and for every generated failure of the callback and the link route, a link flow lands on link_failed and its message never says Install GitHub App unless there is no installation to link, and an install flow's message never says Link.
 - Root cause: message-names-wrong-action
-- Test: `src/app/api/github/connect-flow.invariants.test.ts`, “the message after a failed GitHub connection > is worded for a link after every failed link callback and for an install after every failed install callback”
+- Test: `src/app/api/github/connect-flow.invariants.test.ts`, “a GitHub callback that fails > logs once and redirects with the code of the actual cause, or none when it has no code, and leaks no provider text, code or token”
   - With the bug back: `Counterexample: [["pick",{"github":{"exchange":"network error"},"reason":"github_unavailable","pickReason":undefined}]]`
 - Test: `src/app/api/github/connect-flow.invariants.test.ts`, “the message after a failed GitHub connection > is worded for a link after every refusal or error of the link route”
   - With the bug back: `Counterexample: [() => mocked.linkable.mockRejectedValue(error),"onboarding"]`
@@ -3814,11 +3814,11 @@ How to read this: [README](README.md).
 ### e8bc8140-2: Projection action dropped keyboard focus and hid which action was running
 
 - Fix: [`e8bc8140`](https://github.com/anantjain-xyz/wallie-dev/commit/e8bc8140eb70020d346b7e0af192f1ce94720f43) ([#812](https://github.com/anantjain-xyz/wallie-dev/pull/812))
-- Invariant: For every projection state and every action it allows, and every sequence of presses while the request is pending, the pressed button keeps keyboard focus, the running action is named on the button and in the status, and one request is sent.
+- Invariant: For pausing, resuming and rebuilding, whichever buttons are pressed while the request is pending, the pressed button keeps keyboard focus, the running action is named on the button and in the status, and one request is sent.
 - Root cause: focus-lost-on-disable
-- Test: `src/features/factory-overview/projection-controls.invariants.test.tsx`, “projection controls invariants > keeps keyboard focus on the pressed button, names the running action and sends one request, however often the buttons are pressed meanwhile”
-  - With the bug back: `Counterexample: [{"action":"pause","label":"Pause data updates","paused":false,"pending":"Pausing…"},[],false,false]`
-- Note: Generated initial state (paused, rebuilding), action, presses and response.
+- Test: `src/features/factory-overview/projection-controls.test.tsx`, “names the pending $action, prevents more requests, and shows the saved state”
+  - With the bug back: `Error: expect(element).toHaveFocus()`
+- Note: One row for each action, with every button pressed while the request is pending. The next test in the file covers a refused request.
 
 ### eae689d7-1: PKCS#1 GitHub App keys failed on the Cloudflare worker
 

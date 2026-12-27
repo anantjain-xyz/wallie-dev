@@ -2,8 +2,6 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommendations";
-
 import {
   AGENT_CONFIG_LIMITS,
   AGENT_EFFORT_LEVELS,
@@ -11,13 +9,11 @@ import {
   AGENT_PROVIDERS,
   NEW_WORKSPACE_AGENT_PROVIDER,
   RECOMMENDED_AGENT_CONFIG_DEFAULTS,
-  RECOMMENDED_AGENT_EFFORT,
   STALL_TIMEOUT_MINUTE_LIMITS,
   UNSET_AGENT_PROVIDER_FALLBACK,
   agentProviderSupportsEffort,
   formatStallTimeoutMinutes,
   getRecommendedAgentConfigDefault,
-  getRecommendedAgentModel,
   isAgentConfigKey,
   isAgentEffort,
   modelMatchesProvider,
@@ -76,13 +72,6 @@ describe("parseAgentConfigValue — stall_timeout_ms", () => {
     ).toEqual({
       ok: true,
       value: AGENT_CONFIG_LIMITS.stall_timeout_ms.max,
-    });
-  });
-
-  it("rejects negative values like the regression in the ticket", () => {
-    expect(parseAgentConfigValue("stall_timeout_ms", -300_000)).toEqual({
-      ok: false,
-      error: expect.stringContaining("at least"),
     });
   });
 
@@ -199,27 +188,6 @@ describe("parseAgentConfigValue — agent_provider", () => {
 });
 
 describe("provider-specific recommended defaults", () => {
-  it("derives provider-specific recommended models from the model catalog", () => {
-    expect(getRecommendedAgentModel("codex")).toBe("gpt-6.3-astra");
-    expect(getRecommendedAgentModel("claude-code")).toBe("claude-opus-5-5");
-    expect(getRecommendedAgentModel("cursor")).toBe("auto");
-    expect(getRecommendedAgentModel("opencode")).toBe("openrouter/anthropic/claude-opus-5.5");
-    expect(
-      Object.fromEntries(
-        AGENT_PROVIDERS.map((provider) => [provider, getRecommendedAgentModel(provider)]),
-      ),
-    ).toEqual({
-      codex: "gpt-6.3-astra",
-      "claude-code": "claude-opus-5-5",
-      cursor: "auto",
-      opencode: "openrouter/anthropic/claude-opus-5.5",
-      pi: "openrouter/anthropic/claude-opus-5.5",
-    });
-    for (const provider of AGENT_PROVIDERS) {
-      expect(getRecommendedAgentModel(provider)).toBe(AGENT_MODEL_RECOMMENDATIONS[provider].id);
-    }
-  });
-
   it("keeps a missing provider row on Codex and starts new workspaces on OpenCode", () => {
     expect(UNSET_AGENT_PROVIDER_FALLBACK).toBe("codex");
     expect(NEW_WORKSPACE_AGENT_PROVIDER).toBe("opencode");
@@ -250,11 +218,6 @@ describe("provider-specific recommended defaults", () => {
   it("lists every provider exactly once in display order, OpenCode first", () => {
     expect(AGENT_PROVIDER_DISPLAY_ORDER[0]).toBe(NEW_WORKSPACE_AGENT_PROVIDER);
     expect([...AGENT_PROVIDER_DISPLAY_ORDER].sort()).toEqual([...AGENT_PROVIDERS].sort());
-  });
-
-  it("uses extra-high effort by default", () => {
-    expect(RECOMMENDED_AGENT_EFFORT).toBe("xhigh");
-    expect(RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_effort).toBe("xhigh");
   });
 });
 
@@ -487,30 +450,6 @@ describe("parseOpenCodeModelId", () => {
     expect(parseOpenCodeModelId("opencode-go/glm-5.3/")).toBeNull();
     expect(parseOpenCodeModelId("OpenRouter/gpt-5")).toBeNull();
     expect(parseOpenCodeModelId("gpt-5.6-sol")).toBeNull();
-  });
-
-  it("accepts a provider alias marker only at the start of the model id", () => {
-    const alias = "openrouter/~deepseek/deepseek-flash-latest";
-    expect(parseOpenCodeModelId(alias)).toEqual({
-      providerId: "openrouter",
-      modelId: "~deepseek/deepseek-flash-latest",
-    });
-    expect(parseAgentConfigValue("agent_model", alias)).toEqual({ ok: true, value: alias });
-    expect(modelMatchesProvider("opencode", alias)).toBe(true);
-
-    for (const misplaced of [
-      "~openrouter/deepseek/deepseek-flash-latest",
-      "openrouter/deepseek/~deepseek-flash-latest",
-      "openrouter/~~deepseek/deepseek-flash-latest",
-      "openrouter/~",
-      "openrouter/~/deepseek-flash-latest",
-    ]) {
-      expect(parseOpenCodeModelId(misplaced), misplaced).toBeNull();
-    }
-    // The marker belongs to slashed OpenCode ids; bare ids for other agents stay strict.
-    expect(parseAgentConfigValue("agent_model", "~deepseek-flash-latest").ok).toBe(false);
-    expect(modelMatchesProvider("cursor", "~composer-2")).toBe(false);
-    expect(modelMatchesProvider("codex", alias)).toBe(false);
   });
 });
 

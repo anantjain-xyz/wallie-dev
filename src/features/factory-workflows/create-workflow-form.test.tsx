@@ -17,13 +17,14 @@ afterEach(() => {
   push.mockReset();
 });
 
-it("shows the saved workflow and a scoped editor link if navigation has not completed", async () => {
-  const endpoint = "/api/workspaces/workspace/factories/factory/workflows";
+const endpoint = "/api/workspaces/workspace/factories/factory/workflows";
+
+type DialogProps = Parameters<typeof CreateWorkflowDialog>[0];
+function renderDialog(props: Pick<DialogProps, "prerequisites" | "primary">) {
   const fetch = vi.fn<typeof globalThis.fetch>(async (_url, options) =>
     Response.json({ workflow: JSON.parse(String(options?.body)) }, { status: 201 }),
   );
   vi.stubGlobal("fetch", fetch);
-  const user = userEvent.setup();
   render(
     <OverlayProvider>
       <CreateWorkflowDialog
@@ -31,11 +32,16 @@ it("shows the saved workflow and a scoped editor link if navigation has not comp
         factoryId="factory"
         factoryName="Release factory"
         workspaceSlug="release"
-        prerequisites={{ state: "no-definition" }}
+        {...props}
       />
     </OverlayProvider>,
   );
   const trigger = screen.getByRole("button", { name: "New workflow" });
+  return { fetch, trigger, user: userEvent.setup() };
+}
+
+it("shows the saved workflow and a scoped editor link if navigation has not completed", async () => {
+  const { fetch, trigger, user } = renderDialog({ prerequisites: { state: "no-definition" } });
   await user.click(trigger);
   await user.type(screen.getByRole("textbox", { name: "Workflow name" }), "Release review");
   await user.click(screen.getByRole("button", { name: "Create workflow" }));
@@ -61,29 +67,14 @@ it("shows the saved workflow and a scoped editor link if navigation has not comp
 });
 
 it("lists every starting point in the dialog and sends the chosen template", async () => {
-  const endpoint = "/api/workspaces/workspace/factories/factory/workflows";
-  const fetch = vi.fn<typeof globalThis.fetch>(async (_url, options) =>
-    Response.json({ workflow: JSON.parse(String(options?.body)) }, { status: 201 }),
-  );
-  vi.stubGlobal("fetch", fetch);
-  const user = userEvent.setup();
-  render(
-    <OverlayProvider>
-      <CreateWorkflowDialog
-        endpoint={endpoint}
-        factoryId="factory"
-        factoryName="Release factory"
-        workspaceSlug="release"
-        primary
-        prerequisites={{
-          state: "configured",
-          canDraftProductScope: true,
-          hasRequiredEvidence: true,
-        }}
-      />
-    </OverlayProvider>,
-  );
-  const trigger = screen.getByRole("button", { name: "New workflow" });
+  const { fetch, trigger, user } = renderDialog({
+    primary: true,
+    prerequisites: {
+      state: "configured",
+      canDraftProductScope: true,
+      hasRequiredEvidence: true,
+    },
+  });
   expect(trigger).toHaveClass("ui-button-primary");
   await user.click(trigger);
   const start = screen.getByRole("group", { name: "Start from" });

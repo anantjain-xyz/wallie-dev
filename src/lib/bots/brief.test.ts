@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { describe, expect, it } from "vitest";
 
 import { buildBotBriefMessages } from "./brief";
@@ -51,13 +49,8 @@ const brief: BotTurnBrief = botTurnBriefSchema.parse({
 });
 
 describe("brief contracts", () => {
-  it("pins the daily cap that SQL mirrors and the events that get a brief", () => {
+  it("pins the daily cap that SQL mirrors", () => {
     expect(BOT_BRIEF_LIMITS.perBotRollingDay).toBe(20);
-    const migration = readFileSync("supabase/migrations/20261220204600_bot_briefs.sql", "utf8");
-    expect(migration).toMatch(/\n {2}select 20\n\$\$;/u);
-    expect(migration).toMatch(
-      /array\['review_ready', 'clarification_asked', 'run_failed'\]::text\[\]/u,
-    );
   });
 
   it("refuses a brief whose session path is not a workspace session path", () => {

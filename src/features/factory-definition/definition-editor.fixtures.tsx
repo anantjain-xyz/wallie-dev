@@ -9,6 +9,8 @@ import type {
   FactoryEditorSnapshot,
 } from "@/lib/factory-definitions/editor-contracts";
 import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
+import { modelRoutingPolicySchema } from "@/lib/model-routing/contracts";
+import type { RoutingDraftEvidence } from "@/lib/model-routing/draft-contracts";
 
 import { FactoryDefinitionEditor } from "./definition-editor";
 
@@ -47,6 +49,60 @@ export const source: SerialFactoryDefinition = {
       approverMemberIds: [],
     },
   ],
+};
+
+const routingConstraints = {
+  qualityFloorBps: 8_000,
+  minResolvedTrials: 5,
+  maxMeanCostUsd: null,
+  maxLatencyMs: null,
+  minConfidenceBps: null,
+};
+/** The same definition with one reviewed routing rule, and the benchmark evidence for that rule. */
+export const routedSource = {
+  ...source,
+  modelRouting: modelRoutingPolicySchema.parse({
+    version: 1,
+    taskClasses: [{ id: id(70), slug: "plan", name: "Planning" }],
+    rules: [
+      {
+        id: id(71),
+        taskClassId: id(70),
+        configuration: {
+          agentId: id(72),
+          definitionRevisionId: id(73),
+          experimentId: id(74),
+          qualificationId: id(75),
+          modelKey: "openai/gpt-5.5",
+          harness: "codex",
+          workerRuntime: "node",
+        },
+        constraints: routingConstraints,
+        onUnavailable: { kind: "escalate" },
+      },
+    ],
+    onUnmatched: { kind: "escalate" },
+  }),
+};
+export const routingReceipt: RoutingDraftEvidence = {
+  version: 1,
+  experimentId: id(74),
+  candidateKey: "a".repeat(64),
+  suite: { id: id(78), revisionId: id(79), purpose: "holdout", name: "Delivery suite" },
+  scorerRevisionId: id(80),
+  scorerName: "Delivery scorer",
+  taskClassName: "Planning",
+  definitionDigest: "c".repeat(64),
+  replayPolicyRevisionId: id(81),
+  replayPolicyDigest: "b".repeat(64),
+  ruleId: id(71),
+  capturedAt: createdAt,
+  qualityPassRateBps: 9_000,
+  resolvedTrials: 12,
+  measuredMeanCostUsd: "0.08",
+  constraints: routingConstraints,
+  p95WallLatencyMs: null,
+  isRecommended: true,
 };
 
 /** A saved record; every number has its own ID and digest. */
@@ -135,7 +191,7 @@ export function factoryServer(initial: Partial<FactoryEditorSnapshot> = {}) {
       query: URLSearchParams,
     ) => Promise<unknown> | number | void,
     /** What a write answers. `commit` applies it and returns its receipt. */
-    onWrite: (_body: Body, commit: () => unknown): Reply => reply(_body && commit()),
+    onWrite: (_body: Body, commit: () => unknown): Reply => reply(commit()),
     activate(document: FactoryEditorDocument, evidence: Partial<Evidence> = {}) {
       add(document);
       const activationNumber = server.snapshot.activationNumber + 1;

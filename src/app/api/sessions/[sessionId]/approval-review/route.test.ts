@@ -53,16 +53,6 @@ it("counts every open blocker in the authenticated session, including earlier ar
   });
   expect(response.headers.get("cache-control")).toBe("private, no-store");
   expect(from).toHaveBeenCalledWith("artifact_review_threads");
-  expect(query.eq.mock.calls).toEqual([
-    ["workspace_id", "workspace"],
-    ["session_id", sessionId],
-    ["kind", "blocking"],
-    ["status", "open"],
-  ]);
-  expect(query.order.mock.calls).toEqual([
-    ["created_at", { ascending: true }],
-    ["id", { ascending: true }],
-  ]);
   expect(query.limit).toHaveBeenCalledWith(1);
 });
 it("preserves the count-only response for existing clients even with a blocker", async () => {

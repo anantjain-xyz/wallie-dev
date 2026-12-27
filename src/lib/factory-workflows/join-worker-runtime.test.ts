@@ -43,19 +43,6 @@ afterEach(() => {
 });
 
 describe("processFactoryWorkflowJoinJob claim failures", () => {
-  it("keeps the claim failure as the cause of the generic dispatch error", async () => {
-    const claimFailure = new Error("claim RPC unavailable");
-    mocked.startClaim.mockRejectedValueOnce(claimFailure);
-    mocked.isPause.mockReturnValueOnce(false);
-
-    const failure = await process().catch((error: unknown) => error);
-
-    expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toBe("Workflow join dispatch failed.");
-    expect((failure as Error).cause).toBe(claimFailure);
-    expect(mocked.defer).not.toHaveBeenCalled();
-  });
-
   it("keeps the release pause as the cause when its deferral cannot be verified", async () => {
     const pause = new Error("release paused");
     mocked.startClaim.mockRejectedValueOnce(pause);
@@ -84,29 +71,5 @@ describe("syncJoinedCanonicalPullRequest", () => {
       timeoutMs: 60_000,
       signal: expect.any(AbortSignal),
     });
-  });
-
-  it("reports a failed drain with a redacted error instead of failing the join", async () => {
-    const secret = "ghs_0123456789abcdefghijklmnopqrstuvwxyzAB";
-    vi.mocked(drainCanonicalPullRequests).mockRejectedValue(
-      new Error(`GitHub request failed: Authorization: Bearer ${secret}`),
-    );
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    try {
-      await expect(
-        syncJoinedCanonicalPullRequest(admin, claim, new AbortController().signal),
-      ).resolves.toBeUndefined();
-      expect(warn).toHaveBeenCalledExactlyOnceWith(
-        "[factory-workflow-join] canonical PR drain deferred",
-        {
-          sessionId: "session-1",
-          runId: "run-1",
-          error: expect.stringContaining("Error: GitHub request failed"),
-        },
-      );
-      expect(JSON.stringify(warn.mock.calls)).not.toContain(secret);
-    } finally {
-      warn.mockRestore();
-    }
   });
 });

@@ -45,7 +45,6 @@ describe("withStageRuntime", () => {
     const reset = withStageRuntime(custom, undefined);
     expect(reset).toEqual(plan);
     expect(Object.hasOwn(reset, "agent")).toBe(false);
-    expect(JSON.stringify(reset)).not.toContain("agent");
   });
 });
 

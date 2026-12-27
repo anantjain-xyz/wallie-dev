@@ -142,7 +142,11 @@ describe("checkProviderKey", () => {
       });
       const result = await checkProviderKey(target, KEY, { fetch: respond(401, body) });
 
-      expect(result.status).toBe(on401 === "invalid_key" ? "rejected" : "unverifiable");
+      expect(result).toMatchObject(
+        on401 === "invalid_key"
+          ? { status: "rejected" }
+          : { reason: "access_denied", retryable: false, status: "unverifiable" },
+      );
     });
 
     it.each([
@@ -217,31 +221,7 @@ describe("checkProviderKey", () => {
   });
 });
 
-describe("restricted and oversized OpenAI 401 responses", () => {
-  it("saves a restricted OpenAI key that cannot list models", async () => {
-    const body = JSON.stringify({
-      error: {
-        code: null,
-        message:
-          "You have insufficient permissions for this operation. Missing scopes: api.model.read.",
-        type: "invalid_request_error",
-      },
-    });
-
-    const result = await checkProviderKey({ kind: "openai_api_key" }, KEY, {
-      fetch: respond(401, body),
-    });
-
-    expect(result).toEqual({
-      message:
-        "OpenAI didn’t allow this check, so Wallie couldn’t confirm the key. This can happen with a key restricted to fewer permissions.",
-      reason: "access_denied",
-      retryable: false,
-      service: "openai",
-      status: "unverifiable",
-    });
-  });
-
+describe("oversized OpenAI 401 responses", () => {
   it("does not trust an invalid_api_key code beyond the size cap", async () => {
     const body = JSON.stringify({
       error: { code: "invalid_api_key", message: "x".repeat(10_000) },

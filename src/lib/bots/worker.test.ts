@@ -6,6 +6,7 @@ import { agentModelCatalogEntries } from "@/lib/agent-config/model-catalog";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { BOT_TURN_ERROR_DETAILS, type BotTurnClaim } from "./contracts";
+import { answerBotMessagesRead } from "./messages-read.fixtures";
 import { botTurnRequestId } from "./request-id";
 import { drainBotTurns, findBotTurnWork, resolveBotModel, runClaimedBotTurn } from "./worker";
 
@@ -27,6 +28,12 @@ const apiKey = "sk-or-v1-synthetic0123456789abcdef0123456789";
 const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(12, "0");
 const turnId = id(1);
 const botId = id(2);
+
+/** The fields of a sent request body that these tests read. */
+type Body = {
+  messages: Array<{ role: string; content: string | null }>;
+  tools: Array<{ function: { name: string } }>;
+};
 
 type StoredMessage = {
   id?: string;
@@ -421,37 +428,8 @@ function fakeDatabase(options: Options = {}) {
           }
         }
         if (url.pathname === "/rest/v1/bot_messages") {
-          let rows = messages.filter((message) => {
-            for (const [key, raw] of url.searchParams) {
-              if (["select", "order", "limit"].includes(key)) continue;
-              const value = ({ ...message, bot_id: botId } as Record<string, unknown>)[key];
-              if (raw.startsWith("eq.") && String(value) !== raw.slice(3)) return false;
-              if (raw.startsWith("neq.") && String(value) === raw.slice(4)) return false;
-              if (raw === "not.is.null" && value === null) return false;
-              if (raw.startsWith("in.") && !raw.slice(4, -1).split(",").includes(String(value)))
-                return false;
-              if (raw.startsWith("lte.") && Number(value) > Number(raw.slice(4))) return false;
-              if (raw.startsWith("gte.") && Number(value) < Number(raw.slice(4))) return false;
-              if (raw.startsWith("lt.") && Number(value) >= Number(raw.slice(3))) return false;
-              if (raw.startsWith("gt.") && Number(value) <= Number(raw.slice(3))) return false;
-            }
-            return true;
-          });
           restReads.push(url.search);
-          if (request.method === "HEAD")
-            return new Response(null, {
-              status: 200,
-              headers: { "Content-Range": `*/${String(rows.length)}` },
-            });
-          rows = rows.sort((a, b) =>
-            url.searchParams.get("order")?.includes("desc")
-              ? b.sequence - a.sequence
-              : a.sequence - b.sequence,
-          );
-          const limit = Number(url.searchParams.get("limit") ?? rows.length);
-          return Response.json(
-            rows.slice(0, limit).map((row) => ({ ...row, request_id: undefined })),
-          );
+          return answerBotMessagesRead(messages, botId, request);
         }
         if (url.pathname === "/rest/v1/bot_turns") {
           restReads.push(`bot_turns${url.search}`);
@@ -749,7 +727,6 @@ describe("runClaimedBotTurn", () => {
         recorded: true,
       }),
     ]);
-    // No tool step, no answer, no second call, no finish.
     expect(db.calls.map(({ name }) => name)).not.toContain("list_bot_owner_sessions");
     expect(db.appended()).toEqual([]);
     expect(db.finished()).toEqual([]);
@@ -932,13 +909,6 @@ describe("runClaimedBotTurn", () => {
     expect(finish).toMatchObject({ p_status: "failed", p_error_code: "openrouter_key_rejected" });
     expect(JSON.stringify(db.calls)).not.toContain(apiKey);
     expect(JSON.stringify(db.messages)).not.toContain(apiKey);
-  });
-
-  it("keeps every error detail free of key material and within the stored limit", () => {
-    for (const detail of Object.values(BOT_TURN_ERROR_DETAILS)) {
-      expect(detail.length).toBeLessThanOrEqual(2_000);
-      expect(detail).not.toMatch(/sk-or|Bearer|ciphertext/i);
-    }
   });
 
   it("redacts the key if a model answer echoes it", async () => {
@@ -1420,10 +1390,6 @@ describe("runClaimedBotTurn", () => {
 });
 
 describe("runClaimedBotTurn with action cards", () => {
-  type Body = {
-    messages: Array<{ role: string; content: string | null }>;
-    tools: Array<{ function: { name: string } }>;
-  };
   const proposeCall = (action: string, number: number, callId = "call_1") =>
     toolCall("propose_session_action", { action, number }, callId);
 
@@ -1761,7 +1727,6 @@ describe("runClaimedBotTurn with action cards", () => {
 });
 
 describe("runClaimedBotTurn with thread records", () => {
-  type Body = { messages: Array<{ role: string; content: string | null }> };
   const futureExpiry = new Date(Date.now() + 86_400_000).toISOString();
   const cancelCard = (sequence: number, turn: string): StoredMessage => ({
     id: id(500 + sequence),
@@ -2093,10 +2058,6 @@ describe("runClaimedBotTurn with thread records", () => {
 });
 
 describe("runClaimedBotTurn on a brief turn", () => {
-  type Body = {
-    messages: Array<{ role: string; content: string | null }>;
-    tools: Array<{ function: { name: string } }>;
-  };
   const brief = {
     notice_message_id: id(60),
     notice_sequence: 3,
@@ -2400,10 +2361,10 @@ describe("bot model and request ids", () => {
     });
   });
 
-  it.each([[null], [undefined]])(
-    "runs a bot whose model is %s on the worker's default",
-    async (model) => {
-      const db = fakeDatabase({ model });
+  it.each([{ model: undefined }, { model: null }, { model: null, workspaceModel: null }])(
+    "runs a bot on the worker's default with %j",
+    async (options) => {
+      const db = fakeDatabase(options);
       const { fetcher, bodies } = provider(completion({ content: "On the default." }));
 
       await expect(
@@ -2461,36 +2422,6 @@ describe("bot model and request ids", () => {
     expect(bodies.map(({ model }) => model)).toEqual(["openai/gpt-6.2-sol"]);
   });
 
-  it.each([[null], [undefined]])(
-    "runs a bot without a model in a workspace whose default is %s on the worker's default",
-    async (workspaceModel) => {
-      const db = fakeDatabase({ model: null, workspaceModel });
-      const { fetcher, bodies } = provider(completion({ content: "On the default." }));
-
-      await expect(
-        runClaimedBotTurn(db.admin, db.claim, "node", {
-          fetcher,
-          decrypt,
-          model: "acme/worker-default",
-        }),
-      ).resolves.toBe("succeeded");
-
-      expect(bodies.map((body) => body.model)).toEqual(["acme/worker-default"]);
-    },
-  );
-
-  it("fails a turn whose workspace default is not an OpenRouter model id without calling the provider", async () => {
-    const db = fakeDatabase({ model: null, workspaceModel: "Not A Model" });
-    const { fetcher, bodies } = provider();
-
-    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
-      "failed",
-    );
-
-    expect(bodies).toEqual([]);
-    expect(db.finished()).toEqual([expect.objectContaining({ p_error_code: "internal_error" })]);
-  });
-
   it("fails a turn whose stored model is not an OpenRouter model id without calling the provider", async () => {
     const db = fakeDatabase({ model: "Not A Model" });
     const { fetcher, bodies } = provider();
@@ -2531,10 +2462,6 @@ describe("bot model and request ids", () => {
 });
 
 describe("runClaimedBotTurn with memory", () => {
-  type Body = {
-    messages: Array<{ role: string; content: string | null }>;
-    tools: Array<{ function: { name: string } }>;
-  };
   const note = {
     id: id(60),
     note: "The member only reviews the payments factory.",

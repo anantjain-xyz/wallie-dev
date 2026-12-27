@@ -23,15 +23,16 @@ vi.mock("@/lib/workspaces/deletion", () => ({
   resumeWorkspaceDeletion: mocked.resumeWorkspaceDeletion,
 }));
 
+import { workspaceAccess } from "@/app/api/workspace-route.fixtures";
 import { DELETE, PATCH } from "./route";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 
-function requestWith(body: unknown) {
+function requestWith(body: unknown, method = "PATCH") {
   return new Request(`http://localhost/api/workspaces/${WORKSPACE_ID}`, {
     body: JSON.stringify(body),
     headers: { "content-type": "application/json" },
-    method: "PATCH",
+    method,
   });
 }
 
@@ -40,15 +41,7 @@ function routeContext(workspaceId = WORKSPACE_ID) {
 }
 
 function grantAccess() {
-  mocked.requireWorkspaceAccessById.mockResolvedValue({
-    context: {
-      currentMember: { id: "member-1", is_active: true, kind: "human", role: "owner" },
-      supabase: {},
-      user: { id: "user-1" },
-      workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
-    },
-    ok: true,
-  });
+  mocked.requireWorkspaceAccessById.mockResolvedValue(workspaceAccess(WORKSPACE_ID));
 }
 
 function mockUpdateResult(result: {
@@ -153,14 +146,6 @@ describe("PATCH /api/workspaces/[workspaceId]", () => {
   });
 });
 
-function deleteRequestWith(body: unknown) {
-  return new Request(`http://localhost/api/workspaces/${WORKSPACE_ID}`, {
-    body: JSON.stringify(body),
-    headers: { "content-type": "application/json" },
-    method: "DELETE",
-  });
-}
-
 function mockDeleteResult(error: unknown = null) {
   const rpc = vi.fn().mockResolvedValue({ data: "2026-10-10T00:00:00Z", error });
   const admin = { rpc };
@@ -178,7 +163,10 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
     mocked.resolveAuthenticatedHomePath.mockResolvedValue("/onboarding/workspace");
     const admin = mockDeleteResult();
     mocked.resumeWorkspaceDeletion.mockResolvedValue(true);
-    const response = await DELETE(deleteRequestWith({ confirmation: "Wallie" }), routeContext());
+    const response = await DELETE(
+      requestWith({ confirmation: "Wallie" }, "DELETE"),
+      routeContext(),
+    );
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ deleted: true, redirectTo: "/onboarding/workspace" });
     expect(mocked.requireWorkspaceAccessById).toHaveBeenCalledWith(WORKSPACE_ID, {
@@ -201,7 +189,7 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
     mockDeleteResult();
     mocked.resumeWorkspaceDeletion.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     mocked.resolveAuthenticatedHomePath.mockResolvedValue("/w/next");
-    const pending = await DELETE(deleteRequestWith({ confirmation: "Wallie" }), routeContext());
+    const pending = await DELETE(requestWith({ confirmation: "Wallie" }, "DELETE"), routeContext());
     expect(pending.status).toBe(202);
     expect(await pending.json()).toEqual({
       deleted: false,
@@ -209,7 +197,7 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
         "Workspace deletion is in progress. Cleanup will retry automatically; you can also retry here.",
     });
     expect(mocked.resolveAuthenticatedHomePath).not.toHaveBeenCalled();
-    const retry = await DELETE(deleteRequestWith({ confirmation: "Wallie" }), routeContext());
+    const retry = await DELETE(requestWith({ confirmation: "Wallie" }, "DELETE"), routeContext());
     expect(retry.status).toBe(200);
     expect(await retry.json()).toEqual({ deleted: true, redirectTo: "/w/next" });
   });
@@ -219,7 +207,10 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
     mockDeleteResult();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     mocked.resumeWorkspaceDeletion.mockRejectedValueOnce(new Error("storage unavailable"));
-    const response = await DELETE(deleteRequestWith({ confirmation: "Wallie" }), routeContext());
+    const response = await DELETE(
+      requestWith({ confirmation: "Wallie" }, "DELETE"),
+      routeContext(),
+    );
     expect(response.status).toBe(202);
     expect(await response.json()).toMatchObject({ deleted: false });
     expect(mocked.resolveAuthenticatedHomePath).not.toHaveBeenCalled();
@@ -235,7 +226,10 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
     async ({ code, status }) => {
       grantAccess();
       mockDeleteResult({ code });
-      const response = await DELETE(deleteRequestWith({ confirmation: "Wallie" }), routeContext());
+      const response = await DELETE(
+        requestWith({ confirmation: "Wallie" }, "DELETE"),
+        routeContext(),
+      );
       expect(response.status).toBe(status);
       expect(await response.json()).toEqual({ error: "Failed to request workspace deletion." });
       expect(mocked.resumeWorkspaceDeletion).not.toHaveBeenCalled();
@@ -245,7 +239,10 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
   it("rejects a mismatched name before committing the fence", async () => {
     grantAccess();
     const admin = mockDeleteResult();
-    const response = await DELETE(deleteRequestWith({ confirmation: "wallie" }), routeContext());
+    const response = await DELETE(
+      requestWith({ confirmation: "wallie" }, "DELETE"),
+      routeContext(),
+    );
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
       error: "Type the workspace name exactly to confirm deletion.",
@@ -255,7 +252,7 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
 
   it("rejects invalid ids before authorization", async () => {
     const response = await DELETE(
-      deleteRequestWith({ confirmation: "Wallie" }),
+      requestWith({ confirmation: "Wallie" }, "DELETE"),
       routeContext("not-a-uuid"),
     );
     expect(response.status).toBe(400);
@@ -268,7 +265,10 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
       status: 403,
       error: "Owner required.",
     });
-    const response = await DELETE(deleteRequestWith({ confirmation: "Wallie" }), routeContext());
+    const response = await DELETE(
+      requestWith({ confirmation: "Wallie" }, "DELETE"),
+      routeContext(),
+    );
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "Owner required." });
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();

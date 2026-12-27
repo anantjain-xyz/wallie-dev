@@ -12,9 +12,7 @@ const openai = BENCHMARK_INFERENCE_PROVIDERS.openai;
 const unpinned = BENCHMARK_INFERENCE_PROVIDERS.openrouter;
 
 describe("benchmark inference model identity", () => {
-  it("keeps OpenAI pinned and read from response.model", () => {
-    expect(openai.modelPinning).toBe("pinned");
-    expect(openai.observedModelSource).toBe("response.model");
+  it("reads only the model a response names", () => {
     expect(
       readBenchmarkInferenceObservedIdentity({
         model: "gpt-4.1-2025-04-14",

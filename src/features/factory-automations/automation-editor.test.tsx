@@ -60,12 +60,8 @@ function snapshot(revision: number, name: string, cron = "0 9 * * *", timeZone =
   });
 }
 
-const linearEndpoint = "/api/example/connectors";
-const linearMappingId = fixtureId("101");
-const savedStateId = fixtureId("102");
-
-it("asks for a target when a new automation has an eligible choice", async () => {
-  render(
+function editor(props: Partial<Parameters<typeof AutomationEditor>[0]> = {}) {
+  return (
     <AutomationEditor
       workspaceId={fixtureId("009")}
       workspaceSlug="fixture"
@@ -73,8 +69,17 @@ it("asks for a target when a new automation has an eligible choice", async () =>
       revisionSelected={false}
       setup={setup}
       setupFailed={false}
-    />,
+      {...props}
+    />
   );
+}
+
+const linearEndpoint = "/api/example/connectors";
+const linearMappingId = fixtureId("101");
+const savedStateId = fixtureId("102");
+
+it("asks for a target when a new automation has an eligible choice", async () => {
+  render(editor());
   const target = screen.getByRole("combobox", { name: "Agent or workflow" });
   expect(target).toHaveTextContent("Choose an agent or workflow");
   expect(screen.queryByText(/No approved agent or workflow/)).not.toBeInTheDocument();
@@ -84,15 +89,11 @@ it("asks for a target when a new automation has an eligible choice", async () =>
 
 it.each([false, true])("keeps a missing target distinct from a failed read (%s)", (setupFailed) => {
   render(
-    <AutomationEditor
-      workspaceId={fixtureId("009")}
-      workspaceSlug="fixture"
-      factoryId={fixtureId("008")}
-      revisionSelected={false}
-      setup={setupFailed ? null : { ...setup, assignment: null }}
-      setupFailed={setupFailed}
-      setupHref="/pipeline"
-    />,
+    editor({
+      setup: setupFailed ? null : { ...setup, assignment: null },
+      setupFailed,
+      setupHref: "/pipeline",
+    }),
   );
   expect(screen.queryByRole("combobox", { name: "Agent or workflow" })).not.toBeInTheDocument();
   if (setupFailed) {
@@ -117,17 +118,7 @@ it.each([false, true])(
         Response.json({ automation: { ...initial, publishedRevisionId: initial.draftRevisionId } }),
       );
     vi.stubGlobal("fetch", fetch);
-    render(
-      <AutomationEditor
-        workspaceId={fixtureId("009")}
-        workspaceSlug="fixture"
-        factoryId={fixtureId("008")}
-        revisionSelected={false}
-        initial={initial}
-        setup={setup}
-        setupFailed={false}
-      />,
-    );
+    render(editor({ initial }));
     const publish = screen.getByRole("button", {
       name: isReplacement ? "Publish revision" : "Publish and enable",
     });
@@ -224,15 +215,7 @@ async function rebaseToLinear(canDiscover: boolean) {
       revisionUsesLinear={false}
       savedIds={{ state: [], team: [], project: [] }}
     >
-      <AutomationEditor
-        workspaceId={fixtureId("009")}
-        workspaceSlug="fixture"
-        factoryId={fixtureId("008")}
-        revisionSelected={false}
-        initial={snapshot(1, "Saved fixture")}
-        setup={setup}
-        setupFailed={false}
-      />
+      {editor({ initial: snapshot(1, "Saved fixture") })}
     </AutomationLinearCatalog>,
   );
   expect(fetch).not.toHaveBeenCalled();
@@ -268,17 +251,7 @@ it.each([
     );
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
-  render(
-    <AutomationEditor
-      workspaceId={fixtureId("009")}
-      workspaceSlug="fixture"
-      factoryId={fixtureId("008")}
-      revisionSelected={false}
-      initial={initial}
-      setup={setup}
-      setupFailed={false}
-    />,
-  );
+  render(editor({ initial }));
 
   const input = screen.getByRole("combobox", { name: "Time zone" });
   expect(input).toHaveValue(savedTimeZone ?? "Etc/UTC");
@@ -329,17 +302,7 @@ it("retains a stale edit and uses the current revision only after explicit rebas
     );
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
-  render(
-    <AutomationEditor
-      workspaceId={fixtureId("009")}
-      workspaceSlug="fixture"
-      factoryId={fixtureId("008")}
-      revisionSelected={false}
-      initial={snapshot(1, "Saved fixture")}
-      setup={setup}
-      setupFailed={false}
-    />,
-  );
+  render(editor({ initial: snapshot(1, "Saved fixture") }));
 
   const name = screen.getByRole("textbox", { name: "Automation name" });
   const save = screen.getByRole("button", { name: "Save draft" });
@@ -425,16 +388,7 @@ it("saves retained edits to the automation created before its response was lost"
     .mockResolvedValueOnce(Response.json({ automation: snapshot(2, "Edited draft") }));
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
-  render(
-    <AutomationEditor
-      workspaceId={fixtureId("009")}
-      workspaceSlug="fixture"
-      factoryId={fixtureId("008")}
-      revisionSelected={false}
-      setup={setup}
-      setupFailed={false}
-    />,
-  );
+  render(editor());
 
   const name = screen.getByRole("textbox", { name: "Automation name" });
   const save = screen.getByRole("button", { name: "Save draft" });
@@ -470,24 +424,18 @@ it("keeps one primary action, chosen by state, and marks the edited step", async
   };
   const user = userEvent.setup();
   render(
-    <AutomationEditor
-      workspaceId={fixtureId("009")}
-      workspaceSlug="fixture"
-      factoryId={fixtureId("008")}
-      revisionSelected={false}
-      initial={initial}
-      setup={setup}
-      setupFailed={false}
-      published={{
+    editor({
+      initial,
+      published: {
         id: published.revision.id,
         revision: 1,
         definition: published.revision.definition,
         paused: true,
-      }}
-      dryRun={<p>Dry run sheet</p>}
-      live={<section id="automation-status">Live sections</section>}
-      historyBadge="1 waiting"
-    />,
+      },
+      dryRun: <p>Dry run sheet</p>,
+      live: <section id="automation-status">Live sections</section>,
+      historyBadge: "1 waiting",
+    }),
   );
   const bar = screen.getByRole("group", { name: "Draft actions" }).parentElement!;
   expect(bar).toHaveTextContent("PublishedRevision 1Paused");
@@ -519,16 +467,7 @@ it("keeps one primary action, chosen by state, and marks the edited step", async
 });
 
 it("blocks the dry run and publish steps until a new automation is saved", () => {
-  render(
-    <AutomationEditor
-      workspaceId={fixtureId("009")}
-      workspaceSlug="fixture"
-      factoryId={fixtureId("008")}
-      revisionSelected={false}
-      setup={setup}
-      setupFailed={false}
-    />,
-  );
+  render(editor());
   expect(screen.getByText("Save the draft to test it.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Test sample event" })).toBeDisabled();
   expect(screen.getByText("Save the draft before publishing.")).toBeVisible();
@@ -541,19 +480,13 @@ it("blocks the dry run and publish steps until a new automation is saved", () =>
 it("says when the published revision couldn’t be loaded instead of calling it unpublished", () => {
   const published = snapshot(1, "Release checklist");
   render(
-    <AutomationEditor
-      workspaceId={fixtureId("009")}
-      workspaceSlug="fixture"
-      factoryId={fixtureId("008")}
-      revisionSelected={false}
-      initial={{
+    editor({
+      initial: {
         ...snapshot(2, "Release checklist"),
         publishedRevisionId: published.draftRevisionId,
-      }}
-      setup={setup}
-      setupFailed={false}
-      published={null}
-    />,
+      },
+      published: null,
+    }),
   );
   const bar = screen.getByRole("group", { name: "Draft actions" }).parentElement!;
   expect(bar).toHaveTextContent("Couldn’t load the published revision");
@@ -581,18 +514,7 @@ it("describes the saved trigger after a save changes it", async () => {
     vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ automation: pullRequest })),
   );
   const user = userEvent.setup();
-  render(
-    <AutomationEditor
-      workspaceId={fixtureId("009")}
-      workspaceSlug="fixture"
-      factoryId={fixtureId("008")}
-      revisionSelected={false}
-      initial={snapshot(1, "Release checklist")}
-      setup={setup}
-      setupFailed={false}
-      dryRun={<p>Dry run sheet</p>}
-    />,
-  );
+  render(editor({ initial: snapshot(1, "Release checklist"), dryRun: <p>Dry run sheet</p> }));
   expect(
     screen.getByText(
       "Check that the saved draft can start a session on its target. No session starts.",

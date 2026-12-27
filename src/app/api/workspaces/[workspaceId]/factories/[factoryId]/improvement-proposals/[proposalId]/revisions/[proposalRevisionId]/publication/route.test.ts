@@ -1,9 +1,8 @@
-import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { factoryReader } from "@/app/api/workspaces/[workspaceId]/factories/factory-reader.fixtures";
 import { POST as setTarget } from "@/app/api/workspaces/[workspaceId]/factories/[factoryId]/improvement-publication-target/route";
 import { checkRateLimit, clearRateLimitsForTesting, RATE_LIMITS } from "@/lib/rate-limit";
-import type { Database } from "@/lib/supabase/database.types";
 
 import { GET, POST } from "./route";
 
@@ -47,18 +46,7 @@ const publication = { id: id(8), proposalId, proposalRevisionId };
 const client = { kind: "service-fixture" };
 
 function grantFactoryVisibility(visible = true) {
-  const supabase = createClient<Database>("https://fixture.invalid", "signed-user", {
-    auth: { persistSession: false },
-    global: {
-      fetch: async (input) => {
-        const url = new URL(input instanceof Request ? input.url : input);
-        expect(url.pathname).toBe("/rest/v1/factories");
-        expect(url.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
-        expect(url.searchParams.get("id")).toBe(`eq.${factoryId}`);
-        return Response.json(visible ? { id: factoryId } : null);
-      },
-    },
-  });
+  const supabase = factoryReader(workspaceId, factoryId, visible);
   mocks.access.mockResolvedValue({ ok: true, context: { supabase, user: { id: actorUserId } } });
 }
 

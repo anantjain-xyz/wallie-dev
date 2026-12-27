@@ -65,6 +65,18 @@ afterEach(() => {
   refresh.mockReset();
 });
 
+function renderCalibration() {
+  render(
+    <CalibrationForm
+      current={current}
+      candidatePage={candidatePage}
+      endpoint="/governance"
+      workspaceSlug="wallie"
+      scorerRevisionId={id(12)}
+    />,
+  );
+}
+
 it("keeps earlier cases in their saved order and appends newly selected cases", async () => {
   const submit = vi.fn(async () =>
     Response.json({
@@ -79,15 +91,7 @@ it("keeps earlier cases in their saved order and appends newly selected cases", 
     }),
   );
   vi.stubGlobal("fetch", submit);
-  render(
-    <CalibrationForm
-      current={current}
-      candidatePage={candidatePage}
-      endpoint="/governance"
-      workspaceSlug="wallie"
-      scorerRevisionId={id(12)}
-    />,
-  );
+  renderCalibration();
   expect(screen.getByRole("checkbox", { name: /Saved invoice run/ })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: /Recent selected case/ })).toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: /New case/ }));
@@ -122,15 +126,7 @@ it("publishes the next version from the saved revision without waiting for the r
     });
   const submit = vi.fn().mockResolvedValueOnce(saved(4)).mockResolvedValueOnce(saved(5));
   vi.stubGlobal("fetch", submit);
-  render(
-    <CalibrationForm
-      current={current}
-      candidatePage={candidatePage}
-      endpoint="/governance"
-      workspaceSlug="wallie"
-      scorerRevisionId={id(12)}
-    />,
-  );
+  renderCalibration();
   const publish = screen.getByRole("button", { name: "Publish next version" });
   fireEvent.click(publish);
   expect(await screen.findByText("Calibration version published.")).toBeVisible();
@@ -146,15 +142,7 @@ it("publishes the next version from the saved revision without waiting for the r
 it("keeps name edits made while a version is publishing", async () => {
   const response = Promise.withResolvers<Response>();
   vi.stubGlobal("fetch", vi.fn().mockReturnValue(response.promise));
-  render(
-    <CalibrationForm
-      current={current}
-      candidatePage={candidatePage}
-      endpoint="/governance"
-      workspaceSlug="wallie"
-      scorerRevisionId={id(12)}
-    />,
-  );
+  renderCalibration();
   fireEvent.click(screen.getByRole("button", { name: "Publish next version" }));
   const name = screen.getByLabelText("Calibration set name");
   fireEvent.change(name, { target: { value: "Edited while saving" } });
@@ -177,15 +165,7 @@ it("counts trimmed Unicode code points and publishes a name at the server limit"
     }),
   );
   vi.stubGlobal("fetch", submit);
-  render(
-    <CalibrationForm
-      current={current}
-      candidatePage={candidatePage}
-      endpoint="/governance"
-      workspaceSlug="wallie"
-      scorerRevisionId={current.scorer_revision_id}
-    />,
-  );
+  renderCalibration();
   const input = screen.getByRole("textbox", { name: "Calibration set name" });
   const publish = screen.getByRole("button", { name: "Publish next version" });
   expect(input).not.toHaveAttribute("maxlength");
@@ -221,15 +201,7 @@ it("retains the calibration draft on a stale revision while controls reload", as
     "fetch",
     vi.fn(async () => Response.json({ error: "Reload before retrying." }, { status: 409 })),
   );
-  render(
-    <CalibrationForm
-      current={current}
-      candidatePage={candidatePage}
-      endpoint="/governance"
-      workspaceSlug="wallie"
-      scorerRevisionId={current.scorer_revision_id}
-    />,
-  );
+  renderCalibration();
   fireEvent.change(screen.getByLabelText("Calibration set name"), {
     target: { value: "Draft update" },
   });

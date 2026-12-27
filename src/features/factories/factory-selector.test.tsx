@@ -79,24 +79,19 @@ afterEach(() => {
 });
 
 describe("FactorySelector", () => {
-  it("uses the design-system Select dropdown pattern and switches factories", async () => {
+  it("lists the active factories and switches to the chosen one", async () => {
     const user = userEvent.setup();
-    mocked.pathname = "/w/acme-corp/sessions";
     mocked.searchParams = new URLSearchParams("factory=factory-1&stage=plan&q=auth&sort=oldest");
 
-    const { container } = renderSelector({ allowAll: true, selectedValue: "factory-1" });
-
-    expect(container.querySelector("select")).toBeNull();
+    renderSelector({ allowAll: true, selectedValue: "factory-1" });
 
     const trigger = screen.getByRole("combobox", { name: "Factory" });
-    expect(trigger).toHaveClass("ui-select-trigger");
     expect(trigger).toHaveTextContent("Default factory");
     expect(trigger).toHaveAttribute("data-value", "factory-1");
 
     await user.click(trigger);
 
     const listbox = await screen.findByRole("listbox", { name: "Factory" });
-    expect(listbox).toHaveClass("ui-select-content");
 
     const options = within(listbox).getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
@@ -145,7 +140,6 @@ describe("FactorySelector", () => {
 
   it("does not trigger navigation when re-selecting the active factory", async () => {
     const user = userEvent.setup();
-    mocked.pathname = "/w/acme-corp/sessions";
     mocked.searchParams = new URLSearchParams("factory=factory-1&stage=plan");
 
     renderSelector({ allowAll: true, selectedValue: "factory-1" });
@@ -160,31 +154,17 @@ describe("FactorySelector", () => {
     const user = userEvent.setup();
     mocked.pathname = "/w/acme-corp/agents";
 
-    const { unmount } = renderSelector({ selectedValue: "factory-2" });
+    renderSelector({ selectedValue: "factory-2" });
     await user.click(screen.getByRole("combobox", { name: "Factory" }));
     expect(
       within(await screen.findByRole("listbox", { name: "Factory" }))
         .getAllByRole("option")
         .map((option) => option.textContent),
     ).toEqual(["Default factory", "Customer tools"]);
-    unmount();
-
-    mocked.pathname = "/w/acme-corp/governance";
-    const managed = factories.filter(({ canManage }) => canManage);
-    renderSelector({ options: managed, selectedValue: "factory-2" });
-    const trigger = screen.getByRole("combobox", { name: "Factory" });
-    expect(trigger).toHaveTextContent("Customer tools");
-    await user.click(trigger);
-    expect(
-      within(await screen.findByRole("listbox", { name: "Factory" }))
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual(["Customer tools"]);
   });
 
   it("shows Factory unavailable as a disabled option and allows switching away", async () => {
     const user = userEvent.setup();
-    mocked.pathname = "/w/acme-corp/sessions";
     mocked.searchParams = new URLSearchParams("factory=missing-factory");
 
     renderSelector({ allowAll: true, selectedValue: "unavailable" });
@@ -218,7 +198,6 @@ describe("FactorySelector", () => {
 
   it("supports keyboard navigation and returns focus on Escape", async () => {
     const user = userEvent.setup();
-    mocked.pathname = "/w/acme-corp/sessions";
     mocked.searchParams = new URLSearchParams("factory=factory-1");
 
     renderSelector({ allowAll: true, selectedValue: "factory-1" });
@@ -240,7 +219,6 @@ describe("FactorySelector", () => {
 
   it("allows long active names to wrap and omits archived choices", async () => {
     const user = userEvent.setup();
-    mocked.pathname = "/w/acme-corp/sessions";
     mocked.searchParams = new URLSearchParams("factory=factory-prod");
 
     renderSelector({

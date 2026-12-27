@@ -163,19 +163,6 @@ it("does not sign or attempt settlement when the live grant has been revoked", a
   expect(settle).not.toHaveBeenCalled();
 });
 
-it("leaves a lost permit acknowledgement for durable expiry recovery", async () => {
-  const { admin, begin, settle } = eventWorker("unconfirmed");
-  vi.mocked(postToFactoryEventDestination).mockImplementation(async ({ prepare }) => {
-    await prepare(new AbortController().signal);
-    throw new Error("An unconfirmed permit must prevent HTTP.");
-  });
-  await expect(drainFactoryEventDeliveries(admin)).rejects.toThrow(
-    "A factory event delivery will resume on maintenance.",
-  );
-  expect(begin).toHaveBeenCalledOnce();
-  expect(settle).not.toHaveBeenCalled();
-});
-
 it("probes an idle outbox with a single claim", async () => {
   const { admin, begin, claims, settle } = eventWorker("authorized", 0);
   await drainFactoryEventDeliveries(admin);
@@ -194,8 +181,8 @@ it("fans out to concurrent claims once the probe finds a delivery", async () => 
   expect(settle).toHaveBeenCalledTimes(3);
 });
 
-it("reports a failed probe for maintenance to resume", async () => {
-  const { admin, claims, settle } = eventWorker("unconfirmed");
+it("leaves a lost permit acknowledgement on the first probe for maintenance to resume", async () => {
+  const { admin, begin, claims, settle } = eventWorker("unconfirmed");
   vi.mocked(postToFactoryEventDestination).mockImplementation(async ({ prepare }) => {
     await prepare(new AbortController().signal);
     return { kind: "unknown" };
@@ -204,5 +191,6 @@ it("reports a failed probe for maintenance to resume", async () => {
     "A factory event delivery will resume on maintenance.",
   );
   expect(claims).toHaveBeenCalledOnce();
+  expect(begin).toHaveBeenCalledOnce();
   expect(settle).not.toHaveBeenCalled();
 });

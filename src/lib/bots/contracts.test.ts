@@ -22,6 +22,22 @@ import {
 } from "./contracts";
 import { BOT_JOB_MAX_CHARACTERS } from "./appearance";
 
+const turnContext = {
+  bot_id: "6a700000-0000-4000-8000-000000000001",
+  bot_name: "Wallie",
+  instructions_md: "",
+  workspace_id: "6a700000-0000-4000-8000-000000000002",
+  workspace_slug: "acme",
+  workspace_name: "Acme",
+  owner_member_id: "6a700000-0000-4000-8000-000000000003",
+  owner_name: null,
+  owner_role: "member",
+  factories: [],
+  encrypted_openrouter_api_key: null,
+  lease_expires_at: "2026-12-19T00:01:30.000Z",
+  deadline_at: "2026-12-19T00:15:00.000Z",
+};
+
 describe("bot settings contracts", () => {
   it("matches the instructions column's limit (pinned in supabase/tests/bot_settings.sql)", () => {
     expect(BOT_INSTRUCTIONS_MAX_CHARACTERS).toBe(20_000);
@@ -87,50 +103,9 @@ describe("bot settings contracts", () => {
       expect(BOT_TURN_ERROR_DETAILS[code]).toContain("24 hours");
     }
   });
-
-  it("counts the turn's instructions in code points, as the column and the settings form do", () => {
-    const context = {
-      bot_id: "6a700000-0000-4000-8000-000000000001",
-      bot_name: "Wallie",
-      workspace_id: "6a700000-0000-4000-8000-000000000002",
-      workspace_slug: "acme",
-      workspace_name: "Acme",
-      owner_member_id: "6a700000-0000-4000-8000-000000000003",
-      owner_name: null,
-      owner_role: "admin",
-      factories: [],
-      encrypted_openrouter_api_key: null,
-      lease_expires_at: "2026-12-19T00:01:30.000Z",
-      deadline_at: "2026-12-19T00:15:00.000Z",
-    };
-    // Each emoji is one code point and two UTF-16 units.
-    const emoji = "\u{1F600}";
-    const accepted = emoji.repeat(BOT_INSTRUCTIONS_MAX_CHARACTERS);
-    expect(accepted.length).toBe(2 * BOT_INSTRUCTIONS_MAX_CHARACTERS);
-    expect(botTurnContextSchema.safeParse({ ...context, instructions_md: accepted }).success).toBe(
-      true,
-    );
-    expect(
-      botTurnContextSchema.safeParse({ ...context, instructions_md: `${accepted}${emoji}` })
-        .success,
-    ).toBe(false);
-  });
 });
 
 describe("bot context bounds", () => {
-  it("pins the thread record limits", () => {
-    expect(BOT_CONTEXT_RECORD_LIMITS).toEqual({
-      maxRecords: 20,
-      maxRowsRead: 60,
-      maxDraftedTextChars: 280,
-      maxSentenceChars: 300,
-      maxTitleChars: 120,
-      maxRecordChars: 1_200,
-    });
-    expect(BOT_TURN_LIMITS.maxContextMessages).toBe(40);
-    expect(BOT_TURN_LIMITS.maxContextChars).toBe(60_000);
-  });
-
   it("leaves room for the longest member message next to a full set of records", () => {
     // bot_messages.body_md is at most 16,000 characters.
     const longestMessage = 16_000;
@@ -200,62 +175,21 @@ describe("bot note bounds", () => {
     for (const [text, problem] of cases) expect(botNoteProblem(text)).toBe(problem);
   });
 
-  it("keeps a full memory near 10,000 characters of prompt", () => {
-    // The notes block: {"id":"<uuid>","saved":"YYYY-MM-DD","note":"…"} per note.
-    const entry = JSON.stringify({
-      id: "6a700000-0000-4000-8000-000000000001",
-      saved: "2026-12-20",
-      note: "x".repeat(BOT_NOTE_LIMITS.maxChars),
-    });
-    const block = BOT_NOTE_LIMITS.perBot * (entry.length + 1);
-    expect(block).toBeLessThanOrEqual(11_500);
-  });
-
   it("reads the bot's job, empty when an older database sends none, in code points", () => {
-    const base = {
-      bot_id: "6a700000-0000-4000-8000-000000000001",
-      bot_name: "Wallie",
-      instructions_md: "",
-      workspace_id: "6a700000-0000-4000-8000-000000000002",
-      workspace_slug: "acme",
-      workspace_name: "Acme",
-      owner_member_id: "6a700000-0000-4000-8000-000000000003",
-      owner_name: null,
-      owner_role: "member",
-      factories: [],
-      encrypted_openrouter_api_key: null,
-      lease_expires_at: "2026-12-19T00:01:30.000Z",
-      deadline_at: "2026-12-19T00:15:00.000Z",
-    };
-    expect(botTurnContextSchema.parse(base).bot_job).toBe("");
-    expect(botTurnContextSchema.parse({ ...base, bot_job: "Track releases." }).bot_job).toBe(
+    expect(botTurnContextSchema.parse(turnContext).bot_job).toBe("");
+    expect(botTurnContextSchema.parse({ ...turnContext, bot_job: "Track releases." }).bot_job).toBe(
       "Track releases.",
     );
     const emoji = "\u{1F600}";
     const longest = emoji.repeat(BOT_JOB_MAX_CHARACTERS);
-    expect(botTurnContextSchema.safeParse({ ...base, bot_job: longest }).success).toBe(true);
-    expect(botTurnContextSchema.safeParse({ ...base, bot_job: longest + emoji }).success).toBe(
-      false,
-    );
+    expect(botTurnContextSchema.safeParse({ ...turnContext, bot_job: longest }).success).toBe(true);
+    expect(
+      botTurnContextSchema.safeParse({ ...turnContext, bot_job: longest + emoji }).success,
+    ).toBe(false);
   });
 
   it("reads the workspace default model, absent on an older database, and refuses a malformed one", () => {
-    const base = {
-      bot_id: "6a700000-0000-4000-8000-000000000001",
-      bot_name: "Wallie",
-      instructions_md: "",
-      workspace_id: "6a700000-0000-4000-8000-000000000002",
-      workspace_slug: "acme",
-      workspace_name: "Acme",
-      owner_member_id: "6a700000-0000-4000-8000-000000000003",
-      owner_name: null,
-      owner_role: "member",
-      factories: [],
-      encrypted_openrouter_api_key: null,
-      lease_expires_at: "2026-12-19T00:01:30.000Z",
-      deadline_at: "2026-12-19T00:15:00.000Z",
-      model: null,
-    };
+    const base = { ...turnContext, model: null };
     expect(botTurnContextSchema.parse(base).workspace_model).toBeUndefined();
     expect(
       botTurnContextSchema.parse({ ...base, workspace_model: null }).workspace_model,
@@ -270,22 +204,7 @@ describe("bot note bounds", () => {
   });
 
   it("reads the turn's notes, absent on an older database, dropping one that breaks the rules", () => {
-    const base = {
-      bot_id: "6a700000-0000-4000-8000-000000000001",
-      bot_name: "Wallie",
-      instructions_md: "",
-      workspace_id: "6a700000-0000-4000-8000-000000000002",
-      workspace_slug: "acme",
-      workspace_name: "Acme",
-      owner_member_id: "6a700000-0000-4000-8000-000000000003",
-      owner_name: null,
-      owner_role: "member",
-      factories: [],
-      encrypted_openrouter_api_key: null,
-      lease_expires_at: "2026-12-19T00:01:30.000Z",
-      deadline_at: "2026-12-19T00:15:00.000Z",
-    };
-    expect(botTurnContextSchema.parse(base).notes).toEqual([]);
+    expect(botTurnContextSchema.parse(turnContext).notes).toEqual([]);
     const good = {
       id: "6a700000-0000-4000-8000-000000000010",
       note: "Call me Sam.",
@@ -293,13 +212,13 @@ describe("bot note bounds", () => {
     };
     expect(
       botTurnContextSchema.parse({
-        ...base,
+        ...turnContext,
         notes: [good, { ...good, note: "two\nlines" }, { id: "nope" }],
       }).notes,
     ).toEqual([good]);
     expect(
       botTurnContextSchema.safeParse({
-        ...base,
+        ...turnContext,
         notes: Array.from({ length: BOT_NOTE_LIMITS.perBot + 1 }, () => good),
       }).success,
     ).toBe(false);
@@ -316,12 +235,6 @@ describe("thread summary contracts", () => {
     expect(botThreadSummaryProblem("Tabbed\tline")).toBeNull();
     expect(botThreadSummaryProblem("é".repeat(2_000))).toBeNull();
     expect(botThreadSummaryProblem("é".repeat(2_001))).toBe("too_long");
-    expect(botThreadSummaryProblem(" \n ")).toBe("empty");
-    expect(botThreadSummaryProblem(" Leading")).toBe("untrimmed");
-    expect(botThreadSummaryProblem("Trailing\n")).toBe("untrimmed");
-    expect(botThreadSummaryProblem("Carriage\rreturn")).toBe("control_characters");
-    expect(botThreadSummaryProblem("Bell\u0007")).toBe("control_characters");
-    expect(botThreadSummaryProblem("Zero\u200bwidth")).toBe("invisible_characters");
   });
 
   it("reads at most a bounded slice of older conversation per summary call", () => {

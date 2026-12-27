@@ -628,7 +628,7 @@ How to read this: [README](README.md).
 - Fix: [`b1977eaf`](https://github.com/anantjain-xyz/wallie-dev/commit/b1977eaf7a493baae864ab9d19d1b335f838436a) ([#70](https://github.com/anantjain-xyz/wallie-dev/pull/70))
 - Invariant: For every set of well-named migration files, with or without the repository's own, check:migrations reports a duplicate version for exactly the files that share a version prefix; the repository's own files have none.
 - Root cause: duplicate-identifier
-- Test: `src/lib/verification/migration-hygiene.invariants.test.ts`, “migration version prefixes > are reported as duplicated for exactly the files that share one, in any set of migration files”
+- Test: `src/lib/verification/migration-hygiene.storage.invariants.test.ts`, “migration version uniqueness > reports every migration whose version another file shares, and no other, in any directory listing”
   - With the bug back: `Counterexample: [["20260101000000_a.sql","20260101000000_second_file.sql"],false]`
 - Note: The original fix only renamed a file; the checker is its successor, and the existing migration-versions.test.ts scans the real files too.
 

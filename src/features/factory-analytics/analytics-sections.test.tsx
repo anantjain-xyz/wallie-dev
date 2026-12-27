@@ -16,28 +16,11 @@ import {
   readyPeriod,
 } from "./analytics-test-fixtures";
 import { AnalyticsThroughput, throughputSummary } from "./analytics-throughput";
+import { renderSections as render, sectionDisclosures } from "./section-disclosures.fixtures";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 afterEach(cleanup);
-
-/**
- * Deep-analysis sections are closed on phones only; from sm they always show,
- * so these tests read them open.
- */
-function sectionDisclosures(container: HTMLElement) {
-  return [...container.querySelectorAll("details")].filter((details) =>
-    details.querySelector(":scope > section"),
-  );
-}
-
-function render(ui: Parameters<typeof renderUi>[0]) {
-  const result = renderUi(ui);
-  sectionDisclosures(result.container).forEach((details) => {
-    details.open = true;
-  });
-  return result;
-}
 
 const { query } = recoverAnalyticsFilters({
   from: "2026-11-01",
@@ -52,12 +35,8 @@ const href = (selection?: Record<string, unknown>) =>
       string,
     ][],
   )}`;
-const fieldsHref = (changes: Record<string, string | undefined>) =>
-  `/analytics?${new URLSearchParams(
-    Object.entries(changes).filter(([, value]) => value !== undefined) as [string, string][],
-  )}`;
 const labels = { buckets: new Map<string, string>(), runStages: new Map<string, string>() };
-const base = { query, href: href as never, fieldsHref, labels };
+const base = { query, href: href as never, fieldsHref: href, labels };
 const both = { primary: readyPeriod(query), comparison: readyPeriod(query.comparison!) };
 
 it("links each outcome tile to its section and keeps unknowns unavailable", () => {

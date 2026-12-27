@@ -20,9 +20,9 @@ vi.mock("@/lib/repo-onboarding/server", () => ({
   startRepositoryOnboarding: mocked.startRepositoryOnboarding,
 }));
 
+import { workspaceAccess } from "@/app/api/workspace-route.fixtures";
 import { WorkspaceDeletingError } from "@/lib/workspaces/resource-operations";
 import { REPOSITORY_SETUP_PR_RESULT_HEADER } from "@/lib/repo-onboarding/contracts";
-import * as repositoryOnboardingRoute from "./route";
 import { PATCH, POST } from "./route";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -45,24 +45,12 @@ function routeContext() {
 }
 
 function grantAccess() {
-  mocked.requireWorkspaceAccessById.mockResolvedValue({
-    context: {
-      currentMember: { id: "member-1", is_active: true, kind: "human", role: "owner" },
-      supabase: {},
-      user: { id: "user-1" },
-      workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
-    },
-    ok: true,
-  });
+  mocked.requireWorkspaceAccessById.mockResolvedValue(workspaceAccess(WORKSPACE_ID));
 }
 
 describe("repository onboarding route", () => {
   afterEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("exposes only mutation handlers", () => {
-    expect(Object.keys(repositoryOnboardingRoute).sort()).toEqual(["PATCH", "POST"]);
   });
 
   it("starts onboarding for the repository", async () => {

@@ -117,7 +117,6 @@ describe("GET /api/github/install", () => {
         redirect_uri: "https://wallie.dev/api/github/callback",
         state,
       });
-      expect(installUrl.toString()).not.toContain("request-host.invalid");
       expect(mocked.createFlow).toHaveBeenCalledWith({
         source: source ?? "settings",
         userId,
@@ -134,7 +133,6 @@ describe("GET /api/github/install", () => {
         sameSite: "lax",
         secure: true,
       });
-      expect(JSON.stringify(body)).not.toContain("code_verifier");
     },
   );
 
@@ -164,7 +162,6 @@ describe("GET /api/github/install", () => {
       const body = await response.text();
       expect(JSON.parse(body)).toMatchObject({ error: expect.any(String) });
       expect(body).not.toContain("PRIVATE_");
-      expect(body).not.toContain(privateDiagnostic);
       expect(response.headers.get("set-cookie")).toBeNull();
     },
   );

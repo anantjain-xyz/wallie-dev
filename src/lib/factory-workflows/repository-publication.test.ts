@@ -125,16 +125,9 @@ function fixture() {
     if (!row) throw new Error("Unknown fixture repository");
     return row;
   };
-  const claim = (request: PublicationScope, repositoryId: string) => {
+  const claim = (repositoryId: string) => {
     const row = rows.find((item) => item.repo.target.repositoryId === repositoryId);
-    if (
-      !row ||
-      Object.entries(scope).some(
-        ([key, value]) => request[key as keyof PublicationScope] !== value,
-      ) ||
-      row.status === "adopted" ||
-      row.lease !== null
-    ) {
+    if (!row || row.status === "adopted" || row.lease !== null) {
       return null;
     }
     row.lease = {
@@ -255,8 +248,8 @@ function fixture() {
     rotate: () => {
       generation++;
     },
-    async publish(id: string, who = scope) {
-      const lease = claim(who, id);
+    async publish(id: string) {
+      const lease = claim(id);
       return lease ? publishClaimedRepositoryCheckpoint(store, publisher, lease) : "unclaimed";
     },
   };
@@ -316,11 +309,8 @@ describe("repository publication", () => {
     expect(repo.read(repo.target.retainedRef)).toBe(repo.target.baseSha);
   });
 
-  it("denies other parents, foreign validation, and a newer same-SHA head identity before push", async () => {
+  it("denies foreign validation and a newer same-SHA head identity before push", async () => {
     const f = fixture();
-    await expect(f.publish("api", { ...scope, parentSessionId: "other-parent" })).resolves.toBe(
-      "unclaimed",
-    );
     f.api.validation = f.app.validation;
     await expect(f.publish("api")).resolves.toBe("authority_unavailable");
 

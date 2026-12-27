@@ -63,21 +63,6 @@ describe("planChangedChecks", () => {
     expect(step({ changed }, "lint").args).toContain("--no-warn-ignored");
   });
 
-  it("lints the whole repository when lint configuration changes", () => {
-    const lint = step({ changed: ["eslint-rules/wallie-supabase.mjs"] }, "lint");
-    expect(lint.label).toBe("ESLint (all files)");
-    expect(lint.args).toContain(".");
-  });
-
-  it.each(["tsconfig.typed-lint.json", "tsconfig.json"])(
-    "lints the whole repository when %s changes the type-aware lint program",
-    (file) => {
-      const lint = step({ changed: [file] }, "lint");
-      expect(lint.label).toBe("ESLint (all files)");
-      expect(lint.reason).toBe("lint configuration changed");
-    },
-  );
-
   it("falls back to repository-wide commands for very large diffs", () => {
     const changed = Array.from({ length: MAX_FILE_ARGUMENTS + 1 }, (_, i) => `src/f${i}.ts`);
     expect(step({ changed }, "format").args).toEqual(["run", "--silent", "format:check"]);

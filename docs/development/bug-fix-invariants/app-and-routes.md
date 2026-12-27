@@ -706,7 +706,7 @@ How to read this: [README](README.md).
 ### ce247676-1: Refreshing during setup reverted the sandbox provider to Vercel
 
 - Fix: [`ce247676`](https://github.com/anantjain-xyz/wallie-dev/commit/ce247676169795dbc8596173887fe9b47b6cbf23) ([#568](https://github.com/anantjain-xyz/wallie-dev/pull/568))
-- Invariant: For every combination of active provider, saved connections and enabled providers, the onboarding GET and PATCH responses carry exactly the sandbox settings of the onboarding data they loaded.
+- Invariant: For every combination of active provider, saved connections and enabled providers, the onboarding GET response carries exactly the sandbox settings of the onboarding data they loaded.
 - Root cause: response-field-dropped
 - Test: `src/app/api/workspaces/[workspaceId]/onboarding/route.invariants.test.ts`, “onboarding responses > return the sandbox settings of the loaded onboarding data unchanged, for every provider and connection”
   - With the bug back: `Counterexample: [{"activeProvider":"vercel","connections":{"daytona":null,"e2b":null,"vercel":null},"enabledProviders":[],"revision":1,"updatedAt":null}]`

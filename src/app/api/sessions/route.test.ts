@@ -835,24 +835,17 @@ describe("POST /api/sessions", () => {
     expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
   });
 
-  it("passes the same fingerprint to the replay check and atomic creation", async () => {
-    const response = await POST(
-      makeRequest({ requestId: ATTACHMENT_ID, promptMd: "Add SSO", workspaceId: WORKSPACE_ID }),
-    );
-    expect(response.status).toBe(201);
-    expect(mocked.createSessionWithFirstJob).toHaveBeenCalledWith(
-      expect.objectContaining({
-        commandFactoryId: null,
-        creationRequest: mocked.findSessionCreationRequest.mock.calls[0][0].creationRequest,
-      }),
-    );
-  });
-
   it("refreshes session options when the first definition was activated after preflight", async () => {
-    mocked.createSessionWithFirstJob.mockRejectedValueOnce({ code: "P0003" });
+    mocked.createSessionWithFirstJob.mockRejectedValueOnce({
+      code: "P0003",
+      message: "Selected pipeline stages changed or do not belong to this pipeline",
+    });
     const response = await POST(makeRequest({ promptMd: "Run a task", workspaceId: WORKSPACE_ID }));
     expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toMatchObject({ code: "session_options_changed" });
+    await expect(response.json()).resolves.toEqual({
+      code: "session_options_changed",
+      error: "Session options changed. Refresh the repository and stages, then try again.",
+    });
     expect(mocked.createSessionWithFirstJob).toHaveBeenCalledWith(
       expect.objectContaining({
         factoryDefinitionDigest: null,
@@ -871,6 +864,7 @@ describe("POST /api/sessions", () => {
       makeRequest({ requestId: ATTACHMENT_ID, promptMd: "Add SSO", workspaceId: WORKSPACE_ID }),
     );
     expect(response.status).toBe(403);
+    expect(mocked.generateSessionTitle).not.toHaveBeenCalled();
     expect(mocked.findSessionCreationRequest).not.toHaveBeenCalled();
     expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
   });
@@ -1033,18 +1027,6 @@ describe("POST /api/sessions", () => {
     expect(mocked.createSessionWithFirstJob).toHaveBeenCalledWith(
       expect.objectContaining({ title: "My chosen title" }),
     );
-  });
-
-  it("skips generation when workspace access is denied", async () => {
-    mocked.requireWorkspaceAccessById.mockResolvedValue({
-      ok: false,
-      error: "Forbidden",
-      status: 403,
-    });
-    const response = await POST(makeRequest({ promptMd: "Add SSO", workspaceId: WORKSPACE_ID }));
-    expect(response.status).toBe(403);
-    expect(mocked.generateSessionTitle).not.toHaveBeenCalled();
-    expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -1326,22 +1308,5 @@ describe("POST /api/sessions", () => {
 
     expect(response.status).toBe(outcome.status);
     await expect(response.json()).resolves.toEqual({ code: outcome.code, error: outcome.error });
-  });
-
-  it("returns a refreshable conflict when selected stages changed", async () => {
-    mocked.createSessionWithFirstJob.mockRejectedValueOnce({
-      code: "P0003",
-      message: "Selected pipeline stages changed or do not belong to this pipeline",
-    });
-
-    const response = await POST(
-      makeRequest({ promptMd: "Add SSO", selectedStageIds: [STAGE_ID], workspaceId: WORKSPACE_ID }),
-    );
-
-    expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toEqual({
-      code: "session_options_changed",
-      error: "Session options changed. Refresh the repository and stages, then try again.",
-    });
   });
 });

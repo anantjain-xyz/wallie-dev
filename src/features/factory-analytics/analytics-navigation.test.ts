@@ -113,12 +113,6 @@ describe("Analytics navigation", () => {
     expect(analyticsCoreFields(factoryId, chosen.query).compare).toBe("previous");
   });
 
-  it("compares only when asked, for every range", () => {
-    for (const search of [{}, dates, { from: "2026-01-01", to: "2026-04-01" }]) {
-      expect(recoverAnalyticsFilters(search).query.comparison).toBeNull();
-    }
-  });
-
   it("keeps comparison off when the user repairs only the dates", () => {
     const { query, errors } = recoverAnalyticsFilters({ from: "2026-11-08", to: "2026-11-01" });
     expect(errors.range).toBeDefined();
