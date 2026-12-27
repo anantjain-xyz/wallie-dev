@@ -15,6 +15,8 @@ export default defineConfig({
     environment: "node",
     globals: true,
     include: ["src/**/*.test.{ts,tsx}"],
+    // Vitest leaves one core free for the developer. A CI runner needs none.
+    maxWorkers: process.env.CI ? "100%" : undefined,
     setupFiles: [
       "./test/git-environment-isolation.ts",
       "./test/user-event-isolation.ts",
