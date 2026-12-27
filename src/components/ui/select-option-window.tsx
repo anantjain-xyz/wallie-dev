@@ -70,16 +70,18 @@ export function SelectOptionWindow({
     // blank rows. The first resize callback comes right after mounting, which also covers a list
     // that grows long while it is open and already scrolled.
     const onScroll = () => flushSync(update);
+    const onResize = () => {
+      measureRowHeight(list);
+      flushSync(update);
+    };
     const resizeObserver =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(() => {
-            measureRowHeight(list);
-            flushSync(update);
-          });
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onResize);
     list.addEventListener("scroll", onScroll);
     resizeObserver?.observe(list);
+    // Rows are taller in narrow windows, while the list itself can keep its size.
+    window.addEventListener("resize", onResize);
     return () => {
+      window.removeEventListener("resize", onResize);
       list.removeEventListener("scroll", onScroll);
       resizeObserver?.disconnect();
     };

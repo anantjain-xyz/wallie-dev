@@ -156,6 +156,31 @@ describe("SelectField with a long list", () => {
     expect(focused().text).toBe("acme/service-51");
   });
 
+  it("keeps the scroll height right when the rows change height in an open list", () => {
+    const rowHeight = (height: number) => (
+      <style>{`[role="option"] { height: ${height}px; }`}</style>
+    );
+    const field = <SelectField label="Repository" options={repositories(3_000)} value="" />;
+    const { rerender } = render(
+      <>
+        {rowHeight(36)}
+        {field}
+      </>,
+    );
+    fireEvent.click(trigger());
+    expect(list().style.getPropertyValue("--select-row-height")).toBe("36px");
+
+    // Narrow windows have taller rows. The list can stay the same size, so only the window reports it.
+    rerender(
+      <>
+        {rowHeight(44)}
+        {field}
+      </>,
+    );
+    fireEvent(window, new Event("resize"));
+    expect(list().style.getPropertyValue("--select-row-height")).toBe("44px");
+  });
+
   it.each([
     ["short", { options: repositories(100) }, 100],
     ["wrapping", { options: repositories(150), wrap: true }, 150],
