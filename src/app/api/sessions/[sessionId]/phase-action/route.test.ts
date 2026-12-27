@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
@@ -397,6 +397,10 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
   it("records auth, lookup, authorization, rate-limit, and mutation timing spans", async () => {
     vi.stubEnv("WALLIE_TIMING_LOGS", "1");
     const timingLog = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    onTestFinished(() => {
+      timingLog.mockRestore();
+      vi.unstubAllEnvs();
+    });
 
     await POST(
       makeRequest({ action: "reject", feedbackText: "Needs sharper scope.", version: 1 }),
@@ -417,7 +421,6 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
         ]),
       }),
     );
-    vi.unstubAllEnvs();
   });
 
   const submission = {
