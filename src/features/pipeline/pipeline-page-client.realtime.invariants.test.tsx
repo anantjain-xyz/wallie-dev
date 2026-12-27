@@ -327,7 +327,7 @@ describe("pipeline page realtime invariants", () => {
     await board.emit("agent_runs", {
       eventType: "DELETE",
       new: {},
-      old: { id: run.id, session_id: id },
+      old: { id: run.id },
     });
     await vi.waitFor(() => expect(board.pending).toHaveLength(1));
     await board.close();
@@ -556,6 +556,23 @@ describe("pipeline page realtime invariants", () => {
         await board.close();
       },
     );
+
+    it("reads the board again when the latest run of a loaded card is deleted while a page loads", async () => {
+      const { board, cards, database } = await openDatabase();
+      const { id } = cards[0]!;
+      const session = database.sessions.get(id)!;
+      session.latestRunStatus = "error";
+      await board.emit("agent_runs", { eventType: "UPDATE", new: run(`run-${id}`, id, "error") });
+      expect(isFailed(id)).toBe(true);
+      loadMore();
+      Object.assign(session, { latestRunId: null, latestRunStatus: null });
+      // Postgres sends only the primary key of a deleted run.
+      await board.emit("agent_runs", { eventType: "DELETE", new: {}, old: { id: `run-${id}` } });
+      await board.answer();
+      await board.settle();
+      expect(isFailed(id)).toBe(false);
+      await board.close();
+    });
 
     it("keeps the page through the refresh a run change starts on a filtered board", async () => {
       const { board, cards, database } = await openDatabase();

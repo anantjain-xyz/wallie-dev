@@ -57,6 +57,7 @@ import { pipelineLayout } from "@/features/pipeline/layout";
 import { PipelineFactoryOverview } from "@/features/pipeline/pipeline-factory-overview";
 import {
   createPipelineBoardState,
+  isLatestPipelineRun,
   knownPipelineCard,
   pipelineBoardReducer,
   pipelinePageLostRun,
@@ -939,12 +940,11 @@ function PipelinePageContent({
                   if (!isCurrent()) return;
                   if (filterHrefRef.current) invalidateFilters();
                   if (payload.eventType === "DELETE") {
-                    const deletedRun = payload.old as { id?: string; session_id?: string } | null;
-                    if (deletedRun?.id) pageChanges.current?.deletedRunIds.add(deletedRun.id);
-                    const card = deletedRun?.session_id
-                      ? knownPipelineCard(boardRef.current, deletedRun.session_id)
-                      : null;
-                    if (card?.latestRunId === deletedRun?.id) recovery.invalidate();
+                    // Postgres sends only the primary key of a deleted run.
+                    const deletedRunId = (payload.old as { id?: string } | null)?.id;
+                    if (!deletedRunId) return;
+                    pageChanges.current?.deletedRunIds.add(deletedRunId);
+                    if (isLatestPipelineRun(boardRef.current, deletedRunId)) recovery.invalidate();
                     return;
                   }
 

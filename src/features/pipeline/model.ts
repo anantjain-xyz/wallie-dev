@@ -330,6 +330,13 @@ export function knownPipelineCard(
   return state.cardsById[cardId] ?? state.offPageCards[cardId];
 }
 
+/** Whether a card the board knows, on or off the page, shows this run. */
+export function isLatestPipelineRun(state: PipelineBoardState, runId: string): boolean {
+  return [state.cardsById, state.offPageCards].some((cards) =>
+    Object.values(cards).some((card) => card.latestRunId === runId),
+  );
+}
+
 function hasTitle(card: LivePipelineCard): card is PipelineDashboardCard {
   return card.title !== undefined;
 }
