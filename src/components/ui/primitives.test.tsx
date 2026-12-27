@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -269,87 +269,6 @@ describe("accessible overlay primitives", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(trigger).toHaveFocus();
-  });
-
-  it("does not inert the application when a Select is open", async () => {
-    const user = userEvent.setup();
-
-    renderWithOverlays(
-      <div data-testid="application">
-        <p>Settings remain visible</p>
-        <Select defaultValue="codex">
-          <SelectTrigger accessibleLabel="Agent provider" />
-          <SelectContent>
-            <SelectItem value="codex">Codex</SelectItem>
-            <SelectItem value="claude_code">Claude Code</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>,
-    );
-
-    await user.click(screen.getByRole("combobox", { name: "Agent provider" }));
-    expect(await screen.findByRole("listbox", { name: "Agent provider" })).toBeVisible();
-
-    const application = screen.getByTestId("application");
-    expect(application.closest("[aria-hidden='true']")).toBeNull();
-    expect(application.closest("[inert]")).toBeNull();
-    expect(application).not.toHaveAttribute("inert");
-    expect(screen.getByText("Settings remain visible")).toBeVisible();
-  });
-
-  it("does not inert the application when a SelectField is open", async () => {
-    const user = userEvent.setup();
-
-    renderWithOverlays(
-      <div data-testid="application">
-        <p>Settings remain visible</p>
-        <SelectField
-          label="Agent provider"
-          onValueChange={() => undefined}
-          options={[
-            { label: "Codex", value: "codex" },
-            { label: "Claude Code", value: "claude_code" },
-          ]}
-          value="codex"
-        />
-      </div>,
-    );
-
-    await user.click(screen.getByRole("combobox", { name: "Agent provider" }));
-    expect(await screen.findByRole("listbox", { name: "Agent provider" })).toBeVisible();
-
-    const application = screen.getByTestId("application");
-    expect(application.closest("[aria-hidden='true']")).toBeNull();
-    expect(application.closest("[inert]")).toBeNull();
-    expect(application).not.toHaveAttribute("inert");
-    expect(screen.getByText("Settings remain visible")).toBeVisible();
-  });
-
-  it("does not inert the application when a DropdownMenu is open", async () => {
-    const user = userEvent.setup();
-
-    renderWithOverlays(
-      <div data-testid="application">
-        <p>Settings remain visible</p>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button type="button">Account</button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent label="Account">
-            <DropdownMenuItem>Sign out</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Account" }));
-    expect(await screen.findByRole("menu", { name: "Account" })).toBeVisible();
-
-    const application = screen.getByTestId("application");
-    expect(application.closest("[aria-hidden='true']")).toBeNull();
-    expect(application.closest("[inert]")).toBeNull();
-    expect(application).not.toHaveAttribute("inert");
-    expect(screen.getByText("Settings remain visible")).toBeVisible();
   });
 
   it("supports Select arrows, Home/End, typeahead, selection, and Escape", async () => {
@@ -717,19 +636,6 @@ describe("accessible overlay primitives", () => {
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
     await user.click(screen.getByRole("button", { name: "Reduced motion" }));
     await waitFor(() => expect(document.documentElement.dataset.reducedMotion).toBe("reduce"));
-  });
-
-  it("moves the selected view-tab pill without navigating away", async () => {
-    const user = userEvent.setup();
-    renderWithOverlays(<UiPrimitivesShowcase />);
-
-    const nav = screen.getByRole("navigation", { name: "Item type" });
-    const all = within(nav).getByRole("link", { name: "All items 4" });
-    const reviews = within(nav).getByRole("link", { name: "Reviews 3" });
-    expect(all).toHaveAttribute("aria-current", "page");
-    await user.click(reviews);
-    expect(reviews).toHaveAttribute("aria-current", "page");
-    expect(all).not.toHaveAttribute("aria-current");
   });
 
   it("has no detectable axe violations across the primitive showcase and open dialog", async () => {

@@ -6,6 +6,7 @@ import { z } from "zod/v4";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database } from "@/lib/supabase/database.types";
 
+import { rateLimitBackoff } from "../rate-limit-backoff";
 import {
   slackAppIdSchema,
   slackChannelIdSchema,
@@ -44,6 +45,17 @@ type MembershipResult =
       method: z.output<typeof verificationMethod>;
     };
 const defaultRetryAfterSeconds = 15;
+// A request gets six attempts. Spacing them almost a minute apart keeps a mention
+// alive through a few minutes of Slack trouble, whatever the drain's own cadence.
+const outageRetryAfterSeconds = 55;
+// The database expires a mention whose next attempt would miss its deadline.
+const lastAttemptSeconds = 10;
+
+/** Shortens a delay we chose, down to `shortest`, so that one more attempt fits before the deadline. */
+function beforeDeadline(delay: number, shortest: number, deadlineAt: string): number {
+  const available = Math.floor((Date.parse(deadlineAt) - Date.now()) / 1_000) - lastAttemptSeconds;
+  return Math.min(delay, Math.max(shortest, available));
+}
 
 class SlackMembershipCooldownError extends Error {
   constructor(readonly deferred: boolean) {
@@ -124,7 +136,9 @@ async function verifyClaimChannel(
       return {
         result: "retry",
         retryAfterSeconds:
-          error.reason === "rate_limited" ? retryAfterSeconds : defaultRetryAfterSeconds,
+          error.reason === "rate_limited"
+            ? retryAfterSeconds
+            : beforeDeadline(outageRetryAfterSeconds, defaultRetryAfterSeconds, claim.deadline_at),
       };
     }
     return { result: "unavailable" };
@@ -149,6 +163,16 @@ export async function drainSlackConnectorEvents(
     if (claim.kind === "cleanup") continue;
     const outcome = await verifyClaimChannel(admin, claim, input.fetcher ?? fetch);
     if (outcome.result === "deferred") continue;
+    const requestedDelay = "retryAfterSeconds" in outcome ? outcome.retryAfterSeconds : undefined;
+    const backoff = rateLimitBackoff(
+      `${claim.team_id}:${claim.app_id}`,
+      outcome.result === "rate_limited",
+      requestedDelay,
+    );
+    const retryAfterSeconds =
+      backoff === undefined || requestedDelay === undefined
+        ? undefined
+        : beforeDeadline(backoff, requestedDelay, claim.deadline_at);
     const settled = await admin
       .rpc("settle_slack_connector_event", {
         p_queue_id: claim.queue_id,
@@ -162,9 +186,7 @@ export async function drainSlackConnectorEvents(
               p_bot_user_id: claim.bot_user_id,
             }
           : {}),
-        ...("retryAfterSeconds" in outcome
-          ? { p_retry_after_seconds: outcome.retryAfterSeconds }
-          : {}),
+        ...(retryAfterSeconds !== undefined ? { p_retry_after_seconds: retryAfterSeconds } : {}),
         ...(outcome.result === "rate_limited" ? { p_rate_limited_method: outcome.method } : {}),
       })
       .abortSignal(AbortSignal.timeout(rpcTimeoutMs));

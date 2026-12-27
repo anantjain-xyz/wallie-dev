@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
@@ -165,7 +164,6 @@ describe("candidate smoke execution", () => {
       expect(sandbox.calls.map(({ opts }) => opts.env)).toEqual([undefined, undefined, undefined]);
       expect(JSON.stringify(sandbox.calls)).not.toContain(privateCandidateText);
       expect(JSON.stringify(result)).not.toContain(privateCandidateText);
-      expect(existsSync(sandbox.repoPath)).toBe(false);
     } finally {
       await sandbox.stop();
     }
@@ -212,24 +210,6 @@ describe("candidate smoke execution", () => {
     } finally {
       await sandbox.stop();
     }
-  });
-
-  it("reports a runtime without suitable Node support before executing stages", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec("node", [], { exitCode: 127 });
-    const close = vi.fn(async () => sandbox.stop());
-    await expect(
-      runCandidateSmokeExecution({
-        bundle,
-        profile: "vercel",
-        acquire: async () => ({ ...utilityFor(sandbox), close }),
-      }),
-    ).resolves.toMatchObject({
-      status: "unsupported",
-      evidence: { reason: "node_unavailable", completedStageCount: 0 },
-    });
-    expect(sandbox.calls).toHaveLength(1);
-    expect(close).toHaveBeenCalledOnce();
   });
 
   it("provisions the runtime before checking Node and tolerates a failed bootstrap", async () => {

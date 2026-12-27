@@ -33,9 +33,6 @@ const UNRESOLVED: Record<string, string> = {
   "factory-scorer-governance.spec.ts › Uses rubric revision 3 · Existing sets keep their original rubric pin.":
     ADJACENT,
   "navigation-continuity.spec.ts › Select Search or press Enter. Results for “SSO”": ADJACENT,
-  "onboarding-step-navigation.spec.ts › Sandbox Not finished": ADJACENT,
-  "onboarding-step-navigation.spec.ts › Vercel Sandbox connected": ADJACENT,
-  "onboarding-step-navigation.spec.ts › Verify Needs check": ADJACENT,
   "session-creation-preview.spec.ts › Acme Corp Current workspace": ADJACENT,
   "settings-retention.spec.ts › Transcripts 90 days 60 days": ADJACENT,
   "factory-benchmark-trial-evidence.spec.ts › Recorded invoice processing step 1": SCRIPTED,
@@ -241,7 +238,8 @@ function databaseCopy() {
 describe("copy the browser specs expect", () => {
   // Fix: 749d011e (#933)
   // Fix: ca3ef936 (#1252)
-  it("every literal text or accessible name an e2e spec expects to see comes from application source or fixture data, outside the named exceptions", () => {
+  // No CI job runs the release qualification scripts, so this is what notices their copy going stale.
+  it("every literal text or accessible name an e2e spec or release script expects to see comes from application source or fixture data, outside the named exceptions", () => {
     const app = applicationCopy();
     const fixtureData = normalize(
       [
@@ -255,7 +253,7 @@ describe("copy the browser specs expect", () => {
     const missing: string[] = [];
     const unresolved = new Set<string>();
     let checked = 0;
-    for (const file of tracked("e2e/*.ts")) {
+    for (const file of tracked("e2e/*.ts", "test/release/*-browser.ts")) {
       const source = parse(file);
       const expected = expectedTexts(source);
       const asserted = new Set<ts.Node>(expected.map(({ node }) => node));
@@ -280,7 +278,7 @@ describe("copy the browser specs expect", () => {
         checked++;
         const text = normalize(node.text).trim();
         if (own.includes(text) || app.text.includes(text) || isComposed(text, 1)) continue;
-        const key = `${file.replace("e2e/", "")} › ${node.text}`;
+        const key = `${file.replace(/^(?:e2e|test\/release)\//u, "")} › ${node.text}`;
         if (database.includes(node.text)) continue;
         if (key in UNRESOLVED) unresolved.add(key);
         else missing.push(key);

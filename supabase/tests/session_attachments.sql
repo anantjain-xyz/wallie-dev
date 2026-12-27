@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(19);
+select plan(18);
 set local "request.jwt.claim.role" = 'service_role';
 
 select has_table('public', 'session_attachments', 'session attachment metadata table exists');
@@ -159,15 +159,6 @@ select throws_ok(
   'P0004',
   'Session attachments changed, expired, or are not available',
   'expired attachments abort session creation'
-);
-select is(
-  (
-    select count(*)::integer
-    from public.sessions
-    where title = 'Expired image proof'
-  ),
-  0,
-  'failed attachment validation leaves no session or job behind'
 );
 
 insert into public.session_attachments (

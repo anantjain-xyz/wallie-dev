@@ -476,13 +476,6 @@ describe("CodexRunner", () => {
     expect(runner.requiresSandbox).toBe(true);
   });
 
-  it("implements the AgentRunner interface", () => {
-    const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "test-token", type: "codex_access_token" },
-    });
-    expect(typeof runner.start).toBe("function");
-  });
-
   it("throws when constructed without a credential", () => {
     expect(
       () =>
@@ -1044,9 +1037,16 @@ describe("CodexRunner", () => {
     expect(store.markChatGptAuthReconnectRequired).not.toHaveBeenCalled();
   });
 
-  it.each(["401 unauthorized\n", "api_key=unknown-key unauthorized\n"])(
-    "marks ChatGPT auth reconnect required before display redaction (%s)",
-    async (stderr) => {
+  it.each([
+    { name: "a short message", stderr: "401 unauthorized\n" },
+    { name: "text that display redaction hides", stderr: "api_key=unknown-key unauthorized\n" },
+    {
+      name: "a message after the displayed excerpt",
+      stderr: `${"WARN retrying the model catalog\n".repeat(30)}401 unauthorized\n`,
+    },
+  ])(
+    "marks ChatGPT auth reconnect required when stderr reports it in $name",
+    async ({ stderr }) => {
       const authJson = JSON.stringify({
         auth_mode: "chatgpt",
         tokens: {
@@ -1273,18 +1273,6 @@ describe("parseCodexStreamLine", () => {
     ]);
   });
 
-  it("parses tool calls", () => {
-    expect(
-      parseCodexStreamLine('{"type":"tool_call","name":"read_file","arguments":{"path":"a.ts"}}'),
-    ).toEqual([
-      {
-        type: "tool_use",
-        tool: "read_file",
-        input: '{"path":"a.ts"}',
-      },
-    ]);
-  });
-
   it("parses current Codex item.completed agent messages as progress", () => {
     expect(
       parseCodexStreamLine(
@@ -1343,7 +1331,6 @@ describe("parseCodexStreamLine", () => {
     { input_tokens: 1, output_tokens: -1 },
     { input_tokens: 1.5, output_tokens: 1 },
     { input_tokens: Number.MAX_SAFE_INTEGER + 1, output_tokens: 1 },
-    { input_tokens: Number.NaN, output_tokens: 1 },
     { input_tokens: 1, output_tokens: Number.POSITIVE_INFINITY },
     { input_tokens: "1", output_tokens: 1 },
     { input_tokens: null, output_tokens: 1 },

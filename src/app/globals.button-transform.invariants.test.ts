@@ -76,7 +76,8 @@ describe("the pressed-button transform", () => {
     const globals = stylesheets.get("globals.css")!.classes;
     // The scan reads nested and top-level rules: both of these are positioned this way today.
     expect(globals).toEqual(expect.arrayContaining(["ui-dialog-content", "ui-skip-link"]));
-    const moved = new RegExp(`(?<![\\w-])(${globals.join("|")})(?![\\w-])|\\[transform:`);
+    // A leading dot makes it a selector, which puts the class on no element.
+    const moved = new RegExp(`(?<![\\w.-])(${globals.join("|")})(?![\\w-])|\\[transform:`);
 
     const tags = new Set<string>();
     const problems: string[] = [];

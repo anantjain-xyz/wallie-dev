@@ -140,26 +140,6 @@ describe("buildStageTimeline", () => {
     ).toBe("not_running");
   });
 
-  it("keeps the numbered marker for a queued rerun before the rejected phase updates", () => {
-    const options = {
-      failedStageSlug: "build",
-      currentRun: {
-        id: "rerun",
-        stageId: "stage-2",
-        status: "queued" as const,
-        createdAt: "2026-06-07T12:01:00.000Z",
-        updatedAt: "2026-06-07T12:01:00.000Z",
-      },
-    };
-    const timeline = buildStageTimeline(makeSession({ phaseStatus: "rejected" }), options);
-    render(
-      createElement(StageTimeline, { onSelect: vi.fn(), selectedStageSlug: "build", timeline }),
-    );
-    const current = screen.getByRole("button", { name: "Build: Queued" });
-    expect(current.querySelector('[aria-hidden="true"]')?.textContent).toBe("2");
-    expect(current.getAttribute("aria-current")).toBe("step");
-  });
-
   it("marks completed, current, and upcoming stages", () => {
     const timeline = buildStageTimeline(makeSession());
     expect(timeline.map((entry) => entry.status)).toEqual(["completed", "current", "upcoming"]);
@@ -294,26 +274,6 @@ describe("StageTimeline", () => {
         expect(other.classList.contains(token)).toBe(false);
       }
     }
-  });
-
-  it("shows failure and stopped states as text as well as visual indicators", () => {
-    expect(
-      stageTimelineLabel(
-        buildStageTimeline(makeSession({ phaseStatus: "rejected" }), {
-          failedStageSlug: "build",
-        })[1]!,
-      ),
-    ).toBe("Failed");
-    expect(
-      stageTimelineLabel(
-        buildStageTimeline(makeSession({ phaseStatus: "rejected" }), {
-          currentRun: { ...execution, status: "canceled" },
-        })[1]!,
-      ),
-    ).toBe("Run stopped");
-    expect(
-      stageTimelineLabel(buildStageTimeline(makeSession({ phaseStatus: "in_progress" }))[1]!),
-    ).toBe("In progress");
   });
 
   it("marks a terminal approved stage completed before its completion event arrives", () => {

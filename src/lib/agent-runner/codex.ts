@@ -4,6 +4,7 @@ import {
   type CodexChatGptAuthStore,
   type CodexCredential,
 } from "@/lib/codex/contracts";
+import { isAuthFailure } from "./auth-failure";
 import type { AgentEvent, AgentRunner, AgentRunnerStartInput } from "./types";
 import { prepareMcpAdapter } from "./mcp-runtime";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
@@ -359,8 +360,7 @@ export class CodexRunner implements AgentRunner {
       const code = await proc.exitCode;
       const stderr = safety.redact(stderrBuf);
       const errorMessage = code === 0 ? null : codexExitErrorMessage(code, stderr);
-      const authenticationFailed =
-        code !== 0 && isAuthFailure(`codex CLI exited with code ${code}: ${stderr.slice(0, 500)}`);
+      const authenticationFailed = code !== 0 && isAuthFailure(stderr);
       // The outcome below decides what happens to the saved sign-in, even when it throws.
       authSettled = true;
       if (authenticationFailed) {
@@ -1003,18 +1003,6 @@ async function ensureCodexHome(
       `Failed to create Codex auth directory: ${redactRunSensitiveText(safety.redact(stderr)).slice(0, 500)}`,
     );
   }
-}
-
-function isAuthFailure(message: string): boolean {
-  const lower = message.toLowerCase();
-  return (
-    /\b401\b/.test(lower) ||
-    /\bunauthorized\b/.test(lower) ||
-    /\bnot authenticated\b/.test(lower) ||
-    /\bauth(?:entication)? (?:failed|required|error)\b/.test(lower) ||
-    /\binvalid (?:credential|credentials|grant|api key)\b/.test(lower) ||
-    /\b(?:access|refresh) token (?:expired|invalid|revoked)\b/.test(lower)
-  );
 }
 
 function codexExitErrorMessage(code: number, stderr: string): string {

@@ -270,10 +270,13 @@ export async function openConnectorConformanceTransport(input: {
       .parse(await jsonBody(request));
     const operation = /^\s*(?:query|mutation) (\w+)/.exec(query)?.[1];
     switch (operation) {
-      case "ConnectorLinearTenant":
+      case "ConnectorLinearAuthority":
         assert.deepEqual(variables, {});
         return readJson(response, {
-          data: { organization: { ...node(linear.tenantId), name: "Wallie M13 fixture" } },
+          data: {
+            organization: { ...node(linear.tenantId), name: "Wallie M13 fixture" },
+            viewer: { admin: true },
+          },
         });
       case "WallieIssueDiscovery":
         return readJson(response, { data: discovery(variables) });

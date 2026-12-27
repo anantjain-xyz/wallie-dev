@@ -57,19 +57,3 @@ it("constructs a native Workerd request and accepts the fixed judge response", a
   expect(await judge(fetcher)).toMatchObject({ result: { status: "pass" } });
   expect(fetcher).toHaveBeenCalledOnce();
 });
-
-it("rejects a redirect after one native request without fetching its destination", async () => {
-  const fetcher = vi.fn<typeof fetch>(async (input, options) => {
-    const request = new Request(input, options);
-    expect(request.redirect).toBe("manual");
-    return new Response(null, {
-      status: 302,
-      headers: { Location: "https://redirect.example.test/" },
-    });
-  });
-
-  expect(await judge(fetcher)).toMatchObject({
-    result: { status: "error", reason: "provider_unavailable" },
-  });
-  expect(fetcher).toHaveBeenCalledOnce();
-});

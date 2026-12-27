@@ -13,6 +13,13 @@
 # cache for the next one. The job's apt.conf.d settings make a mirror that
 # sends nothing fail over; the wall clock here catches one that trickles.
 #
+# With BROWSER_DEB_CACHE set to a folder that actions/cache restored, the
+# packages in it are installed first and, when they are enough, no mirror is
+# contacted at all. The cache key names the runner image and the Playwright
+# version, which together decide which packages are missing. A failed local
+# install falls back to the mirror. Only a run that restored nothing fills the
+# folder, because only that run downloads the complete set.
+#
 # dpkg runs only once every archive is local, so a slow mirror never stalls
 # package configuration. dpkg itself gets one bounded attempt, inside the same
 # provisioning deadline: if it is stopped, the step fails and the runner, which
@@ -51,6 +58,29 @@ fetch_and_install() {
     "${apt[@]}" install --no-download "${flags[@]}" "$@"
   echo "::endgroup::"
 }
+
+# Succeeds when the browser and the requested tools have all they need.
+nothing_missing() {
+  pnpm exec playwright-core install-deps --dry-run chromium || return 1
+  if [[ $ffmpeg == true ]]; then
+    command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null
+  fi
+}
+
+cache=${BROWSER_DEB_CACHE-}
+if [[ -n $cache ]] && compgen -G "$cache/*.deb" >/dev/null; then
+  echo "::group::Install cached packages"
+  # Without package sources apt cannot reach a mirror. --no-download would do the
+  # same, but apt rejects it for package files given by path.
+  if BOUNDED_RETRY_ATTEMPTS=1 "${retry[@]}" 300 env DEBIAN_FRONTEND=noninteractive \
+    "${apt[@]}" -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/dev/null \
+    install --no-install-recommends "$cache"/*.deb && nothing_missing; then
+    echo "::endgroup::"
+    exit 0
+  fi
+  echo "::endgroup::"
+  echo "::warning::The cached packages were not enough; downloading them" >&2
+fi
 
 echo "::group::Refresh package indexes"
 "${retry[@]}" 90 "${apt[@]}" update
@@ -92,4 +122,9 @@ if [[ $ffmpeg == true ]]; then
       exit 1
     }
   done
+fi
+
+if [[ -n $cache ]] && ! compgen -G "$cache/*.deb" >/dev/null; then
+  mkdir -p "$cache"
+  find "${APT_ARCHIVES:-/var/cache/apt/archives}" -maxdepth 1 -name '*.deb' -exec cp -t "$cache" {} +
 fi

@@ -431,6 +431,24 @@ function SessionDetailContent({
     return initialData.session.currentStageSlug;
   });
   const selectedStageSlug = exactTarget?.stageSlug ?? stageSelection;
+  // useSearchParams keeps the loaded query after our replaceState writes, so track which
+  // stage its artifact selection belongs to and drop it for good once that stage is left.
+  const linkedQuery = searchParams.toString();
+  const [artifactLink, setArtifactLink] = useState<{ query: string; stageSlug: string | null }>(
+    () => ({
+      query: linkedQuery,
+      stageSlug: searchParams.get(ARTIFACT_STAGE_PARAM) ?? selectedStageSlug,
+    }),
+  );
+  if (artifactLink.query !== linkedQuery) {
+    setArtifactLink({
+      query: linkedQuery,
+      stageSlug: searchParams.get(ARTIFACT_STAGE_PARAM) ?? selectedStageSlug,
+    });
+  } else if (artifactLink.stageSlug !== null && artifactLink.stageSlug !== selectedStageSlug) {
+    setArtifactLink({ query: linkedQuery, stageSlug: null });
+  }
+  const artifactLinkApplies = artifactLink.stageSlug === selectedStageSlug;
   const [canApprove, setCanApprove] = useState(canReview);
   const [hasFailedRun, setHasFailedRun] = useState(initialHasFailedRun);
   const [failedStageSlug, setFailedStageSlug] = useState<string | null>(initialFailedStageSlug);
@@ -634,6 +652,7 @@ function SessionDetailContent({
       (hasFailedRun && session.phaseStatus !== "approved") ||
       stopPending);
   const pinnedEvidenceArtifact =
+    artifactLinkApplies &&
     (searchParams.get(SCREENSHOT_EVIDENCE_PARAM) === "1" ||
       searchParams.get(RECORDING_EVIDENCE_PARAM) === "1") &&
     Boolean(searchParams.get(ARTIFACT_ID_PARAM));
@@ -897,17 +916,24 @@ function SessionDetailContent({
     if (stageSlug === selectedStageSlug || exactTarget) return;
     setSelectedStageSlug(stageSlug);
     setViewingHistoricalArtifact(false);
+  }
+
+  const urlStageSlugRef = useRef(selectedStageSlug);
+  useEffect(() => {
+    if (exactTarget || urlStageSlugRef.current === selectedStageSlug) return;
+    urlStageSlugRef.current = selectedStageSlug;
     // Stage selection must survive refresh even when no artifact viewer is mounted.
     const url = new URL(window.location.href);
     url.searchParams.delete(ARTIFACT_VERSION_PARAM);
-    if (stageSlug === session.currentStageSlug) url.searchParams.delete(ARTIFACT_STAGE_PARAM);
-    else url.searchParams.set(ARTIFACT_STAGE_PARAM, stageSlug);
+    url.searchParams.delete(ARTIFACT_ID_PARAM);
+    if (selectedStageIsCurrent) url.searchParams.delete(ARTIFACT_STAGE_PARAM);
+    else url.searchParams.set(ARTIFACT_STAGE_PARAM, selectedStageSlug);
     window.history.replaceState(
       window.history.state,
       "",
       `${url.pathname}${url.search}${url.hash}`,
     );
-  }
+  }, [exactTarget, selectedStageIsCurrent, selectedStageSlug]);
 
   useEffect(() => {
     // A recovery response can arrive while an optimistic action or a newer
@@ -1851,6 +1877,7 @@ function SessionDetailContent({
           : "No artifact recorded for this stage."
       }
       exactArtifact={exactTarget}
+      ignoreUrlArtifact={!artifactLinkApplies}
       initialFormattedArtifact={initialFormattedArtifact}
       initialFormattedArtifactKey={initialFormattedArtifactKey}
       initialNow={renderNow}

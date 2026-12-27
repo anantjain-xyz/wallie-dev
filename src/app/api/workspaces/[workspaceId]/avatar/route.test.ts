@@ -31,9 +31,9 @@ import { POST } from "./route";
 
 const WORKSPACE = "11111111-1111-4111-8111-111111111111";
 
-function upload() {
+function upload(name = "avatar.png") {
   const body = new FormData();
-  body.append("file", new File([new Uint8Array([1])], "avatar.png", { type: "image/png" }));
+  body.append("file", new File([new Uint8Array([1])], name, { type: "image/png" }));
   return POST(new Request("http://localhost/", { body, method: "POST" }), {
     params: Promise.resolve({ workspaceId: WORKSPACE }),
   });
@@ -66,3 +66,12 @@ it("keeps the new upload when the update may have committed", async () => {
   await expect(upload()).rejects.toBe(error);
   expect(mocked.remove).not.toHaveBeenCalled();
 });
+
+it.each(["logo.png?v2", "a.x/%2e%2e/%2e%2e/other/file", "a.../../file"])(
+  "keeps the file name %s out of the object path",
+  async (name) => {
+    mocked.updateResult.mockResolvedValue({ error: null });
+    expect((await upload(name)).status).toBe(200);
+    expect(uploadedPath()).toMatch(new RegExp(`^${WORKSPACE}/[0-9a-f-]{36}\\.png$`));
+  },
+);

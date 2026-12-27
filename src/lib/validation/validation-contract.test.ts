@@ -115,8 +115,8 @@ describe("validation contract verifier", () => {
 
   it("gates the required test check on every unit test shard", () => {
     const { jobs } = readLiveWorkflow("test.yml");
-    expect(jobs["test-shard"].strategy.matrix.shard).toEqual([1, 2, 3]);
-    expect(jobs["test-shard"].steps.at(-1).run).toBe("pnpm test --shard=${{ matrix.shard }}/3");
+    expect(jobs["test-shard"].strategy.matrix.shard).toEqual([1, 2, 3, 4, 5]);
+    expect(jobs["test-shard"].steps.at(-1).run).toBe("pnpm test --shard=${{ matrix.shard }}/5");
     expect(jobs.test).toMatchObject({ needs: "test-shard", if: "always()" });
     expect(jobs.test.steps[0].env.SHARD_RESULT).toBe("${{ needs.test-shard.result }}");
   });
@@ -125,11 +125,40 @@ describe("validation contract verifier", () => {
     ["skipping the aggregate on cancellation", (jobs) => (jobs.test.if = "${{ !cancelled() }}")],
     ["dropping the shard dependency", (jobs) => delete jobs.test.needs],
     ["tolerating shard failure", (jobs) => (jobs["test-shard"]["continue-on-error"] = true)],
-    ["dropping a shard", (jobs) => (jobs["test-shard"].strategy.matrix.shard = [1, 2])],
+    ["dropping a shard", (jobs) => (jobs["test-shard"].strategy.matrix.shard = [1, 2, 3, 4])],
   ])("rejects a unit test gate bypass by %s", (_description, mutate) => {
     expect(mutatedFixtureErrors("test.yml", mutate)).toContain(
       '.github/workflows/test.yml drifted from its approved exact shape. Restore the direct "pnpm test" delegation and approved trigger, permissions, job, and step controls; update the explicit contract only when that required check intentionally changes.',
     );
+  });
+
+  it("gates the required lint-and-format check on both fast validation jobs", () => {
+    const { jobs } = readLiveWorkflow("lint-and-format.yml");
+    expect(jobs["lint-and-format"]).toMatchObject({
+      needs: ["formatting-and-lint", "types-and-boundaries"],
+      if: "always()",
+    });
+  });
+
+  it.each<[string, (jobs: WorkflowJobs) => void]>([
+    [
+      "skipping the aggregate on cancellation",
+      (jobs) => (jobs["lint-and-format"].if = "${{ !cancelled() }}"),
+    ],
+    [
+      "dropping the types dependency",
+      (jobs) => (jobs["lint-and-format"].needs = ["formatting-and-lint"]),
+    ],
+    [
+      "tolerating a lint failure",
+      (jobs) => (jobs["formatting-and-lint"]["continue-on-error"] = true),
+    ],
+  ])("rejects a fast validation gate bypass by %s", (_description, mutate) => {
+    expect(
+      mutatedFixtureErrors("lint-and-format.yml", mutate).some((error) =>
+        error.includes("lint-and-format.yml drifted"),
+      ),
+    ).toBe(true);
   });
 
   it("gates the required database-tests check on every pgTAP shard and the database checks", () => {
@@ -185,7 +214,9 @@ describe("validation contract verifier", () => {
 
   it("runs each fast validation command as an independent step", () => {
     const { jobs } = readLiveWorkflow("lint-and-format.yml");
-    const fastSteps = jobs["lint-and-format"].steps.slice(4);
+    const fastSteps = ["formatting-and-lint", "types-and-boundaries"].flatMap((job) =>
+      jobs[job].steps.slice(4),
+    );
     const packageJson = JSON.parse(
       readFileSync(resolve(fixturesDirectory, "passing/package.json"), "utf8"),
     );
@@ -201,8 +232,8 @@ describe("validation contract verifier", () => {
     "rejects dropping the %s CI step",
     (script) => {
       const errors = mutatedFixtureErrors("lint-and-format.yml", (jobs) => {
-        const steps = jobs["lint-and-format"].steps;
-        jobs["lint-and-format"].steps = steps.filter(
+        const steps = jobs["types-and-boundaries"].steps;
+        jobs["types-and-boundaries"].steps = steps.filter(
           (step: { run?: string }) => step.run !== `pnpm ${script}`,
         );
       });
@@ -212,13 +243,13 @@ describe("validation contract verifier", () => {
 
   it("checks out full history so check:migrations can diff against the merge-base", () => {
     const { jobs } = readLiveWorkflow("lint-and-format.yml");
-    expect(jobs["lint-and-format"].steps[0]).toMatchObject({
+    expect(jobs["formatting-and-lint"].steps[0]).toMatchObject({
       uses: "actions/checkout@v4",
       with: { "fetch-depth": 0 },
     });
     expect(
       mutatedFixtureErrors("lint-and-format.yml", (mutated) => {
-        delete mutated["lint-and-format"].steps[0].with;
+        delete mutated["formatting-and-lint"].steps[0].with;
       }).some((error) => error.includes("lint-and-format.yml drifted")),
     ).toBe(true);
   });
@@ -226,13 +257,13 @@ describe("validation contract verifier", () => {
   it("runs module layering then knip at the end of the fast validation profile", () => {
     const { jobs } = readLiveWorkflow("lint-and-format.yml");
     const guard = "${{ !cancelled() && steps.install.outcome == 'success' }}";
-    expect(jobs["lint-and-format"].steps.slice(-2)).toEqual([
+    expect(jobs["types-and-boundaries"].steps.slice(-2)).toEqual([
       { name: "Check module layering", if: guard, run: "pnpm check:deps" },
       { name: "Check unused files, dependencies and exports", if: guard, run: "pnpm check:unused" },
     ]);
     expect(
       mutatedFixtureErrors("lint-and-format.yml", (mutated) => {
-        mutated["lint-and-format"].steps.splice(-2, 1);
+        mutated["types-and-boundaries"].steps.splice(-2, 1);
       }).some((error) => error.includes("lint-and-format.yml drifted")),
     ).toBe(true);
   });
@@ -250,7 +281,7 @@ describe("validation contract verifier", () => {
 
   it.each(["if", "continue-on-error"])("rejects a fast validation bypass using %s", (control) => {
     const errors = mutatedFixtureErrors("lint-and-format.yml", (jobs) => {
-      const typecheck = jobs["lint-and-format"].steps.find(
+      const typecheck = jobs["types-and-boundaries"].steps.find(
         (step: { run?: string }) => step.run === "pnpm typecheck",
       );
       typecheck[control] = control === "if" ? "false" : true;

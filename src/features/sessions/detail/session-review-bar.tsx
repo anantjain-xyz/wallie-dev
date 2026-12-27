@@ -691,6 +691,7 @@ export function SessionReviewBar({
         tabIndex={-1}
         inert={drawerOpen}
         data-drawer-open={drawerOpen ? "" : undefined}
+        data-visual-viewport=""
         className={cn(
           reviewLayout.decision,
           "min-w-0 pt-2",

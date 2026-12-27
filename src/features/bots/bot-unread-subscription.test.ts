@@ -150,6 +150,14 @@ describe("bot unread subscription", () => {
     expect(none.getSnapshot()).toEqual({ status: "none", bots: null, unread: null });
   });
 
+  it("reads the first list without waiting for the burst delay", async () => {
+    const fetchUnread = vi.fn(async () => bots(2));
+    const subscription = setup(fetchUnread);
+    await settle(0);
+    expect(fetchUnread).toHaveBeenCalledOnce();
+    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", unread: 2 });
+  });
+
   it("sums unread over active bots for the badge and keeps each bot's count", async () => {
     const subscription = setup(vi.fn(async () => bots(2, { unread: 3 })));
     await settle();

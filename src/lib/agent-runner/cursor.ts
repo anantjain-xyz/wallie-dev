@@ -3,6 +3,7 @@ import { unavailableMcpAdapterReason } from "@/lib/factory-mcp/adapter-readiness
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { redactSecrets, shellQuote } from "@/lib/sandbox/command";
 
+import { isAuthFailure } from "./auth-failure";
 import { McpAdapterError } from "./mcp-runtime";
 import type { AgentEvent, AgentRunner, AgentRunnerStartInput } from "./types";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
@@ -178,7 +179,7 @@ export class CursorRunner implements AgentRunner {
       }
       const redactedStderr = redactRunSensitiveText(safety.redact(stderr.trim()));
       const reason = `Cursor CLI exited with code ${code}: ${redactedStderr.slice(0, 500)}`;
-      if (!("scope" in credential) && isCursorAuthenticationError(stderr)) {
+      if (!("scope" in credential) && isAuthFailure(stderr)) {
         await this.options.onAuthenticationFailure?.(reason, credential);
       }
       yield {
@@ -501,10 +502,4 @@ function extractText(value: unknown): string {
       .join("\n");
   }
   return "";
-}
-
-function isCursorAuthenticationError(stderr: string): boolean {
-  return /(?:401|unauthori[sz]ed|invalid api key|authentication failed|expired api key)/i.test(
-    stderr,
-  );
 }

@@ -93,6 +93,7 @@ export function buildBotBriefMessages(
         verifyPromptBoundary(botBriefRule),
         briefEventBlock(brief),
       ].join("\n\n"),
+      ...(system?.role === "system" ? { fixedChars: system.fixedChars } : {}),
     },
     ...rest,
   ];

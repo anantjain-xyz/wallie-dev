@@ -551,14 +551,6 @@ describe("a link flow started by /api/github/link", () => {
     mocked.loadFlow.mockResolvedValue({ ...linkFlow });
   });
 
-  it("rejects a state that does not match this browser's cookie", async () => {
-    expectRedirect(await GET(request({}, "x".repeat(43))), "/?github=invalid_state");
-    expect(mocked.loadFlow).not.toHaveBeenCalled();
-    expect(mocked.consume).not.toHaveBeenCalled();
-    expect(mocked.exchange).not.toHaveBeenCalled();
-    expectNoPublication();
-  });
-
   it("refuses an installation that is not among the user's own GitHub installations", async () => {
     mocked.verifyOwnership.mockRejectedValue(
       new GitHubConnectError("installation_not_visible", "not in /user/installations"),

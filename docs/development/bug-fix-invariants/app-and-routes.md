@@ -192,7 +192,7 @@ How to read this: [README](README.md).
 - Root cause: enum-not-exhaustive
 - Test: `src/app/auth/confirm/route.invariants.test.ts`, “GET /auth/confirm > verifies every link type our email templates send and the older magiclink type, and no unknown type”
   - With the bug back: `Counterexample: ["a"]`
-- Note: Narrowed from "every OTP type Supabase can send": signup and email_change are still refused in token_hash links, but no checked-in template sends them (confirmation.html and email_change.html use ConfirmationURL).
+- Note: Narrowed from "every OTP type Supabase can send": signup and email_change are still refused in token_hash links, but no checked-in template sends them (confirmation.html sends type=email and email_change.html uses ConfirmationURL).
 
 ### 42b07149-3: Linked sections open underneath the sticky header
 

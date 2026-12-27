@@ -91,8 +91,6 @@ test("Workspace links keep their factory and GitHub scope and focus the destinat
   await expect(page).toHaveURL(
     (url) => url.hash === "#verify" && url.searchParams.get("factory") === selectedFactoryId,
   );
-  // Factory connectors moved to Factory → Connectors.
-  await expect(page.locator("#connector-resources")).toHaveCount(0);
 });
 
 test("the Settings outline links only sections that render", async ({ page }) => {
@@ -123,7 +121,7 @@ test("an unavailable Integrations section recovers without a reload", async ({ p
   await expect(page.getByRole("heading", { name: "Agent runtime", exact: true })).toBeVisible();
 });
 
-test("keeps Usage & retention scoped by role without Rate limits", async ({ page }) => {
+test("keeps Usage & retention scoped by role", async ({ page }) => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     for (const role of ["owner", "member"]) {
@@ -145,7 +143,6 @@ test("keeps Usage & retention scoped by role without Rate limits", async ({ page
             : page.getByRole("heading", { name, exact: true }),
         ).toBeVisible();
       }
-      await expect(page.locator("#rate-limits, #run-history")).toHaveCount(0);
       if (role === "member") {
         await expect(page.locator("#run-exports, #maintenance")).toHaveCount(0);
       }
@@ -156,7 +153,6 @@ test("keeps Usage & retention scoped by role without Rate limits", async ({ page
 test("a factory query never retargets or drops the default factory edit", async ({ page }) => {
   await page.goto(`/dev/settings?page=integrations&factory=${selectedFactoryId}`);
   const factory = page.locator("#factory-configuration");
-  await expect(page.locator("#connector-resources")).toHaveCount(0);
   await expect(factory).toContainText("Product factory is the workspace default.");
   await expect(factory.getByRole("button", { name: "Publish draft" })).toHaveCount(0);
   const review = factory.getByRole("link", { name: "Review and test saved draft" });

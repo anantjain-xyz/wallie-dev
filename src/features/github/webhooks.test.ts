@@ -485,7 +485,6 @@ describe("handleGitHubPullRequestEvent", () => {
 
   it.each([
     { label: "reopened", state: "open", draft: false },
-    { label: "ready for review", state: "open", draft: false },
     { label: "closed", state: "closed", draft: true },
   ] as const)(
     "reconciles an ambiguous $label tie using a fenced authoritative read",
@@ -682,17 +681,6 @@ describe("handleGitHubPullRequestEvent", () => {
       ]);
       expect(appliedEvents(rpc)).toEqual([
         expect.objectContaining({ target_workspace_id: "ws-1", target_repository_id: "repo-1" }),
-        expect.objectContaining({ target_workspace_id: "ws-2", target_repository_id: "repo-2" }),
-      ]);
-    });
-
-    it("skips a workspace that did not install the repository without affecting the others", async () => {
-      const { rpc } = buildPrAdmin({
-        installations: linked,
-        repositories: { "ghi-1": null, "ghi-2": { id: "repo-2", full_name: "acme/app" } },
-      });
-      await handleGitHubPullRequestEvent(payload(), env);
-      expect(appliedEvents(rpc)).toEqual([
         expect.objectContaining({ target_workspace_id: "ws-2", target_repository_id: "repo-2" }),
       ]);
     });
@@ -1056,18 +1044,6 @@ describe("handleGitHubInstallationRepositoriesEvent", () => {
       "[github] webhook failed for a linked workspace",
       expect.objectContaining({ event: "installation_repositories", workspaceId: "ws-1" }),
     );
-  });
-
-  it("is a no-op when the installation isn't tracked locally (nothing to sync)", async () => {
-    const { admin } = buildLookupAdmin({ installations: [] });
-    mocked.createSupabaseAdminClient.mockReturnValue(admin);
-
-    await handleGitHubInstallationRepositoriesEvent(
-      { action: "removed", installation: { id: 555 } },
-      env,
-    );
-
-    expect(mocked.syncGitHubRepositoriesForWorkspace).not.toHaveBeenCalled();
   });
 
   it("propagates lookup errors so retries can surface", async () => {

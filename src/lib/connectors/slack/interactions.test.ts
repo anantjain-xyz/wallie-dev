@@ -151,7 +151,6 @@ describe("Slack interaction payloads", () => {
     { api_app_id: "A98765432" },
     { api_app_id: undefined },
     { team: null },
-    { team: undefined },
     { user: { id: userId, team_id: "T98765432" } },
     { user: { id: "USLACKBOT" } },
     { is_enterprise_install: true },

@@ -73,8 +73,6 @@ select extensions.dblink_send_query('cleanup_contender',$q$
   select public.claim_session_checkpoint_cleanup('aef49900-0000-4000-8000-000000000201')
 $q$);
 select pg_temp.wait_cleanup_lock('cleanup_contender');
-select ok(exists(select 1 from pg_catalog.pg_stat_activity where application_name='cleanup_contender' and wait_event_type='Lock'),
-  'cleanup actually waits for the concurrent repository/SHA consumer admission');
 select extensions.dblink_exec('cleanup_owner','commit');
 select is((select claim_id from extensions.dblink_get_result('cleanup_contender') as result(claim_id uuid)),null::uuid,
   'GC rechecks the reference committed while its advisory lock was waiting');

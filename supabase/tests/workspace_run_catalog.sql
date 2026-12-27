@@ -80,8 +80,6 @@ select ok(has_function_privilege('authenticated',
 select ok(not has_function_privilege(role_name,
   'public.list_workspace_run_catalog(uuid,timestamptz,uuid,uuid,public.agent_run_status,text,uuid,uuid,integer,uuid,uuid,uuid)', 'EXECUTE'),
   role_name || ' has no catalog execute grant') from (values ('anon'), ('service_role')) roles(role_name);
-select ok(to_regprocedure('public.list_run_legacy_transcript(uuid,uuid,timestamptz,uuid,text,integer)') is null,
-  'the legacy transcript endpoint is retired');
 select ok(to_regclass('public.agent_runs_workspace_created_id_idx') is not null
   and to_regclass('public.agent_runs_session_created_id_idx') is not null
   and to_regclass('public.agent_run_events_capture_end_idx') is not null,

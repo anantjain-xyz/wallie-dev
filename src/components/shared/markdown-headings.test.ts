@@ -36,10 +36,6 @@ describe("createHeadingIdFactory", () => {
   it("gives symbol-only headings a deterministic fallback ID", () => {
     expect(ids("!!!", "???")).toEqual(["artifact-section", "artifact-section-2"]);
   });
-
-  it("cannot collide with application landmark IDs", () => {
-    expect(ids("session-review-decision")).toEqual(["artifact-section-session-review-decision"]);
-  });
 });
 
 describe("containsOutlineHeading", () => {

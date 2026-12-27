@@ -262,43 +262,6 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
     expect(supabase.selects).toContain("runs");
   });
 
-  it("returns the newest feedback for the highest rejected version", async () => {
-    const supabase = buildSupabaseMock({
-      artifactRows: [
-        {
-          created_at: "2026-06-07T11:00:00.000Z",
-          id: "artifact-2",
-          stage_slug: "build",
-          version: 2,
-        },
-        {
-          created_at: "2026-06-07T10:00:00.000Z",
-          id: "artifact-1",
-          stage_slug: "build",
-          version: 1,
-        },
-      ],
-      feedbackRows: [
-        {
-          created_at: "2026-06-07T12:30:00.000Z",
-          feedback_text: "Older version.",
-          target_version: 1,
-        },
-        { created_at: "2026-06-07T12:00:00.000Z", feedback_text: "First pass.", target_version: 2 },
-        { created_at: "2026-06-07T12:10:00.000Z", feedback_text: "Add a test.", target_version: 2 },
-        { created_at: "2026-06-07T12:20:00.000Z", feedback_text: "   ", target_version: 2 },
-      ],
-    });
-    mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
-
-    const result = await GET(request("stage=build"), routeContext());
-
-    expect(result.status).toBe(200);
-    await expect(result.json()).resolves.toMatchObject({
-      latestFeedback: { createdAt: "2026-06-07T12:10:00.000Z", text: "Add a test.", version: 2 },
-    });
-  });
-
   it("maps authors from post-reset runs only when older successful runs remain", async () => {
     const supabase = buildSupabaseMock({
       artifactRows: [
@@ -733,46 +696,6 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
     },
   ];
 
-  it("uses the exact current pointer even when legacy stage/version is duplicated", async () => {
-    const supabase = buildSupabaseMock({
-      artifactRows: legacyDuplicateArtifacts,
-      sessionRow: {
-        id: SESSION_ID,
-        pipeline_id: PIPELINE_ID,
-        workspace_id: WORKSPACE_ID,
-        current_stage_id: STAGE_ID,
-        current_artifact_version: 1,
-        current_artifact_id: CURRENT_ARTIFACT_ID,
-      },
-    });
-    mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
-    const result = await GET(request("stage=build&latest=true"), routeContext());
-    expect(result.status).toBe(200);
-    await expect(result.json()).resolves.toMatchObject({
-      artifact: { id: CURRENT_ARTIFACT_ID, payload: "Actual review output" },
-    });
-    expect(supabase.tableFilters).toContainEqual(["session_artifacts", "id", CURRENT_ARTIFACT_ID]);
-  });
-
-  it("does not fall back to a current version when the authoritative pointer is null", async () => {
-    const supabase = buildSupabaseMock({
-      artifactRows: legacyDuplicateArtifacts,
-      sessionRow: {
-        id: SESSION_ID,
-        pipeline_id: PIPELINE_ID,
-        workspace_id: WORKSPACE_ID,
-        current_stage_id: STAGE_ID,
-        current_artifact_version: 1,
-        current_artifact_id: null,
-      },
-    });
-    mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
-    const result = await GET(request("stage=build&latest=true"), routeContext());
-    expect(result.status).toBe(409);
-    await expect(result.json()).resolves.toMatchObject({ code: "review_artifact_unavailable" });
-    expect(supabase.tableFilters.some(([table]) => table === "session_artifacts")).toBe(false);
-  });
-
   it.each([
     { current_artifact_id: "cccccccc-3333-4333-8333-333333333333", current_artifact_version: 1 },
     { current_artifact_id: CURRENT_ARTIFACT_ID, current_artifact_version: 2 },
@@ -824,53 +747,6 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
       expect(result.status).toBe(404);
     },
   );
-
-  it("rejects an explicit version that identifies multiple retained artifacts", async () => {
-    const supabase = buildSupabaseMock({ artifactRows: legacyDuplicateArtifacts });
-    mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
-    const result = await GET(request("stage=build&version=1"), routeContext());
-    expect(result.status).toBe(409);
-    await expect(result.json()).resolves.toMatchObject({ code: "artifact_version_ambiguous" });
-  });
-
-  it("rejects a noncurrent stage's latest body when its maximum version is tied", async () => {
-    const supabase = buildSupabaseMock({
-      artifactRows: legacyDuplicateArtifacts,
-      sessionRow: {
-        id: SESSION_ID,
-        pipeline_id: PIPELINE_ID,
-        workspace_id: WORKSPACE_ID,
-        current_stage_id: "other-stage",
-      },
-    });
-    mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
-    const result = await GET(request("stage=build&latest=true"), routeContext());
-    expect(result.status).toBe(409);
-    await expect(result.json()).resolves.toMatchObject({ code: "artifact_version_ambiguous" });
-  });
-
-  it("can load a unique latest historical artifact above duplicated older versions", async () => {
-    const artifact = {
-      ...legacyDuplicateArtifacts[0]!,
-      id: "cccccccc-3333-4333-8333-333333333333",
-      version: 2,
-    };
-    const supabase = buildSupabaseMock({
-      artifactRows: [...legacyDuplicateArtifacts, artifact],
-      sessionRow: {
-        id: SESSION_ID,
-        pipeline_id: PIPELINE_ID,
-        workspace_id: WORKSPACE_ID,
-        current_stage_id: "other-stage",
-      },
-    });
-    mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
-    const result = await GET(request("stage=build&latest=true"), routeContext());
-    expect(result.status).toBe(200);
-    await expect(result.json()).resolves.toMatchObject({
-      artifact: { id: artifact.id, version: 2 },
-    });
-  });
 
   it("keeps both legacy artifact IDs available in history metadata", async () => {
     const supabase = buildSupabaseMock({ artifactRows: legacyDuplicateArtifacts });

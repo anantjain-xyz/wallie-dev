@@ -7,6 +7,7 @@ import { buildAppUrl } from "@/lib/app-url";
 import {
   drainConnectorOutboundDeliveries,
   type ConnectorOutboundAdapter,
+  type ConnectorOutboundDrainOptions,
   type ConnectorOutboundTarget,
 } from "@/lib/connectors/outbound";
 import { LINEAR_GRAPHQL_ENDPOINT, linearRetryAfterSeconds } from "@/lib/linear/client";
@@ -473,6 +474,9 @@ export function createLinearOutboundAdapter(
   };
 }
 
-export function reconcileLinearLinkedOutcomes(admin: Admin, fetcher: typeof fetch = fetch) {
-  return drainConnectorOutboundDeliveries(admin, createLinearOutboundAdapter(admin, fetcher));
+export function reconcileLinearLinkedOutcomes(
+  admin: Admin,
+  options: ConnectorOutboundDrainOptions = {},
+) {
+  return drainConnectorOutboundDeliveries(admin, createLinearOutboundAdapter(admin), options);
 }

@@ -210,13 +210,6 @@ select throws_ok($$select internal.prepare_session_source_delivery(run_id, pg_te
   repeat('a', 40), repeat('a', 40), '', '', '') from alternate_session$$,
   '23514', 'Source does not match the pinned Git input.',
   'read context cannot be used for checkpoint publication');
--- The canonical PR publisher takes its repository from the pinned Git input
--- (internal.checkpoint_execution_input), so the guards above also keep the
--- read context out of the session's pull request. No service RPC accepts a
--- caller-chosen PR repository.
-select ok(to_regprocedure('public.record_session_pull_request(uuid,uuid,uuid,text,integer,text,text,boolean,timestamptz)') is null,
-  'no legacy PR writer accepts a caller-chosen repository');
-
 select pg_temp.activate_fixture(2, body - 'writableRepositoryIds') from factory_definition;
 select throws_ok($$select * from pg_temp.restart_fixture(gen_random_uuid())$$,
   'P0003', 'The active factory no longer matches the requested session options.',

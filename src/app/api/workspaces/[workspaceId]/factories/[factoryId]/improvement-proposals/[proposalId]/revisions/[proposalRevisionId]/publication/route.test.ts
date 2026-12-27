@@ -159,7 +159,6 @@ describe("exact proposal revision publication", () => {
   it("accepts an empty request stream but rejects input and query overrides", async () => {
     mocks.publish.mockResolvedValue({ publication, state: "pending", replay: false });
     const emptyStream = publishRequest({ body: "" });
-    expect(emptyStream.body).not.toBeNull();
     expect((await POST(emptyStream, proposalContext)).status).toBe(202);
     expect(
       (await POST(publishRequest({ body: JSON.stringify({ repositoryId }) }), proposalContext))

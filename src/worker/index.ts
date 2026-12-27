@@ -46,11 +46,6 @@ import {
   createBrowserVideoRuntime,
 } from "@/lib/validation-evidence/browser-runtime";
 import { drainGitHubConnectorCommentRetries } from "@/features/github/connector-conversation";
-import { createGitHubConnectorOutboundAdapter } from "@/features/github/connector-outbound";
-import { drainConnectorOutboundDeliveries } from "@/lib/connectors/outbound";
-import { drainSlackConnectorEvents } from "@/lib/connectors/slack/intake";
-import { drainSlackReviewActionBatch } from "@/lib/connectors/slack/review-actions";
-import { createSlackConnectorOutboundAdapter } from "@/lib/connectors/slack/outbound";
 
 import { parseWorkerConfig } from "./config";
 import { startWorkerControlServer } from "./control";
@@ -61,7 +56,7 @@ import {
   RUNTIME_INVARIANT_MONITOR_INTERVAL_MS,
 } from "./invariant-monitor";
 import { reconcileLinearIssueDiscovery } from "@/lib/connectors/linear-discovery";
-import { reconcileLinearLinkedOutcomes } from "@/lib/connectors/linear-outcomes";
+import { createConnectorDrains } from "./connector-drains";
 import { runReconciliation } from "./reconciliation";
 import {
   createStallRateWindow,
@@ -70,7 +65,6 @@ import {
 } from "@/lib/worker/recovery-events";
 import { reapOrphanSandboxes } from "./sandbox-reaper";
 import { createScheduler } from "./scheduler";
-import { createSlackInboxMaintenance } from "./slack-inbox";
 import { createTimerTaskTracker, finishWorkerShutdown } from "./shutdown";
 import { sweepStalledRuns } from "./stall-detector";
 
@@ -167,7 +161,7 @@ async function main() {
           exporting = true;
           timerTasks.run("run exports", async () => {
             try {
-              await drainRunExports(admin);
+              await drainRunExports(admin, { isShuttingDown: () => draining });
             } finally {
               exporting = false;
             }
@@ -266,19 +260,15 @@ async function main() {
     });
     maintenanceTimers.push(setInterval(botSessionEvents.run, config.pollIntervalMs));
 
+    // People wait for Slack mentions, review actions and connector replies too.
+    maintenanceTimers.push(
+      setInterval(
+        createConnectorDrains(admin, { isShuttingDown: () => draining, timerTasks }),
+        config.pollIntervalMs,
+      ),
+    );
+
     // --- Reconciliation interval ---
-    const drainSlackInbox = createSlackInboxMaintenance({
-      drainBatch: () => drainSlackConnectorEvents(admin, { isShuttingDown: () => draining }),
-      isShuttingDown: () => draining,
-      timerTasks,
-    });
-    const drainSlackReviews = createSlackInboxMaintenance({
-      label: "Slack review actions",
-      drainBatch: async () =>
-        (await drainSlackReviewActionBatch(admin, { isShuttingDown: () => draining })).hasMore,
-      isShuttingDown: () => draining,
-      timerTasks,
-    });
     maintenanceTimers.push(
       setInterval(() => {
         timerTasks.run("accepted triage route", () => drainAcceptedTriageRoute(admin));
@@ -293,28 +283,8 @@ async function main() {
         );
         timerTasks.run("expired workflow review", () => expireExactFactoryWorkflowReview(admin));
         timerTasks.run("GitHub deferred comments", () => drainGitHubConnectorCommentRetries(admin));
-        drainSlackInbox();
-        drainSlackReviews();
-        timerTasks.run("Slack connector outbox", async () => {
-          await drainConnectorOutboundDeliveries(
-            admin,
-            createSlackConnectorOutboundAdapter(admin),
-            {
-              isShuttingDown: () => draining,
-            },
-          );
-        });
-        timerTasks.run("GitHub connector outbound", async () => {
-          await drainConnectorOutboundDeliveries(
-            admin,
-            createGitHubConnectorOutboundAdapter(admin),
-          );
-        });
         timerTasks.run("Linear issue discovery", async () => {
           await reconcileLinearIssueDiscovery(admin);
-        });
-        timerTasks.run("Linear linked outcomes", async () => {
-          await reconcileLinearLinkedOutcomes(admin);
         });
         timerTasks.run("reconciliation", async () => {
           // Each step is isolated: a failure is logged with its step name and
@@ -355,7 +325,7 @@ async function main() {
           projectingFactoryFlow = true;
           timerTasks.run("factory flow projection", async () => {
             try {
-              await processFactoryFlowProjection(admin);
+              await processFactoryFlowProjection(admin, { isShuttingDown: () => draining });
             } finally {
               projectingFactoryFlow = false;
             }

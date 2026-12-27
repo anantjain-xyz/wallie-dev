@@ -138,6 +138,7 @@ describe("onboarding flow helpers", () => {
       buildOnboardingRepositorySelectionPatch(
         onboardingState({
           completedSteps: ["github", "repository", "pipeline", "runtime", "verify"],
+          currentStep: "verify",
           selectedGithubRepositoryId: "repo-old",
           skippedSteps: ["linear", "runtime"],
           status: "completed",
@@ -146,10 +147,24 @@ describe("onboarding flow helpers", () => {
       ),
     ).toEqual({
       completedSteps: ["github", "pipeline"],
+      currentStep: "repository",
       selectedGithubRepositoryId: "repo-new",
       skippedSteps: ["linear"],
       status: "in_progress",
     });
+  });
+
+  it("keeps the saved step when the repository changes before setup has finished", () => {
+    expect(
+      buildOnboardingRepositorySelectionPatch(
+        onboardingState({
+          currentStep: "linear",
+          selectedGithubRepositoryId: "repo-old",
+          status: "in_progress",
+        }),
+        "repo-new",
+      ),
+    ).not.toHaveProperty("currentStep");
   });
 
   it("does not build a repository selection patch when the selected repo is unchanged", () => {

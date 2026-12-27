@@ -19,15 +19,40 @@ export async function loadSessionRepositoryOptionsWithPrimary(input: {
   supabase: SupabaseLike;
   workspaceId: string;
 }): Promise<SessionRepositoryOptionsWithPrimary> {
+  // A workspace has at most one primary repository, so read it once instead of embedding every
+  // repository's profile in the list.
+  const [repositoryOptions, primaryProfile] = await Promise.all([
+    loadSessionRepositoryOptions(input),
+    input.supabase
+      .from("workspace_repository_profiles")
+      .select("github_repository_id")
+      .eq("workspace_id", input.workspaceId)
+      .eq("is_primary", true)
+      .maybeSingle(),
+  ]);
+
+  if (primaryProfile.error) throw primaryProfile.error;
+
+  const primaryId = primaryProfile.data?.github_repository_id;
+  const primaryRepository = repositoryOptions.find((repository) => repository.id === primaryId);
+
+  return {
+    primaryGithubRepositoryId: primaryRepository?.id ?? null,
+    repositoryOptions,
+  };
+}
+
+async function loadSessionRepositoryOptions(input: {
+  factoryId: string;
+  supabase: SupabaseLike;
+  workspaceId: string;
+}): Promise<SessionRepositoryOption[]> {
   const repositories: SessionRepositoryOption[] = [];
-  let primaryGithubRepositoryId: string | null = null;
 
   for (let from = 0; ; from += REPOSITORY_PAGE_SIZE) {
     const { data, error } = await input.supabase
       .from("github_repositories")
-      .select(
-        "id, full_name, workspace_repository_profiles(is_primary), github_installations!inner(id)",
-      )
+      .select("id, full_name, github_installations!inner(id)")
       .eq("workspace_id", input.workspaceId)
       .eq("factory_id", input.factoryId)
       .eq("is_archived", false)
@@ -44,21 +69,9 @@ export async function loadSessionRepositoryOptionsWithPrimary(input: {
         fullName: row.full_name,
         id: row.id,
       });
-
-      if (
-        !primaryGithubRepositoryId &&
-        row.workspace_repository_profiles.some((profile) => profile.is_primary)
-      ) {
-        primaryGithubRepositoryId = row.id;
-      }
     }
 
-    if (rows.length < REPOSITORY_PAGE_SIZE) {
-      return {
-        primaryGithubRepositoryId,
-        repositoryOptions: repositories,
-      };
-    }
+    if (rows.length < REPOSITORY_PAGE_SIZE) return repositories;
   }
 }
 

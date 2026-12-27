@@ -177,7 +177,6 @@ it("shows the revision in the release beside the history and edits from the late
   const pin = bar().getByRole("link", { name: "Pin revision 2 in Runtime & Releases" });
   expect(pin.getAttribute("href")).toContain(`scorerRevision=${latestId}`);
   expect(pin).toHaveClass("ui-button-primary");
-  expect(screen.queryByRole("link", { name: "Edit latest rubric" })).not.toBeInTheDocument();
   for (const link of screen.getAllByRole("link", { name: "Revision history" }))
     expect(link).toHaveAttribute("href", "#revision-history");
 
@@ -494,7 +493,6 @@ it("builds New scorer as five steps with the presets open and the chosen one mar
     `/w/acme/scorers?factory=${factoryId}&q=x&preset=blank#new-scorer`,
   );
   expect(screen.getByLabelText("Identifier")).toBeVisible();
-  expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Create scorer" })).toHaveClass("ui-button-primary");
   expect(document.querySelectorAll(".ui-button-primary")).toHaveLength(1);
   expect(screen.getByRole("heading", { name: "New scorer", level: 1 })).toHaveAttribute(

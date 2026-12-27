@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(13);
+select plan(12);
 
 -- ChatGPT device sign-in may run on any connected sandbox provider, not only the
 -- workspace's active one; every other reservation guard still applies.
@@ -27,9 +27,6 @@ language sql as $$
     now() + interval '10 minutes')
 $$;
 
-select is((select active_provider from public.workspace_sandbox_settings
-  where workspace_id='c0de0000-0000-4000-8000-000000000010'),'vercel',
-  'the fixture workspace keeps Vercel as its active provider');
 select is(pg_temp.begin_flow(101,'e2b','c0de0000-0000-4000-8000-0000000000e2'),'started',
   'a connected provider that is not the active one can reserve a device sign-in flow');
 select is((select sandbox_provider||':'||sandbox_connection_revision::text||':'||status

@@ -28,6 +28,8 @@ export const BOT_TURN_LIMITS = {
   heartbeatIntervalMs: 30_000,
   /** One database RPC. */
   rpcTimeoutMs: 8_000,
+  /** Starting a session from a new-session card; longer than a read RPC. */
+  sessionStartTimeoutMs: 20_000,
   /** One provider response body. */
   maxResponseBytes: 256 * 1024,
   /**
@@ -581,6 +583,9 @@ export type BotCardResolutionPayload = {
    * drafted text: the member edited it. Absent on every older notice.
    */
   sent_text?: string;
+  /** Present when the worker started the new-session card. */
+  session_number?: number;
+  session_path?: string;
 };
 
 /**

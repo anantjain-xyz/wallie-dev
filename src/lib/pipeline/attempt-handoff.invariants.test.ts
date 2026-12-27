@@ -128,8 +128,9 @@ describe("agent stream at handoff", () => {
           vi.clearAllTimers();
 
           // Independent schedule: event k arrives once the first k + 1 gaps have passed.
+          // Later waits start inside a timer tick, where fake timers make a 0 ms wait take 1 ms.
           let elapsed = 0;
-          const arrivals = gaps.map((gap) => (elapsed += gap));
+          const arrivals = gaps.map((gap, k) => (elapsed += k === 0 ? gap : Math.max(gap, 1)));
           const early = arrivals.filter((at) => at < budget).length;
           expect(seen).toEqual(seen.map((_, position) => position));
           expect(seen.length).toBeGreaterThanOrEqual(Math.min(early, breakAfter ?? Infinity));
@@ -138,7 +139,12 @@ describe("agent stream at handoff", () => {
             expect(failure).toBe(timeout);
         },
       ),
-      { numRuns: 200 },
+      {
+        numRuns: 200,
+        examples: [
+          [{ gaps: [1, 0], end: "done", close: "resolves", breakAfter: undefined, budget: 2 }],
+        ],
+      },
     );
   });
 });

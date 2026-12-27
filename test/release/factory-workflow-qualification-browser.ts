@@ -119,7 +119,7 @@ function postResponse(page: Page, path: string) {
 async function admitSession(page: Page, admin: Admin, fixture: Fixture, compiled: boolean) {
   await page.goto(`/w/${fixture.workspaceSlug}/sessions?factory=${fixture.factoryId}`);
   await page.getByRole("button", { name: "New session", exact: true }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Start a new session" });
+  const dialog = page.getByRole("dialog", { name: "New session", exact: true });
   const picker = dialog.getByRole("combobox", { name: "Workflow", exact: true });
   await picker.waitFor();
   const workflow = compiled
@@ -144,8 +144,6 @@ async function admitSession(page: Page, admin: Admin, fixture: Fixture, compiled
   } else {
     assert.equal(await picker.getAttribute("data-value"), "");
   }
-  const title = compiled ? "Qualify scoped fix workflow" : "Qualify ordinary serial workflow";
-  await dialog.getByRole("textbox", { name: "Title (optional)", exact: true }).fill(title);
   await dialog
     .getByRole("textbox", { name: "Prompt", exact: true })
     .fill("Retain the exact validation and reviewer receipts for this run.");
@@ -227,6 +225,11 @@ async function readProjection(page: Page, sessionId: string, runId?: string) {
   return { root, events };
 }
 
+/** The button names the stage it approves. */
+function approveButton(page: Page) {
+  return page.getByRole("button", { name: /^Approve / });
+}
+
 async function approveExact(page: Page, fixture: Fixture, target: z.output<typeof reviewTarget>) {
   await page.goto(
     workspaceSessionDetailPath(fixture.workspaceSlug, target.sessionNumber, {
@@ -238,7 +241,7 @@ async function approveExact(page: Page, fixture: Fixture, target: z.output<typeo
     }),
   );
   const approval = postResponse(page, `/api/sessions/${target.sessionId}/phase-action`);
-  const button = page.getByRole("button", { name: "Approve stage", exact: true });
+  const button = approveButton(page);
   await expect(button).toBeEnabled();
   await button.press("Enter");
   const response = await approval;
@@ -290,7 +293,7 @@ async function reviewWorkflow({
   const graphPath = workspaceSessionDetailPath(fixture.workspaceSlug, graph.root.sessionNumber);
   const disclosure = (page: Page) => page.getByRole("button", { name: "Workflow", exact: true });
   await owner.goto(workspaceSessionDetailPath(fixture.workspaceSlug, serial.sessionNumber));
-  await owner.getByRole("button", { name: "Approve stage", exact: true }).waitFor();
+  await approveButton(owner).waitFor();
   assert.equal(await disclosure(owner).count(), 0);
   assert.equal(
     (await owner.request.get(`/api/sessions/${serial.sessionId}/workflow-inspection`)).status(),

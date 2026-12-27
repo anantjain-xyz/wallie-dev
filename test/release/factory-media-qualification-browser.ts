@@ -3,11 +3,12 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { createServerClient } from "@supabase/ssr";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { chromium, type APIResponse, type BrowserContext, type Page } from "playwright-core";
 import { expect } from "vitest";
 import { z } from "zod";
 
+import { runContextInspectionSchema } from "@/lib/run-context/contracts";
 import type { Database } from "@/lib/supabase/database.types";
 import { browserScreenshotPath, browserVideoPath } from "@/lib/validation-evidence/browser-assets";
 import { VALIDATION_EVIDENCE_BUCKET } from "@/lib/validation-evidence/contracts";
@@ -146,18 +147,30 @@ async function verifyPlayback(page: Page, milliseconds: number) {
   return player;
 }
 
-async function frozenInputHistory(page: Page, fixture: FactoryBrowserReviewFixture) {
+async function frozenInputHistory(
+  page: Page,
+  owner: SupabaseClient<Database>,
+  fixture: FactoryBrowserReviewFixture,
+) {
+  // The page links to each revision; its digest is only in the record the page reads.
+  const recorded = await owner.rpc("get_run_context_inputs", {
+    target_workspace_id: fixture.workspaceId,
+    target_run_id: fixture.run.id,
+    target_attempt_count: 1,
+  });
+  assert.ok(!recorded.error, "The reviewer could not read the frozen inputs.");
+  const { manifest } = runContextInspectionSchema.parse(recorded.data);
+  assert.ok(manifest.version === 2, "The frozen inputs must record memory.");
+  const document = manifest.documents.find(({ sourceId }) => sourceId === fixture.context.sourceId);
+  assert.ok(document?.status === "selected");
+  assert.equal(document.revisionId, fixture.context.revisionId);
+  assert.equal(document.contentSha256, fixture.context.sha256);
+  const memory = manifest.memories.find(({ memoryId }) => memoryId === fixture.memory.entryId);
+  assert.ok(memory?.status === "selected");
+  assert.equal(memory.revisionId, fixture.memory.approvedRevisionId);
+  assert.equal(memory.sha256, fixture.memory.sha256);
+
   const frozen = page.locator("#frozen-inputs");
-  for (const value of [
-    fixture.context.sourceId,
-    fixture.context.revisionId,
-    fixture.context.sha256,
-    fixture.memory.entryId,
-    fixture.memory.approvedRevisionId,
-    fixture.memory.sha256,
-  ]) {
-    await frozen.getByText(value, { exact: true }).waitFor({ timeout: uiTimeout });
-  }
   for (const { id, revision, pageKind, entryKey } of [
     {
       id: fixture.context.sourceId,
@@ -172,8 +185,9 @@ async function frozenInputHistory(page: Page, fixture: FactoryBrowserReviewFixtu
       entryKey: "memory",
     },
   ]) {
-    const row = frozen.getByRole("listitem").filter({ hasText: id });
-    const href = await row.getByRole("link").getAttribute("href", { timeout: uiTimeout });
+    const link = frozen.getByRole("listitem").locator(`a[href*="${entryKey}=${id}"]`);
+    await link.waitFor({ timeout: uiTimeout });
+    const href = await link.getAttribute("href");
     assert.ok(href, `The historical ${pageKind} revision has no link.`);
     const target = new URL(href, page.url());
     assert.equal(target.pathname, `/w/${fixture.workspaceSlug}/${pageKind}`);
@@ -356,6 +370,8 @@ export async function runAuthenticatedBrowserQualification(
 
     await page.setViewportSize({ width: 390, height: 900 });
     await page.goto(`${runPage}${recordingHash(0)}`);
+    // Below 640px the run page folds its evidence away until the reader opens it.
+    await page.locator("#run-evidence > details > summary").click({ timeout: uiTimeout });
     await verifyPlayback(page, 0);
     const step = page.getByRole("link", { name: /click qualification-action/i });
     await step.focus();
@@ -375,7 +391,7 @@ export async function runAuthenticatedBrowserQualification(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
       "The 390px inspector must fit horizontally.",
     );
-    const frozen = await frozenInputHistory(page, fixture);
+    const frozen = await frozenInputHistory(page, ownerStore, fixture);
     await player.scrollIntoViewIfNeeded();
     await capture(page, proofDir, "02-run-inspector-recording");
     await page.setViewportSize({ width: 1280, height: 950 });
@@ -436,7 +452,7 @@ export async function runAuthenticatedBrowserQualification(
         response.url() === `${api}/retained-content` && response.request().method() === "DELETE",
       { timeout: uiTimeout },
     );
-    await dialog.getByRole("button", { name: "Erase content", exact: true }).click();
+    await dialog.getByRole("button", { name: "Erase retained content", exact: true }).click();
     const erased = await erasure;
     assert.equal(erased.status(), 200, "Exact archived session erasure");
     const erasedState = z.object({
@@ -448,7 +464,10 @@ export async function runAuthenticatedBrowserQualification(
     await page
       .getByText("Retained content erased", { exact: true })
       .waitFor({ timeout: uiTimeout });
-    assert.equal(await page.getByRole("button", { name: "Unarchive", exact: true }).count(), 0);
+    assert.equal(
+      await page.getByRole("button", { name: "Unarchive session", exact: true }).count(),
+      0,
+    );
     const physicalVideo = await mediaBucket.download(webmPath);
     assert.ok(
       !physicalVideo.error && physicalVideo.data,
@@ -465,14 +484,11 @@ export async function runAuthenticatedBrowserQualification(
       z.object({ availability: z.literal("erased") }).parse(await response.json());
     }
     await page.goto(`${session}?${withRecording}${recordingHash(fixture.recording.stepOffsetMs)}`);
-    const unavailable = page.getByText(
-      "Recording unavailable. The capture receipt is still available.",
-      { exact: true },
-    );
-    await unavailable.waitFor({ timeout: uiTimeout });
+    const withheld = page.getByText("This recording was erased.", { exact: true });
+    await withheld.waitFor({ timeout: uiTimeout });
     await page.getByText(fixture.recording.sha256, { exact: true }).waitFor({ timeout: uiTimeout });
     assert.equal(await page.locator("video").count(), 0);
-    await unavailable.scrollIntoViewIfNeeded();
+    await withheld.scrollIntoViewIfNeeded();
     await capture(page, proofDir, "04-erased-recording-receipt");
   } finally {
     try {

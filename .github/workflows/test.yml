@@ -11,22 +11,24 @@ on:
 permissions:
   contents: read
 
-# Superseded pull-request runs are cancelled. Every other run gets its own
-# group, so main pushes are never cancelled or replaced while queued.
+# Superseded pull-request runs are cancelled. Main pushes share one group: the
+# running run always finishes, and a newer push replaces the one still waiting,
+# so a burst of merges tests only the newest commit next. Any other event gets
+# its own group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test-shard:
-    name: test-shard (${{ matrix.shard }}/3)
+    name: test-shard (${{ matrix.shard }}/5)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       # Let every shard finish so one CI round reports all failing tests.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
 
     steps:
       - name: Check out repository
@@ -47,7 +49,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run unit test shard
-        run: pnpm test --shard=${{ matrix.shard }}/3
+        run: pnpm test --shard=${{ matrix.shard }}/5
 
   # Required status check. It always runs and succeeds only when every shard
   # succeeded, so failed, cancelled, or skipped shards cannot report success.
@@ -109,7 +111,22 @@ jobs:
       - name: Install Chromium
         run: bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright-core install chromium
 
+      # The system packages depend on the runner image and the browser version. With
+      # them cached, a slow Ubuntu mirror cannot fail this job. No restore-keys: a cache
+      # started from an older, partial set would stay incomplete.
+      - name: Name the browser package cache
+        id: browser-packages
+        run: echo "key=browser-packages-ffmpeg-$ImageOS-$ImageVersion-$(pnpm exec playwright-core --version | tr -dc 0-9.)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache browser packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/browser-packages
+          key: ${{ steps.browser-packages.outputs.key }}-${{ hashFiles('scripts/ci/install-browser-runtime-packages.sh') }}
+
       - name: Install Chromium system dependencies and FFmpeg
+        env:
+          BROWSER_DEB_CACHE: ${{ runner.temp }}/browser-packages
         run: bash scripts/ci/install-browser-runtime-packages.sh
 
       - name: Verify browser evidence with Chromium and FFmpeg
@@ -145,7 +162,8 @@ jobs:
 
   # The pgTAP suite is split across jobs, each with its own isolated local
   # Supabase, balanced by scripts/db-test-timings.json. See
-  # src/lib/verification/db-test-shards.ts.
+  # src/lib/verification/db-test-shards.ts. The runner is discarded with the
+  # job, so nothing stops Supabase afterwards.
   database-test-shard:
     name: database-test-shard (${{ matrix.shard }}/5)
     runs-on: ubuntu-latest
@@ -204,10 +222,6 @@ jobs:
           else
             echo "Container supabase_db_wallie-dev does not exist; see the Supabase start output above."
           fi
-
-      - name: Stop local Supabase
-        if: always()
-        run: supabase stop --no-backup
 
   # Schema drift, the TLA+ fence and the continuity fixtures, beside the shards.
   database-checks:
@@ -299,10 +313,6 @@ jobs:
           else
             echo "Container supabase_db_wallie-dev does not exist; see the Supabase start output above."
           fi
-
-      - name: Stop local Supabase
-        if: always()
-        run: supabase stop --no-backup
 
   # Required status check. It always runs and succeeds only when every pgTAP
   # shard and the database checks succeeded, so failed, cancelled, or skipped

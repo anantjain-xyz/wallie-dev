@@ -65,7 +65,12 @@ Replaying a batch is safe. A null cursor means that the bounded scan is complete
   environment. Their distributions count measured samples separately from
   requests still missing an endpoint.
 - New session observations enqueue the same reducer used by a full rebuild.
-  The Node and Workerd maintenance cycles each process one bounded batch.
+  Each maintenance cycle processes batches of 25 sessions until the queue is
+  empty or its time slice ends: 20 seconds on the Node worker and 10 seconds on
+  Workerd, where later maintenance tasks wait for this one. Every batch is its
+  own transaction and serves the factory that has waited longest, so a rebuild
+  does not hold up new observations in another factory. A call that fails, or 25
+  batches in a row that project nothing, end the slice early.
   Delivery samples use current verified linkage, so late deployments and
   corrections are reflected on the next read.
 

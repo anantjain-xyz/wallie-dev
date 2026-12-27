@@ -337,6 +337,24 @@ describe("CursorRunner", () => {
     expect(JSON.stringify(events)).not.toContain(currentCredential.secret);
   });
 
+  it("keeps the key connected when an unrelated failure has 401 inside an id", async () => {
+    const sandbox = new FakeSandbox();
+    sandbox.scriptExec("bash", [{ data: "request 8f2401ac timed out", stream: "stderr" }], {
+      exitCode: 1,
+    });
+    const onAuthenticationFailure = vi.fn();
+    const runner = new CursorRunner({ credential, onAuthenticationFailure });
+    const events = [];
+    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([
+      { message: "Cursor CLI exited with code 1: request 8f2401ac timed out", type: "error" },
+    ]);
+    expect(onAuthenticationFailure).not.toHaveBeenCalled();
+  });
+
   it("rechecks lazy credentials on each start", async () => {
     const sandbox = new FakeSandbox();
     const loadCredential = vi
@@ -355,23 +373,6 @@ describe("CursorRunner", () => {
 
     expect(loadCredential).toHaveBeenCalledTimes(2);
     expect(runnerCalls(sandbox)).toHaveLength(1);
-  });
-
-  it("marks the connection for reconnect after an authentication failure", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [{ data: "401 invalid api key", stream: "stderr" }], {
-      exitCode: 1,
-    });
-    const onAuthenticationFailure = vi.fn();
-    const runner = new CursorRunner({ credential, onAuthenticationFailure });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
-    expect(onAuthenticationFailure).toHaveBeenCalledOnce();
-    expect(events).toEqual([
-      expect.objectContaining({ message: expect.stringContaining("401"), type: "error" }),
-    ]);
   });
 
   it("redacts the Cursor API key from CLI error output", async () => {

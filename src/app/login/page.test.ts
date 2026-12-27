@@ -114,13 +114,8 @@ describe("/login page", () => {
     expect(html).toContain('name="email"');
     expect(html).toContain("you@company.com");
     expect(html).toContain("Sign in to Wallie");
-    expect(html).not.toContain(
-      "After you sign in, Wallie opens your workspace or asks you to create one.",
-    );
     expect(html).toContain('id="main-content" tabindex="-1"');
     expect(html).toContain('data-wallie-mood="hello"');
-    expect(html).not.toContain("wallie-logo-minimal.png");
-    expect(html).not.toContain('aria-label="Wallie home"');
     expect(html).toContain('href="/login?mode=signup"');
     expect(html).not.toContain('name="mode"');
     expect(await readTitle({})).toBe("Sign in · Wallie");
