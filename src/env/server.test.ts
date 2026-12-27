@@ -56,6 +56,16 @@ describe("parseServerEnv", () => {
     });
   });
 
+  it.each(["openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe", "openai/gpt-transcribe"])(
+    "accepts a supported OpenAI transcription model: %s",
+    (model) => {
+      expect(
+        parseServerEnv({ ...validEnv, WALLIE_TRANSCRIPTION_MODEL: model })
+          .WALLIE_TRANSCRIPTION_MODEL,
+      ).toBe(model);
+    },
+  );
+
   it.each([
     "gpt-4o-mini-transcribe",
     "anthropic/claude-3",
