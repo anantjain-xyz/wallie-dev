@@ -5,20 +5,34 @@
 -- Tasks captured from runs of stage plan (two), build (one), a run without a
 -- stage, and one task whose provenance has no stageSlug key at all although
 -- its run was a plan run: matching reads the task's provenance, not the run.
--- Replay anchors every run to the fixture's only pipeline stage; the recorded
--- slug is what the run's stage was called when it ran.
+-- Each run belongs to the stage its slug names; the stageless run is anchored
+-- to the review stage, because replay needs a stage of the candidate definition.
+insert into public.pipeline_stages(id, workspace_id, pipeline_id, position, slug, name, prompt_template_md) values
+  (pg_temp.live_id(901), pg_temp.live_id(11), pg_temp.live_id(40), 2, 'plan', 'Plan', 'Plan the task.'),
+  (pg_temp.live_id(902), pg_temp.live_id(11), pg_temp.live_id(40), 3, 'build', 'Build', 'Build the task.'),
+  (pg_temp.live_id(903), pg_temp.live_id(11), pg_temp.live_id(40), 4, 'ship', 'Ship', 'Ship the task.');
+-- The compared definitions: the frontier fixture's first two, with every stage.
+insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json,
+  canonical_digest, created_by)
+select pg_temp.live_id(slot + 10), base.workspace_id, base.factory_id, 1, body.text,
+  encode(sha256(convert_to(body.text, 'UTF8')), 'hex'), base.created_by
+from unnest(array[101, 102]) slot join public.factory_definition_revisions base on base.id = pg_temp.live_id(slot)
+cross join lateral (select jsonb_set(base.definition_json::jsonb, '{stages}', (base.definition_json::jsonb->'stages') ||
+  jsonb_build_array(jsonb_build_object('id', pg_temp.live_id(901), 'slug', 'plan'),
+    jsonb_build_object('id', pg_temp.live_id(902), 'slug', 'build'),
+    jsonb_build_object('id', pg_temp.live_id(903), 'slug', 'ship')))::text) body(text);
 insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count,
   finished_at)
-select pg_temp.live_id(600 + slot), pg_temp.live_id(11), pg_temp.live_id(44), pg_temp.live_id(41), slug, 'manual_run',
+select pg_temp.live_id(600 + slot), pg_temp.live_id(11), pg_temp.live_id(44), pg_temp.live_id(stage), slug, 'manual_run',
   'success', 1,
   clock_timestamp()
-from (values (1, 'plan'), (2, 'plan'), (3, 'build'), (4, null), (5, 'plan')) source(slot, slug);
+from (values (1, 901, 'plan'), (2, 901, 'plan'), (3, 902, 'build'), (4, 41, null), (5, 901, 'plan')) source(slot, stage, slug);
 insert into public.agent_runs(id, workspace_id, session_id, agent_job_id, stage_id, stage_slug, run_type,
   model_provider, model_name, status, attempt_count, finished_at)
 select pg_temp.live_id(610 + slot), pg_temp.live_id(11), pg_temp.live_id(44), pg_temp.live_id(600 + slot),
-  pg_temp.live_id(41), slug,
+  pg_temp.live_id(stage), slug,
   'project', 'codex', 'gpt-4.1-2025-04-14', 'success', 1, clock_timestamp()
-from (values (1, 'plan'), (2, 'plan'), (3, 'build'), (4, null), (5, 'plan')) source(slot, slug);
+from (values (1, 901, 'plan'), (2, 901, 'plan'), (3, 902, 'build'), (4, 41, null), (5, 901, 'plan')) source(slot, stage, slug);
 create temp table stage_tasks(slot integer primary key, task_id uuid, revision_id uuid);
 insert into stage_tasks(slot, task_id, revision_id)
 select slot, revision.task_id, revision.id from live_scope scope cross join generate_series(1, 4) slot
@@ -48,8 +62,8 @@ create function pg_temp.freeze_stage(p_slot integer) returns jsonb language sql 
   select public.freeze_factory_benchmark_experiment_axes_with_evaluation(
     scope.workspace_id, scope.factory_id, scope.owner_id, pg_temp.live_id(p_slot), suite.id, policy.id,
     jsonb_build_array(
-      jsonb_build_object('definitionRevisionId', pg_temp.live_id(101), 'qualificationId', pg_temp.live_id(51), 'workerRuntime', 'workerd'),
-      jsonb_build_object('definitionRevisionId', pg_temp.live_id(102), 'qualificationId', pg_temp.live_id(51), 'workerRuntime', 'workerd')),
+      jsonb_build_object('definitionRevisionId', pg_temp.live_id(111), 'qualificationId', pg_temp.live_id(51), 'workerRuntime', 'workerd'),
+      jsonb_build_object('definitionRevisionId', pg_temp.live_id(112), 'qualificationId', pg_temp.live_id(51), 'workerRuntime', 'workerd')),
     2, 211, 120000, jsonb_build_object('scorerRevisionIds', (select jsonb_agg(id) from frontier_scorer), 'budgetLimitUsd', 20))
   from live_scope scope cross join stage_suite suite cross join live_policy policy;
 $$;
@@ -144,10 +158,6 @@ create function pg_temp.admission() returns public.session_factory_admission_inp
   from live_scope;
 $$;
 
-insert into public.pipeline_stages(id, workspace_id, pipeline_id, position, slug, name, prompt_template_md) values
-  (pg_temp.live_id(901), pg_temp.live_id(11), pg_temp.live_id(40), 2, 'plan', 'Plan', 'Plan the task.'),
-  (pg_temp.live_id(902), pg_temp.live_id(11), pg_temp.live_id(40), 3, 'build', 'Build', 'Build the task.'),
-  (pg_temp.live_id(903), pg_temp.live_id(11), pg_temp.live_id(40), 4, 'ship', 'Ship', 'Ship the task.');
 create function pg_temp.stages(p_build_slug text default 'build') returns jsonb language sql immutable as $$
   select jsonb_build_array(
     jsonb_build_object('id', pg_temp.live_id(901), 'slug', 'plan'),
