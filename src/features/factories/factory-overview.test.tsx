@@ -40,7 +40,6 @@ const unpublishedData: FactoryOverviewData = {
 
 const publishedRelease: FactoryOverviewPublishedRelease = {
   activationNumber: 4,
-  digest: "a".repeat(64),
   repositoryName: "acme/core-app",
   sandboxProvider: "e2b",
   agentProvider: "claude-code",

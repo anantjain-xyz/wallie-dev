@@ -5,6 +5,8 @@ import {
   formatUsd,
   formatUtcDate,
   formatUtcDay,
+  plural,
+  capitalize,
 } from "@/components/insights/format";
 import { compareMeasures, type DeltaProps } from "@/components/insights/stat-tiles";
 
@@ -92,14 +94,6 @@ export function periodDays(window: AnalyticsWindow) {
 export function previousLabel(window: AnalyticsWindow) {
   const days = periodDays(window);
   return `previous ${days} ${days === 1 ? "day" : "days"}`;
-}
-
-export function capitalize(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-export function plural(count: number, one: string, many = `${one}s`) {
-  return `${formatCount(count)} ${count === 1 ? one : many}`;
 }
 
 /* --------------------------------------------------------------- coverage */

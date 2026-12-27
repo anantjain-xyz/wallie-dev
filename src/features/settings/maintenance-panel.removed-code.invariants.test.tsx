@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadStylesheet } from "@/app/stylesheet.fixtures";
 import type { MaintenanceTickResponse } from "@/lib/maintenance/contracts";
 
-import { MaintenanceIsland } from "./islands/setup-usage-islands";
+import { MaintenancePanel } from "./maintenance-panel";
 
 afterEach(() => {
   cleanup();
@@ -69,7 +69,7 @@ describe("maintenance feedback", () => {
         cleanup();
         vi.stubGlobal("fetch", async () => answer());
         const { container } = render(
-          <MaintenanceIsland canManage workspaceId="workspace" workspaceName="Acme" />,
+          <MaintenancePanel workspaceId="workspace" workspaceName="Acme" />,
         );
         fireEvent.click(screen.getByRole("button", { name: "Run maintenance" }));
         await act(() => new Promise(setImmediate));

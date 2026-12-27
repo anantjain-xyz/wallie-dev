@@ -14,6 +14,7 @@ import type { Json } from "@/lib/supabase/database.types";
 
 import { sanitizeLabel } from "./ci-failure-evidence";
 import { fullDatabaseIdSchema } from "./graphql-ids";
+import { isSelf } from "./review-comment-evidence";
 
 type Outcome = "passed" | "checking" | "blocked" | "unknown";
 type Blocker = { code: string; requirement?: string };
@@ -22,9 +23,6 @@ type RequiredCheck = { context: string; appId: number | null; source: string };
 export type GitHubPrVerificationSnapshot = {
   headSha: string;
   baseSha: string;
-  state: "open" | "closed" | "merged";
-  draft: boolean;
-  updatedAt: string;
   payload: { [key: string]: Json };
 };
 
@@ -43,10 +41,7 @@ type ErrorCode =
 
 /** Fixed codes only: provider bodies, URLs, and credentials never escape here. */
 export class PrVerificationApiError extends Error {
-  constructor(
-    readonly code: ErrorCode,
-    readonly status?: number,
-  ) {
+  constructor(readonly code: ErrorCode) {
     super("Current GitHub pull request verification could not be confirmed.");
     this.name = "PrVerificationApiError";
   }
@@ -195,13 +190,6 @@ const graphQuery = `query Verification($owner:String!,$repo:String!,$number:Int!
 
 type ThreadComment = z.infer<typeof threadCommentSchema>;
 
-/** Wallie's own comments: its App's Bot account (GraphQL omits the `[bot]` suffix). */
-function isSelf(comment: ThreadComment, appSlug: string | null): boolean {
-  if (!appSlug || comment.author?.__typename !== "Bot") return false;
-  const login = comment.author.login.toLowerCase().replace(/\[bot\]$/, "");
-  return login === appSlug.toLowerCase();
-}
-
 function describeComment(comment: ThreadComment, appSlug: string | null) {
   if (comment.databaseId === null) return null;
   const type = comment.author?.__typename;
@@ -209,7 +197,7 @@ function describeComment(comment: ThreadComment, appSlug: string | null) {
     databaseId: comment.databaseId,
     authorType: type === "Bot" ? "Bot" : type === "User" ? "User" : "Other",
     authorLogin: comment.author ? sanitizeLabel(comment.author.login, 100) || null : null,
-    self: isSelf(comment, appSlug),
+    self: isSelf(comment.author, appSlug),
     createdAt: comment.createdAt,
   };
 }
@@ -469,7 +457,6 @@ export async function collectPrVerification(input: {
                   : response.status === 404
                     ? "github_not_found"
                     : "github_unavailable",
-              response.status,
             );
           }
           const data = await readJson(response, signal);
@@ -1090,9 +1077,6 @@ export async function collectPrVerification(input: {
     return {
       headSha: initial.head.sha,
       baseSha: initial.base.sha,
-      state,
-      draft: initial.draft,
-      updatedAt: initial.updated_at,
       payload,
     };
   } finally {

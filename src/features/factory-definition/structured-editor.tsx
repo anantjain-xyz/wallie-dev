@@ -232,7 +232,6 @@ function AgentRuntimeFields({
             <ModelCatalogPicker
               provider={value.provider}
               value={value.model}
-              showWarning={false}
               pinNote="Choosing a model pins it in this definition. Activated revisions keep the model they were published with."
               onChange={(model) => onChange({ model })}
             />

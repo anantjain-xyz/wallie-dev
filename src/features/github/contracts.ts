@@ -19,15 +19,12 @@ export type GitHubRepositorySummary = {
   isArchived: boolean;
   isPrivate: boolean;
   name: string;
-  repoId: number;
 };
 
 export type GitHubInstallationSummary = {
-  appId: number;
   id: string;
   installationId: number;
   installationUrl: string;
-  permissions: Record<string, unknown>;
   suspended: boolean;
   targetName: string;
   targetType: string;

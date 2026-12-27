@@ -249,7 +249,7 @@ export function RepositoryChoiceList({
   );
 }
 
-function ItemMessage({ message }: { message: FlashMessage | null }) {
+export function RepositoryChecklistMessage({ message }: { message: FlashMessage | null }) {
   if (!message) return null;
   return (
     <p
@@ -305,7 +305,6 @@ export function WallieSkillsActions({
   /** The "Mark ready" confirmation is open; the owner closes it once marking succeeds. */
   confirmManual: boolean;
   onConfirmManualChange: (open: boolean) => void;
-  /** Which action is the checklist's primary one, if either. */
   emphasis: "prepare" | null;
   message: FlashMessage | null;
   repository: WorkspaceGitHubRepository;
@@ -397,7 +396,7 @@ export function WallieSkillsActions({
         )}
         {markReady}
       </div>
-      <ItemMessage message={message} />
+      <RepositoryChecklistMessage message={message} />
     </div>
   );
 }
@@ -447,9 +446,7 @@ export function SetupCommandsSummary({
           Edit
         </Button>
       </div>
-      <ItemMessage message={message} />
+      <RepositoryChecklistMessage message={message} />
     </div>
   );
 }
-
-export { ItemMessage as RepositoryChecklistMessage };

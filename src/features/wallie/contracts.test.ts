@@ -2,19 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import {
   runHistoryQuerySchema,
-  retryAgentRunParamsSchema,
-  retryAgentRunSchema,
+  agentRunActionParamsSchema,
+  agentRunActionSchema,
 } from "@/features/wallie/contracts";
 
 describe("wallie route contracts", () => {
   it("rejects invalid retry payloads", () => {
     expect(() =>
-      retryAgentRunSchema.parse({
+      agentRunActionSchema.parse({
         workspaceId: "not-a-uuid",
       }),
     ).toThrow("Workspace id is invalid.");
     expect(() =>
-      retryAgentRunParamsSchema.parse({
+      agentRunActionParamsSchema.parse({
         runId: "not-a-uuid",
       }),
     ).toThrow("Run id is invalid.");

@@ -15,7 +15,6 @@ import {
 import {
   SETUP_CHECK_DEPENDENCIES,
   SETUP_CHECK_LABELS,
-  SETUP_CHECK_STATUS_TONES,
   describeSetupCheckWaiting,
   type SetupCheckId,
 } from "@/features/onboarding/setup-check-status";
@@ -92,7 +91,7 @@ function mainButtonLabel(data: WorkspaceOnboardingData) {
 }
 
 describe("setup check row model", () => {
-  it("names every status, tone, and shared status value", () => {
+  it("names every status and shared status value", () => {
     expect(SETUP_CHECK_STATUS_LABELS).toEqual({
       checking: "Checking",
       done: "Done",
@@ -100,14 +99,6 @@ describe("setup check row model", () => {
       "needs-action": "Needs action",
       skipped: "Skipped",
       waiting: "Waiting",
-    });
-    expect(SETUP_CHECK_STATUS_TONES).toEqual({
-      checking: "accent",
-      done: "success",
-      failed: "danger",
-      "needs-action": "warning",
-      skipped: "neutral",
-      waiting: "neutral",
     });
     expect(SETUP_CHECK_STATUS_VALUES).toEqual({
       checking: "running",
@@ -167,7 +158,6 @@ describe("setup check row model", () => {
       expect(row.action).toBeNull();
       expect(row.waitingOn).toEqual([]);
       expect(row.statusLabel).toBe(SETUP_CHECK_STATUS_LABELS[row.status]);
-      expect(row.statusTone).toBe(SETUP_CHECK_STATUS_TONES[row.status]);
       expect(row.statusValue).toBe(SETUP_CHECK_STATUS_VALUES[row.status]);
     }
     expect(mainButtonLabel(data)).toBeNull();
@@ -194,7 +184,6 @@ describe("setup check row model", () => {
 
     expect(rows.map((row) => row.item)).toEqual(checklist);
     expect(rows.find((row) => row.id === "sandbox")?.item.statusLabel).toBe("Failed");
-    expect(rows.find((row) => row.id === "pipeline")?.item.statusLabel).toBe("Done");
   });
 
   describe("sandbox capability check", () => {
@@ -238,7 +227,6 @@ describe("setup check row model", () => {
         description: "Sandbox capability check is still running.",
         status: "checking",
         statusLabel: "Checking",
-        statusTone: "accent",
       });
     });
 
@@ -278,7 +266,6 @@ describe("setup check row model", () => {
         description: "The last sandbox check didn’t pass. Review its result before trying again.",
         status: "failed",
         statusLabel: "Failed",
-        statusTone: "danger",
         statusValue: "failed",
       });
       expect(row.action?.label).toBe(mainButtonLabel(data));
@@ -343,7 +330,6 @@ describe("setup check row model", () => {
         action: { kind: "open-step", label: "Go to GitHub setup", step: "github" },
         status: "needs-action",
         statusLabel: "Needs action",
-        statusTone: "warning",
       });
       expect(rows.github.action?.label).toBe(mainButtonLabel(data));
       // The repository rows pass in this fixture, so they stay done; only unpassed rows wait.
@@ -453,7 +439,6 @@ describe("setup check row model", () => {
         description: "Complete the pipeline step.",
         status: "needs-action",
       });
-      expect(row.item.statusLabel).toBe("Not finished");
       expect(row.action?.label).toBe(mainButtonLabel(data));
     });
 

@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 import {
-  BOT_INSTRUCTIONS_MAX_CHARACTERS,
   BOT_SETTINGS_ERROR_STATUS,
   type BotInstructionsSaved,
   type BotSettingsErrorCode,
 } from "@/features/bots/bot-settings-contracts";
 import { readBotSettings } from "@/features/bots/bot-settings.server";
+import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/lib/bots/contracts";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";

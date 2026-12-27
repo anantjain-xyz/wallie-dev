@@ -1,4 +1,9 @@
-import { formatCount, formatPercentFromBps, formatUtcDay } from "@/components/insights/format";
+import {
+  formatCount,
+  formatPercentFromBps,
+  formatUtcDay,
+  plural,
+} from "@/components/insights/format";
 import type { StepperStep } from "@/components/insights/lists";
 import type { VerdictTone } from "@/components/insights/verdict";
 import type { StatusValue } from "@/components/ui/status";
@@ -209,9 +214,6 @@ export type LifecycleInput = {
   activeRelease: ActiveRelease | null | undefined;
   canAdopt: boolean;
 };
-
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${formatCount(count)} ${count === 1 ? one : many}`;
 
 function outcomeVerdict(
   input: LifecycleInput,

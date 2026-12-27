@@ -1,6 +1,7 @@
 "use client";
 
-import { formatFaviconBadgeCount } from "./inbox-favicon";
+import { formatBadgeCount } from "@/lib/badge-count";
+
 import { useOptionalPendingInbox } from "./inbox-pending-context";
 
 /**
@@ -18,7 +19,7 @@ export function InboxNavBadge() {
       className="type-annotation ms-auto inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 font-semibold tabular-nums text-primary-foreground"
       data-inbox-pending-badge=""
     >
-      {formatFaviconBadgeCount(pending.total)}
+      {formatBadgeCount(pending.total)}
     </span>
   );
 }

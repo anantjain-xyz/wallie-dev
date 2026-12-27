@@ -1,4 +1,5 @@
 import type { BotThreadMessage } from "./bot-thread-contracts";
+import { responseCode } from "./response-code";
 
 /**
  * The bot's memory as its owner sees it (docs/architecture/bots.md, Memory).
@@ -50,10 +51,7 @@ export function botNoteApiPath(botId: string, noteId: string) {
 const KNOWN = new Set<string>(Object.keys(BOT_NOTES_ERROR_STATUS));
 
 export function botNotesErrorFromResponse(status: number, body: unknown): BotNotesErrorCode {
-  const code =
-    body && typeof body === "object" && "code" in body && typeof body.code === "string"
-      ? body.code
-      : null;
+  const code = responseCode(body);
   if (code && KNOWN.has(code) && code !== "network") return code as BotNotesErrorCode;
   if (status === 429) return "rate_limited";
   if (status === 401) return "unauthenticated";

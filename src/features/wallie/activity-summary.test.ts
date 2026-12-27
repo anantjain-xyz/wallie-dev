@@ -3,10 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   connectionStateCopy,
   currentOperationLabel,
-  formatMessageSourceLabel,
   isRunActivityStalled,
   lastActivityTimestamp,
-  messagesFailedCopy,
 } from "@/features/wallie/activity-summary";
 import type { WallieRun } from "@/features/wallie/types";
 
@@ -83,16 +81,12 @@ describe("activity-summary helpers", () => {
     ).toBe(false);
   });
 
-  it("labels operations and message sources with distinct copy", () => {
+  it("labels operations and connection states with distinct copy", () => {
     expect(currentOperationLabel({ run: run({ status: "queued" }), stalled: false })).toBe(
       "Queued",
     );
     expect(currentOperationLabel({ run: run(), stalled: true })).toBe("No recent activity");
     expect(currentOperationLabel({ run: run(), stalled: false })).toBe("Working");
-    expect(formatMessageSourceLabel("progress")).toBe("Progress");
-    expect(formatMessageSourceLabel("error")).toBe("Error");
-    expect(formatMessageSourceLabel("tool_call")).toBe("Tool use");
-    expect(messagesFailedCopy()).toContain("Close and reopen");
     expect(connectionStateCopy("reconnecting")).toContain("Reconnecting");
     expect(connectionStateCopy("recovered")).toContain("restored");
   });

@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
 
+import { runCatalogItemParamsSchema } from "@/features/wallie/run-catalog-contracts";
 import {
   loadRunTranscript,
   RunTranscriptCursorError,
   RunTranscriptResetError,
 } from "@/features/wallie/run-transcript";
-import {
-  runTranscriptParamsSchema,
-  runTranscriptQuerySchema,
-} from "@/features/wallie/run-transcript-contracts";
+import { runTranscriptQuerySchema } from "@/features/wallie/run-transcript-contracts";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 export const preferredRegion = "home";
@@ -16,7 +14,7 @@ type RouteContext = { params: Promise<{ workspaceId: string; runId: string }> };
 const headers = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request, { params }: RouteContext) {
-  const parsedParams = runTranscriptParamsSchema.safeParse(await params);
+  const parsedParams = runCatalogItemParamsSchema.safeParse(await params);
   const parsedQuery = runTranscriptQuerySchema.safeParse(
     Object.fromEntries(new URL(request.url).searchParams),
   );

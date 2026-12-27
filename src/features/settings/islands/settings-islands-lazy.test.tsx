@@ -15,9 +15,13 @@ vi.mock("@/features/settings/islands/integration-islands", () => ({
   WorkspaceSecretsIntegrationIsland: () => <p>Workspace secrets island</p>,
 }));
 vi.mock("@/features/settings/islands/setup-usage-islands", () => ({
-  MaintenanceIsland: () => <p>Maintenance island</p>,
-  RunExportsIsland: () => <p>Run exports island</p>,
   VerifySetupIsland: () => <p>Verify setup island</p>,
+}));
+vi.mock("@/features/settings/maintenance-panel", () => ({
+  MaintenancePanel: () => <p>Maintenance island</p>,
+}));
+vi.mock("@/features/settings/run-exports-controls", () => ({
+  RunExportsControls: () => <p>Run exports island</p>,
 }));
 
 import * as lazyIslands from "@/features/settings/islands/settings-islands-lazy";

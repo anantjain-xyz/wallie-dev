@@ -17,7 +17,7 @@ import {
   verificationData,
   workspaceSecret,
 } from "@/features/onboarding/fixtures";
-import { applyGitHubSetupHealth } from "@/features/onboarding/github-setup-health";
+import { applyGitHubSetupHealth } from "@/features/onboarding/repository-health";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
 import type { OnboardingStepProps } from "@/features/onboarding/steps/types";
 import {
@@ -110,11 +110,9 @@ const setupData = fc
         input.installation === "none"
           ? null
           : {
-              appId: 1,
               id: "installation-row",
               installationId: 42,
               installationUrl: "https://github.com/settings/installations/42",
-              permissions: {},
               suspended: input.installation === "suspended",
               targetName: "acme",
               targetType: "Organization",

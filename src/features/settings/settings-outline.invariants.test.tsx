@@ -5,10 +5,8 @@ import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
 import { SETTINGS_SECTIONS } from "@/features/settings/settings-nav";
-import {
-  SettingsServerShell,
-  SettingsSectionError,
-} from "@/features/settings/settings-server-shell";
+import { SettingsServerShell } from "@/features/settings/settings-server-shell";
+import { SettingsSectionError } from "@/features/settings/settings-shared-sections";
 
 vi.mock("next/navigation", () => {
   const router = { push: vi.fn(), refresh: vi.fn(), replace: vi.fn() };

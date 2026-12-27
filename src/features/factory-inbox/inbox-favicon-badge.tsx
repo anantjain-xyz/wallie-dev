@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from "react";
 
-import { formatFaviconBadgeCount } from "./inbox-favicon";
+import { formatBadgeCount } from "@/lib/badge-count";
+
 import type { InboxFaviconController } from "./inbox-favicon-controller";
 import { usePendingInbox } from "./inbox-pending-context";
 
@@ -24,7 +25,7 @@ export function InboxFaviconBadge() {
 
   useEffect(() => {
     if (status === "ready" && total !== null) {
-      const label = formatFaviconBadgeCount(total);
+      const label = formatBadgeCount(total);
       desired.current = label;
       if (controller.current) {
         void controller.current.show(label);

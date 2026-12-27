@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { responseCode } from "@/features/bots/response-code";
 import {
   BOT_SPEND_LIMITS,
   type WorkspaceBotSpend,
@@ -60,10 +61,7 @@ export function workspaceBotSpendErrorFromResponse(
   status: number,
   body: unknown,
 ): WorkspaceBotSpendErrorCode {
-  const code =
-    body && typeof body === "object" && "code" in body && typeof body.code === "string"
-      ? body.code
-      : null;
+  const code = responseCode(body);
   if (code && code in WORKSPACE_BOT_SPEND_ERROR_STATUS) return code as WorkspaceBotSpendErrorCode;
   if (status === 401) return "unauthenticated";
   if (status === 429) return "rate_limited";

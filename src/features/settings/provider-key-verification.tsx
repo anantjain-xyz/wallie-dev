@@ -22,7 +22,7 @@ export type ProviderKeyTestRequest =
   | { provider: "codex" }
   | { provider: "opencode"; providerId?: string };
 
-/** Read the verification a save response carries, tagged as coming from the save. */
+/** Read the verification a response carries, tagged as coming from saving the key. */
 export function savedKeyNotice(data: unknown): ProviderKeyNotice | null {
   const verification = readProviderKeyVerification(
     data && typeof data === "object" ? (data as { verification?: unknown }).verification : null,
@@ -60,11 +60,7 @@ export function useProviderKeyTest() {
             body && typeof body === "object" ? (body as { error?: unknown }).error : null;
           throw new KeyTestRouteError(typeof error === "string" ? error : "");
         }
-        return readProviderKeyVerification(
-          body && typeof body === "object"
-            ? (body as { verification?: unknown }).verification
-            : null,
-        );
+        return savedKeyNotice(body);
       });
       if (!verification) throw new Error("");
       setNotice({ ...verification, origin: "test" });

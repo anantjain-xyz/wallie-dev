@@ -153,8 +153,8 @@ function ModelChoice({
 /**
  * Curated models first, then a searchable list of every model in OpenRouter's
  * catalog, for the OpenCode and Pi providers. Choosing writes the exact id
- * through `onChange`; saving still validates syntax only, so a model missing
- * from the catalog gets a soft warning, never an error.
+ * through `onChange`; saving still validates syntax only, so callers render
+ * `ModelCatalogWarning` for a model missing from the catalog, never an error.
  */
 export function ModelCatalogPicker({
   provider,
@@ -162,7 +162,6 @@ export function ModelCatalogPicker({
   onChange,
   disabled = false,
   showCurated = true,
-  showWarning = true,
   pinNote = "Choosing a model saves it explicitly, so this workspace stops following Wallie's recommended-model updates.",
 }: {
   provider: AgentProvider;
@@ -171,12 +170,9 @@ export function ModelCatalogPicker({
   disabled?: boolean;
   /** Show the Recommended and Reviewed alternatives groups. */
   showCurated?: boolean;
-  /** Show the soft not-in-catalog warning; turn off when `ModelCatalogWarning` renders it. */
-  showWarning?: boolean;
   pinNote?: string;
 }) {
-  const enabled = usesOpenRouterCatalog(provider);
-  const catalog = useProviderModelCatalog(enabled);
+  const catalog = useProviderModelCatalog(true);
   const [query, setQuery] = useState("");
   const searchId = useId();
   const models = useMemo(
@@ -187,7 +183,6 @@ export function ModelCatalogPicker({
     () => new Map(catalog.status === "ready" ? catalog.models.map((m) => [m.id, m]) : []),
     [catalog],
   );
-  if (!enabled) return null;
 
   const selected = value.trim();
   const recommended = getRecommendedAgentModel(provider);
@@ -195,7 +190,6 @@ export function ModelCatalogPicker({
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = terms.length ? models.filter((entry) => matches(entry, terms)) : models;
   const shown = found.slice(0, resultLimit);
-  const warning = showWarning ? catalogWarning(catalog, selected) : null;
 
   return (
     <div className="grid min-w-0 gap-3">
@@ -283,11 +277,6 @@ export function ModelCatalogPicker({
           </>
         )}
       </div>
-      {warning ? (
-        <p className="text-xs text-warning" role="status">
-          {warning}
-        </p>
-      ) : null}
     </div>
   );
 }

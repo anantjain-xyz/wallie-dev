@@ -24,10 +24,7 @@ const repository = {
 const connection = {
   connected: false,
   lastValidationError: null,
-  projectId: null,
-  projectName: null,
   status: "missing",
-  teamId: null,
 } as const;
 
 function runOf(status: WallieRun["status"], overrides: Partial<WallieRun> = {}): WallieRun {
@@ -83,8 +80,6 @@ function withPanel(
   const view = render(
     <SessionWalliePanel
       initialData={{
-        blockingReasons: [],
-        canEnqueue: true,
         loadedMessageRunIds: [],
         mode: "code",
         nextRunCursor: null,

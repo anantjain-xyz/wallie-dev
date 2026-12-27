@@ -233,23 +233,6 @@ describe("EmptyState", () => {
   });
 });
 
-describe("ListSheet empty", () => {
-  it("renders the empty slot in place of the row list, inside a valid sheet", () => {
-    render(
-      <ListSheet
-        empty={<EmptyState surface="embedded" title="No scorers match this search" />}
-        label="Factory scorers"
-      >
-        <ListRow name="Should not render" />
-      </ListSheet>,
-    );
-    const sheet = screen.getByRole("region", { name: "Factory scorers" });
-    expect(within(sheet).getByText("No scorers match this search")).toBeInTheDocument();
-    expect(screen.queryByRole("listitem")).toBeNull();
-    expect(sheet.querySelector("ul")).toBeNull();
-  });
-});
-
 describe("BlockedNote", () => {
   it("says what is needed and links to where it is provided", () => {
     render(

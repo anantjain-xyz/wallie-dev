@@ -60,11 +60,9 @@ describe("the Repository step", () => {
           onSelectStep.mockReset();
           const installationUrl = `https://github.com/settings/installations/${installationId}`;
           const installation = {
-            appId: 1,
             id: "installation-row",
             installationId,
             installationUrl,
-            permissions: {},
             suspended: state === "suspended",
             targetName: "acme",
             targetType: "Organization",

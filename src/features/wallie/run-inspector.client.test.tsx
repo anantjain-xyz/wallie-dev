@@ -26,7 +26,6 @@ const artifact: RunInspectorArtifact = {
   id: "00000000-0000-4000-8000-000000000005",
   stageSlug: "build",
   version: 2,
-  createdAt: now,
   href: "/w/wallie/sessions/42?artifactStage=build&artifactVersion=2&artifactId=00000000-0000-4000-8000-000000000005",
 };
 const recovery: RunCatalogRecovery = {

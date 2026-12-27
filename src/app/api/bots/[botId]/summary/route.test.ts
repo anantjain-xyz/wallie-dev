@@ -71,7 +71,6 @@ describe("bot summary route: GET", () => {
     await expect(response.json()).resolves.toEqual({
       summary: {
         text: stored.body,
-        coversThroughSequence: 24,
         coversThroughAt: "2026-12-18T09:00:00+00:00",
         writtenAt: stored.written_at,
       },

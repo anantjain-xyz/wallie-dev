@@ -79,7 +79,6 @@ function stageRow({
         name: "Plan",
         promptTemplateMd: "Plan it.",
         slug: "plan",
-        slugManual: false,
         ...stage,
       }}
       totalStages={1}

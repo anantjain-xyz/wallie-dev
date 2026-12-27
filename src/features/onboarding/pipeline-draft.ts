@@ -15,11 +15,7 @@ export type DraftPipelineStage = {
   key: string;
   name: string;
   promptTemplateMd: string;
-  /**
-   * Retained for draft identity. Saved stages never follow name into slug;
-   * unsaved stages always do. Users cannot override the derived slug.
-   */
-  slugManual: boolean;
+  /** Unsaved stages derive it from the name; a saved stage's slug never changes. */
   slug: string;
 };
 
@@ -48,14 +44,7 @@ export type PipelineDraftValidationIssue = {
 
 export type PipelineDraftValidationResult =
   | { ok: true }
-  | {
-      code: PipelineDraftValidationCode;
-      field: PipelineDraftValidationIssue["field"];
-      issues: PipelineDraftValidationIssue[];
-      message: string;
-      ok: false;
-      stageIndex?: number;
-    };
+  | { issues: PipelineDraftValidationIssue[]; ok: false };
 
 export const STAGE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Matches `stageInputSchema.slug.max(64)` on the pipeline API. */
@@ -68,17 +57,13 @@ export function slugifyStageName(value: string): string {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/-{2,}/g, "-")
     .replace(/^-+|-+$/g, "");
   return truncateSlugBase(slug || "stage", STAGE_SLUG_MAX_LENGTH);
 }
 
 /** Trim a slug candidate to `maxLen` without leaving a trailing hyphen. */
 export function truncateSlugBase(base: string, maxLen: number): string {
-  if (maxLen < 1) return "s";
-  if (base.length <= maxLen) return base;
-  const truncated = base.slice(0, maxLen).replace(/-+$/, "");
-  return truncated || "stage".slice(0, maxLen);
+  return base.slice(0, maxLen).replace(/-+$/, "");
 }
 
 export function stageToDraft(stage: PipelineStage): DraftPipelineStage {
@@ -91,7 +76,6 @@ export function stageToDraft(stage: PipelineStage): DraftPipelineStage {
     name: stage.name,
     promptTemplateMd: stage.promptTemplateMd,
     slug: stage.slug,
-    slugManual: true,
   };
 }
 
@@ -147,7 +131,6 @@ export function createDraftStage(
     name,
     promptTemplateMd: "",
     slug: nextUniqueSlug(slugifyStageName(name), stages, reservedSlugs),
-    slugManual: false,
   };
 }
 
@@ -335,15 +318,10 @@ export function validatePipelineDraft({
     slugs.add(stage.slug);
   }
 
-  const firstIssue = issues[0];
-  if (firstIssue) return { ...firstIssue, issues, ok: false };
-
-  return { ok: true };
+  return issues.length > 0 ? { issues, ok: false } : { ok: true };
 }
 
-export type StageFieldErrors = Partial<
-  Record<"approvers" | "description" | "name" | "prompt", string>
->;
+export type StageFieldErrors = Partial<Record<"approvers" | "name" | "prompt", string>>;
 
 export function pipelineValidationTargetId(issue: PipelineDraftValidationIssue): string | null {
   if (issue.field === "pipeline-name") return "pipeline-name";
@@ -354,13 +332,11 @@ export function pipelineValidationTargetId(issue: PipelineDraftValidationIssue):
   }
   if (issue.stageIndex === undefined) return null;
   const fieldSuffix =
-    issue.field === "stage-name" || issue.field === "stage-slug"
-      ? "name"
-      : issue.field === "stage-prompt"
-        ? "prompt"
-        : issue.field === "stage-approvers"
-          ? "approvers"
-          : "name";
+    issue.field === "stage-prompt"
+      ? "prompt"
+      : issue.field === "stage-approvers"
+        ? "approvers"
+        : "name";
   return `pipeline-stage-${issue.stageIndex}-${fieldSuffix}`;
 }
 

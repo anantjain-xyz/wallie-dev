@@ -1,4 +1,5 @@
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
+import { responseCode } from "./response-code";
 
 /** Why a message was not sent, as the messages endpoint reports it. */
 export type BotSendErrorCode =
@@ -46,10 +47,7 @@ const KNOWN = new Set<string>(Object.keys(BOT_SEND_ERROR_STATUS));
 
 /** Reads an endpoint failure on the client; anything unrecognised is a server error. */
 export function botSendErrorFromResponse(status: number, body: unknown): BotSendErrorCode {
-  const code =
-    body && typeof body === "object" && "code" in body && typeof body.code === "string"
-      ? body.code
-      : null;
+  const code = responseCode(body);
   if (code && KNOWN.has(code)) return code as BotSendErrorCode;
   if (status === 401) return "unauthenticated";
   // `enforceRateLimit` answers 429 without a code.

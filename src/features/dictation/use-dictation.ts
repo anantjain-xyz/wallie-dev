@@ -23,7 +23,6 @@ export type UseDictationResult = {
   clearError: () => void;
   elapsedSeconds: number;
   error: string | null;
-  isBusy: boolean;
   levels: number[];
   start: () => void;
   state: DictationState;
@@ -128,7 +127,7 @@ export function useDictation({
   onTranscript,
   workspaceId,
 }: UseDictationOptions): UseDictationResult {
-  const supported = useSyncExternalStore(subscribeToNothing, isMediaRecorderAvailable, () => false);
+  const supported = useDictationSupported();
   const [state, setState] = useState<DictationState>("idle");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -450,30 +449,15 @@ export function useDictation({
       mountedRef.current = false;
       abortRef.current?.abort();
       abortRef.current = null;
-      clearTimers();
-      const recorder = recorderRef.current;
-      recorderRef.current = null;
-      if (recorder && recorder.state !== "inactive") {
-        recorder.ondataavailable = null;
-        recorder.onstop = null;
-        try {
-          recorder.stop();
-        } catch {
-          // Ignore.
-        }
-      }
-      chunksRef.current = [];
-      releaseStream();
-      stopWaveform();
+      teardownRecording({ discard: true });
     };
-  }, [clearTimers, releaseStream, stopWaveform]);
+  }, [teardownRecording]);
 
   return {
     cancel,
     clearError,
     elapsedSeconds,
     error,
-    isBusy,
     levels,
     start: () => void start(),
     state,

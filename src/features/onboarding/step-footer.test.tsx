@@ -480,11 +480,9 @@ describe("Setup steps report their footer state", () => {
   it("GitHub: Continue opens once an active repository is synced", () => {
     const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
     data.github.installation = {
-      appId: 123,
       id: "installation-1",
       installationId: 456,
       installationUrl: "https://github.com/settings/installations/456",
-      permissions: {},
       suspended: false,
       targetName: "acme",
       targetType: "Organization",

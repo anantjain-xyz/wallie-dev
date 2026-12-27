@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
 import type { SettingsPageData } from "@/features/settings/data";
@@ -12,21 +11,7 @@ import {
   SETTINGS_DATA_CHANGED,
   type SettingsDataChangedDetail,
 } from "@/features/settings/settings-island-events";
-import { MaintenancePanel } from "@/features/settings/maintenance-panel";
 import { VerifySetupSection } from "@/features/settings/verify-setup-section";
-
-export const RunExportsIsland = dynamic(
-  () =>
-    import("@/features/settings/run-exports-controls").then((module) => module.RunExportsControls),
-  {
-    ssr: false,
-    loading: () => (
-      <p aria-busy="true" className="ui-sheet px-4 py-3 type-body text-muted" role="status">
-        Loading exports…
-      </p>
-    ),
-  },
-);
 
 export function VerifySetupIsland({
   defaultFactoryId,
@@ -71,23 +56,5 @@ export function VerifySetupIsland({
         setFlashMessage={setMessage}
       />
     </>
-  );
-}
-
-export function MaintenanceIsland({
-  canManage,
-  workspaceId,
-  workspaceName,
-}: {
-  canManage: boolean;
-  workspaceId: string;
-  workspaceName: string;
-}) {
-  if (!canManage) {
-    return null;
-  }
-
-  return (
-    <MaintenancePanel key={workspaceId} workspaceId={workspaceId} workspaceName={workspaceName} />
   );
 }

@@ -262,11 +262,11 @@ it("never offers archive for the workspace default", () => {
 describe("Workspace → Factories panel", () => {
   const archived = { ...factory, status: "archived" as const };
 
-  function renderSettings(shown: FactorySelectionOption) {
+  function renderArchived() {
     return render(
       <OverlayProvider>
         <WorkspaceFactoryManagementPanel
-          factory={shown}
+          factory={archived}
           members={[riley, sam]}
           workspaceId="ws"
           workspaceSlug="acme"
@@ -283,7 +283,7 @@ describe("Workspace → Factories panel", () => {
         Response.json({ factory: { ...factory, is_default: false, status: "active" } }),
       );
     vi.stubGlobal("fetch", fetch);
-    renderSettings(archived);
+    renderArchived();
 
     expect(screen.getByRole("heading", { name: "Factory members" })).toBeVisible();
     expect(within(memberList()).getByText("Riley Park")).toBeVisible();
@@ -303,16 +303,5 @@ describe("Workspace → Factories panel", () => {
       `/api/workspaces/ws/factories/${factory.id}`,
       expect.objectContaining({ body: JSON.stringify({ action: "restore" }), method: "PATCH" }),
     );
-  });
-
-  it("does not open a second editor for an active factory and points to its Access page", () => {
-    renderSettings(factory);
-
-    expect(screen.getByRole("link", { name: "Open factory access" })).toHaveAttribute(
-      "href",
-      `/w/acme/governance?factory=${factory.id}#factory-members`,
-    );
-    expect(screen.queryByRole("textbox", { name: "Display name" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Workspace member" })).not.toBeInTheDocument();
   });
 });

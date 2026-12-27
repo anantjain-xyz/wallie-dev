@@ -21,7 +21,6 @@ vi.mock("./pending-inbox-subscription", async (original) => ({
 function fakeSubscription(snapshot: PendingInboxSnapshot) {
   const listeners = new Set<() => void>();
   const subscription: PendingInboxSubscription = {
-    dispose: vi.fn(),
     getServerSnapshot: () => snapshot,
     getSnapshot: () => snapshot,
     reportVerifiedCounts: vi.fn(),

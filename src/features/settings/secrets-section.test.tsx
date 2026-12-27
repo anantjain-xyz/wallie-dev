@@ -53,7 +53,6 @@ function renderPanel({
       <OverlayProvider>
         <WorkspaceSecretsPanel
           canManage={canManage}
-          isLoadingSecrets={false}
           secrets={secrets}
           setFlashMessage={setFlashMessage}
           setSecrets={setSecrets}

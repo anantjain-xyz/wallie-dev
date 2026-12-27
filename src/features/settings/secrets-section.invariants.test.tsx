@@ -37,7 +37,6 @@ function renderPanel(keys: string[], canManage = true) {
     <OverlayProvider>
       <WorkspaceSecretsPanel
         canManage={canManage}
-        isLoadingSecrets={false}
         secrets={keys.map(preview)}
         setFlashMessage={vi.fn()}
         setSecrets={vi.fn()}

@@ -8,6 +8,7 @@ import {
   formatPercent,
   formatPoints,
   toMeasure,
+  plural,
 } from "@/components/insights/format";
 import { Legend } from "@/components/insights/legend";
 import { NextSteps, Stepper, type NextStep } from "@/components/insights/lists";
@@ -59,10 +60,6 @@ const link =
 
 export function rowId(key: string) {
   return `frontier-configuration-${key}`;
-}
-
-function plural(count: number, one: string, many = `${one}s`) {
-  return `${formatCount(count)} ${count === 1 ? one : many}`;
 }
 
 function joinNames(names: readonly string[]) {

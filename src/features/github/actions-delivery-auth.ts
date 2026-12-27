@@ -32,7 +32,6 @@ export async function mintActionsDeliveryToken(input: {
   repositoryNumericId: number;
   mode: "dispatch" | "observe";
   signal: AbortSignal;
-  environment?: Record<string, string | undefined>;
 }): Promise<InstallationCredential> {
   if (
     !actionsNumericId.safeParse(input.installationId).success ||
@@ -42,7 +41,7 @@ export async function mintActionsDeliveryToken(input: {
   if (input.signal.aborted) return { kind: "blocked", reason: "github_unavailable" };
   let config: ReturnType<typeof resolveGitHubAppConfig>;
   try {
-    config = resolveGitHubAppConfig(input.environment);
+    config = resolveGitHubAppConfig();
   } catch {
     return { kind: "blocked", reason: "app_unavailable" };
   }

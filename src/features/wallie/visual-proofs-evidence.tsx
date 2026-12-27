@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { cn } from "@/lib/utils";
 
-import { useBrowserEvidenceHash } from "./browser-evidence-client";
-import type { BrowserEvidenceInspectorProps } from "./browser-evidence-contracts";
+import { fetchBrowserEvidenceAsset, useBrowserEvidenceHash } from "./browser-evidence-client";
+import type { SessionEvidenceScope } from "./browser-evidence-contracts";
 import { EvidenceDisclosureButton } from "./evidence-disclosure-button";
-import { fetchVisualProof, useVisualProofs, visualProofPath } from "./visual-proof-evidence-client";
+import { useVisualProofs, visualProofPath } from "./visual-proof-evidence-client";
 import {
   isVisualProofHash,
   visualProofAnchor,
@@ -23,6 +23,8 @@ const MAX_VISUAL_PROOF_BYTES = 2 * 1024 * 1024;
 const MAX_VISUAL_PROOF_WIDTH = 2560;
 const MAX_VISUAL_PROOF_HEIGHT = 8000;
 
+type VisualProofsScope = SessionEvidenceScope & { artifactLinkQuery?: string };
+
 type Preview =
   | { status: "loading" | "unavailable" | "expired" | "erased" }
   | { status: "ready"; url: string; width: number; height: number };
@@ -32,7 +34,7 @@ async function loadPng(
   expected: { bytes: number; width: number; height: number },
   signal: AbortSignal,
 ) {
-  const response = await fetchVisualProof(path, signal);
+  const response = await fetchBrowserEvidenceAsset(path, signal);
   if (typeof response === "string") return response;
   if (!response.ok || response.headers.get("content-type") !== "image/png") return null;
   const blob = await response.blob();
@@ -58,7 +60,7 @@ async function loadPng(
     : null;
 }
 
-export function VisualProofsInspector(scope: BrowserEvidenceInspectorProps) {
+export function VisualProofsInspector(scope: VisualProofsScope) {
   const sectionId = useId();
   const hash = useBrowserEvidenceHash();
   // Proofs are the evidence reviewers come for, so the section starts open.
@@ -83,11 +85,10 @@ export function VisualProofsInspector(scope: BrowserEvidenceInspectorProps) {
     !proofs.some((proof) => `#${visualProofAnchor(proof.id)}` === hash);
 
   return (
-    <section className={scope.trial ? "mt-2 min-w-0" : "@container min-w-0"}>
+    <section className="@container min-w-0">
       <EvidenceDisclosureButton
         controls={sectionId}
         expanded={expanded}
-        standalone={Boolean(scope.trial)}
         onClick={() => {
           setOpen(!expanded);
           if (expanded) setDismissedHash(hash);
@@ -96,11 +97,7 @@ export function VisualProofsInspector(scope: BrowserEvidenceInspectorProps) {
       >
         Visual proofs
       </EvidenceDisclosureButton>
-      <div
-        id={sectionId}
-        hidden={!expanded}
-        className={scope.trial ? "mt-3 min-w-0" : "min-w-0 px-1.5 pt-1 pb-3"}
-      >
+      <div id={sectionId} hidden={!expanded} className="min-w-0 px-1.5 pt-1 pb-3">
         {expanded && result === null ? (
           <p role="status" className="text-sm text-muted">
             Loading visual proofs…
@@ -131,8 +128,8 @@ export function VisualProofsInspector(scope: BrowserEvidenceInspectorProps) {
             aria-label="Harness-captured visual proofs"
             className="ui-sheet min-w-0 divide-y divide-border px-3"
           >
-            {proofs.map((proof, index) => (
-              <VisualProofRecord key={proof.id} proof={proof} scope={scope} number={index + 1} />
+            {proofs.map((proof) => (
+              <VisualProofRecord key={proof.id} proof={proof} scope={scope} />
             ))}
           </ul>
         ) : null}
@@ -144,23 +141,20 @@ export function VisualProofsInspector(scope: BrowserEvidenceInspectorProps) {
 function VisualProofRecord({
   proof,
   scope,
-  number,
 }: {
   proof: VisualProofRecord;
-  scope: BrowserEvidenceInspectorProps;
-  number: number;
+  scope: VisualProofsScope;
 }) {
-  const label = proof.label || `Visual proof ${number}`;
   return (
     <li id={visualProofAnchor(proof.id)} className="min-w-0 scroll-mt-24 space-y-3 py-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <p className="min-w-0 text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
-          {label}
+          {proof.label}
         </p>
         <span className="text-xs text-muted">Harness-captured command screenshot</span>
       </div>
       <VisualProofScreenshot
-        label={label}
+        label={proof.label}
         expectedBytes={proof.size_bytes}
         width={proof.width_px}
         height={proof.height_px}

@@ -25,11 +25,9 @@ import {
 } from "@/features/onboarding/steps/action-states";
 
 const installation = {
-  appId: 123,
   id: "installation-1",
   installationId: 456,
   installationUrl: "https://github.com/settings/installations/456",
-  permissions: {},
   suspended: false,
   targetName: "acme",
   targetType: "Organization",

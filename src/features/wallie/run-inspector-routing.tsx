@@ -142,10 +142,7 @@ export function RunRoutingDecisionInspection({
               <MetadataItem label="Model" value={decision.configuration.modelKey} />
               <MetadataItem
                 label="Harness"
-                value={
-                  RUN_PROVIDER_LABELS[decision.configuration.harness] ??
-                  decision.configuration.harness
-                }
+                value={RUN_PROVIDER_LABELS[decision.configuration.harness]}
               />
               <MetadataItem
                 label="Worker runtime"

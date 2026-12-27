@@ -6,11 +6,6 @@ export const RUN_TRANSCRIPT_PAGE_SIZE = 30;
 export const RUN_TRANSCRIPT_MAX_PAGE_SIZE = 50;
 export const RUN_TRANSCRIPT_ENTRY_BYTES = 8_192;
 
-export const runTranscriptParamsSchema = z.object({
-  workspaceId: z.string().uuid(),
-  runId: z.string().uuid(),
-});
-
 export const runTranscriptQuerySchema = z
   .object({
     cursor: z
@@ -76,12 +71,7 @@ export const runTranscriptBodySchema = z.discriminatedUnion("kind", [
     kind: z.literal("terminal"),
     payload: z.discriminatedUnion("status", [
       z.object({
-        status: z.literal("completed"),
-        summary: z.string(),
-        finalOutput: z.string().optional(),
-      }),
-      z.object({
-        status: z.literal("incomplete"),
+        status: z.enum(["completed", "incomplete"]),
         summary: z.string(),
         finalOutput: z.string().optional(),
       }),

@@ -1,6 +1,7 @@
 import {
   botTurnErrorIsRetryable,
   botTurnWasStopped,
+  codePointLength,
   type BotCardOutcome,
 } from "@/lib/bots/contracts";
 
@@ -809,11 +810,6 @@ export function buildBotThreadRows(
 
 const BLANK = /^[ \t\r\n]*$/u;
 
-/** Characters as `post_bot_message` counts them (code points). */
-export function botMessageLength(text: string) {
-  return Array.from(text).length;
-}
-
 /** Nothing to send, by the server's test for blank input (a no-break space is text). */
 export function blankBotMessage(text: string) {
   return BLANK.test(text);
@@ -823,7 +819,7 @@ export function blankBotMessage(text: string) {
 export function sendableBotMessage(text: string): string | null {
   if (blankBotMessage(text)) return null;
   const trimmed = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/gu, "");
-  return botMessageLength(trimmed) <= BOT_MESSAGE_MAX_CHARACTERS ? trimmed : null;
+  return codePointLength(trimmed) <= BOT_MESSAGE_MAX_CHARACTERS ? trimmed : null;
 }
 
 export type BotCardStatus =
@@ -840,12 +836,6 @@ export type BotCardStatus =
   | { state: "expired" }
   /** The bot is archived or unreachable: the card can no longer be resolved. */
   | { state: "closed" };
-
-const OUTCOME_STATE = {
-  confirmed: "confirmed",
-  dismissed: "dismissed",
-  failed: "failed",
-} as const satisfies Record<BotCardOutcome, string>;
 
 /**
  * How a card shows now. A recorded resolution always wins; then what this tab
@@ -866,7 +856,7 @@ export function botCardStatus({
 }): BotCardStatus {
   if (resolution) {
     return {
-      state: OUTCOME_STATE[resolution.outcome],
+      state: resolution.outcome,
       resultCode: resolution.resultCode,
       sentText: resolution.sentText,
       saving: null,
@@ -875,7 +865,7 @@ export function botCardStatus({
   if (local?.phase === "confirming" || local?.phase === "dismissing") return { state: local.phase };
   if (local) {
     return {
-      state: OUTCOME_STATE[local.outcome],
+      state: local.outcome,
       resultCode: local.resultCode,
       sentText: local.sentText ?? null,
       saving: local.phase,

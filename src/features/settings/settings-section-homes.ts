@@ -61,11 +61,6 @@ export type SettingsHomeContext = {
 type SettingsHome = {
   scope: SettingsHomeScope;
   href: (context: SettingsHomeContext) => string;
-  /**
-   * Set while the section still waits for its final home: the href is the
-   * section's current place, and the note says what moves it.
-   */
-  pending?: string;
 };
 
 function read(query: QueryReader, key: string) {
@@ -78,19 +73,8 @@ function scopedFactory({ defaultFactoryId, query }: SettingsHomeContext) {
 }
 
 const personal = (href: SettingsHome["href"]): SettingsHome => ({ scope: "personal", href });
-const workspace = (href: SettingsHome["href"], pending?: string): SettingsHome => ({
-  scope: "workspace",
-  href,
-  ...(pending ? { pending } : {}),
-});
-const factory = (href: SettingsHome["href"], pending?: string): SettingsHome => ({
-  scope: "factory",
-  href,
-  ...(pending ? { pending } : {}),
-});
-
-const PENDING_DEFAULT_FACTORY =
-  "Default-factory editor kept in Workspace → Integrations until it moves under Factory.";
+const workspace = (href: SettingsHome["href"]): SettingsHome => ({ scope: "workspace", href });
+const factory = (href: SettingsHome["href"]): SettingsHome => ({ scope: "factory", href });
 
 const integrations = (section: Parameters<typeof workspaceIntegrationsPath>[1]) =>
   workspace(({ workspaceSlug, query }) =>
@@ -98,10 +82,7 @@ const integrations = (section: Parameters<typeof workspaceIntegrationsPath>[1]) 
   );
 
 const defaultFactoryEditor = (section: Parameters<typeof factorySettingsPath>[1]) =>
-  factory(
-    ({ workspaceSlug }) => factorySettingsPath(workspaceSlug, section),
-    PENDING_DEFAULT_FACTORY,
-  );
+  factory(({ workspaceSlug }) => factorySettingsPath(workspaceSlug, section));
 
 /**
  * Every Settings anchor and legacy alias, keyed by the hash an old link carries.
@@ -350,7 +331,7 @@ function personalSettingsHref(workspaceSlug: string, search: string, hash: strin
 
 /**
  * Where the Settings page should send the browser now that the hash is known, or null to stay.
- * `legacyHref` is the server's `legacySettingsQueryHome` result for this URL.
+ * `legacyHref` is the `legacySettingsQueryHome` result for this URL.
  */
 export function settingsForwardHref({
   context,

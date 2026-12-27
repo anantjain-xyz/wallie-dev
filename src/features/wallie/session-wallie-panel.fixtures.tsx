@@ -94,8 +94,6 @@ export function sessionData(
   overrides: Partial<WallieSessionData> = {},
 ): WallieSessionData {
   return {
-    blockingReasons: [],
-    canEnqueue: true,
     loadedMessageRunIds: [],
     mode: "code",
     nextRunCursor: null,
@@ -112,10 +110,7 @@ export function sessionData(
     vercelSandboxConnection: {
       connected: true,
       lastValidationError: null,
-      projectId: null,
-      projectName: null,
       status: "connected",
-      teamId: null,
     },
     workspaceMembers: [],
     ...overrides,

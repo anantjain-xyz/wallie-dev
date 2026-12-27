@@ -169,9 +169,7 @@ async function readBotSessionReviewStates(
       .in("session_id", ids)
       .eq("status", "pending"),
   ]);
-  if (sessions.error || clarifications.error || !sessions.data || !clarifications.data) {
-    return undefined;
-  }
+  if (sessions.error || clarifications.error) return undefined;
   const byId = new Map(sessions.data.map((row) => [row.id, row]));
   return ids.map((sessionId) => {
     const row = byId.get(sessionId);
@@ -179,7 +177,7 @@ async function readBotSessionReviewStates(
       row !== undefined && row.archived_at === null && row.phase_status === "awaiting_review";
     return {
       sessionId,
-      reviewArtifactId: awaiting ? (row.current_artifact_id ?? null) : null,
+      reviewArtifactId: awaiting ? row.current_artifact_id : null,
       pendingClarificationIds: clarifications.data
         .filter((clarification) => clarification.session_id === sessionId)
         .map(({ id }) => id),

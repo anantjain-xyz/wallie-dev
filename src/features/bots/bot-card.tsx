@@ -1,15 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Spinner } from "@/components/shared/spinner";
 import { Button } from "@/components/ui/button";
@@ -32,6 +24,7 @@ import {
   botCardTextLabel,
   botCardTitle,
 } from "./bot-card-copy";
+import { useAutosize } from "./bot-composer";
 import type { BotThreadMessage } from "./bot-thread-contracts";
 import { botCardStatus, type BotCardLocalState, type BotCardStatus } from "./bot-thread-state";
 
@@ -187,15 +180,7 @@ function CardDraftField({
   const length = Array.from(value.trim()).length;
   const changed = value !== draftText;
 
-  // Browsers without `field-sizing` grow the box here.
-  useLayoutEffect(() => {
-    const textarea = ref.current;
-    if (!textarea || typeof CSS === "undefined" || CSS.supports?.("field-sizing", "content")) {
-      return;
-    }
-    textarea.style.height = "auto";
-    textarea.style.height = `${Math.min(textarea.scrollHeight + 2, DRAFT_BOX_MAX_PX)}px`;
-  }, [value]);
+  useAutosize(ref, value, DRAFT_BOX_MAX_PX);
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;

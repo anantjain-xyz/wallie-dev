@@ -52,7 +52,6 @@ export async function readBotThreadSummary(
   return {
     summary: {
       text: row.body,
-      coversThroughSequence: row.covers_through_sequence,
       coversThroughAt: covered.error ? null : (covered.data?.created_at ?? null),
       writtenAt: row.written_at,
     },

@@ -1,4 +1,4 @@
-import { formatCount, formatUsd } from "@/components/insights/format";
+import { formatCount, formatUsd, capitalize, plural } from "@/components/insights/format";
 import { Legend } from "@/components/insights/legend";
 import { SegmentBar } from "@/components/insights/marks";
 import { compareMeasures, Delta } from "@/components/insights/stat-tiles";
@@ -6,14 +6,12 @@ import { ContentSection } from "@/components/ui/page-sections";
 
 import {
   attemptsWithoutCost,
-  capitalize,
   compareCost,
   costAttempts,
   costOf,
   costTile,
   formatCostRatio,
   partialCostCoverage,
-  plural,
   previousLabel,
   type CostSummary,
 } from "./analytics-model";

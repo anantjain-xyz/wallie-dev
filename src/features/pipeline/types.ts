@@ -1,4 +1,4 @@
-import type { OnboardingResumeState } from "@/features/onboarding/flow";
+import type { OnboardingResumeState } from "@/features/onboarding/resume";
 import type { BrowseFactory } from "@/lib/factories/browse";
 import type { SessionPhaseStatus, SessionPullRequestLink } from "@/features/sessions/types";
 import type { Enums } from "@/lib/supabase/database.types";

@@ -36,11 +36,9 @@ function summary(setting: WorkspaceConcurrencySetting | null) {
  * the next job claim (no factory draft or publish).
  */
 export function WorkspaceConcurrencySection({
-  anchorId = "run-concurrency",
   canManage,
   workspaceId,
 }: {
-  anchorId?: string;
   canManage: boolean;
   workspaceId: string;
 }) {
@@ -123,7 +121,7 @@ export function WorkspaceConcurrencySection({
 
   return (
     <Section
-      anchorId={anchorId}
+      anchorId="run-concurrency"
       disclosure={{
         attention: dirty ? "Unsaved changes" : undefined,
         open: dirty,

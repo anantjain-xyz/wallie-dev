@@ -7,12 +7,24 @@ import { withAccessDeadline } from "@/features/settings/access-request-deadline"
 import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import { isProviderStatusStale } from "@/features/settings/provider-status-cache";
 
-type ConnectionStatus = {
+export type ConnectionStatus = {
   checkedAt: string;
   connected: boolean;
   credentialTag?: string;
   updatedAt?: string | null;
 };
+
+/** A status date in the reader's locale. */
+export function formatStatusDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 type CheckState = "checking" | "ready" | "unavailable" | "signed-out";
 
 /** What a setup page must know about a credential typed into a connection panel. */

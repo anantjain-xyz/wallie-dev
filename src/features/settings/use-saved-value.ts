@@ -20,10 +20,9 @@ function same<T>(left: T, right: T) {
 /**
  * Applies the value a save returned, then refreshes the page in the background.
  *
- * Controls that guard writes with an expected revision used to stay busy until
- * `router.refresh()` delivered the new revision. The save response already
- * carries it, so the control can show it and unlock at once while the rest of
- * the page catches up.
+ * A save response already carries the new revision, so a control that guards
+ * writes with an expected revision can show it and unlock at once instead of
+ * waiting for `router.refresh()`.
  *
  * The saved value stays until every refresh this hook started has landed and
  * the server value has moved past the one the save was based on. Refreshes run
