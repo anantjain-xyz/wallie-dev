@@ -756,6 +756,7 @@ select is(array(select pg_temp.reason(position, value) from parity_limits cross 
     'invalid_policy', 'invalid_policy', 'threshold_not_met', 'threshold_not_met', 'threshold_not_met',
     'threshold_not_met', 'threshold_not_met', 'threshold_not_met', null, null]::text[],
   'the parity cases cover each evidence outcome');
+select is(pg_temp.reason(1, '{}'), 'invalid_policy', 'limits without the required keys are an invalid policy');
 select is_empty($$select floor_bps, minimum from (values (8000, 2), (6000, 3), (0, 10)) policy(floor_bps, minimum)
     cross join live_scope
     where (public.read_factory_benchmark_frontier(workspace_id, factory_id, pg_temp.live_id(690), owner_id, null, null,

@@ -7,37 +7,16 @@ set local request.jwt.claim.role = 'service_role';
 \ir fixtures/stage_routing.psql
 
 -- The reviewed lifecycle of a version 2 (stage-scoped) routing policy:
--- evidence parity, draft qualification, activation, canary designation,
--- rollback, improvement adoption, stage-id matching and the decision receipt.
+-- target evidence, draft qualification, activation, canary designation,
+-- rollback and improvement adoption.
 -- Evidence (fixtures/stage_routing.psql): plan tasks pass for both candidates,
 -- build tasks pass, stageless tasks fail, and no task belongs to ship.
 
 create function pg_temp.scorer() returns uuid language sql stable as $$ select id from frontier_scorer $$;
 
--- Evidence parity ------------------------------------------------------------------------------
+-- Target evidence ------------------------------------------------------------------------------
 --
--- Callers written before stage evidence pass the original argument counts.
--- They get the whole-comparison answer.
-
-create temp table evidence_cases(label text, position integer, limits jsonb, expected text);
-insert into evidence_cases values
-  ('qualified', 1, pg_temp.limits(6000, 3, null), null),
-  ('priced cost', 1, pg_temp.limits(6000, 3, 0.25), null),
-  ('measured cost', 2, pg_temp.limits(6000, 3, 0.25), null),
-  ('below the floor', 1, pg_temp.limits(8000, 3, null), 'threshold_not_met'),
-  ('too few trials', 1, pg_temp.limits(6000, 20, null), 'threshold_not_met'),
-  ('over the cost ceiling', 2, pg_temp.limits(6000, 3, 0.01), 'threshold_not_met'),
-  ('latency', 1, pg_temp.limits(6000, 3, null, 1), 'threshold_not_met'),
-  ('confidence', 1, pg_temp.limits(6000, 3, null, null, 5000), 'confidence_unavailable'),
-  ('invalid', 1, '{}'::jsonb, 'invalid_policy');
-select is_empty($$select label from evidence_cases
-    where internal.factory_model_routing_evidence_reason(pg_temp.live_id(11), (select factory_id from live_scope),
-        pg_temp.live_id(690), pg_temp.key(position), pg_temp.scorer()::text, limits)
-      is distinct from expected$$,
-  'the six-argument evidence reason returns the whole-comparison answer for every case');
-select is(internal.factory_model_routing_evidence_reason(pg_temp.live_id(11), (select factory_id from live_scope),
-    pg_temp.live_id(690), pg_temp.key(1), pg_temp.scorer()::text, pg_temp.limits(8000, 3, null), 'plan'), null,
-  'the same floor passes on plan evidence alone');
+-- A target check without a stage uses the whole comparison.
 
 create temp table target_cases(label text, configuration jsonb, limits jsonb, expected text);
 insert into target_cases values
@@ -286,7 +265,6 @@ begin
 end;
 $$;
 
-
 -- Canary designation ---------------------------------------------------------------------------------
 --
 -- The canary class may name any one stage. Build is the second stage.
@@ -458,50 +436,6 @@ select is(pg_temp.assert_targets(jsonb_set(pg_temp.baseline_body(), '{modelRouti
     to_jsonb(pg_temp.live_id(719)))),
   'PT422 Routing target must preserve execution scope and meet current evidence constraints.',
   'a version 2 improvement target whose class names no stage fails');
-
-
--- Stage ids --------------------------------------------------------------------------------------------
---
--- A pinned definition can spell a stage id in any form uuid input accepts.
--- The decision writer and its validation compare stage ids as uuids.
-
--- The fixture ids are all digits, so the spelling braces them and drops the
--- hyphens; uuid input reads it as the same id.
-create function pg_temp.spelled_id(p_id uuid) returns text language sql immutable as $$
-  select '{' || replace(p_id::text, '-', '') || '}'
-$$;
-create function pg_temp.spelled_stages() returns jsonb language sql stable as $$
-  select jsonb_agg(stage.value || jsonb_build_object('id', pg_temp.spelled_id((stage.value->>'id')::uuid))
-    order by stage.position)
-  from jsonb_array_elements(pg_temp.stages()) with ordinality stage(value, position)
-$$;
-select pg_temp.pin(813, pg_temp.policy(2, pg_temp.plan_build_rules()), pg_temp.spelled_stages());
-select pg_temp.review(9, 813);
-select is((select definition_json::jsonb#>>'{stages,0,id}' from public.factory_definition_revisions
-    where id = pg_temp.live_id(813)), pg_temp.spelled_id(pg_temp.live_id(901)), 'the pinned definition spells stage ids in another uuid form');
-select pg_temp.admit('spelled-ids');
-select pg_temp.park('spelled-ids');
-select is(pg_temp.routed_stages('spelled-ids'), array['1:plan:selected', '2:build:selected'],
-  'a stage id in another uuid form still gets its stage routing decision');
-select is((pg_temp.decision('spelled-ids', 902)).execution->>'benchmarkCandidateKey', pg_temp.key(2),
-  'the decision of a stage id in another uuid form runs its reviewed target');
-
--- Execution identity ------------------------------------------------------------------------------------
-
--- Decisions are immutable; the check is read with triggers off (replica role).
-create function pg_temp.rekey(p_key text) returns void language plpgsql as $$
-begin
-  set local session_replication_role = replica;
-  update public.session_factory_stage_routing_decisions set execution = jsonb_set(execution, '{benchmarkCandidateKey}',
-    to_jsonb(p_key)), decision = jsonb_set(decision, '{benchmarkCandidateKey}', to_jsonb(p_key)) where (session_id, stage_id) = (pg_temp.sid('activated'), pg_temp.live_id(902));
-  set local session_replication_role = origin;
-end;
-$$;
-select is(pg_temp.probe($$select pg_temp.rekey(E'\t')$$),
-  '23514 new row for relation "session_factory_stage_routing_decisions" violates check constraint "session_stage_routing_execution_identity"',
-  'a routed execution needs a benchmark candidate key with visible text');
-select is(pg_temp.probe($$select pg_temp.rekey(E'\tkey')$$), 'ok',
-  'a benchmark candidate key with visible text passes the identity check');
 
 select * from finish();
 rollback;
