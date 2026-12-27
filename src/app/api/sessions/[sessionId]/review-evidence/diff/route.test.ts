@@ -160,7 +160,7 @@ it("maps a suspended installation and provider failures to fixed responses", asy
   expect((await GET(new Request("http://localhost"), params)).status).toBe(409);
 
   mocks.createSupabaseAdminClient.mockReturnValue(admin(tables));
-  mocks.loadPrDiff.mockRejectedValue(new PrDiffApiError("github_rate_limited", 429));
+  mocks.loadPrDiff.mockRejectedValue(new PrDiffApiError("github_rate_limited"));
   const rateLimited = await GET(new Request("http://localhost"), params);
   expect(rateLimited.status).toBe(429);
   expect(await rateLimited.json()).toMatchObject({ code: "github_rate_limited" });

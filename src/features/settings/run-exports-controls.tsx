@@ -19,6 +19,9 @@ const exportDate = new Intl.DateTimeFormat(undefined, {
   timeStyle: "medium",
 });
 
+const unconfirmedExport =
+  "Couldn’t confirm the export. Use Request export to check the same request.";
+
 const statusLabel = {
   queued: "Queued",
   running: "In progress",
@@ -79,20 +82,16 @@ function ExportControls({ url }: { url: string }) {
         body: JSON.stringify({ requestId }),
       }).catch(() => null);
       if (!response || response.status >= 500) {
-        throw new Error(
-          "Couldn’t confirm the export. Use Request export to check the same request.",
-        );
+        throw new Error(unconfirmedExport);
       }
       if (response.status === 409) setRefresh((current) => current + 1);
       return response;
     },
-    errorText: "Couldn’t confirm the export. Use Request export to check the same request.",
+    errorText: unconfirmedExport,
     onSuccess: (payload) => {
       const receipt = runExportResponseSchema.safeParse(payload);
       if (!receipt.success) {
-        throw new Error(
-          "Couldn’t confirm the export. Use Request export to check the same request.",
-        );
+        throw new Error(unconfirmedExport);
       }
       const job = receipt.data.export;
       pendingRequest.current = null;

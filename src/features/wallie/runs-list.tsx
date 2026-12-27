@@ -89,7 +89,6 @@ export function RunsList({
       />
       <RunsListFilters
         key={factoryQuery}
-        canRefresh={state.kind !== "error"}
         factoryQuery={factoryQuery}
         invalidQuery={state.kind === "invalid-query"}
         loadedAt={state.kind === "ready" ? initialNow : undefined}
@@ -121,7 +120,6 @@ export function RunsList({
               </ButtonLink>
             )
           }
-          alert
           description={
             state.kind === "error"
               ? "The run list could not be read. Nothing here means there are no runs."
@@ -279,20 +277,18 @@ export function RunsList({
 
 function RunsListNotice({
   action,
-  alert = false,
   description,
   title,
 }: {
-  action?: ReactNode;
-  alert?: boolean;
-  description?: ReactNode;
+  action: ReactNode;
+  description: ReactNode;
   title: string;
 }) {
   return (
-    <section className="ui-sheet space-y-3 p-4 sm:p-5" role={alert ? "alert" : undefined}>
+    <section className="ui-sheet space-y-3 p-4 sm:p-5" role="alert">
       <h2 className="type-section-title">{title}</h2>
-      {description ? <p className="type-secondary max-w-[65ch] text-muted">{description}</p> : null}
-      {action ? <div className="flex flex-wrap gap-2">{action}</div> : null}
+      <p className="type-secondary max-w-[65ch] text-muted">{description}</p>
+      <div className="flex flex-wrap gap-2">{action}</div>
     </section>
   );
 }

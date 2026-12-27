@@ -74,8 +74,6 @@ function run(overrides: Partial<WallieRun> = {}): WallieRun {
 function data(overrides: Partial<WallieSessionData> = {}): WallieSessionData {
   const runs = overrides.runs ?? [run()];
   return {
-    blockingReasons: [],
-    canEnqueue: true,
     mode: "code",
     repository: {
       defaultBranch: "main",
@@ -90,10 +88,7 @@ function data(overrides: Partial<WallieSessionData> = {}): WallieSessionData {
     vercelSandboxConnection: {
       connected: true,
       lastValidationError: null,
-      projectId: "prj_123",
-      projectName: "wallie-sandboxes",
       status: "connected",
-      teamId: "team_123",
     },
     workspaceMembers: [baseMember],
     ...overrides,

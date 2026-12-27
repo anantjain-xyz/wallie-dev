@@ -24,8 +24,7 @@ import type {
   WorkspaceInvitationRole,
 } from "@/lib/workspace-invitations/contracts";
 
-function formatDate(value: string | null) {
-  if (!value) return "No send recorded";
+function formatDate(value: string) {
   return dateFormatter.format(new Date(value));
 }
 

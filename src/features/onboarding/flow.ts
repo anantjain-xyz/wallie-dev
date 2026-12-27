@@ -4,7 +4,6 @@ import type {
   WorkspaceOnboardingUpdatePayload,
 } from "@/lib/onboarding/contracts";
 import type { OnboardingResumeState } from "@/features/onboarding/resume";
-export type { OnboardingResumeState } from "@/features/onboarding/resume";
 import {
   WORKSPACE_ONBOARDING_STEPS,
   workspaceOnboardingStatusSchema,
@@ -71,23 +70,18 @@ export const SKIPPABLE_ONBOARDING_STEPS = ["linear", "runtime"] as const;
 
 type OnboardingResumeRow = { current_step: string; status: string } | null;
 
-export type OnboardingStepDisplayState = "available" | "blocked" | "completed" | "skipped";
+export type OnboardingStepDisplayState = "available" | "completed" | "skipped";
 
 export type OnboardingStepRailItem = OnboardingStepDefinition & {
   displayState: OnboardingStepDisplayState;
   isActive: boolean;
-  isNavigable: boolean;
   position: number;
 };
-
-const STEP_INDEX = new Map<WorkspaceOnboardingStep, number>(
-  WORKSPACE_ONBOARDING_STEPS.map((step, index) => [step, index]),
-);
 
 const REPOSITORY_SELECTION_DEPENDENT_STEPS = ["repository", "runtime", "verify"] as const;
 
 export function onboardingStepIndex(step: WorkspaceOnboardingStep) {
-  return STEP_INDEX.get(step) ?? 0;
+  return WORKSPACE_ONBOARDING_STEPS.indexOf(step);
 }
 
 export function mapOnboardingResumeState(row: OnboardingResumeRow): OnboardingResumeState | null {
@@ -136,21 +130,14 @@ export function getOnboardingStepRailItems(
   const skipped = new Set(onboarding.skippedSteps);
 
   return ONBOARDING_STEPS.map((step, index) => {
-    let displayState: OnboardingStepDisplayState = "blocked";
-
-    if (skipped.has(step.id)) {
-      displayState = "skipped";
-    } else if (completed.has(step.id)) {
-      displayState = "completed";
-    } else {
-      displayState = "available";
-    }
-
     return {
       ...step,
-      displayState,
+      displayState: skipped.has(step.id)
+        ? "skipped"
+        : completed.has(step.id)
+          ? "completed"
+          : "available",
       isActive: step.id === onboarding.currentStep,
-      isNavigable: true,
       position: index + 1,
     };
   });

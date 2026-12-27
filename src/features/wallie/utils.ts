@@ -1,6 +1,3 @@
-// Utility functions migrated from lib/wallie/core.ts (Phase 0.2).
-// These are used by the wallie panel UI and the service layer.
-
 import type { Enums } from "@/lib/supabase/database.types";
 import type {
   WallieBlockingReason,
@@ -13,15 +10,12 @@ export function inferWallieRunMode(githubRepositoryId: string | null | undefined
   return githubRepositoryId ? "code" : "project";
 }
 
-export function parseWallieRunMode(
-  value: string | null | undefined,
-  fallback: WallieRunMode = "project",
-): WallieRunMode {
+export function parseWallieRunMode(value: string | null | undefined): WallieRunMode {
   if (value === "code" || value === "project") {
     return value;
   }
 
-  return fallback;
+  return "project";
 }
 
 export function isWallieRunActiveStatus(status: Enums<"agent_run_status">) {
@@ -55,10 +49,6 @@ export function getWallieSessionRunBlock(input: {
   }
 
   return null;
-}
-
-export function canCancelWallieRun(status: Enums<"agent_run_status">) {
-  return isWallieRunActiveStatus(status);
 }
 
 export function buildWallieBlockingReasons(input: {

@@ -81,7 +81,6 @@ const notes: BotNotesPayload = {
 const summary: BotThreadSummaryPayload = {
   summary: {
     text: "Asked about the billing webhook migration (#131) twice; it keeps timing out on the payments sandbox. Approved the nightly sync work (#128). Wants blockers listed first.",
-    coversThroughSequence: 48,
     coversThroughAt: "2026-12-17T15:42:00.000Z",
     writtenAt: "2026-12-19T09:05:00.000Z",
   },

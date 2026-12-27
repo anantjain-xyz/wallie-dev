@@ -99,10 +99,3 @@ it("warns softly about a model the catalog does not list or dropped", async () =
   rerender(<ModelCatalogWarning provider="codex" value="gpt-unknown" />);
   expect(screen.queryByRole("status")).toBeNull();
 });
-
-it("renders nothing for providers that do not use OpenRouter ids", () => {
-  const { container } = render(
-    <ModelCatalogPicker provider="codex" value="gpt-6.3-astra" onChange={() => undefined} />,
-  );
-  expect(container).toBeEmptyDOMElement();
-});

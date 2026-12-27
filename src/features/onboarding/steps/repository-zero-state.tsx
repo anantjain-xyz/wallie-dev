@@ -10,10 +10,8 @@ import {
   mergeRefreshedRepositories,
   primaryProfileForRepositories,
 } from "@/features/github/github-connection-panel";
-import {
-  applyGitHubSetupHealth,
-  type RepositoryZeroState,
-} from "@/features/onboarding/github-setup-health";
+import type { RepositoryZeroState } from "@/features/onboarding/github-setup-health";
+import { applyGitHubSetupHealth } from "@/features/onboarding/repository-health";
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";

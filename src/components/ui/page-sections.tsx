@@ -158,15 +158,12 @@ export function SectionPanel({
 export function ListSheet({
   children,
   className,
-  empty,
   footer,
   header,
   label,
 }: {
   children?: ReactNode;
   className?: string;
-  /** Rendered in place of the row list when the sheet has no rows. */
-  empty?: ReactNode;
   footer?: ReactNode;
   header?: ReactNode;
   label?: string;
@@ -175,7 +172,7 @@ export function ListSheet({
   return (
     <Sheet aria-label={label} className={cn("ui-sheet min-w-0 divide-y divide-border", className)}>
       {header ? <div className="px-4 py-4 sm:px-5">{header}</div> : null}
-      {empty ? empty : <ul className="divide-y divide-border">{children}</ul>}
+      <ul className="divide-y divide-border">{children}</ul>
       {footer ? (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
           {footer}

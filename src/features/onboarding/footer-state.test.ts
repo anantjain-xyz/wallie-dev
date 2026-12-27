@@ -123,17 +123,9 @@ describe("resolveStepFooterState", () => {
     });
   });
 
-  it("never offers Skip on a required step, and lets a step withhold it", () => {
+  it("never offers Skip on a required step", () => {
     expect(
       resolveStepFooterState(input({ report: { continueBlockedReason: null, step: "sandbox" } })),
-    ).toMatchObject({ skip: null });
-    expect(
-      resolveStepFooterState(
-        input({
-          activeStep: "runtime",
-          report: { continueBlockedReason: null, skippable: false, step: "runtime" },
-        }),
-      ),
     ).toMatchObject({ skip: null });
   });
 

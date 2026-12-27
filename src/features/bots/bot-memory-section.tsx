@@ -14,8 +14,8 @@ import { BotMemoryPanel } from "./bot-memory-panel";
 import { botMemoryReducer, initialBotMemoryState } from "./bot-memory-state";
 
 /**
- * The Memory section of the bot's settings dialog. Reads the notes each time
- * the dialog opens (it mounts with the dialog's content) and deletes one
+ * The Memory section of the bot's Details panel. Reads the notes when it
+ * mounts, the first time its tab shows after the panel opens, and deletes one
  * through `delete_bot_note`, which also tells the thread.
  */
 export function BotMemorySection({
@@ -28,10 +28,6 @@ export function BotMemorySection({
   className?: string;
 }) {
   const [state, dispatch] = useReducer(botMemoryReducer, initialBotMemoryState);
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
   const [initialNow] = useState(() => new Date().toISOString());
   const { announce } = useOptionalLiveRegion();
   const loadRef = useRef<AbortController | null>(null);
@@ -60,15 +56,12 @@ export function BotMemorySection({
 
   const loadOnMount = useRef(load);
   useEffect(() => {
-    loadOnMount.current = load;
-  });
-  useEffect(() => {
     void loadOnMount.current();
     return () => loadRef.current?.abort();
   }, []);
 
   async function remove(noteId: string) {
-    if (stateRef.current.deletes[noteId]?.phase === "deleting") return;
+    if (state.deletes[noteId]?.phase === "deleting") return;
     dispatch({ type: "delete-started", noteId });
     const deleted = await deleteBotNote(botId, noteId);
     if (!deleted.ok) {

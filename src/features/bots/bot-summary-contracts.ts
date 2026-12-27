@@ -1,3 +1,5 @@
+import { responseCode } from "./response-code";
+
 /**
  * The bot's thread summary as its owner sees it (docs/architecture/bots.md,
  * "Thread summary"). Client-safe: types, paths, the error mapping and copy the
@@ -7,9 +9,7 @@
 /** The summary; `text` is plain text: never render it as Markdown or HTML. */
 export type BotThreadSummaryView = {
   text: string;
-  /** The newest message the summary covers. */
-  coversThroughSequence: number;
-  /** When that message was posted, or null when it could not be read. */
+  /** When the newest message it covers was posted, or null when it could not be read. */
   coversThroughAt: string | null;
   writtenAt: string;
 };
@@ -47,10 +47,7 @@ export function botThreadSummaryErrorFromResponse(
   status: number,
   body: unknown,
 ): BotThreadSummaryErrorCode {
-  const code =
-    body && typeof body === "object" && "code" in body && typeof body.code === "string"
-      ? body.code
-      : null;
+  const code = responseCode(body);
   if (code && KNOWN.has(code) && code !== "network") return code as BotThreadSummaryErrorCode;
   if (status === 429) return "rate_limited";
   if (status === 401) return "unauthenticated";

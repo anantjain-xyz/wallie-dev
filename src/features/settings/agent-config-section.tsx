@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   AgentConfigEntry,
@@ -25,7 +25,6 @@ import {
   FactorySettingsFormConflict,
   useFactorySettingsForm,
 } from "@/features/settings/factory-settings";
-import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
 import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
 import {
   ModelCatalogPicker,
@@ -47,6 +46,7 @@ import {
   normalizeAgentProviderName,
 } from "@/lib/agent-config/contracts";
 import {
+  type AgentConfigFieldType,
   agentConfigValueToDraft,
   applyAgentConfigDraftChange,
   draftFollowsRecommendedModel,
@@ -58,24 +58,21 @@ import {
   type FactorySettingsSnapshot,
 } from "@/lib/factory-definitions/settings-contracts";
 import { discoverCursorModels } from "@/lib/cursor/client";
+import type { CursorConnectionStatus } from "@/lib/cursor/contracts";
 import { personalSettingsPath } from "@/lib/routes";
 
 type AgentConfigSectionProps = {
-  anchorId?: string;
   canManage: boolean;
   defaultFactoryName?: string;
   extraContent?: ReactNode;
   initialAgentConfig: AgentConfigMap;
-  initialCursorStatus?: CursorConnectionStatus;
+  initialCursorConnected?: boolean;
   onAgentConfigSaved?: (entries: AgentConfigEntry[]) => void;
   onCursorStatusChange?: (status: CursorConnectionStatus) => void;
   setFlashMessage: (message: FlashMessage) => void;
-  title?: string;
   workspaceId: string;
   workspaceSlug: string;
 };
-
-type FieldType = "number" | "select" | "text";
 
 type FieldDescriptor = {
   configKey: AgentConfigKey;
@@ -84,7 +81,7 @@ type FieldDescriptor = {
   label: string;
   options?: readonly SelectOption[];
   placeholder?: string;
-  type: FieldType;
+  type: AgentConfigFieldType;
 };
 
 function AgentConfigField({
@@ -97,7 +94,6 @@ function AgentConfigField({
   onChange,
   options,
   placeholder,
-  trailing,
   type,
 }: {
   description: string;
@@ -109,8 +105,7 @@ function AgentConfigField({
   onChange: (next: string) => void;
   options?: readonly SelectOption[];
   placeholder?: string;
-  trailing?: React.ReactNode;
-  type: FieldType;
+  type: AgentConfigFieldType;
 }) {
   return (
     <div className="space-y-1.5">
@@ -125,10 +120,7 @@ function AgentConfigField({
         />
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-foreground">{label}</span>
-            {trailing}
-          </div>
+          <span className="block text-[13px] font-medium text-foreground">{label}</span>
           <input
             aria-label={label}
             autoComplete="off"
@@ -182,16 +174,14 @@ function savedRuntimeSummary(config: AgentConfigMap) {
 }
 
 export function AgentConfigSection({
-  anchorId = "coding-agent",
   canManage,
   defaultFactoryName,
   extraContent,
   initialAgentConfig,
-  initialCursorStatus,
+  initialCursorConnected = false,
   onAgentConfigSaved,
   onCursorStatusChange,
   setFlashMessage,
-  title = "Coding agent",
   workspaceId,
   workspaceSlug,
 }: AgentConfigSectionProps) {
@@ -207,7 +197,7 @@ export function AgentConfigSection({
   const saveInFlightRef = useRef(false);
   const [serverFieldErrors, setServerFieldErrors] = useState<AgentConfigFieldErrors>({});
   const [cursorModels, setCursorModels] = useState<SelectOption[]>([]);
-  const [cursorConnected, setCursorConnected] = useState(initialCursorStatus?.connected ?? false);
+  const [cursorConnected, setCursorConnected] = useState(initialCursorConnected);
 
   if (previousBaselineKey !== baselineAgentKey) {
     const next = baselineAgent ? draftAgentConfig(baselineAgent) : initialAgentConfig;
@@ -235,56 +225,54 @@ export function AgentConfigSection({
     return () => controller.abort();
   }, [cursorConnected, onCursorStatusChange, selectedAgentProvider]);
 
-  const fields: FieldDescriptor[] = useMemo(() => {
-    const allFields: FieldDescriptor[] = [
-      {
-        configKey: "agent_provider",
-        description: AGENT_CONFIG_VISIBLE_FIELDS.agent_provider.description,
-        label: AGENT_CONFIG_VISIBLE_FIELDS.agent_provider.label,
-        options: AGENT_PROVIDER_SELECT_OPTIONS,
-        type: "select",
-      },
-      {
-        configKey: "agent_model",
-        description: AGENT_CONFIG_VISIBLE_FIELDS.agent_model.description,
-        label: AGENT_CONFIG_VISIBLE_FIELDS.agent_model.label,
-        placeholder: getRecommendedAgentModel(selectedAgentProvider),
-        options:
-          selectedAgentProvider === "cursor" && cursorModels.length > 0 ? cursorModels : undefined,
-        type: selectedAgentProvider === "cursor" && cursorModels.length > 0 ? "select" : "text",
-      },
-      {
-        configKey: "agent_effort",
-        description: AGENT_CONFIG_VISIBLE_FIELDS.agent_effort.description,
-        emptyOption: AGENT_EFFORT_EMPTY_OPTION,
-        label: AGENT_CONFIG_VISIBLE_FIELDS.agent_effort.label,
-        options: AGENT_EFFORT_SELECT_OPTIONS,
-        type: "select",
-      },
-      {
-        configKey: "stall_timeout_ms",
-        description: `Time in minutes before a run with no activity is considered stalled (${STALL_TIMEOUT_MINUTE_LIMITS.min}–${STALL_TIMEOUT_MINUTE_LIMITS.max} minutes).`,
-        label: "Stall timeout (minutes)",
-        placeholder: agentConfigValueToDraft(
-          "stall_timeout_ms",
-          RECOMMENDED_AGENT_CONFIG_DEFAULTS.stall_timeout_ms,
-        ),
-        type: "number",
-      },
-      {
-        configKey: "max_retries",
-        description: `Maximum automatic retries for failed agent runs (${AGENT_CONFIG_LIMITS.max_retries.min}–${AGENT_CONFIG_LIMITS.max_retries.max}).`,
-        label: "Max retries",
-        placeholder: "3",
-        type: "number",
-      },
-    ];
+  const allFields: FieldDescriptor[] = [
+    {
+      configKey: "agent_provider",
+      description: AGENT_CONFIG_VISIBLE_FIELDS.agent_provider.description,
+      label: AGENT_CONFIG_VISIBLE_FIELDS.agent_provider.label,
+      options: AGENT_PROVIDER_SELECT_OPTIONS,
+      type: "select",
+    },
+    {
+      configKey: "agent_model",
+      description: AGENT_CONFIG_VISIBLE_FIELDS.agent_model.description,
+      label: AGENT_CONFIG_VISIBLE_FIELDS.agent_model.label,
+      placeholder: getRecommendedAgentModel(selectedAgentProvider),
+      options:
+        selectedAgentProvider === "cursor" && cursorModels.length > 0 ? cursorModels : undefined,
+      type: selectedAgentProvider === "cursor" && cursorModels.length > 0 ? "select" : "text",
+    },
+    {
+      configKey: "agent_effort",
+      description: AGENT_CONFIG_VISIBLE_FIELDS.agent_effort.description,
+      emptyOption: AGENT_EFFORT_EMPTY_OPTION,
+      label: AGENT_CONFIG_VISIBLE_FIELDS.agent_effort.label,
+      options: AGENT_EFFORT_SELECT_OPTIONS,
+      type: "select",
+    },
+    {
+      configKey: "stall_timeout_ms",
+      description: `Time in minutes before a run with no activity is considered stalled (${STALL_TIMEOUT_MINUTE_LIMITS.min}–${STALL_TIMEOUT_MINUTE_LIMITS.max} minutes).`,
+      label: "Stall timeout (minutes)",
+      placeholder: agentConfigValueToDraft(
+        "stall_timeout_ms",
+        RECOMMENDED_AGENT_CONFIG_DEFAULTS.stall_timeout_ms,
+      ),
+      type: "number",
+    },
+    {
+      configKey: "max_retries",
+      description: `Maximum automatic retries for failed agent runs (${AGENT_CONFIG_LIMITS.max_retries.min}–${AGENT_CONFIG_LIMITS.max_retries.max}).`,
+      label: "Max retries",
+      placeholder: "3",
+      type: "number",
+    },
+  ];
 
-    return allFields.filter(
-      (field) =>
-        field.configKey !== "agent_effort" || agentProviderSupportsEffort(selectedAgentProvider),
-    );
-  }, [cursorModels, selectedAgentProvider]);
+  const fields = allFields.filter(
+    (field) =>
+      field.configKey !== "agent_effort" || agentProviderSupportsEffort(selectedAgentProvider),
+  );
 
   const fieldStatuses = fields.map((field) => {
     const draft = drafts[field.configKey];
@@ -452,7 +440,7 @@ export function AgentConfigSection({
           Manage my provider access
         </ButtonLink>
       }
-      anchorId={anchorId}
+      anchorId="runtime"
       disclosure={{
         attention: dirtyFields.length ? "Unsaved changes" : undefined,
         open: dirtyFields.length > 0 || hasErrors,
@@ -472,7 +460,7 @@ export function AgentConfigSection({
           the service credentials set in Runtime &amp; Releases.
         </>
       }
-      title={title}
+      title="Agent runtime"
     >
       <div className="space-y-4">
         <div className={canManage && !blocked ? "ui-sheet space-y-5 p-3 sm:p-4" : "space-y-4"}>
@@ -505,7 +493,6 @@ export function AgentConfigSection({
                     provider={selectedAgentProvider}
                     value={drafts.agent_model}
                     disabled={editorBusy}
-                    showWarning={false}
                     onChange={(model) => handleFieldChange("agent_model", model)}
                   />
                 </Disclosure>

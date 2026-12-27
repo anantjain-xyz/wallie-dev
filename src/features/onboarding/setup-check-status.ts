@@ -1,9 +1,5 @@
 import type { SetupCheckStatus } from "@/components/shared/setup-check-table";
-import {
-  linearConnected,
-  type VerifyChecklistItem,
-  type VerifyChecklistStatusTone,
-} from "@/features/onboarding/runtime-readiness";
+import { linearConnected, type VerifyChecklistItem } from "@/features/onboarding/runtime-readiness";
 import type { OnboardingSetupHealth, WorkspaceOnboardingState } from "@/lib/onboarding/contracts";
 
 /**
@@ -20,15 +16,6 @@ export type SetupCheckStatusContext = {
   onboarding: Pick<WorkspaceOnboardingState, "completedSteps" | "skippedSteps">;
   setupHealth: OnboardingSetupHealth;
 };
-
-export const SETUP_CHECK_STATUS_TONES = {
-  checking: "accent",
-  done: "success",
-  failed: "danger",
-  "needs-action": "warning",
-  skipped: "neutral",
-  waiting: "neutral",
-} as const satisfies Record<SetupCheckStatus, VerifyChecklistStatusTone>;
 
 /**
  * Row names. Provider-neutral on purpose: the connected provider is a fact for the description,

@@ -8,7 +8,7 @@ import {
   EmptyStateIllustrationGraphic,
   EMPTY_STATE_ILLUSTRATION_KEYS,
 } from "@/components/ui/empty-state-illustrations";
-import { EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
+import { EmptyState } from "@/components/ui/page-sections";
 
 const VARIANTS: { description: string; title: string }[] = [
   { description: "A calm, centered sheet for a primary page list.", title: "All caught up" },
@@ -83,7 +83,7 @@ export function EmptyStatesPreview() {
       <section className="mt-10 space-y-4" aria-labelledby="children-heading">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-foreground" id="children-heading">
-            Children slot &amp; ListSheet empty
+            Children slot
           </h2>
           <Button
             className="ui-button"
@@ -110,19 +110,6 @@ export function EmptyStatesPreview() {
             </ul>
           </EmptyState>
         ) : null}
-        <ListSheet
-          empty={
-            <EmptyState
-              density="compact"
-              illustration="search-empty"
-              surface="embedded"
-              title="No rows in this sheet"
-            />
-          }
-          label="Fixture list"
-        >
-          <ListRow name="Hidden row" />
-        </ListSheet>
       </section>
     </main>
   );

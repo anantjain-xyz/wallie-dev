@@ -9,6 +9,8 @@ import {
 } from "@/lib/bots/appearance";
 import { workspaceBotPath } from "@/lib/routes";
 
+import { responseCode } from "./response-code";
+
 /**
  * Several bots per member (docs/architecture/bots.md, "Several bots"): the
  * bot list's entries, the routes' paths and error codes, and the name
@@ -58,21 +60,10 @@ export type BotListEntry = {
 };
 
 /** A bot's profile as `PATCH /api/bots/<botId>` answers it after changing the job, look or colour. */
-export type BotProfile = {
-  id: string;
-  name: string;
-  job: string;
-  look: BotLook;
-  color: BotColor;
-};
+export type BotProfile = Pick<BotListEntry, "id" | "name" | "job" | "look" | "color">;
 
 /** What `PATCH /api/bots/<botId>` may change; at least one field. */
-export type BotProfilePatch = {
-  name?: string;
-  job?: string;
-  look?: BotLook;
-  color?: BotColor;
-};
+export type BotProfilePatch = Partial<Omit<BotProfile, "id">>;
 
 /**
  * A bot's page: the default bot stays at `/wallie`, another bot is
@@ -84,8 +75,8 @@ export function workspaceBotDetailPath(workspaceSlug: string, botId: string | nu
   return botId ? `${base}/${encodeURIComponent(botId)}` : base;
 }
 
-export function botsApiPath(workspaceId?: string) {
-  return workspaceId ? `/api/bots?${new URLSearchParams({ workspaceId })}` : "/api/bots";
+export function botsApiPath() {
+  return "/api/bots";
 }
 
 export function botApiPath(botId: string) {
@@ -308,10 +299,7 @@ export function botManagementErrorFromResponse(
   status: number,
   body: unknown,
 ): BotManagementErrorCode {
-  const code =
-    body && typeof body === "object" && "code" in body && typeof body.code === "string"
-      ? body.code
-      : null;
+  const code = responseCode(body);
   if (code && KNOWN.has(code)) return code as BotManagementErrorCode;
   if (status === 401) return "unauthenticated";
   // `enforceRateLimit` answers 429 without a code.

@@ -22,7 +22,6 @@ export function useReportStepActionState(
     continuePendingLabel,
     onBeforeContinue,
     skipLabel,
-    skippable,
   }: OnboardingStepActionState,
 ) {
   const beforeContinueRef = useRef(onBeforeContinue);
@@ -53,7 +52,6 @@ export function useReportStepActionState(
       ...(continuePendingLabel !== undefined ? { continuePendingLabel } : {}),
       ...(hasBeforeContinue ? { onBeforeContinue: beforeContinue } : {}),
       ...(skipLabel !== undefined ? { skipLabel } : {}),
-      ...(skippable !== undefined ? { skippable } : {}),
     });
   }, [
     beforeContinue,
@@ -66,6 +64,5 @@ export function useReportStepActionState(
     onStepActionStateChange,
     runContinueAction,
     skipLabel,
-    skippable,
   ]);
 }

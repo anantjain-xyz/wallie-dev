@@ -9,7 +9,9 @@ import { EmptyState } from "@/components/ui/page-sections";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
+  type ConnectionStatus,
   type CredentialDraftState,
+  formatStatusDate,
   ProviderAccessStatusFeedback,
   providerActionError,
   readProviderJson,
@@ -50,12 +52,8 @@ export interface OpenCodeProviderCredentialStatus {
   updatedAt: string;
 }
 
-export interface OpenCodeConnectionStatus {
-  checkedAt: string;
-  connected: boolean;
-  credentialTag?: string;
+export interface OpenCodeConnectionStatus extends ConnectionStatus {
   providers?: OpenCodeProviderCredentialStatus[];
-  updatedAt?: string | null;
 }
 
 interface OpenCodeConnectionPanelProps {
@@ -264,7 +262,9 @@ export function OpenCodeConnectionPanel({
             label="Key saved"
             meta={
               status.updatedAt ? (
-                <time dateTime={status.updatedAt}>Updated {formatDate(status.updatedAt)}</time>
+                <time dateTime={status.updatedAt}>
+                  Updated {formatStatusDate(status.updatedAt)}
+                </time>
               ) : null
             }
             state="saved"
@@ -309,7 +309,7 @@ export function OpenCodeConnectionPanel({
                         successMessage: "OpenCode Zen API key removed.",
                         subject: current.updatedAt ? (
                           <time dateTime={current.updatedAt}>
-                            Updated {formatDate(current.updatedAt)}
+                            Updated {formatStatusDate(current.updatedAt)}
                           </time>
                         ) : undefined,
                         title: "Remove your OpenCode Zen API key?",
@@ -389,7 +389,7 @@ export function OpenCodeConnectionPanel({
                     meta={
                       <>
                         {name ? <code translate="no">{id}</code> : null}{" "}
-                        <time dateTime={updatedAt}>Updated {formatDate(updatedAt)}</time>
+                        <time dateTime={updatedAt}>Updated {formatStatusDate(updatedAt)}</time>
                       </>
                     }
                     state="saved"
@@ -448,7 +448,7 @@ export function OpenCodeConnectionPanel({
                               successMessage: `API key removed for ${id}.`,
                               subject: (
                                 <time dateTime={selected.updatedAt}>
-                                  Updated {formatDate(selected.updatedAt)}
+                                  Updated {formatStatusDate(selected.updatedAt)}
                                 </time>
                               ),
                               title: (
@@ -527,14 +527,4 @@ export function OpenCodeConnectionPanel({
       {removal.dialog}
     </div>
   );
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }

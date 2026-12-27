@@ -54,7 +54,6 @@ function repository(
       updatedAt: "2026-05-16T18:00:00.000Z",
     },
     profile: null,
-    repoId: 100,
     ...overrides,
   };
 }

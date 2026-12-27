@@ -1,5 +1,5 @@
 import { SegmentedControl } from "@/components/insights/filter-bar";
-import { formatCount, formatNumber } from "@/components/insights/format";
+import { formatCount, formatNumber, capitalize, plural } from "@/components/insights/format";
 import { Legend } from "@/components/insights/legend";
 import { RankedBars } from "@/components/insights/marks";
 import { compareMeasures, Delta } from "@/components/insights/stat-tiles";
@@ -8,13 +8,11 @@ import { ContentSection } from "@/components/ui/page-sections";
 import { type AnalyticsLabels, throughputLabel } from "./analytics-labels";
 import {
   attributionLabel,
-  capitalize,
   compareThroughput,
   dimensionNouns,
   isAttributionBucket,
   mergedTile,
   partialThroughputCoverage,
-  plural,
   previousLabel,
   throughputOf,
   throughputRows,

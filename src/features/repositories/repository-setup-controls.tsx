@@ -26,13 +26,9 @@ type RepositorySetupControlsProps = {
   canManage: boolean;
   onChange: (repositoryId: string, onboarding: RepositoryOnboardingState) => void;
   repository: WorkspaceGitHubRepository;
-  setMessage?: (message: FlashMessage | null) => void;
+  setMessage: (message: FlashMessage | null) => void;
   workspaceId: string;
 };
-
-function noopMessage() {
-  return undefined;
-}
 
 function RepoPropertyIcon({
   type,
@@ -198,13 +194,13 @@ export function useRepositorySetupActions({
   onChange,
   onConfirmedReady,
   onPendingChange,
-  setMessage = noopMessage,
+  setMessage,
   workspaceId,
 }: {
   onChange: (repositoryId: string, onboarding: RepositoryOnboardingState) => void;
   onConfirmedReady?: () => void;
   onPendingChange?: (pending: boolean) => void;
-  setMessage?: (message: FlashMessage | null) => void;
+  setMessage: (message: FlashMessage | null) => void;
   workspaceId: string;
 }) {
   const startOnboarding = useApiAction<RepositoryOnboardingResponse, [repositoryId: string]>({
@@ -325,7 +321,7 @@ export function RepositorySetupControls({
   canManage,
   onChange,
   repository,
-  setMessage = noopMessage,
+  setMessage,
   workspaceId,
 }: RepositorySetupControlsProps) {
   const [confirmManual, setConfirmManual] = useState(false);
@@ -336,11 +332,8 @@ export function RepositorySetupControls({
     workspaceId,
   });
 
-  const setupSkillsAreCurrent = hasCurrentWallieSkills(repository.onboarding);
-  const showInstallSkillsAction =
-    repository.onboarding.status !== "ready" || !setupSkillsAreCurrent;
+  const showInstallSkillsAction = !hasCurrentWallieSkills(repository.onboarding);
   const showManualSetupAction = repository.onboarding.status !== "ready";
-  const setupActionBusy = actions.busy;
 
   return (
     <>
@@ -363,7 +356,7 @@ export function RepositorySetupControls({
           ) : null}
           <Button
             className="ui-button-primary"
-            disabled={!canManage || repository.isArchived || setupActionBusy}
+            disabled={!canManage || repository.isArchived || actions.busy}
             onClick={() => void actions.prepare(repository.id)}
             type="button"
           >
@@ -387,7 +380,7 @@ export function RepositorySetupControls({
           trigger={
             <Button
               className="ui-button"
-              disabled={!canManage || repository.isArchived || setupActionBusy}
+              disabled={!canManage || repository.isArchived || actions.busy}
               type="button"
             >
               Confirm manual installation

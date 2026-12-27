@@ -43,21 +43,16 @@ const LINEAR_ROUTE_ACTIONS: Record<LinearRouteKey, string> = {
   todo: "Start current stage",
 };
 
-function joinStatuses(values: readonly string[]): string {
-  return values.join(", ");
-}
-
 export function splitStatuses(value: string): string[] {
-  const statuses = value
+  return value
     .split(/[,\n]/)
     .map((entry) => entry.trim())
     .filter(Boolean);
-  return statuses;
 }
 
 function draftFromConfig(routing: LinearRoutingConfig): LinearStatusMappingsDraft {
   return Object.fromEntries(
-    LINEAR_ROUTE_KEYS.map((key) => [key, joinStatuses(routing.statusMappings[key])]),
+    LINEAR_ROUTE_KEYS.map((key) => [key, routing.statusMappings[key].join(", ")]),
   ) as LinearStatusMappingsDraft;
 }
 

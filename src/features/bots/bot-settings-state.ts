@@ -1,12 +1,12 @@
+import { BOT_INSTRUCTIONS_MAX_CHARACTERS, codePointLength } from "@/lib/bots/contracts";
+import type { BotSpendAxis } from "@/lib/bots/spend-contracts";
+
 import {
-  BOT_INSTRUCTIONS_MAX_CHARACTERS,
-  botInstructionsLength,
   normalizeBotInstructions,
   type BotInstructionsProblem,
   type BotInstructionsSaved,
   type BotSettingsErrorCode,
   type BotSettingsPayload,
-  type BotUsageAxis,
   type BotUsageWindow,
   type BotUsageWindowName,
 } from "./bot-settings-contracts";
@@ -124,16 +124,14 @@ export function botSettingsDirty(state: Pick<BotSettingsState, "draft" | "saved"
 export const BOT_INSTRUCTIONS_COUNTER_FROM = Math.floor(BOT_INSTRUCTIONS_MAX_CHARACTERS * 0.8);
 
 export type BotInstructionsCounter = {
-  length: number;
   over: number;
   text: string;
 } | null;
 
 export function botInstructionsCounter(draft: string): BotInstructionsCounter {
-  const length = botInstructionsLength(normalizeBotInstructions(draft));
+  const length = codePointLength(normalizeBotInstructions(draft));
   if (length < BOT_INSTRUCTIONS_COUNTER_FROM) return null;
   return {
-    length,
     over: Math.max(0, length - BOT_INSTRUCTIONS_MAX_CHARACTERS),
     text: `${length.toLocaleString("en-US")} / ${BOT_INSTRUCTIONS_MAX_CHARACTERS.toLocaleString("en-US")}`,
   };
@@ -143,8 +141,7 @@ export function botInstructionsProblemCopy(problem: BotInstructionsProblem, draf
   if (problem === "control_characters") {
     return "Remove the hidden control characters (often pasted from another app). Tabs and line breaks are fine.";
   }
-  const over =
-    botInstructionsLength(normalizeBotInstructions(draft)) - BOT_INSTRUCTIONS_MAX_CHARACTERS;
+  const over = codePointLength(normalizeBotInstructions(draft)) - BOT_INSTRUCTIONS_MAX_CHARACTERS;
   return `Shorten the instructions by ${over.toLocaleString("en-US")} character${over === 1 ? "" : "s"}.`;
 }
 
@@ -205,7 +202,7 @@ function plural(count: number, one: string, many: string) {
 }
 
 /** One usage figure with what it covers. */
-export function botUsageCell(axis: BotUsageAxis, format: (value: number) => string): BotUsageCell {
+export function botUsageCell(axis: BotSpendAxis, format: (value: number) => string): BotUsageCell {
   const total = axis.recordedCalls + axis.notRecordedCalls;
   if (total === 0) return { value: "—", coverage: null };
   if (axis.sum === null) {
@@ -257,11 +254,7 @@ export function formatBotTokens(value: number) {
 export function formatBotCost(value: number) {
   if (value === 0) return "$0.00";
   if (value < 0.01) {
-    const text = value.toLocaleString("en-US", {
-      maximumSignificantDigits: 2,
-      maximumFractionDigits: 6,
-    });
-    return `$${text}`;
+    return `$${value.toLocaleString("en-US", { maximumSignificantDigits: 2 })}`;
   }
   return `$${value.toLocaleString("en-US", {
     maximumFractionDigits: value < 1 ? 4 : 2,

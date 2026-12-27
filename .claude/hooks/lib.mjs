@@ -43,14 +43,21 @@ const KILLED_GROUP_MS = 5_000;
  */
 export function runGroup(command, args, { timeout, ...options }) {
   return new Promise((resolve) => {
+    let output = "";
+    let signal = null;
+    let giveUp;
+    const onSignal = (name) => {
+      signal = name;
+      killGroup();
+    };
+    // Before the start: a signal that arrives right after it must not end this
+    // hook while the command keeps running.
+    for (const name of STOP_SIGNALS) process.on(name, onSignal);
     const child = spawn(command, args, {
       stdio: ["ignore", "pipe", "pipe"],
       ...options,
       detached: true, // The child leads a new group, whose id is its pid.
     });
-    let output = "";
-    let signal = null;
-    let giveUp;
     child.stdout.setEncoding("utf8").on("data", (chunk) => (output += chunk));
     child.stderr.setEncoding("utf8").on("data", (chunk) => (output += chunk));
 
@@ -73,12 +80,7 @@ export function runGroup(command, args, { timeout, ...options }) {
       }
       giveUp ??= setTimeout(() => finish(null), KILLED_GROUP_MS);
     };
-    const onSignal = (name) => {
-      signal = name;
-      killGroup();
-    };
     const limit = setTimeout(killGroup, timeout);
-    for (const name of STOP_SIGNALS) process.on(name, onSignal);
     child.on("error", () => finish(null));
     // "close" follows the exit of every process that still holds the output.
     child.on("close", (status) => finish(status));

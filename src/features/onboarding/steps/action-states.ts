@@ -60,18 +60,14 @@ export function repositoryStepActionState(
     ? requestedRepositoryId
     : null;
   const { primaryRepositoryProfile, repositorySetup } = data.setupHealth;
-  return blockedOrReady(
-    repositoryChecklistBlockedReason({
+  return {
+    continueBlockedReason: repositoryChecklistBlockedReason({
       commandsSaved:
         primaryRepositoryProfile.configured &&
         primaryRepositoryProfile.repositoryId === selectedRepositoryId,
       skillsStatus: selectedRepositoryId ? repositorySetup.status : null,
     }),
-  );
-}
-
-function blockedOrReady(reason: string | null) {
-  return reason ? blocked(reason) : ready();
+  };
 }
 
 /** The Pipeline step was reviewed before: setup finished once, or the step is done. */

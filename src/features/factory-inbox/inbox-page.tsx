@@ -17,6 +17,7 @@ import {
   sessionInlineStatusClass,
   SessionsWorkbench,
 } from "@/features/sessions/components/sessions-workbench";
+import { isOnline } from "@/features/wallie/realtime-recovery";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import { useOptionalPendingInbox } from "@/features/factory-inbox/inbox-pending-context";
 import {
@@ -73,10 +74,6 @@ class InboxRefreshError extends Error {
 
 function isInboxAccessDenied(error: unknown) {
   return error instanceof InboxRefreshError && [401, 403, 404].includes(error.status);
-}
-
-function isOnline() {
-  return typeof navigator === "undefined" || navigator.onLine;
 }
 
 export function FactoryInboxPage({

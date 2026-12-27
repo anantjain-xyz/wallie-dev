@@ -5,11 +5,11 @@ import { useId, type FormEvent } from "react";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
+import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/lib/bots/contracts";
 import type { BotMemberSpend } from "@/lib/bots/spend-contracts";
 import { cn } from "@/lib/utils";
 
 import {
-  BOT_INSTRUCTIONS_MAX_CHARACTERS,
   botInstructionsProblem,
   type BotUsageSummary,
   type BotUsageWindow,

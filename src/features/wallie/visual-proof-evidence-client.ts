@@ -2,23 +2,16 @@
 
 import { useEffect, useState } from "react";
 
-import { fetchBrowserEvidenceAsset } from "./browser-evidence-client";
 import {
-  exactVisualProofsSchema,
+  browserEvidencePath,
   visualProofDownloadPath,
-  visualProofsPath,
-  visualProofScopeSelection,
-  type VisualProofRecord,
-  type VisualProofsScope,
-} from "./visual-proof-evidence-contracts";
+  type SessionEvidenceScope,
+} from "./browser-evidence-contracts";
+import { exactVisualProofsSchema, type VisualProofRecord } from "./visual-proof-evidence-contracts";
 
-export function useVisualProofs(scope: VisualProofsScope, expanded: boolean) {
-  const selection = visualProofScopeSelection(scope);
-  const endpoint = scope.trial
-    ? `${scope.trial.endpoint}/visual-proofs`
-    : visualProofsPath(scope.sessionId, selection);
-  const runId = scope.trial?.runId ?? scope.runId;
-  const commitSha = scope.trial?.commitSha;
+export function useVisualProofs(scope: SessionEvidenceScope, expanded: boolean) {
+  const { runId } = scope;
+  const endpoint = browserEvidencePath(scope.sessionId, scope);
   const [request, setRequest] = useState(0);
   const [result, setResult] = useState<VisualProofRecord[] | "unavailable" | null>(null);
   useEffect(() => {
@@ -32,21 +25,15 @@ export function useVisualProofs(scope: VisualProofsScope, expanded: boolean) {
         });
         if (!response.ok) throw new Error("Visual proof request failed.");
         const { visualProofs } = exactVisualProofsSchema.parse(await response.json());
-        if (
-          visualProofs.some(
-            (proof) =>
-              (runId !== undefined && proof.run_id !== runId) ||
-              (commitSha !== undefined && proof.commitSha !== commitSha),
-          )
-        )
-          throw new Error("Visual proof belongs to a different revision.");
+        if (runId !== undefined && visualProofs.some((proof) => proof.run_id !== runId))
+          throw new Error("Visual proof belongs to a different run.");
         if (!controller.signal.aborted) setResult(visualProofs);
       } catch {
         if (!controller.signal.aborted) setResult("unavailable");
       }
     })();
     return () => controller.abort();
-  }, [commitSha, endpoint, expanded, request, runId]);
+  }, [endpoint, expanded, request, runId]);
 
   return {
     result,
@@ -58,9 +45,6 @@ export function useVisualProofs(scope: VisualProofsScope, expanded: boolean) {
   };
 }
 
-export function visualProofPath(scope: VisualProofsScope, proof: VisualProofRecord) {
-  const selection = visualProofScopeSelection(scope);
-  return visualProofDownloadPath(scope.trial ? "" : scope.sessionId, proof.id, selection);
+export function visualProofPath(scope: SessionEvidenceScope, proof: VisualProofRecord) {
+  return visualProofDownloadPath(scope.sessionId, proof.id, scope);
 }
-
-export { fetchBrowserEvidenceAsset as fetchVisualProof };

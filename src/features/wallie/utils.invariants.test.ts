@@ -20,10 +20,7 @@ describe("wallie blocking reasons", () => {
               ...chosen,
               connected: status === "connected",
               lastValidationError: null,
-              projectId: null,
-              projectName: null,
               status,
-              teamId: null,
             };
             const sandboxReasons = buildWallieBlockingReasons({
               hasActiveRun,

@@ -34,17 +34,10 @@ export type RuntimeRequirement = {
 
 export type RuntimeReadiness = {
   canComplete: boolean;
-  invalidConfig: Array<{
-    error: string;
-    key: AgentConfigKey;
-  }>;
-  missingDefaultKeys: AgentConfigKey[];
   model: string;
   provider: AgentProvider;
   requirements: RuntimeRequirement[];
 };
-
-export type VerifyChecklistStatusTone = "accent" | "danger" | "neutral" | "success" | "warning";
 
 export type VerifyChecklistItem = {
   detail: string;
@@ -61,7 +54,6 @@ export type VerifyChecklistItem = {
   label: string;
   passed: boolean;
   statusLabel?: string;
-  statusTone?: VerifyChecklistStatusTone;
   step: WorkspaceOnboardingStep;
 };
 
@@ -134,37 +126,21 @@ export function buildRuntimeReadiness(input: {
 }): RuntimeReadiness {
   const provider = resolveProvider(input.agentConfig);
   const model = resolveModel(input.agentConfig);
-  const missingDefaultKeys = ALLOWED_AGENT_CONFIG_KEYS.filter(
-    (key) => input.agentConfig[key] === undefined,
-  );
-  const invalidConfig = ALLOWED_AGENT_CONFIG_KEYS.flatMap((key) => {
-    const value = resolveAgentConfigValue(key, input.agentConfig);
-    const parsed = parseAgentConfigValue(key, value);
-    return parsed.ok ? [] : [{ key, error: parsed.error }];
-  });
   const providerModelValid = modelMatchesProvider(provider, model);
-  if (!providerModelValid) {
-    invalidConfig.push({
-      key: "agent_model",
-      error:
-        provider === "codex"
-          ? 'Model must start with "gpt-", "o1", "o3", or "o4" for Codex.'
-          : provider === "claude-code"
-            ? 'Model must start with "claude-" for Claude Code.'
-            : provider === "cursor"
-              ? "Select a model returned by your Cursor account."
-              : 'Model must use a lowercase "<provider-id>/<model-id>" identifier.',
-    });
-  }
+  const configValid =
+    providerModelValid &&
+    ALLOWED_AGENT_CONFIG_KEYS.every(
+      (key) => parseAgentConfigValue(key, resolveAgentConfigValue(key, input.agentConfig)).ok,
+    );
 
   const requirements: RuntimeRequirement[] = [
     {
-      detail: invalidConfig.length
-        ? "Review the highlighted agent settings."
-        : "The agent settings meet the setup requirements.",
+      detail: configValid
+        ? "The agent settings meet the setup requirements."
+        : "Review the highlighted agent settings.",
       id: "agent-config",
       label: "Agent settings",
-      passed: invalidConfig.length === 0,
+      passed: configValid,
       step: "runtime",
     },
   ];
@@ -272,8 +248,6 @@ export function buildRuntimeReadiness(input: {
 
   return {
     canComplete: requirements.every((requirement) => requirement.passed),
-    invalidConfig,
-    missingDefaultKeys,
     model,
     provider,
     requirements,
@@ -306,13 +280,9 @@ export function capabilityCheckMatchesCurrentSetup(health: OnboardingSetupHealth
   const latestCheck = health.latestSandboxCapabilityCheck;
   if (!latestCheck) return false;
   const runtime = buildRuntimeReadiness({
+    ...health,
     agentConfig: health.agentConfig.values,
-    claudeCodeConnection: health.claudeCodeConnection,
-    codexConnection: health.codexConnection,
-    cursorConnection: health.cursorConnection,
-    openCodeConnection: health.openCodeConnection,
     primaryRepositoryId: health.primaryRepositoryProfile.repositoryId,
-    repositorySetup: health.repositorySetup,
   });
   const primaryRepositoryId = health.primaryRepositoryProfile.repositoryId;
   return (
@@ -320,17 +290,6 @@ export function capabilityCheckMatchesCurrentSetup(health: OnboardingSetupHealth
     latestCheck.githubRepositoryId === primaryRepositoryId &&
     capabilityCheckMatchesAgent(latestCheck, runtime) &&
     capabilityCheckMatchesSandboxConnection(latestCheck, health.sandboxConnection)
-  );
-}
-
-function capabilityCheckIsPendingSandboxMetadata(
-  check: NonNullable<OnboardingSetupHealth["latestSandboxCapabilityCheck"]>,
-) {
-  return (
-    check.status === "running" &&
-    check.sandboxProvider === null &&
-    check.sandboxVercelTeamId === null &&
-    check.sandboxVercelProjectId === null
   );
 }
 
@@ -351,13 +310,9 @@ export function buildVerifyChecklist(input: {
   onboarding: WorkspaceOnboardingState;
 }): VerifyChecklistItem[] {
   const runtimeReadiness = buildRuntimeReadiness({
+    ...input.health,
     agentConfig: input.agentConfig,
-    claudeCodeConnection: input.health.claudeCodeConnection,
-    codexConnection: input.health.codexConnection,
-    cursorConnection: input.health.cursorConnection,
-    openCodeConnection: input.health.openCodeConnection,
     primaryRepositoryId: input.health.primaryRepositoryProfile.repositoryId,
-    repositorySetup: input.health.repositorySetup,
   });
   const completedSteps = new Set(input.onboarding.completedSteps);
   const skippedSteps = new Set(input.onboarding.skippedSteps);
@@ -369,26 +324,25 @@ export function buildVerifyChecklist(input: {
     latestCheckMatchesPrimaryRepository &&
     latestCheck !== null &&
     capabilityCheckMatchesAgent(latestCheck, runtimeReadiness) &&
-    (capabilityCheckMatchesSandboxConnection(latestCheck, sandboxConnection) ||
-      capabilityCheckIsPendingSandboxMetadata(latestCheck));
+    capabilityCheckMatchesSandboxConnection(latestCheck, sandboxConnection);
   const latestSelectedRepositoryCheckStatus = latestCheckMatchesPrimaryRepository
     ? latestCheckMatchesSandboxConnection
       ? latestCheck?.status
       : "stale"
     : null;
-  const sandboxStatus = !sandboxConnection.connected
-    ? ({ label: "Blocked", tone: "warning" } as const)
+  const sandboxStatusLabel = !sandboxConnection.connected
+    ? "Blocked"
     : latestSelectedRepositoryCheckStatus === "success"
-      ? ({ label: "Ready", tone: "success" } as const)
+      ? "Ready"
       : latestSelectedRepositoryCheckStatus === "running"
-        ? ({ label: "Running", tone: "accent" } as const)
+        ? "Running"
         : latestSelectedRepositoryCheckStatus === "error"
-          ? ({ label: "Failed", tone: "danger" } as const)
+          ? "Failed"
           : latestSelectedRepositoryCheckStatus === "stale"
-            ? ({ label: "Stale", tone: "warning" } as const)
+            ? "Stale"
             : primaryRepositoryId
-              ? ({ label: "Not started", tone: "neutral" } as const)
-              : ({ label: "Unavailable", tone: "neutral" } as const);
+              ? "Not started"
+              : "Unavailable";
   const stepSatisfied = (step: WorkspaceOnboardingStep) =>
     completedSteps.has(step) || (canSkipOnboardingStep(step) && skippedSteps.has(step));
   const useSetupHealth = input.mode === "settings";
@@ -403,20 +357,6 @@ export function buildVerifyChecklist(input: {
   const runtimePassed = useSetupHealth
     ? input.health.agentConfig.configured || stepSatisfied("runtime")
     : stepSatisfied("runtime");
-
-  // In onboarding mode these three items track *step completion*, not readiness —
-  // a seeded pipeline can be "Ready" in Health while its step is still unfinished.
-  // Label that state as "Not finished" (neutral) instead of "Blocked" (warning) so
-  // the checklist never contradicts the Health panel for the same noun. Settings
-  // mode already tracks readiness, so its default Ready/Blocked vocabulary stands.
-  const stepCompletionStatus = (
-    passed: boolean,
-  ): Pick<VerifyChecklistItem, "statusLabel" | "statusTone"> | undefined =>
-    useSetupHealth
-      ? undefined
-      : passed
-        ? { statusLabel: "Done", statusTone: "success" }
-        : { statusLabel: "Not finished", statusTone: "neutral" };
 
   return [
     {
@@ -470,7 +410,6 @@ export function buildVerifyChecklist(input: {
       label: useSetupHealth ? "Pipeline configured" : "Pipeline review",
       passed: pipelinePassed,
       step: "pipeline",
-      ...stepCompletionStatus(pipelinePassed),
     },
     {
       detail: useSetupHealth
@@ -486,7 +425,6 @@ export function buildVerifyChecklist(input: {
       label: useSetupHealth ? "Linear configured" : "Linear completed",
       passed: linearPassed,
       step: "linear",
-      ...stepCompletionStatus(linearPassed),
     },
     {
       detail: useSetupHealth
@@ -502,7 +440,6 @@ export function buildVerifyChecklist(input: {
       label: "Agent settings",
       passed: runtimePassed,
       step: "runtime",
-      ...stepCompletionStatus(runtimePassed),
     },
     {
       detail: runtimeReadiness.canComplete
@@ -521,8 +458,6 @@ export function buildVerifyChecklist(input: {
       id: "sandbox-connection",
       label: "Sandbox connected",
       passed: sandboxConnection.connected,
-      statusLabel: sandboxConnection.connected ? "Ready" : "Blocked",
-      statusTone: sandboxConnection.connected ? "success" : "warning",
       step: "sandbox",
     },
     {
@@ -544,8 +479,7 @@ export function buildVerifyChecklist(input: {
       id: "sandbox",
       label: "Sandbox capability check",
       passed: sandboxConnection.connected && latestSelectedRepositoryCheckStatus === "success",
-      statusLabel: sandboxStatus.label,
-      statusTone: sandboxStatus.tone,
+      statusLabel: sandboxStatusLabel,
       step: "verify",
     },
   ];

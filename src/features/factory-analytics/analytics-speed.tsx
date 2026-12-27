@@ -1,11 +1,10 @@
-import { formatCount, formatDuration } from "@/components/insights/format";
+import { formatCount, formatDuration, capitalize } from "@/components/insights/format";
 import { Legend } from "@/components/insights/legend";
 import { Dumbbell, Meter, RankedBars } from "@/components/insights/marks";
 import { compareMeasures, Delta } from "@/components/insights/stat-tiles";
 import { ContentSection } from "@/components/ui/page-sections";
 
 import {
-  capitalize,
   classifiedPhases,
   compareFlow,
   deliveryTile,

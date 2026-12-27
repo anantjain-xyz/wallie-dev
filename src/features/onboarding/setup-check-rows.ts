@@ -10,11 +10,9 @@ import {
   resolveAgentConfigValue,
   type RuntimeReadiness,
   type VerifyChecklistItem,
-  type VerifyChecklistStatusTone,
 } from "@/features/onboarding/runtime-readiness";
 import {
   SETUP_CHECK_LABELS,
-  SETUP_CHECK_STATUS_TONES,
   setupCheckStatus,
   setupCheckWaitingOn,
   type SetupCheckId,
@@ -31,8 +29,7 @@ import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 /**
  * Row model for the Verify step's setup checks. It reads the existing verification checklist
  * (`getSetupVerificationChecklist`) and adds what a table row needs: one of six statuses, the
- * checks a row is waiting on, and the action that fixes it. It leaves the checklist's own
- * `statusLabel` strings alone: the page client and the step header still branch on them.
+ * checks a row is waiting on, and the action that fixes it.
  */
 
 export type SetupCheckAction =
@@ -59,7 +56,6 @@ export type SetupCheckRow = {
   label: string;
   status: SetupCheckStatus;
   statusLabel: (typeof SETUP_CHECK_STATUS_LABELS)[SetupCheckStatus];
-  statusTone: VerifyChecklistStatusTone;
   statusValue: SetupCheckTableBaseRow["statusValue"];
   /** The onboarding step this check belongs to. */
   step: WorkspaceOnboardingStep;
@@ -167,7 +163,6 @@ export function buildSetupCheckRows(
       label: SETUP_CHECK_LABELS[item.id],
       status,
       statusLabel: SETUP_CHECK_STATUS_LABELS[status],
-      statusTone: SETUP_CHECK_STATUS_TONES[status],
       statusValue: SETUP_CHECK_STATUS_VALUES[status],
       step: item.step,
       waitingOn,

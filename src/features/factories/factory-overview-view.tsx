@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
+import { capitalize, plural } from "@/components/insights/format";
 import { ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { ContentSection, ListSheet } from "@/components/ui/page-sections";
@@ -47,20 +48,6 @@ const managerOnlyRows = new Set([
   "Memory",
   "Access",
 ]);
-
-function plural(count: number, singular: string, pluralForm = `${singular}s`) {
-  return `${count} ${count === 1 ? singular : pluralForm}`;
-}
-
-function capitalize(text: string) {
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-}
-
-function formatProvider(provider: string) {
-  return provider in AGENT_PROVIDER_LABELS
-    ? AGENT_PROVIDER_LABELS[provider as keyof typeof AGENT_PROVIDER_LABELS]
-    : provider;
-}
 
 function stageList(names: readonly string[]) {
   return names.length ? names.join(" → ") : null;
@@ -138,17 +125,18 @@ export function FactoryOverviewView({
         details: ["Couldn’t load custom workflows. Open Workflows to try again."],
       };
     }
+    const none = workflows.total === 0 && !workflows.hasMore;
+    const count = workflows.hasMore
+      ? `more than ${workflows.total} custom workflows`
+      : plural(workflows.total, "custom workflow");
     let summary: string;
-    if (workflows.total === 0 && !workflows.hasMore) {
+    if (none) {
       summary = unpublished
         ? `Sessions will run ${defaultStages}. Custom workflows can be edited after the first release.`
         : published
           ? `Sessions run ${defaultStages}. No custom workflows yet.`
           : "No custom workflows yet.";
     } else {
-      const count = workflows.hasMore
-        ? `more than ${workflows.total} custom workflows`
-        : plural(workflows.total, "custom workflow");
       const split = workflows.hasMore
         ? ""
         : workflows.publishedCount === 0
@@ -164,12 +152,7 @@ export function FactoryOverviewView({
       alert: blocked.length
         ? `${workflows.hasMore ? "at least " : ""}${plural(blocked.length, "workflow")} can’t start sessions`
         : undefined,
-      brief:
-        workflows.total === 0 && !workflows.hasMore
-          ? "default stages"
-          : workflows.hasMore
-            ? `more than ${workflows.total} custom workflows`
-            : plural(workflows.total, "custom workflow"),
+      brief: none ? "default stages" : count,
       details: [
         summary,
         ...blocked.map((workflow) => (
@@ -728,7 +711,7 @@ function LiveRelease({
                 <MetadataItem label="Repository" value={release.repositoryName ?? "Unavailable"} />
                 <MetadataItem
                   label="Model"
-                  value={`${formatProvider(release.agentProvider)} · ${release.agentModel}`}
+                  value={`${AGENT_PROVIDER_LABELS[release.agentProvider]} · ${release.agentModel}`}
                 />
                 {/* Sandbox and Runs as, with live status for the viewer. */}
                 <FactoryEffectiveCredentials

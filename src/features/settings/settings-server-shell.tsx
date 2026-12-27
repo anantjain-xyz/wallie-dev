@@ -5,12 +5,9 @@ import { SettingsFrame } from "@/features/settings/settings-frame";
 import { OmitSettingsOutline } from "@/features/settings/settings-outline";
 import {
   categorySectionsClass,
-  SettingsSectionError,
   SettingsSectionFallback,
 } from "@/features/settings/settings-shared-sections";
 import { WorkspacePersonalProfile } from "@/features/settings/workspace-member-settings";
-
-export { SettingsSectionError, SettingsSectionFallback };
 
 type SettingsSectionsProps = {
   archivedBots?: ReactNode;

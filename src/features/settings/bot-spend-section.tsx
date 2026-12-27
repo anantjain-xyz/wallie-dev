@@ -197,14 +197,6 @@ export function BotSpendSectionView({
   );
 }
 
-async function readJson(response: Response) {
-  try {
-    return (await response.json()) as unknown;
-  } catch {
-    return null;
-  }
-}
-
 /** Loads and saves the workspace's bot spending limits through its route. */
 export function BotSpendSection({ workspaceId }: { workspaceId: string }) {
   const [load, setLoad] = useState<BotSpendSectionViewProps["load"]>("loading");
@@ -223,7 +215,7 @@ export function BotSpendSection({ workspaceId }: { workspaceId: string }) {
           cache: "no-store",
           signal: controller.signal,
         });
-        const body = await readJson(response);
+        const body: unknown = await response.json().catch(() => null);
         if (controller.signal.aborted) return;
         if (!response.ok) {
           setLoad("failed");
@@ -277,7 +269,7 @@ export function BotSpendSection({ workspaceId }: { workspaceId: string }) {
           expectedRevision: payload.limits.revision,
         } satisfies WorkspaceBotSpendUpdate),
       });
-      const body = await readJson(response);
+      const body: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         setMessage({
           kind: "error",

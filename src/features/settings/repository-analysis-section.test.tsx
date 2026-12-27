@@ -19,19 +19,7 @@ it("keeps the original repository's draft accessible after a conflict and resume
   const initialData: SettingsPageData = {
     ...setup,
     github: { ...setup.github, repositories: [...setup.github.repositories, nextRepository] },
-    latestSandboxCapabilityCheck: null,
-    usage: {
-      totalCostUsd: 0,
-      totalInputTokens: 0,
-      totalOutputTokens: 0,
-      totalRuns: 0,
-      tokensUnavailable: false,
-      costUnavailable: false,
-      hasEstimatedTokens: false,
-      hasEstimatedCost: false,
-    },
     workspace: { ...setup.workspace, avatarUrl: null },
-    workspaceInvitations: [],
   };
   const optimistic = {
     action: "repository-selection",

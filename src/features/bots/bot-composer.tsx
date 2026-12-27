@@ -25,18 +25,23 @@ import { pastedImageFiles, type BotImageDraft } from "./bot-image-drafts";
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
 import { blankBotMessage } from "./bot-thread-state";
 
-const COUNTER_FROM = BOT_MESSAGE_MAX_CHARACTERS - 1_000;
+/** From this length on, the composer shows its character counter. */
+export const BOT_COMPOSER_COUNTER_FROM = BOT_MESSAGE_MAX_CHARACTERS - 1_000;
 
-/** Browsers without `field-sizing` grow the textarea here, up to 30% of the viewport. */
-function useAutosize(ref: RefObject<HTMLTextAreaElement | null>, value: string) {
+/** Browsers without `field-sizing` grow the textarea here, up to `maxPx` or 30% of the viewport. */
+export function useAutosize(
+  ref: RefObject<HTMLTextAreaElement | null>,
+  value: string,
+  maxPx?: number,
+) {
   useLayoutEffect(() => {
     const textarea = ref.current;
     if (!textarea || typeof CSS === "undefined" || CSS.supports?.("field-sizing", "content")) {
       return;
     }
     textarea.style.height = "auto";
-    textarea.style.height = `${Math.min(textarea.scrollHeight + 2, window.innerHeight * 0.3)}px`;
-  }, [ref, value]);
+    textarea.style.height = `${Math.min(textarea.scrollHeight + 2, maxPx ?? window.innerHeight * 0.3)}px`;
+  }, [maxPx, ref, value]);
 }
 
 function SendIcon() {
@@ -366,7 +371,7 @@ export function BotComposer({
               </span>
             </>
           )}
-          {length >= COUNTER_FROM ? (
+          {length >= BOT_COMPOSER_COUNTER_FROM ? (
             <p
               className={cn("me-2 text-xs tabular-nums", overLimit ? "text-danger" : "text-muted")}
               id={counterId}

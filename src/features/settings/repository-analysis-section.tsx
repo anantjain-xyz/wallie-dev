@@ -34,7 +34,6 @@ import type {
   WorkspaceOnboardingConflictResponse,
   WorkspaceOnboardingMutationDelta,
   WorkspaceOnboardingMutationErrorResponse,
-  WorkspaceOnboardingUpdatePayload,
 } from "@/lib/onboarding/contracts";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts";
@@ -69,29 +68,6 @@ function initialProfileDraft(data: SettingsPageData): RepositoryProfileState | n
   return null;
 }
 
-export function reduceSettingsOnboardingMutationData(
-  current: SettingsPageData,
-  response: WorkspaceOnboardingMutationDelta | WorkspaceOnboardingConflictResponse,
-): SettingsPageData {
-  const next = reduceOnboardingMutationData(current, response);
-  return {
-    ...next,
-    latestSandboxCapabilityCheck: next.setupHealth.latestSandboxCapabilityCheck,
-  };
-}
-
-export function buildSettingsRepositorySelectionMutation(
-  onboarding: SettingsPageData["onboarding"],
-  changes: WorkspaceOnboardingUpdatePayload,
-) {
-  return {
-    action: "repository-selection" as const,
-    changes,
-    expectedUpdatedAt: onboarding.updatedAt,
-    step: "repository" as const,
-  };
-}
-
 function applySavedRepositoryProfile(
   current: SettingsPageData,
   profile: RepositoryProfileState,
@@ -114,7 +90,6 @@ function applySavedRepositoryProfile(
   return {
     ...current,
     github,
-    latestSandboxCapabilityCheck,
     setupHealth: {
       ...current.setupHealth,
       ...buildRepositorySetupHealth(github, current.onboarding.selectedGithubRepositoryId),
@@ -168,7 +143,6 @@ export function RepositoryAnalysisSection({
   } | null>(null);
   const switchFocusRef = useRef<HTMLElement | null>(null);
   const profileActionRef = useRef<ProfileAction>(null);
-  const activeRepositoryRef = useRef(selectedRepository?.id ?? null);
   const selectedRepositoryId = selectedRepository?.id ?? null;
   const profileBusy = profileAction !== null;
   const hasUnsavedProfile = profileDirty || Boolean(profileDraft && !profileDraft.id);
@@ -197,7 +171,6 @@ export function RepositoryAnalysisSection({
     if (!repository || !beginProfileAction("selecting")) return false;
 
     setProfileError(null);
-    activeRepositoryRef.current = repository.id;
 
     const patch = buildOnboardingRepositorySelectionPatch(
       data.onboarding,
@@ -209,7 +182,12 @@ export function RepositoryAnalysisSection({
     try {
       if (patch) {
         const response = await fetch(`/api/workspaces/${data.workspace.id}/onboarding`, {
-          body: JSON.stringify(buildSettingsRepositorySelectionMutation(data.onboarding, patch)),
+          body: JSON.stringify({
+            action: "repository-selection",
+            changes: patch,
+            expectedUpdatedAt: data.onboarding.updatedAt,
+            step: "repository",
+          }),
           headers: { "content-type": "application/json" },
           method: "PATCH",
         });
@@ -220,7 +198,7 @@ export function RepositoryAnalysisSection({
           | null;
 
         if (body?.kind === "onboarding-conflict") {
-          setData((current) => reduceSettingsOnboardingMutationData(current, body));
+          setData((current) => reduceOnboardingMutationData(current, body));
           setProfileError(onboardingProgressConflict);
           return false;
         }
@@ -230,7 +208,7 @@ export function RepositoryAnalysisSection({
           return false;
         }
 
-        setData((current) => reduceSettingsOnboardingMutationData(current, body));
+        setData((current) => reduceOnboardingMutationData(current, body));
         notifySessionRepositoriesChanged(data.workspace.id);
       }
       if (!hasUnsavedProfile || profileDraft?.githubRepositoryId !== repository.id) {
@@ -242,9 +220,7 @@ export function RepositoryAnalysisSection({
       setProfileError(selectionError);
       return false;
     } finally {
-      if (activeRepositoryRef.current === repository.id) {
-        finishProfileAction();
-      }
+      finishProfileAction();
     }
   }
 
@@ -252,7 +228,6 @@ export function RepositoryAnalysisSection({
     repository: SettingsPageData["github"]["repositories"][number],
   ) {
     if (!beginProfileAction("analyzing")) return;
-    activeRepositoryRef.current = repository.id;
     setProfileError(null);
 
     const fallback =
@@ -272,16 +247,12 @@ export function RepositoryAnalysisSection({
         setProfileError(workspaceActionError(response.status, body) ?? fallback);
         return;
       }
-      if (activeRepositoryRef.current !== repository.id) return;
       setProfileDraft(body.profile);
       setProfileDirty(false);
     } catch {
-      if (activeRepositoryRef.current !== repository.id) return;
       setProfileError(fallback);
     } finally {
-      if (activeRepositoryRef.current === repository.id) {
-        finishProfileAction();
-      }
+      finishProfileAction();
     }
   }
 
@@ -437,7 +408,6 @@ export function RepositoryAnalysisSection({
               const detachedDraft = !selected && ownsDraft && hasUnsavedProfile;
               const showProfileEditor = ownsDraft && (selected || detachedDraft);
               const rowProfileAction = selected ? profileAction : null;
-              const rowBusy = rowProfileAction !== null;
               const showSetupControls =
                 Boolean(repository.onboarding.setupPrUrl) ||
                 repository.onboarding.status !== "ready" ||
@@ -482,7 +452,7 @@ export function RepositoryAnalysisSection({
                       {showProfileAction ? (
                         <Button
                           className={repository.profile ? "ui-button" : "ui-button-primary"}
-                          disabled={!data.canManage || rowBusy || profileBusy}
+                          disabled={!data.canManage || profileBusy}
                           onClick={(event) => requestRepository(repository, event.currentTarget)}
                           type="button"
                         >

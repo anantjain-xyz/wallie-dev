@@ -18,7 +18,6 @@ import {
   runStatusLabel,
   isRunActivityStalled,
   lastActivityTimestamp,
-  messagesFailedCopy,
   type WallieRealtimeConnectionState,
 } from "@/features/wallie/activity-summary";
 import { TranscriptList, TranscriptRow } from "@/features/wallie/run-transcript-row";
@@ -310,8 +309,7 @@ export const WallieRunCard = memo(function WallieRunCard({
     >
       {isPrimary ? (
         <p className="mb-2 text-xs font-medium text-muted">
-          {run.isActive ? "Current" : "Latest"} {formatStageRunLabel(run).replace(/ run$/, "")}{" "}
-          attempt
+          {run.isActive ? "Current" : "Latest"} {formatRunStageName(run)} attempt
         </p>
       ) : null}
       {prominent ? (
@@ -471,7 +469,7 @@ export const WallieRunCard = memo(function WallieRunCard({
             <WallieNotes messages={run.messages} />
             {messagesLoadFailed ? (
               <p className="text-sm text-danger" role="status">
-                {messagesFailedCopy()}
+                Couldn’t load this run’s messages. Close and reopen it to retry.
               </p>
             ) : null}
             <details className="min-w-0 border-t border-border/40 pt-2 type-annotation text-muted">

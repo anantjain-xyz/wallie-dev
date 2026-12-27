@@ -14,6 +14,7 @@ import {
   formatUsd,
   formatUtcDateTime as time,
   formatUtcRange,
+  capitalize,
 } from "@/components/insights/format";
 import { Meter } from "@/components/insights/marks";
 import { compareMeasures, StatTile, StatTiles } from "@/components/insights/stat-tiles";
@@ -683,7 +684,7 @@ export function AnalyticsEvidence({
                 },
                 {
                   value: "compare",
-                  label: capitalizeFirst(previousLabel(query)),
+                  label: capitalize(previousLabel(query)),
                   href: href({ ...selection, period: "compare", cursor: undefined }),
                 },
               ]}
@@ -906,10 +907,6 @@ function spreadDelta(now: number, before: number | undefined, query: AnalyticsQu
   if (before === undefined) return undefined;
   const change = compareMeasures(now, before, { better: "lower", format: "dur" });
   return change ? { ...change, versus: `vs ${previousLabel(query)}` } : undefined;
-}
-
-function capitalizeFirst(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Where "Analytics" goes back to: the section the metric belongs to. */

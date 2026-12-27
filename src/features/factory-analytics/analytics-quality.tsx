@@ -1,5 +1,11 @@
 import { ColumnChart } from "@/components/insights/charts";
-import { formatCount, formatPercent, formatUtcDay } from "@/components/insights/format";
+import {
+  formatCount,
+  formatPercent,
+  formatUtcDay,
+  capitalize,
+  plural,
+} from "@/components/insights/format";
 import { Legend } from "@/components/insights/legend";
 import { RankedBars, SegmentBar, type Segment } from "@/components/insights/marks";
 import { ContentSection } from "@/components/ui/page-sections";
@@ -8,8 +14,6 @@ import { workspaceScorerDetailPath, workspaceScorersPath } from "@/lib/routes";
 
 import { AnalyticsLinkSelect } from "./analytics-link-select";
 import {
-  capitalize,
-  plural,
   previousLabel,
   revertBreakdown,
   revertOf,

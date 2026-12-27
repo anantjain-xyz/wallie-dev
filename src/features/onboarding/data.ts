@@ -25,6 +25,7 @@ import {
   type LinearRoutingConfig,
 } from "@/lib/linear-routing/contracts";
 import { credentialExpired, isCodexCredentialType } from "@/lib/codex/contracts";
+import { REPOSITORY_ONBOARDING_STATUSES } from "@/lib/repo-onboarding/contracts";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
 import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
 import { getLatestSandboxCapabilityCheck } from "@/lib/sandbox-capabilities/server";
@@ -134,10 +135,7 @@ function mapOnboardingRow(row: Tables<"workspace_onboarding">): WorkspaceOnboard
     currentStep: workspaceOnboardingStepSchema.parse(row.current_step),
     dismissedAt: row.dismissed_at,
     id: row.id,
-    selectedGithubRepositoryId:
-      typeof row.selected_github_repository_id === "string"
-        ? row.selected_github_repository_id
-        : null,
+    selectedGithubRepositoryId: row.selected_github_repository_id,
     skippedSteps: row.skipped_steps.map((step) => workspaceOnboardingStepSchema.parse(step)),
     status: workspaceOnboardingStatusSchema.parse(row.status),
     updatedAt: row.updated_at,
@@ -213,17 +211,7 @@ function mapSandboxCapabilityCheck(
   };
 }
 
-function codexConnectionStatus(
-  row: {
-    account_email: string | null;
-    access_token_expires_at: string | null;
-    auth_reconnect_reason: string | null;
-    auth_reconnect_required: boolean;
-    credential_type: string;
-    updated_at: string;
-  } | null,
-  checkedAt: string,
-) {
+function codexConnectionStatus(row: OnboardingSnapshot["codexCredentials"], checkedAt: string) {
   if (!row || !isCodexCredentialType(row.credential_type)) {
     return {
       accountEmail: null,
@@ -276,7 +264,7 @@ function claudeCodeConnectionStatus(row: { updated_at: string } | null, checkedA
 function openCodeConnectionStatus(
   row: { updated_at: string } | null,
   checkedAt: string,
-  providers: Array<{ providerId: string; updatedAt: string }> = [],
+  providers: Array<{ providerId: string; updatedAt: string }>,
 ) {
   if (!row) {
     return {
@@ -297,16 +285,7 @@ function openCodeConnectionStatus(
   };
 }
 
-function cursorConnectionStatus(
-  row: {
-    account_email: string | null;
-    api_key_expires_at: string;
-    reconnect_reason: string | null;
-    reconnect_required: boolean;
-    updated_at: string;
-  } | null,
-  checkedAt: string,
-) {
+function cursorConnectionStatus(row: OnboardingSnapshot["cursorCredentials"], checkedAt: string) {
   if (!row) {
     return {
       accountEmail: null,
@@ -397,12 +376,8 @@ function secretSnapshotRows(value: Json | null): SecretPreviewRow[] {
   }
 
   const targetedLinearSecret = linearSecret as SecretPreviewRow;
-  const existingIndex = rows.findIndex((row) => row.key === "LINEAR_API_KEY");
-  if (existingIndex < 0) {
-    return [...rows, targetedLinearSecret].sort((left, right) => left.key.localeCompare(right.key));
-  }
-
-  return rows.map((row, index) => (index === existingIndex ? targetedLinearSecret : row));
+  if (rows.some((row) => row.key === "LINEAR_API_KEY")) return rows;
+  return [...rows, targetedLinearSecret].sort((left, right) => left.key.localeCompare(right.key));
 }
 
 type OnboardingSnapshot = {
@@ -440,10 +415,6 @@ type OnboardingSnapshot = {
   workspaceMemberRows: WorkspaceMemberRow[];
 };
 
-function throwQueryError(error: unknown) {
-  if (error) throw error;
-}
-
 async function timestampQueryResult<T>(query: PromiseLike<T>) {
   const result = await query;
   return { checkedAt: new Date().toISOString(), result };
@@ -467,7 +438,7 @@ function createOnboardingSnapshot(
         .maybeSingle(),
     );
     const stagePromise = pipelinePromise.then((pipelineResult) => {
-      throwQueryError(pipelineResult.error);
+      if (pipelineResult.error) throw pipelineResult.error;
       const pipelineId = pipelineResult.data?.id ?? "00000000-0000-0000-0000-000000000000";
 
       return timing.segment("snapshot.stages", () =>
@@ -631,7 +602,7 @@ function createOnboardingSnapshot(
       sandboxResult.error,
       memberResult.error,
     ]) {
-      throwQueryError(error);
+      if (error) throw error;
     }
 
     return {
@@ -686,9 +657,6 @@ const loadOnboardingSnapshot = cache(
 
 function derivePipeline(snapshot: OnboardingSnapshot): PipelineConfiguration | null {
   if (!snapshot.pipelineRow) return null;
-  const pipelineStages = snapshot.stageRows.filter(
-    (stage) => stage.pipeline_id === snapshot.pipelineRow?.id,
-  );
   const mapStage = (stage: PipelineStageRow): PipelineStage => ({
     approverMemberIds: stage.approver_member_ids ?? [],
     anyoneCanApprove: stage.anyone_can_approve,
@@ -700,8 +668,8 @@ function derivePipeline(snapshot: OnboardingSnapshot): PipelineConfiguration | n
     promptTemplateMd: stage.prompt_template_md,
     slug: stage.slug,
   });
-  const stages = pipelineStages.filter((stage) => stage.archived_at == null).map(mapStage);
-  const archivedStages: ArchivedPipelineStage[] = pipelineStages
+  const stages = snapshot.stageRows.filter((stage) => stage.archived_at == null).map(mapStage);
+  const archivedStages: ArchivedPipelineStage[] = snapshot.stageRows
     .filter((stage): stage is PipelineStageRow & { archived_at: string } =>
       Boolean(stage.archived_at),
     )
@@ -814,12 +782,10 @@ function mapWorkspaceOnboardingData(
   const onboarding = mapOnboardingRow(snapshot.onboardingRow);
   const canManage = currentMember.role === "owner" || currentMember.role === "admin";
   const workspaceSecrets = canManage ? snapshot.secretRows.map(mapSecretPreview) : [];
-  const agentConfig = agentConfigEntriesToMap(
-    snapshot.agentConfigRows.map((row) => ({ key: row.key, value: row.value_json })),
-  );
+  const setupHealth = deriveSetupHealth(snapshot, onboarding.selectedGithubRepositoryId, canManage);
 
   return {
-    agentConfig,
+    agentConfig: setupHealth.agentConfig.values,
     canManage,
     currentMember: { id: currentMember.id, role: currentMember.role },
     github: snapshot.github,
@@ -829,7 +795,7 @@ function mapWorkspaceOnboardingData(
       : null,
     onboarding,
     pipeline: derivePipeline(snapshot),
-    setupHealth: deriveSetupHealth(snapshot, onboarding.selectedGithubRepositoryId, canManage),
+    setupHealth,
     sandboxSettings: snapshot.sandboxSettings,
     workspace: {
       id: context.workspace.id,
@@ -962,13 +928,7 @@ async function loadRepositorySelectionHealthDelta(
     Boolean(repository) && profileResult.data?.github_repository_id === selectedRepositoryId;
   const setupStatus = repository ? setupResult.data?.status : undefined;
   const repositorySetupStatus =
-    setupStatus === "not_set_up" ||
-    setupStatus === "pr_open" ||
-    setupStatus === "ready" ||
-    setupStatus === "conflict" ||
-    setupStatus === "error"
-      ? setupStatus
-      : "placeholder";
+    REPOSITORY_ONBOARDING_STATUSES.find((status) => status === setupStatus) ?? "placeholder";
 
   return {
     latestSandboxCapabilityCheck,

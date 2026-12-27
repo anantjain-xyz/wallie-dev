@@ -13,7 +13,7 @@ import type { BotMemoryState, BotNoteDeleteLocal } from "./bot-memory-state";
 export type BotMemoryPanelProps = {
   botName: string;
   className?: string;
-  /** The time the list was read at, so the first render matches the server's clock. */
+  /** The time the list was read at: the clock its times are shown against. */
   initialNow: string;
   onAskDelete: (noteId: string) => void;
   onCancelDelete: (noteId: string) => void;

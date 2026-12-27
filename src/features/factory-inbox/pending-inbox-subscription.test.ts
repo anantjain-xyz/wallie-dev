@@ -256,11 +256,11 @@ describe("pending Inbox subscription", () => {
 
   it("tears down realtime and timers on stop", async () => {
     const fetchCounts = vi.fn(async () => zero);
-    const { subscription } = setup(fetchCounts);
+    setup(fetchCounts);
     await settle();
     const control = latestControl();
 
-    subscription.dispose();
+    stop!();
     expect(control.cleanup).toHaveBeenCalledOnce();
 
     trigger("sessions", "UPDATE");
@@ -273,7 +273,7 @@ describe("pending Inbox subscription", () => {
     const { subscription } = setup(fetchCounts);
     await settle();
 
-    subscription.dispose();
+    stop!();
     stop = subscription.start();
     await settle();
 

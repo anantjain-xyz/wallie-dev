@@ -79,7 +79,6 @@ export default function VerifyStep({
     check &&
     data.github.repositories.find((repository) => repository.id === check.githubRepositoryId);
   const isComplete = data.onboarding.status === "completed";
-  const hasCompletedBefore = isComplete || data.onboarding.completedAt !== null;
   const checking = isStarting || firstBlocker?.statusLabel === "Running";
   const failed = firstBlocker?.id === "sandbox" && firstBlocker.statusLabel === "Failed";
   const stale =
@@ -200,9 +199,6 @@ export default function VerifyStep({
         const nextCheck = body.check;
         setVerifyError(null);
         onDataChange((currentData) => updateSandboxCapabilityCheckInData(currentData, nextCheck));
-        if (nextCheck.status === "success" || nextCheck.status === "error") {
-          window.clearInterval(timer);
-        }
       } catch {
         if (!controller.signal.aborted) setVerifyError(fallback);
       } finally {
@@ -287,7 +283,7 @@ export default function VerifyStep({
             <TimeDisplay initialNow={initialNow} value={check.checkedAt} variant="relative" />.
           </p>
         ) : null}
-        {hasCompletedBefore && firstBlocker && data.onboarding.completedAt ? (
+        {firstBlocker && data.onboarding.completedAt ? (
           <p className="type-annotation text-muted">
             Last setup completion:{" "}
             <TimeDisplay

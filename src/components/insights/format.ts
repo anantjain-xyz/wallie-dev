@@ -50,6 +50,15 @@ export function formatCount(value: Measure): string {
   return signed(value, (v) => grouped.format(Math.round(v)));
 }
 
+/** A count with its noun: "1 trial", "1,234 trials". */
+export function plural(count: number, one: string, many = `${one}s`) {
+  return `${formatCount(count)} ${count === 1 ? one : many}`;
+}
+
+export function capitalize(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function formatNumber(value: Measure, { digits = 1 }: { digits?: number } = {}): string {
   if (!isAvailable(value)) return UNAVAILABLE;
   const format =

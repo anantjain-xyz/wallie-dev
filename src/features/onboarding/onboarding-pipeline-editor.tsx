@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
+import { InlineActionMessage } from "@/features/settings/settings-ui";
 import {
   pipelineSaveError,
   pipelineSaveUnconfirmed,
@@ -245,14 +246,7 @@ export function OnboardingPipelineEditor({
   return (
     <div className="space-y-5">
       <PipelineValidationSummary validation={validation} />
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
-        >
-          {error}
-        </div>
-      ) : null}
+      <InlineActionMessage message={error ? { kind: "error", text: error } : null} />
 
       {/* Setup edits the one default pipeline, so its name only shows when it needs fixing. */}
       {nameError ? (

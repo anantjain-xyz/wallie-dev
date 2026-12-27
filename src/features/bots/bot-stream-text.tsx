@@ -277,7 +277,7 @@ export function BotStreamText({ className, text }: { className?: string; text: s
             const items = block.items.map((item, itemIndex) => (
               <li key={itemIndex}>
                 {renderLines(item.split("\n"), `${key}:${itemIndex}:`)}
-                {index === caretAt && itemIndex === block.items.length - 1 ? caret : null}
+                {itemIndex === block.items.length - 1 ? caret : null}
               </li>
             ));
             return block.ordered ? (

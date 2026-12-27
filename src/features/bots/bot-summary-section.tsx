@@ -14,8 +14,8 @@ import { BotSummaryPanel } from "./bot-summary-panel";
 import { botThreadSummaryReducer, initialBotThreadSummaryState } from "./bot-summary-state";
 
 /**
- * The Summary section of the bot's settings dialog. Reads the summary each
- * time the dialog opens (it mounts with the dialog's content) and clears it
+ * The Summary section of the bot's Details panel. Reads the summary when it
+ * mounts, the first time its tab shows after the panel opens, and clears it
  * through `clear_bot_thread_summary`.
  */
 export function BotSummarySection({
@@ -28,10 +28,6 @@ export function BotSummarySection({
   className?: string;
 }) {
   const [state, dispatch] = useReducer(botThreadSummaryReducer, initialBotThreadSummaryState);
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
   const [initialNow] = useState(() => new Date().toISOString());
   const { announce } = useOptionalLiveRegion();
   const loadRef = useRef<AbortController | null>(null);
@@ -63,15 +59,12 @@ export function BotSummarySection({
 
   const loadOnMount = useRef(load);
   useEffect(() => {
-    loadOnMount.current = load;
-  });
-  useEffect(() => {
     void loadOnMount.current();
     return () => loadRef.current?.abort();
   }, []);
 
   async function clear() {
-    if (stateRef.current.clear.phase === "clearing") return;
+    if (state.clear.phase === "clearing") return;
     dispatch({ type: "clear-started" });
     const cleared = await clearBotThreadSummary(botId);
     if (!cleared.ok) {

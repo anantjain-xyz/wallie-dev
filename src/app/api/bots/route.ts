@@ -9,7 +9,6 @@ import {
   type BotManagementErrorCode,
   type BotListEntry,
 } from "@/features/bots/bot-management-contracts";
-import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/features/bots/bot-settings-contracts";
 import {
   BOT_COLORS,
   BOT_JOB_MAX_CHARACTERS,
@@ -17,6 +16,7 @@ import {
   isBotColor,
   isBotLook,
 } from "@/lib/bots/appearance";
+import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/lib/bots/contracts";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";

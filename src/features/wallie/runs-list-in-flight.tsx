@@ -13,7 +13,6 @@ import type { RunsInFlight } from "@/features/wallie/runs-list-data";
 import { RunsListRefresh } from "@/features/wallie/runs-list-filters";
 import {
   RUN_PROVIDER_LABELS,
-  isRunActive,
   orderRunsInFlight,
   runFromListHref,
   runIsQuiet,
@@ -171,7 +170,6 @@ export function RunsInFlightSection({
   factoryNames?: Record<string, string>;
   scope: Scope;
 }) {
-  const { workspaceSlug, query, factoryQuery, now } = scope;
   const threshold = inFlight.kind === "ready" ? stallThreshold(inFlight.runs) : null;
   return (
     <ContentSection
@@ -197,11 +195,7 @@ export function RunsInFlightSection({
           <RunsListRefresh />
         </div>
       ) : (
-        <InFlightSheet
-          factoryNames={factoryNames}
-          inFlight={inFlight}
-          scope={{ workspaceSlug, query, factoryQuery, now }}
-        />
+        <InFlightSheet factoryNames={factoryNames} inFlight={inFlight} scope={scope} />
       )}
     </ContentSection>
   );
@@ -345,8 +339,6 @@ function inFlightLane(
         ? `Queued ${elapsed}`
         : quiet && quietFor !== null
           ? `${elapsed}, quiet ${formatDurationMs(quietFor)}`
-          : isRunActive(run.status)
-            ? elapsed
-            : null,
+          : elapsed,
   };
 }

@@ -29,23 +29,18 @@ export function applyStepDraftReport(
 }
 
 /**
- * Clears the step's reported draft when the reporter unmounts (or the callback changes),
- * so a step that unmounts mid-save cannot leave navigation disabled. Layout effects keep
- * the report in place before the browser paints the footer.
+ * Reports a step's draft state on change and clears it when the reporter unmounts (or the
+ * callback changes), so a step that unmounts mid-save cannot leave navigation disabled.
+ * Layout effects keep the report in place before the browser paints the footer.
  */
-export function useClearStepDraftOnUnmount(onDraftStateChange: ReportStepDraft) {
-  useLayoutEffect(() => {
-    if (!onDraftStateChange) return;
-    return () => onDraftStateChange(CLEAN_STEP_DRAFT);
-  }, [onDraftStateChange]);
-}
-
-/** Reports a step's draft state on change and clears it on unmount. */
 export function useReportStepDraft(
   onDraftStateChange: ReportStepDraft,
   { dirty, pending }: OnboardingStepDraftState,
 ) {
-  useClearStepDraftOnUnmount(onDraftStateChange);
+  useLayoutEffect(() => {
+    if (!onDraftStateChange) return;
+    return () => onDraftStateChange(CLEAN_STEP_DRAFT);
+  }, [onDraftStateChange]);
   useLayoutEffect(() => {
     onDraftStateChange?.({ dirty, pending });
   }, [dirty, onDraftStateChange, pending]);

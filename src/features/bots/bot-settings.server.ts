@@ -15,7 +15,6 @@ import type { BotTurnView } from "./bot-thread-contracts";
 type RlsClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
 const count = z.number().int().nonnegative();
-const axisSchema = botSpendAxisSchema;
 const instant = z.string().datetime({ offset: true });
 
 const usageSchema = z
@@ -33,9 +32,9 @@ const usageSchema = z
             canceled: count,
           }),
           model_calls: count,
-          input_tokens: axisSchema,
-          output_tokens: axisSchema,
-          cost_usd: axisSchema,
+          input_tokens: botSpendAxisSchema,
+          output_tokens: botSpendAxisSchema,
+          cost_usd: botSpendAxisSchema,
         }),
       )
       .max(3),

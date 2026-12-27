@@ -61,7 +61,6 @@ export function getSetupVerificationChecklist(
             "This check didn’t pass when you tried to finish setup. Refresh checks for the latest details.",
           passed: false,
           statusLabel: "Blocked",
-          statusTone: "warning",
         };
       }
       if (item.id === "github") {
@@ -72,7 +71,6 @@ export function getSetupVerificationChecklist(
           return {
             ...item,
             detail: noActiveRepositories,
-            label: "GitHub repository access",
             passed: false,
           };
         }
@@ -83,10 +81,8 @@ export function getSetupVerificationChecklist(
           detail: data.pipeline
             ? "The current default pipeline has no stages."
             : "This workspace has no default pipeline.",
-          label: "Current default pipeline",
           passed: false,
           statusLabel: "Missing",
-          statusTone: "warning",
         };
       }
       if (

@@ -432,7 +432,7 @@ function RuntimeCheck({
               {runtime.stageNames.length ? ` · ${runtime.stageNames.join(", ")}` : ""}
             </p>
           ) : null}
-          {check && status !== "never_run" ? (
+          {check ? (
             <p className="text-xs text-muted">
               {status === "running" ? "Started " : "Checked "}
               <TimeDisplay initialNow={check.checkedAt} value={check.checkedAt} />

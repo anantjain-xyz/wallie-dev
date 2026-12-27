@@ -1965,7 +1965,7 @@ summary? Older messages stay in the conversation." before calling
 `DELETE /api/bots/:id/summary`. Cleared, empty, loading, load-failed and
 clear-failed states use the bot's name. `GET /api/bots/:id/summary` reads
 the row and the covered message's time through RLS (`{summary: null}` or
-`{summary: {text, coversThroughSequence, coversThroughAt, writtenAt}}`);
+`{summary: {text, coversThroughAt, writtenAt}}`);
 `DELETE` calls `clear_bot_thread_summary` (`42501` → `404`, `22023` → `400`,
 no body). Both use the member's RLS client, strict ids,
 `Cache-Control: private, no-store` and the `botSummary` rate limit (30 a

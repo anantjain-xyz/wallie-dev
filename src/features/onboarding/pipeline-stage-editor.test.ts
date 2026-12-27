@@ -22,7 +22,6 @@ function stage(overrides: Partial<DraftPipelineStage> = {}): DraftPipelineStage 
     name: "Product",
     promptTemplateMd: "Write a spec.",
     slug: "product",
-    slugManual: true,
     ...overrides,
   };
 }
@@ -93,7 +92,7 @@ describe("onboarding stage row editor", () => {
     expect(html).toContain("Archive Product from position 2 of 2");
     expect(html).not.toContain("Drag to reorder Product");
     expect(html).toContain("min-h-[160px]");
-    expect(html).toContain("max-h-[640px]");
+    expect(html).toContain("max-height:320px");
   });
 
   it("hides the member picker when Anyone in the workspace is selected", () => {
@@ -131,7 +130,7 @@ describe("onboarding stage row editor", () => {
     expect(html).toContain("checked");
   });
 
-  it("clamps autosized textarea height between 160px and 640px", () => {
+  it("clamps autosized textarea height between 160px and 320px", () => {
     expect(pipelineTextareaSize(80)).toEqual({
       height: PIPELINE_TEXTAREA_MIN_HEIGHT_PX,
       overflowY: "hidden",

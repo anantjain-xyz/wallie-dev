@@ -6,7 +6,7 @@ import {
   subscribeDeferredAuthenticatedChannel,
 } from "@/lib/supabase/deferred-browser";
 import { factoryInboxCountsRpcSchema } from "@/lib/factories/inbox-schema";
-import { createRealtimeRecovery } from "@/features/wallie/realtime-recovery";
+import { createRealtimeRecovery, isOnline, isVisible } from "@/features/wallie/realtime-recovery";
 
 export const PENDING_INBOX_ACCESS_RECHECK_MS = 30_000;
 
@@ -34,14 +34,6 @@ export class PendingInboxFetchError extends Error {
     super(`Inbox counts request failed with ${status}.`);
     this.status = status;
   }
-}
-
-function defaultOnline() {
-  return typeof navigator === "undefined" || navigator.onLine;
-}
-
-function visible() {
-  return document.visibilityState === "visible";
 }
 
 /**
@@ -77,7 +69,6 @@ export type PendingInboxSubscription = {
   getServerSnapshot: () => PendingInboxSnapshot;
   reportVerifiedCounts: (counts: PendingInboxCounts) => void;
   start: () => () => void;
-  dispose: () => void;
 };
 
 function sameSnapshot(left: PendingInboxSnapshot, right: PendingInboxSnapshot) {
@@ -98,7 +89,7 @@ export function createPendingInboxSubscription(
   options: PendingInboxSubscriptionOptions,
 ): PendingInboxSubscription {
   const { workspaceId, memberId, config } = options;
-  const online = options.online ?? defaultOnline;
+  const online = options.online ?? isOnline;
   const loadCounts =
     options.fetchCounts ??
     ((signal: AbortSignal) => fetchPendingInboxCounts(config, workspaceId, signal));
@@ -226,7 +217,7 @@ export function createPendingInboxSubscription(
       publish(HIDDEN_INBOX_SNAPSHOTS.offline);
     }
     function recheck() {
-      if (!visible()) return;
+      if (!isVisible()) return;
       if (!online()) {
         offline();
         return;
@@ -237,7 +228,7 @@ export function createPendingInboxSubscription(
       if (online()) recovery.invalidate();
     }
     function visibilityChanged() {
-      if (visible()) recheck();
+      if (isVisible()) recheck();
     }
 
     const interval = window.setInterval(recheck, PENDING_INBOX_ACCESS_RECHECK_MS);
@@ -282,9 +273,6 @@ export function createPendingInboxSubscription(
         cleanup = null;
       };
       return cleanup;
-    },
-    dispose() {
-      cleanup?.();
     },
   };
 }

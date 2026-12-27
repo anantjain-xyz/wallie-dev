@@ -446,7 +446,6 @@ describe("canonical onboarding snapshot", () => {
             updatedAt: NOW,
           },
           profile: null,
-          repoId: 1,
         },
       ],
     });

@@ -56,9 +56,6 @@ export default async function RunFailuresPage({
       connected: true,
       lastValidationError: null,
       status: "connected",
-      projectId: null,
-      projectName: null,
-      teamId: null,
     },
     runs: scenarios.map((scenario, index) => ({
       id: scenario.runId ?? scenario.id,

@@ -1,9 +1,5 @@
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
-import {
-  workspaceArchivedFactoryPath,
-  workspaceFactoryMembersPath,
-  workspaceFactoryRowPath,
-} from "@/lib/routes";
+import { workspaceFactoryMembersPath } from "@/lib/routes";
 
 /**
  * Where each factory's people and identity are edited.
@@ -14,13 +10,6 @@ import {
  */
 export const FACTORY_MEMBERS_ANCHOR = "factory-members";
 export const FACTORY_DETAILS_ANCHOR = "factory-details";
-
-export const factoryMembersHref = workspaceFactoryMembersPath;
-
-/** The archived factory's panel in the workspace list, where it can be restored. */
-export const archivedFactoryManagementHref = workspaceArchivedFactoryPath;
-
-export const factoryListRowHref = workspaceFactoryRowPath;
 
 /**
  * The Factory area page an old `?manageFactory=<id>` Settings link now belongs to, or null when the

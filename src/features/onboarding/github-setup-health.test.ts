@@ -2,17 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { WorkspaceGitHubData } from "@/features/github/data";
 import { onboardingData, repository } from "@/features/onboarding/fixtures";
-import {
-  applyGitHubSetupHealth,
-  repositoryZeroState,
-} from "@/features/onboarding/github-setup-health";
+import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
+import { applyGitHubSetupHealth } from "@/features/onboarding/repository-health";
 
 const installation: NonNullable<WorkspaceGitHubData["installation"]> = {
-  appId: 1,
   id: "installation-row",
   installationId: 42,
   installationUrl: "https://github.com/settings/installations/42",
-  permissions: {},
   suspended: false,
   targetName: "acme",
   targetType: "Organization",

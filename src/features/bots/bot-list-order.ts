@@ -1,5 +1,6 @@
+import { formatBadgeCount } from "@/lib/badge-count";
+
 import type { BotListEntry } from "./bot-management-contracts";
-import { formatBotUnreadCount } from "./bot-unread";
 
 const activity = (bot: BotListEntry) => Date.parse(bot.lastActivityAt ?? "") || 0;
 
@@ -59,5 +60,5 @@ export function botPreviewLine(bot: BotListEntry, verified = true) {
 export function botRowLabel(bot: BotListEntry, verified = true) {
   if (!verified) return bot.name;
   if (bot.hasActiveTurn) return `${bot.name}, working`;
-  return bot.unread > 0 ? `${bot.name}, ${formatBotUnreadCount(bot.unread)} unread` : bot.name;
+  return bot.unread > 0 ? `${bot.name}, ${formatBadgeCount(bot.unread)} unread` : bot.name;
 }
