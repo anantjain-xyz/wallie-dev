@@ -1,6 +1,6 @@
 -- Migration: backfill_session_origins
 --
--- 20261228002000_name_every_session_origin widened the source checks as NOT
+-- 20261228004600_name_every_session_origin widened the source checks as NOT
 -- VALID. Validate them in their own transaction, then name the origin of the
 -- sessions created before it. Validation and the inserts leave session
 -- creation running.
