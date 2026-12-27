@@ -36,8 +36,12 @@ function plural(count: number, one: string, many = `${one}s`) {
   return count === 1 ? one : many;
 }
 
+/** The stall limit these runs share. Factories can set their own, so mixed limits return null. */
 function stallThreshold(runs: readonly WorkspaceRunCatalogItem[]) {
-  return runs.find((run) => run.recovery)?.recovery?.activity.thresholdMs ?? null;
+  const limits = new Set(
+    runs.flatMap((run) => (run.recovery ? [run.recovery.activity.thresholdMs] : [])),
+  );
+  return limits.size === 1 ? [...limits][0]! : null;
 }
 
 /**
@@ -52,8 +56,8 @@ export function RunsListVerdict({
   now: string;
 }) {
   const counts = summarizeRunsInFlight(inFlight.runs, inFlight.truncated);
-  const threshold = stallThreshold(inFlight.runs);
   const quiet = orderRunsInFlight(inFlight.runs, now).filter(runIsQuiet);
+  const threshold = stallThreshold(quiet.length ? quiet : inFlight.runs);
   const quietest = quiet[0];
   const more = (truncated: boolean) => (truncated ? "+" : "");
   if (quietest) {
@@ -213,8 +217,8 @@ function InFlightSheet({
   const { workspaceSlug, query, factoryQuery, now } = scope;
   const counts = summarizeRunsInFlight(inFlight.runs, inFlight.truncated);
   const ordered = orderRunsInFlight(inFlight.runs, now);
-  const threshold = stallThreshold(inFlight.runs);
   const quietest = ordered.find(runIsQuiet);
+  const threshold = stallThreshold(quietest ? [quietest] : inFlight.runs);
   const quietFor = quietest ? runQuietMs(quietest, now) : null;
   const queued = ordered.filter((run) => run.status === "queued");
   // Queued runs are ordered oldest first.

@@ -174,7 +174,7 @@ export function runStatusLabel(run: WorkspaceRunCatalogItem) {
   return run.interrupted ? "Interrupted" : undefined;
 }
 
-/** Active, but no activity saved for longer than the workspace stall limit ("No recent activity"). */
+/** Active, but no activity saved for longer than its stall limit ("No recent activity"). */
 export function runIsQuiet(run: WorkspaceRunCatalogItem) {
   return isRunActive(run.status) && run.recovery?.activity.state === "stale";
 }
