@@ -70,7 +70,7 @@ jobs:
       - name: Check formatting
         id: format
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm format:check
+        run: pnpm format:check --cache --cache-strategy content --cache-location .wallie/prettier-cache
 
       - name: Save the prettier cache
         if: ${{ github.event_name == 'push' && steps.format.outcome == 'success' }}
@@ -113,8 +113,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: tsconfig.tsbuildinfo
-          key: typecheck-${{ github.sha }}
-          restore-keys: typecheck-
+          key: typecheck-${{ hashFiles('tsconfig.json') }}-${{ github.sha }}
+          restore-keys: typecheck-${{ hashFiles('tsconfig.json') }}-
 
       - name: Typecheck
         id: typecheck
@@ -126,7 +126,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: tsconfig.tsbuildinfo
-          key: typecheck-${{ github.sha }}
+          key: typecheck-${{ hashFiles('tsconfig.json') }}-${{ github.sha }}
 
       - name: Check privileged imports
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

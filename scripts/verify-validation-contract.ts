@@ -18,8 +18,7 @@ type ExpectedWorkflow = {
 const expectedScripts = {
   "verify:validation": "tsx scripts/verify-validation-contract.ts",
   "check:migrations": "tsx scripts/check-migrations.ts",
-  "format:check":
-    "prettier --check . --cache --cache-strategy content --cache-location .wallie/prettier-cache",
+  "format:check": "prettier --check .",
   lint: "eslint . --max-warnings=0 --concurrency=3",
   // The whole project, tests included, needs more than Node's default 4 GB heap.
   typecheck: "node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit",
@@ -178,12 +177,36 @@ const fastValidationSetup = setupSteps.map((step) =>
 // Pull requests restore these caches and main never does, so every main commit
 // is still checked from scratch. Only main saves, so no pull request can put
 // results into a cache that another one reads.
-const fastValidationCaches: Record<string, { id: string; cache: string; path: string }> = {
-  "format:check": { id: "format", cache: "prettier", path: ".wallie/prettier-cache" },
-  typecheck: { id: "typecheck", cache: "typecheck", path: "tsconfig.tsbuildinfo" },
+const fastValidationCaches: Record<
+  string,
+  { id: string; cache: string; path: string; prefix: string; options: string }
+> = {
+  // Only CI passes the cache options. A cache kept between local runs can hide a
+  // syntax error: Prettier reports it once and then takes the file as checked.
+  "format:check": {
+    id: "format",
+    cache: "prettier",
+    path: ".wallie/prettier-cache",
+    prefix: "prettier-",
+    options: " --cache --cache-strategy content --cache-location .wallie/prettier-cache",
+  },
+  // TypeScript keeps old results when some options change, such as `target`.
+  typecheck: {
+    id: "typecheck",
+    cache: "typecheck",
+    path: "tsconfig.tsbuildinfo",
+    prefix: "typecheck-${{ hashFiles('tsconfig.json') }}-",
+    options: "",
+  },
 };
 
-const fastValidationStep = ({ name, script }: { name: string; script: string }) => {
+const fastValidationStep = ({
+  name,
+  script,
+}: {
+  name: string;
+  script: string;
+}): Record<string, unknown>[] => {
   const step = {
     name,
     if: "${{ !cancelled() && steps.install.outcome == 'success' }}",
@@ -191,16 +214,16 @@ const fastValidationStep = ({ name, script }: { name: string; script: string }) 
   };
   const cached = fastValidationCaches[script];
   if (!cached) return [step];
-  const { id, cache, path } = cached;
-  const key = `${cache}-\${{ github.sha }}`;
+  const { id, cache, path, prefix, options } = cached;
+  const key = `${prefix}\${{ github.sha }}`;
   return [
     {
       name: `Restore the ${cache} cache`,
       if: "${{ github.event_name == 'pull_request' }}",
       uses: "actions/cache/restore@v4",
-      with: { path, key, "restore-keys": `${cache}-` },
+      with: { path, key, "restore-keys": prefix },
     },
-    { ...step, id },
+    { ...step, id, run: `${step.run}${options}` },
     {
       name: `Save the ${cache} cache`,
       if: `\${{ github.event_name == 'push' && steps.${id}.outcome == 'success' }}`,

@@ -324,14 +324,16 @@ describe("required CI gates", () => {
       true,
     );
     const needed = [gate.needs ?? []].flat().map((name) => jobNamed("lint-and-format.yml", name));
+    // Cache options do not change which command a step runs.
+    const command = (step: Step) => step.run?.trim().replace(/ --cache .*$/, "") ?? "";
     expect(needed.map((job) => job.if)).toEqual(needed.map(() => undefined));
     const checks = needed.flatMap((job) =>
-      job.steps.filter((step) => commands.includes(step.run?.trim() ?? "")),
+      job.steps.filter((step) => commands.includes(command(step))),
     );
     fc.assert(
       fc.property(fc.subarray(checks), (failing) => {
         const plays = needed.map((job) => playJob(job, new Set(failing)));
-        const commandsRun = plays.flatMap(({ ran }) => ran.map((step) => step.run?.trim()));
+        const commandsRun = plays.flatMap(({ ran }) => ran.map(command));
         expect(commands.filter((command) => !commandsRun.includes(command))).toEqual([]);
         expect(plays.map(({ jobFailed }) => jobFailed)).toEqual(
           needed.map((job) => job.steps.some((step) => failing.includes(step))),

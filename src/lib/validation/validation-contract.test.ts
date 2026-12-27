@@ -220,9 +220,9 @@ describe("validation contract verifier", () => {
     const packageJson = JSON.parse(
       readFileSync(resolve(fixturesDirectory, "passing/package.json"), "utf8"),
     );
-    expect(fastSteps.map((step: { run: string }) => step.run).join(" && ")).toBe(
-      packageJson.scripts["check:fast"],
-    );
+    // Cache options do not change which command a step runs.
+    const command = (step: { run: string }) => step.run.replace(/ --cache .*$/, "");
+    expect(fastSteps.map(command).join(" && ")).toBe(packageJson.scripts["check:fast"]);
     for (const step of fastSteps) {
       expect(step.if).toBe("${{ !cancelled() && steps.install.outcome == 'success' }}");
     }
