@@ -1,9 +1,12 @@
+import { createClient } from "@supabase/supabase-js";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { handleApproval } = vi.hoisted(() => ({ handleApproval: vi.fn() }));
 
 vi.mock("./approval", () => ({ handleApproval }));
+vi.mock("@/lib/wallie/service", () => ({ resolveQueuedRunConfig: async () => ({}) }));
+vi.mock("./pr-readiness", () => ({ evaluateSessionPrReadiness: async () => undefined }));
 
 import {
   drainAutoApprovedPlanStages,
@@ -104,7 +107,7 @@ describe("maybeAutoApprovePlanStage", () => {
     expect(markAttempted).not.toHaveBeenCalled();
   });
 
-  it.each(["40001", "40P01", "55P03", "08006", "53300", "57P01"])(
+  it.each(["40001", "40P01", "55P03", "08006", "53300", "57P01", "PGRST003"])(
     "leaves transient database failure %s eligible for retry",
     async (errorCode) => {
       handleApproval.mockResolvedValue({ error: "db", errorCode, success: false });
@@ -125,6 +128,53 @@ describe("maybeAutoApprovePlanStage", () => {
       status: "skipped",
     });
     expect(handleApproval).not.toHaveBeenCalled();
+  });
+});
+
+describe("an approval request against PostgREST", () => {
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import("./approval")>("./approval");
+    handleApproval.mockReset().mockImplementation(actual.handleApproval);
+  });
+
+  function approvalAgainst(respond: () => Response) {
+    const marked: unknown[] = [];
+    const admin = createClient("https://supabase.invalid", "test-only", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        fetch: async (request, init) => {
+          const entry = new URL(String(request)).pathname.split("/").at(-1);
+          if (entry === "approve_session_stage") return respond();
+          if (entry !== "sessions") throw new Error(`Unexpected request ${entry}.`);
+          if (init?.method === "PATCH") {
+            marked.push(JSON.parse(String(init.body)));
+            return new Response(null, { status: 204 });
+          }
+          return Response.json([session]);
+        },
+      },
+    });
+    return { approve: () => maybeAutoApprovePlanStage(admin as never, session.id), marked };
+  }
+
+  it.each([
+    [
+      "a dropped connection",
+      () => {
+        throw new TypeError("fetch failed");
+      },
+    ],
+    ["a gateway error page", () => new Response("<html>Bad gateway</html>", { status: 502 })],
+  ])("stays armed after %s", async (_, respond) => {
+    const { approve, marked } = approvalAgainst(respond);
+    await expect(approve()).resolves.toEqual({ code: "approval_request_failed", status: "retry" });
+    expect(marked).toEqual([]);
+  });
+
+  it("is refused for good when it approves no row", async () => {
+    const { approve, marked } = approvalAgainst(() => Response.json([]));
+    await expect(approve()).resolves.toEqual({ code: undefined, status: "refused" });
+    expect(marked).toEqual([{ auto_approve_plan_attempted_artifact_id: "artifact-1" }]);
   });
 });
 
