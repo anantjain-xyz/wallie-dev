@@ -8,7 +8,7 @@ import {
   normalizeAgentProviderName,
 } from "@/lib/agent-config/contracts";
 import { personalSettingsPath, workspaceIntegrationsPath } from "@/lib/routes";
-import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
+import { AGENT_PROVIDER_LABELS, type AgentProvider } from "@/lib/sandbox/types";
 
 export async function PersonalProviderAccess({
   canManageWorkspace,
