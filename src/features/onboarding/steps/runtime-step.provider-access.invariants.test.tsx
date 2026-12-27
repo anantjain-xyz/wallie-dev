@@ -12,8 +12,9 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { sandboxStepData } from "@/features/onboarding/fixtures";
@@ -28,15 +29,8 @@ beforeAll(async () => {
   await import("@/features/settings/codex-connection-panel");
   await import("@/features/settings/claude-code-connection-panel");
   await import("@/features/settings/opencode-connection-panel");
-  for (const name of ["hasPointerCapture", "setPointerCapture", "releasePointerCapture"]) {
-    Object.defineProperty(HTMLElement.prototype, name, { configurable: true, value: () => false });
-  }
 });
-beforeEach(() => void vi.stubGlobal("PointerEvent", MouseEvent));
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+setUpOverlayDom();
 
 const providers = [
   {
@@ -44,21 +38,18 @@ const providers = [
     health: "codexConnection",
     menu: "Codex credential actions",
     provider: "codex",
-    save: "Save API key",
   },
   {
     credentialType: undefined,
     health: "claudeCodeConnection",
     menu: "Claude Code credential actions",
     provider: "claude-code",
-    save: "Save API key",
   },
   {
     credentialType: undefined,
     health: "openCodeConnection",
     menu: "OpenCode Zen credential actions",
     provider: "opencode",
-    save: "Save API key",
   },
 ] as const;
 
@@ -83,7 +74,7 @@ describe("the Agent step's view of personal provider access", { timeout: 60_000 
   // Fix: c66b4dc7 (#114)
   it.each(providers)(
     "matches the server after every check, save and removal of $provider access",
-    async ({ credentialType, health, menu, provider, save }) => {
+    async ({ credentialType, health, menu, provider }) => {
       const user = userEvent.setup({ pointerEventsCheck: 0 });
       for (const loaded of [false, true]) {
         for (const actual of [false, true]) {
@@ -143,7 +134,7 @@ describe("the Agent step's view of personal provider access", { timeout: 60_000 
               fireEvent.change(document.querySelector('input[type="password"]')!, {
                 target: { value: "sk-ant-0123456789012345678901234567890" },
               });
-              await user.click(screen.getByRole("button", { name: save }));
+              await user.click(screen.getByRole("button", { name: "Save API key" }));
             }
             await waitFor(() => expect(server.version).toBe(before + 1));
             await waitFor(() => expect(removable()).toBe(server.connected));
