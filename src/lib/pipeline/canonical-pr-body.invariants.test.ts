@@ -15,16 +15,28 @@ const GITHUB_LIMIT = 65_536;
 const STAGE_OUTPUT_LIMIT = 32 * 1024;
 const checkpointRunId = "55555555-5555-4555-8555-555555555555";
 
-const renderer = unified()
+type HtmlNode = { type: string; value?: string; children?: HtmlNode[] };
+/** Write text the way GitHub does: `>` is escaped too, so `-->` in it ends no comment. */
+function escapeText(node: HtmlNode) {
+  if (node.type === "text") {
+    node.type = "raw";
+    node.value = node.value!.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  node.children?.forEach(escapeText);
+}
+const toHtml = unified()
   .use(remarkParse)
   .use(remarkGfm)
-  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(remarkRehype, { allowDangerousHtml: true });
+const renderer = toHtml().use(rehypeStringify, { allowDangerousHtml: true });
+const githubRenderer = toHtml()
+  .use(() => escapeText)
   .use(rehypeStringify, { allowDangerousHtml: true });
 
 const page = document.implementation.createHTMLDocument();
 /** Render as Markdown with raw HTML, then find the visible blocks no wrapper swallowed. */
-function topLevelText(body: string): string[] {
-  page.body.innerHTML = renderer.processSync(body).toString();
+function topLevelText(body: string, processor = renderer): string[] {
+  page.body.innerHTML = processor.processSync(body).toString();
   return [...page.querySelectorAll("p, h2, h3")]
     .filter((element) => !element.closest("details, pre, code, script, style, textarea"))
     .map((element) => element.textContent ?? "");
@@ -129,10 +141,12 @@ function expectVisibleSections(output: string, human: string) {
   const body = fitManagedPrBody(human, { ...input, stageOutput: output });
   expect(body).not.toBeNull();
   expect(body!.length).toBeLessThanOrEqual(GITHUB_LIMIT);
-  const visible = topLevelText(body!);
-  expect(visible).toContain("Visual Proofs");
-  expect(visible).toContain("Validation");
-  expect(visible).toContain("No visual proofs recorded for this checkpoint.");
+  for (const processor of [renderer, githubRenderer]) {
+    const visible = topLevelText(body!, processor);
+    expect(visible).toContain("Visual Proofs");
+    expect(visible).toContain("Validation");
+    expect(visible).toContain("No visual proofs recorded for this checkpoint.");
+  }
 }
 
 const input: CanonicalPrBodyInput = {
@@ -172,6 +186,12 @@ describe("canonical pull request body", () => {
           ["<details>\n<!-- note"],
           ["<div>\n<pre>"],
           ["50%\r100%\n```sh\npnpm test"],
+          // A `-->` in code or prose ends an open comment, so the details after it are real.
+          ["1. <!-- note\n```sh\n<!-- note -->\n```\n<details>\n"],
+          ["1. <!-- note\n\nRun `-->` first.\n\n<details>"],
+          ["1. <!-- note\n\nThen --> next.\n\n<details>"],
+          ["1. <!-- note\n```sh\n-->\n```\n<details>\n\n<!-- note -->"],
+          ["1. <!-- note\n```sh\n-->\n```\n<div>\n<pre>"],
         ],
       },
     );

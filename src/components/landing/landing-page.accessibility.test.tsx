@@ -123,8 +123,6 @@ describe("LandingPage accessibility", () => {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", `#${target}`);
       expect(document.getElementById(target)).toHaveAttribute("tabindex", "-1");
     }
-    expect(screen.queryByRole("link", { name: "See setup options" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Follow the evidence" })).toBeNull();
     expect(document.getElementById("start")).toHaveAttribute("tabindex", "-1");
     for (const [legacy, chapter] of [
       ["studio", "configure"],

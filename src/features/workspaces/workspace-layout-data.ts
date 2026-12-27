@@ -8,6 +8,18 @@ import { loadOwnProfileDisplay } from "@/lib/auth";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 import { getWorkspaceAvatarUrl } from "@/lib/storage/workspace-avatar";
 
+/** Shared by the layout and its pages, so a full page load reads the row once. */
+export const loadWorkspaceOnboardingRow = cache(async (workspaceSlug: string) => {
+  const { supabase, workspace } = await loadAuthenticatedWorkspaceContext(workspaceSlug);
+  const { data, error } = await supabase
+    .from("workspace_onboarding")
+    .select("current_step, status")
+    .eq("workspace_id", workspace.id)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+});
+
 export const loadWorkspaceLayoutContext = cache(async (workspaceSlug: string) => {
   return withServerTiming("workspace.layout", { workspaceSlug }, async (timing) => {
     const { currentMember, supabase, user, workspace } = await timing.segment(
@@ -22,18 +34,13 @@ export const loadWorkspaceLayoutContext = cache(async (workspaceSlug: string) =>
       }),
     );
 
-    const [onboardingResult, viewerProfile] = await Promise.all([
+    const [onboardingRow, viewerProfile] = await Promise.all([
       timing.segment(
         "workspace-onboarding",
-        () =>
-          supabase
-            .from("workspace_onboarding")
-            .select("current_step, status")
-            .eq("workspace_id", workspace.id)
-            .maybeSingle(),
-        (result) => ({
-          payloadBytes: approximatePayloadSizeBytes(result.data),
-          rows: result.data ? 1 : 0,
+        () => loadWorkspaceOnboardingRow(workspaceSlug),
+        (row) => ({
+          payloadBytes: approximatePayloadSizeBytes(row),
+          rows: row ? 1 : 0,
         }),
       ),
       timing.segment(
@@ -45,8 +52,6 @@ export const loadWorkspaceLayoutContext = cache(async (workspaceSlug: string) =>
         }),
       ),
     ]);
-    const { data: onboardingRow, error: onboardingError } = onboardingResult;
-    if (onboardingError) throw onboardingError;
 
     return {
       currentMember,

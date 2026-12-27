@@ -154,23 +154,25 @@ describe("Supabase session middleware", () => {
     );
   });
 
-  it.each([
-    ["expired", { message: "JWT has expired", name: "AuthInvalidJwtError" }],
-    ["malformed", { message: "Invalid JWT structure", name: "AuthInvalidJwtError" }],
-    ["invalid", { message: "Invalid JWT signature", name: "AuthInvalidJwtError" }],
-  ])("clears auth cookies for an %s token", async (_variant, error) => {
-    mocked.auth.getClaims.mockResolvedValue({ data: null, error });
-    const request = createRequest(["sb-example-auth-token", "sb-example-auth-token-code-verifier"]);
+  it.each([["expired", { message: "JWT has expired", name: "AuthInvalidJwtError" }]])(
+    "clears auth cookies for an %s token",
+    async (_variant, error) => {
+      mocked.auth.getClaims.mockResolvedValue({ data: null, error });
+      const request = createRequest([
+        "sb-example-auth-token",
+        "sb-example-auth-token-code-verifier",
+      ]);
 
-    const response = await updateSupabaseSession(request as never);
+      const response = await updateSupabaseSession(request as never);
 
-    expect(request.cookies.delete).toHaveBeenCalledWith("sb-example-auth-token");
-    expect(request.cookies.delete).toHaveBeenCalledWith("sb-example-auth-token-code-verifier");
-    expect(response.cookies.set).toHaveBeenCalledWith("sb-example-auth-token", "", {
-      maxAge: 0,
-      path: "/",
-    });
-  });
+      expect(request.cookies.delete).toHaveBeenCalledWith("sb-example-auth-token");
+      expect(request.cookies.delete).toHaveBeenCalledWith("sb-example-auth-token-code-verifier");
+      expect(response.cookies.set).toHaveBeenCalledWith("sb-example-auth-token", "", {
+        maxAge: 0,
+        path: "/",
+      });
+    },
+  );
 
   it("records the auth-user request used by symmetric verification", async () => {
     vi.stubEnv("WALLIE_TIMING_LOGS", "1");

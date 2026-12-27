@@ -13,6 +13,7 @@ const mocked = vi.hoisted(() => ({
   admin: { from: vi.fn(), rpc: vi.fn() },
   runClaimedJob: vi.fn(),
   claimNextJob: vi.fn(),
+  drainConnectors: vi.fn(),
   stoppedSandboxes: [] as string[],
 }));
 
@@ -37,6 +38,7 @@ vi.mock("./loop", () => ({
 }));
 // Only the heartbeat and scheduler run here: other timers are idle or far in the future.
 vi.mock("@/lib/bots/pool", () => ({ createBotTurnPool: () => ({ fill: () => {} }) }));
+vi.mock("./connector-drains", () => ({ createConnectorDrains: () => mocked.drainConnectors }));
 vi.mock("@/lib/bots/events", () => ({
   createBotSessionEventDrainer: () => ({ run: () => {} }),
 }));
@@ -282,6 +284,12 @@ describe("heartbeat job ownership invariants", () => {
       await vi.advanceTimersByTimeAsync(POLL_INTERVAL * 2);
       await settle();
       expect(db.tables.worker_heartbeats).toEqual([]);
+    });
+
+    it("connector replies and Slack mentions are drained at the poll cadence, not by the reconcile timer", async () => {
+      mocked.drainConnectors.mockClear();
+      await vi.advanceTimersByTimeAsync(5 * POLL_INTERVAL);
+      expect(mocked.drainConnectors).toHaveBeenCalledTimes(5);
     });
 
     // Fix: 3ff6f36b (#142)

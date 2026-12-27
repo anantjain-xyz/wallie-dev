@@ -9,6 +9,7 @@ import {
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import { blockingReviewTargetSchema, type BlockingReviewTarget } from "./blocking-review-target";
+import { createReviewReadReuse } from "./review-read-reuse";
 
 export type ApprovalReviewDelivery = {
   required: boolean;
@@ -75,6 +76,7 @@ export function useApprovalReview(
       : null,
   );
   const sequence = useRef(0);
+  const [reads] = useState(createReviewReadReuse);
   const target = useRef<{ key: string; scope: string; sessionId: string } | null>(null);
   const scope = `${sessionId}:${artifactId}`;
   const key = `${scope}:${verificationKey ?? ""}`;
@@ -89,6 +91,7 @@ export function useApprovalReview(
     if (!target.current) return;
     const { key, scope, sessionId } = target.current;
     const request = ++sequence.current;
+    reads.started();
     // Rechecking the same evidence (window focus, a realtime reconnect, a thread change) keeps
     // the confirmed summary until the answer lands, so the decision does not flash back to
     // "checking". The approval RPC compares the review revision, so a summary that went stale
@@ -120,21 +123,25 @@ export function useApprovalReview(
           error: "Could not confirm review comments.",
         });
     }
-  }, []);
+  }, [reads]);
   useEffect(() => {
     void refresh();
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [key, refresh]);
+    const onFocus = () => reads.focused(refresh());
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [key, reads, refresh]);
   useEffect(() => {
     if (!config || !sessionId || !artifactId) return;
     return recovery.register({
       key: `approval-review:${sessionId}:${artifactId}`,
       role: "session",
       required: false,
-      refresh: () => refresh(),
-      subscribe: (onStatus, isCurrent) =>
-        subscribeDeferredAuthenticatedChannel(
+      refresh: async () => {
+        await (reads.recoveryRead() ?? refresh());
+      },
+      subscribe: (onStatus, isCurrent) => {
+        reads.channel("CONNECTING");
+        return subscribeDeferredAuthenticatedChannel(
           () => loadSupabaseBrowserClient(config),
           (supabase) =>
             supabase.channel(`approval-review:${sessionId}:${artifactId}`).on(
@@ -145,15 +152,19 @@ export function useApprovalReview(
                 table: "artifact_review_threads",
                 filter: `session_id=eq.${sessionId}`,
               },
-              () => {
-                if (isCurrent()) void refresh();
+              (payload) => {
+                if (isCurrent() && !reads.alreadyRead(payload)) void refresh();
               },
             ),
-          onStatus,
+          (status, error) => {
+            reads.channel(status);
+            onStatus(status, error);
+          },
           isCurrent,
-        ),
+        );
+      },
     });
-  }, [artifactId, config, recovery, refresh, sessionId]);
+  }, [artifactId, config, reads, recovery, refresh, sessionId]);
   return {
     confirmedRevision: state?.scope === scope ? state.confirmedRevision : null,
     value: state?.key === key ? state.value : null,

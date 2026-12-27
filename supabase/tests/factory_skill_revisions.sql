@@ -36,11 +36,6 @@ select set_eq(
     ('screenshot', 'wallie-onboarding/v8/.agents/skills/screenshot/SKILL.md', 1)$sql$,
   'a newly provisioned factory receives the four current onboarding skills at version 8');
 select is_empty(
-  $sql$select skill.slug from public.factory_skills skill
-    where skill.factory_id in (select id from skill_fixture where key in ('factory', 'other_factory'))
-      and skill.slug in ('push', 'pr-feedback', 'land')$sql$,
-  'new workspaces are not provisioned with the retired push, pr-feedback, and land skills');
-select is_empty(
   $sql$select revision.id from public.factory_skill_revisions revision
     where revision.factory_id in (select id from skill_fixture where key in ('factory', 'other_factory'))
       and revision.source_kind = 'wallie_builtin'

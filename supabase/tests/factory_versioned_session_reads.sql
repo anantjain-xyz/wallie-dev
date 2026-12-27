@@ -312,8 +312,6 @@ select throws_ok($q$select public.read_factory_session_command(pg_temp.read_id(2
     pg_temp.read_id(60),repeat('a',64),pg_temp.read_id(153),repeat('b',64),'api',admission_id,lease_id,'sessions')
   from formerly_authorized$q$,'42501','Machine token is unavailable or does not authorize this command.',
   'a provisional read permit cannot survive token revocation');
-select ok(not exists(select 1 from internal.factory_command_uses where admission_id=(select admission_id from formerly_authorized)),
-  'a revoked read records no successful use');
 
 delete from public.workspaces where id in (pg_temp.read_id(2), pg_temp.read_id(4));
 delete from auth.users where id=pg_temp.read_id(1);

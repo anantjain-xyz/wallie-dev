@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
-  loadWorkspaceLayoutContext: vi.fn(),
+  loadAuthenticatedWorkspaceContext: vi.fn(),
   loadWorkspaceRunCatalogPage: vi.fn(),
   RunCatalogCursorError: class extends Error {},
   RunCatalogWorkspaceUnavailableError: class extends Error {},
 }));
-vi.mock("@/features/workspaces/workspace-layout-data", () => ({
-  loadWorkspaceLayoutContext: mocked.loadWorkspaceLayoutContext,
+vi.mock("@/features/workspaces/authenticated-context", () => ({
+  loadAuthenticatedWorkspaceContext: mocked.loadAuthenticatedWorkspaceContext,
 }));
 vi.mock("@/features/wallie/run-catalog", () => ({
   loadWorkspaceRunCatalogPage: mocked.loadWorkspaceRunCatalogPage,
@@ -26,7 +26,7 @@ const supabase = {};
 const factories = [{ id: "visible-factory", name: "Release team" }];
 beforeEach(() => {
   vi.resetAllMocks();
-  mocked.loadWorkspaceLayoutContext.mockResolvedValue({
+  mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
     supabase,
     workspace: { id: "authorized-workspace", slug: "canonical" },
   });

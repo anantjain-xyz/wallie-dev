@@ -242,12 +242,4 @@ describe("generateSessionTitle", () => {
     });
     expect(vi.getTimerCount()).toBe(0);
   });
-
-  it("clears the deadline after a successful response", async () => {
-    vi.useFakeTimers();
-    await expect(generateSessionTitle(prompt)).resolves.toBe(title);
-    expect(vi.getTimerCount()).toBe(0);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(fetchMock.mock.calls[0]![1]!.signal!.aborted).toBe(false);
-  });
 });

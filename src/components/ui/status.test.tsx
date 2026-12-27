@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { cleanup, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
@@ -189,6 +192,12 @@ describe("Status wallie glyph", () => {
     const glyph = container.querySelector("svg.ui-status-icon");
     expect(glyph?.querySelector(".ui-wallie-glyph-scan") !== null).toBe(scanning);
     expect(glyph).not.toHaveClass("animate-spin");
+  });
+
+  it("scans in steps, so a list of running rows does not repaint on every frame", () => {
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    const rule = css.match(/\.ui-wallie-glyph-scan \{([^}]*)\}/)![1];
+    expect(rule).toMatch(/animation: wallie-glyph-scan [^;]*steps\(3, jump-none\)/);
   });
 
   it("keeps the regular glyph for other states and without the flag", () => {

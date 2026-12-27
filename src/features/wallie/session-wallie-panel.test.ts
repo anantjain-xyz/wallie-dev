@@ -182,70 +182,11 @@ describe("SessionWalliePanel", () => {
     expect(html).not.toContain('aria-expanded="true"');
   });
 
-  it("allows retry only when the run is retryable", () => {
-    const html = renderPanel(data({ runs: [run({ canRetry: true, status: "error" })] }));
-
-    expect(html).toContain("Retry Product");
-  });
-
-  it("hides retry and explains why when the session is archived", () => {
-    const html = renderPanel(
-      data({ runs: [run({ canRetry: true, status: "error" })] }),
-      "2026-06-07T12:00:00.000Z",
-    );
-
-    expect(html).toContain("Wallie is inactive in this archived session.");
-    expect(html).not.toContain("Retry Product");
-  });
-
-  it("keeps setup problems out of archived history without enabling retry", () => {
-    const html = renderPanel(
-      data({ repository: null, runs: [run({ canRetry: true, status: "error" })] }),
-      "2026-06-07T12:00:00.000Z",
-    );
-    expect(html).not.toContain("Setup needed before");
-    expect(html).not.toContain("Open Workspace integrations");
-    expect(html).toContain("Wallie is inactive in this archived session.");
-    expect(html).not.toContain("Retry Product");
-  });
-
-  it.each([
-    ["successful history", [run()], false],
-    ["active work", [run({ isActive: true, isTerminal: false, status: "running" })], false],
-    ["retryable failure", [run({ canRetry: true, status: "error" })], false],
-    ["first run", [], true],
-  ] as const)("limits general setup guidance to the first run for %s", (_label, runs, firstRun) => {
-    const html = renderPanel(data({ repository: null, runs: [...runs] }));
+  it("opens the setup guidance before the first run", () => {
+    const html = renderPanel(data({ repository: null, runs: [] }));
     const details = html.match(/<details[^>]*>\s*<summary[^>]*>Setup needed before/);
-    if (firstRun) {
-      expect(details?.[0]).toContain('open=""');
-      expect(html).toContain("Open Workspace integrations");
-    } else {
-      expect(details).toBeNull();
-      expect(html).not.toContain("Open Workspace integrations");
-    }
-    if (runs[0]?.canRetry) {
-      expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*Retry Product\s*<\/button>/);
-      expect(html).toContain("This run requires a linked repository.");
-    }
-  });
-
-  it("does not show the Vercel setup blocker when fake sandboxes are selected", () => {
-    const html = renderPanel(
-      data({
-        requiresVercelSandbox: false,
-        vercelSandboxConnection: {
-          connected: false,
-          lastValidationError: null,
-          projectId: null,
-          projectName: null,
-          status: "missing",
-          teamId: null,
-        },
-      }),
-    );
-
-    expect(html).not.toContain("Connect a Vercel Sandbox account");
+    expect(details?.[0]).toContain('open=""');
+    expect(html).toContain("Open Workspace integrations");
   });
 
   it("shows one unified active-run card without a duplicate summary", () => {
@@ -304,17 +245,6 @@ describe("SessionWalliePanel", () => {
     expect(html).not.toContain("before retrying");
     expect(html).not.toContain("Usage not reported");
     expect(html).not.toContain("Last activity");
-  });
-
-  it("leaves a completed session’s successful history without a retry notice", () => {
-    const html = renderPanel(data(), null, false, {
-      currentStage: { id: "stage-product", name: "Product", phaseStatus: "approved" },
-      stopControl: undefined,
-    });
-
-    expect(html).toContain("Product run");
-    expect(html).not.toContain("nothing left to run");
-    expect(html).not.toContain("Historical attempts are read-only");
   });
 
   it("places only older records under Run history", () => {

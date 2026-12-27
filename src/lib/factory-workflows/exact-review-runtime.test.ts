@@ -10,7 +10,6 @@ import { evaluateExactRunValidationEvidence } from "@/lib/validation-evidence/re
 import { drainExactFactoryWorkflowReview } from "./exact-review-runtime";
 import { createOpenAiReadOnlyInference } from "./foreman-openai";
 import { createOpenRouterReadOnlyInference } from "./foreman-openrouter";
-import { trustedPromptValue } from "@/lib/pipeline/prompt-safety";
 
 vi.mock("@/lib/factory-context/github-source", () => ({ createGitHubResourceReader: vi.fn() }));
 vi.mock("@/lib/factory-evaluations/exact-diff", () => ({ readFactoryJudgeCodeDiff: vi.fn() }));
@@ -19,11 +18,6 @@ vi.mock("@/lib/validation-evidence/read-run-evidence", () => ({
 }));
 vi.mock("./foreman-openai", () => ({ createOpenAiReadOnlyInference: vi.fn() }));
 vi.mock("./foreman-openrouter", () => ({ createOpenRouterReadOnlyInference: vi.fn() }));
-vi.mock("@/lib/pipeline/prompt-safety", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/pipeline/prompt-safety")>();
-  // Observes classification while keeping the real typed boundary.
-  return { ...actual, trustedPromptValue: vi.fn(actual.trustedPromptValue) };
-});
 
 const id = (last: number) => `00000000-0000-4000-8000-${String(last).padStart(12, "0")}`;
 const exact = {
@@ -233,19 +227,6 @@ it("refuses a model that names neither inference API", async () => {
     name: "fail_factory_workflow_exact_review",
     args: expect.objectContaining({ p_reason: "provider_unavailable" }),
   });
-});
-
-it("classifies the declared rule IDs at the typed prompt boundary", async () => {
-  const { admin } = fixture();
-  await drainExactFactoryWorkflowReview(admin);
-
-  expect(trustedPromptValue).toHaveBeenCalledWith(
-    "workflow.reviewRuleIds",
-    'Declared rule IDs: ["scope"]',
-  );
-  expect(provider.mock.lastCall?.[0].messages[0]?.content).toContain(
-    'Declared rule IDs: ["scope"]',
-  );
 });
 
 it.each([

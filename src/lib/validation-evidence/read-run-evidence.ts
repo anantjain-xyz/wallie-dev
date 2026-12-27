@@ -410,7 +410,7 @@ export async function readRetainedRunValidationEvidence({
     };
   }
 
-  const [evidenceResult, planResult] = await Promise.all([
+  const [evidenceResult, planResult, assetsResult] = await Promise.all([
     admin
       .from("session_validation_evidence")
       .select(
@@ -431,6 +431,17 @@ export async function readRetainedRunValidationEvidence({
           .eq("run_id", checkpoint.run_id)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
+    // Read beside the receipt, and used only if that receipt is this exact run's.
+    admin
+      .from("session_validation_assets")
+      .select(
+        "id, workspace_id, session_id, run_id, evidence_key, kind, required, size_bytes, storage_path, sha256, content_type",
+      )
+      .eq("workspace_id", checkpoint.workspace_id)
+      .eq("session_id", checkpoint.session_id)
+      .eq("run_id", checkpoint.run_id)
+      .order("id", { ascending: true })
+      .limit(MAX_EVIDENCE_ASSETS),
   ]);
   if (evidenceResult.error || planResult.error)
     throw new Error("Validation evidence is unavailable.");
@@ -460,18 +471,8 @@ export async function readRetainedRunValidationEvidence({
   let accessibleProofKeys: ReadonlySet<string> = new Set();
   let evidenceAssets: Tables<"session_validation_assets">[] = [];
   if (evidenceRow && parsedRecords?.success) {
-    const { data: assets, error: assetError } = await admin
-      .from("session_validation_assets")
-      .select(
-        "id, workspace_id, session_id, run_id, evidence_key, kind, required, size_bytes, storage_path, sha256, content_type",
-      )
-      .eq("workspace_id", checkpoint.workspace_id)
-      .eq("session_id", checkpoint.session_id)
-      .eq("run_id", evidenceRow.run_id)
-      .order("id", { ascending: true })
-      .limit(MAX_EVIDENCE_ASSETS);
-    if (assetError) throw new Error("Validation evidence assets are unavailable.");
-    const scopedAssets = (assets ?? []).filter(
+    if (assetsResult.error) throw new Error("Validation evidence assets are unavailable.");
+    const scopedAssets = (assetsResult.data ?? []).filter(
       (asset) =>
         asset.workspace_id === evidenceRow.workspace_id &&
         asset.session_id === evidenceRow.session_id &&

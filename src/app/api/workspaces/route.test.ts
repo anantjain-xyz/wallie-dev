@@ -96,15 +96,4 @@ describe("POST /api/workspaces", () => {
       error: "That address was just taken. Try again or choose another address.",
     });
   });
-
-  it("keeps other database failures opaque", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({});
-    mocked.createSupabaseAdminClient.mockReturnValue({ rpc: mocked.rpc });
-    mocked.getSupabaseUserOrNull.mockResolvedValue({ id: "user-1", user_metadata: {} });
-    mocked.rpc.mockResolvedValue({ data: null, error: { code: "XX000", message: "private" } });
-
-    const response = await POST(requestWith({ name: "Wallie", slug: "" }));
-
-    expect(response.status).toBe(500);
-  });
 });

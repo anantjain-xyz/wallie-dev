@@ -161,6 +161,8 @@ export type EnqueueSessionJobWithRunInput = {
    */
   runType?: WallieRunMode;
   session: SessionForEnqueue;
+  /** Runs after the commit; the default waits for the wake to be delivered. */
+  wake?: () => Promise<void>;
 } & (
   | {
       requestedByMemberId: string | null;
@@ -383,6 +385,8 @@ export async function createSessionWithFirstJob(input: {
   routingOverride?: RoutingOverride;
   selectedStageIds?: string[];
   title: string;
+  /** Runs after the commit; the default waits for the wake to be delivered. */
+  wake?: () => Promise<void>;
   workflowSelection?: WorkflowIntakeSelection;
   workspaceId: string;
 }): Promise<CreateSessionWithFirstJobResult> {
@@ -486,7 +490,7 @@ export async function createSessionWithFirstJob(input: {
     throw error ?? new Error("Wallie could not create that session.");
   }
 
-  await wakeWorker();
+  await (input.wake ?? wakeWorker)();
 
   return {
     jobId: data.job_id,
@@ -845,7 +849,7 @@ export async function enqueueSessionJobWithRun(
     });
   }
 
-  await wakeWorker();
+  await (input.wake ?? wakeWorker)();
 
   const run = queued.run_id ? await loadRunById(admin, queued.run_id) : null;
   return {
@@ -860,6 +864,8 @@ export async function retryWallieRun(input: {
   requestedByMemberId: string;
   runId: string;
   supabase: SupabaseServerClient;
+  /** Runs after the commit; the default waits for the wake to be delivered. */
+  wake?: () => Promise<void>;
   workspace: WorkspaceAccessWorkspace;
 }) {
   const admin = input.admin ?? createSupabaseAdminClient();
@@ -904,6 +910,7 @@ export async function retryWallieRun(input: {
     session: validated.session,
     triggerType: "manual_retry",
     retryRunId: existingRun.id,
+    wake: input.wake,
   });
 }
 

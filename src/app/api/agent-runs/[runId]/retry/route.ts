@@ -9,6 +9,7 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { loadAttemptOrdinalForRun } from "@/features/wallie/server";
 import { buildAgentRunActionErrorResponse, buildAgentRunActionResponse } from "@/lib/wallie/http";
 import { retryWallieRun } from "@/lib/wallie/service";
+import { wakeWorkerAfterResponse } from "@/lib/worker/wake-after-response";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 type RetryAgentRunRouteProps = {
@@ -57,6 +58,7 @@ export async function POST(request: Request, { params }: RetryAgentRunRouteProps
       requestedByMemberId: access.context.currentMember.id,
       runId: parsedParams.data.runId,
       supabase: access.context.supabase,
+      wake: wakeWorkerAfterResponse,
       workspace: access.context.workspace,
     });
     const processScheduled = result.created && result.jobId !== null;
