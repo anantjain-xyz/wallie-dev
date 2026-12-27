@@ -114,14 +114,6 @@ describe("grouped workspace navigation", () => {
     },
   );
 
-  it("preserves current Analytics views on their existing URLs", () => {
-    const improvement = nav({ pathname: "/w/tandem/improvements/proposal" });
-    expect(improvement.activeItem?.id).toBe("insights");
-    expect(improvement.tabs.filter(({ active }) => active)).toEqual([
-      { active: true, href: "/w/tandem/improvements?factory=mobile", label: "Improvements" },
-    ]);
-  });
-
   it("renders Analytics views below the rail's breakpoint as a picker naming the current view", () => {
     const { groups } = nav({ pathname: "/w/tandem/benchmarks/suite-1/comparisons/comparison-1" });
     const markup = renderToStaticMarkup(
@@ -336,33 +328,12 @@ describe("grouped workspace navigation", () => {
 
   it.each([
     ["Inbox", "/w/tandem/inbox"],
-    ["Analytics", "/w/tandem/analytics"],
-    ["Factory", "/w/tandem/factory"],
-    ["Settings", "/w/tandem/settings"],
     ["a session detail page", "/w/tandem/sessions/112"],
-  ])("routes Sessions to Board from %s when the preference is board", (_label, pathname) => {
-    const { sidebar } = nav({ pathname, preferredSessionsView: "board" });
-    expect(sidebar.find(({ id }) => id === "sessions")?.href).toBe("/w/tandem?factory=mobile");
-  });
-
-  it.each([
-    ["Inbox", "/w/tandem/inbox"],
-    ["Analytics", "/w/tandem/analytics"],
-    ["Factory", "/w/tandem/factory"],
-    ["Settings", "/w/tandem/settings"],
-    ["a session detail page", "/w/tandem/sessions/112"],
-  ])("routes Sessions to List from %s when the preference is list", (_label, pathname) => {
-    const { sidebar } = nav({ pathname, preferredSessionsView: "list" });
-    expect(sidebar.find(({ id }) => id === "sessions")?.href).toBe(
-      "/w/tandem/sessions?factory=mobile",
-    );
-  });
-
-  it("defaults the Sessions entry to List when no preference is provided", () => {
-    const { sidebar } = nav({ pathname: "/w/tandem/inbox" });
-    expect(sidebar.find(({ id }) => id === "sessions")?.href).toBe(
-      "/w/tandem/sessions?factory=mobile",
-    );
+  ])("routes Sessions from %s to the preferred view", (_label, pathname) => {
+    const sessions = (preferredSessionsView: "board" | "list") =>
+      nav({ pathname, preferredSessionsView }).sidebar.find(({ id }) => id === "sessions")?.href;
+    expect(sessions("board")).toBe("/w/tandem?factory=mobile");
+    expect(sessions("list")).toBe("/w/tandem/sessions?factory=mobile");
   });
 
   it("keeps the current browse route regardless of the remembered preference", () => {

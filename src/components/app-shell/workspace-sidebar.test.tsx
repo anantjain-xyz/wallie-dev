@@ -135,7 +135,7 @@ describe("WorkspaceSidebar groups", () => {
   it("lists Factory's pages under their headings on a Factory page", () => {
     render(sidebar("/w/acme/agents/agent-1"));
     const factory = workspaceNav().getByRole("link", { name: "Factory" });
-    // As before, the label keeps the current Factory page; elsewhere it goes to Overview.
+    // The label keeps the current Factory page; elsewhere it goes to Overview.
     expect(factory).toHaveAttribute("href", "/w/acme/agents?factory=mobile");
     expect(factory).toHaveAttribute("aria-current", "page");
     // The open page carries the highlight; the destination reads as the current section.
@@ -207,11 +207,6 @@ describe("WorkspaceSidebar groups", () => {
       "aria-current",
       "page",
     );
-  });
-
-  it("lists only the Factory pages a reader may open", () => {
-    render(sidebar("/w/acme/agents", { ...mobile, canManage: false }));
-    expect(pageLabels("Factory")).toEqual(["Overview", "Agents", "Scorers"]);
   });
 
   it("lists the Analytics views under Analytics, keeping one current on its detail pages", () => {

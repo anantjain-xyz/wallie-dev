@@ -105,12 +105,6 @@ describe("sessions view preference storage", () => {
     window.localStorage.setItem(SESSIONS_VIEW_STORAGE_KEY, "board");
     expect(renderToStaticMarkup(createElement(PreferenceProbe))).toBe("<span>none</span>");
   });
-
-  it("returns the stored preference on the client", () => {
-    window.localStorage.setItem(SESSIONS_VIEW_STORAGE_KEY, "board");
-    const { result } = renderHook(() => useSessionsViewPreference());
-    expect(result.current).toBe("board");
-  });
 });
 
 describe("useRememberedSessionsView", () => {

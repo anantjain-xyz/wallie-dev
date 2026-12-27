@@ -1027,7 +1027,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["00000000-0000-1000-8000-000000000000",{"after":"00000000-0000-1000-8000-000000000000"},{"before":undefined,"isOperator":false,"missing":false,"selected":undefined}]`
 - Test: `src/features/factory-content/context-page-view.invariants.test.tsx`, “Context source page > carries the factory and both list positions into every source it lists”
   - With the bug back: `Counterexample: ["00000000-0000-1000-8000-000000000000",{"after":"00000000-0000-1000-8000-000000000000"}]`
-- Test: `src/app/w/[workspaceSlug]/(app)/automations/page.position.invariants.test.tsx`, “Automations page > leads from every unavailable automation or revision back to the same factory and list page”
+- Test: `src/app/w/[workspaceSlug]/(app)/automations/page.invariants.test.tsx`, “Automations page > leads from every unavailable automation or revision back to the same factory and list page”
   - With the bug back: `Counterexample: [["00000000-0000-1000-8000-000000000000"],0,{"afterId":undefined,"automation":"00000000-0000-1000-8000-000000000000","revision":undefined}]`
 - Note: A malformed automation link (query that does not parse) returns to the factory's first page by design, since its cursor cannot be trusted; it is not part of the invariant.
 
@@ -3994,11 +3994,11 @@ How to read this: [README](README.md).
 ### f6ede2f3-1: External-link arrow rendered as an emoji on mobile
 
 - Fix: [`f6ede2f3`](https://github.com/anantjain-xyz/wallie-dev/commit/f6ede2f363e350baab124ef520cb5ee6db6e7001) ([#1086](https://github.com/anantjain-xyz/wallie-dev/pull/1086))
-- Invariant: On every page of the tested set and for managers and members, neither the shell nor the phone drawer renders a character with an emoji form.
+- Invariant: No component contains a character that phones can show as an emoji, except the listed ones.
 - Root cause: emoji-presentation-text-glyph
-- Test: `src/components/app-shell/app-shell.layout.invariants.test.tsx`, “app shell layout > shows no character that a phone may draw as an emoji, in the shell or its phone drawer, on any page”
-  - With the bug back: `AssertionError: /w/acme: expected [ '↗', '↗' ] to deeply equal []`
-- Note: Limited to the shell because other components still use such characters.
+- Test: `src/app/emoji-glyphs.invariants.test.ts`, “no component draws an icon with a character that phones can show as an emoji, except the known ones”
+  - With the bug back: `AssertionError: expected [ …(4) ] to deeply equal [ …(3) ]`
+- Note: The landing page arrow and the picture that marks an image link in Markdown are listed exceptions.
 
 ### f70cf2b7-1: Archived sessions show a 'Wallie is not ready to run' warning
 

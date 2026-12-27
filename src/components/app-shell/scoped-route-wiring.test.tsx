@@ -530,9 +530,7 @@ describe("workspace scope route wiring", () => {
     mocks.failureCohort.mockResolvedValue(state === "missing" ? null : { members: [member] });
     mocks.failureValidation.mockResolvedValue({ state, evidence: null });
 
-    const markup = await new Response(
-      await renderToReadableStream(await evidencePage(mobile.id.toUpperCase())),
-    ).text();
+    const markup = await renderPage(evidencePage(mobile.id.toUpperCase()));
 
     expect(markup).toContain(heading);
     expect(markup).toContain(`href="${groupPath}?factory=${mobile.id}"`);
@@ -544,22 +542,11 @@ describe("workspace scope route wiring", () => {
       { memberId, revision: undefined },
     );
     if (state === "missing") expect(mocks.failureValidation).not.toHaveBeenCalled();
-    expect(mocks.scopeHandoff).toHaveBeenCalledExactlyOnceWith(
-      {
-        snapshot: expect.objectContaining({
-          locationKey: workspaceScopeLocationKey(validationPath),
-          picker: "locked",
-          scope: { kind: "factory", factory: mobile },
-        }),
-      },
-      undefined,
-    );
+    expectMobileScopeHandoff(validationPath);
   });
 
   it("does not claim a factory or read evidence when the requested factory is not authorized", async () => {
-    const markup = await new Response(
-      await renderToReadableStream(await evidencePage("c10d32cd-7036-48f8-8c05-d7aa38f473c5")),
-    ).text();
+    const markup = await renderPage(evidencePage("c10d32cd-7036-48f8-8c05-d7aa38f473c5"));
 
     expect(markup).toContain("Evidence unavailable");
     expect(markup).toContain(`href="${groupPath}"`);
