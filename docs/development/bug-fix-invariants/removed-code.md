@@ -54,7 +54,7 @@ How to read this: [README](README.md).
 - Fix: [`12218569`](https://github.com/anantjain-xyz/wallie-dev/commit/12218569950ae249acd25a53112c9ed2b275e5e9) ([#211](https://github.com/anantjain-xyz/wallie-dev/pull/211))
 - Root cause: negation-conflates-states
 - Outcome: **no-test**
-- Reason: The setup check tables name their own statuses, so the "Not finished" and "Done" labels of the checklist never reached the screen and were removed. No step is labelled "Blocked" any more.
+- Reason: The setup check tables name their own statuses, so the "Not finished" and "Done" labels of the checklist never reached the screen and were removed. No step is shown as "Blocked" any more; `getSetupVerificationChecklist` still sets that label, unrendered, when the server refuses to finish setup.
 
 ### 124d6430-1: OAuth state cookie Secure flag tied to NODE_ENV
 
@@ -219,7 +219,7 @@ How to read this: [README](README.md).
   - With the bug back: `AssertionError: failed and not_started: color: expected '#54534e' not to be '#54534e' // Object.is equality`
 - Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “the sandbox check in setup > is danger exactly when the last check failed and success exactly when it passed”
   - With the bug back: `AssertionError: error: expected [ 'neutral' ] to deeply equal [ 'danger' ]`
-- Note: 864994ac (#255) replaced the Health badge with Status, and the setup check table (#1257, #1259) replaced the panel. The fix's other half, a neutral tone for a check that never ran, was deliberately reversed there: that row reads "Needs action" (warning) with a button to run the check. The neutral statusTone left on the checklist item is read by no component, so it is not tested.
+- Note: 864994ac (#255) replaced the Health badge with Status, and the setup check table (#1257, #1259) replaced the panel. The fix's other half, a neutral tone for a check that never ran, was deliberately reversed there: that row reads "Needs action" (warning) with a button to run the check.
 
 ### 5d75a988-1: Settings anchors scroll the whole document
 

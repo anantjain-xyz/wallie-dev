@@ -428,6 +428,8 @@ export function runTranscriptCoverage(page: Pick<RunTranscriptPage, "entries"> |
   return page?.entries.findLast((entry) => entry.kind === "capture_end")?.payload.coverage ?? null;
 }
 
+export type RunTranscriptCoverage = NonNullable<ReturnType<typeof runTranscriptCoverage>>;
+
 export async function loadRunInspectorData(
   workspaceSlug: string,
   runId: string,

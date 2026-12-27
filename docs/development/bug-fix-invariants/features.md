@@ -2630,10 +2630,10 @@ How to read this: [README](README.md).
 ### 99c42313-1: Sandbox check shown as Blocked while running, not started or failed
 
 - Fix: [`99c42313`](https://github.com/anantjain-xyz/wallie-dev/commit/99c42313b72bf7bee40b1badbc1c6d30d042beaf) ([#153](https://github.com/anantjain-xyz/wallie-dev/pull/153))
-- Invariant: For every checklist mode, check state, connection and repository, the sandbox check item shows Blocked exactly without a sandbox connection, Unavailable with a connection but no repository, and otherwise the label and tone of its check state; and with both, the setup-check row status differs for never run, running, passed and failed.
+- Invariant: For every checklist mode, check state, connection and repository, the sandbox check item shows Blocked exactly without a sandbox connection, Unavailable with a connection but no repository, and otherwise the label of its check state; and with both, the setup-check row status differs for never run, running, passed and failed.
 - Root cause: enum-not-exhaustive
 - Test: `src/features/onboarding/runtime-readiness.invariants.test.ts`, “sandbox capability check item > gives every check state its own label and row status, and says Blocked only without a sandbox connection”
-  - With the bug back: `AssertionError: onboarding, null, connected true, repository false: expected [ 'Blocked', 'warning' ] to deeply equal [ 'Unavailable', 'neutral' ]`
+  - With the bug back: `AssertionError: onboarding, null, connected true, repository false: expected 'Blocked' to be 'Unavailable' // Object.is equality`
 - Note: Two proofs: the checklist item, and the row status that both tables now show.
 
 ### 9b1ae914-1: New session dialog hung on Loading when its chunk failed
@@ -3979,12 +3979,12 @@ How to read this: [README](README.md).
 ### f6c14ea8-1: Verify setup ignored changes made in other sections
 
 - Fix: [`f6c14ea8`](https://github.com/anantjain-xyz/wallie-dev/commit/f6c14ea8383d2ea6effc00d995675744cdec715f) ([#344](https://github.com/anantjain-xyz/wallie-dev/pull/344))
-- Invariant: On first mount, Verify setup reflects every change that another Settings section saved, and Repository every GitHub change, once and in order, wherever the mount falls among the changes.
+- Invariant: On first mount, Verify setup reflects every saved change from a Settings section that affects it, and Repository every GitHub change, once and in order, wherever the mount falls among the changes.
 - Root cause: missed-event-no-reconcile
 - Test: `src/features/settings/islands/settings-islands.invariants.test.tsx`, “Settings islands > Verify setup shows every settings change and Repository every GitHub change, once and in order, whether made before or after the island mounts”
   - With the bug back: `Counterexample: [[{"kind":"other"}],1,0]`
-- Test: `src/features/settings/islands/settings-islands.invariants.test.tsx`, “Settings islands > Verify setup shows what every other Settings section last saved, whether that was before or after the island mounts”
-  - With the bug back: `Counterexample: [["sandbox","github","linearRouting","agentConfig","repository","workspaceSecrets"],0]`
+- Test: `src/features/settings/islands/settings-islands.invariants.test.tsx`, “Settings islands > Verify setup shows what every section that affects it last saved, whether that was before or after the island mounts”
+  - With the bug back: `Counterexample: [["sandbox","github","agentConfig","repository","workspaceSecrets"],0]`
 - Note: The second test in the same file covers each section that must announce its change; the first covers replay, order and isolation between workspaces. Cursor status, added later, is not generated.
 
 ### f6c14ea8-2: Links to a still-loading settings section did not scroll
