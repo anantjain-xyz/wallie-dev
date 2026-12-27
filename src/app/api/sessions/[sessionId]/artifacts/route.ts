@@ -50,11 +50,9 @@ function formatAuthorLabel(provider: string | null | undefined, model: string | 
 /**
  * Pair each artifact version with the successful run that produced it.
  *
- * `markRunSuccess` runs after `insertArtifact` + the awaiting_review pointer flip,
- * so a producing run's `finished_at` is always >= its artifact's `created_at`.
- * Pre-reset successful runs finish earlier and must not be reused — especially
- * during the window where the replacement artifact is visible but the new run
- * is not yet marked success (trailing-count mapping would pick an old author).
+ * The artifact and its run's success are recorded in one transaction, so a
+ * producing run's `finished_at` is always >= its artifact's `created_at`.
+ * Pre-reset successful runs finish earlier and must not be reused.
  */
 function mapAuthorsByFinishedAt(
   artifactRows: Array<{ created_at: string; version: number }>,

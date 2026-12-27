@@ -64,10 +64,7 @@ describe("POST /api/workspaces/[workspaceId]/leave", () => {
     const response = await POST(request(), routeContext());
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      member: { id: MEMBER_ID, fullName: "Casey", email: "casey@example.com", role: "member" },
-      redirectTo: "/onboarding/workspace",
-    });
+    await expect(response.json()).resolves.toEqual({ redirectTo: "/onboarding/workspace" });
     expect(rpc).toHaveBeenCalledWith("remove_workspace_member", {
       expected_workspace_id: WORKSPACE_ID,
       target_member_id: MEMBER_ID,

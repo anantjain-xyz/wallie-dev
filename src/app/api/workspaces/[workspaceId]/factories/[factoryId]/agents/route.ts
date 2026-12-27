@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { errorCode } from "@/lib/error-code";
 import { createFactoryAgentSchema } from "@/lib/factory-agents/contracts";
 import {
   factoryResponseHeaders as headers,
@@ -45,7 +46,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     });
     return Response.json({ revision }, { status: 201, headers });
   } catch (error) {
-    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+    const code = errorCode(error);
     return Response.json(
       code === "23505"
         ? {
@@ -54,10 +55,7 @@ export async function POST(request: Request, { params }: RouteContext) {
               "This identifier is already in use in this factory. Choose a different identifier.",
           }
         : { error: "Could not create the agent." },
-      {
-        status: factoryErrorStatus(typeof code === "string" ? code : undefined),
-        headers,
-      },
+      { status: factoryErrorStatus(code), headers },
     );
   }
 }

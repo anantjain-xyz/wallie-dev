@@ -70,7 +70,7 @@ export async function POST(request: Request, { params }: Context) {
             p_suppression_seconds: input.suppressionSeconds,
           })
         : await admin.rpc("disable_factory_monitoring_binding", actor);
-    if (error) return failure(error.code === "PT422" ? 422 : factoryErrorStatus(error.code));
+    if (error) return failure(factoryErrorStatus(error.code));
     const binding = monitoringBindingSchema.safeParse(data);
     if (!binding.success) return failure(500);
     return Response.json(

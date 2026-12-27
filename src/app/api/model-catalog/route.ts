@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
 import {
-  providerModelCatalogResponseSchema,
   providerModelCatalogRowsSchema,
   toProviderModelCatalogEntry,
 } from "@/lib/agent-config/provider-model-catalog";
@@ -36,8 +35,8 @@ export async function GET() {
     );
   }
 
-  const body = providerModelCatalogResponseSchema.parse({
-    models: rows.map(toProviderModelCatalogEntry),
-  });
-  return NextResponse.json(body, { headers: privateCache });
+  return NextResponse.json(
+    { models: rows.map(toProviderModelCatalogEntry) },
+    { headers: privateCache },
+  );
 }

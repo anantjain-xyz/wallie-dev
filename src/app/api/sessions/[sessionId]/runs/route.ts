@@ -72,7 +72,6 @@ export async function GET(request: Request, { params }: Params) {
         parsedQuery.data.createdAt && parsedQuery.data.id
           ? { createdAt: parsedQuery.data.createdAt, id: parsedQuery.data.id }
           : null,
-      memberIndex: new Map(),
       sessionId: session.id,
       supabase,
     });

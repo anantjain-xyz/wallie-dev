@@ -6,6 +6,7 @@ import { loginPath, workspaceBasePath } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getUserMetadataString } from "@/lib/user-metadata";
 import { hashWorkspaceInvitationToken } from "@/lib/workspace-invitations/server";
 
 type RouteContext = {
@@ -16,33 +17,13 @@ type RouteContext = {
 
 type AcceptWorkspaceInvitationResult =
   | {
-      invitation_id: string;
-      member: {
-        id: string;
-        role: string;
-      };
       ok: true;
-      workspace: {
-        id: string;
-        name: string;
-        slug: string;
-      };
+      workspace: { slug: string };
     }
   | {
       error_code?: string;
       ok?: false;
     };
-
-function getUserMetadataString(user: { user_metadata?: Record<string, unknown> }, keys: string[]) {
-  for (const key of keys) {
-    const value = user.user_metadata?.[key];
-    if (typeof value === "string" && value.trim()) {
-      return value.trim();
-    }
-  }
-
-  return undefined;
-}
 
 function invitePath(token: string) {
   return `/invite/${encodeURIComponent(token)}`;

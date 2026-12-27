@@ -10,6 +10,7 @@ import {
   comparisonBadRequest,
   comparisonFailure,
   resolveComparisonScope,
+  type ComparisonExperimentParams,
 } from "../../../../../../../../comparison-responses";
 
 export const preferredRegion = "home";
@@ -18,14 +19,7 @@ const paramsSchema = trialEvidenceIdParamsSchema.extend({
   side: trialEvidenceMediaSideSchema,
   assetId: benchmarkComparisonIdSchema,
 });
-type Params = {
-  workspaceId: string;
-  factoryId: string;
-  experimentId: string;
-  trialId: string;
-  side: string;
-  assetId: string;
-};
+type Params = ComparisonExperimentParams & { trialId: string; side: string; assetId: string };
 
 export async function GET(request: Request, { params }: { params: Promise<Params> }) {
   const path = paramsSchema.safeParse(await params);

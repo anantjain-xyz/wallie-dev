@@ -163,7 +163,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           ? "The credential binding or grant changed. Reload its status and try again."
           : "Could not change the credential binding.",
       },
-      { status: changed ? 409 : factoryErrorStatus(error?.code), headers },
+      { status: factoryErrorStatus(error?.code), headers },
     );
   }
   return Response.json(payload.data, { status: input.action === "attach" ? 201 : 200, headers });

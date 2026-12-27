@@ -140,7 +140,6 @@ describe.each(["light", "dark"] as const)("%s semantic theme", (theme) => {
         canManage: true,
         setFlashMessage: () => undefined,
         workspace: {
-          avatarPath: "a",
           avatarUrl: "/a.png",
           id: "workspace",
           name: "Acme",

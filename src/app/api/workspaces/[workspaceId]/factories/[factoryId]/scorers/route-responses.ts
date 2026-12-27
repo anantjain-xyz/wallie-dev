@@ -1,5 +1,6 @@
 import type { z } from "zod";
 
+import { errorCode } from "@/lib/error-code";
 import { factoryResponseHeaders as headers } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
@@ -38,10 +39,7 @@ export async function readScorerCommand<T>(
 }
 
 export function scorerWriteFailure(error: unknown) {
-  const code =
-    error && typeof error === "object" && "code" in error && typeof error.code === "string"
-      ? error.code
-      : undefined;
+  const code = errorCode(error);
   const messages: Record<string, string> = {
     "42501": "You need permission to manage this factory to save scorer revisions.",
     P0002: "The scorer is unavailable in this factory.",

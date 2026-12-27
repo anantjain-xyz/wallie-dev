@@ -87,7 +87,6 @@ describe("/api/opencode/providers/[providerId]", () => {
       checkedAt: expect.any(String),
       providerId: "opencode-go",
       providers: [{ providerId: "opencode-go", updatedAt: "2026-09-01T00:00:00.000Z" }],
-      updatedAt: "2026-09-01T00:00:00.000Z",
       verification: {
         checkedAt: expect.any(String),
         message: "Keys for the “opencode-go” provider can’t be checked automatically.",

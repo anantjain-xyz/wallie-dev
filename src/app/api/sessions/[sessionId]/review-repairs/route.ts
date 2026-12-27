@@ -34,13 +34,11 @@ const dispositionRow = z.object({
 });
 
 const storedFailedChecks = z.array(
-  z
-    .object({
-      kind: z.enum(["check_run", "status", "workflow_run"]),
-      name: z.string(),
-      conclusion: z.string().nullish(),
-    })
-    .strip(),
+  z.object({
+    kind: z.enum(["check_run", "status", "workflow_run"]),
+    name: z.string(),
+    conclusion: z.string().nullish(),
+  }),
 );
 
 /** Recent automatic repairs for one session, read through RLS (session access only). */
@@ -98,15 +96,13 @@ export async function GET(_request: Request, { params }: Params) {
       const thread = parsed.data;
       const list = threadsByRepair.get(thread.repair_id) ?? [];
       list.push({
-        path: thread.path ? thread.path.slice(0, 300) : null,
-        line: thread.line && thread.line > 0 ? thread.line : null,
+        // The database bounds text in code points, the response schema in UTF-16 units.
+        path: thread.path?.slice(0, 300) ?? null,
+        line: thread.line,
         disposition: thread.disposition,
-        reason: thread.disposition === "declined" ? (thread.reason?.slice(0, 500) ?? null) : null,
+        reason: thread.reason?.slice(0, 500) ?? null,
         writeBack: thread.write_back_status,
-        writeBackError:
-          thread.write_back_error && /^[a-z][a-z0-9_]{0,63}$/.test(thread.write_back_error)
-            ? thread.write_back_error
-            : null,
+        writeBackError: thread.write_back_error,
       });
       threadsByRepair.set(thread.repair_id, list);
     }

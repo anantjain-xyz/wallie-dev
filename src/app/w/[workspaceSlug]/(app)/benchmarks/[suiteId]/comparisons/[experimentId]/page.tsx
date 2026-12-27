@@ -127,11 +127,8 @@ export default async function BenchmarkComparisonPage({
 }) {
   const [rawIds, query] = await Promise.all([params, searchParams]);
   const ids = comparisonIds.safeParse(rawIds);
-  // `afterCandidateKey` paged the old, separate configuration table. It is
-  // still accepted so old links resolve, but configurations now page together.
   const trials = benchmarkComparisonQuerySchema.safeParse({
     trialsAfter: query.trialsAfter,
-    afterCandidateKey: query.afterCandidateKey,
     limit: "24",
     candidateLimit: "16",
   });

@@ -67,7 +67,7 @@ function settingsData(setup: Setup): SettingsPageData {
       hasEstimatedTokens: false,
       hasEstimatedCost: false,
     },
-    workspace: { ...base.workspace, avatarPath: null, avatarUrl: null },
+    workspace: { ...base.workspace, avatarUrl: null },
     workspaceInvitations: [],
   };
 }

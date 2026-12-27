@@ -92,7 +92,6 @@ export default async function ScorerDetailPage({
     releaseUnavailable = false,
   } = data;
   const factoryQuery = { factory: factory.id };
-  const canPin = canBind && factory.status === "active";
   const latestInRelease = activePins.includes(latest.id);
   const selectedInRelease = activePins.includes(selected.id);
   const pinHref = (revisionId: string) =>
@@ -107,7 +106,7 @@ export default async function ScorerDetailPage({
         revisionId: published.data,
       })))
     : null;
-  const factoryLabel = scorerFactoryLabel(factory, factories ?? [factory]);
+  const factoryLabel = scorerFactoryLabel(factory, factories);
   const trendQuery = parseScorerTrendQuery(query);
   const revisionFilters = { ...factoryQuery, from: trendQuery?.from, to: trendQuery?.to };
   const revisionHref = (revisionId: string) =>
@@ -140,11 +139,11 @@ export default async function ScorerDetailPage({
       <div className="space-y-3">
         <p className="type-secondary max-w-[65ch] text-muted">
           Revision {selected.revision_number} is not in a release, so no run is scored with it.
-          {canPin ? null : " Ask a workspace owner or admin to pin it in Runtime & Releases."}
+          {canBind ? null : " Ask a workspace owner or admin to pin it in Runtime & Releases."}
         </p>
-        {canPin || otherInRelease ? (
+        {canBind || otherInRelease ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {canPin ? (
+            {canBind ? (
               <ScorerDraftLink className="ui-button" href={pinHref(selected.id)}>
                 <GlassFill />
                 {pinRevisionLabel(selected.revision_number, "page")}
@@ -192,7 +191,7 @@ export default async function ScorerDetailPage({
         <ScorerRevisionText definition={selected.definition}>
           <p className="type-secondary text-muted">{scorerMeasureSentences(selected.definition)}</p>
         </ScorerRevisionText>
-        {canPin && !selectedInRelease && !releaseUnavailable ? (
+        {canBind && !selectedInRelease && !releaseUnavailable ? (
           <ScorerDraftLink className="ui-button" href={pinHref(selected.id)}>
             <GlassFill />
             {pinRevisionLabel(selected.revision_number, "page")}
@@ -245,7 +244,7 @@ export default async function ScorerDetailPage({
             latest={{ revisionNumber: latest.revision_number, inRelease: latestInRelease }}
             paused={governance.pause?.paused ?? false}
             pinHref={
-              canPin && !latestInRelease && !releaseUnavailable ? pinHref(latest.id) : undefined
+              canBind && !latestInRelease && !releaseUnavailable ? pinHref(latest.id) : undefined
             }
             releaseHref={workspaceFactoryDefinitionPath(workspaceSlug, factoryQuery)}
             releaseUnavailable={releaseUnavailable}

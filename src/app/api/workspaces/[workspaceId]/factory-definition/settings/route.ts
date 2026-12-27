@@ -38,9 +38,7 @@ export async function GET(_request: Request, { params }: FactoryDefinitionRouteC
       if (error) throw error;
       if (!factory) return respond({ error: "Selected factory unavailable." }, 404);
     }
-    const snapshot = factoryId
-      ? await loadFactorySettings(supabase, workspace.id, includeDraft, factoryId)
-      : await loadFactorySettings(supabase, workspace.id, includeDraft);
+    const snapshot = await loadFactorySettings(supabase, workspace.id, includeDraft, factoryId);
     return respond({ snapshot });
   } catch {
     return respond({ error: "Could not load the factory configuration." }, 500);

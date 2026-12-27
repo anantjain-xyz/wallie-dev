@@ -19,13 +19,6 @@ type RouteContext = {
 const memberSelect = "id, full_name, email, role";
 const targetSelect = "id, role, kind, is_active";
 
-type TargetMember = {
-  id: string;
-  is_active: boolean;
-  kind: "human" | "system";
-  role: "owner" | "admin" | "member" | "agent";
-};
-
 type ManagerGuard =
   | {
       ok: true;
@@ -83,7 +76,7 @@ async function guardManagedMember(
     .select(targetSelect)
     .eq("id", parsedParams.data.memberId)
     .eq("workspace_id", access.context.workspace.id)
-    .maybeSingle<TargetMember>();
+    .maybeSingle();
 
   if (targetError) {
     throw targetError;

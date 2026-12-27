@@ -2723,13 +2723,13 @@ owners' table with not-recorded values and an empty workspace.
 conversation (`?bot=default|archived|long`, `?tab=`, `?open=0`);
 `/dev/bots/management` shows a second bot, New bot (empty, a template, each
 refusal, creating, at the cap) and the Profile tab (custom, default,
-archived, saving, saved, failed);
+archived, saving, saved, failed, asking to archive);
 `/dev/bots/sidebar` the real sidebar over fixture bots (one working, unread
 counts, a long name and preview; rows open `/dev/bots/sidebar/<botId>`, so
 the current row follows the URL), the phone drawer, the list before it
 loads, with no bot yet and kept after a failed read; `/dev/bots/archived`
 Settings' archived bots (listed, a refused Unarchive, none, loading,
-failed); `/dev/bots/archive-confirm` the archive confirmation; `/dev/bots/model` the
+failed); `/dev/bots/model` the
 Model section (Wallie's default, the workspace default, a chosen model over
 it, the picker with and without a workspace default, saving, a refused save, a
 stale save, a dropped model or workspace default, no model list, archived,

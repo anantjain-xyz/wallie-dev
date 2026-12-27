@@ -100,7 +100,6 @@ export async function PATCH(request: Request) {
 
   const admin = createSupabaseAdminClient();
   let uploadedPath: string | null = null;
-  let nextAvatarPath: string | null = null;
   let nextAvatarUrl: string | null = null;
 
   if (update.avatarAction === "replace" && update.file) {
@@ -132,11 +131,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    nextAvatarPath = uploadedPath;
     nextAvatarUrl = getProfileAvatarUrl(uploadedPath);
-  } else if (update.avatarAction === "remove") {
-    nextAvatarPath = null;
-    nextAvatarUrl = null;
   }
 
   const avatarChanged = update.avatarAction !== "keep";
@@ -144,7 +139,7 @@ export async function PATCH(request: Request) {
     actor_avatar_changed: avatarChanged,
     // PostgREST function arguments are typed as strings even though SQL text
     // accepts null. Empty strings are normalized to null by the RPC for remove.
-    actor_avatar_path: avatarChanged ? (nextAvatarPath ?? "") : undefined,
+    actor_avatar_path: avatarChanged ? (uploadedPath ?? "") : undefined,
     actor_avatar_url: avatarChanged ? (nextAvatarUrl ?? "") : undefined,
     actor_full_name: update.fullName,
     actor_user_id: user.id,
@@ -171,13 +166,10 @@ export async function PATCH(request: Request) {
     );
   }
 
-  return NextResponse.json(
-    {
-      profile: {
-        avatarUrl: savedProfile?.saved_avatar_url ?? nextAvatarUrl,
-        fullName: savedProfile?.saved_full_name ?? update.fullName,
-      },
+  return NextResponse.json({
+    profile: {
+      avatarUrl: savedProfile?.saved_avatar_url ?? nextAvatarUrl,
+      fullName: savedProfile?.saved_full_name ?? update.fullName,
     },
-    { status: 200 },
-  );
+  });
 }

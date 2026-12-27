@@ -59,7 +59,7 @@ it.each([
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({ snapshot: null });
-    expect(mocks.load).toHaveBeenCalledWith(scopedClient, workspaceId, includeDraft);
+    expect(mocks.load).toHaveBeenCalledWith(scopedClient, workspaceId, includeDraft, undefined);
     expect(mocks.selectFactory).not.toHaveBeenCalled();
     expect(mocks.adminClient).not.toHaveBeenCalled();
   },

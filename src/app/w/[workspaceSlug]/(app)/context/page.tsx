@@ -1,10 +1,11 @@
+import { notFound } from "next/navigation";
+
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { ContextPageView } from "@/features/factory-content/context-page-view";
 import { loadContextPage, parseContextQuery } from "@/features/factory-content/content-data";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { loadGovernanceScope } from "@/features/factory-governance/governance-data";
-import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 
 const CONTEXT_FACTORY_RESET_PARAMS = [
   "source",
@@ -28,20 +29,7 @@ async function ContextPage({
     loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
   const managedFactories = factories.filter(({ canManage }) => canManage);
-  if (!scope)
-    return (
-      <FactoryUnavailable
-        actions={
-          <FactorySelector
-            factories={managedFactories}
-            resetParams={CONTEXT_FACTORY_RESET_PARAMS}
-            selectedValue="unavailable"
-          />
-        }
-        title="Context"
-        workspaceSlug={workspaceSlug}
-      />
-    );
+  if (!scope) notFound();
   const parsed = parseContextQuery(rawQuery);
   const data = parsed.success ? await loadContextPage(scope, parsed.data) : null;
   return (

@@ -781,7 +781,6 @@ describe("updateWorkspaceOnboardingData", () => {
         setupHealth: {},
         step: "github",
         updatedAt: "2026-07-17T12:01:00.000Z",
-        validationErrors: [],
       },
       ok: true,
     });
@@ -815,7 +814,6 @@ describe("updateWorkspaceOnboardingData", () => {
       conflict: {
         authoritative: { updatedAt: "2026-07-17T12:02:00.000Z" },
         kind: "onboarding-conflict",
-        retryable: true,
       },
       ok: false,
       status: 409,

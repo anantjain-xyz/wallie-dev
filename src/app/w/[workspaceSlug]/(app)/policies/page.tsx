@@ -42,7 +42,6 @@ async function PoliciesPage({
     searchParams,
   ]);
   if (!isWorkspaceOperator(currentMember)) notFound();
-  const activeFactories = factories.filter(({ status }) => status === "active");
   const factoryId = factoryIdSchema.safeParse(query.factory);
   const { data: factory, error } = factoryId.success
     ? await selectFactory(supabase, workspace.id, factoryId.data)
@@ -51,7 +50,7 @@ async function PoliciesPage({
   if (!factory)
     return (
       <FactoryUnavailable
-        actions={<FactorySelector factories={activeFactories} selectedValue="unavailable" />}
+        actions={<FactorySelector factories={factories} selectedValue="unavailable" />}
         title="Policies"
         workspaceSlug={workspaceSlug}
       />
@@ -61,7 +60,7 @@ async function PoliciesPage({
     <FactoryPoliciesView
       factoryId={factory.id}
       factoryName={factory.name}
-      factorySelection={{ factories: activeFactories, selectedValue: factory.id }}
+      factorySelection={{ factories, selectedValue: factory.id }}
       isDefaultFactory={factory.is_default}
       workspaceId={workspace.id}
       workspaceSlug={workspace.slug}

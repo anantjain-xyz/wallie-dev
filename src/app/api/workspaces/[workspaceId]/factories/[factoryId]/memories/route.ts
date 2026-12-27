@@ -8,6 +8,7 @@ import {
   resolveFactoryRouteContext,
 } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
+import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 
 const MAX_COMMAND_BYTES = 32 * 1024;
 const memoryColumns =
@@ -58,24 +59,6 @@ function commandFailure(
   if (status === 404)
     return failure("This memory is no longer available. Return to the memory list.", status);
   return failure("Could not update the factory memory.", status);
-}
-
-async function readCommand(request: Request): Promise<unknown> {
-  if (!request.body) return null;
-  let size = 0;
-  const bounded = request.body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(bytes, stream) {
-        size += bytes.byteLength;
-        if (size > MAX_COMMAND_BYTES) {
-          stream.error(new Error("Memory command exceeded its byte limit."));
-          return;
-        }
-        stream.enqueue(bytes);
-      },
-    }),
-  );
-  return new Response(bounded).json().catch(() => null);
 }
 
 export async function GET(request: Request, { params }: RouteContext) {
@@ -172,7 +155,8 @@ export async function POST(request: Request, { params }: RouteContext) {
   if (!isFactoryExecutionAuthorityJsonRequest(request)) {
     return failure("Send a JSON request body.", 415);
   }
-  const parsed = factoryMemoryCommandSchema.safeParse(await readCommand(request));
+  const raw = await readBoundedJsonBody(request, MAX_COMMAND_BYTES);
+  const parsed = factoryMemoryCommandSchema.safeParse(raw.ok ? raw.body : null);
   if (!parsed.success) return failure("Provide a valid factory memory command.", 400);
   const command = parsed.data;
   const { supabase } = context.access;
