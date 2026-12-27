@@ -746,6 +746,7 @@ describe("Runs list state", () => {
       success: true,
       data: { status: "error", limit: 20 },
     });
+    expect(parseRunsListQuery({ status: "started" }).data).toEqual({ status: "running" });
     expect(parseRunsListQuery({ status: ["error", "success"] }).success).toBe(false);
     expect(parseRunsListQuery({ sessionId: "not-a-session" }).success).toBe(false);
     expect(parseRunsListQuery({ limit: "1000" }).success).toBe(false);

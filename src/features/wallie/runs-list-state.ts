@@ -15,11 +15,12 @@ const factoryScope = z.union([z.literal("all"), z.string().uuid()]);
 export type RunsListSearchParams = Record<string, string | string[] | undefined>;
 
 export function parseRunsListQuery(searchParams: RunsListSearchParams) {
-  return runCatalogQuerySchema.safeParse(
-    Object.fromEntries(
-      Object.entries(searchParams).filter(([, value]) => value !== undefined && value !== ""),
-    ),
+  const query = Object.fromEntries(
+    Object.entries(searchParams).filter(([, value]) => value !== undefined && value !== ""),
   );
+  // No run is saved as `started`, so the filter has no option for it; old links show Running.
+  if (query.status === "started") query.status = "running";
+  return runCatalogQuerySchema.safeParse(query);
 }
 
 export function runsListPageHref(
