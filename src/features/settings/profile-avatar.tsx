@@ -18,6 +18,14 @@ function isUploadedPhoto(url: string, supabaseUrl: string) {
   return url.startsWith(prefix) && /^[\w-]+\/[\w-]+\.\w+$/.test(url.slice(prefix.length));
 }
 
+/**
+ * The optimizer scales by width, but `object-cover` fills the circle by the shorter side. This keeps
+ * photos up to 16:9 as tall as the circle; a photo wider than that is scaled up slightly.
+ */
+function widthToRequest(size: number) {
+  return Math.ceil((size * 16) / 9);
+}
+
 function ProfileAvatarContent({
   initial,
   size,
@@ -37,14 +45,15 @@ function ProfileAvatarContent({
   const canResize = config !== null && isUploadedPhoto(url, config.url);
 
   if (canResize && failures === 0) {
+    const width = widthToRequest(size);
     return (
       <Image
         alt=""
         className="h-full w-full object-cover"
-        height={size}
+        height={width}
         onError={handleError}
         src={url}
-        width={size}
+        width={width}
       />
     );
   }
@@ -62,13 +71,13 @@ function ProfileAvatarContent({
 export function ProfileAvatar({
   className,
   name,
-  size = 40,
+  size = 36,
   url,
 }: {
   className?: string;
   name: string;
   /**
-   * The largest width it is drawn at, in pixels. Everything up to the default shares one pair of
+   * The largest size it is drawn at, in pixels. Everything up to the default shares one pair of
    * resized files (1x and 2x), because each distinct size is a billed transformation on Vercel.
    */
   size?: number;

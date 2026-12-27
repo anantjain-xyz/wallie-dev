@@ -42,7 +42,7 @@ describe("ProfileAvatar", () => {
     const { container } = renderAvatar(uploadedUrl);
     const image = container.querySelector("img")!;
 
-    expect(requestedWidths(container)).toEqual([48, 96]);
+    expect(requestedWidths(container)).toEqual([64, 128]);
     expect(image.src).not.toBe(uploadedUrl);
     expect(image.srcset).not.toContain(`${uploadedUrl} `);
   });
@@ -50,8 +50,20 @@ describe("ProfileAvatar", () => {
   it("asks for larger files only where the photo is drawn larger", () => {
     const { container } = renderAvatar(uploadedUrl, { size: 64 });
 
-    expect(requestedWidths(container)).toEqual([64, 128]);
+    expect(requestedWidths(container)).toEqual([128, 256]);
   });
+
+  it.each([undefined, 64])(
+    "asks for enough width to fill the circle with a 16:9 photo (size %s)",
+    (size) => {
+      const { container } = renderAvatar(uploadedUrl, { size });
+      const heights = requestedWidths(container).map((width) => (width * 9) / 16);
+
+      // 36 px is the largest circle that uses the default size.
+      expect(heights[0]).toBeGreaterThanOrEqual(size ?? 36);
+      expect(heights[1]).toBeGreaterThanOrEqual((size ?? 36) * 2);
+    },
+  );
 
   it.each([
     "https://lh3.googleusercontent.com/a/photo=s96-c",
