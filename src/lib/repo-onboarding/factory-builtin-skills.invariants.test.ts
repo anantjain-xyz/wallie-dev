@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { CURRENT_WALLIE_SKILL_VERSION } from "@/lib/repo-onboarding/contracts";
 import {
   DEFAULT_WALLIE_SKILLS,
   RETIRED_WALLIE_SKILL_FILES,
   UPGRADABLE_WALLIE_LEGACY_FILES,
-  WALLIE_SKILL_VERSION,
 } from "./skills";
 
 const migrations = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
@@ -51,7 +51,7 @@ describe("skills the database gives a new factory", () => {
       ).toEqual(
         current.map((skill) => ({
           slug,
-          sourceRef: `wallie-onboarding/v${WALLIE_SKILL_VERSION}/${skill.path}`,
+          sourceRef: `wallie-onboarding/v${CURRENT_WALLIE_SKILL_VERSION}/${skill.path}`,
           content: skill.content,
         })),
       );

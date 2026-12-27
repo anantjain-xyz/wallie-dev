@@ -81,9 +81,7 @@ export type WorkspaceOnboardingMutationRequest = z.infer<
 export type WorkspaceOnboardingState = {
   completedAt: string | null;
   completedSteps: WorkspaceOnboardingStep[];
-  createdAt: string;
   currentStep: WorkspaceOnboardingStep;
-  dismissedAt: string | null;
   id: string;
   selectedGithubRepositoryId: string | null;
   skippedSteps: WorkspaceOnboardingStep[];
@@ -97,7 +95,6 @@ export type WorkspaceOnboardingStepState = Pick<
   | "completedAt"
   | "completedSteps"
   | "currentStep"
-  | "dismissedAt"
   | "selectedGithubRepositoryId"
   | "skippedSteps"
   | "status"
@@ -119,7 +116,6 @@ export type OnboardingSetupHealth = {
     connected: boolean;
     credentialType: CodexCredentialType | null;
     expiresAt: string | null;
-    reconnectReason: string | null;
     reconnectRequired: boolean;
     status: "connected" | "expired" | "missing";
     updatedAt: string | null;
@@ -135,7 +131,6 @@ export type OnboardingSetupHealth = {
     checkedAt: string;
     connected: boolean;
     expiresAt: string | null;
-    reconnectReason: string | null;
     reconnectRequired: boolean;
     status: "connected" | "expired" | "missing";
     updatedAt: string | null;
@@ -194,12 +189,7 @@ export type OnboardingSetupHealth = {
     configuredKeys: string[];
   };
   // Temporary compatibility: saved repository profile readiness still mirrors legacy is_primary storage.
-  primaryRepositoryProfile: {
-    configured: boolean;
-    fullName: string | null;
-    repositoryId: string | null;
-    status: Extract<SetupReadinessStatus, "missing" | "ready">;
-  };
+  primaryRepositoryProfile: OnboardingSetupHealth["selectedRepository"];
   repositorySetup: {
     configured: boolean;
     repositoryId: string | null;

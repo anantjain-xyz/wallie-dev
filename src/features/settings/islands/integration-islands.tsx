@@ -342,7 +342,6 @@ export function RuntimeIntegrationIsland({
                 connected: initialData.setupHealth.cursorConnection.connected,
                 expired: initialData.setupHealth.cursorConnection.status === "expired",
                 expiresAt: initialData.setupHealth.cursorConnection.expiresAt,
-                reconnectReason: initialData.setupHealth.cursorConnection.reconnectReason,
                 reconnectRequired: initialData.setupHealth.cursorConnection.reconnectRequired,
                 updatedAt: initialData.setupHealth.cursorConnection.updatedAt,
               }

@@ -21,9 +21,7 @@ function onboardingState(
   return {
     completedAt: null,
     completedSteps: [],
-    createdAt: "2026-05-16T18:00:00.000Z",
     currentStep: "github",
-    dismissedAt: null,
     id: "onboarding-1",
     selectedGithubRepositoryId: null,
     skippedSteps: [],

@@ -127,7 +127,6 @@ describe("getSetupVerificationChecklist", () => {
             accountEmail: null,
             checkedAt: codexConnection.checkedAt,
             expiresAt: null,
-            reconnectReason: null,
             reconnectRequired: false,
             ...(provider === "cursor" ? credential : newest),
           };

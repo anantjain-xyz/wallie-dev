@@ -31,10 +31,7 @@ const REPOSITORY_ID = "11111111-1111-4111-8111-111111111111";
 const onboarding = {
   conflictReport: [],
   githubRepositoryId: REPOSITORY_ID,
-  installedSkillHash: null,
   installedSkillVersion: null,
-  lastError: null,
-  setupBranchName: "wallie/setup-app",
   setupPrNumber: 12,
   setupPrUrl: "https://github.com/acme/app/pull/12",
   status: "pr_open",

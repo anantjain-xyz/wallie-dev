@@ -33,7 +33,6 @@ function settingsOf({ connections, defaultProvider, enabled }: Workspace) {
   const base = onboardingData().sandboxSettings;
   const saved = (status: "connected" | "error") => ({
     connectionRevision: "revision-1",
-    lastValidatedAt: null,
     lastValidationError: status === "error" ? "Provider said no." : null,
     status,
     updatedAt: "2026-05-16T18:00:00.000Z",

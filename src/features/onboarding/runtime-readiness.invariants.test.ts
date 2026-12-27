@@ -81,7 +81,6 @@ describe("agent credential readiness", () => {
           accountEmail: fc.option(fc.constant("ana@example.com")),
           credentialType: fc.option(fc.constant("codex_access_token" as const)),
           expiresAt: instant,
-          reconnectReason: fc.option(fc.constant("revoked")),
         }),
         (provider, state, dates, details) => {
           const connected = state === "connected";
@@ -219,7 +218,6 @@ function settingsWith(
   const base = onboardingData().sandboxSettings;
   const saved = {
     connectionRevision: connection.revision ?? "revision-1",
-    lastValidatedAt: null,
     lastValidationError: null,
     status: connection.status ?? ("error" as const),
     updatedAt: "2026-05-16T18:00:00.000Z",

@@ -80,7 +80,6 @@ describe("provider status cache", () => {
           checkedAt: new Date().toISOString(),
           connected: false,
           credentialType: "chatgpt_auth_json",
-          reconnectReason: "fixture agent runtime error",
           reconnectRequired: true,
         }}
       />,

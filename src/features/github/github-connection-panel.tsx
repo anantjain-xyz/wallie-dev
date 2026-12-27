@@ -44,10 +44,7 @@ function defaultOnboarding(repositoryId: string): RepositoryOnboardingState {
   return {
     conflictReport: [],
     githubRepositoryId: repositoryId,
-    installedSkillHash: null,
     installedSkillVersion: null,
-    lastError: null,
-    setupBranchName: null,
     setupPrNumber: null,
     setupPrUrl: null,
     status: "not_set_up",

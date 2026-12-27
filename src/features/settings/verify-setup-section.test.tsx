@@ -91,7 +91,6 @@ const data = applySandboxSettingsToData(
       e2b: {
         apiKeyPreview: null,
         connectionRevision: "revision-e2b",
-        lastValidatedAt: null,
         lastValidationError: null,
         status: "connected",
         template: null,

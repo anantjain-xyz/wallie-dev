@@ -406,17 +406,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/lib/repo-onboarding/server.ts",
-    "to": "src/features/github/config.ts",
-    "unresolvedTo": "@/features/github/config",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "lib-not-to-upper-layers"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/lib/sandbox-capabilities/server.ts",
     "to": "src/features/github/sandbox-token.ts",
     "unresolvedTo": "@/features/github/sandbox-token",

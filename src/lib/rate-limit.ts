@@ -31,7 +31,7 @@ export type RateLimitResult = {
  * above normal interactive use.
  */
 export const RATE_LIMITS = {
-  /** POST /api/agent-runs/:id/retry — sandbox spawn. */
+  /** Run retry (spawns a sandbox) and run cancel under /api/agent-runs/:id. */
   agentRuns: { windowMs: 60_000, max: 10 },
   /** POST /api/workspaces/:id/factories/:factoryId/improvement-proposals — compile or revise. */
   improvementProposals: { windowMs: 60_000, max: 10 },
@@ -47,7 +47,7 @@ export const RATE_LIMITS = {
   botStops: { windowMs: 60_000, max: 30 },
   /** POST and DELETE /api/bots/:id/images — uploads and removes images for a message. */
   botImages: { windowMs: 60_000, max: 30 },
-  /** GET and PUT /api/bots/:id/settings — reads usage, saves instructions. */
+  /** /api/bots/:id settings, briefs and model — reads usage, saves instructions. */
   botSettings: { windowMs: 60_000, max: 30 },
   /** POST /api/bots/:id/cards/:messageId/resolution — records how a card ended. */
   botCards: { windowMs: 60_000, max: 30 },
@@ -69,7 +69,7 @@ export const RATE_LIMITS = {
   workspaceBotModel: { windowMs: 60_000, max: 30 },
   /** POST /api/workspaces/:id/maintenance/tick — manual worker recovery. */
   maintenance: { windowMs: 60_000, max: 3 },
-  /** POST /api/sessions/:id/phase-action — approve/reject. */
+  /** Approve/reject and the other actions a person takes on one session or its workflow. */
   phaseAction: { windowMs: 60_000, max: 30 },
   /**
    * POST /api/sessions — each new session enqueues an agent job that spends
@@ -85,10 +85,6 @@ export const RATE_LIMITS = {
   /** POST /api/workspaces/:id/invitations and resend — email delivery. */
   workspaceInvites: { windowMs: 60_000, max: 10 },
 } as const satisfies Record<string, RateLimitConfig>;
-
-export type RateLimiter = {
-  check(scope: RateLimitScope, key: string): Promise<RateLimitResult>;
-};
 
 // ---------------------------------------------------------------------------
 // In-memory sliding-window limiter. Production on Vercel runs across many
@@ -133,10 +129,6 @@ function memoryCheck(scope: RateLimitScope, key: string): RateLimitResult {
   };
 }
 
-const memoryLimiter: RateLimiter = {
-  check: async (scope, key) => memoryCheck(scope, key),
-};
-
 /** Test-only: drop all in-memory rate-limit state. */
 export function clearRateLimitsForTesting() {
   memoryBuckets.clear();
@@ -144,7 +136,7 @@ export function clearRateLimitsForTesting() {
 
 /** Check the configured limit for a scope/key. */
 export async function checkRateLimit(scope: RateLimitScope, key: string): Promise<RateLimitResult> {
-  return memoryLimiter.check(scope, key);
+  return memoryCheck(scope, key);
 }
 
 /** Build the standard X-RateLimit-* + Retry-After header bag for a result. */

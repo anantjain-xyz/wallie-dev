@@ -14,9 +14,7 @@ export function linearRetryAfterSeconds(response: Response) {
 
 export type LinearIssue = {
   description: string;
-  id: string;
   identifier: string;
-  stateName: string;
   title: string;
   url: string;
 };
@@ -25,11 +23,7 @@ type LinearIssueResponse = {
   data?: {
     issue?: {
       description: string | null;
-      id: string;
       identifier: string;
-      state: {
-        name: string;
-      };
       title: string;
       url: string;
     } | null;
@@ -40,11 +34,7 @@ type LinearIssueResponse = {
 const issueQuery = /* GraphQL */ `
   query Issue($id: String!) {
     issue(id: $id) {
-      id
       identifier
-      state {
-        name
-      }
       title
       description
       url
@@ -100,9 +90,7 @@ export async function fetchLinearIssue(
 
   return {
     description: issue.description ?? "",
-    id: issue.id,
     identifier: issue.identifier,
-    stateName: issue.state.name,
     title: issue.title,
     url: issue.url,
   };
@@ -118,7 +106,6 @@ export async function verifyLinearApiKey(apiKey: string): Promise<{ ok: boolean;
         query Viewer {
           viewer {
             id
-            name
           }
         }
       `,

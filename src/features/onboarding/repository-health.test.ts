@@ -44,10 +44,7 @@ function repository(
     onboarding: {
       conflictReport: [],
       githubRepositoryId: id,
-      installedSkillHash: null,
       installedSkillVersion: null,
-      lastError: null,
-      setupBranchName: null,
       setupPrNumber: null,
       setupPrUrl: null,
       status: "ready",

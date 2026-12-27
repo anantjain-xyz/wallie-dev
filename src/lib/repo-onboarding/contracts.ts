@@ -23,10 +23,7 @@ export type RepositoryOnboardingConflict = {
 export type RepositoryOnboardingState = {
   conflictReport: RepositoryOnboardingConflict[];
   githubRepositoryId: string;
-  installedSkillHash: string | null;
   installedSkillVersion: number | null;
-  lastError: string | null;
-  setupBranchName: string | null;
   setupPrNumber: number | null;
   setupPrUrl: string | null;
   status: RepositoryOnboardingStatus;

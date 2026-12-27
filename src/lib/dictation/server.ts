@@ -26,7 +26,6 @@ export class DictationTranscriptionError extends Error {
 
 export type TranscribeAudioInput = {
   bytes: Uint8Array;
-  fileName?: string;
   mimeType: string;
 };
 

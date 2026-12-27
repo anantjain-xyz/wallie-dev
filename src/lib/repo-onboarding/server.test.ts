@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { CURRENT_WALLIE_SKILL_VERSION } from "@/lib/repo-onboarding/contracts";
 import {
   markRepositoryOnboardingReady,
   startRepositoryOnboarding,
@@ -9,7 +10,6 @@ import {
   RETIRED_WALLIE_SKILL_FILES,
   WALLIE_AGENTS_INSTRUCTIONS,
   WALLIE_AGENTS_INSTRUCTIONS_PATH,
-  WALLIE_SKILL_VERSION,
   wallieSkillManifestHash,
 } from "@/lib/repo-onboarding/skills";
 import { WorkspaceDeletingError } from "@/lib/workspaces/resource-operations";
@@ -268,7 +268,6 @@ describe("startRepositoryOnboarding", () => {
     });
 
     expect(result.onboarding).toMatchObject({
-      setupBranchName: "wallie/setup-app-existing",
       setupPrNumber: 12,
       setupPrUrl: "https://github.com/acme/app/pull/12",
       status: "conflict",
@@ -456,7 +455,7 @@ describe("startRepositoryOnboarding", () => {
     expect(f.upserts[0]).toMatchObject({
       conflict_report: [],
       installed_skill_hash: wallieSkillManifestHash(),
-      installed_skill_version: WALLIE_SKILL_VERSION,
+      installed_skill_version: CURRENT_WALLIE_SKILL_VERSION,
       status: "pr_open",
     });
   });
@@ -1010,10 +1009,7 @@ describe("markRepositoryOnboardingReady", () => {
     expect(result.onboarding).toMatchObject({
       conflictReport: [],
       githubRepositoryId: "repo-1",
-      installedSkillHash: wallieSkillManifestHash(),
-      installedSkillVersion: WALLIE_SKILL_VERSION,
-      lastError: null,
-      setupBranchName: null,
+      installedSkillVersion: CURRENT_WALLIE_SKILL_VERSION,
       setupPrNumber: null,
       setupPrUrl: null,
       status: "ready",
@@ -1023,7 +1019,7 @@ describe("markRepositoryOnboardingReady", () => {
         conflict_report: [],
         github_repository_id: "repo-1",
         installed_skill_hash: wallieSkillManifestHash(),
-        installed_skill_version: WALLIE_SKILL_VERSION,
+        installed_skill_version: CURRENT_WALLIE_SKILL_VERSION,
         last_error: null,
         setup_branch_name: null,
         setup_pr_number: null,

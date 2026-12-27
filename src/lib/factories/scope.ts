@@ -51,10 +51,6 @@ export type FactoryScopeEntry = {
   isDefault: boolean;
   status: "active" | "archived";
   role: "manager" | "member";
-  sessionCount: number;
-  pipelineCount: number;
-  repositoryCount: number;
-  memberCount: number;
 };
 
 export type FactoryRecord = Pick<
@@ -92,10 +88,6 @@ export function mapFactoryScope(
     isDefault: row.is_default,
     status: row.status === "archived" ? "archived" : "active",
     role: row.role === "manager" ? "manager" : "member",
-    sessionCount: Number(row.session_count),
-    pipelineCount: Number(row.pipeline_count),
-    repositoryCount: Number(row.repository_count),
-    memberCount: Number(row.member_count),
   }));
 }
 

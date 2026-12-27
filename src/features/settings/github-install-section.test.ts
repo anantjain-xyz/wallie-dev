@@ -31,10 +31,7 @@ function repository(
             ]
           : [],
       githubRepositoryId: id,
-      installedSkillHash: null,
       installedSkillVersion: null,
-      lastError: status === "error" ? "GitHub read failed" : null,
-      setupBranchName: status === "pr_open" ? "wallie/setup-app" : null,
       setupPrNumber: status === "pr_open" ? 12 : null,
       setupPrUrl: status === "pr_open" ? "https://github.com/acme/app/pull/12" : null,
       status,

@@ -27,7 +27,6 @@ function stepProps(activeProvider: SandboxProvider, connected: SandboxProvider[]
   const data = sandboxStepData();
   const preview = {
     connectionRevision: "revision",
-    lastValidatedAt: null,
     lastValidationError: null,
     status: "connected" as const,
     updatedAt: "2026-12-01T00:00:00.000Z",

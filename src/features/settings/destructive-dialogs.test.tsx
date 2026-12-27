@@ -29,16 +29,12 @@ const workspaceId = "00000000-0000-4000-8000-000000000001";
 const timestamp = "2026-07-17T12:00:00.000Z";
 const asOf = Date.parse(timestamp);
 const pendingInvitation: WorkspaceInvitation = {
-  acceptedAt: null,
-  acceptedByMemberId: null,
   createdAt: timestamp,
   email: "invitee@example.com",
   expiresAt: timestamp,
   fullName: "Invitee Person",
   id: "invitation-1",
-  invitedByMemberId: "owner-1",
   lastSentAt: timestamp,
-  revokedAt: null,
   role: "member",
   status: "pending",
   updatedAt: timestamp,
@@ -367,7 +363,7 @@ describe("destructive settings dialogs", () => {
     const revokedAt = new Date(asOf + 2).toISOString();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({
-        invitation: { ...pendingInvitation, status: "revoked", revokedAt, updatedAt: revokedAt },
+        invitation: { ...pendingInvitation, status: "revoked", updatedAt: revokedAt },
       }),
     );
     const { rerender } = render(invitationsView({ asOf, invitations: [pendingInvitation] }));
@@ -611,16 +607,12 @@ describe("destructive settings dialogs", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({
         invitation: {
-          acceptedAt: null,
-          acceptedByMemberId: null,
           createdAt: timestamp,
           email: "new@example.com",
           expiresAt: timestamp,
           fullName: "New Person",
           id: "invitation-2",
-          invitedByMemberId: "owner-1",
           lastSentAt: timestamp,
-          revokedAt: null,
           role: "member",
           status: "pending",
           updatedAt: timestamp,

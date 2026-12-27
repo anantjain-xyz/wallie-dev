@@ -128,16 +128,12 @@ describe("saved dates in settings", () => {
               asOf: 0,
               invitations: [
                 {
-                  acceptedAt: null,
-                  acceptedByMemberId: null,
                   createdAt: value,
                   email: "ada@example.test",
                   expiresAt: value,
                   fullName: null,
                   id: "invitation",
-                  invitedByMemberId: null,
                   lastSentAt: value,
-                  revokedAt: null,
                   role: "member",
                   status: "pending",
                   updatedAt: value,

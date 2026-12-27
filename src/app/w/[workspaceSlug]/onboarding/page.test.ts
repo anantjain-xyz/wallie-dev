@@ -51,9 +51,7 @@ const onboardingData = {
   onboarding: {
     completedAt: null,
     completedSteps: [],
-    createdAt: "2026-05-16T18:00:00.000Z",
     currentStep: "runtime",
-    dismissedAt: null,
     id: "onboarding-1",
     selectedGithubRepositoryId: null,
     skippedSteps: ["linear"],
@@ -88,7 +86,6 @@ const onboardingData = {
       connected: false,
       credentialType: null,
       expiresAt: null,
-      reconnectReason: null,
       reconnectRequired: false,
       status: "missing",
       updatedAt: null,
@@ -160,7 +157,6 @@ const onboardingData = {
       e2b: null,
       vercel: {
         connectionRevision: "revision-vercel-1",
-        lastValidatedAt: "2026-05-16T18:00:00.000Z",
         lastValidationError: null,
         projectId: "prj_123",
         projectName: "wallie-sandboxes",

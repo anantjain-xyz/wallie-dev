@@ -43,7 +43,6 @@ describe("SandboxProviderSection", () => {
             e2b: null,
             vercel: {
               connectionRevision: "revision-vercel",
-              lastValidatedAt: "2026-07-17T12:00:00.000Z",
               lastValidationError: null,
               projectId: "prj_123",
               projectName: "wallie-sandboxes",
@@ -90,7 +89,6 @@ describe("SandboxProviderSection", () => {
             e2b: null,
             vercel: {
               connectionRevision: "revision-vercel",
-              lastValidatedAt: "2026-07-17T12:00:00.000Z",
               lastValidationError: "Vercel rejected the saved token.",
               projectId: "prj_123",
               projectName: "wallie-sandboxes",
@@ -129,7 +127,6 @@ describe("SandboxProviderSection", () => {
             e2b: {
               apiKeyPreview: "abcd",
               connectionRevision: "revision-e2b",
-              lastValidatedAt: "2026-07-17T12:00:00.000Z",
               lastValidationError: null,
               status: "connected",
               template: null,
@@ -165,7 +162,6 @@ describe("SandboxProviderSection", () => {
             e2b: {
               apiKeyPreview: "e2b_…1234",
               connectionRevision: "revision-e2b",
-              lastValidatedAt: "2026-07-17T12:00:00.000Z",
               lastValidationError: null,
               status: "connected",
               template: "wallie-8gb",
@@ -199,7 +195,6 @@ describe("SandboxProviderSection", () => {
               apiKeyPreview: "a...b",
               apiUrl: "https://app.daytona.io/api",
               connectionRevision: "revision-daytona",
-              lastValidatedAt: "2026-07-17T12:00:00.000Z",
               lastValidationError: null,
               status: "connected",
               target: "us",

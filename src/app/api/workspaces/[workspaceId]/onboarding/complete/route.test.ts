@@ -38,7 +38,6 @@ describe("POST /api/workspaces/[workspaceId]/onboarding/complete", () => {
         completedAt: "2026-05-16T18:00:00.000Z",
         completedSteps: ["github", "repository", "pipeline", "linear", "runtime", "verify"],
         currentStep: "verify",
-        dismissedAt: null,
         selectedGithubRepositoryId: null,
         skippedSteps: [],
         status: "completed",

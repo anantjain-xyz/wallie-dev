@@ -323,7 +323,6 @@ describe("canonical onboarding snapshot", () => {
     expect(result.data.setupHealth.codexConnection).toMatchObject({
       connected: false,
       credentialType: "chatgpt_auth_json",
-      reconnectReason: "Refresh token was rejected.",
       reconnectRequired: true,
       status: "expired",
     });
@@ -337,7 +336,6 @@ describe("canonical onboarding snapshot", () => {
         e2b: {
           apiKeyPreview: "e2b_…1234",
           connectionRevision: "revision-e2b",
-          lastValidatedAt: NOW,
           lastValidationError: null,
           status: "connected",
           updatedAt: NOW,
@@ -436,10 +434,7 @@ describe("canonical onboarding snapshot", () => {
           onboarding: {
             conflictReport: [],
             githubRepositoryId: selectedRepositoryId,
-            installedSkillHash: null,
             installedSkillVersion: null,
-            lastError: null,
-            setupBranchName: null,
             setupPrNumber: null,
             setupPrUrl: null,
             status: "ready",
@@ -773,7 +768,6 @@ describe("updateWorkspaceOnboardingData", () => {
           completedAt: null,
           completedSteps: ["github"],
           currentStep: "repository",
-          dismissedAt: null,
           selectedGithubRepositoryId: null,
           skippedSteps: [],
           status: "in_progress",

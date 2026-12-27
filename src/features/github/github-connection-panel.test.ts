@@ -50,10 +50,7 @@ function repository(id: string, profileState: RepositoryProfileState | null) {
     onboarding: {
       conflictReport: [],
       githubRepositoryId: id,
-      installedSkillHash: null,
       installedSkillVersion: null,
-      lastError: null,
-      setupBranchName: null,
       setupPrNumber: null,
       setupPrUrl: null,
       status: "not_set_up" as const,
@@ -68,10 +65,7 @@ function readyOnboarding(repositoryId: string): RepositoryOnboardingState {
   return {
     conflictReport: [],
     githubRepositoryId: repositoryId,
-    installedSkillHash: "hash-1",
     installedSkillVersion: 2,
-    lastError: null,
-    setupBranchName: null,
     setupPrNumber: null,
     setupPrUrl: null,
     status: "ready",
