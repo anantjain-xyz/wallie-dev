@@ -1,8 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const port = process.env.PLAYWRIGHT_PORT ?? "3100";
-const host = process.env.PLAYWRIGHT_HOST ?? "localhost";
-const localAppUrl = `http://${host}:${port}`;
+export const port = process.env.PLAYWRIGHT_PORT ?? "3100";
+export const host = process.env.PLAYWRIGHT_HOST ?? "localhost";
+export const localAppUrl = `http://${host}:${port}`;
 // Isolated fixtures can run without a full production build or a seeded database.
 const serverScript = process.env.PLAYWRIGHT_DEV_SERVER === "1" ? "dev" : "start";
 

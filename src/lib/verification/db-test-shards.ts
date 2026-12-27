@@ -45,9 +45,9 @@ export function partitionDbTests(
     const value = weights[file];
     return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
   };
-  const unique = [...new Set(files)].sort();
+  const unique = [...new Set(files)];
   const groups = Array.from({ length: count }, () => ({ load: 0, files: [] as string[] }));
-  const heaviestFirst = [...unique].sort((a, b) => weightOf(b) - weightOf(a) || a.localeCompare(b));
+  const heaviestFirst = unique.sort((a, b) => weightOf(b) - weightOf(a) || a.localeCompare(b));
   for (const file of heaviestFirst) {
     let target = groups[0]!;
     for (const group of groups) if (group.load < target.load) target = group;
@@ -57,7 +57,6 @@ export function partitionDbTests(
   return groups.map((group) => group.files.sort());
 }
 
-/** The files of one shard. */
 export function selectDbTestShard(
   files: readonly string[],
   weights: Readonly<Record<string, number>>,

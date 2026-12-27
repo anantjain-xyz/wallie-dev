@@ -32,10 +32,7 @@
   },
   "scripts": {
     "analyze:authenticated-bundle": "node scripts/analyze-authenticated-bundle.mjs",
-    "setup:cloud": "bash scripts/cloud/run.sh setup",
     "doctor": "bash scripts/cloud/run.sh doctor",
-    "db:cloud": "bash scripts/cloud/run.sh db",
-    "dev:cloud": "bash scripts/cloud/run.sh dev",
     "dev:ui": "bash scripts/cloud/run.sh ui",
     "build:cloud": "bash scripts/cloud/run.sh build",
     "check:cloud-safety": "bash scripts/cloud/run.sh safety",
@@ -57,7 +54,6 @@
     "check:model-catalog": "tsx scripts/check-model-catalog-review.ts",
     "check:tla": "bash scripts/tla/run-tlc.sh",
     "check:tla-fence": "tsx scripts/tla/check-fence.ts",
-    "check:types-drift": "pnpm db:types:check",
     "prepare": "[ -n \"$CI\" ] || lefthook install || true",
     "start": "next start",
     "format": "prettier --write .",

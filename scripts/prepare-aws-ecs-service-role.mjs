@@ -15,8 +15,6 @@ try {
     positionals.length !== 1 ||
     positionals[0] !== "policy" ||
     tokens.filter((token) => token.kind === "option").length !== 1 ||
-    typeof account !== "string" ||
-    account.length !== 12 ||
     !/^\d{12}$/.test(account)
   )
     throw new Error(usage);

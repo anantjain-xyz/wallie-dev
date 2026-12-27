@@ -7,11 +7,10 @@ import { stripVTControlCharacters } from "node:util";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  KEPT_GIT_CONFIG_ENV,
-  REPOSITORY_LOCAL_GIT_ENV,
-  withoutRepositoryGitEnv,
-} from "./git-environment";
+import { REPOSITORY_LOCAL_GIT_ENV, withoutRepositoryGitEnv } from "./git-environment";
+
+/** Config injection Git also lists as local; the module keeps it on purpose. */
+const KEPT_GIT_CONFIG_ENV = ["GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"];
 
 const PROBE = "WALLIE_GIT_ENV_ISOLATION_PROBE";
 const roots: string[] = [];

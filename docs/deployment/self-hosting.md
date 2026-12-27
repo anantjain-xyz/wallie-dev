@@ -135,7 +135,7 @@ For the packaged Docker image and runtime configuration smoke check, see [Web co
 
 3. Deploy, then point your domain at the deployment so `NEXT_PUBLIC_APP_URL` matches the real origin.
 
-> **Session sandbox credentials:** hosting the web app on Vercel does not replace the per-workspace sandbox connection. Connect and test the selected provider in Settings (step 6). The `VERCEL_*` environment credentials described in step 4 are for operator/helper sandboxes; they do not make a workspace ready to run sessions.
+> **Session sandbox credentials:** hosting the web app on Vercel does not replace the per-workspace sandbox connection. Connect and test the selected provider in Workspace → Integrations (step 6). The `VERCEL_*` environment credentials described in step 4 are for operator/helper sandboxes; they do not make a workspace ready to run sessions.
 
 ## 4. Deploy the worker
 
@@ -163,7 +163,7 @@ how checked-in dispatch defaults interact with automatic deployments.
 Supply the current Supabase/encryption/GitHub credentials through Cloudflare
 secrets and matching public connection variables. Configure the same wake secret
 on Vercel and Cloudflare and set Vercel's `WALLIE_WORKER_WAKE_URL` to the Worker's
-`/internal/wake` endpoint. Workspace sandbox connections remain in Settings.
+`/internal/wake` endpoint. Workspace sandbox connections remain in Workspace → Integrations.
 
 For local development, run `pnpm dev` and `pnpm worker`, or use `pnpm worker:dev`
 with local Supabase values in an ignored `.dev.vars` file. Generic Node/container

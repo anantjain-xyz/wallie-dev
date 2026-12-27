@@ -216,7 +216,7 @@ The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a
 | Authenticated bundle check | `pnpm build && pnpm analyze:authenticated-bundle` | Selected authenticated chunks omit the script's prohibited bundle markers                                                                              | A general dependency audit or runtime correctness                 |
 | Local schema reset         | `supabase db reset`                               | The full migration chain and seed apply to a clean local stack                                                                                         | Upgrade compatibility from an older deployed schema               |
 | SQL test suite             | `pnpm check:db-tests`                             | The checked-in pgTAP tests pass against local Supabase                                                                                                 | Complete RLS/RPC coverage beyond the checked-in assertions        |
-| Generated-types comparison | `pnpm db:types:check` / `pnpm check:types-drift`  | Actual local schema projection exactly matches committed types without rewriting the file                                                              | RLS behavior or unapplied migrations                              |
+| Generated-types comparison | `pnpm db:types:check`                             | Actual local schema projection exactly matches committed types without rewriting the file                                                              | RLS behavior or unapplied migrations                              |
 | Generated types            | `pnpm db:types` followed by a clean diff          | Applied local schema projects to the committed TypeScript types                                                                                        | RLS behavior for multiple identities                              |
 | TLA+ model check           | `pnpm check:tla`                                  | The session lifecycle model holds its invariants and still reaches the race its must-fail configuration replays                                        | That the model matches the SQL; it transcribes RPC guards by hand |
 | TLA+ drift fence           | `pnpm check:tla-fence`                            | The SQL functions the model transcribes are unchanged since the manifest was last regenerated                                                          | That the model is still right after a reviewed change             |
@@ -258,7 +258,7 @@ newly called RPC to be named in a `supabase/tests/*.sql` file.
 `pnpm db:types` rewrites a generated file. Run it only against the intended
 local Supabase schema and inspect the diff.
 
-`pnpm db:types:check` (`pnpm check:types-drift`) invokes the Supabase CLI against
+`pnpm db:types:check` invokes the Supabase CLI against
 local services and compares its output with the committed generated file. It
 fails on drift, invalid output, or unavailable services; Git history and the
 latest migration's timestamp do not affect the result. Apply the intended

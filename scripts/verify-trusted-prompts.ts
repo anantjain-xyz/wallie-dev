@@ -20,7 +20,11 @@ import { isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { trustedPromptSourceConfig } from "./trusted-prompt-sources.config";
-import { readProgram } from "./verify-privileged-imports";
+import {
+  excludedProductionFilePattern,
+  normalizePath,
+  readProgram,
+} from "./verify-privileged-imports";
 
 export type TrustedPromptExpression = Readonly<{
   /** Whitespace-normalized expression text, as `--print` reports it. */
@@ -80,11 +84,6 @@ type VerificationInput = Readonly<{
 
 const CONFIG_PATH = "scripts/trusted-prompt-sources.config.ts";
 const FUNCTION_NAME = "trustedPromptValue";
-const excludedProductionFilePattern = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
-
-function normalizePath(path: string) {
-  return path.split("\\").join("/");
-}
 
 /** Collapses formatting so allowlisted expressions survive reformatting. */
 export function normalizeExpressionText(text: string) {
@@ -118,7 +117,10 @@ export function analyzeTrustedPrompts({
   config,
   projectRoot = process.cwd(),
   tsconfigPath = "tsconfig.json",
-}: VerificationInput) {
+}: VerificationInput): {
+  callSites: TrustedPromptCallSite[];
+  diagnostics: TrustedPromptDiagnostic[];
+} {
   const absoluteRoot = resolve(projectRoot);
   const extraRootNames = (config.additionalProgramRoots ?? []).flatMap((root) =>
     ts.sys
@@ -147,7 +149,7 @@ export function analyzeTrustedPrompts({
       callSites,
       diagnostics: [
         {
-          code: "invalid-config" as const,
+          code: "invalid-config",
           message: `${config.promptSafetyModule} must declare function ${FUNCTION_NAME}.`,
         },
       ],
@@ -491,10 +493,8 @@ export function analyzeTrustedPrompts({
         node.moduleSpecifier &&
         ts.isStringLiteralLike(node.moduleSpecifier)
       ) {
-        const target = checker.getSymbolAtLocation(node.moduleSpecifier);
-        const targetFile = target?.valueDeclaration;
         const reachesPromptSafety =
-          targetFile && ts.isSourceFile(targetFile) && targetFile === promptSafety;
+          checker.getSymbolAtLocation(node.moduleSpecifier)?.valueDeclaration === promptSafety;
         const namespaceImport =
           ts.isImportDeclaration(node) &&
           node.importClause?.namedBindings &&
@@ -595,24 +595,12 @@ export function analyzeTrustedPrompts({
   return { callSites, diagnostics };
 }
 
-export function verifyTrustedPrompts(input: VerificationInput): TrustedPromptDiagnostic[] {
-  return analyzeTrustedPrompts(input).diagnostics;
-}
-
 export function formatTrustedPromptDiagnostics(diagnostics: readonly TrustedPromptDiagnostic[]) {
   return diagnostics.map((diagnostic) => `[${diagnostic.code}] ${diagnostic.message}`).join("\n");
 }
 
-export function runTrustedPromptCheck(
-  projectRoot = process.cwd(),
-  tsconfigPath = "tsconfig.json",
-  args: readonly string[] = [],
-) {
-  const { callSites, diagnostics } = analyzeTrustedPrompts({
-    config: trustedPromptSourceConfig,
-    projectRoot,
-    tsconfigPath,
-  });
+export function runTrustedPromptCheck(args: readonly string[]) {
+  const { callSites, diagnostics } = analyzeTrustedPrompts({ config: trustedPromptSourceConfig });
   if (args.includes("--print")) {
     console.log(JSON.stringify(callSites, null, 2));
     return 0;
@@ -626,5 +614,5 @@ export function runTrustedPromptCheck(
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  process.exitCode = runTrustedPromptCheck(process.cwd(), "tsconfig.json", process.argv.slice(2));
+  process.exitCode = runTrustedPromptCheck(process.argv.slice(2));
 }

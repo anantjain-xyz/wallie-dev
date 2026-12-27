@@ -13,8 +13,6 @@ type EnvInput = Record<string, string | undefined>;
 
 /** Returns the sign-in CAPTCHA site key, or null when CAPTCHA is not configured. */
 export function readAuthCaptchaSiteKey(input: EnvInput = process.env): string | null {
-  const { WALLIE_HCAPTCHA_SITE_KEY } = authCaptchaEnvSchema.parse({
-    WALLIE_HCAPTCHA_SITE_KEY: input.WALLIE_HCAPTCHA_SITE_KEY,
-  });
+  const { WALLIE_HCAPTCHA_SITE_KEY } = authCaptchaEnvSchema.parse(input);
   return WALLIE_HCAPTCHA_SITE_KEY ?? null;
 }

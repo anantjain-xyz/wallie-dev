@@ -100,7 +100,6 @@ async function main() {
   const home = join(directory, "home");
   const branch = `wallie/op-507-evidence-smoke-${randomUUID()}`;
   let worktreeCreated = false;
-  let branchCreated = false;
   const git = async (...args: string[]) =>
     (
       await exec("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: checkout })
@@ -113,7 +112,6 @@ async function main() {
       { cwd: source },
     );
     worktreeCreated = true;
-    branchCreated = true;
     await writeFile(join(checkout, FIXTURE), "verified source\n");
     const passingScript = [
       'const fs = require("node:fs");',
@@ -200,8 +198,8 @@ async function main() {
   } finally {
     if (worktreeCreated) {
       await exec("git", ["worktree", "remove", "--force", checkout], { cwd: source });
+      await exec("git", ["branch", "-D", branch], { cwd: source });
     }
-    if (branchCreated) await exec("git", ["branch", "-D", branch], { cwd: source });
     await rm(directory, { recursive: true, force: true });
   }
 }

@@ -9,7 +9,6 @@ import {
   validateManifest,
 } from "./prepare-aws-app-task-definition.mjs";
 
-const tagKeys = ["Project", "Environment", "ManagedBy", "Component", "WallieStack", "Name"];
 const check = (condition, message) => {
   if (!condition) throw new Error(message);
 };
@@ -100,7 +99,7 @@ export function registrationPolicy(rawManifest, expiry, now = Date.now()) {
         ...tagCondition(manifest, expiresAt, tags),
         NumericEquals: { "ecs:task-cpu": 512, "ecs:task-memory": 1024 },
         "ForAllValues:StringEquals": {
-          "aws:TagKeys": tagKeys,
+          "aws:TagKeys": Object.keys(tags),
           "ecs:compute-compatibility": ["FARGATE"],
         },
         "ForAnyValue:StringEquals": { "ecs:compute-compatibility": "FARGATE" },

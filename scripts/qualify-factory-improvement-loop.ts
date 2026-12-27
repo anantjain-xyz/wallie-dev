@@ -146,8 +146,7 @@ async function loadLocalContext(
   return context;
 }
 
-const legacyContinuityReason = "Isolated M10 improvement qualification";
-const continuityReasonPrefix = `${legacyContinuityReason} run `;
+const continuityReasonPrefix = "Isolated M10 improvement qualification run ";
 
 async function readContinuity(context: ImprovementLoopContext) {
   const { data, error } = await context.admin.rpc("get_git_continuity_release_state");
@@ -213,11 +212,7 @@ async function run() {
       const appOrigin = loopbackQualificationUrl(args.appOrigin, ["http:"]).origin;
       const local = await loadLocalContext(args, randomUUID());
       const initial = await readContinuity(local);
-      if (
-        initial.enabled &&
-        (initial.reason === legacyContinuityReason ||
-          initial.reason.startsWith(continuityReasonPrefix))
-      ) {
+      if (initial.enabled && initial.reason.startsWith(continuityReasonPrefix)) {
         throw new Error(
           "The continuity gate belongs to another qualification run. Recover its saved state or use a fresh disposable fixture database.",
         );

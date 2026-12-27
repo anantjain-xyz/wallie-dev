@@ -6,7 +6,7 @@ import { parseEnv, promisify } from "node:util";
 
 import { createClient } from "@supabase/supabase-js";
 
-import type { Database, Tables } from "../../src/lib/supabase/database.types";
+import type { Database } from "../../src/lib/supabase/database.types";
 import {
   createUtilitySandbox,
   hasRecoverableSandboxSource,
@@ -243,7 +243,6 @@ export async function loadContext(
   const admin = createClient<Database>(api.origin, status.SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const control = admin;
   const signal = AbortSignal.timeout(600_000);
   const github = async <T>(path: string, method = "GET", body?: unknown): Promise<T> => {
     const response = await fetch(`https://api.github.com/repos/${options.repository}${path}`, {
@@ -263,12 +262,10 @@ export async function loadContext(
   };
   return {
     admin,
-    control,
     connection,
     githubToken,
     signal,
     github,
-    repository: options.repository,
   };
 }
 export type Context = Awaited<ReturnType<typeof loadContext>>;
@@ -289,7 +286,6 @@ export async function readManifest(path: string): Promise<Manifest> {
     manifest.nextJobId,
   ])
     assert.match(id, UUID);
-  assert.match(manifest.repository, /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/);
   return manifest;
 }
 export async function saveManifest(path: string, manifest: Manifest) {
@@ -422,7 +418,7 @@ export async function produce(
   assert.equal(job.session_id, manifest.sessionId);
   runtimeStep = "verify-job-admission";
   const admission = await required(
-    context.control
+    context.admin
       .from("agent_jobs")
       .select("git_continuity_release_revision")
       .eq("id", job.id)
@@ -454,7 +450,7 @@ export async function produce(
   const expectedInput = selection?.input_sha ?? manifest.initialBaseSha;
   const receipts: CleanupReceipt[] = [];
   runtimeStep = "create-source-sandbox";
-  const produced = await withUtility(context, manifest, runId, receipts, async (sandbox) => {
+  return withUtility(context, manifest, runId, receipts, async (sandbox) => {
     runtimeStep = "record-source-sandbox-metadata";
     assert.equal(context.connection.provider, "vercel");
     const { teamId, projectId } = context.connection.credentials;
@@ -587,7 +583,6 @@ export async function produce(
       cleanup: receipts,
     } satisfies Evidence;
   });
-  return produced;
 }
 
 export async function publishPrepared(context: Context, manifest: Manifest, evidence: Evidence) {
@@ -710,7 +705,7 @@ export async function synchronizeCanonical(
   const fenceRef = `refs/wallie/fences/${epoch.id}`;
   assert.equal(epoch.fence_branch, fenceRef);
   const admission = await required(
-    context.control
+    context.admin
       .from("session_pr_operations")
       .select("git_continuity_release_revision")
       .eq("id", operation.id)
@@ -884,7 +879,4 @@ export async function decide(context: Context, manifest: Manifest, action: "appr
         );
   assert.equal(result.length, 1);
   manifest.nextJobId = result[0].job_id;
-  return result[0];
 }
-
-export type RepositoryRow = Tables<"github_repositories">;

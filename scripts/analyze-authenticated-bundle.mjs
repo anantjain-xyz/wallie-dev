@@ -10,9 +10,6 @@ const baseline = {
   rawBytes: 421_463,
 };
 const routes = ["pipeline", "sessions", "settings", "sessionDetail"];
-// "pipeline" resolves to the canonical dashboard route group `(pipeline)` at the
-// workspace root, not the legacy `pipeline/` redirect page — the redirect page's
-// manifest would trivially omit the dialog and miss eager imports in PipelinePageClient.
 const routeSegments = {
   pipeline: "(pipeline)",
   sessions: "sessions",
@@ -133,8 +130,6 @@ console.log(
           { ...totalChunkSize(chunks), chunks },
         ]),
       ),
-      pipelineRealtime: { absentFromInitialRoute: true },
-      sessionDetailRealtime: { absentFromInitialRoute: true },
     },
     null,
     2,

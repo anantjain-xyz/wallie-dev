@@ -137,6 +137,17 @@ function createScopedProgram(entry, resolvedFileName, sourceText) {
   });
 }
 
+function getScopedServices(entry, resolvedFileName, sourceText) {
+  const program = createScopedProgram(entry, resolvedFileName, sourceText);
+  const sourceFile = program.getSourceFile(resolvedFileName);
+  if (!sourceFile) {
+    throw new Error(
+      "wallie-supabase/no-unbound-client-methods requires TypeScript type information.",
+    );
+  }
+  return { program, checker: program.getTypeChecker(), sourceFile };
+}
+
 function collectProjectRpcFiles(entry, resolvedFileName) {
   const rootSet = new Set(entry.ambientDtsFiles);
   for (const file of entry.fileNames) {
@@ -176,17 +187,7 @@ function resolveLazyTypeServices(fileName, sourceText) {
         sourceFile: existingSourceFile,
       };
     }
-    const scopedProgram = createScopedProgram(entry, resolvedFileName, sourceText);
-    const scopedSourceFile = scopedProgram.getSourceFile(resolvedFileName);
-    if (!scopedSourceFile) {
-      throw new Error(
-        "wallie-supabase/no-unbound-client-methods requires TypeScript type information.",
-      );
-    }
-    return {
-      checker: scopedProgram.getTypeChecker(),
-      sourceFile: scopedSourceFile,
-    };
+    return getScopedServices(entry, resolvedFileName, sourceText);
   }
 
   if (entry.lastScopedProgram) {
@@ -220,33 +221,13 @@ function resolveLazyTypeServices(fileName, sourceText) {
         sourceFile: existingSourceFile,
       };
     }
-    const scopedProgram = createScopedProgram(entry, resolvedFileName, sourceText);
-    const scopedSourceFile = scopedProgram.getSourceFile(resolvedFileName);
-    if (!scopedSourceFile) {
-      throw new Error(
-        "wallie-supabase/no-unbound-client-methods requires TypeScript type information.",
-      );
-    }
-    return {
-      checker: scopedProgram.getTypeChecker(),
-      sourceFile: scopedSourceFile,
-    };
+    return getScopedServices(entry, resolvedFileName, sourceText);
   }
 
-  const scopedProgram = createScopedProgram(entry, resolvedFileName, sourceText);
-  const scopedSourceFile = scopedProgram.getSourceFile(resolvedFileName);
-  if (!scopedSourceFile) {
-    throw new Error(
-      "wallie-supabase/no-unbound-client-methods requires TypeScript type information.",
-    );
-  }
-  const scopedChecker = scopedProgram.getTypeChecker();
-  entry.lastScopedProgram = scopedProgram;
-  entry.lastScopedChecker = scopedChecker;
-  return {
-    checker: scopedChecker,
-    sourceFile: scopedSourceFile,
-  };
+  const scoped = getScopedServices(entry, resolvedFileName, sourceText);
+  entry.lastScopedProgram = scoped.program;
+  entry.lastScopedChecker = scoped.checker;
+  return scoped;
 }
 
 function matchesEstreeKind(tsNode, estreeType) {

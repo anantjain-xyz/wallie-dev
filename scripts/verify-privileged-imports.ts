@@ -14,7 +14,6 @@
 // longer imports its privileged module (or no longer exists, or is already
 // covered by another owner) fails as stale, so the list stays exact.
 // Regenerate it with `pnpm check:privileged-imports --write-allowlist`.
-import { resolveModuleName } from "typescript";
 import ts from "typescript";
 import { writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
@@ -77,7 +76,6 @@ type ImportEdge = Readonly<{
   from: string;
   isTypeOnly: boolean;
   line: number;
-  specifier: string;
   to: string;
 }>;
 
@@ -94,9 +92,9 @@ type VerificationInput = Readonly<{
   tsconfigPath?: string;
 }>;
 
-const excludedProductionFilePattern = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+export const excludedProductionFilePattern = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
-function normalizePath(path: string) {
+export function normalizePath(path: string) {
   return path.split(sep).join("/");
 }
 
@@ -169,7 +167,7 @@ function resolveImport(
   containingFile: string,
   compilerOptions: ts.CompilerOptions,
 ) {
-  const result = resolveModuleName(specifier, containingFile, compilerOptions, ts.sys);
+  const result = ts.resolveModuleName(specifier, containingFile, compilerOptions, ts.sys);
   return result.resolvedModule ? resolve(result.resolvedModule.resolvedFileName) : null;
 }
 
@@ -193,7 +191,6 @@ function collectModule(
       from: relativePath,
       isTypeOnly,
       line: line + 1,
-      specifier,
       to: targetPath,
     });
   }
@@ -400,7 +397,6 @@ function invalidConfigDiagnostics(
 }
 
 function formatPath(edges: readonly ImportEdge[]) {
-  if (edges.length === 0) return "";
   return [
     edges[0].from,
     ...edges.map((edge) => `${edge.to}${edge.isTypeOnly ? " (type-only)" : ""}`),
@@ -552,7 +548,6 @@ export function verifyPrivilegedImports(input: VerificationInput): PrivilegedImp
   }
 
   for (const browserRoot of browserRoots) {
-    if (!modules.has(browserRoot)) continue;
     const pathsToVisit: ImportEdge[][] = [[]];
     const reportedEdges = new Set<string>();
     const visited = new Set([browserRoot]);
@@ -643,32 +638,17 @@ ${paths.map((path) => `  ${JSON.stringify(path)},`).join("\n")}
 `;
 }
 
-export function runPrivilegedImportCheck(
-  projectRoot = process.cwd(),
-  tsconfigPath = "tsconfig.json",
-  args: readonly string[] = [],
-) {
-  const write = args.includes("--write-allowlist");
-  if (write || args.includes("--print-allowlist")) {
+export function runPrivilegedImportCheck(args: readonly string[]) {
+  if (args.includes("--write-allowlist")) {
     const paths = generateExactPathAllowlist({
       config: privilegedImportBoundaryConfig,
       ownerId: ADMIN_ALLOWLIST_OWNER_ID,
-      projectRoot,
-      tsconfigPath,
     });
-    if (!write) {
-      console.log(paths.join("\n"));
-      return 0;
-    }
-    writeFileSync(resolve(projectRoot, ADMIN_ALLOWLIST_PATH), renderAdminAllowlist(paths));
+    writeFileSync(resolve(ADMIN_ALLOWLIST_PATH), renderAdminAllowlist(paths));
     console.log(`Wrote ${paths.length} entries to ${ADMIN_ALLOWLIST_PATH}.`);
     return 0;
   }
-  const diagnostics = verifyPrivilegedImports({
-    config: privilegedImportBoundaryConfig,
-    projectRoot,
-    tsconfigPath,
-  });
+  const diagnostics = verifyPrivilegedImports({ config: privilegedImportBoundaryConfig });
   if (diagnostics.length === 0) {
     console.log("Privileged import boundaries: PASS");
     return 0;
@@ -678,9 +658,5 @@ export function runPrivilegedImportCheck(
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  process.exitCode = runPrivilegedImportCheck(
-    process.cwd(),
-    "tsconfig.json",
-    process.argv.slice(2),
-  );
+  process.exitCode = runPrivilegedImportCheck(process.argv.slice(2));
 }

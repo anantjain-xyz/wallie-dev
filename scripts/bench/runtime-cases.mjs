@@ -20,7 +20,6 @@ const ledgerLimit = 50;
 const eligible = (n, filtered) =>
   n % 10 !== 0 && (!filtered || (n % 5 !== 0 && Math.floor((n - 1) / 4) % 4 === 0));
 const heading = (title) => new RegExp(`<h1\\b[^>]*>\\s*${title}\\s*</h1>`);
-const pipelineHeading = heading("Pipeline");
 const selectedBoard =
   /<nav\b[^>]*aria-label="Sessions views"[^>]*>(?:(?!<\/nav>)[\s\S])*?<span\b[^>]*aria-current="page"[^>]*>(?:\s*<span\b[^>]*data-glass-highlight[^>]*>\s*<\/span>)?\s*Board\s*<\/span>/;
 
@@ -144,18 +143,14 @@ export function runtimeCases(volume) {
       path: workspace,
       type: doc,
       maxBytes: large ? 345_000 : 325_000,
-      markers: (body) => [
-        ...(pipelineHeading.test(body) ? [pipelineHeading] : [heading("Sessions"), selectedBoard]),
+      markers: [
+        heading("Sessions"),
+        selectedBoard,
         'aria-label="Pipeline board"',
         /aria-label="(?:Open|Review) session \[wall-audit\] Checkout latency short"/,
       ],
       verify(body) {
-        const numbers = listLinks(
-          body,
-          pipelineHeading.test(body)
-            ? /aria-label="Open session /
-            : /aria-label="(?:Open|Review) session /,
-        );
+        const numbers = listLinks(body, /aria-label="(?:Open|Review) session /);
         return numbers.length === 4 * laneLimit && checkNumbers(numbers, volume, false)
           ? { rows: numbers.length }
           : null;

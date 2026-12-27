@@ -5,8 +5,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
+  analyzeTrustedPrompts,
   type TrustedPromptConfig,
-  verifyTrustedPrompts,
 } from "../../../scripts/verify-trusted-prompts";
 
 type Value = { text: string; trusted: boolean };
@@ -47,10 +47,10 @@ export function render(session: { prompt: string; reviewed: string }, feedback: 
       mkdirSync(dirname(join(projectRoot, path)), { recursive: true });
       writeFileSync(join(projectRoot, path), source);
     }
-    return verifyTrustedPrompts({
+    return analyzeTrustedPrompts({
       config: { promptSafetyModule: "src/prompt-safety.ts", sourceRoots: ["src"], sources },
       projectRoot,
-    });
+    }).diagnostics;
   } finally {
     rmSync(projectRoot, { force: true, recursive: true });
   }

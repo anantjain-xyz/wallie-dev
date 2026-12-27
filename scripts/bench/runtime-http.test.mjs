@@ -8,17 +8,14 @@ import { sampleRoute, summarize } from "./runtime-http.mjs";
 let origin;
 const server = createServer((req, res) => {
   if (req.url?.startsWith("/board/")) {
-    const legacy = req.url === "/board/legacy";
     const current = req.url === "/board/list-selected" ? "List" : "Board";
     const cards = Array.from({ length: 100 }, (_, index) => {
       const n = index + 1 + Math.floor(index / 9);
       const title = n === 1 ? "[wall-audit] Checkout latency short" : `Fixture ${n}`;
-      const action = n === 1 && !legacy ? "Review" : "Open";
+      const action = n === 1 ? "Review" : "Open";
       return `<a href="/w/acme-corp/sessions/${1000 + n}" aria-label="${action} session ${title}"></a>`;
     }).join("");
-    const header = legacy
-      ? "<h1>Pipeline</h1>"
-      : `<h1>Sessions</h1><nav aria-label="Sessions views"><span aria-current="page">${req.url === "/board/selected" ? '<span class="pill" data-glass-highlight=""></span>' : ""}${current}</span></nav>`;
+    const header = `<h1>Sessions</h1><nav aria-label="Sessions views"><span aria-current="page">${req.url === "/board/selected" ? '<span class="pill" data-glass-highlight=""></span>' : ""}${current}</span></nav>`;
     res
       .writeHead(200, { "content-type": "text/html" })
       .end(
@@ -102,11 +99,8 @@ test("rejects a response larger than the capped body before reporting readiness"
 
 test("qualifies a Sessions heading with the selected Board and a populated fixture", async () => {
   const board = runtimeCases(160).find(({ name }) => name === "pipeline-document");
-  for (const path of ["/board/legacy", "/board/selected"]) {
-    assert.deepEqual((await sampleRoute(origin, { ...board, path }, { cookie: "" })).work, {
-      rows: 100,
-    });
-  }
+  const selected = { ...board, path: "/board/selected" };
+  assert.deepEqual((await sampleRoute(origin, selected, { cookie: "" })).work, { rows: 100 });
   for (const path of ["/board/list-selected", "/board/loading"]) {
     assert.equal(
       (await sampleRoute(origin, { ...board, path }, { cookie: "" })).error,

@@ -1,5 +1,5 @@
 output "cluster" {
-  description = "Empty staging ECS cluster for later application services."
+  description = "Staging ECS cluster for application services."
   value = {
     name = aws_ecs_cluster.application.name
     arn  = aws_ecs_cluster.application.arn

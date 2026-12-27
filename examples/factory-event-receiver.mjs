@@ -57,7 +57,7 @@ function readJson(body) {
 }
 
 function isUuid(value) {
-  return typeof value === "string" && value.length === 36 && uuid.test(value);
+  return typeof value === "string" && uuid.test(value);
 }
 
 function isCount(value, minimum = 1) {
@@ -75,7 +75,6 @@ function isEvent(value, eventId, eventType) {
     !isUuid(value.sessionId) ||
     !isCount(value.sessionNumber) ||
     typeof value.occurredAt !== "string" ||
-    value.occurredAt.trim() !== value.occurredAt ||
     !timestamp.test(value.occurredAt) ||
     !Number.isFinite(Date.parse(value.occurredAt))
   ) {
@@ -191,7 +190,6 @@ async function handleRequest(request, response, { directory, secret }) {
     if (
       verification?.type !== "wallie.subscription.verification" ||
       typeof verification.challenge !== "string" ||
-      verification.challenge.length !== 43 ||
       !challenge.test(verification.challenge)
     ) {
       return respond(response, 400);
