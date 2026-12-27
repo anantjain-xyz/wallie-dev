@@ -57,9 +57,27 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm check:migrations
 
+      # Pull requests reuse the results for unchanged files. Main never does: it
+      # checks everything again and saves the cache they start from.
+      - name: Restore the prettier cache
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: .wallie/prettier-cache
+          key: prettier-${{ github.sha }}
+          restore-keys: prettier-
+
       - name: Check formatting
+        id: format
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm format:check
+
+      - name: Save the prettier cache
+        if: ${{ github.event_name == 'push' && steps.format.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .wallie/prettier-cache
+          key: prettier-${{ github.sha }}
 
       - name: Lint
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -88,9 +106,27 @@ jobs:
         id: install
         run: pnpm install --frozen-lockfile
 
+      # Pull requests reuse the results for unchanged files. Main never does: it
+      # checks everything again and saves the cache they start from.
+      - name: Restore the typecheck cache
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: tsconfig.tsbuildinfo
+          key: typecheck-${{ github.sha }}
+          restore-keys: typecheck-
+
       - name: Typecheck
+        id: typecheck
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm typecheck
+
+      - name: Save the typecheck cache
+        if: ${{ github.event_name == 'push' && steps.typecheck.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: tsconfig.tsbuildinfo
+          key: typecheck-${{ github.sha }}
 
       - name: Check privileged imports
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

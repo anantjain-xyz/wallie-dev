@@ -18,7 +18,8 @@ type ExpectedWorkflow = {
 const expectedScripts = {
   "verify:validation": "tsx scripts/verify-validation-contract.ts",
   "check:migrations": "tsx scripts/check-migrations.ts",
-  "format:check": "prettier --check .",
+  "format:check":
+    "prettier --check . --cache --cache-strategy content --cache-location .wallie/prettier-cache",
   lint: "eslint . --max-warnings=0 --concurrency=3",
   // The whole project, tests included, needs more than Node's default 4 GB heap.
   typecheck: "node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit",
@@ -174,11 +175,40 @@ const fastValidationSetup = setupSteps.map((step) =>
   step.name === "Install dependencies" ? { ...step, id: "install" } : step,
 );
 
-const fastValidationStep = ({ name, script }: { name: string; script: string }) => ({
-  name,
-  if: "${{ !cancelled() && steps.install.outcome == 'success' }}",
-  run: `pnpm ${script}`,
-});
+// Pull requests restore these caches and main never does, so every main commit
+// is still checked from scratch. Only main saves, so no pull request can put
+// results into a cache that another one reads.
+const fastValidationCaches: Record<string, { id: string; cache: string; path: string }> = {
+  "format:check": { id: "format", cache: "prettier", path: ".wallie/prettier-cache" },
+  typecheck: { id: "typecheck", cache: "typecheck", path: "tsconfig.tsbuildinfo" },
+};
+
+const fastValidationStep = ({ name, script }: { name: string; script: string }) => {
+  const step = {
+    name,
+    if: "${{ !cancelled() && steps.install.outcome == 'success' }}",
+    run: `pnpm ${script}`,
+  };
+  const cached = fastValidationCaches[script];
+  if (!cached) return [step];
+  const { id, cache, path } = cached;
+  const key = `${cache}-\${{ github.sha }}`;
+  return [
+    {
+      name: `Restore the ${cache} cache`,
+      if: "${{ github.event_name == 'pull_request' }}",
+      uses: "actions/cache/restore@v4",
+      with: { path, key, "restore-keys": `${cache}-` },
+    },
+    { ...step, id },
+    {
+      name: `Save the ${cache} cache`,
+      if: `\${{ github.event_name == 'push' && steps.${id}.outcome == 'success' }}`,
+      uses: "actions/cache/save@v4",
+      with: { path, key },
+    },
+  ];
+};
 
 const expectedWorkflows: readonly ExpectedWorkflow[] = [
   {
@@ -198,13 +228,13 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
             ...fastValidationSetup.map((step) =>
               step.name === "Check out repository" ? { ...step, with: { "fetch-depth": 0 } } : step,
             ),
-            ...formattingAndLintSteps.map(fastValidationStep),
+            ...formattingAndLintSteps.flatMap(fastValidationStep),
           ],
         },
         "types-and-boundaries": {
           "runs-on": "ubuntu-latest",
           "timeout-minutes": 10,
-          steps: [...fastValidationSetup, ...typesAndBoundariesSteps.map(fastValidationStep)],
+          steps: [...fastValidationSetup, ...typesAndBoundariesSteps.flatMap(fastValidationStep)],
         },
         // Required `lint-and-format` status check: always runs and fails unless
         // both fast validation jobs succeeded.

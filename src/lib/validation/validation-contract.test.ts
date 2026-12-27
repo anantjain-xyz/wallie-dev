@@ -215,7 +215,7 @@ describe("validation contract verifier", () => {
   it("runs each fast validation command as an independent step", () => {
     const { jobs } = readLiveWorkflow("lint-and-format.yml");
     const fastSteps = ["formatting-and-lint", "types-and-boundaries"].flatMap((job) =>
-      jobs[job].steps.slice(4),
+      jobs[job].steps.slice(4).filter((step: { run?: string }) => step.run),
     );
     const packageJson = JSON.parse(
       readFileSync(resolve(fixturesDirectory, "passing/package.json"), "utf8"),

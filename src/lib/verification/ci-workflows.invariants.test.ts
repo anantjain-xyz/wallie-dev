@@ -115,7 +115,12 @@ function inDirectory<T>(run: (directory: string) => T): T {
 type Outcome = "success" | "failure" | "skipped";
 
 /** A step condition as GitHub evaluates it; throws on syntax it does not know. */
-function stepRuns(step: Step, outcomes: ReadonlyMap<string, Outcome>, jobFailed: boolean) {
+function stepRuns(
+  step: Step,
+  outcomes: ReadonlyMap<string, Outcome>,
+  jobFailed: boolean,
+  event: string,
+) {
   const condition = String(step.if ?? "success()")
     .replace(/^\$\{\{(.*)\}\}$/, "$1")
     .trim();
@@ -128,6 +133,8 @@ function stepRuns(step: Step, outcomes: ReadonlyMap<string, Outcome>, jobFailed:
   const terms = condition.split("&&").map((term) => term.trim());
   const values = terms.map((term) => {
     if (term in status) return status[term]!;
+    const onEvent = /^github\.event_name == '(\w+)'$/.exec(term);
+    if (onEvent) return event === onEvent[1];
     const match = /^steps\.([\w-]+)\.outcome == '(\w+)'$/.exec(term);
     if (!match) throw new Error(`Cannot evaluate step condition "${condition}"`);
     return outcomes.get(match[1]!) === match[2];
@@ -136,15 +143,15 @@ function stepRuns(step: Step, outcomes: ReadonlyMap<string, Outcome>, jobFailed:
   return values.every(Boolean) && (hasStatusCheck || !jobFailed);
 }
 
-/** Plays a job in which every step in `failing` fails when it runs. */
-function playJob(job: Job, failing: ReadonlySet<Step>) {
+/** Plays a job, for one trigger, in which every step in `failing` fails when it runs. */
+function playJob(job: Job, failing: ReadonlySet<Step>, event = "pull_request") {
   const outcomes = new Map<string, Outcome>();
   const ran: Step[] = [];
   const failed: Step[] = [];
   let jobFailed = false;
   for (const step of job.steps) {
     let outcome: Outcome = "skipped";
-    if (stepRuns(step, outcomes, jobFailed)) {
+    if (stepRuns(step, outcomes, jobFailed, event)) {
       ran.push(step);
       // A script whose last line is `exit 1` always fails.
       const fails = failing.has(step) || /(?:^|\n)\s*exit [1-9]\d*\s*$/.test(step.run ?? "");
@@ -331,6 +338,21 @@ describe("required CI gates", () => {
         );
       }),
     );
+  });
+
+  it("lint-and-format restores caches only on pull requests and saves them only from checks that passed on main", () => {
+    for (const name of ["formatting-and-lint", "types-and-boundaries"]) {
+      const job = jobNamed("lint-and-format.yml", name);
+      const cacheSteps = (event: string, failing: Step[] = []) =>
+        playJob(job, new Set(failing), event)
+          .ran.map((step) => step.uses ?? "")
+          .filter((uses) => uses.startsWith("actions/cache"));
+      const cached = job.steps.filter((step) => step.id && step.id !== "install");
+      expect(cached).toHaveLength(1);
+      expect(cacheSteps("pull_request")).toEqual(["actions/cache/restore@v4"]);
+      expect(cacheSteps("push")).toEqual(["actions/cache/save@v4"]);
+      expect(cacheSteps("push", cached)).toEqual([]);
+    }
   });
 
   // Fix: 075d6fdb (#417)
@@ -541,10 +563,11 @@ describe("CI step failures", () => {
   // Fix: 9d7ec3b6 (#1164)
   it("in every job of every workflow, any set of failing steps fails the job", () => {
     expect(readdirSync(join(root, ".github/workflows")).length).toBe(workflows.size);
+    const triggers = fc.constantFrom("pull_request", "push");
     for (const { file, name, job } of jobs) {
       fc.assert(
-        fc.property(fc.subarray(job.steps), (failing) => {
-          const { failed, jobFailed } = playJob(job, new Set(failing));
+        fc.property(fc.subarray(job.steps), triggers, (failing, event) => {
+          const { failed, jobFailed } = playJob(job, new Set(failing), event);
           expect({ file, name, failed: failed.map(label), jobFailed }).toMatchObject({
             jobFailed: failed.length > 0,
           });

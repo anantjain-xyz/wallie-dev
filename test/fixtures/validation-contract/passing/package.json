@@ -12,7 +12,7 @@
     "check:route-budgets": "fixture",
     "check:tla": "fixture",
     "db:types": "fixture",
-    "format:check": "prettier --check .",
+    "format:check": "prettier --check . --cache --cache-strategy content --cache-location .wallie/prettier-cache",
     "lint": "eslint . --max-warnings=0 --concurrency=3",
     "test": "vitest run",
     "bench:navigation": "fixture",
