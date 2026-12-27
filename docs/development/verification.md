@@ -127,8 +127,7 @@ minutes for lint and types.
   hooks).
 - Exports used only inside their own module are not reported
   (`ignoreExportsUsedInFile`); exporting them is harmless to importers.
-- `ignoreIssues` freezes the known exceptions: generated files and intentional
-  aliases. Fix new findings rather than adding to it. Remove an unused export,
+- `ignoreIssues` in `knip.jsonc` freezes the known exceptions. Fix new findings rather than adding to it. Remove an unused export,
   or delete the code; if something is used only by tests, say so in its JSDoc
   and point to the production twin.
 - The default mode counts test imports as uses, so it does not catch
@@ -189,7 +188,6 @@ main pushes:
 - Deployment target: Vercel web, hosted Supabase, and native Cloudflare orchestration configured in `wrangler.jsonc`. Native qualification and live provider checks are described in [Cloudflare worker](../deployment/cloudflare-worker.md).
 - Local Supabase tests protect application database behavior used by hosted Supabase; keep them in CI.
 - Retired checks: six AWS infrastructure workflows, AWS web/worker container qualification, and upstream self-hosted Supabase qualification. Their infrastructure, scripts, and local verification commands remain available for an explicitly resumed AWS effort.
-- `Lint and Format` retains fast validation; `Test` runs Vitest directly instead of repeating `check:fast` through `pnpm check`.
 - The `main` ruleset requires `lint-and-format`, `test`, `route-budgets`, `database-tests`, and `cloudflare-worker`. Do not rename these jobs or give them a `name:`. The `formatting-and-lint`, `types-and-boundaries`, `test-shard`, `database-test-shard`, and `database-checks` jobs are not required checks themselves, and neither is `browser-screenshot-runtime`, which verifies browser evidence capture with Chromium and FFmpeg.
 
 The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a separate, path-scoped CI job. It uses a production build and disposable Supabase to gate response size and correctness, and records HTTP timing without enforcing latency thresholds.
@@ -264,11 +262,7 @@ job before SQL tests and is not part of `check:fast`.
 
 The Test workflow runs the database checks on every pull request and main push.
 Each database job installs a pinned Supabase CLI and starts its own disposable
-local services with migrations and seed data. Five `database-test-shard` jobs
-each run `pnpm check:db-tests --shard n/5`; `database-checks` verifies
-`pnpm db:types:check` and `pnpm check:tla-fence`, then runs the continuity
-fixtures. The required `database-tests` job passes only when all of them
-succeeded. The jobs use no hosted database or production credentials. Studio, the Edge
+local services with migrations and seed data. The jobs use no hosted database or production credentials. Studio, the Edge
 runtime, analytics, and the pooler are excluded because the SQL tests do not need
 them. If `supabase start` fails, the step prints its captured output. Failure
 diagnostics print local container status and, when the database container
@@ -306,33 +300,8 @@ RPCs. Re-run it after changing those RPCs:
 pnpm check:tla
 ```
 
-The command needs Java 17 or later. `scripts/tla/run-tlc.sh` downloads the
-pinned `tla2tools.jar` into the git-ignored `.wallie/tla/` and verifies its
-SHA-256 before every run. It then runs two configurations:
-
-1. `SessionLifecycleMustFail.cfg` sets `ClearGateOnStart = FALSE`. It passes
-   only when TLC exits with code 12 and reports a `NoReviewWhileGenerating`
-   counterexample, which takes about a second. A clean pass means the model has
-   become vacuous; any other violation or a parse error also fails.
-2. `SessionLifecycle.cfg`, the shipped configuration, must pass. It explores
-   about 5.4 million distinct states in about 3 minutes on 4 cores.
-
-The `TLA+ Model Check` workflow (`.github/workflows/tla.yml`, job
-`tla-model-check`) runs both on pull requests and main pushes that change
-`supabase/migrations/**`, `docs/architecture/tla/**`, `scripts/tla/**`, or the
-workflow, and on manual dispatch. It is not a required check and is not part of
-`pnpm check:fast` or `pnpm check`. See
-[the model README](../architecture/tla/README.md).
-
-`pnpm check:tla-fence` keeps the model and the SQL from drifting apart. Against
-a migrated local database, it hashes each function listed in
-`docs/architecture/tla/functions.txt` (normalized body plus stable attributes)
-and compares the hashes with `docs/architecture/tla/functions.sha256`. The
-`database-checks` job, gated by the required `database-tests` check, runs it. When it fails, re-read the model, then
-update it or write "no model impact" in the pull request, and regenerate the
-manifest with `pnpm check:tla-fence --write`. The failure log ends with the
-regenerated manifest. See
-[the drift fence section](../architecture/tla/README.md#drift-fence).
+[The model README](../architecture/tla/README.md) covers the two
+configurations, the CI workflow and the drift fence.
 
 ## Rendered prompt goldens
 
@@ -478,11 +447,6 @@ WALLIE_CROSS_SURFACE_E2E=1 pnpm exec playwright test e2e/factory-cross-surface.s
 | Human review             | Inbox opens the exact question and specification revision. One signed-in approval authorizes the downstream result against the exact artifact.                                                                                                       |
 | External access          | Revoking the writer token during a disconnect blocks reads and mutation replays. Pinned queued work remains available to the worker, and the browser reconciles with the current Inbox upon reconnect. The observer grant loses access after expiry. |
 | Outbound recovery        | A process exits after claiming and beginning a send. Recovery preserves an unknown outcome and the event ID for the retry. A queued delivery with revoked authority releases neither event nor signing material.                                     |
-
-The qualifying run recorded one creation receipt and one human approval of the
-second specification revision. Three exact attempts used the pinned service
-credential, including the downstream result after writer token revocation.
-The receiver retry retained the original event ID.
 
 The run uses synthetic Git, worker attempts and receiver data. Use
 [Factory API and MCP](../architecture/factory-api.md) for client contracts and
@@ -674,22 +638,15 @@ chromium` if needed. The build fetches the same fonts as the application.
 | Onboarding       | Setup and blocked verification                               |
 | Route recovery   | Recoverable page error                                       |
 
-The suite writes 60 named PNGs to `test-results/factory-reference/` and attaches
+The suite writes named PNGs to `test-results/factory-reference/` and attaches
 them to its test results. The repository keeps no committed reference images;
 run the suite on `main` and on your branch to compare.
 
 The suite checks keyboard focus, document scrolling, Settings anchors and axe
-on the populated surfaces. The Sessions ledger allows two existing axe findings
-on their specific elements: low contrast on archived badges and small Linear
-issue links at 390px. The rest of the page remains covered.
+on the populated surfaces.
 
-The checked-in development visual-proof surfaces are the retained `/dev/*`
-routes: `/dev/content-visibility` for the rendering benchmark,
-`/dev/sessions-ledger` for hydration coverage, `/dev/ui-primitives` for the
-accessibility-primitives walkthrough, and `/dev/statuses` for the responsive
-status showcase. For other user-facing changes, capture the affected
-production route at the relevant states and viewports; there is no separate
-unreferenced fixture-lab route to keep in sync.
+`src/app/dev/` is a fixture gallery that renders real components with no sign-in
+or database. Extend it for visual proof; the `ui-proof` skill captures from it.
 
 Pipeline authoring and recovery are exercised on the real Factory route by
 `e2e/factory-qualification.spec.ts -g "Default Pipeline cutover"` with disposable local Supabase
@@ -790,7 +747,7 @@ Screenshots and failure traces are written to `test-results/`, separated by
 project. Existing individual E2E and benchmark commands keep their default
 Chromium configuration.
 
-Each engine covers 110 route/viewport/theme combinations, including an active
+Each engine covers every route/viewport/theme combination, including an active
 session, plus selected axe scans and keyboard/touch/reduced-motion scenarios.
 Readiness waits for route and nested loading fallbacks, excluding the ongoing
 agent-run progress indicator.

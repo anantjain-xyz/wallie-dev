@@ -23,7 +23,7 @@ root and uses the z-index, geometry, color, and motion tokens in `globals.css`.
 Radix modal primitives provide focus trapping, background inerting, scroll locking, Escape behavior,
 and focus restoration. Dialog and alert-dialog content require a title at the type boundary; alert
 dialogs also require a description. Menus require a content label. `SelectField` requires its visible
-label, while the lower-level `SelectTrigger` requires `accessibleLabel`.
+label, while the lower-level `SelectTrigger` needs `accessibleLabel` unless `aria-labelledby` names it.
 
 `Dialog` and `AlertDialog` remain modal, except a docked drawer (below). `Select`, `SelectField`, `DropdownMenu`, and `ActionMenu` are
 non-modal: their content still portals to `#wallie-overlay-root` (or into an open `[aria-modal="true"]`

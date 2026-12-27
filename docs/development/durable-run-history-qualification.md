@@ -7,7 +7,7 @@
 | Local Node worker      | The production processor uses a deterministic runner, local Git, and isolated Supabase. A fresh Node process adopts the interrupted publication.                                                                                                                                                                                      |
 | Native workerd         | An actual Workflow replays the dispatch against isolated Supabase. A deterministic stage driver uses the production capture and publication RPCs. It applies the same retained-history assertions as Node.                                                                                                                            |
 | Real Vercel and GitHub | The [OP-499 continuity receipt](https://github.com/anantjain-xyz/wallie-dev/blob/a567807db7a2b3e5d2781fda071130b2407e0622/docs/evidence/op-499-vercel-github-continuity.json) and [smoke PR #583](https://github.com/anantjain-xyz/wallie-dev/pull/583) record an exact checkpoint recovery after the producer sandbox was destroyed. |
-| Hosted Cloudflare      | Live proof remains pending for the twelve combinations of Codex, Claude Code, Cursor, and OpenCode with Vercel, E2B, and Daytona. Use an isolated Worker with separate bindings and test credentials. [Hosted qualification gate](../deployment/cloudflare-worker.md#qualification-and-cutover).                                      |
+| Hosted Cloudflare      | Live proof remains pending for every agent and sandbox combination. Use an isolated Worker with separate bindings and test credentials. [Hosted qualification gate](../deployment/cloudflare-worker.md#qualification-and-cutover).                                                                                                    |
 
 [PR #600](https://github.com/anantjain-xyz/wallie-dev/pull/600) records the native
 maintenance rehearsal for OP-510. It covers GitHub verification and PR readiness
@@ -28,20 +28,6 @@ continuity release settings.
   `WALLIE_RUN_HISTORY_BROWSER=1 pnpm exec playwright test e2e/durable-run-history.spec.ts`.
   The test starts the same continuity fixture and coordinates recovery with
   an authenticated browser on the production build.
-
-## Release evidence
-
-- Chromium recovered the missed event by cursor, closed its context, and
-  reopened the same terminal run after a fresh Node process adopted its
-  publication. Runs listed one accepted Markdown artifact and one checkpoint.
-  The downloaded bytes matched the digest and Review showed the same checkpoint.
-- Node and native workerd exercised the same authenticated history assertions
-  against isolated Supabase. The cancellation fixture rejected late success
-  under the retired and newer claims. A run with capture paused published its
-  artifact with an empty transcript. Earlier ordered events stayed readable.
-- A fresh Vercel checkout smoke returned HTTP 402 at sandbox creation due to the
-  account’s usage limit. The archived live continuity result stays linked in the
-  matrix above.
 
 ## Live Vercel checkout smoke
 
@@ -69,8 +55,3 @@ repository binding for `anantjain-xyz/wallie-dev` with numeric ID `1196742316`.
 Run the script without `--execute` to preview its fixture scope. The live run
 writes its own test refs and opens a smoke PR on its test base. Keep that fixture
 history available. [Isolated release proof](../deployment/worker-operations.md#isolated-release-proof).
-
-[op-499-receipt]: https://github.com/anantjain-xyz/wallie-dev/blob/a567807db7a2b3e5d2781fda071130b2407e0622/docs/evidence/op-499-vercel-github-continuity.json
-[op-499-pr]: https://github.com/anantjain-xyz/wallie-dev/pull/583
-[op-510-rehearsal]: https://github.com/anantjain-xyz/wallie-dev/pull/600
-[cloudflare-qualification]: ../deployment/cloudflare-worker.md#qualification-and-cutover

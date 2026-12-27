@@ -85,7 +85,7 @@ request, and decision happen in Wallie.
 Wrap only the test provider request. Let one comment write reach the approved
 issue or PR, capture its provider reply ID, then discard the successful
 response before Wallie settles the delivery. The history should show
-**Outcome unknown**. Select **Check provider status** on that receipt and run
+**Outcome unknown**. Select **Schedule status check** on that receipt and run
 maintenance again. Verify the worker uses observation, the receipt retains
 its original deadline, and the original reply ID settles with no second
 provider write.
