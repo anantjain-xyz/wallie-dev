@@ -1834,14 +1834,12 @@ it.each([null, { access: { hasAnyWorkspace: false } }, { access: { hasAnyWorkspa
       ),
     );
     mocked.router.replace.mockClear();
-    const view = render(page(initial));
+    render(page(initial));
     await waitFor(() =>
       expect(mocked.statuses.has(`session-detail:${initial.session.id}`)).toBe(true),
     );
     act(() => mocked.statuses.get(`session-detail:${initial.session.id}`)?.("CHANNEL_ERROR"));
     await waitFor(() => expect(mocked.router.replace).toHaveBeenCalledWith("/w/acme/sessions"));
-    view.unmount();
-    vi.unstubAllGlobals();
   },
 );
 
