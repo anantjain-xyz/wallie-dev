@@ -64,12 +64,7 @@ export async function loadScoreTrendPanel(
   const requestedRevision = selection?.scorerRevisionId ?? query.scorerRevision;
   const beforeCohort = { createdAt: query.beforeCohortAt, policyId: query.beforeCohortPolicy };
   const [revisionOptions, requestedCohorts, selectedTrend] = await Promise.all([
-    selection
-      ? null
-      : listCohorts(client, scope, undefined, {
-          createdAt: query.beforeRevisionAt,
-          policyId: query.beforeRevisionPolicy,
-        }),
+    selection ? null : listCohorts(client, scope),
     requestedRevision
       ? listCohorts(
           client,
@@ -124,7 +119,6 @@ export async function loadScoreTrendPanel(
     cohorts: [...cohorts.values()],
     revisions: [...revisions.values()],
     nextCohort: cohortOptions?.next ?? null,
-    nextRevision: revisionOptions?.next ?? null,
     trend,
     revisionId,
     policyId,

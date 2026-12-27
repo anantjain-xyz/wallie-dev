@@ -70,6 +70,10 @@ export function ScoreOutcome({
 }
 
 export const scoreNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+export const scorePercent = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
 
 export function scoreValue(score: ScoreTrendRow["score"]) {
   if (!score) return null;

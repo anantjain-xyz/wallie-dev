@@ -5,13 +5,12 @@ import { RankedBars } from "@/components/insights/marks";
 import { compareMeasures, Delta } from "@/components/insights/stat-tiles";
 import { ContentSection } from "@/components/ui/page-sections";
 
-import { throughputLabel } from "./analytics-labels";
+import { type AnalyticsLabels, throughputLabel } from "./analytics-labels";
 import {
   attributionLabel,
   capitalize,
   compareThroughput,
   dimensionNouns,
-  dimensionOptions,
   isAttributionBucket,
   mergedTile,
   partialThroughputCoverage,
@@ -30,6 +29,7 @@ import {
   summaryNote,
   type AnalyticsSectionProps,
 } from "./analytics-ui";
+import { dimensionLabels } from "./analytics-view-shared";
 
 /** The closed section's one line: how many merged and what they are split by. */
 export function throughputSummary(
@@ -51,7 +51,7 @@ export function AnalyticsThroughput({
   href,
   fieldsHref,
   labels,
-}: AnalyticsSectionProps) {
+}: AnalyticsSectionProps & { labels: AnalyticsLabels }) {
   const noun = dimensionNouns[query.dimension];
   const current = throughputOf(periods.primary);
   const comparison = compareThroughput(periods);
@@ -74,7 +74,7 @@ export function AnalyticsThroughput({
             <SegmentedControl
               items={analyticsDimensionSchema.options.map((value) => ({
                 value,
-                label: dimensionOptions[value],
+                label: dimensionLabels[value],
                 href: `${fieldsHref({ dimension: value })}#throughput`,
               }))}
               label="Break down merged PRs by"
@@ -130,7 +130,7 @@ export function AnalyticsThroughput({
                       { label: "Runs per merged PR", numeric: true },
                     ]}
                     label={`Merged PRs by ${noun}, this period${previous ? ` with the ${previousText}` : ""}`}
-                    nameHeader={dimensionOptions[query.dimension]}
+                    nameHeader={dimensionLabels[query.dimension]}
                     rows={rows.map((row) => {
                       const change =
                         row.previous === null

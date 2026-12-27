@@ -40,7 +40,6 @@ describe("scorer trends invariants", () => {
                 data={{
                   cohorts: listed.map(cohort),
                   nextCohort: null,
-                  nextRevision: null,
                   policyId: requested === null ? undefined : id(100 + requested),
                   revisionId: id(0),
                   revisions: [],

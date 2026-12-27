@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import {
-  formatCount,
+  formatCount as count,
   formatDuration,
   formatPercent,
   formatUsd,
@@ -34,7 +34,6 @@ const reasonLabels = {
 } satisfies Record<RoutingCanaryReport["reasons"][number], string>;
 
 const percent = (value: number) => formatPercent(value, { digits: 2 });
-const count = (value: number) => formatCount(value);
 const money = (value: number | null) =>
   value === null ? "Unavailable" : formatUsd(value, { precision: "cents" });
 
@@ -232,9 +231,6 @@ export function RoutingCanaryComparison({
       title="Routing change under test"
     >
       <div className="ui-sheet min-w-0 divide-y divide-border">
-        <p className="sr-only">
-          {canary.taskClassSlug} · {percent(canary.candidateBps / 10_000)} candidate share target
-        </p>
         {state.kind === "ready" && state.latestAlert && latestAlertHref ? (
           <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
             <Status compact label="Routing degradation alert" value="needs_attention" />

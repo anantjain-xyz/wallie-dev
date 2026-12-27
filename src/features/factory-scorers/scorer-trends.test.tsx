@@ -59,7 +59,6 @@ describe("scorer trends", () => {
           cohorts: [cohort],
           revisions: [cohort],
           nextCohort: null,
-          nextRevision: null,
           policyId,
           revisionId,
           trend: {
@@ -123,7 +122,7 @@ describe("scorer trends", () => {
     );
   });
 
-  it("pages sampling cohorts without losing the frozen selection or revision page", () => {
+  it("pages sampling cohorts without losing the frozen selection", () => {
     render(
       <ScorerTrends
         data={{
@@ -132,7 +131,6 @@ describe("scorer trends", () => {
           policyId,
           revisionId,
           nextCohort: { createdAt: cursorAt, policyId: runId },
-          nextRevision: { createdAt: cursorAt, policyId: factoryId },
           trend: {
             cohort,
             from: at,
@@ -153,8 +151,6 @@ describe("scorer trends", () => {
           evaluationStatus: "fail",
           beforeCohortAt: at,
           beforeCohortPolicy: attemptId,
-          beforeRevisionAt: at,
-          beforeRevisionPolicy: jobId,
         }}
         path="/w/wallie/analytics"
         preserved={{ factory: factoryId }}
@@ -167,7 +163,6 @@ describe("scorer trends", () => {
     const olderCohorts = pagingQuery("Older sampling cohorts");
     expect(olderCohorts.get("beforeCohortAt")).toBe(cursorAt);
     expect(olderCohorts.get("beforeCohortPolicy")).toBe(runId);
-    expect(olderCohorts.get("beforeRevisionPolicy")).toBe(jobId);
     expect(olderCohorts.get("scoreSnapshot")).toBe(scoreSnapshot);
     expect(olderCohorts.get("cohort")).toBe(policyId);
     expect(olderCohorts.get("evaluationStatus")).toBe("fail");

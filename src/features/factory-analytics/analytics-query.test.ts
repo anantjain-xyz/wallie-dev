@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { resolveAnalyticsFactory } from "@/features/factories/factory-selection";
 
-import { dimensionNouns, dimensionOptions } from "./analytics-model";
 import { analyticsDimensionSchema, parseAnalyticsQuery } from "./analytics-query";
 import { analyticsCohortHref, dimensionLabels } from "./analytics-view-shared";
 
@@ -55,12 +54,9 @@ describe("analytics query", () => {
     expect(parseAnalyticsQuery(filters)).toEqual({ success: false });
   });
 
-  it("orders the merge breakdown model first, with every label list in that order", () => {
+  it("orders the merge breakdown model first, with its labels in that order", () => {
     const order = ["model", "harness", "agent", "person", "definition", "source"];
     expect(analyticsDimensionSchema.options).toEqual(order);
-    expect(Object.keys(dimensionOptions)).toEqual(order);
-    expect(Object.keys(dimensionNouns)).toEqual(order);
-    expect(dimensionLabels).toStrictEqual(dimensionOptions);
     expect(Object.keys(dimensionLabels)).toEqual(order);
   });
 

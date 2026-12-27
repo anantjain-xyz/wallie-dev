@@ -17,6 +17,7 @@ import type { ScorerAdjudication } from "@/lib/factory-evaluations/scorer-govern
 import { listFactoryScorerRevisions } from "@/lib/factory-scorers/service";
 import { workspaceRunDetailPath, workspaceScorerDetailPath } from "@/lib/routes";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
+import { utcDateTime } from "@/lib/utc-format";
 
 import { AdjudicationForm, ReevaluationForm } from "./evaluation-governance-controls";
 import { ScoreOutcome } from "./score-outcome";
@@ -47,12 +48,6 @@ const querySchema = z
       (query.beforeReevaluationAt === undefined) === (query.beforeReevaluationJob === undefined),
   );
 type PageQuery = z.output<typeof querySchema>;
-const instant = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
-
 export function runAttemptHref(
   workspaceSlug: string,
   runId: string,
@@ -159,7 +154,7 @@ function ReviewRecord({ record }: { record: ScorerAdjudication }) {
           <span className="type-secondary text-muted">Expected {record.expected_status}</span>
         ) : null}
         <time className="type-secondary text-muted" dateTime={record.created_at}>
-          {instant.format(new Date(record.created_at))} UTC
+          {utcDateTime.format(new Date(record.created_at))} UTC
         </time>
       </div>
       <p className="type-secondary whitespace-pre-wrap break-words">

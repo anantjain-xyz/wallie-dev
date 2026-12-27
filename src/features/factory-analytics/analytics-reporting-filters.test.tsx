@@ -31,6 +31,7 @@ it("keeps the applied factory and every reporting field in the recovery form", (
     <AnalyticsReportingFilters
       action={action}
       environments={["production"]}
+      errors={{}}
       factoryId={factoryId}
       query={query}
       scorerFields={{}}
@@ -56,6 +57,7 @@ it("reports a failed environment read in the recovery form without calling it st
     <AnalyticsReportingFilters
       action={action}
       environments={null}
+      errors={{}}
       factoryId={factoryId}
       query={query}
       scorerFields={{}}
@@ -78,6 +80,7 @@ it.each([
     <AnalyticsReportingFilters
       action={action}
       environments={environments}
+      errors={{}}
       factoryId={factoryId}
       query={query}
       scorerFields={{}}

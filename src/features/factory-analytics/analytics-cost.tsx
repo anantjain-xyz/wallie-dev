@@ -3,6 +3,7 @@ import { Legend } from "@/components/insights/legend";
 import { SegmentBar } from "@/components/insights/marks";
 import { compareMeasures, Delta } from "@/components/insights/stat-tiles";
 import { ContentSection } from "@/components/ui/page-sections";
+import { joinWithAnd } from "@/lib/utils";
 
 import {
   attemptsWithoutCost,
@@ -113,7 +114,7 @@ export function AnalyticsCost({ periods, query, href, fieldsHref }: AnalyticsSec
                 <p>
                   {`Covers agent attempts only.${
                     unrecorded?.length
-                      ? ` ${capitalize(listWords(unrecorded))} ${unrecorded.length === 1 ? "cost is" : "costs are"} not recorded yet.`
+                      ? ` ${capitalize(joinWithAnd(unrecorded))} ${unrecorded.length === 1 ? "cost is" : "costs are"} not recorded yet.`
                       : ""
                   }`}
                   {partialCostCoverage(periods.primary, current)
@@ -240,9 +241,4 @@ function CostPanel({
       </p>
     </section>
   );
-}
-
-function listWords(words: readonly string[]) {
-  if (words.length <= 1) return words.join("");
-  return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }

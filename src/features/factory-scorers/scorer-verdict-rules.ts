@@ -122,10 +122,6 @@ export function scorerVerdictRules({ requiredEvidence, scoring }: VerdictRuleInp
   );
 }
 
-export function verdictRuleInput(definition: FactoryScorerDefinition): VerdictRuleInput {
-  return { requiredEvidence: definition.requiredEvidence, scoring: definition.scoring };
-}
-
 /**
  * What a revision measures, in two sentences:
  * `Passes at 80 or above, fails at 60 or below. Reads validation report, code diff.`
