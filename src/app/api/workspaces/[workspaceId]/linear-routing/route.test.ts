@@ -57,6 +57,9 @@ describe("PUT /api/workspaces/[workspaceId]/linear-routing", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ statusMappings });
+    expect(mocked.requireWorkspaceAccessById).toHaveBeenCalledWith(WORKSPACE_ID, {
+      requireManager: true,
+    });
     expect(mocked.saveLinearStatusMappings).toHaveBeenCalledWith({
       actorUserId: "user-1",
       admin,
