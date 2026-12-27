@@ -303,6 +303,16 @@ describe("GitHub context source", () => {
         "a failed token request",
         () => mintToken.mockRejectedValueOnce(Object.assign(new Error("secret"), { status: 502 })),
       ],
+      [
+        "a failed token request with an HTML body",
+        () =>
+          mintToken.mockRejectedValueOnce(
+            Object.assign(new Error("secret"), {
+              status: 502,
+              response: { headers: {}, data: "<html>Bad Gateway</html>" },
+            }),
+          ),
+      ],
     ] as [string, () => unknown][])("marks %s", async (_, arrange) => {
       arrange();
       const error = await failure();

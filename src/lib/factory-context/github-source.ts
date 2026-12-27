@@ -37,7 +37,8 @@ const tokenRequestErrorSchema = z.object({
   response: z
     .object({
       headers: z.record(z.string(), z.string()),
-      data: z.object({ message: z.string() }).optional(),
+      // An outage can answer with HTML, which must not hide the status.
+      data: z.object({ message: z.string() }).optional().catch(undefined),
     })
     .optional(),
 });
