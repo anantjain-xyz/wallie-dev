@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
+import { isTransientDatabaseCode } from "@/lib/supabase/transient-error";
 import { redactedLogError } from "@/lib/worker/log-error";
 import { handleApproval } from "./approval";
 
@@ -22,12 +23,7 @@ export type AutoApprovePlanResult = {
 
 const retryableApprovalErrorCodes = new Set([
   "approval_preparation_failed",
-  "40001",
-  "40P01",
-  "55P03",
-  "PGRST000",
-  "PGRST001",
-  "PGRST002",
+  "approval_request_failed",
 ]);
 
 /**
@@ -37,8 +33,7 @@ const retryableApprovalErrorCodes = new Set([
  */
 export function isRetryableApprovalFailure(code: string | undefined) {
   if (!code) return false;
-  if (retryableApprovalErrorCodes.has(code)) return true;
-  return /^(08|53|57)/.test(code);
+  return retryableApprovalErrorCodes.has(code) || isTransientDatabaseCode(code);
 }
 
 /**

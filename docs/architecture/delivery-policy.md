@@ -55,8 +55,10 @@ semantic conflict without treating it as a serialization failure. See
 
 Check/evidence names are exact, case-sensitive identifiers, unique within each
 list (at most 100 names, 1–200 characters each). Approval counts range from 0 to
-20; freshness ranges from 60 seconds to seven days. Empty lists mean that the
-manager explicitly configured no additional named requirement of that kind.
+20; the collector counts current-head approvals from people who can push, so the
+minimum works without a GitHub rule that requires reviews. Freshness ranges from
+60 seconds to seven days. Empty lists mean that the manager explicitly
+configured no additional named requirement of that kind.
 Repository rules still need reconciliation by the GitHub collector/evaluator.
 An empty list never waives canonical PR identity, GitHub access, freshness, or
 known state.

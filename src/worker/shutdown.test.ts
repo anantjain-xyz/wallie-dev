@@ -101,4 +101,38 @@ describe("createTimerTaskTracker", () => {
 
     expect(onError).toHaveBeenCalledWith("sandbox reap", error);
   });
+
+  it.each([
+    [
+      "a plain PostgREST error",
+      { code: "57014", message: "canceling statement due to statement timeout" },
+      "canceling statement due to statement timeout",
+    ],
+    [
+      "a wrapped error with its cause",
+      new Error("Could not expire delivery dispatches.", {
+        cause: { code: "57014", message: "canceling statement due to statement timeout" },
+      }),
+      "Error: Could not expire delivery dispatches. <- caused by: canceling statement due to statement timeout",
+    ],
+    [
+      "a transport error without its credential",
+      new Error("request failed: Authorization: Bearer abcdefghijklmnopqrstuvwxyz"),
+      expect.not.stringContaining("abcdefghijklmnopqrstuvwxyz"),
+    ],
+  ])("logs %s by default", async (_, error, logged) => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const tracker = createTimerTaskTracker();
+      tracker.run("sandbox reap", async () => {
+        throw error;
+      });
+      await tracker.waitForIdle();
+      expect(consoleError.mock.calls).toEqual([
+        ["[worker] sandbox reap failed", { error: logged }],
+      ]);
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
 });

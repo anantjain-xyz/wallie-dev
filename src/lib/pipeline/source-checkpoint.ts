@@ -32,8 +32,17 @@ export class UnsupportedSubmoduleCheckpointError extends Error {
 export class UnsafeRuntimeCheckpointError extends Error {
   constructor() {
     // Neither paths nor matched values are safe to include in this error.
-    super("Source checkpoint contains reserved runtime files or known sensitive material.");
+    super("Source checkpoint contains known sensitive material.");
     this.name = "UnsafeRuntimeCheckpointError";
+  }
+}
+
+/** A reserved path was added or edited, whatever the file holds. */
+export class ReservedPathCheckpointError extends Error {
+  constructor() {
+    // The path itself is repository content: never include it here.
+    super("Source checkpoint adds or changes a reserved runtime path.");
+    this.name = "ReservedPathCheckpointError";
   }
 }
 
@@ -344,7 +353,7 @@ async function captureCheckpoint(
     `git ls-files --others --exclude-standard -z >> ${shellQuote(candidates)}`,
     "reject_runtime_paths() {",
     `  while IFS= read -r -d '' path; do`,
-    '    if { [ -e "$path" ] || [ -L "$path" ]; } && reserved_runtime_path "$path"; then exit 45; fi',
+    '    if { [ -e "$path" ] || [ -L "$path" ]; } && reserved_runtime_path "$path"; then exit 48; fi',
     "  done",
     "}",
     step("reserved-paths"),
@@ -420,7 +429,7 @@ async function captureCheckpoint(
     step("history-paths"),
     `git rev-list "$head" ${shellQuote(`^${input.baseSha}`)} | while read -r commit; do`,
     `  git diff-tree --root --name-only --no-commit-id --no-renames --diff-filter=ACMRT -z -r -m "$commit" | while IFS= read -r -d '' path; do`,
-    '    if reserved_runtime_path "$path"; then exit 45; fi',
+    '    if reserved_runtime_path "$path"; then exit 48; fi',
     "  done",
     `  if git diff-tree --root --raw --no-commit-id --no-renames -r -m "$commit" | awk '$1 == ":160000" || $2 == "160000" { gitlink = 1 } END { exit !gitlink }'; then exit 44; fi`,
     "done",
@@ -531,6 +540,7 @@ async function captureCheckpoint(
     if (code === 44) throw new UnsupportedSubmoduleCheckpointError();
     if (code === 45) throw new UnsafeRuntimeCheckpointError();
     if (code === 47) throw new UnsupportedSourceTransformError();
+    if (code === 48) throw new ReservedPathCheckpointError();
     throw new SourceCaptureError(
       code === 42 ? "Source checkpoint exceeds 4 MiB." : CAPTURE_FAILED,
       {

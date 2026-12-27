@@ -141,7 +141,7 @@
 @media (width < 64rem) and (height >= 28rem) {
   .workbench:not(:has([data-artifact-evidence-open], [data-comments-open="true"]))
     > .rail
-    > .decision {
+    > .decision:where([data-visual-viewport]) {
     position: sticky;
     inset-block-end: var(--wallie-visual-viewport-bottom-offset);
     /* Below the sticky shell header (z-index 20) so it never paints over it. */

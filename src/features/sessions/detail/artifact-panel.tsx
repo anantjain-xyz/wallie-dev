@@ -65,6 +65,8 @@ type ArtifactPanelProps = {
   isAwaitingReview?: boolean;
   emptyText: string;
   exactArtifact?: { artifactId: string; artifactVersion: number } | null;
+  /** The URL's artifact id/version belong to another stage; show this stage's latest instead. */
+  ignoreUrlArtifact?: boolean;
   initialFormattedArtifact: ReactNode | null;
   initialFormattedArtifactKey: string | null;
   initialNow?: string;
@@ -303,6 +305,7 @@ function ArtifactPanelStage({
   currentStageKey,
   emptyText,
   exactArtifact,
+  ignoreUrlArtifact = false,
   ignoreUrlVersion = false,
   initialFormattedArtifact,
   initialFormattedArtifactKey,
@@ -342,11 +345,13 @@ function ArtifactPanelStage({
   const searchParams = useSearchParams();
   const { pushToast } = useOptionalToast();
 
-  const urlArtifactId = searchParams.get(ARTIFACT_ID_PARAM);
+  const urlArtifactId = ignoreUrlArtifact ? null : searchParams.get(ARTIFACT_ID_PARAM);
   const [artifactIdSelection, setSelectedArtifactId] = useState<string | null>(() =>
     ignoreUrlVersion || !loadLatest ? null : urlArtifactId,
   );
-  const urlVersion = parseArtifactVersionParam(searchParams.get(ARTIFACT_VERSION_PARAM));
+  const urlVersion = ignoreUrlArtifact
+    ? null
+    : parseArtifactVersionParam(searchParams.get(ARTIFACT_VERSION_PARAM));
   const [selectedTab, setSelectedTab] = useState<ArtifactTab | null>(null);
   const [openComments, setOpenComments] = useState(false);
   const [commentControlHost, setCommentControlHost] = useState<HTMLDivElement | null>(null);

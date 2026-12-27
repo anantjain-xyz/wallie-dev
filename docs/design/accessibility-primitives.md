@@ -47,6 +47,13 @@ desktop row. At `sm` and up the sheet is the unchanged centred dialog. The chrom
 `DIALOG_SHEET_CLASS`); the handle is not draggable. Caller width utilities cannot narrow a phone
 sheet. Motion is the shared overlay timing and honors reduced motion.
 
+The visible height and the space the keyboard covers are custom properties
+(`--wallie-visual-viewport-height`, `-offset-top` and `-bottom-offset`) that
+`src/components/ui/viewport-coordinator.tsx` sets only on the elements that read them. They do not
+inherit, because every keyboard or URL-bar step would then restyle the whole page. A new rule that
+reads one must add its element to `VISUAL_VIEWPORT_READERS` there; a test names the ones that are
+missing.
+
 ### Docked drawers
 
 `DialogContent variant="drawer"` is for work a person does while reading the page: from `md` (768px)

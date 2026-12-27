@@ -437,6 +437,148 @@ describe("pipeline page realtime invariants", () => {
     );
   });
 
+  describe("run and pull request changes while a page loads", () => {
+    const stages = stagesOf(1);
+    const loadMore = () =>
+      fireEvent.click(screen.getByRole("button", { name: /^Load more .* sessions$/ }));
+    const run = (id: string, sessionId: string, status: string) => ({
+      id,
+      session_id: sessionId,
+      status,
+    });
+    const isFailed = (id: string) => cardElement(id).textContent!.includes("Failed");
+    const linkOf = (id: string) =>
+      cardElement(id).querySelector('a[href*="/pull/"]')?.getAttribute("href");
+    const PULL_REQUEST = {
+      id: "pr-1",
+      pullRequestNumber: 1,
+      pullRequestUrl: "https://github.com/acme/app/pull/1",
+    };
+    const pullRequestRow = {
+      github_repository_id: null,
+      id: PULL_REQUEST.id,
+      pull_request_number: PULL_REQUEST.pullRequestNumber,
+      pull_request_url: PULL_REQUEST.pullRequestUrl,
+    };
+    const openDatabase = async () => {
+      const database = new Database(stages, 3, [9]);
+      const cards = database.cardsIn(stages[0]!);
+      for (const { id } of cards)
+        Object.assign(database.sessions.get(id)!, {
+          latestRunId: `run-${id}`,
+          latestRunStatus: "running",
+        });
+      return { board: await openBoard(database.snapshot(), database.respond), cards, database };
+    };
+
+    it.each([
+      { lookup: "before", read: "before" },
+      { lookup: "after", read: "before" },
+      { lookup: "before", read: "after" },
+      { lookup: "after", read: "after" },
+    ])(
+      "keeps every page and shows the changes when the page was read $read them and the pull request lookup ends $lookup it lands",
+      async ({ lookup, read }) => {
+        const { board, cards, database } = await openDatabase();
+        loadMore();
+        await board.answer();
+        const { id } = cards[6]!;
+        const change = () =>
+          Object.assign(database.sessions.get(id)!, {
+            latestRunStatus: "error",
+            pullRequests: [PULL_REQUEST],
+          });
+        if (read === "after") change();
+        loadMore();
+        if (read === "before") change();
+
+        await board.emit("agent_runs", {
+          eventType: "UPDATE",
+          new: run("other-run", "session-of-another-factory", "running"),
+        });
+        await board.emit("agent_runs", { eventType: "UPDATE", new: run(`run-${id}`, id, "error") });
+        await board.emit("session_pull_requests", { eventType: "INSERT", new: { session_id: id } });
+        const finishLookup = () => act(async () => board.lookups.at(-1)!.resolve([pullRequestRow]));
+        if (lookup === "before") await finishLookup();
+        await board.answer();
+        expect(isFailed(id)).toBe(true);
+        if (lookup === "after") await finishLookup();
+
+        const expectWholeBoard = () => {
+          expect(shownCards()).toEqual(databaseCards(database));
+          expect(isFailed(id)).toBe(true);
+          expect(linkOf(id)).toBe(PULL_REQUEST.pullRequestUrl);
+        };
+        expectWholeBoard();
+        await board.wait(1_100);
+        expect(board.pending).toHaveLength(0);
+        expectWholeBoard();
+        await board.close();
+      },
+    );
+
+    it("keeps a newer run when an older run of the same session changes after it", async () => {
+      const { board, cards } = await openDatabase();
+      const { id } = cards[3]!;
+      loadMore();
+      await board.emit("agent_runs", { eventType: "INSERT", new: run("run-new", id, "error") });
+      await board.emit("agent_runs", {
+        eventType: "UPDATE",
+        new: run(`run-${id}`, id, "running"),
+      });
+      await board.answer();
+      expect(isFailed(id)).toBe(true);
+      await board.close();
+    });
+
+    it.each(["before", "after"])(
+      "never shows a deleted run from a page read %s the delete",
+      async (read) => {
+        const { board, cards, database } = await openDatabase();
+        const { id } = cards[3]!;
+        const session = database.sessions.get(id)!;
+        session.latestRunStatus = "error";
+        const remove = () => Object.assign(session, { latestRunId: null, latestRunStatus: null });
+        if (read === "after") remove();
+        loadMore();
+        if (read === "before") remove();
+        // Postgres sends only the primary key of a deleted run.
+        await board.emit("agent_runs", { eventType: "DELETE", new: {}, old: { id: `run-${id}` } });
+        await board.answer();
+        if (read === "before") {
+          expect(cardElement(id)).toBeNull();
+          await board.settle();
+          loadMore();
+          await board.answer();
+        }
+        expect(isFailed(id)).toBe(false);
+        expect(shownCards()).toEqual(databaseCards(database).slice(0, 6));
+        await board.close();
+      },
+    );
+
+    it("keeps the page through the refresh a run change starts on a filtered board", async () => {
+      const { board, cards, database } = await openDatabase();
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Title" } });
+      fireEvent.click(screen.getByRole("button", { name: "Search" }));
+      await board.wait(1);
+      await board.answer();
+      loadMore();
+      const { id } = cards[3]!;
+      database.sessions.get(id)!.latestRunStatus = "error";
+      await board.emit("agent_runs", { eventType: "UPDATE", new: run(`run-${id}`, id, "error") });
+      await board.answer();
+      const expectBothPages = () => {
+        expect(shownCards()).toEqual(databaseCards(database).slice(0, 6));
+        expect(isFailed(id)).toBe(true);
+      };
+      expectBothPages();
+      await board.settle();
+      expectBothPages();
+      await board.close();
+    });
+  });
+
   // Fix: d5ba6e1f (#559)
   it("pages the workspace that is open, unaffected by a page still loading for the previous one", async () => {
     await fc.assert(

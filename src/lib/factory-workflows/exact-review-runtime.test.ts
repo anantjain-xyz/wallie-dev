@@ -1,8 +1,13 @@
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createGitHubResourceReader } from "@/lib/factory-context/github-source";
+import {
+  createGitHubResourceReader,
+  GitHubAccessError,
+  GitHubTransientError,
+} from "@/lib/factory-context/github-source";
 import { readFactoryJudgeCodeDiff } from "@/lib/factory-evaluations/exact-diff";
 import type { Database } from "@/lib/supabase/database.types";
 import { evaluateExactRunValidationEvidence } from "@/lib/validation-evidence/read-run-evidence";
@@ -11,7 +16,14 @@ import { drainExactFactoryWorkflowReview } from "./exact-review-runtime";
 import { createOpenAiReadOnlyInference } from "./foreman-openai";
 import { createOpenRouterReadOnlyInference } from "./foreman-openrouter";
 
-vi.mock("@/lib/factory-context/github-source", () => ({ createGitHubResourceReader: vi.fn() }));
+vi.mock("node:timers/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:timers/promises")>()),
+  setTimeout: vi.fn(),
+}));
+vi.mock("@/lib/factory-context/github-source", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/factory-context/github-source")>()),
+  createGitHubResourceReader: vi.fn(),
+}));
 vi.mock("@/lib/factory-evaluations/exact-diff", () => ({ readFactoryJudgeCodeDiff: vi.fn() }));
 vi.mock("@/lib/validation-evidence/read-run-evidence", () => ({
   evaluateExactRunValidationEvidence: vi.fn(),
@@ -66,7 +78,10 @@ function fixture({
   comparisonBaseSha = checkpointInputSha,
   priorReview = null,
   model = "gpt-5.5",
+  checkpointFailures = [],
 }: {
+  /** Answers given to the first checkpoint reads; null drops the connection. */
+  checkpointFailures?: (Response | null)[];
   created?: boolean;
   active?: boolean;
   recordAccepted?: boolean;
@@ -81,6 +96,7 @@ function fixture({
   } | null;
 } = {}) {
   const commands: { name: string; args: unknown }[] = [];
+  const checkpointReads = { count: 0 };
   const admin = createClient<Database>("https://supabase.invalid", "test-only", {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
@@ -107,6 +123,12 @@ function fixture({
               encryptedCredential: "synthetic-ciphertext",
             });
           case "session_git_checkpoints":
+            checkpointReads.count += 1;
+            if (checkpointFailures.length) {
+              const failure = checkpointFailures.shift();
+              if (!failure) throw new TypeError("fetch failed");
+              return failure;
+            }
             if (url.searchParams.get("input_sha") !== `eq.${checkpointInputSha}`)
               return Response.json(
                 { code: "PGRST116", message: "No matching repair input." },
@@ -142,11 +164,12 @@ function fixture({
       },
     },
   });
-  return { admin, commands };
+  return { admin, checkpointReads, commands };
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.mocked(createGitHubResourceReader).mockResolvedValue(githubSource());
   vi.mocked(readFactoryJudgeCodeDiff).mockResolvedValue({ status: "available", text: sourceDiff });
   vi.mocked(evaluateExactRunValidationEvidence).mockResolvedValue([
@@ -161,6 +184,8 @@ beforeEach(() => {
     usage: { inputTokens: 302, outputTokens: 19, costUsd: 0.01 },
   });
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 it("records one bounded report for the retained checkpoint, with evidence and source isolated from instructions", async () => {
   const { admin, commands } = fixture();
@@ -362,5 +387,135 @@ it("retains an invalid report outcome instead of letting inference submit an und
       p_reason: "invalid_report",
       p_review_run_id: exact.reviewRunId,
     }),
+  });
+});
+
+describe("a source read that fails", () => {
+  const databaseError = (status: number, code: string) => () =>
+    Response.json({ code, message: `database ${code}` }, { status });
+  const sourceUnavailable = {
+    name: "fail_factory_workflow_exact_review",
+    args: expect.objectContaining({ p_reason: "source_unavailable" }),
+  };
+  const logged = () => vi.mocked(console.warn).mock.calls;
+
+  it.each([
+    ["a dropped database connection", () => null],
+    ["a statement timeout", databaseError(500, "57014")],
+    ["an exhausted connection pool", databaseError(504, "PGRST003")],
+  ])("is read again after %s, and the review completes", async (_, failure) => {
+    const { admin, checkpointReads, commands } = fixture({ checkpointFailures: [failure()] });
+    await drainExactFactoryWorkflowReview(admin);
+    expect(checkpointReads.count).toBe(2);
+    expect(delay).toHaveBeenCalledExactlyOnceWith(2_000, undefined, {
+      signal: expect.any(AbortSignal),
+    });
+    expect(provider).toHaveBeenCalledOnce();
+    expect(commands.at(-1)?.name).toBe("record_factory_workflow_exact_review");
+  });
+
+  it.each([
+    [
+      "GitHub credentials",
+      () =>
+        vi
+          .mocked(createGitHubResourceReader)
+          .mockRejectedValueOnce(new GitHubTransientError("GitHub is down.")),
+    ],
+    [
+      "the comparison",
+      () =>
+        vi.mocked(readFactoryJudgeCodeDiff).mockResolvedValueOnce({
+          status: "unavailable",
+          cause: new GitHubTransientError("GitHub is down."),
+        }),
+    ],
+    [
+      "the comparison before its own deadline",
+      () =>
+        vi.mocked(readFactoryJudgeCodeDiff).mockResolvedValueOnce({
+          status: "unavailable",
+          cause: new DOMException("Timed out.", "TimeoutError"),
+        }),
+    ],
+    [
+      "the evidence",
+      // The fixture has no evidence tables, so the real reader's connections drop.
+      () =>
+        vi.mocked(evaluateExactRunValidationEvidence).mockImplementationOnce(async (input) => {
+          const actual = await vi.importActual<
+            typeof import("@/lib/validation-evidence/read-run-evidence")
+          >("@/lib/validation-evidence/read-run-evidence");
+          return actual.evaluateExactRunValidationEvidence(input);
+        }),
+    ],
+  ])("is read again when %s failed transiently", async (_, arrange) => {
+    arrange();
+    const { admin, commands } = fixture();
+    await drainExactFactoryWorkflowReview(admin);
+    expect(delay).toHaveBeenCalledOnce();
+    expect(commands.at(-1)?.name).toBe("record_factory_workflow_exact_review");
+  });
+
+  it("fails after three transient failures, with the redacted cause logged", async () => {
+    const secret = "abcdefghijklmnopqrstuvwxyz";
+    vi.mocked(createGitHubResourceReader).mockImplementation(async () => {
+      throw new GitHubTransientError("GitHub could not be reached.", {
+        cause: new Error(`reset; Authorization: Bearer ${secret}`),
+      });
+    });
+    const { admin, checkpointReads, commands } = fixture();
+    await drainExactFactoryWorkflowReview(admin);
+    expect(checkpointReads.count).toBe(3);
+    expect(provider).not.toHaveBeenCalled();
+    expect(commands.filter(({ name }) => name.startsWith("fail_"))).toEqual([sourceUnavailable]);
+    expect(logged()).toHaveLength(3);
+    expect(logged().at(-1)).toEqual([
+      "[exact-review] failed: source_unavailable",
+      {
+        reviewId: exact.reviewId,
+        error: expect.stringContaining("GitHub could not be reached. <- caused by: Error: reset"),
+      },
+    ]);
+    expect(JSON.stringify(logged())).not.toContain(secret);
+  });
+
+  it.each([
+    ["a missing checkpoint", { checkpointFailures: [databaseError(406, "PGRST116")()] }, null],
+    ["a denied database read", { checkpointFailures: [databaseError(403, "42501")()] }, null],
+    ["revoked GitHub access", {}, new GitHubAccessError("Access was revoked.")],
+    ["an unexpected GitHub answer", {}, new Error("Not found.")],
+  ])("is not retried after %s, and logs why", async (_, options, github) => {
+    if (github) vi.mocked(createGitHubResourceReader).mockRejectedValue(github);
+    const { admin, checkpointReads, commands } = fixture(options);
+    await drainExactFactoryWorkflowReview(admin);
+    expect(checkpointReads.count).toBe(1);
+    expect(delay).not.toHaveBeenCalled();
+    expect(commands.at(-1)).toEqual(sourceUnavailable);
+    expect(logged()).toEqual([
+      [
+        "[exact-review] failed: source_unavailable",
+        { reviewId: exact.reviewId, error: expect.any(String) },
+      ],
+    ]);
+  });
+
+  it("leaves the review to native expiry when its deadline passes between reads", async () => {
+    const deadline = new AbortController();
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+      ms > 5_000 ? deadline.signal : timeout(ms),
+    );
+    vi.mocked(delay).mockImplementation(async () => {
+      deadline.abort();
+      throw new DOMException("The operation was aborted.", "AbortError");
+    });
+    const { admin, checkpointReads, commands } = fixture({ checkpointFailures: [null] });
+    await drainExactFactoryWorkflowReview(admin);
+    expect(checkpointReads.count).toBe(1);
+    expect(commands.map(({ name }) => name)).toEqual([
+      "dispatch_next_factory_workflow_exact_review",
+      "read_factory_workflow_exact_review_provider",
+    ]);
   });
 });

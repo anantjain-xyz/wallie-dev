@@ -5,6 +5,7 @@ import type {
   BrowserVideoRuntime,
 } from "@/lib/validation-evidence/browser-contract";
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { redactedLogError } from "@/lib/worker/log-error";
 
 import type { WorkerConfig } from "./config";
 import { sendHeartbeat } from "./heartbeat";
@@ -73,7 +74,7 @@ export function createScheduler(
         // runClaimedJob is designed never to reject; guard anyway so an
         // unhandled rejection can't trip the process crash handlers.
         console.error("[worker] unexpected job failure", {
-          error: error instanceof Error ? error.message : String(error),
+          error: redactedLogError(error),
           jobId: job.id,
         });
       })

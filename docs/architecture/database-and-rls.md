@@ -121,6 +121,15 @@ One migration introducing a tenant-owned table should include:
 - `workspace_id`, foreign keys, and deliberate delete behavior.
 - Cross-workspace consistency enforcement for every tenant-owned reference.
 - Domain constraints and indexes.
+- An index for every foreign key to a row that workspace deletion removes in
+  bulk (sessions, jobs, runs, bot turns and messages, and everything that
+  cascades from them), and for every key from sessions, jobs or runs to a
+  member or stage. The cascade looks up children by that column once per
+  deleted parent, so without an index each lookup scans the table for all
+  workspaces and the delete runs past the statement timeout. A partial index
+  does not count unless its predicate is only that the key is set.
+  `supabase/tests/workspace_deletion_cascade_indexes.sql` fails on a missing
+  one in the `public` schema; it does not check child tables in `internal`.
 - `ALTER TABLE … ENABLE ROW LEVEL SECURITY`.
 - Initial `REVOKE ALL`, followed by narrow role and column grants.
 - Named policies for each authenticated operation that is actually granted.
@@ -180,7 +189,8 @@ RLS predicates are evaluated per row, so their shape decides read cost:
 
 - On a table that whole-workspace reads scan or count, compare the row with a
   set resolved once per statement instead of calling a helper with the row's
-  ids. The `sessions` and `agent_runs` SELECT policies use
+  ids. The `sessions`, `agent_runs`, `github_repositories` and
+  `workspace_repository_profiles` SELECT policies use
   `= any ((select internal.current_user_factory_ids())::uuid[])`: the
   uncorrelated `(select …)` becomes an InitPlan, so the helper runs once per
   policy however many rows the statement reads. The helper returns exactly the
@@ -191,6 +201,7 @@ RLS predicates are evaluated per row, so their shape decides read cost:
   every kind of caller and counts the helper calls.
 - `agent_runs` has no `factory_id`, so its policy reads the session's with a
   scalar subquery, which stays one primary-key probe per run.
+  `workspace_repository_profiles` reads its repository's the same way.
 - Do not write `EXISTS (select … from <parent> where … and <definer helper>(…))`
   in a policy. The planner may hash that subquery over the entire parent table,
   calling the helper once per parent row. Use one definer helper keyed on the

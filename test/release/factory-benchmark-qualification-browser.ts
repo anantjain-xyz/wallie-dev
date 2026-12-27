@@ -14,6 +14,7 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import {
   qualificationAcceptance,
+  qualificationReserveUsd,
   qualificationSuite,
   type QualificationWitness,
 } from "./factory-benchmark-qualification";
@@ -91,8 +92,12 @@ export async function browseBenchmarkQualification(input: {
       (await page.goto(comparison + query, { waitUntil: "domcontentloaded" }))?.status(),
       200,
     );
-    await page.getByRole("heading", { name: "Comparison results" }).waitFor();
-    await page.getByText(new RegExp(qualificationSuite + " · Revision")).waitFor();
+    await page
+      .getByRole("heading", { name: "Comparison of 2 configurations", exact: true })
+      .waitFor();
+    await page
+      .getByRole("link", { name: new RegExp(`^${qualificationSuite} · Revision \\d`) })
+      .waitFor();
     const rows = page.getByRole("table", { name: "Frozen trials" }).locator("tbody tr");
     assert.equal(await rows.count(), 8);
     for (const [status, count] of [
@@ -104,12 +109,12 @@ export async function browseBenchmarkQualification(input: {
       assert.equal(await rows.getByText(status, { exact: true }).count(), count);
     }
     await page
-      .getByText(/3 trials have unavailable cost/)
+      .getByText(/3 trials with unavailable cost/)
       .first()
       .waitFor();
-    await page.getByText("Spend breakdown", { exact: true }).first().click();
+    // The page rounds to cents; the manifest below carries the exact amount.
     await page
-      .getByText(/\$0\.375 reserved, including \$0\.375 held/)
+      .getByText(/\$0\.38 is held in budget reserves/)
       .first()
       .waitFor();
     const evidenceLink = rows.locator(`a[href*="/trials/${witness.nodeTrialId}"]`);
@@ -144,13 +149,18 @@ export async function browseBenchmarkQualification(input: {
     const exported = benchmarkComparisonExportReceiptSchema.parse(await created.json());
     await page.goto(comparison + query, { waitUntil: "domcontentloaded" });
     const recent = page
-      .getByRole("list", { name: "Result export history" })
+      .getByRole("list", { name: "Snapshots" })
       .getByRole("listitem")
       .filter({ has: page.locator(`a[href$="/${exported.exportId}"]`) });
-    const manifestLink = recent.getByRole("link", { name: /^Download result manifest/ });
+    const manifestLink = recent.getByRole("link", {
+      name: /^Download manifest of the snapshot taken /,
+    });
     const body = await download(page, manifestLink, input.proofDir);
     const manifest = benchmarkComparisonExportManifestSchema.parse(JSON.parse(body));
     assert.deepEqual(manifest.trialIds, witness.frozenTrialIds);
+    const { reservedUsd, unavailableHoldUsd } = manifest.summary.spend.combined;
+    assert.equal(Number(reservedUsd), 3 * qualificationReserveUsd);
+    assert.equal(Number(unavailableHoldUsd), 3 * qualificationReserveUsd);
     await recent.getByText(/^Trial rows · /).click();
     for (const part of manifest.pages) {
       await download(

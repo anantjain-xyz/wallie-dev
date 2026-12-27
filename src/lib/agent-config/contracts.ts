@@ -130,7 +130,7 @@ export const RECOMMENDED_AGENT_CONFIG_DEFAULTS = {
   agent_provider: UNSET_AGENT_PROVIDER_FALLBACK,
   agent_model: RECOMMENDED_AGENT_MODELS[UNSET_AGENT_PROVIDER_FALLBACK],
   agent_effort: RECOMMENDED_AGENT_EFFORT,
-  concurrency_limit: 1,
+  concurrency_limit: DEFAULT_WORKSPACE_CONCURRENCY_LIMIT,
   max_retries: 3,
   stall_timeout_ms: 900_000,
 } as const satisfies Record<AgentConfigKey, string | number>;

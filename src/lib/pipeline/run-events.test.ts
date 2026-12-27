@@ -13,6 +13,7 @@ import { ExecutionOwnershipLostError, RunEventCapture } from "./run-events";
 
 const runId = "21111111-1111-4111-8111-111111111111";
 const path = `/tmp/wallie-memory-proposal-${runId}.md`;
+const reportPath = `/tmp/wallie-review-dispositions-${runId}.json`;
 const note = "PRIVATE-MEMORY-FIXTURE-CANARY";
 const callId = "private-proposal-call";
 const encode = JSON.stringify;
@@ -32,7 +33,7 @@ function capture(adapter: AgentRunner["provider"], enableProtection = true) {
     runId,
     attemptCount: 1,
   });
-  if (enableProtection) events.protectPrivatePath(path);
+  if (enableProtection) for (const file of [path, reportPath]) events.protectPrivatePath(file);
   events.start(adapter);
   const tools = new ToolEventTracker();
   return {
@@ -179,6 +180,14 @@ describe("private factory memory proposal tool activity", () => {
       expect(encode(recorded)).not.toContain(path);
     },
   );
+
+  it.each([path, reportPath])("withholds activity on every protected file (%s)", async (file) => {
+    const { record, recorded } = capture("codex");
+    await record(codexCommand(`printf '%s' '${note}' > '${file}'`));
+    expect(recorded.map((event) => event.p_kind)).toEqual(["tool_call", "tool_result"]);
+    expect(encode(recorded)).not.toContain(note);
+    expect(encode(recorded)).not.toContain(file);
+  });
 
   it("does not withhold normal matched tool activity while a proposal path is protected", async () => {
     const { record, recorded } = capture("claude-code");

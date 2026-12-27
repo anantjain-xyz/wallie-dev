@@ -1277,9 +1277,11 @@ path}, ...}` plus the event's identity (`stage`, `artifact`,
   row.
 - **Scheduling.** The Node worker drains on its poll interval (2 seconds),
   single-flight, up to 4 calls of 50 events. The Cloudflare dispatcher drains
-  on every dispatch when `WALLIE_WORKER_DISPATCH_ENABLED` is `true`, and
-  re-arms its alarm in 2 seconds while events remain; with no other activity
-  a notice can wait for the per-minute cron, about 60 seconds.
+  on every full dispatch when `WALLIE_WORKER_DISPATCH_ENABLED` is `true`, and
+  re-arms its alarm in 2 seconds while events remain. While jobs only run, a
+  full dispatch happens about every 10 seconds (the alarms between look only
+  for a due queued job), so a notice about their progress can be that late;
+  with no other activity it can wait for the per-minute cron, about 60 seconds.
 
 ### Unread
 
@@ -2635,6 +2637,14 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   panel is open) opens the panel, and closes it again when it is docked,
   through the panel's own close (`closeRef`), so a field in progress still
   saves and unsaved instructions still ask first.
+- **Row renders.** `BotChatView` holds the draft and the thread state, so it
+  renders on every key and every piece of a streamed reply. Its rows don't:
+  `BotThreadItemView` is memoized on the data it shows (`sameBotThreadData`),
+  handlers passed to rows go through `useLatestCallback`, and what cards,
+  notices and outcomes show beside their own row comes from `BotRowContext`.
+  Give a new row value one of those routes: a value or handler created on
+  each render makes the whole loaded thread render again.
+  `bot-chat-view.renders.test.tsx` counts the renders.
 - **Details.** The header's Details button opens the Details panel
   (`bot-details-panel.tsx`, loaded on first open through
   `bot-details-panel-lazy.tsx`). From `md` up it docks beside the

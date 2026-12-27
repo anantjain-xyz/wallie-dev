@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DeliveryRequirements } from "@/lib/delivery-policy/contracts";
 
@@ -746,6 +746,48 @@ it("counts only verified writers' current-head approvals and does not infer code
   expect((await collect()).payload).toMatchObject({
     reviews: "unknown",
     reviewEvidence: { currentHeadApprovals: 0 },
+  });
+});
+
+describe("when GitHub reports no review decision", () => {
+  // GitHub computes a decision only when its own rules require reviews.
+  it("settles a policy approval minimum from the approvals it counted", async () => {
+    const { collect, graphs, input } = setup();
+    input.requirements = { ...requirements, minimumApprovals: 1 };
+    graphs[0].data.repository.pullRequest.latestOpinionatedReviews.nodes = [review()];
+    expect((await collect()).payload).toMatchObject({ reviews: "passed", blockers: [] });
+  });
+
+  it("blocks while the policy approval minimum is not met", async () => {
+    const { collect, input } = setup();
+    input.requirements = { ...requirements, minimumApprovals: 1 };
+    expect((await collect()).payload).toMatchObject({
+      reviews: "blocked",
+      blockers: [{ code: "github_approvals_required" }],
+    });
+  });
+
+  it.each([
+    { required_approving_review_count: 1, require_code_owner_review: false },
+    { required_approving_review_count: 0, require_code_owner_review: true },
+  ])("stays unproven when a GitHub rule requires reviews: %o", async (rule) => {
+    const { collect, graphs, input, routes } = setup();
+    input.requirements = { ...requirements, minimumApprovals: 1 };
+    graphs[0].data.repository.pullRequest.latestOpinionatedReviews.nodes = [review()];
+    routes.set("/rules/branches/main", [
+      {
+        type: "pull_request",
+        parameters: {
+          ...rule,
+          required_review_thread_resolution: false,
+          dismiss_stale_reviews_on_push: false,
+          require_last_push_approval: false,
+        },
+      },
+    ]);
+    const { payload } = await collect();
+    expect(payload.reviews).not.toBe("passed");
+    expect(payload.blockers).toContainEqual({ code: "github_review_decision_unknown" });
   });
 });
 

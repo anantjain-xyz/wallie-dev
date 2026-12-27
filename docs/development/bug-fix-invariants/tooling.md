@@ -174,9 +174,9 @@ How to read this: [README](README.md).
 ### 3e2dc560-1: Email links land on the app root without sign-in parameters
 
 - Fix: [`3e2dc560`](https://github.com/anantjain-xyz/wallie-dev/commit/3e2dc56058d842a2ab43547bc0815f3130be48ff) ([#181](https://github.com/anantjain-xyz/wallie-dev/pull/181))
-- Invariant: For every return path outside /w/ or invitation token and every emailed token hash, each link and each printed address in the magic-link and invitation emails opens /auth/confirm on the app origin, which verifies that hash with the right type and redirects to the requested page.
+- Invariant: For every return path outside /w/ or invitation token and every emailed token hash, each link and each printed address in the magic-link, sign-up confirmation and invitation emails opens /auth/confirm on the app origin, which verifies that hash with the right type and redirects to the requested page.
 - Root cause: callback-parameters-lost
-- Test: `src/lib/verification/auth-email-links.invariants.test.ts`, “auth email links > signs in from every link and printed address of the magic-link email with the emailed token hash and returns to the requested page”
+- Test: `src/lib/verification/auth-email-links.invariants.test.ts`, “auth email links > signs in from every link and printed address of the %s email with the emailed token hash and returns to the requested page”
   - With the bug back: `Counterexample: ["/0","00a00a000aa00a0a0a00aa00a000aa0aaa00aaa0a0aaa0a0aaa0a000"]`
 - Test: `src/lib/verification/auth-email-links.invariants.test.ts`, “auth email links > accepts every link and printed address of the invitation email with the emailed token hash and opens that invitation”
   - With the bug back: `Counterexample: ["--aaa---aa--a-a-aa--a-aa---a-------a-a----a","0a00aaa0aaa0a0aa0aaaaa0aa0000aa0000aaa0aa00a00aa0a000a00"]`
@@ -333,9 +333,9 @@ How to read this: [README](README.md).
 ### 6877ff03-1: Fixture e2e specs ran nowhere in CI and drifted from the app
 
 - Fix: [`6877ff03`](https://github.com/anantjain-xyz/wallie-dev/commit/6877ff03edd007ae122bfd3c0744088997209912) ([#1283](https://github.com/anantjain-xyz/wallie-dev/pull/1283))
-- Invariant: For every Playwright spec in e2e/, a CI workflow runs it unless it imports the sign-in helper, is a benchmark, or is one of five specs left out by name with a reason.
+- Invariant: For every Playwright spec in e2e/, a CI workflow runs it unless it imports the sign-in helper or is a benchmark.
 - Root cause: test-suite-not-wired-into-ci
-- Test: `src/lib/verification/e2e-ci-coverage.invariants.test.ts`, “Playwright specs in CI > run every spec that needs no sign-in, except benchmarks and the ones left out by name”
+- Test: `src/lib/verification/e2e-ci-coverage.invariants.test.ts`, “Playwright specs in CI > run every spec that needs no sign-in, except benchmarks”
   - With the bug back: `AssertionError: expected [ …(21) ] to deeply equal []`
 - Note: All specs and all workflow steps are enumerated, following pnpm scripts.
 
@@ -385,13 +385,11 @@ How to read this: [README](README.md).
 ### 749d011e-2: Browser specs assert copy and links the app no longer renders
 
 - Fix: [`749d011e`](https://github.com/anantjain-xyz/wallie-dev/commit/749d011ef5beecb71cc9d7fb616b2ff88a86ac98) ([#933](https://github.com/anantjain-xyz/wallie-dev/pull/933))
-- Invariant: Every text or accessible name written as a literal in an e2e spec locator or text matcher that expects it to be shown comes from application source, database copy or fixture data, outside the named exceptions in the test; and the peer navigation spec expects of each unavailable run or factory what that route's own page shows.
+- Invariant: Every text or accessible name written as a literal in a locator or text matcher of an e2e spec or release qualification script that expects it to be shown comes from application source, database copy or fixture data, outside the named exceptions in the test.
 - Root cause: stale-test-locator
-- Test: `src/lib/verification/e2e-spec-copy.invariants.test.ts`, “copy the browser specs expect > every literal text or accessible name an e2e spec expects to see comes from application source or fixture data, outside the named exceptions”
+- Test: `src/lib/verification/e2e-spec-copy.invariants.test.ts`, “copy the browser specs expect > every literal text or accessible name an e2e spec or release script expects to see comes from application source or fixture data, outside the named exceptions”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
-- Test: `src/app/dev/e2e-signed-in-specs.invariants.test.tsx`, “unavailable selections > the peer navigation spec expects of each unavailable run or factory what that route's own page shows”
-  - With the bug back: `Error: no element for page role=main[] role=heading[This page isn’t available]`
-- Note: Scan over all specs, plus the whole unavailable-selections test of the peer navigation spec run against the real Runs, run not-found and scope recovery components inside a stand-in shell. Names held in variables, regular expressions or templates are not scanned. Copy the app composes from templates and numbers is listed by name as an exception, and an exception that is no longer needed fails the test.
+- Note: Scan over all specs and release qualification scripts. Names held in variables, regular expressions or templates are not scanned. Copy the app composes from templates and numbers is listed by name as an exception, and an exception that is no longer needed fails the test.
 
 ### 75697bdd-1: Cloud container snapshots left origin/main and node_modules stale, so changed-file checks reported untouched files
 
@@ -468,16 +466,12 @@ How to read this: [README](README.md).
 ### 93887585-2: Browser tests used selectors the interface no longer had
 
 - Fix: [`93887585`](https://github.com/anantjain-xyz/wallie-dev/commit/938875854ac3ebf6a03cb8e0229c843237ae1181) ([#628](https://github.com/anantjain-xyz/wallie-dev/pull/628))
-- Invariant: Every control the navigation-continuity filter test and the pipeline-layout status tests look up by a written-out role and name (text or pattern) exists on the Sessions and Pipeline fixture pages they filter, and the short desktop test measures the one container that fills the window below the header on the loading and loaded Pipeline page.
+- Invariant: Every control the navigation-continuity filter test looks up by a written-out role and name (text or pattern) exists on the Sessions fixture page it filters.
 - Root cause: stale-test-selector
 - Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “filter controls > every control 'e2e/navigation-continuity.spec.ts' filters with has that role and name on the page it filters”
   - With the bug back: `AssertionError: expected [ 'button Archived' ] to deeply equal []`
-- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “filter controls > every control 'e2e/pipeline-layout.spec.ts' filters with has that role and name on the page it filters”
-  - With the bug back: `AssertionError: expected [ 'button All statuses' ] to deeply equal []`
-- Test: `src/app/dev/e2e-specs.invariants.test.tsx`, “browser specs run against the fixture pages they open > the short desktop spec measures the container that fills the window below the header, loading and loaded”
-  - With the bug back: `AssertionError: expected NaN to be 432 // Object.is equality`
 - Outcome: **example**
-- Reason: Limited to the lookups of two specs because names built at run time cannot be resolved from source. The scroll-overlay-shell part needs a signed-in browser with real document scrolling and history restoration and is not covered.
+- Reason: Limited to the lookups of one spec because names built at run time cannot be resolved from source. The scroll-overlay-shell part needs a signed-in browser with real document scrolling and history restoration and is not covered.
 
 ### 9693e1f2-1: Signing policy put an unsupported tag condition on revocation checks
 
@@ -680,11 +674,11 @@ How to read this: [README](README.md).
 ### ca3ef936-1: Two e2e specs asserted onboarding copy that had been removed
 
 - Fix: [`ca3ef936`](https://github.com/anantjain-xyz/wallie-dev/commit/ca3ef936513cb0f4f0a08de0f51e8dbdeed025e8) ([#1252](https://github.com/anantjain-xyz/wallie-dev/pull/1252))
-- Invariant: Every text or accessible name written as a literal in an e2e spec locator or text matcher that expects it to be shown comes from application source, database copy or fixture data, outside the named exceptions in the test.
+- Invariant: Every text or accessible name written as a literal in a locator or text matcher of an e2e spec or release qualification script that expects it to be shown comes from application source, database copy or fixture data, outside the named exceptions in the test.
 - Root cause: stale-test-after-ui-change
-- Test: `src/lib/verification/e2e-spec-copy.invariants.test.ts`, “copy the browser specs expect > every literal text or accessible name an e2e spec expects to see comes from application source or fixture data, outside the named exceptions”
+- Test: `src/lib/verification/e2e-spec-copy.invariants.test.ts`, “copy the browser specs expect > every literal text or accessible name an e2e spec or release script expects to see comes from application source or fixture data, outside the named exceptions”
   - With the bug back: `AssertionError: expected [ Array(1) ] to deeply equal []`
-- Note: Scan over all specs, which includes both onboarding messages this fix changed.
+- Note: Scan over all specs and release qualification scripts, which includes both onboarding messages this fix changed.
 
 ### d2841540-1: AWS image publishing reused credentials resolved before a long push
 

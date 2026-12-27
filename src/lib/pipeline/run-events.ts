@@ -97,7 +97,7 @@ export class RunEventCapture {
   private readonly toolCallSequences = new Map<string, number>();
   private readonly earlyToolResults = new Set<string>();
   private readonly privateToolCalls = new Set<string>();
-  private privateFileName: string | undefined;
+  private readonly privateFileNames = new Set<string>();
   private coverage: AdapterCoverage | undefined;
   /** When the last stored event was an unsupported gap without a call ID, the time it was stored. */
   private unsupportedGapStoredAt: number | undefined;
@@ -113,7 +113,7 @@ export class RunEventCapture {
   }
 
   protectPrivatePath(path: string): void {
-    this.privateFileName = path.slice(path.lastIndexOf("/") + 1);
+    this.privateFileNames.add(path.slice(path.lastIndexOf("/") + 1));
   }
 
   start(adapter: CaptureAdapter): void {
@@ -232,15 +232,16 @@ export class RunEventCapture {
   }
 
   private protectToolEvent(event: AgentEvent): AgentEvent {
-    const fileName = this.privateFileName;
-    if (!fileName) return event;
-    if (event.type === "tool_use" && event.input.includes(fileName)) {
+    if (!this.privateFileNames.size) return event;
+    const namesPrivateFile = (text: string) =>
+      [...this.privateFileNames].some((fileName) => text.includes(fileName));
+    if (event.type === "tool_use" && namesPrivateFile(event.input)) {
       if (event.callId) this.privateToolCalls.add(event.callId);
       return { ...event, tool: PRIVATE_PROPOSAL_TOOL, input: PRIVATE_PROPOSAL_WITHHELD };
     }
     if (event.type !== "tool_result") return event;
     if (
-      event.output.includes(fileName) ||
+      namesPrivateFile(event.output) ||
       (event.callId && this.privateToolCalls.has(event.callId))
     ) {
       return { ...event, tool: PRIVATE_PROPOSAL_TOOL, output: PRIVATE_PROPOSAL_WITHHELD };

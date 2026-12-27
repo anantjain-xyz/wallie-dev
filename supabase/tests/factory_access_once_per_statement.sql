@@ -3,7 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claims = '{"role":"service_role"}';
 
--- The SELECT policies on sessions and agent_runs read the caller's factories from
+-- The SELECT policies on sessions, agent_runs, github_repositories and
+-- workspace_repository_profiles read the caller's factories from
 -- internal.current_user_factory_ids() once per statement. These tests hold them to the
 -- per-row helpers they replaced: internal.can_access_factory and internal.can_access_session.
 
@@ -92,6 +93,26 @@ from (select factory.slot + shift as slot from fixture_factories factory cross j
 join public.sessions session on session.id = pg_temp.tid(6, slots.slot)
 cross join generate_series(1, 2) run;
 
+-- One repository with a profile per factory.
+insert into public.github_installations(id, workspace_id, installation_id, installation_url, app_id,
+  target_type, target_name, permissions)
+select pg_temp.tid(10, slot), pg_temp.tid(1, slot), 99107700 + slot,
+  'https://github.com/settings/installations/' || (99107700 + slot), 991077, 'Organization', 'factory-access', '{}'
+from generate_series(1, 3) slot;
+insert into public.github_repositories(id, workspace_id, factory_id, github_installation_id, repo_id, name,
+  full_name, private, html_url)
+select pg_temp.tid(11, slot), workspace_id, id, pg_temp.tid(10, greatest(slot - 2, 1)), 99107700 + slot,
+  'access-' || slot, 'factory-access/access-' || slot, true, 'https://github.com/factory-access/access-' || slot
+from fixture_factories;
+insert into public.workspace_repository_profiles(id, workspace_id, github_repository_id, is_primary)
+select pg_temp.tid(12, slot), workspace_id, pg_temp.tid(11, slot), slot not in (2, 3) from fixture_factories;
+-- No product path stores a profile outside its repository's workspace, but the policy must
+-- refuse one to everyone.
+alter table public.workspace_repository_profiles disable trigger user;
+insert into public.workspace_repository_profiles(id, workspace_id, github_repository_id, is_primary)
+values (pg_temp.tid(12, 6), pg_temp.tid(1, 2), pg_temp.tid(11, 1), false);
+alter table public.workspace_repository_profiles enable trigger user;
+
 update public.workspace_members set is_active = false where id in (pg_temp.tid(3, 8), pg_temp.tid(3, 9));
 update public.factories set status = 'archived', archived_at = now(), archived_by = pg_temp.tid(3, 1)
 where id = pg_temp.tid(2, 3);
@@ -108,10 +129,11 @@ alter table public.factory_members enable trigger user;
 
 -- Every row the caller reads through the policies, compared with every row the per-row
 -- helpers admit for the same claims. Both cover the whole tables, not only the fixture.
-create type pg_temp.access as (fixture_sessions text, session_ids uuid[], run_ids uuid[], factory_ids uuid[]);
-create function pg_temp.fixture_slots(ids uuid[]) returns text language sql immutable as $$
+create type pg_temp.access as (fixture_sessions text, session_ids uuid[], run_ids uuid[], factory_ids uuid[],
+  repository_ids uuid[], profile_ids uuid[]);
+create function pg_temp.fixture_slots(ids uuid[], category integer default 6) returns text language sql immutable as $$
   select coalesce(string_agg(slot::text, ' ' order by slot), '')
-  from generate_series(1, 15) slot where pg_temp.tid(6, slot) = any (ids);
+  from generate_series(1, 15) slot where pg_temp.tid(category, slot) = any (ids);
 $$;
 create function pg_temp.access_by_policy(claims text) returns pg_temp.access language plpgsql as $$
 declare result pg_temp.access;
@@ -121,6 +143,8 @@ begin
   result.session_ids := array(select id from public.sessions order by id);
   result.run_ids := array(select id from public.agent_runs order by id);
   result.factory_ids := array(select unnest(internal.current_user_factory_ids()) order by 1);
+  result.repository_ids := array(select id from public.github_repositories order by id);
+  result.profile_ids := array(select id from public.workspace_repository_profiles order by id);
   reset role;
   result.fixture_sessions := pg_temp.fixture_slots(result.session_ids);
   return result;
@@ -135,6 +159,12 @@ begin
   result.run_ids := array(select id from public.agent_runs where internal.can_access_session(session_id) order by id);
   result.factory_ids := array(select id from public.factories
     where internal.can_access_factory(workspace_id, id) order by id);
+  result.repository_ids := array(select id from public.github_repositories
+    where internal.can_access_factory(workspace_id, factory_id) order by id);
+  result.profile_ids := array(select profile.id from public.workspace_repository_profiles profile
+    join public.github_repositories repository
+      on repository.id = profile.github_repository_id and repository.workspace_id = profile.workspace_id
+    where internal.can_access_factory(repository.workspace_id, repository.factory_id) order by profile.id);
   result.fixture_sessions := pg_temp.fixture_slots(result.session_ids);
   return result;
 end;
@@ -169,14 +199,30 @@ select is((select count(*)::integer from public.agent_runs
   2 * coalesce(array_length(string_to_array(nullif(expected, ''), ' '), 1), 0),
   label || ' reads both runs of each session they can read')
 from observed order by slot;
+select is(pg_temp.fixture_slots((by_policy).repository_ids, 11), expected,
+  label || ' reads exactly the expected repositories')
+from observed order by slot;
+select is(pg_temp.fixture_slots((by_policy).profile_ids, 12), expected,
+  label || ' reads exactly the expected repository profiles')
+from observed order by slot;
+select is((by_policy).repository_ids, (by_row).repository_ids,
+  label || ' reads the repositories can_access_factory admits')
+from observed order by slot;
+select is((by_policy).profile_ids, (by_row).profile_ids,
+  label || ' reads the profiles of the repositories can_access_factory admits')
+from observed order by slot;
 
 set local role anon;
 select throws_ok('select id from public.sessions', '42501', null, 'anonymous callers cannot read sessions');
 select throws_ok('select id from public.agent_runs', '42501', null, 'anonymous callers cannot read runs');
+select throws_ok('select id from public.github_repositories', '42501', null,
+  'anonymous callers cannot read repositories');
+select throws_ok('select id from public.workspace_repository_profiles', '42501', null,
+  'anonymous callers cannot read repository profiles');
 reset role;
 
 -- Access is resolved once per statement ---------------------------------------------------
--- Add 500 sessions with a run each, then count helper calls: they must not grow with rows.
+-- Add 500 sessions with a run each and 500 repositories with a profile each, then count helper calls: they must not grow with rows.
 insert into public.sessions(id, workspace_id, factory_id, number, title, prompt_md, pipeline_id, current_stage_id)
 select pg_temp.tid(8, n), workspace_id, id, 99108000 + n, 'Factory access bulk ' || n, 'Bulk',
   pg_temp.tid(4, 1), pg_temp.tid(5, 1)
@@ -185,6 +231,14 @@ insert into public.agent_runs(id, workspace_id, session_id, stage_id, stage_slug
   model_provider, model_name, run_type, status)
 select pg_temp.tid(9, n), workspace_id, pg_temp.tid(8, n), pg_temp.tid(5, 1), 'plan', 'Plan', 'codex', 'gpt-5.5',
   'project', 'success'
+from fixture_factories cross join generate_series(1, 500) n where slot = 1;
+insert into public.github_repositories(id, workspace_id, factory_id, github_installation_id, repo_id, name,
+  full_name, private, html_url)
+select pg_temp.tid(13, n), workspace_id, id, pg_temp.tid(10, 1), 99108000 + n, 'bulk-' || n,
+  'factory-access/bulk-' || n, true, 'https://github.com/factory-access/bulk-' || n
+from fixture_factories cross join generate_series(1, 500) n where slot = 1;
+insert into public.workspace_repository_profiles(id, workspace_id, github_repository_id, is_primary)
+select pg_temp.tid(14, n), workspace_id, pg_temp.tid(13, n), false
 from fixture_factories cross join generate_series(1, 500) n where slot = 1;
 
 set local track_functions = 'all';
@@ -209,13 +263,16 @@ $$;
 select set_config('request.jwt.claims', claims, true) from callers where slot = 3;
 select pg_temp.count_calls('sessions');
 select pg_temp.count_calls('agent_runs');
+select pg_temp.count_calls('github_repositories');
+select pg_temp.count_calls('workspace_repository_profiles');
 
-select is(rows_read, case relation when 'sessions' then 501 else 502 end::bigint,
+select is(rows_read, case relation when 'agent_runs' then 502 else 501 end::bigint,
   'a member counts every visible row of ' || relation) from call_counts order by relation;
 select is(per_row, 0::bigint, 'reading ' || relation || ' calls no per-row access helper')
 from call_counts order by relation;
--- agent_runs reads sessions inside its policy, so each of the two policies resolves the set once.
-select is(per_statement, case relation when 'sessions' then 1 else 2 end::bigint,
+-- agent_runs reads sessions inside its policy, and profiles read repositories inside theirs, so
+-- each of the two policies resolves the set once.
+select is(per_statement, case when relation in ('sessions', 'github_repositories') then 1 else 2 end::bigint,
   'reading ' || relation || ' resolves the caller''s factories once per policy, not per row')
 from call_counts order by relation;
 
@@ -232,10 +289,12 @@ $$;
 select ok(pg_temp.plan(relation) ~ 'InitPlan' and pg_temp.plan(relation) !~ 'can_access_',
   'the ' || relation || ' policy is planned as an InitPlan without a per-row helper')
 from call_counts order by relation;
--- As EXISTS or IN, the planner may hash every tenant's sessions once the table is large, which
--- no small fixture shows, so check the form: a scalar subquery stays a primary-key probe per run.
-select ok(pg_get_expr(polqual, polrelid) !~* '\m(exists|in)\M', 'the run policy reads its session through a scalar subquery')
-from pg_policy where polrelid = 'public.agent_runs'::regclass and polname = 'agent_runs_select_membership';
+-- As EXISTS or IN, the planner may hash every tenant's parent rows once the table is large, which
+-- no small fixture shows, so check the form: a scalar subquery stays a primary-key probe per row.
+select ok(pg_get_expr(polqual, polrelid) !~* '\m(exists|in)\M', polname || ' reads its parent through a scalar subquery')
+from pg_policy where (polrelid, polname) in (('public.agent_runs'::regclass, 'agent_runs_select_membership'),
+  ('public.workspace_repository_profiles'::regclass, 'workspace_repository_profiles_select_membership'))
+order by polname;
 
 select * from finish();
 rollback;

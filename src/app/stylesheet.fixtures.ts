@@ -5,6 +5,8 @@ import { dirname, join, relative } from "node:path";
 import { compile } from "tailwindcss";
 import ts from "typescript";
 
+import { VISUAL_VIEWPORT_CSS } from "@/components/ui/viewport-coordinator";
+
 /** The browser a stylesheet is evaluated in. Lengths are CSS pixels. */
 export type Screen = {
   coarsePointer?: boolean;
@@ -162,10 +164,11 @@ export function setStates(element: Element, states: readonly State[]) {
     element.toggleAttribute(STATE_ATTRIBUTE + state, states.includes(state));
 }
 
-function flatten(css: string): { initialValues: Map<string, string>; rules: Rule[] } {
+function flatten(css: string) {
   const rules: Rule[] = [];
   const layers: string[] = [];
   const initialValues = new Map<string, string>();
+  const notInherited = new Set<string>();
   const layerOf = (name: string) => {
     if (!layers.includes(name)) layers.push(name);
     return layers.indexOf(name);
@@ -197,9 +200,12 @@ function flatten(css: string): { initialValues: Map<string, string>; rules: Rule
       const { body, head } = block;
       if (/^@(?:-webkit-)?(?:keyframes|font-face|charset|import)/.test(head)) continue;
       if (head.startsWith("@property")) {
-        const initial = body.find((entry) => "prop" in entry && entry.prop === "initial-value");
-        if (initial && "prop" in initial)
-          initialValues.set(head.slice("@property".length).trim(), initial.value);
+        const name = head.slice("@property".length).trim();
+        for (const entry of body) {
+          if (!("prop" in entry)) continue;
+          if (entry.prop === "initial-value") initialValues.set(name, entry.value);
+          if (entry.prop === "inherits" && entry.value === "false") notInherited.add(name);
+        }
       } else if (head.startsWith("@layer")) {
         const names = head.slice("@layer".length).split(",");
         for (const name of names) layerOf(name.trim());
@@ -226,7 +232,7 @@ function flatten(css: string): { initialValues: Map<string, string>; rules: Rule
   }
 
   visit(parseBlocks(css), [], [], UNLAYERED);
-  return { initialValues, rules };
+  return { initialValues, notInherited, rules };
 }
 
 function mediaFeature(feature: string, screen: Screen): boolean {
@@ -312,7 +318,9 @@ export async function loadStylesheet(classNames: Iterable<string> = [], extraCss
       return { base: dirname(path), content: readFileSync(path, "utf8"), path };
     },
   });
-  const { initialValues, rules } = flatten(compiler.build([...classNames]) + extraCss);
+  const { initialValues, notInherited, rules } = flatten(
+    compiler.build([...classNames]) + VISUAL_VIEWPORT_CSS + extraCss,
+  );
   const byProperty = new Map<string, Rule[]>();
   for (const rule of rules)
     for (const { prop } of rule.declarations)
@@ -380,6 +388,7 @@ export async function loadStylesheet(classNames: Iterable<string> = [], extraCss
           replacement = substitute(declared, scope, screen);
           break;
         }
+        if (notInherited.has(name!)) break;
       }
       replacement ??= initialValues.get(name!);
       if (replacement === undefined && value.slice(start, end).includes(","))
@@ -518,10 +527,10 @@ function product(lists: string[][]): string[] {
   );
 }
 
-/** Every JSX element in the shipped files. */
-export function jsxSites(): JsxSite[] {
+/** Every JSX element in the shipped files, or in the given ones. */
+export function jsxSites(paths = sourceFiles(/\.tsx$/)): JsxSite[] {
   const sites: JsxSite[] = [];
-  for (const path of sourceFiles(/\.tsx$/)) {
+  for (const path of paths) {
     const text = readFileSync(path, "utf8");
     const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const constants = new Map<string, ts.Expression>();

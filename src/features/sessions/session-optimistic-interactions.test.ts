@@ -72,6 +72,7 @@ vi.mock("@/lib/supabase/browser", () => ({
 }));
 
 vi.mock("@/features/sessions/detail/artifact-panel", () => ({
+  ARTIFACT_ID_PARAM: "artifactId",
   ARTIFACT_STAGE_PARAM: "artifactStage",
   ARTIFACT_VERSION_PARAM: "artifactVersion",
   ArtifactPanel: function ArtifactPanel({

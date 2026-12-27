@@ -52,7 +52,9 @@ export async function readFactoryJudgeCodeDiff(
   source: Source,
   signal: AbortSignal,
 ): Promise<
-  { status: "available"; text: string } | { status: "missing" | "unsupported" | "unavailable" }
+  | { status: "available"; text: string }
+  | { status: "missing" | "unsupported" }
+  | { status: "unavailable"; cause: unknown }
 > {
   const { inputSha, outputSha } = source;
   if (!objectId.safeParse(inputSha).success || !objectId.safeParse(outputSha).success) {
@@ -90,6 +92,6 @@ export async function readFactoryJudgeCodeDiff(
   } catch (error) {
     if (error instanceof GitHubAccessError) return { status: "missing" };
     if (error instanceof GitHubResourceBoundsError) return { status: "unsupported" };
-    return { status: "unavailable" };
+    return { status: "unavailable", cause: error };
   }
 }

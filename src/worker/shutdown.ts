@@ -1,3 +1,5 @@
+import { redactedLogError } from "@/lib/worker/log-error";
+
 import type { Scheduler } from "./scheduler";
 
 export interface FinishWorkerShutdownInput {
@@ -49,6 +51,6 @@ export async function finishWorkerShutdown(input: FinishWorkerShutdownInput): Pr
 
 function logTimerTaskError(label: string, error: unknown): void {
   console.error(`[worker] ${label} failed`, {
-    error: error instanceof Error ? error.message : String(error),
+    error: redactedLogError(error),
   });
 }

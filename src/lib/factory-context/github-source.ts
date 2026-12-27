@@ -37,7 +37,8 @@ const tokenRequestErrorSchema = z.object({
   response: z
     .object({
       headers: z.record(z.string(), z.string()),
-      data: z.object({ message: z.string() }).optional(),
+      // An outage can answer with HTML, which must not hide the status.
+      data: z.object({ message: z.string() }).optional().catch(undefined),
     })
     .optional(),
 });
@@ -74,6 +75,20 @@ type ReadGitHubResource = (
 
 export class GitHubAccessError extends Error {}
 export class GitHubResourceBoundsError extends Error {}
+/** The network, a GitHub outage or a rate limit failed a read that may succeed later. */
+export class GitHubTransientError extends Error {}
+
+function resourceError(message: string, status: number) {
+  // The caller has already ruled out a 403 that denies access; the rest are rate limits.
+  const transient = status === 403 || status === 429 || status >= 500;
+  return new (transient ? GitHubTransientError : Error)(`${message} (HTTP ${status})`);
+}
+
+/** Fail with the caller's own abort reason, or else as a transport failure. */
+function transportError(signal: AbortSignal, cause: unknown): never {
+  signal.throwIfAborted();
+  throw new GitHubTransientError("GitHub could not be reached.", { cause });
+}
 
 function isAccessError(status: number, headers: Headers, message = "") {
   return (
@@ -106,7 +121,7 @@ async function readBoundedBytes(response: Response, maximum: number, signal: Abo
   try {
     for (;;) {
       signal.throwIfAborted();
-      const { value, done } = await reader.read();
+      const { value, done } = await reader.read().catch((error) => transportError(signal, error));
       signal.throwIfAborted();
       if (done) return bytes.subarray(0, size);
       if (value.byteLength > maximum - size) {
@@ -144,6 +159,7 @@ export async function createGitHubResourceReader(
       signal,
     });
   } catch (error) {
+    signal.throwIfAborted();
     const request = tokenRequestErrorSchema.safeParse(error);
     if (
       request.success &&
@@ -155,8 +171,11 @@ export async function createGitHubResourceReader(
     ) {
       throw new GitHubAccessError();
     }
-    // eslint-disable-next-line preserve-caught-error -- token-mint errors can carry credentials, so the cause is dropped
-    throw new Error("GitHub context credentials are unavailable.");
+    // Token-mint errors can carry credentials, so only the HTTP status is kept.
+    const message = "GitHub context credentials are unavailable.";
+    if (request.success) throw resourceError(message, request.data.status);
+    // eslint-disable-next-line preserve-caught-error -- the cause is dropped for the same reason
+    throw new Error(message);
   }
 
   return async (suffix, maxBytes, accept = githubJson) => {
@@ -173,6 +192,7 @@ export async function createGitHubResourceReader(
         },
         signal,
       },
+      (url, init) => fetch(url, init).catch((error) => transportError(signal, error)),
     );
     if (!response.ok) {
       let message = "";
@@ -183,7 +203,7 @@ export async function createGitHubResourceReader(
         void response.body?.cancel().catch(() => {});
       }
       if (isAccessError(response.status, response.headers, message)) throw new GitHubAccessError();
-      throw new Error("GitHub returned an unavailable resource.");
+      throw resourceError("GitHub returned an unavailable resource.", response.status);
     }
     return readBoundedBytes(response, maxBytes, signal);
   };

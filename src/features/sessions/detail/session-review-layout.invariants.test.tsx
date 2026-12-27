@@ -26,7 +26,8 @@ function parseRules(css: string, media: string[] = []): Rule[] {
       rules.push(...parseRules(body, [...media, head.slice(6).trim()]));
     } else if (head.startsWith("@supports")) {
       rules.push(...parseRules(body, media));
-    } else {
+    } else if (!head.startsWith("@property")) {
+      // `@property` registers a custom property and styles nothing.
       if (head.startsWith("@")) throw new Error(`Unhandled at-rule: ${head}`);
       const declarations = body.split(";").flatMap((line) => {
         const colon = line.indexOf(":");

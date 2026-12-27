@@ -345,6 +345,7 @@ export function InlineArtifactReview({
   return (
     <div
       className={styles.workspace}
+      data-visual-viewport=""
       data-comments-open={open}
       onKeyDown={(event) => {
         if (event.key === "Escape" && open && !event.defaultPrevented) {
@@ -482,6 +483,7 @@ export function InlineArtifactReview({
               disabled={readOnly}
               aria-describedby={readOnly ? permissionNoticeId : undefined}
               className={cn("ui-button-primary min-h-11 gap-1.5 text-xs", styles.selectionAction)}
+              data-visual-viewport=""
               onClick={() => {
                 returnFocus.current = opener.current;
                 beginComment(selection.anchor);
@@ -499,7 +501,12 @@ export function InlineArtifactReview({
         </div>
       </div>
       {panelState !== "unopened" ? (
-        <div hidden={!open} className={cn("min-w-0", styles.panel)} ref={panel}>
+        <div
+          hidden={!open}
+          className={cn("min-w-0", styles.panel)}
+          data-visual-viewport=""
+          ref={panel}
+        >
           <ArtifactReviewPanel
             sessionId={sessionId}
             artifactId={artifactId}
