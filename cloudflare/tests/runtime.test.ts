@@ -3,7 +3,7 @@ import worker, { type Env } from "../index";
 import { loadSandboxProviderDriver } from "@/lib/sandbox/provider-contract";
 import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
 import { encryptSecretValue, decryptSecretValue } from "@/lib/secrets/crypto";
-import { loginCursor, DEFAULT_LOGIN_API_KEY_TTL_MS } from "@/lib/cursor/login-native";
+import { loginCursor } from "@/lib/cursor/login-native";
 import { CURRENT_DISPATCHER } from "@/worker/cloudflare/dispatch";
 import "./sandbox-adapters";
 afterEach(() => vi.unstubAllGlobals());
@@ -50,8 +50,6 @@ describe("native worker runtime", () => {
         }),
       );
       const result = loginCursor({
-        apiKeyName: "Wallie",
-        apiKeyTtlMs: DEFAULT_LOGIN_API_KEY_TTL_MS,
         onLoginUrl: vi.fn(),
       });
       if (redirect) await expect(result).rejects.toThrow("Cursor account request failed.");

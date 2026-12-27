@@ -9,6 +9,7 @@ import { cloudflareEnvSchema } from "@/env/cloudflare";
 import { workerRunCaptureEnvSchema } from "@/env/worker";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { WorkerAttemptDeadlineError } from "@/lib/pipeline/worker-attempt-deadline";
+import { ACTIVE_AGENT_JOB_STATUSES } from "@/lib/pipeline/cancel";
 import { runClaimedJob } from "@/worker/loop";
 import { processClaimedCursorAuthFlow } from "@/lib/cursor/auth-processor";
 import { registerWorker, sendHeartbeat, deregisterWorker } from "@/worker/heartbeat";
@@ -208,7 +209,7 @@ export class Dispatcher extends DurableObject<Env> {
     const active = await admin
       .from("agent_jobs")
       .select("id")
-      .in("status", ["queued", "started", "running"])
+      .in("status", [...ACTIVE_AGENT_JOB_STATUSES])
       .limit(1);
     const auth = await admin
       .from("cursor_auth_flows")
@@ -535,7 +536,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
             throw new Error("Could not inspect queue health.", { cause: queue.error });
           console.log("[cloudflare-maintenance] queue health", {
             queuedJobs: queue.count ?? 0,
-            oldestQueueAgeMs: queue.data?.[0]
+            oldestQueueAgeMs: queue.data[0]
               ? Math.max(0, Date.now() - Date.parse(queue.data[0].created_at))
               : 0,
           });

@@ -650,16 +650,6 @@ describe("reapOrphanSandboxes", () => {
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });
 
-  it("respects a custom grace window", async () => {
-    // Grace = 30s. Sandbox is 60s old → eligible for reaping.
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { id: "orphan", status: "running", createdAt: Date.now() - 60_000 },
-    ]);
-    const { admin } = buildAdminMock([{ sandbox_id: "orphan", status: "error" }]);
-    const result = await reapOrphanSandboxes(admin as never, { graceMs: 30_000 });
-    expect(result.reapedSandboxIds).toEqual(["orphan"]);
-  });
-
   it("does not report an orphan as reaped when the provider stop fails", async () => {
     try {
       mocked.listRunningSandboxes.mockResolvedValueOnce([

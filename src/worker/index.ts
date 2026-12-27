@@ -86,7 +86,6 @@ async function main() {
     workerId: config.workerId,
   });
 
-  // Register this worker instance.
   await registerWorker(admin, config.workerId);
 
   let draining = false;
@@ -143,7 +142,6 @@ async function main() {
       })
     : undefined;
 
-  // --- Heartbeat interval ---
   const heartbeatTimer = setInterval(() => {
     heartbeatTasks.run("heartbeat", () =>
       sendHeartbeat(admin, config.workerId, scheduler.getActiveJobIds()),
@@ -268,7 +266,6 @@ async function main() {
       ),
     );
 
-    // --- Reconciliation interval ---
     maintenanceTimers.push(
       setInterval(() => {
         timerTasks.run("accepted triage route", () => drainAcceptedTriageRoute(admin));
@@ -506,11 +503,10 @@ async function main() {
     );
 
     // --- Sandbox reaper interval ---
-    // Recovers provider sandboxes whose owning agent_run row is missing or
-    // already terminal — the case where a worker crashed mid-stage before the
-    // processor's `finally` could call sandbox.stop(). Independent of the
-    // stall sweep so we still catch sandboxes whose linked run never made it
-    // into the DB.
+    // Recovers provider sandboxes whose recorded owner is already terminal —
+    // the case where a worker crashed mid-stage before the processor's
+    // `finally` could call sandbox.stop(). Independent of the stall sweep so
+    // it covers finished runs the sweep skips.
     maintenanceTimers.push(
       setInterval(() => {
         timerTasks.run("sandbox reap", async () => {
@@ -521,7 +517,6 @@ async function main() {
     );
   }
 
-  // --- Main scheduling loop ---
   console.log("[worker] entering scheduler loop");
   schedulerRun = scheduler.run();
 
@@ -543,7 +538,6 @@ async function main() {
 // installed by ./scripts/install-crash-handlers.mjs, preloaded via `node
 // --import` so they cover import-time failures in this module's graph too.
 
-// Run the worker.
 main().catch((error) => {
   console.error("[worker] fatal error", { error: error instanceof Error ? error.message : error });
   process.exit(1);

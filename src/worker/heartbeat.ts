@@ -47,9 +47,6 @@ export async function sendHeartbeat(
   }
 }
 
-/**
- * Deregister this worker on graceful shutdown.
- */
 export async function deregisterWorker(admin: AdminClient, workerId: string): Promise<void> {
   const { error } = await admin.from("worker_heartbeats").delete().eq("worker_id", workerId);
 

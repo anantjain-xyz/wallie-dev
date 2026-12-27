@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { VALIDATION_EVIDENCE_BUCKET } from "@/lib/validation-evidence/service";
+import { VALIDATION_EVIDENCE_BUCKET } from "@/lib/validation-evidence/contracts";
 import { redactedLogError } from "@/lib/worker/log-error";
 
 type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
