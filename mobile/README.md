@@ -1,12 +1,12 @@
 # Wallie for iOS
 
 A [Capacitor](https://capacitorjs.com) app that loads the hosted Wallie web app
-in a full-screen web view. It has no app code of its own: a web deploy updates
-what the app shows, and a new App Store build is needed only when something in
-this directory changes.
+in a full-screen web view. A web deploy updates what the app shows; a new App
+Store build is needed only when something in this directory changes.
 
 This directory is a standalone package. It is not part of the root pnpm
-install, and the root lint, typecheck and format checks skip it.
+install, and the root typecheck skips it. The root lint and format checks skip
+only `ios/`.
 
 ## What is here
 

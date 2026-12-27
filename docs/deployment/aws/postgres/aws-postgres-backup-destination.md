@@ -39,9 +39,7 @@ node scripts/prepare-aws-state.mjs backend --component backup --account-id <acco
 
 ## Live deployment gate
 
-1. Reauthenticate as a non-root staging operator and verify the account and region. Inspect the intended bucket name; an access error is not proof of absence. If it exists, require the six existing resources in this root's state, inspect the live controls and Object Lock rule, and verify that it has no object versions. Stop if ownership or contents are uncertain.
-2. Have an administrator compare the live `WallieStagingStateAccess` default document with the [merged template](../../../../infra/aws/state-access-policy.template.json). Add only `staging/backup.tfstate` and its lock to the existing policy, preserving its old default version for rollback. The `wallie-local` identity already has 10/10 managed-policy attachments.
-3. Follow the [temporary bucket deployment grant](aws-postgres-backup-deployment-grant.md) before a live plan or apply. Require an additions-only plan for the bucket and six controls if absent, or only the retention configuration if the six earlier resources are already managed and verified. Read back versioning, Object Lock mode and days, encryption, ownership, public-access blocks, and both policy denies.
+Follow the [temporary bucket deployment grant](aws-postgres-backup-deployment-grant.md), including its identity, state-access and additions-only plan checks, before any live plan or apply.
 
 ## Before the first backup
 

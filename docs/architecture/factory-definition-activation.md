@@ -29,7 +29,7 @@ Workspace → Integrations still uses `/api/workspaces/[workspaceId]/factory-def
 
 ## Definition editor
 
-Open **Factory definition** as a workspace owner or admin and select a factory. For a new non-default factory, choose an unused, connected repository and create a serial pipeline. Assignment moves the repository out of the default factory's inventory and gives it a new scope identity; it never moves a repository already used by the default factory or another factory. Creating a pipeline reserves an empty anchor in the selected factory. It does not copy default stages, grants, or credentials.
+Open **Factory → Runtime & Releases** as a workspace owner or admin and select a factory. For a new non-default factory, choose an unused, connected repository and create a serial pipeline. Assignment moves the repository out of the default factory's inventory and gives it a new scope identity; it never moves a repository already used by the default factory or another factory. Creating a pipeline reserves an empty anchor in the selected factory. It does not copy default stages, grants, or credentials.
 
 **Pipeline** edits the ordered serial stages; **Workflows** are separate. Structured fields and JSON source edit the same definition. **Validate and preview** runs the shared compiler and compares the result with the published revision. Switching from JSON to structured mode also runs the compiler, except when returning from the unchanged empty setup source. Add a stage before validating or saving it.
 
@@ -73,7 +73,7 @@ Workspace → Integrations → Verify setup links to that exact draft or revisio
 
 ## Authority and transaction ordering
 
-Publication and rollback recompile stored bytes against the current workspace catalog and require the same canonical definition and digest. The service obtains enabled sandbox providers and probe requirements from the deployed provider contracts. The workspace currently has no per-factory skill or tool grants. Those references become selectable when the grant catalog ships in M03.
+Publication and rollback recompile stored bytes against the current workspace catalog and require the same canonical definition and digest. The service obtains enabled sandbox providers and probe requirements from the deployed provider contracts.
 
 The database serializes writes through the workspace and factory locks and rechecks live rows before appending. The actor must still be an active owner or administrator with a current personal credential for the selected agent. The selected repository and its GitHub installation, policy revisions, approvers, sandbox connection, and latest matching capability report must remain eligible. Authority and credentials stay with their operational records. The revision keeps the compiled configuration and author identity.
 

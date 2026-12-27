@@ -84,7 +84,7 @@ Each write takes a UUID in the `Idempotency-Key` header.
 
 ## Outbound events
 
-A factory manager can register a receiver in Governance under **Event subscriptions**. Choose an active machine token or OAuth authorization with `sessions:read`. The subscription follows the exact factory, writer repository, service principal, and execution grant version bound to that authorization. Wallie shows the signing secret once when the subscription is created.
+A factory manager can register a receiver in **Factory → Access → Event subscriptions**. Choose an active machine token or OAuth authorization with `sessions:read`. The subscription follows the exact factory, writer repository, service principal, and execution grant version bound to that authorization. Wallie shows the signing secret once when the subscription is created.
 
 Configure the receiver, then choose **Verify endpoint**. Wallie sends an HTTPS POST with JSON fields `type` set to `wallie.subscription.verification` and `challenge` containing a random value. The receiver must reply with a 2xx status and return that value in the `Wallie-Verification` response header. The configured URL must use a public DNS host on port 443. Wallie re-resolves DNS and pins the connection for each request. Redirects are rejected.
 

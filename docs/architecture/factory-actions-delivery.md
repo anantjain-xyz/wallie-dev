@@ -51,6 +51,4 @@ Unknown requests remain protected from redispatch. The read-only reconciliation 
 
 The effectless fixture checks its tag, exact source SHA, command ID, and fixture environment. It runs without a repository checkout or write permissions.
 
-A smoke-test tag used the same fixture at an existing registered workflow path. GitHub accepted the dispatch. The fixture transport discarded the response, then the adapter found one run by its exact tag, SHA, workflow ID, actor, and correlation nonce. The job emitted the expected command ID and source SHA. [GitHub Actions evidence](https://github.com/anantjain-xyz/wallie-dev/actions/runs/45263916505)
-
-The smoke test used fixture-injected repository credentials and immutable-release metadata. The separate App authentication and database tests cover denied or revoked installation access, rejected refs, and the requirement for a current M06 receipt before deployment can succeed.
+[One smoke run](https://github.com/anantjain-xyz/wallie-dev/actions/runs/45263916505) used fixture-injected repository credentials and immutable-release metadata. The separate App authentication and database tests cover denied or revoked installation access, rejected refs, and the requirement for a current M06 receipt before deployment can succeed.

@@ -13,29 +13,6 @@ Line numbers marked `init:` refer to `supabase/migrations/20260422000000_init.sq
 
 ## Current state
 
-### Tables
-
-- **`internal.connector_installations`** (init:9277) is scoped to one workspace.
-  - Columns: `id, workspace_id, provider, external_tenant_id, external_installation_id, generation, legacy_credential_id, linear_material_revision, disconnected_at`.
-  - `legacy_credential_id` is polymorphic and has no FK. It points to one of:
-    - `github_installations.id`
-    - `workspace_secrets.id` (`LINEAR_API_KEY`)
-    - `slack_connector_credentials.credential_id`
-  - Liveness is computed by `internal.connector_installation_is_available()`.
-- **`public.factory_connector_resources`** (init:74955) maps an external team, project, repository or channel to one factory.
-  - Mapping history lives in `factory_connector_mapping_revisions`.
-- Provider-specific tables:
-  - `internal.slack_connector_credentials`: the encrypted bot token.
-  - `internal.slack_connector_oauth_states`
-  - `internal.connector_actor_links`
-  - Outbound deliveries and cursors, Linear discovery, and `github_connector_*` tables, all keyed by installation or resource.
-
-### Code
-
-- UI: `src/features/factory-connectors/*`.
-- Logic: `src/lib/connectors/*`. `setup.ts` and `installations.ts` handle install; `linear-discovery.ts` and `slack/*` handle the providers.
-- Doc: `docs/architecture/connector-installations.md`.
-
 ### What forces one workspace per external tenant (three layers)
 
 1. **A global unique constraint on installations:** `connector_installations UNIQUE (provider, external_tenant_id, external_installation_id)` (init:76619).
@@ -48,27 +25,6 @@ Line numbers marked `init:` refer to `supabase/migrations/20260422000000_init.sq
      - `ingest_github_connector_work` and `ingest_github_connector_comment`
      - `enqueue_slack_connector_event`
      - Linear discovery's per-resource polling
-
-`connector-installations.md:12-15` states the rule: only the first workspace that configures the connector for a GitHub installation can use it.
-
-### Credentials per provider
-
-- **Linear:**
-  - There is no OAuth and no credential owned by the connector. The connector verifies and pins the workspace's personal `LINEAR_API_KEY` (`workspace_secrets`) by id and `material_revision`.
-  - Intake is polling, not webhooks. `linear-discovery.ts:211` checks that `organization.id` equals the pinned tenant.
-  - Outbound goes through `resolve_linear_connector_delivery`, which returns the encrypted key.
-- **GitHub:** the credential is the workspace's own `github_installations` row. Tokens are minted from the App key.
-- **Slack:** OAuth flow `start_slack_connector_oauth` → `/api/slack/callback` → `consume_slack_connector_oauth` → `configure_slack_connector_installation`. The bot token is stored with AES-GCM v2 in `slack_connector_credentials`.
-- **Webhooks:**
-  - GitHub: `/api/github/webhooks`, verified with one app-wide HMAC secret.
-  - Slack: `/api/slack/events`, verified with the global `SLACK_SIGNING_SECRET`.
-
-### Permissions and RLS
-
-- Install and disconnect need factory manager and workspace owner/admin (`assert_factory_secret_binding_owner`, init:4150).
-- `connector_installations` and `slack_connector_credentials`: RLS on, no policies, no grants. They are reachable only through SECURITY DEFINER functions granted to service_role.
-- Users get read-only access to mapping tables through `can_access_factory`.
-- Disconnecting (`disconnect_connector_installation`, init:49158) clears the credential pointer and Slack token, sets `disconnected_at` and bumps `generation`. Mappings and actor history are kept.
 
 ### How shared GitHub installations work today (the model to follow)
 
@@ -118,7 +74,7 @@ Change only the installation layer:
 - **Linking (owner or org admin only, proven by the provider), like GitHub:**
   - **GitHub:** reuse the existing link flow. A workspace may configure the connector for its own `github_installations` row once that row exists, and the row exists only after the OAuth admin proof.
   - **Slack:** for every workspace after the first, require the existing Slack OAuth with a `link-installation` purpose. The installing Slack user must be a Slack workspace admin or owner: check `users.info` for `is_admin`/`is_owner`, which needs `users:read`. Each Wallie workspace stores **its own encrypted copy** of the bot token from its own OAuth exchange, so no credential is shared across rows.
-  - **Linear:** there is no OAuth today. Proof is "this workspace's own `LINEAR_API_KEY` reaches the same organization, and its `viewer.admin` is true". Each workspace keeps its own key, so revoking one key affects only that workspace. If a personal key isn't strong enough proof for you, this depends on moving Linear to OAuth (see open questions).
+  - **Linear:** there is no OAuth today. Proof is "this workspace's own `LINEAR_API_KEY` reaches the same organization, and its `viewer.admin` is true". Each workspace keeps its own key, so revoking one key affects only that workspace. If a personal key isn't strong enough proof for you, this depends on moving Linear to OAuth.
 - **Revocation:**
   - Disconnecting in one workspace touches only that workspace's row. Its factories' mappings become unavailable. Other workspaces are unaffected, and their resources stay mapped.
   - A provider-side uninstall fans out to **every** workspace row for the tenant:
@@ -193,20 +149,4 @@ Do Option A, and also drop the global resource unique constraint, so one Linear 
 
 **Option A.** It matches the decision already made for GitHub: shared installations are allowed, only an owner or org admin may link one, and ownership is proven through the provider. It keeps every credential and row scoped to one workspace, so RLS and the blast radius don't change. Because resources stay exclusive, there is no webhook fan-out or duplicate work.
 
-Suggested order, one small PR each:
-
-1. **GitHub connector:** the link proof already exists, so this is the smallest change. Drop the global installation constraint, remove the configure refusal, and update `connector-installations.md`. Add pgTAP tests.
-2. **Linear connector:** allow the same organization per workspace, with a `viewer.admin` proof on that workspace's key. Add pgTAP and unit tests, plus a ui-proof of the connector setup copy.
-3. **Slack connector:** an OAuth link with a Slack admin check, a token per workspace, and uninstall fan-out. Add pgTAP tests and ui-proof.
-
 Revisit Option B later only if users actually ask to route one Linear team into two workspaces.
-
-## Open questions for the founder
-
-1. **Resource exclusivity:** is it acceptable that a given Linear team or project, GitHub repository or Slack channel still belongs to one factory across all workspaces (Option A)? Or is "the same team in two workspaces" a real need (Option B)?
-2. **Linear proof:** is "this workspace's own Linear API key belongs to a Linear admin of the same organization" enough to link? Or should shared Linear wait until Linear moves to OAuth, so the proof comes from an OAuth flow as with GitHub?
-3. **Slack proof:** should linking a second workspace require a Slack workspace admin or owner (adds the `users:read` scope)? Or is "the user could complete the app install OAuth" enough, which in many Slack workspaces any member can do?
-4. **What another workspace can see:** should workspace B see that the tenant is also connected in workspace A (for example, "also used by 2 other workspaces you belong to", limited to the user's own memberships, as the GitHub picker does)? Or should it stay invisible?
-5. **Disconnect semantics:** please confirm that disconnecting in one workspace must never affect other workspaces, and that only a provider-side uninstall or a revoked credential disconnects all of them.
-6. **Reclaiming resources:** should a disabled or disconnected mapping be released only by an explicit admin action (recommended), released automatically on disconnect, or never released?
-7. **Order:** should GitHub, then Linear, then Slack ship as three PRs, or do you want Linear first because it is the onboarding default?

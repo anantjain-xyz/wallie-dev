@@ -2,7 +2,7 @@
 
 > **Historical AWS staging runbook:** The canary was torn down September 27, 2026. Account-specific status and instructions below are not current; see the [milestone](../aws-staging-milestone.md) before reuse.
 
-**Prepare one private Secrets Manager endpoint for later ECS secret injection.** Apply only after this change is reviewed and merged.
+**Prepare one private Secrets Manager endpoint for later ECS secret injection.** Apply only reviewed, merged configuration.
 
 ```mermaid
 flowchart LR

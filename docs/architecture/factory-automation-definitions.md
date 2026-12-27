@@ -46,7 +46,7 @@ Use `/api/workspaces/{workspaceId}/factories/{factoryId}/automations` with a fac
 
 ## Manage automations and history
 
-Open **Configure → Automations** and select an active factory you manage. The page lists the factory's automations; select a name to open it, or use **New automation**. An automation's page works in four steps: **Trigger** (the event and its conditions), **Agent or workflow**, **Dry run**, and **Publish**. Save a draft from the pinned bar to dry-run it before publishing.
+Open **Factory → Automations** and select an active factory you manage. The page lists the factory's automations; select a name to open it, or use **New automation**. An automation's page works in four steps: **Trigger** (the event and its conditions), **Agent or workflow**, **Dry run**, and **Publish**. Save a draft from the pinned bar to dry-run it before publishing.
 
 Publishing changes the revision that admits work. In **Status**, **Pause new sessions** parks pending occurrences, and **Resume new sessions** lets the worker try them again. If a stale draft conflicts with another edit, the editor keeps your field values while you load the current revision.
 
@@ -106,7 +106,7 @@ fields to match.
 | Pause and resume                                     | Keep the cursor fixed while paused. Freeze the catch-up cutoff when the manager resumes. Apply the same 24-hour policy. |
 | An earlier session still uses the available capacity | Retain the scheduled occurrence. The admission worker retries when capacity is available.                               |
 
-In **Configure → Automations**, a scheduled revision
+In **Factory → Automations**, a scheduled revision
 shows its next calendar matches. The published rule also shows the missed
 occurrence eligible for catch-up with its cutoff, then the occurrence actually
 queued at resume. A dry-run sample still represents one normalized event.

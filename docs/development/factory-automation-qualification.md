@@ -38,8 +38,8 @@ If the process is forcibly stopped, reset the disposable database before replayi
 
 ## Safely disable a rule
 
-1. In **Configure → Automations**, select the exact factory and rule. Pause it and verify **Paused** on the rule and the pending reason in occurrence history. Sessions that already started can be managed from their own session pages.
-2. If the credential or grant is compromised, identify its other consumers and revoke it in **Governance**. To stop new monitoring work, disable the exact monitoring binding. The queue checks current authority before admission.
+1. In **Factory → Automations**, select the exact factory and rule. Pause it and verify **Paused** on the rule and the pending reason in occurrence history. Sessions that already started can be managed from their own session pages.
+2. If the credential or grant is compromised, identify its other consumers and revoke it in **Factory → Access**. To stop new monitoring work, disable the exact monitoring binding. The queue checks current authority before admission.
 3. Cancel a queued delivery from its command. For a dispatch already accepted or unknown, inspect the original run and provider evidence for its command, exact SHA, and environment. Let the authenticated M06 reporter reconcile the outcome. An unknown command is ineligible for redispatch.
 4. For a routine pause, resume the same published revision when it is ready. After replacing authority, dry-run a fresh draft against the active grant and publish the reviewed revision. Verify the next expected occurrence and its session. History retains the earlier decision.
 

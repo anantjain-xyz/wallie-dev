@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Marks full page data for the session link. Next strips Flight headers before middleware
+        // runs, so only a header rule, which matches the raw request, can tell it from a prefetch.
         source: "/w/:workspaceSlug/sessions/:sessionNumber([1-9]\\d*)",
         has: [
           { type: "header", key: "rsc", value: "1" },

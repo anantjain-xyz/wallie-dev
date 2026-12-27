@@ -1,10 +1,10 @@
 # GitHub PR verification collection
 
-OP-506 collects authoritative GitHub observations for canonical session PRs.
-It does not approve artifacts, merge PRs, or change production settings.
-OP-507 supplies execution evidence; OP-508 combines the observations and
-evidence into readiness decisions. See [DELIVERY-POLICY](delivery-policy.md)
-for the evaluator and the final-approval delivery gate.
+The collector records authoritative GitHub observations for canonical session
+PRs. It does not approve artifacts, merge PRs, or change production settings.
+[Delivery policy](delivery-policy.md) covers the evaluator, which combines these
+observations with [execution evidence](validation-evidence.md), and the
+final-approval delivery gate.
 
 ## GitHub App access
 
@@ -68,8 +68,6 @@ installation. The verification collector's token stays read-only.
 
 Changing an App permission is a separate operator action: update its requested
 permissions, have each installation owner approve them, then rerun the audit.
-This PR does not perform those changes. Missing permissions and subscriptions
-must remain visible during rollout.
 
 ## Observation boundaries
 
@@ -255,26 +253,3 @@ partial audit and exits unsuccessfully. That report describes the configured
 environment only; a development App's permissions do not establish production
 permissions. An operator-token smoke is separate evidence and cannot establish
 that the installed App has the same access or event subscriptions.
-
-## Qualification evidence for OP-506
-
-These receipts stay in Git history at `a567807d`.
-
-The [configured local App audit](https://github.com/anantjain-xyz/wallie-dev/blob/a567807db7a2b3e5d2781fda071130b2407e0622/docs/evidence/op-506-github-permissions.json) on
-November 6, 2026 identified `wallie.dev.local` (App 4361881). That App could not
-resolve an installation for `anantjain-xyz/wallie-dev` (HTTP 404), lacked
-Administration read access, and had no event subscriptions. A separate
-app-authenticated installation inventory returned no installations. These are
-local configuration blockers; production App configuration was not inspected
-or changed. Before enabling collection in an environment, its operator must
-verify the intended installation, grant the documented read permissions, and
-approve the subscriptions. The audit must pass using that environment's App.
-
-The separate [operator smoke](https://github.com/anantjain-xyz/wallie-dev/blob/a567807db7a2b3e5d2781fda071130b2407e0622/docs/evidence/op-506-github-collector-smoke.json) read
-existing wallie-dev PR #592 with the authorized GitHub CLI user's credentials.
-The collector observed the PR as merged, verified protection, and collected
-passing checks, reviews, and threads. Unknown mergeability remained explicit
-with `github_mergeability_unknown`; collection did not invent a passing value.
-This smoke proves the reader's live API compatibility for that PR. It does not
-prove App access, actual webhook delivery, or overall readiness. No production
-database, App configuration, repository setting, or Git ref was changed.

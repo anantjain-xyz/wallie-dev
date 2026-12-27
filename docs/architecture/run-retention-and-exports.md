@@ -22,10 +22,6 @@ Limits accept whole days from 1 to 3650 and apply to existing content. Workers
 mark expired transcripts and evidence before purging their data. Catalog entries
 continue to explain why content is unavailable.
 
-The ordered-events migration removes the superseded transcript copies and
-expires exports that included them. It keeps explicit worker diagnostics and
-any recorded ordered events.
-
 ## Per-factory limits
 
 `factory_run_retention` holds one row per `(workspace_id, factory_id)`. A
