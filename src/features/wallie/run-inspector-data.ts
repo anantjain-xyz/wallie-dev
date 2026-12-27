@@ -32,6 +32,10 @@ import {
 import { factoryMcpManifestSchema } from "@/lib/factory-mcp/manifest";
 import { loadWorkflowInspectionHeader } from "@/lib/factory-workflows/inspection";
 import {
+  modelRoutingConfigurationSchema,
+  type ModelRoutingConfiguration,
+} from "@/lib/model-routing/contracts";
+import {
   routingDecisionSchema,
   routingOverrideReceiptSchema,
 } from "@/lib/model-routing/decision-contracts";
@@ -114,7 +118,12 @@ const runRoutingDecisionSchema = z
   );
 
 export type RunInspectorRoutingDecision =
-  | { kind: "recorded"; receipt: z.infer<typeof runRoutingDecisionSchema> }
+  | {
+      kind: "recorded";
+      receipt: z.infer<typeof runRoutingDecisionSchema>;
+      /** Set when a canary's baseline group ran the routing that was active before the canary. */
+      canaryBaselineConfiguration?: ModelRoutingConfiguration;
+    }
   | { kind: "unrecorded" | "unavailable" };
 
 export async function loadRunInspectorRoutingDecision({
@@ -127,15 +136,27 @@ export async function loadRunInspectorRoutingDecision({
   run: Pick<WorkspaceRunCatalogItem, "id" | "attemptCount">;
 }): Promise<RunInspectorRoutingDecision> {
   if (run.attemptCount === null) return { kind: "unrecorded" };
-  const { data, error } = await supabase.rpc("get_run_routing_decision", {
+  const attempt = {
     target_workspace_id: workspaceId,
     target_run_id: run.id,
     target_attempt_count: run.attemptCount,
-  });
+  };
+  const { data, error } = await supabase.rpc("get_run_routing_decision", attempt);
   if (error) return { kind: "unavailable" };
   if (data === null) return { kind: "unrecorded" };
   const parsed = runRoutingDecisionSchema.safeParse(data);
-  return parsed.success ? { kind: "recorded", receipt: parsed.data } : { kind: "unavailable" };
+  if (!parsed.success) return { kind: "unavailable" };
+  const receipt = parsed.data;
+  if (receipt.decision.mode === "active" || receipt.override) return { kind: "recorded", receipt };
+
+  // A canary's baseline group also keeps a shadow decision, but its runs were routed.
+  const routed = await supabase.rpc("get_run_routed_configuration", attempt);
+  if (routed.error) return { kind: "unavailable" };
+  if (routed.data === null) return { kind: "recorded", receipt };
+  const configuration = modelRoutingConfigurationSchema.safeParse(routed.data);
+  return configuration.success
+    ? { kind: "recorded", receipt, canaryBaselineConfiguration: configuration.data }
+    : { kind: "unavailable" };
 }
 
 export async function loadRunInspectorExecutionProfile({

@@ -1,5 +1,6 @@
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
 import { RunInspector } from "@/features/wallie/run-inspector";
+import type { RunInspectorRoutingDecision } from "@/features/wallie/run-inspector-data";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const runId = "aabc2336-e8ee-47d9-a502-579ce2a7b529";
@@ -47,8 +48,69 @@ const run: WorkspaceRunCatalogItem = {
   },
 };
 
+const escalatedRouting: RunInspectorRoutingDecision = {
+  kind: "recorded",
+  receipt: {
+    factoryId: workspaceId,
+    canManageFactory: false,
+    taskClassName: "Repository maintenance",
+    benchmarkEvidence: null,
+    decision: {
+      version: 1,
+      mode: "shadow",
+      policyRevisionId: revisionId,
+      policyDigest: digest,
+      taskClassSlug: "maintenance",
+      taskClassId: null,
+      ruleId: null,
+      initialReason: null,
+      disposition: "escalated",
+      reason: "no_rule",
+      source: null,
+      configuration: null,
+      benchmarkCandidateKey: null,
+    },
+  },
+};
+
+const baselineConfiguration = {
+  modelKey: "openai/gpt-5.5",
+  harness: "codex" as const,
+  workerRuntime: "node" as const,
+  agentId: runId,
+  definitionRevisionId: revisionId,
+  qualificationId: workspaceId,
+  experimentId: run.sessionId,
+};
+/** A canary's baseline group: the decision stays in shadow mode, and the run used earlier routing. */
+const canaryBaselineRouting: RunInspectorRoutingDecision = {
+  kind: "recorded",
+  receipt: {
+    factoryId: workspaceId,
+    canManageFactory: false,
+    taskClassName: "Repository maintenance",
+    benchmarkEvidence: null,
+    decision: {
+      version: 1,
+      mode: "shadow",
+      policyRevisionId: revisionId,
+      policyDigest: digest,
+      taskClassSlug: "maintenance",
+      taskClassId: workspaceId,
+      ruleId: runId,
+      initialReason: null,
+      disposition: "selected",
+      reason: "qualified",
+      source: "primary",
+      configuration: { ...baselineConfiguration, modelKey: "openai/gpt-5.5-mini" },
+      benchmarkCandidateKey: digest,
+    },
+  },
+  canaryBaselineConfiguration: baselineConfiguration,
+};
+
 /** Recorded configuration without workspace credentials or an agent run. */
-export function InspectorPreview() {
+export function InspectorPreview({ canaryBaseline = false }: { canaryBaseline?: boolean }) {
   return (
     <RunInspector
       artifact={{ kind: "none" }}
@@ -71,30 +133,7 @@ export function InspectorPreview() {
           authority: { kind: "human", memberId: workspaceId },
         },
       }}
-      routingDecision={{
-        kind: "recorded",
-        receipt: {
-          factoryId: workspaceId,
-          canManageFactory: false,
-          taskClassName: "Repository maintenance",
-          benchmarkEvidence: null,
-          decision: {
-            version: 1,
-            mode: "shadow",
-            policyRevisionId: revisionId,
-            policyDigest: digest,
-            taskClassSlug: "maintenance",
-            taskClassId: null,
-            ruleId: null,
-            initialReason: null,
-            disposition: "escalated",
-            reason: "no_rule",
-            source: null,
-            configuration: null,
-            benchmarkCandidateKey: null,
-          },
-        },
-      }}
+      routingDecision={canaryBaseline ? canaryBaselineRouting : escalatedRouting}
       frozenContext={{
         kind: "recorded",
         context: {

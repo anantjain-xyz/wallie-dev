@@ -135,8 +135,8 @@ export default async function RunFailuresPage({
       viewerAvatarUrl={null}
       workspaceAvatarUrl={null}
     >
-      {view === "inspector" ? (
-        <InspectorPreview />
+      {view === "inspector" || view === "canary-baseline" ? (
+        <InspectorPreview canaryBaseline={view === "canary-baseline"} />
       ) : (
         <RunFailuresPreview
           runs={data.runs}

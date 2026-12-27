@@ -126,6 +126,7 @@ An application build from before version 2 cannot read a version 2 definition, o
 - Edit routing rules in **Runtime & Releases** and save the draft. Preview a task class slug against that saved draft, or under version 2 one of its stages. A change to the draft or active definition requires a fresh preview.
 - Preview and admission share the same resolver. Preview uses the manager’s authority and the draft’s writer repository. An admitted session uses its own authority and writer repository.
 - Run Inspector reads the exact attempt’s routing receipt and original policy label. Factory managers can follow the retained benchmark evidence for the exact selected configuration.
+- A decision's `shadow` mode means the policy's own choice was not applied. It does not mean the run was unrouted: a canary baseline can run the previous activation's routing, and a one-task override can replace it. For a shadow decision without an override, Run Inspector also reads `get_run_routed_configuration`, which uses the same lookup as the worker. When that returns a configuration, the run is shown as a canary baseline with the configuration it used.
 
 ## Benchmark-backed drafts
 

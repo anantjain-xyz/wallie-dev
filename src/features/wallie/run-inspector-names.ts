@@ -34,6 +34,10 @@ export async function loadRunInspectorNames({
       : null;
   const routedAgent =
     receipt?.decision.disposition === "selected" ? receipt.decision.configuration.agentId : null;
+  const baselineAgent =
+    receipt && routingDecision.kind === "recorded"
+      ? routingDecision.canaryBaselineConfiguration?.agentId
+      : null;
   const principalIds = [
     profile?.authority.kind === "service" ? profile.authority.servicePrincipalId : null,
     credential?.servicePrincipalId,
@@ -44,7 +48,9 @@ export async function loadRunInspectorNames({
     profile?.authority.kind === "human" ? profile.authority.memberId : null,
     receipt?.override?.actorMemberId,
   ].filter((id): id is string => Boolean(id));
-  const agentIds = [profile?.agentId, routedAgent].filter((id): id is string => Boolean(id));
+  const agentIds = [profile?.agentId, routedAgent, baselineAgent].filter((id): id is string =>
+    Boolean(id),
+  );
   const [agents, members, prompt, principal] = await Promise.all([
     agentIds.length
       ? supabase

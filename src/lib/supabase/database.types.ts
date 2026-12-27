@@ -15823,6 +15823,14 @@ export type Database = {
         }
         Returns: Json
       }
+      get_run_routed_configuration: {
+        Args: {
+          target_attempt_count: number
+          target_run_id: string
+          target_workspace_id: string
+        }
+        Returns: Json
+      }
       get_run_routing_decision: {
         Args: {
           target_attempt_count: number

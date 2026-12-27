@@ -418,6 +418,72 @@ describe("RunInspector", () => {
     expect(routing.getByRole("link", { name: "Open exact comparison configuration" })).toBeTruthy();
   });
 
+  it("says a canary baseline run used the earlier routing, and shows that configuration", () => {
+    const { receipt } = historicalDecision;
+    const stage = { id: "00000000-0000-4000-8000-000000000031", slug: "build" };
+    const escalated = {
+      ...receipt.decision,
+      disposition: "escalated" as const,
+      source: null,
+      reason: "threshold_not_met" as const,
+      configuration: null,
+      benchmarkCandidateKey: null,
+    };
+    for (const changes of [
+      {},
+      { stage },
+      { decision: escalated, benchmarkEvidence: null },
+      { decision: escalated, benchmarkEvidence: null, stage },
+    ]) {
+      show({}, undefined, undefined, undefined, {
+        kind: "recorded",
+        receipt: { ...receipt, ...changes },
+        canaryBaselineConfiguration: {
+          ...receipt.decision.configuration,
+          modelKey: "openai/gpt-4.1",
+          harness: "opencode",
+          workerRuntime: "node",
+        },
+      });
+      const routing = routingPanel();
+      expect(routing.getByText("Canary baseline")).toBeTruthy();
+      expect(routing.queryByText("Shadow only — not applied")).toBeNull();
+      expect(routing.queryByText(/not routed|unrouted/i)).toBeNull();
+      const used = routing.getByRole("heading", { name: "Configuration used" }).parentElement!;
+      expect(within(used).getByText("openai/gpt-4.1")).toBeTruthy();
+      expect(within(used).getByText("Node.js")).toBeTruthy();
+      expect(within(used).getByText("Release agent")).toBeTruthy();
+      expect(within(used).queryByText("openai/gpt-5.5")).toBeNull();
+      expect(Boolean(routing.queryByRole("heading", { name: "New policy would select" }))).toBe(
+        !("decision" in changes),
+      );
+      cleanup();
+    }
+  });
+
+  it("shows an override on a canary baseline run as applied", () => {
+    const { receipt } = historicalDecision;
+    show({}, undefined, undefined, undefined, {
+      kind: "recorded",
+      receipt: {
+        ...receipt,
+        override: {
+          actorMemberId: workspaceId,
+          reason: "Use the approved backup for this one session.",
+          target: "rule_fallback",
+          configuration: { ...receipt.decision.configuration, modelKey: "openai/gpt-4.1" },
+          benchmarkCandidateKey: "e".repeat(64),
+          createdAt: run.startedAt ?? "2026-11-21T12:00:00.000Z",
+        },
+      },
+    });
+    const routing = routingPanel();
+    expect(routing.getByText("Override recorded")).toBeTruthy();
+    expect(routing.queryByText("Shadow only — not applied")).toBeNull();
+    expect(routing.getByRole("heading", { name: "Policy recommendation" })).toBeTruthy();
+    expect(routing.getByText("openai/gpt-4.1")).toBeTruthy();
+  });
+
   it("keeps the fallback reason visible when the reviewer cannot manage the factory", () => {
     const { receipt } = historicalDecision;
     show({}, undefined, undefined, undefined, {
