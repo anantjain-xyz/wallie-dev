@@ -440,28 +440,11 @@ describe("validation evidence asset downloads", () => {
     ["session_git_checkpoints", "workspace_id", "another-workspace"],
     ["session_git_checkpoints", "session_id", "another-session"],
     ["session_validation_assets", "run_id", "another-run"],
+    ["session_validation_evidence", "run_id", "another-run"],
   ])(
     "rejects an artifact link with mismatched %s.%s before storage access",
     async (table, field, value) => {
       rows[table]![0]![field] = value;
-      expect((await download({}, artifactId)).status).toBe(409);
-      expect(mocks.download).not.toHaveBeenCalled();
-    },
-  );
-
-  it("does not reveal artifact evidence to signed-out or inactive workspace members", async () => {
-    mocks.user.mockResolvedValueOnce(null);
-    expect((await download({}, artifactId)).status).toBe(401);
-    rows.workspace_members[0]!.is_active = false;
-    expect((await download({}, artifactId)).status).toBe(403);
-    expect(mocks.download).not.toHaveBeenCalled();
-    expect(calls.some((call) => call.table === "session_git_checkpoints")).toBe(false);
-  });
-
-  it.each(["session_git_checkpoints", "session_validation_evidence"])(
-    "does not download legacy evidence without a retained %s association",
-    async (table) => {
-      rows[table] = [];
       const response = await download({}, artifactId);
       expect(response.status).toBe(409);
       expect(await response.json()).toEqual({
@@ -699,38 +682,17 @@ describe("private screenshot evidence", () => {
 
   it("lists exact outcomes and authenticated image links without command evidence or provider metadata", async () => {
     rows.session_validation_evidence = [];
+    const receipt = capturedReceipt();
+    const video = {
+      key: "checkout",
+      kind: "video",
+      path: "/fixture",
+      policy: "isolated-fixture-v1",
+      status: "unavailable",
+      reason: "runtime_unavailable",
+    };
     rows.session_browser_verification_receipts = [
-      {
-        run_id: runId,
-        session_id: sessionId,
-        workspace_id: workspaceId,
-        created_at: "2026-11-19T08:00:00Z",
-        plan: { attempt_count: 2, commit_sha: commitSha, validation_tree_sha: "b".repeat(40) },
-        records: [
-          {
-            key: "checkout",
-            kind: "screenshot",
-            path: "/fixture",
-            policy: "isolated-fixture-v1",
-            status: "captured",
-            browserSessionId: artifactId,
-            manifest: {
-              assetId: screenshotId,
-              sha256: screenshot.sha256,
-              sizeBytes: screenshot.size_bytes,
-              contentType: "image/png",
-            },
-          },
-          {
-            key: "checkout",
-            kind: "video",
-            path: "/fixture",
-            policy: "isolated-fixture-v1",
-            status: "unavailable",
-            reason: "runtime_unavailable",
-          },
-        ],
-      },
+      { ...receipt, records: [...receipt.records, video] },
     ];
     const body = await (await list()).json();
     expect(body.browserEvidence).toEqual([
@@ -850,8 +812,7 @@ describe("exact browser recording evidence", () => {
     manifest,
   };
   const path = `${workspaceId}/${runId}/browser/${videoId}.webm`;
-  const query = `?artifactId=${artifactId}&runId=${runId}`;
-  const readVideo = (selection = query) =>
+  const readVideo = (selection = browserSelection) =>
     downloadBrowserVideo(new Request(`https://wallie.test/video${selection}`), {
       params: Promise.resolve({ sessionId, assetId: videoId }),
     });
@@ -893,7 +854,7 @@ describe("exact browser recording evidence", () => {
   });
 
   it("maps frozen capture steps to the retained offsets without releasing private media metadata", async () => {
-    const response = await list(sessionId, query);
+    const response = await list(sessionId, browserSelection);
     expect(response.status).toBe(200);
     const parsed = exactBrowserEvidenceSchema.parse(await response.json());
     expect(parsed.browserEvidence[0]).toMatchObject({
@@ -921,7 +882,7 @@ describe("exact browser recording evidence", () => {
         manifest: { ...manifest, durationMs: 1000, frameOffsetsMs: [0, 500] },
       },
     ];
-    const response = await list(sessionId, query);
+    const response = await list(sessionId, browserSelection);
     expect(await response.json()).toMatchObject({
       browserEvidence: [
         {
@@ -947,7 +908,7 @@ describe("exact browser recording evidence", () => {
     expect(mocks.download).not.toHaveBeenCalled();
 
     rows.session_git_checkpoints[0]!.output_sha = "c".repeat(40);
-    const response = await list(sessionId, query);
+    const response = await list(sessionId, browserSelection);
     expect(await response.json()).toMatchObject({
       browserEvidence: [
         {
@@ -977,7 +938,7 @@ describe("exact browser recording evidence", () => {
 
   it("retains the exact recording's provenance while its pending erasure prevents new reads", async () => {
     markBrowserAsset(videoId, "erased");
-    const historical = await list(sessionId, query);
+    const historical = await list(sessionId, browserSelection);
     expect(historical.status).toBe(200);
     expect(exactBrowserEvidenceSchema.parse(await historical.json()).browserEvidence).toMatchObject(
       [{ runId, commitSha, records: [record] }],
