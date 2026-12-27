@@ -2786,18 +2786,17 @@ describe("processPipelineJob (generic stage runner)", () => {
 
   it.each([
     // No later stage carries the final stage's artifact.
-    { stage: "build", specification: false, overBy: 1, outcome: "success" },
+    { specification: false, outcome: "success" },
     // A revision of a specification stage carries its own prior draft.
-    { stage: "build", specification: true, overBy: 1, outcome: "error" },
+    { specification: true, outcome: "error" },
   ] as const)(
-    "ends the pinned $stage attempt (specification: $specification) in $outcome when its artifact is $overBy bytes over the context budget",
-    async ({ stage, specification, overBy, outcome }) => {
+    "ends the final pinned attempt (specification: $specification) in $outcome when its artifact is one byte over the context budget",
+    async ({ specification, outcome }) => {
       const id = (suffix: number) => `77b00000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
-      const [planId, buildId, pipelineId, repositoryId, revisionId] = [1, 2, 3, 4, 5].map(id);
-      const stageId = stage === "plan" ? planId : buildId;
+      const [planId, stageId, pipelineId, repositoryId, revisionId] = [1, 2, 3, 4, 5].map(id);
       const original = { title: "Initial title", promptMd: "Initial user prompt" };
       const available = 128 * 1024 - Buffer.byteLength(original.title + original.promptMd);
-      const finalOutput = "p".repeat(available + overBy);
+      const finalOutput = "p".repeat(available + 1);
       mocked.createAgentRunner.mockReturnValue(
         makeRunner([{ type: "completion", taskComplete: true, summary: "Done", finalOutput }]),
       );
@@ -2823,7 +2822,7 @@ describe("processPipelineJob (generic stage runner)", () => {
         ...(specification ? { implementationAgent } : {}),
         stages: [
           { ...stageFields, id: planId, slug: "plan", name: "Plan", promptTemplateMd: "Plan." },
-          { ...stageFields, id: buildId, slug: "build", name: "Build", promptTemplateMd: "Build." },
+          { ...stageFields, id: stageId, slug: "build", name: "Build", promptTemplateMd: "Build." },
         ],
       });
       const { admin, rpc, insertedArtifacts } = buildAdminMock({
