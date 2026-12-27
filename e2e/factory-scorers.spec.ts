@@ -1,25 +1,12 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { selectDropdownOption } from "./helpers/select";
 import { switchThemeOnPhone } from "./helpers/theme";
+import { capture } from "./helpers/capture";
 
 test.use({ actionTimeout: 10_000 });
-
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(() => {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    window.scrollTo(0, 0);
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ animations: "disabled", caret: "hide", fullPage: true, path });
-  await info.attach(name, { path, contentType: "image/png" });
-}
 
 test("an operator authors, binds, and revisits exact scorer revisions", async ({
   baseURL,
@@ -65,10 +52,7 @@ test("an operator authors, binds, and revisits exact scorer revisions", async ({
     await page.getByRole("button", { name: "Check rubric", exact: true }).click();
     await capture(page, info, "01-scorer-authoring-light");
 
-    let releaseCreate = () => {};
-    const holdCreate = new Promise<void>((resolve) => {
-      releaseCreate = resolve;
-    });
+    const { promise: holdCreate, resolve: releaseCreate } = Promise.withResolvers<void>();
     await page.route(`**${createApi}`, async (route) => {
       if (route.request().method() === "POST") await holdCreate;
       await route.continue();

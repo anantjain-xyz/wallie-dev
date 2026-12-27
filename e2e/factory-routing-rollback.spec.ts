@@ -8,7 +8,6 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod/v4";
 
 import {
@@ -25,7 +24,6 @@ import {
   workspaceFactoryDefinitionPath,
   workspaceRunDetailPath,
 } from "@/lib/routes";
-import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { readFrontier } from "./helpers/benchmark-frontier";
@@ -71,11 +69,7 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
   );
   test.setTimeout(360_000);
   const fixture = await seedFactoryAnalytics(baseURL);
-  const admin = createClient<Database>(
-    z.url().parse(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    z.string().min(1).parse(process.env.SUPABASE_SECRET_KEY),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const { admin } = fixture;
   const scope = {
     workspace_id: fixture.workspaceId,
     workspace_slug: fixture.slug,

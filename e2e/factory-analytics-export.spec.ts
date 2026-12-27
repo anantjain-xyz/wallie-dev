@@ -1,22 +1,11 @@
 import { readFile } from "node:fs/promises";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { switchThemeOnPhone } from "./helpers/theme";
-
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    window.scrollTo({ top: 0, behavior: "instant" });
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  await page.screenshot({ path: info.outputPath(name), animations: "disabled", fullPage: true });
-}
+import { capture } from "./helpers/capture";
 
 test("Analytics downloads both formats from the same authorized frozen cohort", async ({
   page,
@@ -58,7 +47,7 @@ test("Analytics downloads both formats from the same authorized frozen cohort", 
     await expect(jsonLink).toBeVisible();
     await expect(csvLink).toBeVisible();
     await expect(exports.getByRole("status")).toContainText(/Expires/);
-    await capture(page, info, "01-analytics-export-light.png");
+    await capture(page, info, "01-analytics-export-light");
 
     const jsonDownload = page.waitForEvent("download");
     await jsonLink.click();
@@ -117,7 +106,7 @@ test("Analytics downloads both formats from the same authorized frozen cohort", 
     await page.setViewportSize({ width: 390, height: 844 });
     await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await capture(page, info, "02-analytics-export-mobile.png");
+    await capture(page, info, "02-analytics-export-mobile");
   } finally {
     await fixture.cleanup();
   }

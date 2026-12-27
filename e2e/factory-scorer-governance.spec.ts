@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { z } from "zod/v4";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { selectDropdownOption } from "./helpers/select";
 import { switchThemeOnPhone } from "./helpers/theme";
+import { capture } from "./helpers/capture";
 
 const governanceSeed = z.object({
   scorerId: z.uuid(),
@@ -14,20 +15,6 @@ const governanceSeed = z.object({
 });
 
 test.use({ actionTimeout: 10_000 });
-
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    window.scrollTo({ top: 0, behavior: "instant" });
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
-  await info.attach(name, { path, contentType: "image/png" });
-}
 
 test("a factory operator disputes a verdict, creates a calibration set, and requests an exact rerun", async ({
   baseURL,

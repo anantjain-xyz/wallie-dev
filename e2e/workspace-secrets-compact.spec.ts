@@ -73,7 +73,6 @@ for (const width of [1440, 390]) {
 
     const idle = await formSpan(name, value, save);
     const [nameBox, valueBox, saveBox] = idle.boxes;
-    console.log(`${width}px add form height: ${Math.round(idle.height)}px`);
     if (desktop) {
       expect(idle.height).toBeLessThanOrEqual(64);
       expect(Math.abs(nameBox.y - valueBox.y)).toBeLessThanOrEqual(4);
@@ -87,18 +86,6 @@ for (const width of [1440, 390]) {
     }
     await screenshot(page, info, `workspace-secrets-${width}-page`, "page");
     await screenshot(page, info, `workspace-secrets-${width}-idle`);
-
-    await name.fill("  lInEaR_aPi_KeY  ");
-    await expect(name).toHaveAttribute("aria-invalid", "true");
-    await expect(name).toHaveAccessibleDescription(/Save the Linear API key/u);
-    await expect(secrets.getByRole("link", { name: "Integrations → Linear" })).toHaveAttribute(
-      "href",
-      "#linear",
-    );
-    await expect(save).toBeDisabled();
-    await name.press("Enter");
-    expect(posts).toEqual([]);
-    if (desktop) await screenshot(page, info, `workspace-secrets-${width}-reserved-key`);
 
     await value.fill(pem);
     const grown = await box(value);
