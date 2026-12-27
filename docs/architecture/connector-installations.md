@@ -88,7 +88,9 @@ issue's status after final approval.
 Factory managers can inspect the selected resource's ingress and outbound
 history. The panel shows retained delivery state, a bounded reason, and retry
 timing. Linear discovery shows the next scan, a current provider cooldown, or a
-sanitized failure that still belongs to the current scan configuration.
+sanitized failure that still belongs to the current scan configuration. It
+shows discovery as disabled after a factory release until the issue rules are
+saved again.
 **Schedule retry** advances one eligible receipt within its original
 retry window. **Schedule status check** schedules an observation for a delivery
 whose result remains unknown. Both actions preserve existing attempts, and the

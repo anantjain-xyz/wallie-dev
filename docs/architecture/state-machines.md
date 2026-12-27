@@ -1673,6 +1673,7 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 2. A page and its cursor commit together.
 3. A mapped project owns its issues ahead of its team.
 4. A service admission permit does not outlive its transaction.
+5. The settings and the connector history report an enabled configuration as off while its pinned digest is not the active one. The stored `enabled` does not change, so activating the pinned definition again resumes it.
 
 **Retry, race and double-submit behaviour**: a late or duplicate page gets `PT409` and admits nothing. New credential material has no cooldown. The key's viewer must match the linked service actor.
 

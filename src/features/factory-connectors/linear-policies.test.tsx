@@ -67,6 +67,7 @@ afterEach(() => {
 });
 
 function fixture({
+  enabled = true,
   failLabels = false,
   savedState = starting.id,
   savedFromState = "",
@@ -84,7 +85,7 @@ function fixture({
       return Response.json({
         revision: 2,
         mappingRevision: 4,
-        enabled: true,
+        enabled,
         stateIds: [savedState],
         labelId: label.id,
         serviceActorId: id(10),
@@ -117,6 +118,54 @@ function fixture({
   });
   return writes;
 }
+
+it("says why intake is off after a release and turns it on again when the rules are saved", async () => {
+  const writes = fixture({ enabled: false });
+  const user = userEvent.setup();
+  render(
+    <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
+  );
+  await user.click(screen.getByText("Linear routing and outcomes"));
+
+  expect(await screen.findByText(/turns off .* when the factory release changes/i)).toBeVisible();
+  const intake = screen.getByRole("checkbox", { name: "Start sessions from matching issues" });
+  expect(intake).not.toBeChecked();
+  await screen.findByRole("button", { name: "Linear statuses 1 selected" });
+  await user.click(intake);
+  await user.click(screen.getByRole("button", { name: "Save issue rules" }));
+
+  await screen.findByText("Issue rules saved.");
+  expect(writes).toEqual([
+    {
+      url: `${endpoint}/linear-discovery/${resource.id}`,
+      command: {
+        expectedRevision: 2,
+        mappingRevision: 4,
+        enabled: true,
+        stateIds: [starting.id],
+        labelId: label.id,
+        serviceActorId: id(10),
+      },
+    },
+  ]);
+  expect(screen.queryByText(/when the factory release changes/i)).toBeNull();
+});
+
+// Rules reported off can still be stored on, and going back a release would resume them.
+it("keeps intake off for good with saved filters that could not be verified", async () => {
+  const writes = fixture({ enabled: false, savedState: savedStateId });
+  const user = userEvent.setup();
+  render(
+    <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
+  );
+  await user.click(screen.getByText("Linear routing and outcomes"));
+  await user.click(await screen.findByRole("button", { name: "Save issue rules" }));
+
+  await screen.findByText("New sessions from Linear issues are off.");
+  expect(writes).toMatchObject([
+    { command: { expectedRevision: 2, enabled: false, stateIds: [savedStateId] } },
+  ]);
+});
 
 it("keeps an unavailable saved state and retries labels without losing the intake draft", async () => {
   const writes = fixture({ failLabels: true, savedState: savedStateId });

@@ -222,7 +222,10 @@ function DiscoveryForm({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const disabling = !enabled && saved.enabled;
+    const unedited =
+      stateIds.join() === saved.stateIds.join() && (labelId || null) === saved.labelId;
+    // Rules reported off can still be stored on, and going back a release would resume them.
+    const disabling = !enabled && (saved.enabled || unedited);
     const nextErrors = disabling
       ? {}
       : {
@@ -272,6 +275,13 @@ function DiscoveryForm({
         />
         Start sessions from matching issues
       </label>
+      {expectedRevision > 0 && !saved.enabled ? (
+        <p className="text-sm text-muted">
+          Issue intake turns off when you stop it, or when the factory release changes. To turn it
+          on, select the checkbox and save. Going back to an earlier release can also turn it on,
+          unless you save with the checkbox cleared.
+        </p>
+      ) : null}
       <MultiSelectField
         description="Choose 1–20 Linear statuses. Only matching issues can start sessions here."
         disabled={save.isBusy}
