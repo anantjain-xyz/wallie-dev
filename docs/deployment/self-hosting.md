@@ -183,13 +183,18 @@ This mirrors the [README → Create a GitHub App](../../README.md#5-create-a-git
   - **Contents** → **Read and write** — repo onboarding creates branches, trees, and commits (`src/lib/repo-onboarding/server.ts`); merging a session's PR on final approval also needs it.
   - **Pull requests** → **Read and write** — onboarding opens a setup PR, session completion opens PRs (`src/lib/pipeline/pull-request.ts`), and final approval squash-merges them (`src/lib/pipeline/pr-merge.ts`); webhook ingestion also reads PR state. Wallie does not request the **Workflows** permission, so a PR that changes `.github/workflows` is not merged and the session shows `workflow_permission`; merge those on GitHub.
   - **Issues** → **Read-only** for labeled requests and comment webhooks. Use **Read and write** to publish replies on GitHub issues.
+  - **Checks** → **Read-only**, to read check runs and the Apps that reported them.
+  - **Commit statuses** → **Read-only**, to read commit status contexts.
+  - **Actions** → **Read-only**, to verify the workflow event behind GitHub Actions checks.
   - **Metadata** → **Read-only** (mandatory, set automatically).
   - **Deployments** → **Read-only**, with the `Deployment status` event, to record production deployments for Analytics' time to deploy ([GitHub deployments](../architecture/factory-outcomes.md#github-deployments)).
 - **Organization permissions:** **Members** → **Read-only**, so Wallie can verify active organization ownership. Existing installations must approve the added permission.
-- **Subscribe to events:** `Issues`, `Issue comment`, `Pull request`
+- **Subscribe to events:** `Check run`, `Check suite`, `Status`, `Issues`, `Issue comment`, `Pull request`, `Pull request review`, `Pull request review comment`, `Pull request review thread`, `Push`, and `Deployment status`. GitHub delivers the installation events automatically.
 - **Where can this app be installed?** "Any account" if you want others to install it; "Only this account" for a private deployment.
 
-For an existing installation, have the installation owner approve the requested **Issues** access. Apply the configured label to a test issue in a connected repository and add a test comment. In the App settings, open **Recent Deliveries** and confirm the `issues.labeled` and `issue_comment.created` deliveries. [GitHub App permission changes](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app#about-changes-to-permissions)
+Without read access to **Contents**, **Checks**, **Commit statuses** and **Pull requests**, Wallie cannot verify a pull request, and a pipeline whose delivery policy gates final approval cannot finish. See [PR verification](../architecture/github-pr-verification.md#github-app-access).
+
+If you add permissions to an existing App, each installation owner must approve them on GitHub before they take effect. Apply the configured label to a test issue in a connected repository and add a test comment. In the App settings, open **Recent Deliveries** and confirm the `issues.labeled` and `issue_comment.created` deliveries. [GitHub App permission changes](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app#about-changes-to-permissions)
 
 After creating it: copy the **App ID** → `GITHUB_APP_ID` and **Client ID** → `GITHUB_APP_CLIENT_ID`, generate a client secret → `GITHUB_APP_CLIENT_SECRET`, generate a private key and put its PEM contents in `GITHUB_APP_PRIVATE_KEY` (PKCS#1 and PKCS#8 are both accepted; escape newlines as `\n` if you inline it), and redeploy both services so the new env vars take effect.
 
