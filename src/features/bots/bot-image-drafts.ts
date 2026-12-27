@@ -12,7 +12,6 @@ export type BotImageDraft = {
   /** This tab's key for the thumbnail. */
   clientId: string;
   fileName: string;
-  sizeBytes: number;
   /** An object URL of the local file, or the image route once sent. */
   previewUrl: string;
   status: "uploading" | "ready" | "error";

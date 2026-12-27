@@ -26,7 +26,6 @@ afterEach(() => {
 
 const summary: BotThreadSummaryView = {
   text: "- Asked about #12 <b>Fix</b> the **flaky** test.\n- Prefers short answers.",
-  coversThroughSequence: 24,
   coversThroughAt: "2026-12-18T09:00:00.000Z",
   writtenAt: "2026-12-19T10:00:00.000Z",
 };

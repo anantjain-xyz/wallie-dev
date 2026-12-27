@@ -45,14 +45,13 @@ function scrollParent(element: HTMLElement) {
  */
 export function BotAutoGrowTextarea({
   className,
-  maxRows = 12,
-  minRows = 2,
-  style,
+  maxRows,
+  minRows,
   value,
   ...props
-}: Omit<ComponentProps<"textarea">, "value"> & {
-  maxRows?: number;
-  minRows?: number;
+}: Omit<ComponentProps<"textarea">, "style" | "value"> & {
+  maxRows: number;
+  minRows: number;
   value: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -75,7 +74,6 @@ export function BotAutoGrowTextarea({
       style={{
         minHeight: `calc(${minRows}lh + 1.5rem + 2px)`,
         maxHeight: `calc(${maxRows}lh + 1.5rem + 2px)`,
-        ...style,
       }}
       value={value}
     />

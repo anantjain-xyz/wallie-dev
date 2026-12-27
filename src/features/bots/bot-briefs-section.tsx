@@ -67,9 +67,6 @@ export function BotBriefsSection({
 
   const loadOnMount = useRef(load);
   useEffect(() => {
-    loadOnMount.current = load;
-  });
-  useEffect(() => {
     void loadOnMount.current();
     return () => loadRef.current?.abort();
   }, []);

@@ -153,7 +153,6 @@ describe("bot settings state", () => {
   it("shows the counter from 80% of the limit and how far over it is", () => {
     expect(botInstructionsCounter("a".repeat(BOT_INSTRUCTIONS_COUNTER_FROM - 1))).toBeNull();
     expect(botInstructionsCounter("a".repeat(BOT_INSTRUCTIONS_COUNTER_FROM))).toEqual({
-      length: 16_000,
       over: 0,
       text: "16,000 / 20,000",
     });

@@ -6,19 +6,13 @@ import { MicIcon } from "@/components/shared/icons/mic-icon";
 import { Spinner } from "@/components/shared/spinner";
 import { useDictationAvailability } from "@/components/dictation/dictation-availability-context";
 import { useDictation } from "@/features/dictation/use-dictation";
-import { cn } from "@/lib/utils";
 
 export type DictationButtonProps = {
   /** Set false to cancel any active recording, e.g. when a sheet closes. */
   active?: boolean;
-  className?: string;
   disabled?: boolean;
-  /** Test override; defaults to the workspace context. */
-  enabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
   onTranscript: (text: string) => void;
-  /** Test override; defaults to the active workspace from context. */
-  workspaceId?: string;
 };
 
 function formatElapsed(totalSeconds: number) {
@@ -53,36 +47,31 @@ function RecordingWaveform({ levels }: { levels: number[] }) {
  */
 export function DictationButton({
   active,
-  className,
   disabled = false,
-  enabled,
   onBusyChange,
   onTranscript,
-  workspaceId,
 }: DictationButtonProps) {
-  const availability = useDictationAvailability();
-  const resolvedEnabled = enabled ?? availability.enabled;
-  const resolvedWorkspaceId = workspaceId ?? availability.workspaceId;
+  const { enabled, workspaceId } = useDictationAvailability();
   const statusId = useId();
   const { cancel, clearError, elapsedSeconds, error, levels, start, state, stop, supported } =
     useDictation({
       onBusyChange,
       onTranscript,
-      workspaceId: resolvedWorkspaceId,
+      workspaceId,
     });
 
   useEffect(() => {
     if (active === false) cancel();
   }, [active, cancel]);
 
-  if (!resolvedEnabled || !resolvedWorkspaceId || !supported) {
+  if (!enabled || !workspaceId || !supported) {
     return null;
   }
 
   const busy = state === "requesting" || state === "transcribing";
 
   return (
-    <div className={cn("min-w-0", className)} data-dictation-state={state}>
+    <div className="min-w-0" data-dictation-state={state}>
       <div className="flex flex-wrap items-center gap-1">
         <span aria-live="polite" className="sr-only" id={statusId}>
           {state === "requesting"

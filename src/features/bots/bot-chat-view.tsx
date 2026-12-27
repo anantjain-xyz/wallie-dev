@@ -25,7 +25,7 @@ import { allowsMotion } from "@/components/ui/motion";
 import { Tooltip } from "@/components/ui/tooltip";
 import { insertDictatedText } from "@/features/dictation/text-insertion";
 import type { WallieRealtimeConnectionState } from "@/features/wallie/activity-summary";
-import { BOT_OPENROUTER_SECRET_NAME } from "@/lib/bots/contracts";
+import { BOT_OPENROUTER_SECRET_NAME, codePointLength } from "@/lib/bots/contracts";
 import { BOT_MESSAGE_MAX_IMAGES, botImageApiPath } from "@/lib/bots/image-contracts";
 import { workspaceIntegrationsPath, workspaceUsageAndRetentionPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils";
 import type { BotActionCard } from "./bot-card-actions";
 import { botNoticeKindForError, type BotNoticeKind } from "@/lib/bots/message-payload";
 import { BotCardView } from "./bot-card";
-import { BotComposer } from "./bot-composer";
+import { BOT_COMPOSER_COUNTER_FROM, BotComposer } from "./bot-composer";
 import {
   botImagesSettled,
   checkBotImageFiles,
@@ -43,13 +43,7 @@ import {
 } from "./bot-image-drafts";
 import { BotSessionEventRow } from "./bot-event-row";
 import { BotMemoryNoticeView, botMemoryAnnouncement, botSavedNoteState } from "./bot-memory-notice";
-import {
-  BOT_ROW_GRID,
-  BotActivity,
-  BotDayLine,
-  BotMemberRow,
-  BotMessageGroup,
-} from "./bot-message-group";
+import { BOT_ROW_GRID, BotDayLine, BotMemberRow, BotMessageGroup } from "./bot-message-group";
 import { BotSpendNotice, botSpendNoticeTitle } from "./bot-spend-notice";
 import {
   botRetryErrorCopy,
@@ -73,7 +67,6 @@ import {
 import {
   botActiveTurnId,
   botForgottenNoteIds,
-  botMessageLength,
   botReplyStreamView,
   botRetryableTurnId,
   botStopPending,
@@ -106,7 +99,6 @@ export const BOT_STARTER_PROMPTS = [
 ] as const;
 
 const PINNED_THRESHOLD_PX = 64;
-const COUNTER_FROM = BOT_MESSAGE_MAX_CHARACTERS - 1_000;
 
 export type BotOlderStatus = "idle" | "loading" | "error";
 
@@ -424,7 +416,7 @@ export function BotChatView({
   // The name or job is cut short, measured as the pointer arrives: the tooltip shows them whole.
   const [clipped, setClipped] = useState(false);
   const empty = !state.messages.length && !state.pending.length && !state.hasOlder && !working;
-  const length = botMessageLength(draft);
+  const length = codePointLength(draft);
   const overLimit = length > BOT_MESSAGE_MAX_CHARACTERS;
   const imageHint = imageDrafts.some((image) => image.status === "uploading")
     ? "Send is available once the images finish uploading."
@@ -658,7 +650,6 @@ export function BotChatView({
         file,
         fileName: file.name || "image",
         previewUrl,
-        sizeBytes: file.size,
         status: "uploading",
       };
     });
@@ -746,7 +737,6 @@ export function BotChatView({
             fileName: image.fileName,
             image,
             previewUrl: image.previewUrl ?? botImageApiPath(state.bot.id, image.id),
-            sizeBytes: image.sizeBytes,
             status: "ready",
           }),
         );
@@ -823,7 +813,7 @@ export function BotChatView({
   const describedBy = [
     draftError ? errorId : null,
     composerDisabled ? null : hintId,
-    length >= COUNTER_FROM ? counterId : null,
+    length >= BOT_COMPOSER_COUNTER_FROM ? counterId : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -862,7 +852,6 @@ export function BotChatView({
       retries,
       retriedTurnIds,
       retryableTurnId,
-      toolStepsOpen,
     }),
     [
       botName,
@@ -888,7 +877,6 @@ export function BotChatView({
       retryCardRecord,
       retryTurn,
       spendSettingsHref,
-      toolStepsOpen,
     ],
   );
 
@@ -1304,7 +1292,6 @@ type RowProps = {
   /** The one failed turn that offers Try again now, if any. */
   retryableTurnId: string | null;
   row: BotThreadRow;
-  toolStepsOpen: boolean;
 };
 
 /** What cards, notices and outcomes show beside their own row: the same for the whole thread. */
@@ -1321,8 +1308,6 @@ function BotThreadRowView({ row }: { row: BotThreadRow }) {
   switch (row.type) {
     case "message":
       return <BotMessageView {...props} message={row.message} />;
-    case "tools":
-      return <BotActivity defaultOpen={props.toolStepsOpen} steps={row.steps} />;
     case "card":
       return (
         <BotCardView
@@ -1343,7 +1328,9 @@ function BotThreadRowView({ row }: { row: BotThreadRow }) {
       );
     case "turn-outcome":
       return <BotTurnOutcome {...props} outcome={row.outcome} turn={row.turn} />;
-    // The member's messages, sent or not, are `BotMemberRow`s.
+    // `BotMessageGroup` draws the tool steps, and the member's messages, sent
+    // or not, are `BotMemberRow`s.
+    case "tools":
     case "pending":
       return null;
   }
@@ -1398,12 +1385,11 @@ function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMe
           )}
         />
       );
-    // Cards are rows of their own; a resolution only settles its card.
+    // Cards and tool steps are rows of their own; a resolution only settles its card.
     case "card":
     case "card_resolution":
-      return null;
     case "tool_step":
-      return <BotActivity defaultOpen={false} steps={[message]} />;
+      return null;
   }
 }
 
@@ -1548,8 +1534,8 @@ export function BotProblemNotice({
 
 /**
  * A failed or canceled turn that posted no notice of its own (`message_conflict`,
- * an archive). A turn the member stopped is not a problem: its group says
- * "Stopped" beside the time, and this row shows nothing.
+ * an archive). A turn the member stopped never gets here: its group says
+ * "Stopped" beside the time.
  */
 function BotTurnOutcome({
   outcome,
@@ -1557,7 +1543,6 @@ function BotTurnOutcome({
   ...props
 }: RowProps & { outcome: BotTurnOutcomeKind; turn: BotTurnView }) {
   const { botName, canManageWorkspace, initialNow, integrationsHref, spendSettingsHref } = props;
-  if (outcome === "stopped") return null;
   const kind = botNoticeKindForError(turn.errorCode);
   return (
     <div data-bot-turn-outcome={turn.status}>

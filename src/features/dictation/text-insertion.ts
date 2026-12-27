@@ -32,8 +32,8 @@ export function insertDictatedText({
 
   const before = currentValue.slice(0, start);
   const after = currentValue.slice(end);
-  const needsLeadingSpace = before.length > 0 && !/\s$/.test(before) && !/^\s/.test(normalized);
-  const needsTrailingSpace = after.length > 0 && !/^\s/.test(after) && !/\s$/.test(normalized);
+  const needsLeadingSpace = before.length > 0 && !/\s$/.test(before);
+  const needsTrailingSpace = after.length > 0 && !/^\s/.test(after);
   const inserted = `${needsLeadingSpace ? " " : ""}${normalized}${needsTrailingSpace ? " " : ""}`;
 
   return {

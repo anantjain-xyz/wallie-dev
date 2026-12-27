@@ -260,7 +260,7 @@ describe("pending Inbox subscription", () => {
     await settle();
     const control = latestControl();
 
-    subscription.dispose();
+    stop!();
     expect(control.cleanup).toHaveBeenCalledOnce();
 
     trigger("sessions", "UPDATE");
@@ -273,7 +273,7 @@ describe("pending Inbox subscription", () => {
     const { subscription } = setup(fetchCounts);
     await settle();
 
-    subscription.dispose();
+    stop!();
     stop = subscription.start();
     await settle();
 

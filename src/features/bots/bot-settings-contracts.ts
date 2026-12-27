@@ -1,22 +1,14 @@
-import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/lib/bots/contracts";
+import { BOT_INSTRUCTIONS_MAX_CHARACTERS, codePointLength } from "@/lib/bots/contracts";
 import type { BotMemberSpend, BotSpendAxis } from "@/lib/bots/spend-contracts";
 
 import type { BotTurnView } from "./bot-thread-contracts";
+import { responseCode } from "./response-code";
 
 /**
  * The settings surface of the Wallie tab: the owner's instructions and what
  * their bot used (docs/architecture/bots.md). Client-safe: types, paths, and
  * the pure rules the form and the usage block share with the routes.
  */
-
-export { BOT_INSTRUCTIONS_MAX_CHARACTERS };
-
-/**
- * One usage axis over a window, from the usage ledger: `sum` covers the model
- * calls that recorded it and is null when none did; a call that did not
- * record it is unknown, never zero.
- */
-export type BotUsageAxis = BotSpendAxis;
 
 export type BotUsageWindowName = "24h" | "7d" | "30d";
 
@@ -26,9 +18,9 @@ export type BotUsageWindow = {
   turns: { finished: number; succeeded: number; failed: number; canceled: number };
   /** Model calls begun in the window, by every attempt, including ones whose answer never arrived. */
   modelCalls: number;
-  inputTokens: BotUsageAxis;
-  outputTokens: BotUsageAxis;
-  costUsd: BotUsageAxis;
+  inputTokens: BotSpendAxis;
+  outputTokens: BotSpendAxis;
+  costUsd: BotSpendAxis;
 };
 
 export type BotUsageSummary = {
@@ -65,11 +57,6 @@ export function botTurnStopApiPath(botId: string, turnId: string) {
   return `/api/bots/${encodeURIComponent(botId)}/turns/${encodeURIComponent(turnId)}/stop`;
 }
 
-/** Code points, as Postgres `length` counts them. */
-export function botInstructionsLength(text: string) {
-  return Array.from(text).length;
-}
-
 /**
  * What `set_bot_instructions` stores for this text: `\n` line endings, and
  * spaces, tabs and line breaks trimmed from both ends.
@@ -87,7 +74,7 @@ export type BotInstructionsProblem = "too_long" | "control_characters";
 export function botInstructionsProblem(text: string): BotInstructionsProblem | null {
   const normalized = normalizeBotInstructions(text);
   if (REFUSED_CONTROL.test(normalized)) return "control_characters";
-  if (botInstructionsLength(normalized) > BOT_INSTRUCTIONS_MAX_CHARACTERS) return "too_long";
+  if (codePointLength(normalized) > BOT_INSTRUCTIONS_MAX_CHARACTERS) return "too_long";
   return null;
 }
 
@@ -162,12 +149,6 @@ export const BOT_RETRY_ERROR_STATUS = {
   network: 503,
   server: 500,
 } as const satisfies Record<BotRetryErrorCode, number>;
-
-function responseCode(body: unknown) {
-  return body && typeof body === "object" && "code" in body && typeof body.code === "string"
-    ? body.code
-    : null;
-}
 
 /** Reads a settings failure on the client; anything unrecognised is a server error. */
 export function botSettingsErrorFromResponse(status: number, body: unknown): BotSettingsErrorCode {

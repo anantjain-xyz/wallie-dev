@@ -107,7 +107,6 @@ describe("ArchivedBotsPanel", () => {
       reportVerifiedUnread: vi.fn(),
       refresh: vi.fn(),
       start: () => () => {},
-      dispose: vi.fn(),
     };
     render(
       <BotUnreadContext.Provider value={subscription}>

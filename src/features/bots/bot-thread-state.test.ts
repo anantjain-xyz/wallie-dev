@@ -6,7 +6,6 @@ import { testCard, testCardMessage, testNewSessionCard, testResolution } from ".
 import type { BotThreadMessage, BotThreadPage, BotTurnView } from "./bot-thread-contracts";
 import {
   botCardStatus,
-  botMessageLength,
   botThreadReducer,
   type BotThreadAction,
   botThreadSyncedThrough,
@@ -342,7 +341,6 @@ describe("bot thread state", () => {
   });
 
   it("counts and trims a draft the way post_bot_message does", () => {
-    expect(botMessageLength("👋🏽 hi")).toBe(5);
     expect(sendableBotMessage(" \n\t ")).toBeNull();
     expect(sendableBotMessage("\n  hello\n world \n")).toBe("hello\n world");
     expect(sendableBotMessage("\u00a0")).toBe("\u00a0");

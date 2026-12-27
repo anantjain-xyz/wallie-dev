@@ -7,6 +7,14 @@ export const RECOVERY_WATCHDOG_MS = 30_000;
 export const INITIAL_CONNECT_GRACE_MS = 6_000;
 const RETRY_DELAYS = [1_000, 2_000, 5_000, 10_000, 30_000];
 
+export function isOnline() {
+  return typeof navigator === "undefined" || navigator.onLine;
+}
+
+export function isVisible() {
+  return typeof document === "undefined" || document.visibilityState === "visible";
+}
+
 /** Busy optimistic mutations defer reconciliation without reporting an outage. */
 export class RecoveryDeferredError extends Error {}
 
@@ -53,10 +61,8 @@ export function createRealtimeRecovery(
     report?: (event: RecoveryDiagnostic) => void;
   } = {},
 ) {
-  const online = options.online ?? (() => typeof navigator === "undefined" || navigator.onLine);
-  const available =
-    options.available ??
-    (() => online() && (typeof document === "undefined" || document.visibilityState === "visible"));
+  const online = options.online ?? isOnline;
+  const available = options.available ?? (() => online() && isVisible());
   const report = options.report ?? recordRealtimeRecovery;
   const entries = new Map<string, Entry>();
   const listeners = new Set<() => void>();

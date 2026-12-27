@@ -56,7 +56,7 @@ export function BotModelSection({
   const catalog = useProviderModelCatalog(
     choosing !== null ||
       (loaded.phase === "ready" &&
-        (loaded.saved.model !== null || (loaded.saved.workspaceDefault ?? null) !== null)),
+        (loaded.saved.model !== null || loaded.saved.workspaceDefault !== null)),
   );
 
   async function load() {
@@ -82,9 +82,6 @@ export function BotModelSection({
   }
 
   const loadOnMount = useRef(load);
-  useEffect(() => {
-    loadOnMount.current = load;
-  });
   useEffect(() => {
     void loadOnMount.current();
     return () => loadRef.current?.abort();
@@ -115,7 +112,7 @@ export function BotModelSection({
         return;
       }
       const saved = body as BotModelSaved;
-      const next = { ...saved, workspaceDefault: before.workspaceDefault ?? null };
+      const next = { ...saved, workspaceDefault: before.workspaceDefault };
       setLoaded({ phase: "ready", saved: next });
       setChoosing(null);
       announce(
@@ -195,9 +192,7 @@ export function BotModelPanel({
 }) {
   const headingId = useId();
   const saved = loaded.phase === "ready" ? loaded.saved.model : null;
-  // Absent from a server that predates the workspace default.
-  const workspaceDefault =
-    loaded.phase === "ready" ? (loaded.saved.workspaceDefault ?? null) : null;
+  const workspaceDefault = loaded.phase === "ready" ? loaded.saved.workspaceDefault : null;
   const defaultLabel = botModelDefaultLabel(workspaceDefault);
   const defaultDetails =
     workspaceDefault === null

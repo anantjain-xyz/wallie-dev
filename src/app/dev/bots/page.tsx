@@ -795,7 +795,6 @@ const threadSummary: BotThreadSummaryPayload = {
       "- Proposed archiving #97; the member dismissed the card.",
       "- Open question: whether #150 should wait for the new billing API.",
     ].join("\n"),
-    coversThroughSequence: 48,
     coversThroughAt: "2026-12-17T15:42:00.000Z",
     writtenAt: "2026-12-19T09:05:00.000Z",
   },

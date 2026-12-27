@@ -6,7 +6,7 @@ import {
   subscribeDeferredAuthenticatedChannel,
 } from "@/lib/supabase/deferred-browser";
 import { factoryInboxCountsRpcSchema } from "@/lib/factories/inbox-schema";
-import { createRealtimeRecovery } from "@/features/wallie/realtime-recovery";
+import { createRealtimeRecovery, isOnline, isVisible } from "@/features/wallie/realtime-recovery";
 
 export const PENDING_INBOX_ACCESS_RECHECK_MS = 30_000;
 
@@ -39,14 +39,6 @@ export class PendingInboxFetchError extends Error {
     super(`Inbox counts request failed with ${status}.`);
     this.status = status;
   }
-}
-
-function defaultOnline() {
-  return typeof navigator === "undefined" || navigator.onLine;
-}
-
-function defaultVisible() {
-  return typeof document === "undefined" || document.visibilityState === "visible";
 }
 
 /**
@@ -84,7 +76,6 @@ export type PendingInboxSubscription = {
   getServerSnapshot: () => PendingInboxSnapshot;
   reportVerifiedCounts: (counts: PendingInboxCounts) => void;
   start: () => () => void;
-  dispose: () => void;
 };
 
 function sameSnapshot(left: PendingInboxSnapshot, right: PendingInboxSnapshot) {
@@ -105,8 +96,8 @@ export function createPendingInboxSubscription(
   options: PendingInboxSubscriptionOptions,
 ): PendingInboxSubscription {
   const { workspaceId, memberId, config } = options;
-  const online = options.online ?? defaultOnline;
-  const visible = options.visible ?? defaultVisible;
+  const online = options.online ?? isOnline;
+  const visible = options.visible ?? isVisible;
   const now = options.now ?? Date.now;
   const loadCounts =
     options.fetchCounts ??
@@ -290,9 +281,6 @@ export function createPendingInboxSubscription(
         cleanup = null;
       };
       return cleanup;
-    },
-    dispose() {
-      cleanup?.();
     },
   };
 }

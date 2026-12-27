@@ -20,9 +20,3 @@ export function botMessageCountsAsUnread(row: {
   if ((row.kind === "message" || row.kind === "notice") && payload.final === true) return true;
   return row.kind === "notice" && payload.code === "session_event";
 }
-
-/** The badge's text: the count, or "99+" from 100. */
-export function formatBotUnreadCount(count: number) {
-  const value = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
-  return value >= 100 ? "99+" : String(value);
-}

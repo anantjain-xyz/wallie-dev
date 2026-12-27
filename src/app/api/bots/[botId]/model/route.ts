@@ -2,12 +2,11 @@ import { z } from "zod";
 
 import {
   BOT_MODEL_ERROR_STATUS,
-  BOT_MODEL_ID_MAX_LENGTH,
-  BOT_MODEL_ID_PATTERN,
   type BotModelErrorCode,
   type BotModelPayload,
   type BotModelSaved,
 } from "@/features/bots/bot-model-contracts";
+import { BOT_MODEL_ID_MAX_LENGTH, BOT_MODEL_ID_PATTERN } from "@/lib/bots/contracts";
 import { workspaceBotModelSchema } from "@/lib/bots/workspace-model-contracts";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";

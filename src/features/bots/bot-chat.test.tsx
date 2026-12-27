@@ -34,6 +34,7 @@ function renderChat(initialPage: BotThreadPage) {
       canManageWorkspace
       initialNow={new Date().toISOString()}
       initialPage={initialPage}
+      workspaceId="workspace-1"
       workspaceSlug="acme"
     />,
   );

@@ -48,7 +48,6 @@ function fixtureSubscription(snapshot: BotUnreadSnapshot): BotUnreadSubscription
     reportVerifiedUnread: () => {},
     refresh: () => {},
     start: () => () => {},
-    dispose: () => {},
   };
 }
 

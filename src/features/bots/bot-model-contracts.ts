@@ -1,11 +1,11 @@
 import { BOT_MODEL_ID_MAX_LENGTH, BOT_MODEL_ID_PATTERN } from "@/lib/bots/contracts";
 
+import { responseCode } from "./response-code";
+
 /**
  * The Model section of a bot's settings (docs/architecture/bots.md, "Model"):
  * `GET`/`PUT /api/bots/<botId>/model`. Client-safe.
  */
-
-export { BOT_MODEL_ID_MAX_LENGTH, BOT_MODEL_ID_PATTERN };
 
 /**
  * `GET` answers the owner's choice and its revision. `model` is an exact
@@ -73,10 +73,7 @@ export function botModelOfCatalogId(catalogId: string) {
 
 /** Reads a failure on the client; anything unrecognised is a server error. */
 export function botModelErrorFromResponse(status: number, body: unknown): BotModelErrorCode {
-  const code =
-    body && typeof body === "object" && "code" in body && typeof body.code === "string"
-      ? body.code
-      : null;
+  const code = responseCode(body);
   if (code && code in BOT_MODEL_ERROR_STATUS) return code as BotModelErrorCode;
   if (status === 401) return "unauthenticated";
   // `enforceRateLimit` answers 429 without a code.
