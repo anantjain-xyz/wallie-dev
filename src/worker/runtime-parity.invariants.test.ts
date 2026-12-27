@@ -59,7 +59,9 @@ const COUNTERPARTS = new Map([
 describe("Node and Cloudflare worker parity", () => {
   // Fix: ace7dc53 (#600)
   it("the Cloudflare worker calls every database task of the Node worker's loops and reconciliation sweep, or its named counterpart", () => {
-    const sources = ["./index.ts", "./reconciliation.ts", "./connector-drains.ts"].map(importedCalls);
+    const sources = ["./index.ts", "./reconciliation.ts", "./connector-drains.ts"].map(
+      importedCalls,
+    );
     expect(sources.flatMap(({ unknown }) => unknown)).toEqual([]);
     const node = new Set(sources.flatMap(({ database }) => [...database]));
     // The tasks of these two are the ones read from reconciliation.ts and connector-drains.ts.
