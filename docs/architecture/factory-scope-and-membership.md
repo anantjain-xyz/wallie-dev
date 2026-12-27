@@ -29,7 +29,8 @@ review threads, git/PR/validation lineage and validation storage objects.
 Child rows inherit the session's factory fence through
 `internal.can_access_session(session_id)`. Repository profiles, onboarding
 status, and repository capability checks inherit access from their repository.
-The `sessions` and `agent_runs` read policies apply the same rule through
+The `sessions`, `agent_runs`, `github_repositories` and
+`workspace_repository_profiles` read policies apply the same rule through
 `internal.current_user_factory_ids()`, the set of factories
 `can_access_factory` admits, resolved once per statement (see
 [database-and-rls.md](database-and-rls.md)).
