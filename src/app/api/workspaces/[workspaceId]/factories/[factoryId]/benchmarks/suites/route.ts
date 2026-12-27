@@ -10,15 +10,10 @@ import {
   resolveFactoryRouteContext,
 } from "@/lib/factories/route-context";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { Tables } from "@/lib/supabase/database.types";
 
 import { benchmarkMutationFailure, readBenchmarkCommand } from "../mutation-responses";
 
 type RouteContext = { params: Promise<{ workspaceId: string; factoryId: string }> };
-type SuiteRevision = Pick<
-  Tables<"factory_benchmark_suite_revisions">,
-  "id" | "suite_id" | "revision_number"
->;
 
 const refreshQuery = z
   .object({
@@ -120,7 +115,7 @@ export async function POST(request: Request, { params }: RouteContext) {
               }
             : { p_preserve_selection: true }),
       })
-      .single<SuiteRevision>();
+      .single();
     if (error?.code === "PT412") {
       return Response.json(
         {

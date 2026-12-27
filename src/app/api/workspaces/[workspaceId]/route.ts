@@ -60,14 +60,11 @@ export async function PATCH(request: Request, context: WorkspaceRouteContext) {
     );
   }
 
-  return NextResponse.json(
-    {
-      id: updatedRow.id,
-      name: updatedRow.name,
-      updatedAt: updatedRow.updated_at,
-    },
-    { status: 200 },
-  );
+  return NextResponse.json({
+    id: updatedRow.id,
+    name: updatedRow.name,
+    updatedAt: updatedRow.updated_at,
+  });
 }
 
 export async function DELETE(request: Request, context: WorkspaceRouteContext) {

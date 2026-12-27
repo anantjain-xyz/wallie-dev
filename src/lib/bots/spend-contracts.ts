@@ -51,7 +51,6 @@ export const botSpendAxisSchema = z
 /** A member's last 24 hours across all their bots in the workspace, against the limits. */
 export type BotMemberSpend = {
   asOf: string;
-  since: string;
   limits: {
     /** Null: no dollar limit. */
     dailyLimitUsd: number | null;
@@ -94,7 +93,6 @@ export const botMemberSpendSchema = z
   .transform(
     (report): BotMemberSpend => ({
       asOf: report.as_of,
-      since: report.since,
       limits: {
         dailyLimitUsd: report.limits.daily_limit_usd,
         dailyModelCalls: report.limits.daily_model_calls,

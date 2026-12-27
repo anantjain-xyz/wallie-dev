@@ -7,8 +7,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type RouteContext = { params: Promise<{ workspaceId: string; factoryId: string }> };
 
-// Retention deletes run content, so reading and saving it stays limited to
-// workspace owners and admins, as it was when limits were workspace-wide.
+// Retention deletes run content, so reading and saving it is limited to
+// workspace owners and admins.
 const managerOnly = { requireManager: true } as const;
 
 export async function GET(_request: Request, { params }: RouteContext) {

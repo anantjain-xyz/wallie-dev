@@ -7,15 +7,10 @@ import {
   resolveFactoryRouteContext,
 } from "@/lib/factories/route-context";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { Tables } from "@/lib/supabase/database.types";
 
 import { benchmarkMutationFailure, readBenchmarkCommand } from "../mutation-responses";
 
 type RouteContext = { params: Promise<{ workspaceId: string; factoryId: string }> };
-type TaskRevision = Pick<
-  Tables<"factory_benchmark_task_revisions">,
-  "id" | "task_id" | "revision_number"
->;
 
 export async function POST(request: Request, { params }: RouteContext) {
   try {
@@ -57,7 +52,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           ? {}
           : { p_eligibility_reason: base.eligibility_reason }),
       })
-      .single<TaskRevision>();
+      .single();
     if (error) throw error;
     const result = benchmarkTaskMutationResultSchema.parse({
       taskId: data.task_id,

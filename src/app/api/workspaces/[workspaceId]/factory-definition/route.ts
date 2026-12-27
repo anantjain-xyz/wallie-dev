@@ -145,9 +145,9 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
       .lte("activation_number", throughActivationNumber)
       .limit(limit + 1);
     if (historyError) throw historyError;
-    const activations = (history ?? []).slice(0, limit).map(summarizeActivation);
+    const activations = history.slice(0, limit).map(summarizeActivation);
     const nextBeforeActivationNumber =
-      (history?.length ?? 0) > limit ? activations[limit - 1].activationNumber : null;
+      history.length > limit ? activations[limit - 1].activationNumber : null;
     return Response.json(
       { factoryId: factory.id, currentActivation, activations, nextBeforeActivationNumber },
       { headers },

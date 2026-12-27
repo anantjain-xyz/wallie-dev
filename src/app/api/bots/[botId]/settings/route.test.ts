@@ -107,7 +107,6 @@ describe("bot settings route: GET", () => {
         windows: [
           {
             window: "24h",
-            since: "2026-12-19T10:00:00.000Z",
             turns: { finished: 3, succeeded: 2, failed: 1, canceled: 0 },
             modelCalls: 3,
             inputTokens: { sum: 30, recordedCalls: 2, notRecordedCalls: 1 },
@@ -120,7 +119,6 @@ describe("bot settings route: GET", () => {
       },
       spend: {
         asOf: spend.as_of,
-        since: spend.since,
         limits: { dailyLimitUsd: 5, dailyModelCalls: 2000, defaultDailyModelCalls: 2000 },
         bots: 2,
         modelCalls: 7,

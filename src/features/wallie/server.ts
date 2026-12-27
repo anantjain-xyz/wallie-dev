@@ -138,7 +138,6 @@ async function loadAttemptOrdinalsByRunId(admin: AdminClient, sessionId: string)
 
 export async function loadWallieRunPage(input: {
   cursor?: WallieRunCursor | null;
-  memberIndex: ReturnType<typeof buildWorkspaceMemberIndex>;
   sessionId: string;
   supabase: SupabaseServerClient;
 }): Promise<WallieRunPage> {
@@ -195,7 +194,7 @@ export async function loadWallieRunPage(input: {
   if (failures.error) throw failures.error;
   const runs = buildWallieSessionData({
     sessionGithubRepositoryId: null,
-    memberIndex: input.memberIndex,
+    memberIndex: new Map(),
     messages: failures.data ?? [],
     loadedMessageRunIds: [],
     repository: null,
@@ -214,7 +213,6 @@ export async function loadWallieSessionData(input: {
 }) {
   const admin = createSupabaseAdminClient();
   const runPagePromise = loadWallieRunPage({
-    memberIndex: new Map(),
     sessionId: input.session.id,
     supabase: input.supabase,
   });

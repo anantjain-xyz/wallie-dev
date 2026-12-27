@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { botMessageImageBucket } from "@/lib/storage/bot-message-image";
+import { inlineContentDisposition } from "@/lib/storage/image-upload";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -53,7 +54,7 @@ export async function GET(_request: Request, { params }: Params) {
   return new Response(await data.arrayBuffer(), {
     headers: {
       "Cache-Control": "private, max-age=3600",
-      "Content-Disposition": contentDisposition(image.original_filename),
+      "Content-Disposition": inlineContentDisposition(image.original_filename),
       "Content-Security-Policy": "default-src 'none'; sandbox",
       "Content-Type": image.content_type,
       "X-Content-Type-Options": "nosniff",
@@ -96,9 +97,4 @@ export async function DELETE(_request: Request, { params }: Params) {
     await admin.from("bot_message_images").delete().eq("id", image.id);
   }
   return new Response(null, { status: 204, headers });
-}
-
-function contentDisposition(fileName: string) {
-  const asciiFallback = fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  return `inline; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 }

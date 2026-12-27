@@ -253,7 +253,6 @@ describe("loadWallieRunPage", () => {
       ],
     );
     const page = await loadWallieRunPage({
-      memberIndex: new Map(),
       sessionId: uuid(999),
       supabase: supabase as never,
     });
@@ -273,7 +272,6 @@ describe("loadWallieRunPage", () => {
   it("does not fetch activity metadata for successful runs", async () => {
     const { supabase } = client([row(1)]);
     await loadWallieRunPage({
-      memberIndex: new Map(),
       sessionId: uuid(999),
       supabase: supabase as never,
     });
@@ -285,7 +283,6 @@ describe("loadWallieRunPage", () => {
     const { supabase } = client([row(1, { status: "error" })], [], error);
     await expect(
       loadWallieRunPage({
-        memberIndex: new Map(),
         sessionId: uuid(999),
         supabase: supabase as never,
       }),
@@ -296,7 +293,6 @@ describe("loadWallieRunPage", () => {
     const branch = "wallie/build-session-1-job-job-1-attempt-2";
     const { query, supabase } = client([row(1, { branch_name: branch, stage_slug: "renamed" })]);
     const page = await loadWallieRunPage({
-      memberIndex: new Map(),
       sessionId: uuid(999),
       supabase: supabase as never,
     });
@@ -310,7 +306,6 @@ describe("loadWallieRunPage", () => {
 
     await loadWallieRunPage({
       cursor,
-      memberIndex: new Map(),
       sessionId: uuid(999),
       supabase: supabase as never,
     });
@@ -337,7 +332,6 @@ describe("loadWallieRunPage", () => {
 
     const { supabase } = client([renamed, first]);
     const page = await loadWallieRunPage({
-      memberIndex: new Map(),
       sessionId: uuid(999),
       supabase: supabase as never,
     });
@@ -362,7 +356,6 @@ describe("loadWallieRunPage", () => {
 
     const { supabase } = client(exactPage);
     const page = await loadWallieRunPage({
-      memberIndex: new Map(),
       sessionId: uuid(999),
       supabase: supabase as never,
     });
@@ -396,7 +389,6 @@ describe("loadWallieRunPage", () => {
 
     const { supabase } = client(allRuns.slice(0, WALLIE_RUN_PAGE_SIZE + 1));
     const page = await loadWallieRunPage({
-      memberIndex: new Map(),
       sessionId: uuid(999),
       supabase: supabase as never,
     });
@@ -430,7 +422,6 @@ describe("loadWallieRunPage", () => {
     const { supabase } = client(allRuns.slice(3));
     const page = await loadWallieRunPage({
       cursor: { createdAt: cursorRun.created_at, id: cursorRun.id },
-      memberIndex: new Map(),
       sessionId: uuid(999),
       supabase: supabase as never,
     });
@@ -462,7 +453,6 @@ describe("loadWallieRunPage", () => {
     const { supabase } = client([newest]);
     const page = await loadWallieRunPage({
       cursor: { createdAt: "2026-12-31T00:00:00.000Z", id: uuid(9999) },
-      memberIndex: new Map(),
       sessionId: uuid(999),
       supabase: supabase as never,
     });

@@ -378,7 +378,6 @@ describe("PUT /api/workspaces/[workspaceId]/pipeline", () => {
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({
-      duplicateStageIds: [PRODUCT_STAGE_ID],
       error: `Duplicate stage IDs: ${PRODUCT_STAGE_ID}`,
     });
   });

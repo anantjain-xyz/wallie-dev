@@ -11,6 +11,8 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
+import { workspaceBotDatabaseCode } from "../bot-database-code";
+
 export const preferredRegion = "home";
 
 type Params = { params: Promise<{ workspaceId: string }> };
@@ -20,30 +22,11 @@ const paramsSchema = z.object({ workspaceId: z.string().uuid() });
 const MAX_BODY_BYTES = 1024;
 const putSchema = z
   .object({
-    dailyLimitUsd: z.number().finite().nonnegative().max(1_000_000).nullable(),
+    dailyLimitUsd: z.number().nonnegative().max(1_000_000).nullable(),
     dailyModelCalls: z.number().int().min(0).max(10_000_000),
     expectedRevision: z.number().int().min(0).max(2_147_483_647),
   })
   .strict();
-
-/** SQLSTATEs of the spend RPCs. A workspace the viewer is not an active member of reads as missing. */
-function databaseCode(
-  code: string | undefined,
-  action: "read" | "write",
-): WorkspaceBotSpendErrorCode {
-  switch (code) {
-    case "42501":
-      return action === "read" ? "not_found" : "forbidden";
-    case "PT409":
-      return "stale";
-    case "22023":
-      return "invalid_limits";
-    case "P0010":
-      return "workspace_deleting";
-    default:
-      return "server";
-  }
-}
 
 const MESSAGES = {
   not_found: "Workspace not found.",
@@ -95,7 +78,8 @@ export async function GET(_request: Request, { params }: Params): Promise<Respon
   const read = await supabase.rpc("get_workspace_bot_spend_limits", {
     p_workspace_id: workspaceId,
   });
-  if (read.error) return failure(databaseCode(read.error.code, "read"));
+  if (read.error)
+    return failure(workspaceBotDatabaseCode(read.error.code, "read", "invalid_limits"));
   const limits = workspaceBotSpendLimitsSchema.safeParse(read.data);
   if (!limits.success) return failure("server");
 
@@ -139,7 +123,7 @@ export async function PUT(request: Request, { params }: Params): Promise<Respons
     p_daily_model_calls: input.data.dailyModelCalls,
     p_expected_revision: input.data.expectedRevision,
   });
-  if (error) return failure(databaseCode(error.code, "write"));
+  if (error) return failure(workspaceBotDatabaseCode(error.code, "write", "invalid_limits"));
   const limits = workspaceBotSpendLimitsSchema.safeParse(data);
   if (!limits.success) return failure("server");
   return Response.json({ limits: limits.data }, { headers });

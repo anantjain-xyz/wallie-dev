@@ -40,7 +40,7 @@ describe("BotBriefsSection", () => {
   it("turns briefs on with the revision it read", async () => {
     fetchMock
       .mockResolvedValueOnce(briefs(false, 4))
-      .mockResolvedValueOnce(Response.json({ enabled: true, revision: 5, canceledTurns: 0 }));
+      .mockResolvedValueOnce(Response.json({ enabled: true, revision: 5 }));
     render(<BotBriefsSection botId={botId} botName="Wallie" />);
     fireEvent.click(await screen.findByRole("switch"));
     await waitFor(() => expect(screen.getByRole("switch")).toBeChecked());
