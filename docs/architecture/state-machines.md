@@ -1678,7 +1678,7 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 
 ### Linear outbound policy
 
-**State lives in** `internal.linear_connector_outbound_policies.(revision, mapping_revision, comments_enabled, status_*)`. **Owner**: `configure_linear_connector_outbound`. Absent → configured, revision + 1 (policy and mapping CAS, `PT409`). The three status columns are set together. Each notice joins on `mapping_revision`, so disabling the resource mapping suspends the policy. Enabling the mapping moves the policy to the new mapping revision in the same transaction. `read_linear_connector_outbound_config` returns the saved policy in both states.
+**State lives in** `internal.linear_connector_outbound_policies.(revision, mapping_revision, comments_enabled, status_*)`. **Owner**: `configure_linear_connector_outbound`. Absent → configured, revision + 1 (policy and mapping CAS, `PT409`). The three status columns are set together. Each notice joins on `mapping_revision`, so disabling the resource mapping suspends the policy. Enabling the mapping moves the policy to the new mapping revision in the same transaction. `read_linear_connector_outbound_config` reports a suspended policy as off.
 
 ### Linear status mapping and stage routing
 

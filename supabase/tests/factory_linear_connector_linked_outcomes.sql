@@ -304,8 +304,9 @@ create temp table saved_linear_writes as select pg_temp.read_linear_write_config
 select ok(config @> '{"revision":3,"commentsEnabled":true}'::jsonb and config->'statusMapping' <> 'null'::jsonb,
   'comments and the status change are saved before the switch') from saved_linear_writes;
 select pg_temp.switch_linear_team(false);
-select is(pg_temp.read_linear_write_config() - 'mappingRevision', config,
-  'the settings still show the saved write rules while the team is off') from saved_linear_writes;
+select is(pg_temp.read_linear_write_config(),
+  '{"revision":3,"mappingRevision":2,"commentsEnabled":false,"statusMapping":null}'::jsonb,
+  'the settings report the write rules as off while the team is off');
 select internal.queue_linear_connector_notice(session, 'linear:while-off', 'outcome', 'Nothing is queued while off.')
 from public.sessions session where session.id = pg_temp.linear_outcome_session(104);
 select is((select count(*) from pg_temp.linear_notices(104, 'outcome') where logical_key = 'linear:while-off'), 0::bigint,

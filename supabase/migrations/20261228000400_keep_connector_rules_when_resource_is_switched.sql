@@ -13,15 +13,12 @@
 --   its rules stay on the older revision, so they remain suspended. Notices and
 --   attempts keep the revision they were created with, so work in flight is
 --   still fenced. A rule or setting that a manager turned off stays off.
--- * `public.read_linear_connector_outbound_config`: returns the saved settings
---   while the resource is off, as Linear discovery already does. Whether the
---   resource is on is reported separately.
 -- * Rules and settings of resources that are on now but were switched since the
 --   last save are moved too. Those of a resource that is off follow when it is
 --   enabled. Label rules still require the factory definition and execution
 --   grant they were saved with.
 --
--- The bodies are otherwise unchanged.
+-- The body is otherwise unchanged.
 
 set lock_timeout = '5s';
 
@@ -100,29 +97,6 @@ exception when unique_violation then
   raise exception 'Connector resource is already claimed.' using errcode = 'PT409';
 when check_violation then
   raise exception 'Connector resource is invalid.' using errcode = '22023';
-end;
-$$;
-
-create or replace function public.read_linear_connector_outbound_config(p_workspace_id uuid, p_factory_id uuid, p_actor_user_id uuid, p_resource_id uuid) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare
-  configuration jsonb;
-begin
-  perform internal.assert_factory_manager(p_workspace_id, p_factory_id, p_actor_user_id);
-  select jsonb_build_object('revision', coalesce(policy.revision, 0), 'mappingRevision', resource.current_revision,
-    'commentsEnabled', coalesce(policy.comments_enabled, false),
-    'statusMapping', case when policy.status_team_id is not null
-      then jsonb_build_object('teamId', policy.status_team_id, 'fromStateId', policy.status_from_state_id,
-        'toStateId', policy.status_to_state_id) end)
-  into configuration
-  from public.factory_connector_resources resource
-  left join internal.linear_connector_outbound_policies policy on policy.resource_id = resource.id
-  where (resource.workspace_id, resource.factory_id, resource.id, resource.provider) =
-    (p_workspace_id, p_factory_id, p_resource_id, 'linear');
-  if not found then raise exception 'Linear connector resource is unavailable.' using errcode = 'P0002'; end if;
-  return configuration;
 end;
 $$;
 
