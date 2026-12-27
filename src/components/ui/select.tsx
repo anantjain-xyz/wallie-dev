@@ -686,10 +686,13 @@ function SelectFieldOptions({
   wrap: boolean;
 }) {
   const { highlightedValue } = useSelectContext();
-  if (wrap || children.length <= WINDOW_ABOVE_OPTIONS) return children;
+  const enabled = !wrap && children.length > WINDOW_ABOVE_OPTIONS;
   return (
     <SelectOptionWindow
-      activeIndex={children.findIndex((option) => option.props.value === highlightedValue)}
+      activeIndex={
+        enabled ? children.findIndex((option) => option.props.value === highlightedValue) : -1
+      }
+      enabled={enabled}
     >
       {children}
     </SelectOptionWindow>

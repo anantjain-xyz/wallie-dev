@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 
+import { type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SelectField, type SelectOption } from "./select";
+
+type SelectFieldProps = ComponentProps<typeof SelectField>;
 
 const ROW_HEIGHT = 36;
 const repositories = (count: number): SelectOption[] =>
@@ -36,7 +39,10 @@ function scrollToRow(row: number) {
 }
 
 describe("SelectField with a long list", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it("mounts a bounded number of options and announces the size of the whole list", () => {
     render(
@@ -101,6 +107,53 @@ describe("SelectField with a long list", () => {
       for (const block of list().querySelectorAll<HTMLElement>(":scope > [aria-hidden]"))
         expect(block.style.transitionProperty).toBe("none");
     }
+  });
+
+  it("keeps the focused option when the options change while the list is open", () => {
+    let resize = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const field = (props: Partial<SelectFieldProps>) => (
+      <SelectField label="Repository" options={repositories(99)} value="repository-50" {...props} />
+    );
+    const { rerender } = render(field({}));
+    fireEvent.click(trigger());
+    const option = document.activeElement;
+    expect(option?.textContent).toBe("acme/service-50");
+    scrollToRow(85);
+
+    rerender(field({ options: repositories(3_000) }));
+    expect(document.activeElement).toBe(option);
+    expect(rowsOfHeight()).toBe(3_000);
+    expect(mounted().length).toBeLessThanOrEqual(80);
+    // The browser reports the size of a newly observed list before the next paint; the window
+    // then moves to the current scroll position.
+    act(() => resize());
+    for (let row = 86; row <= 95; row += 1)
+      expect(list().querySelector(`[aria-posinset="${row}"]`)).not.toBeNull();
+    scrollToRow(2_000);
+    expect(list().querySelector('[aria-posinset="2005"]')).not.toBeNull();
+
+    const groups = [{ label: "Archived", options: [{ label: "Old", value: "old" }] }];
+    rerender(field({ groups, options: repositories(150) }));
+    expect(document.activeElement).toBe(option);
+    expect(mounted()).toHaveLength(151);
+
+    rerender(field({ options: repositories(150) }));
+    expect(document.activeElement).toBe(option);
+    rerender(field({ options: repositories(90) }));
+    expect(document.activeElement).toBe(option);
+    expect(mounted()).toHaveLength(90);
+    press("ArrowDown");
+    expect(focused().text).toBe("acme/service-51");
   });
 
   it.each([

@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  cloneElement,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactElement,
-} from "react";
+import { cloneElement, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { flushSync } from "react-dom";
 
 const DEFAULT_VISIBLE_ROWS = 10;
@@ -23,11 +16,11 @@ function rowsAround(firstVisible: number, visibleRows: number) {
   return { from, to: firstVisible + visibleRows + OVERSCAN_ROWS + STEP_ROWS };
 }
 
-function measureRowHeight(list: HTMLElement | null | undefined) {
-  const row = list?.querySelector('[role="option"]');
+function measureRowHeight(list: HTMLElement) {
+  const row = list.querySelector('[role="option"]');
   // The computed height ignores the scale of the opening animation and keeps fractions.
   const height = row ? Number.parseFloat(getComputedStyle(row).height) : 0;
-  if (list && height > 0) list.style.setProperty(ROW_HEIGHT_PROPERTY, `${height}px`);
+  if (height > 0) list.style.setProperty(ROW_HEIGHT_PROPERTY, `${height}px`);
 }
 
 /**
@@ -35,13 +28,18 @@ function measureRowHeight(list: HTMLElement | null | undefined) {
  * height of the rest. Every row must have the same height, so options that wrap or carry a
  * description cannot be windowed. The active option stays mounted wherever the list is scrolled,
  * because it holds focus.
+ *
+ * Short lists render through this component too, with `enabled` off: if the options change while
+ * the list is open, React then keeps the rows, and the focus, when windowing turns on or off.
  */
 export function SelectOptionWindow({
   activeIndex,
   children: options,
+  enabled,
 }: {
   activeIndex: number;
   children: readonly ReactElement<OptionPosition>[];
+  enabled: boolean;
 }) {
   const startRef = useRef<HTMLDivElement | null>(null);
   const [range, setRange] = useState(() =>
@@ -49,13 +47,13 @@ export function SelectOptionWindow({
     rowsAround(Math.max(0, activeIndex + 1 - DEFAULT_VISIBLE_ROWS), DEFAULT_VISIBLE_ROWS),
   );
 
-  // A CSS variable, not state: it must be set before the popup scrolls to the selected option,
-  // which happens in a layout effect of the parent.
-  useLayoutEffect(() => measureRowHeight(startRef.current?.parentElement), []);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const list = startRef.current?.parentElement;
-    if (!list) return;
+    if (!enabled || !list) return;
+
+    // A CSS variable, not state: it must be set before the popup scrolls to the selected option,
+    // which happens in a layout effect of the parent.
+    measureRowHeight(list);
 
     function update() {
       if (!list) return;
@@ -68,14 +66,16 @@ export function SelectOptionWindow({
         current.from === next.from && current.to === next.to ? current : next,
       );
     }
-    // Scroll events run before the frame is painted; a synchronous render leaves no blank rows.
+    // Scroll and resize callbacks run before the frame is painted; a synchronous render leaves no
+    // blank rows. The first resize callback comes right after mounting, which also covers a list
+    // that grows long while it is open and already scrolled.
     const onScroll = () => flushSync(update);
     const resizeObserver =
       typeof ResizeObserver === "undefined"
         ? null
         : new ResizeObserver(() => {
             measureRowHeight(list);
-            update();
+            flushSync(update);
           });
     list.addEventListener("scroll", onScroll);
     resizeObserver?.observe(list);
@@ -83,7 +83,9 @@ export function SelectOptionWindow({
       list.removeEventListener("scroll", onScroll);
       resizeObserver?.disconnect();
     };
-  }, []);
+  }, [enabled]);
+
+  if (!enabled) return options;
 
   const to = Math.min(range.to, options.length);
   const from = Math.min(range.from, to);
