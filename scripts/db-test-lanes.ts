@@ -5,7 +5,7 @@
 // volume, so one started stack can serve several pgTAP runs at the same time.
 // Lanes share no cluster: roles, locks and pg_stat_activity, which the
 // concurrency tests poll, stay separate.
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
@@ -15,6 +15,8 @@ const READY_TIMEOUT_MS = 60_000;
 /** Tests open their second connections to this host, so each lane answers to it. */
 const DATABASE_HOST = "supabase_db_wallie-dev";
 const LANE_IMAGE = "wallie-db-test-lane";
+/** The most lanes a run may ask for. */
+export const MAX_DATABASE_LANES = 8;
 const laneName = (index: number) => `${LANE_IMAGE}-${index + 1}`;
 
 async function docker(...args: string[]): Promise<string> {
@@ -38,6 +40,31 @@ async function removeLane(name: string) {
   await docker("network", "rm", name).catch(() => {});
 }
 
+async function isRunning(name: string): Promise<boolean> {
+  return (await docker("inspect", name, "--format", "{{.State.Running}}")) === "true";
+}
+
+/** Runs `action` while `container` is paused; Ctrl+C must not leave it paused. */
+async function whilePaused(container: string, action: () => Promise<unknown>) {
+  const unpauseAndExit = () => {
+    try {
+      execFileSync("docker", ["unpause", container], { stdio: "ignore" });
+    } finally {
+      process.exit(130);
+    }
+  };
+  process.once("SIGINT", unpauseAndExit);
+  process.once("SIGTERM", unpauseAndExit);
+  await docker("pause", container);
+  try {
+    await action();
+  } finally {
+    await docker("unpause", container);
+    process.off("SIGINT", unpauseAndExit);
+    process.off("SIGTERM", unpauseAndExit);
+  }
+}
+
 async function waitUntilReady(name: string) {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   for (;;) {
@@ -45,7 +72,16 @@ async function waitUntilReady(name: string) {
       await docker("exec", name, "pg_isready", "-U", "postgres", "-h", "127.0.0.1");
       return;
     } catch (error) {
-      if (Date.now() > deadline) throw error;
+      if (Date.now() > deadline || !(await isRunning(name))) {
+        // The container is removed before CI could print its log.
+        const { stdout, stderr } = await exec("docker", ["logs", "--tail", "50", name]);
+        throw new Error(
+          `Database copy ${name} did not start. Its log ends with:\n${stdout}${stderr}`,
+          {
+            cause: error,
+          },
+        );
+      }
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
   }
@@ -66,9 +102,11 @@ async function startLane(name: string): Promise<string> {
   return `postgresql://postgres:postgres@${address}/postgres?sslmode=disable`;
 }
 
-/** Removes the lanes, their volumes, networks and shared image. */
-export async function removeDatabaseLanes(count: number) {
-  await Promise.all(Array.from({ length: count }, (_, index) => removeLane(laneName(index))));
+/** Removes every lane, also those of an interrupted run with more lanes, and their image. */
+export async function removeDatabaseLanes() {
+  await Promise.all(
+    Array.from({ length: MAX_DATABASE_LANES }, (_, index) => removeLane(laneName(index))),
+  );
   await docker("image", "rm", "--force", LANE_IMAGE).catch(() => {});
 }
 
@@ -77,18 +115,18 @@ export async function removeDatabaseLanes(count: number) {
  * original stays untouched apart from a pause of about a second.
  */
 export async function createDatabaseLanes(databaseUrl: URL, count: number): Promise<string[]> {
-  await removeDatabaseLanes(count);
+  await removeDatabaseLanes();
   const source = await databaseContainer(databaseUrl.port);
   const image = await docker("inspect", source, "--format", "{{.Config.Image}}");
-  // The image keeps the configuration that `supabase start` wrote in the container.
-  await docker("commit", source, LANE_IMAGE);
+  // The image keeps the configuration that `supabase start` wrote in the container;
+  // the data is in the volume, so the server need not pause for it.
+  await docker("commit", "--pause=false", source, LANE_IMAGE);
   const names = Array.from({ length: count }, (_, index) => laneName(index));
   await Promise.all(names.map((name) => docker("volume", "create", name)));
   // A paused server writes nothing, so every copy is one point in time and
   // Postgres recovers it like after a power cut.
-  await docker("pause", source);
-  try {
-    await Promise.all(
+  await whilePaused(source, () =>
+    Promise.all(
       names.map((name) =>
         docker(
           ...["run", "--rm", "--entrypoint", "cp", "--volumes-from", `${source}:ro`],
@@ -96,9 +134,7 @@ export async function createDatabaseLanes(databaseUrl: URL, count: number): Prom
           ...["-a", "/var/lib/postgresql/data/.", "/lane/"],
         ),
       ),
-    );
-  } finally {
-    await docker("unpause", source);
-  }
+    ),
+  );
   return Promise.all(names.map(startLane));
 }

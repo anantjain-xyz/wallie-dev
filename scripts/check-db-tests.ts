@@ -22,7 +22,7 @@ import {
   selectDbTestShard,
 } from "../src/lib/verification/db-test-shards";
 import { instrumentPgTapFile } from "../src/lib/verification/invariant-oracle";
-import { createDatabaseLanes, removeDatabaseLanes } from "./db-test-lanes";
+import { createDatabaseLanes, MAX_DATABASE_LANES, removeDatabaseLanes } from "./db-test-lanes";
 
 const exec = promisify(execFile);
 
@@ -139,7 +139,8 @@ function takeOption(args: string[], name: string, hasValue: boolean): string | u
 
 function parseLanes(value: string | undefined): number {
   if (value === undefined) return 1;
-  if (!/^[1-8]$/.test(value)) throw new UsageError(`Invalid --lanes "${value}". Use 1 to 8.`);
+  if (!/^[1-9]$/.test(value) || Number(value) > MAX_DATABASE_LANES)
+    throw new UsageError(`Invalid --lanes "${value}". Use 1 to ${MAX_DATABASE_LANES}.`);
   return Number(value);
 }
 
@@ -284,7 +285,7 @@ async function main() {
     exitCode = 1;
   } finally {
     rmSync(oracleRoot, { recursive: true, force: true });
-    if (lanes > 1) await removeDatabaseLanes(lanes);
+    if (lanes > 1) await removeDatabaseLanes();
     if (!initial.enabled) {
       // Gate regression tests deliberately advance the revision. This isolated
       // project requires exclusive test use; still CAS the final restoration.
