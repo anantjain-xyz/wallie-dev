@@ -158,6 +158,9 @@ main pushes:
   package script. Each step runs after a successful install
   even when an earlier step failed, so one CI round reports every fast-check
   failure. The validation contract keeps these steps identical to `check:fast`.
+  On pull requests Prettier and TypeScript start from a cache that main saved and
+  check only what changed since. Main restores nothing, so every main run checks
+  everything from scratch.
   `formatting-and-lint` checks out full history so `check:migrations` can compare
   `supabase/migrations` with the merge-base of the base branch; in CI an
   unresolvable base fails the check instead of skipping it.

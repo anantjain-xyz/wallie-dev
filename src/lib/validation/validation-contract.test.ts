@@ -215,14 +215,14 @@ describe("validation contract verifier", () => {
   it("runs each fast validation command as an independent step", () => {
     const { jobs } = readLiveWorkflow("lint-and-format.yml");
     const fastSteps = ["formatting-and-lint", "types-and-boundaries"].flatMap((job) =>
-      jobs[job].steps.slice(4),
+      jobs[job].steps.slice(4).filter((step: { run?: string }) => step.run),
     );
     const packageJson = JSON.parse(
       readFileSync(resolve(fixturesDirectory, "passing/package.json"), "utf8"),
     );
-    expect(fastSteps.map((step: { run: string }) => step.run).join(" && ")).toBe(
-      packageJson.scripts["check:fast"],
-    );
+    // Cache options do not change which command a step runs.
+    const command = (step: { run: string }) => step.run.replace(/ --cache .*$/, "");
+    expect(fastSteps.map(command).join(" && ")).toBe(packageJson.scripts["check:fast"]);
     for (const step of fastSteps) {
       expect(step.if).toBe("${{ !cancelled() && steps.install.outcome == 'success' }}");
     }

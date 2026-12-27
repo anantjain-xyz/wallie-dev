@@ -174,11 +174,64 @@ const fastValidationSetup = setupSteps.map((step) =>
   step.name === "Install dependencies" ? { ...step, id: "install" } : step,
 );
 
-const fastValidationStep = ({ name, script }: { name: string; script: string }) => ({
+// Pull requests restore these caches and main never does, so every main commit
+// is still checked from scratch. Only main saves, so no pull request can put
+// results into a cache that another one reads.
+const fastValidationCaches: Record<
+  string,
+  { id: string; cache: string; path: string; prefix: string; options: string }
+> = {
+  // Only CI passes the cache options. A cache kept between local runs can hide a
+  // syntax error: Prettier reports it once and then takes the file as checked.
+  "format:check": {
+    id: "format",
+    cache: "prettier",
+    path: ".wallie/prettier-cache",
+    prefix: "prettier-",
+    options: " --cache --cache-strategy content --cache-location .wallie/prettier-cache",
+  },
+  // TypeScript keeps old results when some options change, such as `target`.
+  typecheck: {
+    id: "typecheck",
+    cache: "typecheck",
+    path: "tsconfig.tsbuildinfo",
+    prefix: "typecheck-${{ hashFiles('tsconfig.json') }}-",
+    options: "",
+  },
+};
+
+const fastValidationStep = ({
   name,
-  if: "${{ !cancelled() && steps.install.outcome == 'success' }}",
-  run: `pnpm ${script}`,
-});
+  script,
+}: {
+  name: string;
+  script: string;
+}): Record<string, unknown>[] => {
+  const step = {
+    name,
+    if: "${{ !cancelled() && steps.install.outcome == 'success' }}",
+    run: `pnpm ${script}`,
+  };
+  const cached = fastValidationCaches[script];
+  if (!cached) return [step];
+  const { id, cache, path, prefix, options } = cached;
+  const key = `${prefix}\${{ github.sha }}`;
+  return [
+    {
+      name: `Restore the ${cache} cache`,
+      if: "${{ github.event_name == 'pull_request' }}",
+      uses: "actions/cache/restore@v4",
+      with: { path, key, "restore-keys": prefix },
+    },
+    { ...step, id, run: `${step.run}${options}` },
+    {
+      name: `Save the ${cache} cache`,
+      if: `\${{ github.event_name == 'push' && steps.${id}.outcome == 'success' }}`,
+      uses: "actions/cache/save@v4",
+      with: { path, key },
+    },
+  ];
+};
 
 const expectedWorkflows: readonly ExpectedWorkflow[] = [
   {
@@ -198,13 +251,13 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
             ...fastValidationSetup.map((step) =>
               step.name === "Check out repository" ? { ...step, with: { "fetch-depth": 0 } } : step,
             ),
-            ...formattingAndLintSteps.map(fastValidationStep),
+            ...formattingAndLintSteps.flatMap(fastValidationStep),
           ],
         },
         "types-and-boundaries": {
           "runs-on": "ubuntu-latest",
           "timeout-minutes": 10,
-          steps: [...fastValidationSetup, ...typesAndBoundariesSteps.map(fastValidationStep)],
+          steps: [...fastValidationSetup, ...typesAndBoundariesSteps.flatMap(fastValidationStep)],
         },
         // Required `lint-and-format` status check: always runs and fails unless
         // both fast validation jobs succeeded.
