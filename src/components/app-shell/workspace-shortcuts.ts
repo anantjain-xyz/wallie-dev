@@ -8,22 +8,12 @@ export type RegisteredShortcut = {
   keys: readonly string[];
   /** Normalized matcher sequence, e.g. ["g", "i"] or ["/"]. */
   sequence: readonly string[];
-  /**
-   * WAI-ARIA `aria-keyshortcuts` value. Only set for single-key shortcuts:
-   * `aria-keyshortcuts` has no ordered multi-key form, so chords expose their
-   * sequence through accessible description text instead.
-   */
-  ariaKeyShortcuts?: string;
   enabled?: boolean;
   /** Omitted for reference-only entries (for example ⌘↵ inside a form). */
   onTrigger?: () => void;
 };
 
-export const SHORTCUT_CHORD_TIMEOUT_MS = 1_000;
-
-export function shortcutAriaKeyShortcuts(sequence: readonly string[]) {
-  return sequence.length === 1 ? sequence[0] : undefined;
-}
+const SHORTCUT_CHORD_TIMEOUT_MS = 1_000;
 
 export function normalizeShortcutKey(event: Pick<KeyboardEvent, "key">) {
   const { key } = event;
@@ -108,22 +98,10 @@ export function isShortcutEnabled(shortcut: Pick<RegisteredShortcut, "enabled">)
 export class WorkspaceShortcutMatcher {
   private pending: string | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private readonly timeoutMs: number;
   private readonly onPendingChange?: (pending: string | null) => void;
 
-  constructor({
-    onPendingChange,
-    timeoutMs = SHORTCUT_CHORD_TIMEOUT_MS,
-  }: {
-    onPendingChange?: (pending: string | null) => void;
-    timeoutMs?: number;
-  } = {}) {
+  constructor({ onPendingChange }: { onPendingChange?: (pending: string | null) => void } = {}) {
     this.onPendingChange = onPendingChange;
-    this.timeoutMs = timeoutMs;
-  }
-
-  get pendingPrefix() {
-    return this.pending;
   }
 
   reset() {
@@ -168,14 +146,11 @@ export class WorkspaceShortcutMatcher {
   }
 
   private arm(prefix: string) {
-    this.clearTimer();
     this.setPending(prefix);
     this.timer = setTimeout(() => {
       this.timer = null;
       this.setPending(null);
-    }, this.timeoutMs);
-    const maybeUnref = this.timer as unknown as { unref?: () => void };
-    maybeUnref.unref?.();
+    }, SHORTCUT_CHORD_TIMEOUT_MS);
   }
 
   private clearTimer() {

@@ -244,7 +244,7 @@ export function NewSessionButton({
   userId,
   workspaceId,
 }: {
-  appearance?: "primary" | "quiet";
+  appearance: "primary" | "quiet";
   disabledReason?: string;
   factoryId?: string;
   /** Below `sm`, show only the plus in a 44px square; `aria-label` keeps the name. */
@@ -261,7 +261,7 @@ export function NewSessionButton({
     if (disabledReason) return;
     preloadCreateSessionDialog({ userId, workspaceId, factoryId });
   }
-  const showShortcut = Boolean(appearance) && !disabledReason && shortcutEnabled;
+  const showShortcut = !disabledReason && shortcutEnabled;
 
   return (
     <ControlTooltip className="shrink-0" content={disabledReason ?? "New session"}>
@@ -270,10 +270,8 @@ export function NewSessionButton({
         aria-label="New session"
         className={cn(
           appearance === "quiet" ? "ui-button" : "ui-button-primary",
-          appearance
-            ? "min-h-11 shrink-0 gap-2 whitespace-nowrap font-semibold md:min-h-9 [@media(pointer:coarse)]:min-h-11"
-            : "inline-flex size-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-0 lg:size-auto lg:min-h-9 lg:px-3",
-          appearance && iconOnlyOnPhone && "max-sm:size-11 max-sm:justify-center max-sm:px-0",
+          "min-h-11 shrink-0 gap-2 whitespace-nowrap font-semibold md:min-h-9 [@media(pointer:coarse)]:min-h-11",
+          iconOnlyOnPhone && "max-sm:size-11 max-sm:justify-center max-sm:px-0",
         )}
         disabled={Boolean(disabledReason)}
         onClick={() => {
@@ -286,13 +284,7 @@ export function NewSessionButton({
         type="button"
       >
         <PlusIcon className="h-3.5 w-3.5" />
-        <span
-          className={
-            appearance ? (iconOnlyOnPhone ? "max-sm:hidden" : undefined) : "hidden lg:inline"
-          }
-        >
-          New session
-        </span>
+        <span className={iconOnlyOnPhone ? "max-sm:hidden" : undefined}>New session</span>
         {showShortcut ? (
           <ShortcutHint
             className="ms-0.5"

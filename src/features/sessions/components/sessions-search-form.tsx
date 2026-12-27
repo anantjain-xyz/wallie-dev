@@ -111,7 +111,6 @@ export function SessionsSearchForm({
   const searchShortcuts = useMemo<RegisteredShortcut[]>(
     () => [
       {
-        ariaKeyShortcuts: "/",
         id: "focus-sessions-search",
         keys: ["/"],
         label: "Search sessions",

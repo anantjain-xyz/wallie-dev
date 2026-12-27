@@ -295,7 +295,6 @@ export function SessionReviewBar({
       ...(canApproveStage
         ? [
             {
-              ariaKeyShortcuts: "a",
               // A docked drawer hides the decision and keeps shortcuts live beside it: never
               // approve from a stray key while the reviewer is writing or reading a thread.
               enabled: approveEnabled && !dialogOpen && !blockingTarget,
@@ -309,7 +308,6 @@ export function SessionReviewBar({
           ]
         : []),
       {
-        ariaKeyShortcuts: "r",
         // One drawer at a time: a docked blocking request keeps shortcuts live beside it.
         enabled: requestChangesEnabled && !blockingTarget,
         id: "request-changes",

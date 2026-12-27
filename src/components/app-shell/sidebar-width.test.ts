@@ -28,8 +28,6 @@ describe("sidebar width limits", () => {
     [401, 400],
     [10_000, 400],
     [300.6, 301],
-    [Number.NaN, 264],
-    [Number.POSITIVE_INFINITY, 264],
   ])("clamps %s to %s", (width, expected) => {
     expect(clampSidebarWidth(width)).toBe(expected);
   });

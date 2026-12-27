@@ -128,14 +128,6 @@ export function useOptionalWorkspaceShortcuts() {
   return useContext(WorkspaceShortcutsContext);
 }
 
-export function useWorkspaceShortcuts() {
-  const context = useContext(WorkspaceShortcutsContext);
-  if (!context) {
-    throw new Error("useWorkspaceShortcuts must be used inside WorkspaceShortcutsProvider");
-  }
-  return context;
-}
-
 export function useRegisterShortcuts(sourceId: string, shortcuts: readonly RegisteredShortcut[]) {
   const store = useContext(WorkspaceShortcutsContext)?.store;
 
@@ -179,32 +171,12 @@ export function useWorkspaceShellShortcuts(source: ShellShortcutSource) {
 export function WorkspaceShortcutsProvider({
   children,
   pathname,
-  shellShortcuts,
-  shortcuts: providedShortcuts,
 }: {
   children: ReactNode;
   pathname?: string;
-  shellShortcuts?: ShellShortcutSource;
-  shortcuts?: readonly RegisteredShortcut[];
 }) {
   const [store] = useState(createStore);
   const enabled = useSyncExternalStore(subscribeEnabled, readStoredEnabled, () => true);
-
-  useEffect(() => {
-    if (providedShortcuts) {
-      store.entries.set("provided", providedShortcuts);
-    } else {
-      store.entries.delete("provided");
-    }
-    store.emit();
-  }, [providedShortcuts, store]);
-
-  useEffect(
-    () => () => {
-      store.entries.delete("provided");
-    },
-    [store],
-  );
 
   const value = useMemo<WorkspaceShortcutsContextValue>(
     () => ({
@@ -224,7 +196,6 @@ export function WorkspaceShortcutsProvider({
         enabled={enabled}
         onEnabledChange={writeStoredEnabled}
         pathname={pathname}
-        shellShortcuts={shellShortcuts}
         store={store}
       />
     </WorkspaceShortcutsContext.Provider>

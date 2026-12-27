@@ -18,7 +18,6 @@ const shortcuts: readonly RegisteredShortcut[] = [
     sequence: ["s"],
   },
   {
-    ariaKeyShortcuts: "c",
     id: "new-session",
     keys: ["C"],
     label: "New session",

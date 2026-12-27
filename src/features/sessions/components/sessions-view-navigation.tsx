@@ -62,7 +62,6 @@ export function SessionsViewNavigation({
 
   const viewShortcuts: RegisteredShortcut[] = [
     {
-      ariaKeyShortcuts: "[",
       enabled: Boolean(previous),
       id: "previous-sessions-view",
       keys: ["["],
@@ -72,7 +71,6 @@ export function SessionsViewNavigation({
       sequence: ["["],
     },
     {
-      ariaKeyShortcuts: "]",
       enabled: Boolean(next),
       id: "next-sessions-view",
       keys: ["]"],
