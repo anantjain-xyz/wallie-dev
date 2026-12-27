@@ -4,9 +4,8 @@ import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
+import { SectionPanel } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
-import { DefinitionPanel } from "@/features/factory-definition/definition-sections";
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
 import {
   routingConfigurationKey,
@@ -18,6 +17,7 @@ import {
   routingPreviewResponseSchema,
   type RoutingDecisionEvaluation,
 } from "@/lib/model-routing/decision-contracts";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 import {
   factoryEditorPost,
@@ -209,7 +209,7 @@ export function FactoryRoutingPreview({
 
   return (
     <div aria-label="Routing preview" role="region">
-      <DefinitionPanel anchorId="routing-preview" title="Routing preview">
+      <SectionPanel anchorId="routing-preview" title="Routing preview">
         {!draft ? (
           <p className="type-secondary text-muted">Save a draft to preview routing.</p>
         ) : (
@@ -285,7 +285,7 @@ export function FactoryRoutingPreview({
             </div>
           </div>
         )}
-      </DefinitionPanel>
+      </SectionPanel>
     </div>
   );
 }

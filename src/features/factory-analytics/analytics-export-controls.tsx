@@ -198,7 +198,7 @@ export function AnalyticsExportControls({
           verdicts and the routing change under test aren’t included.
         </p>
         <p className="text-xs text-muted">
-          {formatUtcRange(filters.from, filters.to, { endExclusive: true })} ·{" "}
+          {formatUtcRange(filters.from, filters.to)} ·{" "}
           {filters.compare ? "Includes the previous period" : "This period only"}
         </p>
       </div>
@@ -253,19 +253,13 @@ export function AnalyticsExportControls({
   );
 }
 
-const EXPORT_PANEL_VIEWPORT_MARGIN = 16;
-
 /**
  * Horizontal offset that keeps the right-anchored panel inside the viewport.
  * On a phone the Export button can sit at the left of the header, where a
  * right-anchored panel would open mostly off-screen.
  */
-export function exportPanelShift(
-  left: number,
-  right: number,
-  viewportWidth: number,
-  margin = EXPORT_PANEL_VIEWPORT_MARGIN,
-): number {
+export function exportPanelShift(left: number, right: number, viewportWidth: number): number {
+  const margin = 16;
   if (left < margin) return margin - left;
   if (right > viewportWidth - margin)
     return Math.max(margin - left, viewportWidth - margin - right);

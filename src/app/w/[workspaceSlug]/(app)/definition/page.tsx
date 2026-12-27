@@ -167,7 +167,6 @@ async function FactoryDefinitionPage({
     <FactoryDefinitionEditor
       key={definitionKey}
       factoryId={factory.id}
-      factoryName={factory.name}
       factorySelection={{
         factories,
         resetParams: FACTORY_DEFINITION_RESET_PARAMS,

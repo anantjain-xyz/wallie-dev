@@ -40,28 +40,17 @@ export function workflowTemplateSummary(template: WorkflowTemplateRevision | nul
 }
 
 export function workflowCardPublishBlockers({
-  published,
-  draftSaved,
   runtimeMessages = [],
   graphMessages = [],
 }: {
-  published: boolean;
-  draftSaved: boolean;
   runtimeMessages?: readonly string[];
   graphMessages?: readonly string[];
 }) {
-  if (published) return [];
   const graph =
     graphMessages.length > 2
       ? ["Open the draft to resolve its publishing blockers."]
       : graphMessages;
-  return [
-    ...new Set([
-      ...(draftSaved ? [] : ["Save a draft before publishing."]),
-      ...runtimeMessages,
-      ...(draftSaved ? graph : []),
-    ]),
-  ];
+  return [...new Set([...runtimeMessages, ...graph])];
 }
 
 export function workflowDirectoryEmptyMessage({ q, after }: { q?: string; after?: string }) {
@@ -190,10 +179,7 @@ export function workflowNextStep({
           : "Open the draft, choose the template roles and save it. Then it can be published.",
     };
   }
-  const blockers = publishBlockers.filter(
-    (message) => message !== "Save a draft before publishing.",
-  );
-  return blockers.length
-    ? { tone: "default", text: `Before publishing: ${blockers.join(" ")}` }
+  return publishBlockers.length
+    ? { tone: "default", text: `Before publishing: ${publishBlockers.join(" ")}` }
     : { tone: "default", text: `Draft ${draftRevision} is saved. Open it to publish.` };
 }

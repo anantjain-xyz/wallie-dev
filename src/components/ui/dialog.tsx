@@ -96,7 +96,6 @@ type DialogContentProps = Omit<
   description?: ReactNode;
   dismissible?: boolean;
   "data-wallie-shortcuts-dialog"?: string;
-  hideCloseButton?: boolean;
   title: ReactNode;
   /**
    * `navigation`: full-height side drawer.
@@ -116,7 +115,6 @@ export function DialogContent({
   closeLabel = "Close dialog",
   description,
   dismissible = true,
-  hideCloseButton = false,
   onEscapeKeyDown,
   onPointerDownOutside,
   title,
@@ -138,7 +136,6 @@ export function DialogContent({
         container={container}
         description={description}
         dismissible={dismissible}
-        hideCloseButton={hideCloseButton}
         onEscapeKeyDown={onEscapeKeyDown}
         title={title}
         {...props}
@@ -196,7 +193,7 @@ export function DialogContent({
             >
               {children}
             </div>
-            {!hideCloseButton && dismissible ? (
+            {dismissible ? (
               <DialogPrimitive.Close
                 aria-label={closeLabel}
                 className={cn(
@@ -220,14 +217,6 @@ type DockedDrawerContentProps = Omit<DialogContentProps, "variant"> & {
   container: HTMLElement;
 };
 
-const MODAL_ONLY_CONTENT_PROPS = [
-  "asChild",
-  "forceMount",
-  "onFocusOutside",
-  "onInteractOutside",
-  "onPointerDownOutside",
-] as const;
-
 /**
  * The docked presentation of `variant="drawer"`. It is a non-modal dialog, so it does not use
  * Radix's dismissable layer: that closes on Escape from anywhere on the page and swallows the
@@ -241,22 +230,17 @@ function DockedDrawerContent({
   container,
   description,
   dismissible = true,
-  hideCloseButton,
   onCloseAutoFocus,
   onEscapeKeyDown,
   onKeyDown,
   onOpenAutoFocus,
   title,
-  ...radixProps
+  ...props
 }: DockedDrawerContentProps) {
   const titleId = useId();
   const descriptionId = useId();
   const contentRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  // Nothing outside a docked drawer dismisses it, so the outside-interaction hooks do not apply.
-  const props: Partial<typeof radixProps> = { ...radixProps };
-  for (const key of MODAL_ONLY_CONTENT_PROPS) delete props[key];
-
   return (
     <DialogPrimitive.Portal container={container}>
       <div
@@ -302,7 +286,7 @@ function DockedDrawerContent({
           </header>
           <div className={cn("ui-drawer-body", bodyClassName)}>{children}</div>
         </DialogDrawerDockedContext.Provider>
-        {!hideCloseButton && dismissible ? (
+        {dismissible ? (
           <DialogPrimitive.Close aria-label={closeLabel} className="ui-dialog-close">
             <XIcon />
           </DialogPrimitive.Close>

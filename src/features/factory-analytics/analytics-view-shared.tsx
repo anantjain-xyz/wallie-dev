@@ -3,11 +3,12 @@ import type {
   AnalyticsQuery,
 } from "@/features/factory-analytics/analytics-query";
 import { workspaceAnalyticsPath } from "@/lib/routes";
+import { utcDateTimeSeconds } from "@/lib/utc-format";
 import { analyticsCoreFields } from "./analytics-navigation";
 
 /**
  * The breakdown attributes in menu order, for client components that can't
- * load the analytics model. Kept equal to `dimensionOptions` by a test.
+ * load the analytics model.
  */
 export const dimensionLabels = {
   model: "Model",
@@ -54,21 +55,11 @@ export function analyticsCohortHref(
   return evidence ? `${url}#analytics-evidence` : url;
 }
 
-const timestamp = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "medium",
-  timeZone: "UTC",
-});
 export const numberFormat = new Intl.NumberFormat("en-US");
-export const moneyFormat = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 6,
-});
 const durationPart = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 export function timeLabel(value: string | null | undefined) {
-  return value ? `${timestamp.format(new Date(value))} UTC` : "Unknown";
+  return value ? `${utcDateTimeSeconds.format(new Date(value))} UTC` : "Unknown";
 }
 
 export function durationLabel(seconds: number) {

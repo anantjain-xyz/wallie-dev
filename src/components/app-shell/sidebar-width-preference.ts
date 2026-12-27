@@ -29,7 +29,6 @@ function readRawSidebarWidth(): string | null {
 
 /** Paints `width` on the rail without React: drags call this on every frame. */
 export function applySidebarWidth(width: number): void {
-  if (typeof document === "undefined") return;
   document.documentElement.style.setProperty(
     SIDEBAR_WIDTH_CSS_VAR,
     `${clampSidebarWidth(width)}px`,
@@ -37,8 +36,6 @@ export function applySidebarWidth(width: number): void {
 }
 
 export function readSidebarWidth(): number {
-  if (typeof window === "undefined") return SIDEBAR_WIDTH_DEFAULT;
-
   const storedValue = readRawSidebarWidth();
   if (failedWrite && storedValue === failedWrite.storedValue) return failedWrite.width;
 
@@ -47,8 +44,6 @@ export function readSidebarWidth(): number {
 
 /** Saves and paints `width`, clamped; `null` forgets the saved width and restores the default. */
 export function writeSidebarWidth(width: number | null): void {
-  if (typeof window === "undefined") return;
-
   const storedValue = readRawSidebarWidth();
   const next = width === null ? SIDEBAR_WIDTH_DEFAULT : clampSidebarWidth(width);
 

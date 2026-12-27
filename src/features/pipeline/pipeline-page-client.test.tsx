@@ -107,7 +107,7 @@ import {
   laneReviewCount,
   PipelinePageClient,
 } from "@/features/pipeline/pipeline-page-client";
-import { formatUtcTimestamp } from "@/components/shared/time-display";
+import { formatUtcTimestamp } from "@/components/shared/time-format";
 import { encodePipelineDashboardCursor } from "@/features/pipeline/cursor";
 import type { PipelineDashboardCard, PipelineDashboardData } from "@/features/pipeline/types";
 import { SupabasePublicConfigProvider } from "@/lib/supabase/public-config-provider";

@@ -11,7 +11,6 @@ type SuppressedIcon = { originalRel: string; suppressedRel: string | null };
 export type InboxFaviconController = {
   show: (label: string) => Promise<void>;
   clear: () => void;
-  dispose: () => void;
 };
 
 export function formatInboxDocumentTitle(baseTitle: string, label: string | null): string {
@@ -68,9 +67,7 @@ function iconLinks(head: HTMLElement): HTMLLinkElement[] {
  * `<link rel="icon">` nodes causes React 19 to throw on soft navigation when
  * unmounting `<Head>`.
  */
-export function createInboxFaviconController(
-  getDocument: () => Document | null = () => (typeof document === "undefined" ? null : document),
-): InboxFaviconController {
+export function createInboxFaviconController(): InboxFaviconController {
   let managed: HTMLLinkElement | null = null;
   let managedHref: string | null = null;
   const suppressed = new Map<HTMLLinkElement, SuppressedIcon>();
@@ -130,7 +127,6 @@ export function createInboxFaviconController(
     if (active) return;
     active = true;
     for (const node of iconLinks(head)) suppress(node);
-    if (typeof MutationObserver === "undefined") return;
     observer = new MutationObserver((records) => {
       if (!active) return;
       let suppressedAny = false;
@@ -196,15 +192,13 @@ export function createInboxFaviconController(
 
   return {
     async show(label) {
-      const doc = getDocument();
-      if (!doc) return;
-      const head = doc.head;
+      const head = document.head;
       activate(head);
       if (label && label !== "0") {
         titleLabel = label;
-        syncTitle(doc);
+        syncTitle(document);
       } else {
-        restoreTitle(doc);
+        restoreTitle(document);
       }
       const request = ++generation;
       // Paint the badge synchronously so the tab updates even if canvas
@@ -215,14 +209,7 @@ export function createInboxFaviconController(
       writeManaged(head, href, "image/png");
     },
     clear() {
-      const doc = getDocument();
-      if (!doc || !active) return;
-      deactivate(doc.head);
-    },
-    dispose() {
-      const doc = getDocument();
-      if (!doc || !active) return;
-      deactivate(doc.head);
+      if (active) deactivate(document.head);
     },
   };
 }

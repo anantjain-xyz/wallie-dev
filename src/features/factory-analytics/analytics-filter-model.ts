@@ -20,7 +20,8 @@ export const DEFAULT_ANALYTICS_DAYS = 7;
 export const DEFAULT_ANALYTICS_PRESET = `${DEFAULT_ANALYTICS_DAYS}d`;
 
 export const ALL_ENVIRONMENTS = "__all__";
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
+export const MAX_ANALYTICS_DAYS = 366;
 
 export type AnalyticsEnvironmentControl = {
   /** Saved and listed environments to choose from, without the "All" option. */
@@ -72,7 +73,7 @@ export function checkCustomRange(
   if (!first || !last || last < first)
     return { ok: false, error: "Choose a first day on or before the last day." };
   const days = (Date.parse(shiftDay(last, 1)) - Date.parse(first)) / DAY_MS;
-  if (days > 366) return { ok: false, error: "Choose 366 days or fewer." };
+  if (days > MAX_ANALYTICS_DAYS) return { ok: false, error: "Choose 366 days or fewer." };
   return { ok: true, days };
 }
 

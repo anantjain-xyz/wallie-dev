@@ -1,17 +1,14 @@
-const dateTime = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "medium",
-  timeZone: "UTC",
-});
+import { utcDateTimeSeconds } from "@/lib/utc-format";
 
+/** Named so that "blocked" doesn't read as a failure. */
 export const benchmarkReplayPolicyLabels = {
-  blocked: "Blocked",
+  blocked: "Tool calls blocked",
   recorded_fixtures: "Recorded fixtures",
   isolated_test: "Isolated test",
 };
 
 export function benchmarkPublicationTime(timestamp: string) {
-  return `${dateTime.format(new Date(timestamp))} UTC`;
+  return `${utcDateTimeSeconds.format(new Date(timestamp))} UTC`;
 }
 
 export function benchmarkScorerLabel(name: string, revisionNumber: number) {

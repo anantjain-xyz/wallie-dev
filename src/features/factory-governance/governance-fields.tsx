@@ -2,7 +2,6 @@
 
 import { useState, type ComponentProps } from "react";
 
-import { CopyableValue } from "@/components/ui/copyable-value";
 import { SelectField } from "@/components/ui/select";
 
 export type GovernanceChoice = { id: string; label: string };
@@ -17,12 +16,10 @@ export function matchesGovernanceSearch(label: string, search: string) {
 
 export function GovernanceSelect({
   choices,
-  search,
   ...props
 }: Omit<ComponentProps<typeof SelectField>, "options" | "label" | "defaultValue" | "value"> & {
   choices: GovernanceChoice[];
   label: string;
-  search?: boolean;
   value: string;
 }) {
   const [filter, setFilter] = useState("");
@@ -31,7 +28,7 @@ export function GovernanceSelect({
   );
   return (
     <div className="min-w-0 space-y-2">
-      {search && choices.length > 8 && (
+      {choices.length > 8 && (
         <label className="block space-y-1">
           <span className="type-secondary text-muted">
             Filter {props.label.toLowerCase()} options
@@ -52,8 +49,4 @@ export function GovernanceSelect({
       )}
     </div>
   );
-}
-
-export function CopyGovernanceId({ label, value }: { label: string; value: string }) {
-  return <CopyableValue label={label} value={value} />;
 }

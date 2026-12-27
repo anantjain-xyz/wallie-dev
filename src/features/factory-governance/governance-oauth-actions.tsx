@@ -83,7 +83,6 @@ export function RegisterOAuthClient({
     onError: (_message, error) => {
       if (error instanceof Error && error.message === registrationUnconfirmed) {
         setUnconfirmed(true);
-        setFeedback({ kind: "error", text: registrationUnconfirmed });
       }
     },
     onSuccess: ({ client }) => {
@@ -215,7 +214,6 @@ export function RegisterOAuthClient({
                 onValueChange={(value) => {
                   setSelection((current) => ({ ...current, [factory.id]: value }));
                 }}
-                search
                 value={selection[factory.id] ?? ""}
                 wrap
               />

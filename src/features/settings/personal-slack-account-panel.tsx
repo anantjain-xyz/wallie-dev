@@ -192,19 +192,11 @@ export function PersonalSlackAccountPanel({
                       <strong className="text-base font-semibold text-foreground">
                         {slackWorkspaceName(installation)}
                       </strong>
-                      {installation.teamDomain ? ` · ${installation.teamDomain}` : null}
                     </p>
                     <ResourceIdDetails ids={[installation.teamId]} label="Slack workspace ID" />
                     {link ? (
                       <>
-                        <ConnectionEvidence
-                          label={
-                            link.displayName
-                              ? `Linked as ${link.displayName}`
-                              : "Slack account linked"
-                          }
-                          state="linked"
-                        />
+                        <ConnectionEvidence label="Slack account linked" state="linked" />
                         <ResourceIdDetails ids={[link.userId]} label="Slack account ID" />
                         <button
                           className={quietConnectionAction}

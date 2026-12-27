@@ -11,6 +11,7 @@ import {
 import { compareMeasures, type DeltaProps } from "@/components/insights/stat-tiles";
 
 import type { AnalyticsPeriodData } from "./analytics-data";
+import { DAY_MS } from "./analytics-filter-model";
 import {
   analyticsFlowPhaseSchema,
   type AnalyticsQuery,
@@ -20,8 +21,6 @@ import {
 /*
  * Pure readings of the period summaries the outcome RPCs return. Every value
  * here is computed over a whole period summary, never over a page of evidence.
- * The comparability rules are the ones the previous tables applied; they now
- * explain themselves ("Not compared: …") instead of dropping the change.
  */
 
 /** The viewer's live Inbox counts for the factory: what they can act on now. */
@@ -83,8 +82,6 @@ export const phaseDescriptions = {
   delivery: "Final approval to merged PR",
   unknown: "Gaps between recorded events",
 } satisfies Record<Phase, string>;
-
-const DAY_MS = 86_400_000;
 
 export function periodDays(window: AnalyticsWindow) {
   return Math.max(1, Math.round((Date.parse(window.to) - Date.parse(window.from)) / DAY_MS));
@@ -735,15 +732,6 @@ export const dimensionNouns = {
   source: "source",
 } satisfies Record<AnalyticsQuery["dimension"], string>;
 
-export const dimensionOptions = {
-  model: "Model",
-  harness: "Harness",
-  agent: "Agent",
-  person: "Person",
-  definition: "Release",
-  source: "Source",
-} satisfies Record<AnalyticsQuery["dimension"], string>;
-
 const attributionKeys = new Set(["mixed", "partial", "unknown", "unlinked"]);
 
 /** True for the buckets that hold PRs whose attribute isn't one known value. */
@@ -815,7 +803,6 @@ export type RevertBreakdown = {
   held: number;
   unsettled: number;
   windowOpen: number;
-  incomplete: number;
   /** Shown only once every merge's window has closed with complete evidence. */
   rate: number | null;
   days: number;
@@ -830,7 +817,6 @@ export function revertBreakdown(summary: RevertSummary): RevertBreakdown {
     held,
     unsettled: Math.max(0, summary.observedMergeCount - reverted - held),
     windowOpen: summary.immatureCount,
-    incomplete: summary.partialCount + summary.ambiguousCount,
     rate:
       summary.coveredMatureCount === summary.observedMergeCount && !summary.coverage.partial
         ? summary.revertRate

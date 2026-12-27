@@ -18,6 +18,7 @@ import {
   type ScorerGovernanceScope,
 } from "@/lib/factory-evaluations/scorer-governance";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
+import { utcDate, utcDateTime } from "@/lib/utc-format";
 
 import { CalibrationForm, ScorerPauseControl } from "./scorer-governance-controls";
 import {
@@ -26,7 +27,7 @@ import {
   calibrationCaseVerdict,
 } from "./scorer-calibration-case";
 import { ScorerDraftLink } from "./scorer-draft-guard";
-import { scoreNumber } from "./score-outcome";
+import { scoreNumber, scorePercent } from "./score-outcome";
 
 const id = z
   .string()
@@ -53,16 +54,9 @@ const format = z
         : query.beforeCalibrationRevision === undefined),
   );
 type CalibrationQuery = z.output<typeof format>;
-const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
-const pauseTime = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
-const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 
 function coverage(numerator: number, denominator: number) {
-  return `${scoreNumber.format(numerator)} / ${scoreNumber.format(denominator)}${denominator ? ` (${percent.format(numerator / denominator)})` : ""}`;
+  return `${scoreNumber.format(numerator)} / ${scoreNumber.format(denominator)}${denominator ? ` (${scorePercent.format(numerator / denominator)})` : ""}`;
 }
 
 function PauseHistory({
@@ -97,7 +91,7 @@ function PauseHistory({
                 {entry.actor_name ?? "Actor unavailable"}
               </span>
               <time className="type-secondary text-muted" dateTime={entry.created_at}>
-                {pauseTime.format(new Date(entry.created_at))} UTC
+                {utcDateTime.format(new Date(entry.created_at))} UTC
               </time>
             </li>
           ))}
@@ -208,7 +202,7 @@ export function ScorerHealthSection({
                 <dd className="text-sm break-words">
                   {last.paused ? "Paused" : "Resumed"} by {last.actor_name ?? "an unknown member"} ·{" "}
                   <time dateTime={last.created_at}>
-                    {pauseTime.format(new Date(last.created_at))} UTC
+                    {utcDateTime.format(new Date(last.created_at))} UTC
                   </time>
                 </dd>
               </div>
@@ -350,7 +344,7 @@ export function ScorerCalibrationSection({
                         </details>
                       </div>
                       <time className="type-secondary text-muted" dateTime={version.created_at}>
-                        {dateFormat.format(new Date(version.created_at))}
+                        {utcDate.format(new Date(version.created_at))}
                       </time>
                     </li>
                   ))}

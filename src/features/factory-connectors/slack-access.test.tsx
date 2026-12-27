@@ -201,7 +201,6 @@ it("defaults to the connected Slack workspace and shows names and statuses in th
           id: "67600000-0000-4000-8000-000000000007",
           teamId: "T98765",
           teamName: "Restricted Slack",
-          teamDomain: "restricted",
           status: "credential_unavailable",
         },
       ],
@@ -223,7 +222,7 @@ it("defaults to the connected Slack workspace and shows names and statuses in th
   ).toBeInTheDocument();
   expect(
     within(listbox).getByRole("option", {
-      name: "Restricted Slack · restricted · Access unavailable",
+      name: "Restricted Slack · Access unavailable",
     }),
   ).toBeInTheDocument();
   await user.keyboard("{ArrowUp}{Escape}");

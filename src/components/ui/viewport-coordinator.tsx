@@ -92,12 +92,11 @@ function keepFocusedContentVisible(viewport: VisualViewport) {
   const scrollTarget = scrollContainer ?? window;
   const visibleHeight = Math.max(0, visibleBottom - visibleTop);
   const contentHeight = contentBottom - contentTop;
-  const focusedHeight = focusedRect.bottom - focusedRect.top;
   const prioritizedTop = contentHeight > visibleHeight ? focusedRect.top : contentTop;
   const prioritizedBottom = contentHeight > visibleHeight ? focusedRect.bottom : contentBottom;
   const prioritizedHeight = prioritizedBottom - prioritizedTop;
 
-  if (prioritizedHeight > visibleHeight || focusedHeight > visibleHeight) {
+  if (prioritizedHeight > visibleHeight) {
     if (prioritizedTop !== visibleTop) {
       scrollTarget.scrollBy({ behavior: "instant", top: prioritizedTop - visibleTop });
     }

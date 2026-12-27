@@ -1,10 +1,5 @@
 import { workspaceRunDetailPath } from "@/lib/routes";
-
-const adjudicationTime = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "medium",
-  timeZone: "UTC",
-});
+import { utcDateTimeSeconds } from "@/lib/utc-format";
 
 export function calibrationCaseName(
   item: {
@@ -37,7 +32,7 @@ export function calibrationCaseVerdict(item: {
         ? "Confirmed"
         : null,
     item.expected_status ? `${item.status} → ${item.expected_status}` : item.status,
-    item.created_at ? `${adjudicationTime.format(new Date(item.created_at))} UTC` : null,
+    item.created_at ? `${utcDateTimeSeconds.format(new Date(item.created_at))} UTC` : null,
   ]
     .filter(Boolean)
     .join(" · ");

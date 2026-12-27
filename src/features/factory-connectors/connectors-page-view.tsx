@@ -4,14 +4,11 @@ import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
+import type { FactorySelectorSelection } from "@/features/factories/factory-selector";
 import { FACTORY_LINEAR_STAGE_ROUTING_ANCHOR } from "@/lib/factory-section-routes";
 import { workspaceAutomationPreviewPath, workspacePersonalSlackPath } from "@/lib/routes";
 
-import {
-  ConnectorsFactorySwitch,
-  ConnectorsStageRouting,
-  type ConnectorsFactorySelection,
-} from "./connectors-page-client";
+import { ConnectorsFactorySwitch, ConnectorsStageRouting } from "./connectors-page-client";
 import { ConnectorResources } from "./resources-lazy";
 
 /** Query parameters that only describe the current factory's connector panel. */
@@ -31,7 +28,7 @@ export function FactoryConnectorsView({
 }: {
   factory: Pick<FactorySelectionOption, "canManage" | "id" | "name">;
   /** The factory switch's options; it asks before dropping unsaved edits. */
-  factorySelection?: ConnectorsFactorySelection;
+  factorySelection?: FactorySelectorSelection;
   workspaceId: string;
   workspaceSlug: string;
 }) {

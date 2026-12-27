@@ -25,28 +25,14 @@ type Tip = {
 };
 type Reading = { index: number; rows: TipRow[]; title: string };
 
-function readRows(value: string | undefined): TipRow[] {
-  if (!value) return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed)
-      ? parsed.filter(
-          (row): row is TipRow =>
-            typeof row === "object" &&
-            row !== null &&
-            typeof (row as TipRow).name === "string" &&
-            typeof (row as TipRow).value === "string",
-        )
-      : [];
-  } catch {
-    return [];
-  }
+function readRows(mark: Element): TipRow[] {
+  return JSON.parse(mark.getAttribute("data-tip-rows") ?? "[]") as TipRow[];
 }
 
 function readMark(mark: Element, index: number): Reading {
   return {
     index,
-    rows: readRows(mark.getAttribute("data-tip-rows") ?? undefined),
+    rows: readRows(mark),
     title: mark.getAttribute("data-tip") ?? "",
   };
 }
@@ -79,7 +65,6 @@ function tipStyle(box: DOMRect, x: number, y: number): CSSProperties {
 export function ChartFigure({
   chart,
   dataKey,
-  defaultView = "chart",
   description,
   legend,
   markCount,
@@ -87,7 +72,6 @@ export function ChartFigure({
   title,
 }: {
   chart: ReactNode;
-  defaultView?: "chart" | "table";
   description?: ReactNode;
   legend?: ReactNode;
   /** How many marks carry `data-tip`; the phone read-out is drawn when there are any. */
@@ -97,7 +81,7 @@ export function ChartFigure({
   table: ReactNode;
   title: string;
 }) {
-  const [view, setView] = useState(defaultView);
+  const [view, setView] = useState<"chart" | "table">("chart");
   const [tip, setTip] = useState<Tip | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
   const figureRef = useRef<HTMLElement>(null);
@@ -191,7 +175,7 @@ export function ChartFigure({
     const box = figure.getBoundingClientRect();
     setTip({
       style: tipStyle(box, event.clientX - box.left, event.clientY - box.top),
-      rows: readRows(target.getAttribute("data-tip-rows") ?? undefined),
+      rows: readRows(target),
       title: target.getAttribute("data-tip") ?? "",
       touch: false,
     });

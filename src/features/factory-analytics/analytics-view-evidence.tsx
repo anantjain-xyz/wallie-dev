@@ -12,7 +12,7 @@ import {
   formatCount,
   formatDuration,
   formatUsd,
-  formatUtcDateTime,
+  formatUtcDateTime as time,
   formatUtcRange,
   capitalize,
 } from "@/components/insights/format";
@@ -24,6 +24,7 @@ import { workspaceRunDetailPath, workspaceSessionDetailPath } from "@/lib/routes
 
 import { type AnalyticsLabels, throughputLabel } from "./analytics-labels";
 import {
+  attemptsWithoutCost,
   compareFlow,
   costAttempts,
   costOf,
@@ -60,23 +61,15 @@ type EvidenceItem<T extends Evidence["metric"]> = Evidence extends infer Page
 
 function Details({ values }: { values: readonly Detail[] }) {
   const readable = values.filter(([, value]) => value != null);
-  return readable.length > 0 ? <DetailList values={readable} /> : null;
-}
-
-export function DetailList({ values }: { values: readonly Detail[] }) {
+  if (readable.length === 0) return null;
   return (
     <dl className="space-y-1">
-      {values.map(([label, value]) =>
-        value == null ? null : (
-          <div
-            className="grid gap-x-2 sm:grid-cols-[minmax(8rem,0.45fr)_minmax(0,1fr)]"
-            key={label}
-          >
-            <dt className="text-muted">{label}</dt>
-            <dd className="min-w-0 break-words">{value}</dd>
-          </div>
-        ),
-      )}
+      {readable.map(([label, value]) => (
+        <div className="grid gap-x-2 sm:grid-cols-[minmax(8rem,0.45fr)_minmax(0,1fr)]" key={label}>
+          <dt className="text-muted">{label}</dt>
+          <dd className="min-w-0 break-words">{value}</dd>
+        </div>
+      ))}
     </dl>
   );
 }
@@ -108,7 +101,6 @@ function RunLink({
   );
 }
 
-const time = (value: string) => formatUtcDateTime(value);
 const money = (value: number) => formatUsd(value, { precision: "cents" });
 
 const statusLabels: Record<string, string> = {
@@ -533,7 +525,7 @@ function evidenceFacets(selection: Selection, periods: Periods): Facet[] {
   }
 }
 
-function evidenceVerdict(selection: Selection, periods: Periods, query: AnalyticsQuery) {
+function evidenceVerdict(selection: Selection, periods: Periods) {
   const period =
     selection.period === "compare" && periods.comparison ? periods.comparison : periods.primary;
   switch (selection.metric) {
@@ -584,13 +576,12 @@ function evidenceVerdict(selection: Selection, periods: Periods, query: Analytic
             ? `${formatCount(costAttempts(measure))} attempts; cost isn’t recorded yet.`
             : `${money(measure.knownCostUsd)} known spend across ${formatCount(costAttempts(measure))} attempts.`,
         detail:
-          measure.pendingAttempts + measure.unavailableAttempts > 0
-            ? `${formatCount(measure.pendingAttempts + measure.unavailableAttempts)} have no cost yet and are left out of the total.`
+          attemptsWithoutCost(measure) > 0
+            ? `${formatCount(attemptsWithoutCost(measure))} have no cost yet and are left out of the total.`
             : undefined,
       };
     }
     default:
-      void query;
       return null;
   }
 }
@@ -653,26 +644,13 @@ export function AnalyticsEvidence({
   const facets = evidenceFacets(selection, periods);
   if (facet && !facets.some((item) => item.value === facet))
     facets.push({ value: facet, label: evidenceStatus(facet) });
-  const facetHref = (value: string | undefined) => {
-    const { cursor: _cursor, ...rest } = selection;
-    void _cursor;
-    const next = { ...rest } as Record<string, unknown>;
-    if (value === undefined) delete next.facet;
-    else next.facet = value;
-    return href(next as Parameters<AnalyticsHref>[0]);
-  };
+  // Moving to other evidence restarts paging; the href builder drops undefined fields.
+  const selectionHref = (changes: { bucket?: undefined; facet: string | undefined }) =>
+    href({ ...selection, cursor: undefined, ...changes } as Parameters<AnalyticsHref>[0]);
+  const facetHref = (facet: string | undefined) => selectionHref({ facet });
   // "Show all" drops the facet and the throughput group, keeping metric and period.
-  const showAllHref = (() => {
-    const {
-      cursor: _cursor,
-      facet: _facet,
-      bucket: _bucket,
-      ...rest
-    } = selection as Record<string, unknown>;
-    void [_cursor, _facet, _bucket];
-    return href(rest as Parameters<AnalyticsHref>[0]);
-  })();
-  const verdict = evidenceVerdict(selection, periods, query);
+  const showAllHref = selectionHref({ bucket: undefined, facet: undefined });
+  const verdict = evidenceVerdict(selection, periods);
   const comparison =
     selection.metric === "merge" || selection.metric === "deployment"
       ? compareFlow(periods, selection.metric)
@@ -715,7 +693,7 @@ export function AnalyticsEvidence({
             />
           ) : null}
           <span className="type-secondary whitespace-nowrap text-muted">
-            {formatUtcRange(window.from, window.to, { endExclusive: true })}
+            {formatUtcRange(window.from, window.to)}
           </span>
           {facets.map((item) => (
             <FilterChip

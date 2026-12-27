@@ -18,14 +18,12 @@ export function PhoneDisclosure({
   children,
   className,
   summary,
-  summaryClassName,
   title,
 }: {
   children: ReactNode;
   className?: string;
   /** One line of state under the title; truncated to fit. */
   summary?: ReactNode;
-  summaryClassName?: string;
   title: ReactNode;
 }) {
   return (
@@ -39,7 +37,6 @@ export function PhoneDisclosure({
         className={cn(
           "flex min-h-[60px] cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden",
           "supports-[selector(::details-content)]:sm:hidden",
-          summaryClassName,
         )}
       >
         <span className="min-w-0 flex-1">

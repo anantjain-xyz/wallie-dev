@@ -8,6 +8,8 @@ import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confi
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import type { FactoryImprovementAdoptionCommand } from "@/lib/factory-proposals/adoption-contracts";
 
+import { routeError } from "./improvement-request";
+
 export function ImprovementAdoptionAction({
   endpoint,
   command,
@@ -34,8 +36,7 @@ export function ImprovementAdoptionAction({
       });
       if (!response.ok) {
         const result: unknown = await response.json().catch(() => null);
-        const message = result && typeof result === "object" && "error" in result && result.error;
-        throw new Error(typeof message === "string" ? message : "The adoption request failed.");
+        throw new Error(routeError(result) ?? "The adoption request failed.");
       }
       setComplete(true);
       // New session keeps the factory's options for a while; they now have a new definition.

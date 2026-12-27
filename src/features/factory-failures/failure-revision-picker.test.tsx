@@ -43,17 +43,17 @@ afterEach(() => {
 
 const current = {
   id: "63400000-0000-4000-8000-000000000001",
-  label: "Factory revision · Activation 30",
+  label: "Activation 30",
   detail: "Active",
 };
 const pinned = {
   id: "63400000-0000-4000-8000-000000000002",
-  label: "Factory revision · Activation 3",
+  label: "Activation 3",
   detail: "Historical",
 };
 const older = {
   id: "63400000-0000-4000-8000-000000000003",
-  label: "Factory revision · Activation 5",
+  label: "Activation 5",
   detail: "Historical",
 };
 
@@ -77,7 +77,6 @@ it("adds older revisions to the list from inside it and keeps a deep-linked revi
     </OverlayProvider>,
   );
   const picker = screen.getByRole("combobox", { name: /Factory revision/ });
-  // The control is already named "Factory revision", so options drop the prefix.
   expect(picker.textContent).toContain("Activation 3 · Historical");
 
   await user.click(picker);

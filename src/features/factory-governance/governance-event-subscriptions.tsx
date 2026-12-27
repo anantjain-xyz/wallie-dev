@@ -5,12 +5,13 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
+import { CopyableValue } from "@/components/ui/copyable-value";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { BlockedNote, EmptyState } from "@/components/ui/page-sections";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { requestAccess } from "./access-request";
 import { AccessFormSection } from "./access-section";
-import { CopyGovernanceId, GovernanceSelect } from "./governance-fields";
+import { GovernanceSelect } from "./governance-fields";
 import { OneTimeSecret } from "./one-time-secret";
 import { GovernanceTime } from "@/features/factory-governance/governance-resource-link";
 import { type FlashMessage } from "@/features/settings/settings-types";
@@ -275,7 +276,6 @@ function EventSubscriptionForm({
           name="authority"
           onValueChange={setAuthority}
           required
-          search
           value={authority}
           wrap
         />
@@ -607,7 +607,7 @@ function DeliveryHistory({
                         }
                       >
                         <div className="mt-3 type-secondary text-muted">
-                          <CopyGovernanceId label="Event ID" value={delivery.event_id} />
+                          <CopyableValue label="Event ID" value={delivery.event_id} />
                         </div>
                       </DestructiveConfirmationDialog>
                     </div>

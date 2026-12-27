@@ -1,7 +1,4 @@
-import {
-  AGENT_EFFORT_SELECT_OPTIONS,
-  AGENT_PROVIDER_LABELS,
-} from "@/components/shared/agent-provider-options";
+import { AGENT_EFFORT_SELECT_OPTIONS } from "@/components/shared/agent-provider-options";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import type { CompiledFactoryDefinition } from "@/lib/factory-definitions/compiler";
@@ -17,6 +14,8 @@ import {
   type FactoryDiffValue,
   type FactoryFieldDifference,
 } from "@/lib/factory-definitions/semantic-diff";
+import type { ModelRoutingPolicy } from "@/lib/model-routing/contracts";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 import { cn } from "@/lib/utils";
 
 import { displayedReference, findReference } from "./named-references";
@@ -123,10 +122,27 @@ function FieldChanges({
   );
 }
 
+export function routingConstraintsLabel({
+  qualityFloorBps,
+  minResolvedTrials,
+  maxMeanCostUsd,
+  maxLatencyMs,
+  minConfidenceBps,
+}: ModelRoutingPolicy["rules"][number]["constraints"]) {
+  return [
+    `quality ≥ ${qualityFloorBps / 100}%`,
+    `trials ≥ ${minResolvedTrials}`,
+    maxMeanCostUsd === null ? null : `mean cost ≤ $${maxMeanCostUsd}`,
+    maxLatencyMs === null ? null : `p95 latency ≤ ${maxLatencyMs} ms`,
+    minConfidenceBps === null ? null : `confidence ≥ ${minConfidenceBps / 100}%`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function FactorySemanticDiff({
   before,
   after,
-  beforeLabel = "Release",
   afterLabel = "Candidate",
   references,
   repositories,
@@ -134,7 +150,6 @@ export function FactorySemanticDiff({
 }: {
   before: CompiledFactoryDefinition | null;
   after: CompiledFactoryDefinition | null;
-  beforeLabel?: string;
   afterLabel?: string;
   references?: Partial<Record<ReferenceKind, NamedReference[]>>;
   repositories?: readonly { id: string; fullName: string }[];
@@ -231,23 +246,6 @@ export function FactorySemanticDiff({
             routingConfigurationKey(configuration),
             `${configuration.modelKey} · Qualification no longer available`,
           );
-        const requirements = ({
-          qualityFloorBps,
-          minResolvedTrials,
-          maxMeanCostUsd,
-          maxLatencyMs,
-          minConfidenceBps,
-        }: (typeof policy.rules)[number]["constraints"]) =>
-          [
-            `quality ≥ ${qualityFloorBps / 100}%`,
-            `trials ≥ ${minResolvedTrials}`,
-            maxMeanCostUsd === null ? null : `mean cost ≤ $${maxMeanCostUsd}`,
-            maxLatencyMs === null ? null : `p95 latency ≤ ${maxLatencyMs} ms`,
-            minConfidenceBps === null ? null : `confidence ≥ ${minConfidenceBps / 100}%`,
-          ]
-            .filter(Boolean)
-            .join(", ");
-        // Version 1 lines are unchanged; a per-stage policy says so first.
         const perStage = policy.version === 2;
         return [
           ...(perStage ? ["Routing decisions: one per stage, by stage slug"] : []),
@@ -258,11 +256,11 @@ export function FactorySemanticDiff({
               onUnavailable.kind === "fallback"
                 ? qualification(onUnavailable.configuration)
                 : "Escalate";
-            return `${task?.name ?? "Rule"}: ${qualification(configuration)} · ${requirements(constraints)} · Fallback: ${fallback}`;
+            return `${task?.name ?? "Rule"}: ${qualification(configuration)} · ${routingConstraintsLabel(constraints)} · Fallback: ${fallback}`;
           }),
           perStage
             ? "Stages without a rule: run unrouted"
-            : `Unmatched tasks: ${policy.onUnmatched.kind === "fallback" ? `${qualification(policy.onUnmatched.configuration)} · ${requirements(policy.onUnmatched.constraints)}` : "Escalate"}`,
+            : `Unmatched tasks: ${policy.onUnmatched.kind === "fallback" ? `${qualification(policy.onUnmatched.configuration)} · ${routingConstraintsLabel(policy.onUnmatched.constraints)}` : "Escalate"}`,
         ];
       }
       case "Operating rule stage references":
@@ -279,7 +277,7 @@ export function FactorySemanticDiff({
   return (
     <FactorySemanticDiffComparison
       comparison={after && compareFactoryDefinitions(before, after)}
-      beforeLabel={beforeLabel}
+      beforeLabel="Release"
       afterLabel={afterLabel}
       display={display}
     />

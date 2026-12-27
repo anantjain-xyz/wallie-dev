@@ -25,11 +25,6 @@ type ScheduleCommand =
     };
 
 /**
- * Posts one schedule command. The page is not refreshed on success: the
- * refreshed page no longer offers the control, which would take the success
- * message and focus with it. Each control refreshes once the member moves on.
- */
-/**
  * The route answers with the schedule as it now stands. A repeated command can
  * acknowledge a schedule that is paused or canceled, so the message follows the
  * returned state rather than the command that was sent.
@@ -45,6 +40,11 @@ function resultText(activeText: string) {
   };
 }
 
+/**
+ * Posts one schedule command. The page is not refreshed on success: the
+ * refreshed page no longer offers the control, which would take the success
+ * message and focus with it. Each control refreshes once the member moves on.
+ */
 function useSchedule(endpoint: string, activeText: string) {
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [done, setDone] = useState(false);

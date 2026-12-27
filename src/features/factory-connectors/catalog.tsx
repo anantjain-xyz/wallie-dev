@@ -11,6 +11,14 @@ import {
 
 import { readConnectorResponse } from "./request";
 
+export const providerLabel = { github: "GitHub", linear: "Linear", slack: "Slack" };
+
+export const connectionStatusLabel = {
+  connected: "Connected",
+  disconnected: "Disconnected",
+  credential_unavailable: "Access unavailable",
+};
+
 type CatalogResult = {
   catalog: ConnectorCatalogResponse | null;
   loadFailed: boolean;

@@ -153,18 +153,17 @@ function ScorerVerdicts({
         </SheetNote>
       </div>
     );
-  const revisionSelect =
-    data.revisions.length > 0 && data.revisionId ? (
-      <AnalyticsLinkSelect
-        label="Scorer"
-        options={data.revisions.map((revision) => ({
-          label: `${revision.scorer_name} · revision ${revision.scorer_revision_number}`,
-          value: revision.scorer_revision_id,
-          href: scorer.revisionHref(revision.scorer_revision_id),
-        }))}
-        value={data.revisionId}
-      />
-    ) : null;
+  const revisionSelect = data.revisionId ? (
+    <AnalyticsLinkSelect
+      label="Scorer"
+      options={data.revisions.map((revision) => ({
+        label: `${revision.scorer_name} · revision ${revision.scorer_revision_number}`,
+        value: revision.scorer_revision_id,
+        href: scorer.revisionHref(revision.scorer_revision_id),
+      }))}
+      value={data.revisionId}
+    />
+  ) : null;
   const trend = data.trend;
   if (!trend)
     return (

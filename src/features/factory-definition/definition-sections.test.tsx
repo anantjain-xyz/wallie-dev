@@ -4,7 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { DefinitionSectionNav } from "@/features/factory-definition/definition-sections";
+import { OnThisPage } from "@/components/ui/page-sections-client";
 
 type Entry = Pick<IntersectionObserverEntry, "isIntersecting" | "target">;
 
@@ -27,7 +27,7 @@ it("marks the first section in view, including after a later section leaves", ()
   );
   render(
     <>
-      <DefinitionSectionNav
+      <OnThisPage
         groups={[
           {
             label: "Configure",

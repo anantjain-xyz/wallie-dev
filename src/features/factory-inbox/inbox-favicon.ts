@@ -56,9 +56,6 @@ export function badgedFaviconSvgDataUrl(label: string) {
 }
 
 async function rasterize(svg: string) {
-  if (typeof document === "undefined" || typeof Image === "undefined") {
-    return svgDataUrl(svg);
-  }
   const source = svgDataUrl(svg);
   const image = new Image();
   await new Promise<void>((resolve, reject) => {

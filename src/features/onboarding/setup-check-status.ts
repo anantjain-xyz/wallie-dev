@@ -64,11 +64,7 @@ export const SETUP_CHECK_DEPENDENCIES = {
 export function describeSetupCheckWaiting(waitingOn: readonly SetupCheckId[]) {
   const labels = waitingOn.map((id) => SETUP_CHECK_LABELS[id]);
   if (labels.length === 0) return null;
-  const list =
-    labels.length <= 2
-      ? labels.join(" and ")
-      : `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
-  return `Waiting on ${list}`;
+  return `Waiting on ${new Intl.ListFormat("en").format(labels)}`;
 }
 
 /** The unpassed checks in `checklist` that `item` waits on, in checklist order. */

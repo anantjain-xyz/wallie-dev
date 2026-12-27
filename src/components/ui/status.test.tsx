@@ -120,14 +120,10 @@ describe("product status grammar", () => {
     );
   });
 
-  it("keeps compact labels visible and exposes clamped determinate progress", () => {
-    render(<Status compact progress={140} value="running" />);
+  it("keeps compact labels visible", () => {
+    render(<Status compact value="running" />);
 
     expect(screen.getByText("Running")).toBeVisible();
-    expect(screen.getByRole("progressbar", { name: "Running progress" })).toHaveAttribute(
-      "aria-valuenow",
-      "100",
-    );
   });
 
   it("fails safely and logs unknown runtime values in development", () => {
@@ -148,13 +144,12 @@ describe("product status grammar", () => {
 });
 
 describe("status story fixtures", () => {
-  it("renders every value at default and compact density with progress fixtures", () => {
+  it("renders every value at default and compact density", () => {
     const { container } = render(<StatusShowcase />);
 
-    expect(container.querySelectorAll(".ui-status")).toHaveLength(STATUS_VALUES.length * 2 + 3);
+    expect(container.querySelectorAll(".ui-status")).toHaveLength(STATUS_VALUES.length * 2);
     expect(screen.getByRole("heading", { name: "Default" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Compact" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Determinate progress" })).toBeVisible();
   });
 
   it("provides both themes and every color-vision simulation", async () => {

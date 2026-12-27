@@ -186,12 +186,11 @@ function ContextSourceList({
 }) {
   const { workspaceSlug } = scope;
   const factory = scope.factory.id;
-  const canChange = scope.factory.status === "active";
   const actionScope = actionScopeOf(scope);
   const now = new Date().toISOString();
   const pinStatusUnavailable = data.publishedDocuments === undefined;
   const description = "New sessions read only the revision pinned in the release.";
-  const canAdd = canChange && data.options.length > 0;
+  const canAdd = data.options.length > 0;
 
   const registration = {
     formKey: `${factory}/${query.grantAfter}/${query.repoAfter}`,
@@ -223,7 +222,7 @@ function ContextSourceList({
   );
 
   // Why no repository can be chosen, when the add form cannot be offered.
-  const noChoices = !canChange ? null : data.optionsUnavailable ? (
+  const noChoices = data.optionsUnavailable ? (
     <p className="type-secondary text-muted">
       Couldn’t check repository access. Reload this page to try again.
     </p>
@@ -283,9 +282,9 @@ function ContextSourceList({
               {addForm()}
             </div>
           </EmptyState>
-        ) : noChoices || !canChange ? (
+        ) : noChoices ? (
           <EmptyState title="No context sources yet">
-            {noChoices ? <div className="p-4 sm:p-5">{noChoices}</div> : null}
+            <div className="p-4 sm:p-5">{noChoices}</div>
           </EmptyState>
         ) : (
           <EmptyState
@@ -319,9 +318,9 @@ function ContextSourceList({
   }
 
   const footer =
-    data.nextSource || (canChange && !canAdd) ? (
+    data.nextSource || !canAdd ? (
       <>
-        {canChange && !canAdd
+        {!canAdd
           ? (noChoices ?? (
               <BlockedNote href={accessPath(workspaceSlug, factory)} linkLabel="Open Access">
                 To add a source, an execution grant must list its repository as read-only.
@@ -363,7 +362,6 @@ function ContextSourceList({
           source: item.id,
         });
         const canPin =
-          canChange &&
           scope.isOperator &&
           status === "synced" &&
           Boolean(item.current_revision_id) &&
@@ -376,38 +374,39 @@ function ContextSourceList({
               ? `${releaseName(data.releaseNumber)} pins a different revision`
               : "Not pinned";
         const syncedAt = item.last_successful_sync_at;
-        const nextStep = !canChange ? null : status === "access_revoked" ? (
-          <ButtonLink
-            className="ui-button"
-            href={accessPath(workspaceSlug, factory, item.grant_id)}
-          >
-            Review execution grant
-          </ButtonLink>
-        ) : (status === "pending" || status === "stale") &&
-          (access === "available" || access === "unavailable") ? (
-          <ContextSyncAction
-            canSync
-            currentRevisionId={item.current_revision_id}
-            pinnedRevisionId={pin?.revisionId}
-            placement="row"
-            scope={actionScope}
-            sourceId={item.id}
-          />
-        ) : canPin && item.current_revision_id ? (
-          <ButtonLink
-            className="ui-button"
-            href={factoryContextPinHref(workspaceSlug, factory, {
-              sourceId: item.id,
-              revisionId: item.current_revision_id,
-            })}
-          >
-            Pin current revision
-          </ButtonLink>
-        ) : status === "synced" && (pinnedAtCurrent || scope.isOperator) ? null : (
-          <ButtonLink className="ui-button" href={sourceHref}>
-            Open source
-          </ButtonLink>
-        );
+        const nextStep =
+          status === "access_revoked" ? (
+            <ButtonLink
+              className="ui-button"
+              href={accessPath(workspaceSlug, factory, item.grant_id)}
+            >
+              Review execution grant
+            </ButtonLink>
+          ) : (status === "pending" || status === "stale") &&
+            (access === "available" || access === "unavailable") ? (
+            <ContextSyncAction
+              canSync
+              currentRevisionId={item.current_revision_id}
+              pinnedRevisionId={pin?.revisionId}
+              placement="row"
+              scope={actionScope}
+              sourceId={item.id}
+            />
+          ) : canPin && item.current_revision_id ? (
+            <ButtonLink
+              className="ui-button"
+              href={factoryContextPinHref(workspaceSlug, factory, {
+                sourceId: item.id,
+                revisionId: item.current_revision_id,
+              })}
+            >
+              Pin current revision
+            </ButtonLink>
+          ) : status === "synced" && (pinnedAtCurrent || scope.isOperator) ? null : (
+            <ButtonLink className="ui-button" href={sourceHref}>
+              Open source
+            </ButtonLink>
+          );
         return (
           <ListRow
             details={[

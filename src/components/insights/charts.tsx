@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 import { ChartFigure } from "./chart-figure";
 import { formatValue, isAvailable, type Measure, type ValueFormat } from "./format";
-import { Legend, type LegendItem, type LegendShape } from "./legend";
+import { Legend, type LegendItem } from "./legend";
 import {
   axisFraction,
   clamp01,
@@ -32,14 +32,7 @@ export type ChartSeries = {
   name: string;
   /** Fixed slot 1..6 or a role colour. Defaults to slot `index + 1`. */
   color?: SeriesColor;
-  /** Line charts: dashed stroke, for a previous period. */
-  dashed?: boolean;
-  /** Line charts: tint the area under the line. */
-  area?: boolean;
 };
-
-/** A labelled vertical rule at a category, e.g. `{ index: 14, label: "Release #14" }`. */
-export type ChartMarker = { index: number; label: string };
 
 /** A labelled horizontal rule at a value, e.g. a floor or limit. */
 export type ChartReference = { label: string; value: number };
@@ -49,15 +42,8 @@ type CommonProps = {
   title: string;
   /** Short muted text beside the title: "Count of merged PRs, by merge date". */
   description?: ReactNode;
-  /** Start in the table view. */
-  defaultView?: "chart" | "table";
   /** Total height in px including axis labels. Default 200. */
   height?: number;
-  /**
-   * Replaces the automatic legend (drawn only for two or more named series).
-   * `false` hides it.
-   */
-  legend?: readonly LegendItem[] | false;
 };
 
 type CategoryProps = CommonProps & {
@@ -66,13 +52,11 @@ type CategoryProps = CommonProps & {
   /** First column header of the table twin. Default "Period". */
   categoryTitle?: string;
   format?: ValueFormat;
-  markers?: readonly ChartMarker[];
   reference?: ChartReference;
   series: readonly ChartSeries[];
 };
 
 const PLOT_INSET_Y = 32;
-const LABEL_BUDGET = 8;
 
 function plotHeight(height = 200) {
   return Math.max(60, height - PLOT_INSET_Y);
@@ -88,24 +72,12 @@ function tipRows(series: readonly ChartSeries[], index: number, format: ValueFor
   );
 }
 
-function autoLegend(
-  series: readonly ChartSeries[],
-  legend: CommonProps["legend"],
-  shape: (item: ChartSeries) => LegendShape,
-): ReactNode {
-  if (legend === false) return null;
-  const items: readonly LegendItem[] =
-    legend ??
-    (series.length > 1
-      ? series.map((item) => ({
-          // Leave an unset colour unset: the legend resolves it from the item's
-          // index exactly as the marks do, so a 7th series is muted there too.
-          color: item.color,
-          label: item.name,
-          shape: shape(item),
-        }))
-      : []);
-  return items.length > 0 ? <Legend items={items} label="Series" /> : null;
+function autoLegend(series: readonly ChartSeries[]): ReactNode {
+  if (series.length < 2) return null;
+  // Leave an unset colour unset: the legend resolves it from the item's
+  // index exactly as the marks do, so a 7th series is muted there too.
+  const items = series.map((item) => ({ color: item.color, label: item.name }));
+  return <Legend items={items} label="Series" />;
 }
 
 /** The value axis: grid lines and tick labels in the left gutter. */
@@ -146,25 +118,19 @@ function CategoryLabels({
   categories,
   height,
   position,
-  spread,
 }: {
   categories: readonly string[];
   height: number;
   position: (index: number) => number;
-  /** Line charts align the first and last labels to the plot edges. */
-  spread?: boolean;
 }) {
-  const shown = thinLabels(categories.length, LABEL_BUDGET);
+  const shown = thinLabels(categories.length);
   const last = categories.length - 1;
-  const anchors = shown.map((index): AxisLabel["anchor"] =>
-    spread && last > 0 ? (index === 0 ? "start" : index === last ? "end" : "middle") : "middle",
-  );
   // On phones a centred last label would hang past the plot, so it ends at its column.
-  const phoneEnd = (order: number) => !spread && shown.length > 1 && shown[order] === last;
+  const phoneEnd = (order: number) => shown.length > 1 && shown[order] === last;
   // Narrow plots (phones only) drop labels until the rest fit.
   const narrow = narrowLabelClasses(
     shown.map((index, order) => ({
-      anchor: phoneEnd(order) ? "end" : anchors[order]!,
+      anchor: phoneEnd(order) ? "end" : "middle",
       position: position(index),
       text: categories[index] ?? "",
     })),
@@ -175,62 +141,13 @@ function CategoryLabels({
         <text
           className={cn(narrow[order], phoneEnd(order) && "max-sm:[text-anchor:end]") || undefined}
           key={index}
-          textAnchor={anchors[order]}
+          textAnchor="middle"
           x={pct(position(index))}
           y={height + 17}
         >
           {categories[index]}
         </text>
       ))}
-    </g>
-  );
-}
-
-function Markers({
-  height,
-  markers,
-  position,
-}: {
-  height: number;
-  markers: readonly ChartMarker[] | undefined;
-  position: (index: number) => number;
-}) {
-  if (!markers?.length) return null;
-  return (
-    <g>
-      {markers.map((marker) => {
-        const x = position(marker.index);
-        const end = x > 0.8;
-        // Phone plots are narrow: past the middle, the label reads leftwards.
-        const phoneEnd = x > 0.5;
-        const label = (anchorEnd: boolean, className: string) => (
-          <text
-            className={cn("ui-viz-label", className)}
-            dx={anchorEnd ? -6 : 6}
-            textAnchor={anchorEnd ? "end" : "start"}
-            x={pct(x)}
-            y="4"
-          >
-            {marker.label}
-          </text>
-        );
-        return (
-          <g className="ui-viz-marker" key={`${marker.index}-${marker.label}`}>
-            <line x1={pct(x)} x2={pct(x)} y1="0" y2={height} />
-            <circle cx={pct(x)} cy="0" r="3" />
-            {end === phoneEnd ? (
-              label(end, "")
-            ) : (
-              <>
-                {label(end, "max-sm:hidden")}
-                <g aria-hidden="true" className="sm:hidden">
-                  {label(phoneEnd, "")}
-                </g>
-              </>
-            )}
-          </g>
-        );
-      })}
     </g>
   );
 }
@@ -474,7 +391,6 @@ export function ColumnChart(props: ColumnChartProps) {
           );
         })}
         <ReferenceRule axis={axis} height={height} reference={props.reference} />
-        <Markers height={height} markers={props.markers} position={center} />
       </svg>
     </div>
   );
@@ -482,171 +398,11 @@ export function ColumnChart(props: ColumnChartProps) {
   return (
     <ChartFigure
       chart={chart}
-      defaultView={props.defaultView}
       description={props.description}
-      legend={autoLegend(series, props.legend, () => "square")}
+      legend={autoLegend(series)}
       dataKey={JSON.stringify([categories, series.map((item) => item.values)])}
       markCount={categories.length}
       table={categoryTable(props, format, stacked && series.length > 1)}
-      title={props.title}
-    />
-  );
-}
-
-/* ------------------------------------------------------------------ line */
-
-/**
- * Lines over ordered categories. Put the current period first and a previous
- * period as `{ color: "muted", dashed: true }`. `null` values break the line.
- */
-export function LineChart(props: CategoryProps) {
-  const { categories, format = "num", series } = props;
-  const height = plotHeight(props.height);
-  const last = Math.max(1, categories.length - 1);
-  const position = (index: number) => (categories.length === 1 ? 0.5 : index / last);
-  const axis = valueAxis([...series.flatMap((item) => item.values), props.reference?.value ?? 0], {
-    format,
-  });
-  const y = (value: number) => height * (1 - clamp01(axisFraction(axis, value)));
-  const X = (index: number) => position(index) * 1000;
-
-  const lines = series.map((item, slot) => {
-    const color = seriesColor(item.color, slot);
-    // Contiguous runs of available values; a gap starts a new run.
-    const runs: [number, number][][] = [];
-    let run: [number, number][] = [];
-    item.values.forEach((value, index) => {
-      if (isAvailable(value)) {
-        run.push([index, value]);
-      } else if (run.length) {
-        runs.push(run);
-        run = [];
-      }
-    });
-    if (run.length) runs.push(run);
-    const path = (points: [number, number][]) =>
-      points
-        .map(
-          ([index, value], order) =>
-            `${order ? "L" : "M"}${X(index).toFixed(1)} ${y(value).toFixed(1)}`,
-        )
-        .join("");
-    const d = runs.map(path).join("");
-    const area = runs
-      .filter((points) => points.length > 1)
-      .map(
-        (points) =>
-          `${path(points)}L${X(points[points.length - 1]![0]).toFixed(1)} ${height}L${X(points[0]![0]).toFixed(1)} ${height}Z`,
-      )
-      .join("");
-    const isolated = runs.filter((points) => points.length === 1).map((points) => points[0]!);
-    const lastIndex = runs.length
-      ? runs[runs.length - 1]![runs[runs.length - 1]!.length - 1]![0]
-      : null;
-    return { area, color, d, isolated, item, lastIndex, slot };
-  });
-
-  const chart = (
-    <div className="ui-viz @container relative touch-pan-y touch-pinch-zoom pb-[22px] pl-11 pr-3 pt-2.5">
-      <svg
-        aria-label={defaultAriaLabel("Line chart", props.title, categories)}
-        className="block w-full overflow-visible"
-        height={height}
-        role="img"
-      >
-        <ValueGrid axis={axis} format={format} height={height} />
-        <CategoryLabels categories={categories} height={height} position={position} spread />
-        <ReferenceRule axis={axis} height={height} reference={props.reference} />
-        <svg
-          height={height}
-          overflow="visible"
-          preserveAspectRatio="none"
-          viewBox={`0 0 1000 ${height}`}
-          width="100%"
-        >
-          {lines.map(({ area, color, d, item, slot }) =>
-            d ? (
-              <g key={slot}>
-                {item.area && area ? <path d={area} fill={color} opacity="0.1" /> : null}
-                <path
-                  d={d}
-                  fill="none"
-                  stroke={color}
-                  strokeDasharray={item.dashed ? "4 4" : undefined}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={item.color === "muted" ? 1.5 : 2}
-                  vectorEffect="non-scaling-stroke"
-                />
-              </g>
-            ) : null,
-          )}
-        </svg>
-        {lines.flatMap(({ color, isolated, slot }) =>
-          isolated.map(([index, value]) => (
-            <circle
-              cx={pct(position(index))}
-              cy={y(value)}
-              fill={color}
-              key={`${slot}-${index}`}
-              r="2.5"
-            />
-          )),
-        )}
-        {lines.map(({ color, item, lastIndex, slot }) =>
-          lastIndex !== null && item.color !== "muted" ? (
-            <circle
-              className="ui-viz-dot"
-              cx={pct(position(lastIndex))}
-              cy={y(item.values[lastIndex] as number)}
-              fill={color}
-              key={slot}
-              r="4"
-            />
-          ) : null,
-        )}
-        <Markers height={height} markers={props.markers} position={position} />
-        {categories.map((category, index) => {
-          const half = categories.length === 1 ? 0.5 : 0.5 / last;
-          const left = clamp01(position(index) - half);
-          const right = clamp01(position(index) + half);
-          return (
-            <g
-              className="ui-viz-col"
-              data-tip={category}
-              data-tip-rows={tipRows(series, index, format)}
-              key={index}
-            >
-              <line
-                className="ui-viz-cross"
-                x1={pct(position(index))}
-                x2={pct(position(index))}
-                y1="0"
-                y2={height}
-              />
-              <rect
-                fill="transparent"
-                height={height}
-                width={pct(right - left)}
-                x={pct(left)}
-                y="0"
-              />
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
-
-  return (
-    <ChartFigure
-      chart={chart}
-      defaultView={props.defaultView}
-      description={props.description}
-      legend={autoLegend(series, props.legend, (item) => (item.dashed ? "dashed" : "line"))}
-      dataKey={JSON.stringify([categories, series.map((item) => item.values)])}
-      markCount={categories.length}
-      table={categoryTable(props, format, false)}
       title={props.title}
     />
   );
@@ -664,15 +420,12 @@ export type ScatterPoint = {
   emphasis?: boolean;
   /** Print the label even off the frontier. */
   showLabel?: boolean;
-  /** Overrides the colour (default: slot 1 on the frontier, muted otherwise). */
-  color?: SeriesColor;
   /** Extra tooltip and table line. */
   note?: string;
-  /** Vertical label offset in px (default −9, above the point). */
-  labelDy?: number;
 };
 
 export type ScatterChartProps = CommonProps & {
+  legend?: readonly LegendItem[];
   points: readonly ScatterPoint[];
   xFormat: ValueFormat;
   yFormat: ValueFormat;
@@ -766,11 +519,7 @@ export function ScatterChart(props: ScatterChartProps) {
           </svg>
         ) : null}
         {points.map((point, pointIndex) => {
-          const color = point.color
-            ? seriesColor(point.color, 0)
-            : point.frontier
-              ? "var(--viz-1)"
-              : "var(--viz-muted)";
+          const color = point.frontier ? "var(--viz-1)" : "var(--viz-muted)";
           const cx = pct(fx(point.x));
           const cy = y(point.y);
           const right = fx(point.x) < 0.6;
@@ -799,7 +548,7 @@ export function ScatterChart(props: ScatterChartProps) {
                 <text
                   className="ui-viz-label"
                   dx={right ? 9 : -9}
-                  dy={point.labelDy ?? -9}
+                  dy={-9}
                   textAnchor={right ? "start" : "end"}
                   x={cx}
                   y={cy}
@@ -837,7 +586,6 @@ export function ScatterChart(props: ScatterChartProps) {
   return (
     <ChartFigure
       chart={chart}
-      defaultView={props.defaultView}
       description={props.description}
       legend={props.legend ? <Legend items={props.legend} label="Series" /> : null}
       dataKey={JSON.stringify(points.map((point) => [point.label, point.x, point.y]))}

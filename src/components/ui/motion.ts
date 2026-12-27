@@ -72,15 +72,14 @@ export function allowsMotion() {
 export function subscribeToMotionPreference(onChange: () => void) {
   const query = window.matchMedia("(prefers-reduced-motion: reduce)");
   query.addEventListener("change", onChange);
-  const observer =
-    typeof MutationObserver === "function" ? new MutationObserver(() => onChange()) : null;
-  observer?.observe(document.documentElement, {
+  const observer = new MutationObserver(() => onChange());
+  observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["data-reduced-motion"],
   });
   return () => {
     query.removeEventListener("change", onChange);
-    observer?.disconnect();
+    observer.disconnect();
   };
 }
 

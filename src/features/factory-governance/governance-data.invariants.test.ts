@@ -60,7 +60,6 @@ function scopeOver(tables: Tables, status: "active" | "archived" = "active"): Go
     workspaceId: uuid(9, 1),
     workspaceSlug: "acme",
     actorUserId: uuid(9, 2),
-    actorMemberId: uuid(9, 3),
     isOperator: true,
     factory: { id: uuid(9, 4), isDefault: false, name: "Finance", status, canManage: true },
     supabase: createClient<Database>("https://governance.example.test", "key", {

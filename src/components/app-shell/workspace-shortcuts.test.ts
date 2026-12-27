@@ -7,7 +7,6 @@ import {
   isEditableShortcutTarget,
   normalizeShortcutKey,
   shouldIgnoreShortcutEvent,
-  shortcutAriaKeyShortcuts,
   WorkspaceShortcutMatcher,
   type RegisteredShortcut,
 } from "@/components/app-shell/workspace-shortcuts";
@@ -15,7 +14,6 @@ import { shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 
 function shortcut(overrides: Partial<RegisteredShortcut>): RegisteredShortcut {
   return {
-    ariaKeyShortcuts: "x",
     id: "shortcut",
     keys: ["X"],
     label: "Shortcut",
@@ -26,7 +24,6 @@ function shortcut(overrides: Partial<RegisteredShortcut>): RegisteredShortcut {
 }
 
 const chord = shortcut({
-  ariaKeyShortcuts: undefined,
   id: "inbox",
   keys: ["G", "I"],
   label: "Inbox",
@@ -102,10 +99,7 @@ describe("shortcut guards", () => {
     expect(isEditableShortcutTarget(search)).toBe(true);
   });
 
-  it("only publishes aria-keyshortcuts for single-key bindings", () => {
-    expect(shortcutAriaKeyShortcuts(["c"])).toBe("c");
-    expect(shortcutAriaKeyShortcuts(["/"])).toBe("/");
-    expect(shortcutAriaKeyShortcuts(["g", "i"])).toBeUndefined();
+  it("only describes the order of multi-key shortcuts", () => {
     expect(shortcutSequenceDescription(["G", "I"])).toBe("Shortcut: G then I");
     expect(shortcutSequenceDescription(["C"])).toBeUndefined();
   });
@@ -141,31 +135,29 @@ describe("WorkspaceShortcutMatcher", () => {
     const matcher = new WorkspaceShortcutMatcher({ onPendingChange });
 
     expect(matcher.dispatch("g", [chord])).toBe("pending");
-    expect(matcher.pendingPrefix).toBe("g");
     expect(onPendingChange).toHaveBeenLastCalledWith("g");
 
     expect(matcher.dispatch("i", [chord])).toBe(chord);
-    expect(matcher.pendingPrefix).toBeNull();
     expect(onPendingChange).toHaveBeenLastCalledWith(null);
   });
 
   it("resets on an invalid second key", () => {
-    const matcher = new WorkspaceShortcutMatcher();
+    const onPendingChange = vi.fn();
+    const matcher = new WorkspaceShortcutMatcher({ onPendingChange });
     expect(matcher.dispatch("g", [chord])).toBe("pending");
     expect(matcher.dispatch("x", [chord])).toBeNull();
-    expect(matcher.pendingPrefix).toBeNull();
+    expect(onPendingChange).toHaveBeenLastCalledWith(null);
   });
 
   it("expires the pending prefix after the chord timeout", () => {
     vi.useFakeTimers();
     const onPendingChange = vi.fn();
-    const matcher = new WorkspaceShortcutMatcher({ onPendingChange, timeoutMs: 1_000 });
+    const matcher = new WorkspaceShortcutMatcher({ onPendingChange });
 
     expect(matcher.dispatch("g", [chord])).toBe("pending");
     vi.advanceTimersByTime(999);
-    expect(matcher.pendingPrefix).toBe("g");
+    expect(onPendingChange).toHaveBeenLastCalledWith("g");
     vi.advanceTimersByTime(1);
-    expect(matcher.pendingPrefix).toBeNull();
     expect(onPendingChange).toHaveBeenLastCalledWith(null);
   });
 

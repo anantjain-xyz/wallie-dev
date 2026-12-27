@@ -1,10 +1,11 @@
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import type { AgentProvider } from "@/lib/agent-config/contracts";
 import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
 import {
   factoryDefinitionRuntimes,
   type FactoryStageAgent,
 } from "@/lib/factory-definitions/stage-agent";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
+import { joinWithAnd } from "@/lib/utils";
 
 type Stage = SerialFactoryDefinition["stages"][number];
 type DiagnosticPath = readonly (string | number)[];
@@ -90,12 +91,7 @@ export function stageRuntimeRestrictionText(
       ? `Stage runtimes can’t be combined with model routing. This stage is routed by the rule for class ${stageSlug}. Remove the routing policy to choose a fixed runtime instead.`
       : `Stage runtimes can’t be combined with model routing. No rule routes this stage (class ${stageSlug}), so it runs unrouted on the factory default. Remove the routing policy to choose a fixed runtime instead.`;
   }
-  const { reasons } = restriction;
-  const uses =
-    reasons.length === 1
-      ? reasons[0]
-      : `${reasons.slice(0, -1).join(", ")} and ${reasons[reasons.length - 1]}`;
-  return `This factory uses ${uses}, so this stage must use ${AGENT_PROVIDER_LABELS[restriction.provider]}. You can choose a different model.`;
+  return `This factory uses ${joinWithAnd(restriction.reasons)}, so this stage must use ${AGENT_PROVIDER_LABELS[restriction.provider]}. You can choose a different model.`;
 }
 
 export type StageRuntimeErrors = Partial<

@@ -241,12 +241,6 @@
   --viz-muted: #b4b3ae;
   --viz-grid: #ecebe6;
   --viz-axis: #cecdc6;
-  --viz-seq-1: #d4d1ff;
-  --viz-seq-2: #c3bfff;
-  --viz-seq-3: #9c95f8;
-  --viz-seq-4: #7168ee;
-  --viz-seq-5: #4f46e5;
-  --viz-seq-6: #3a31b8;
   --viz-good: #1f9d63;
   --viz-warn: #e59a1f;
   --viz-bad: #d9483b;
@@ -375,12 +369,6 @@
   --viz-muted: #65645f;
   --viz-grid: #2c2c2a;
   --viz-axis: #575754;
-  --viz-seq-1: #2b2b50;
-  --viz-seq-2: #3d3a80;
-  --viz-seq-3: #5750b8;
-  --viz-seq-4: #736bdc;
-  --viz-seq-5: #8b83f5;
-  --viz-seq-6: #b6b1ff;
   --viz-good: #3dbb82;
   --viz-warn: #e0a23a;
   --viz-bad: #ec6a5e;
@@ -2109,10 +2097,6 @@
     @apply rounded-full;
   }
 
-  .ui-status-progress-value {
-    width: var(--status-progress);
-  }
-
   [data-status-simulation="achromatopsia"] {
     filter: grayscale(1);
   }
@@ -2150,15 +2134,6 @@
   [data-status-simulation="forced-colors"] .ui-status[data-tone="warning"] {
     border-style: double;
     border-width: 3px;
-  }
-
-  [data-status-simulation="forced-colors"] .ui-status-progress {
-    border: 1px solid currentColor;
-    background: Canvas;
-  }
-
-  [data-status-simulation="forced-colors"] .ui-status-progress-value {
-    background: Highlight;
   }
 
   .settings-anchor {
@@ -2354,17 +2329,6 @@
     stroke-width: 1;
   }
 
-  .ui-viz-cross {
-    opacity: 0;
-    stroke: var(--border-strong);
-    stroke-width: 1;
-  }
-
-  .ui-viz-col:hover .ui-viz-cross,
-  .ui-viz-col[data-selected] .ui-viz-cross {
-    opacity: 1;
-  }
-
   .ui-viz-col:hover .ui-viz-bar,
   .ui-viz-col[data-selected] .ui-viz-bar {
     opacity: 0.8;
@@ -2384,15 +2348,6 @@
   .ui-viz-dot {
     stroke: var(--surface-sheet);
     stroke-width: 2;
-  }
-
-  .ui-viz-marker line {
-    stroke: var(--accent);
-    stroke-width: 1;
-  }
-
-  .ui-viz-marker circle {
-    fill: var(--accent);
   }
 
   .ui-viz-reference line {
@@ -2451,15 +2406,6 @@
   .ui-status[data-tone="warning"] {
     border-style: double;
     border-width: 3px;
-  }
-
-  .ui-status-progress {
-    border: 1px solid currentColor;
-    background: Canvas;
-  }
-
-  .ui-status-progress-value {
-    background: Highlight;
   }
 
   /* Fills and borders flatten in forced colors; keep keycaps legible. */

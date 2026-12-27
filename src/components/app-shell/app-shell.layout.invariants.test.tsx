@@ -298,7 +298,6 @@ describe("app shell layout", () => {
               shortcuts={list.map(
                 (shortcut, index): RegisteredShortcut => ({
                   ...shortcut,
-                  ariaKeyShortcuts: "x",
                   id: `shortcut-${index}`,
                   keys: ["X"],
                   sequence: ["x"],

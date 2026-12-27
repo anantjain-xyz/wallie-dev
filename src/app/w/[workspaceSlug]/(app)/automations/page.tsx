@@ -87,6 +87,7 @@ import {
   workspaceFactoryDefinitionPath,
   workspaceSessionsPath,
 } from "@/lib/routes";
+import { utcDate } from "@/lib/utc-format";
 
 import AutomationsLoading from "./loading";
 
@@ -155,13 +156,6 @@ function UnavailableSelection({ href, malformed }: { href: string; malformed: bo
   );
 }
 
-const archivedDate = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
 function AutomationListRow({
   automation,
   href,
@@ -180,7 +174,7 @@ function AutomationListRow({
     <ListRow
       details={[
         archivedAt
-          ? `${summary} · archived ${archivedDate.format(new Date(archivedAt))}`
+          ? `${summary} · archived ${utcDate.format(new Date(archivedAt))}`
           : publishedRevisionId
             ? summary
             : `${summary} · never published`,

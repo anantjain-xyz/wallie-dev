@@ -44,7 +44,6 @@ async function page(revisionNumber: number, prompt: string) {
   loaders.loadAgentDetail.mockResolvedValue({
     agent,
     bindings: null,
-    hasPublishedDefinition: false,
     releaseNumber: null,
     usesFactoryDefault: false,
     publishedPrompt: null,

@@ -40,11 +40,7 @@ function getSystemTheme(): ResolvedTheme {
     return "light";
   }
 
-  try {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  } catch {
-    return "light";
-  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 function readStoredPreference(): ThemePreference | null {
@@ -60,14 +56,6 @@ function readCurrentPreference(): ThemePreference {
   const documentPreference = normalizePreference(document.documentElement.dataset.themePreference);
 
   return documentPreference ?? readStoredPreference() ?? "system";
-}
-
-function getPreferenceSnapshot(): ThemePreference {
-  if (typeof document === "undefined") {
-    return "system";
-  }
-
-  return readCurrentPreference();
 }
 
 /** Server + first client paint share a neutral snapshot so the icon never mismatches. */
@@ -106,7 +94,7 @@ function applyPreference(preference: ThemePreference) {
 export function useThemeToggle() {
   const theme = useSyncExternalStore(
     subscribeTheme,
-    getPreferenceSnapshot,
+    readCurrentPreference,
     getServerPreferenceSnapshot,
   );
   const current = PREFERENCE_DISPLAY[theme ?? "system"];

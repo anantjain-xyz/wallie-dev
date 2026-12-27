@@ -1,4 +1,8 @@
-import { ColumnChart, LineChart, ScatterChart } from "@/components/insights/charts";
+"use client";
+
+import { useState } from "react";
+
+import { ColumnChart, ScatterChart } from "@/components/insights/charts";
 import {
   FilterBar,
   FilterButton,
@@ -10,15 +14,7 @@ import { FilterSelect } from "@/components/insights/filter-select";
 import { formatDuration, formatUsd, formatUtcDateTime } from "@/components/insights/format";
 import { Legend } from "@/components/insights/legend";
 import { FactList, NextSteps, Stepper } from "@/components/insights/lists";
-import {
-  Dumbbell,
-  HeatStrip,
-  Meter,
-  RangeMark,
-  RankedBars,
-  SegmentBar,
-  StepTrack,
-} from "@/components/insights/marks";
+import { Dumbbell, Meter, RangeMark, RankedBars, SegmentBar } from "@/components/insights/marks";
 import { compareMeasures, StatTile, StatTiles } from "@/components/insights/stat-tiles";
 import { timeAxisTicks, Timeline } from "@/components/insights/timeline";
 import { Verdict } from "@/components/insights/verdict";
@@ -46,6 +42,8 @@ const inFlightNow = Date.UTC(2026, 9, 21, 18, 36);
 const inFlightStart = inFlightNow - 60 * minute;
 
 export function InsightsKitShowcase() {
+  const [comparison, setComparison] = useState("previous");
+  const [environment, setEnvironment] = useState("staging");
   const throughput = compareMeasures(64, 52, { better: "higher" });
   const leadTime = compareMeasures(93_600, 111_600, { better: "lower", format: "dur" });
   const rate = compareMeasures(0.79, 0.83, { better: "higher", mode: "points" });
@@ -88,20 +86,22 @@ export function InsightsKitShowcase() {
           value="21d"
         />
         <FilterSelect
-          defaultValue="previous"
           label="Compare"
           options={[
             { label: "Previous 21 days", value: "previous" },
             { label: "No comparison", value: "none" },
           ]}
+          onValueChange={setComparison}
+          value={comparison}
         />
         <FilterSelect
-          defaultValue="staging"
           label="Environment"
           options={[
             { label: "staging", value: "staging" },
             { label: "production", value: "production" },
           ]}
+          onValueChange={setEnvironment}
+          value={environment}
         />
         <FilterChip count={9} href="?state=open" pressed>
           Open
@@ -142,14 +142,14 @@ export function InsightsKitShowcase() {
         />
 
         <ContentSection
-          description="Tiles: plain, hero, delta, sparkline, meter, badge, status dot, link, unavailable."
+          description="Tiles: plain, hero, delta, meter, badge, status dot, link, unavailable."
           headingId="kit-outcomes-h"
           id="outcomes"
           number={1}
           title="Outcomes"
         >
           <div className="ui-sheet">
-            <StatTiles comparison="vs previous 21 days" label="Outcomes">
+            <StatTiles label="Outcomes">
               <StatTile
                 delta={
                   throughput ? { ...throughput, versus: "vs previous 21 days (52)" } : undefined
@@ -157,7 +157,6 @@ export function InsightsKitShowcase() {
                 hero
                 href="#outcomes"
                 label="Merged PRs"
-                spark={{ values: [3, 4, 6, 5, 7, 6, 8, 9, 7, 10] }}
                 value="64"
               />
               <StatTile
@@ -177,7 +176,6 @@ export function InsightsKitShowcase() {
               <StatTile
                 delta={leadTime ? { ...leadTime, versus: "faster" } : undefined}
                 label="Median time to merge"
-                spark={{ tone: "bad", values: [40, 38, 36, 39, 33, 30, 31, 28] }}
                 value={formatDuration(93_600)}
               />
               <StatTile
@@ -203,32 +201,8 @@ export function InsightsKitShowcase() {
                 categories={weeks}
                 categoryTitle="Week starting"
                 description="Count of merged PRs, by merge date"
-                markers={[{ index: 1, label: "Release #9" }]}
                 series={[{ name: "Merged PRs", values: [14, 19, 22, 9] }]}
                 title="Merged PRs per week"
-              />
-            </div>
-            <div className="border-t border-border px-5 py-4">
-              <LineChart
-                categories={days.slice(0, 14)}
-                categoryTitle="Day (UTC)"
-                format="dur"
-                height={220}
-                markers={[{ index: 9, label: "Prompt revision 4" }]}
-                series={[
-                  {
-                    area: true,
-                    name: "This period",
-                    values: [420, 450, 430, 470, 500, 480, 460, 520, 560, 690, 720, 700, null, 640],
-                  },
-                  {
-                    color: "muted",
-                    dashed: true,
-                    name: "Previous 14 days",
-                    values: [410, 430, 440, 420, 450, 470, 440, 450, 460, 470, 450, 440, 460, 450],
-                  },
-                ]}
-                title="Median run duration per day"
               />
             </div>
           </div>
@@ -257,7 +231,6 @@ export function InsightsKitShowcase() {
                     label: "build",
                     note: "of 61",
                     previous: 7,
-                    share: 0.21,
                     tone: "bad",
                     value: 13,
                   },
@@ -266,7 +239,6 @@ export function InsightsKitShowcase() {
                     label: "plan",
                     note: "of 40",
                     previous: 6,
-                    share: 0.1,
                     tone: "bad",
                     value: 4,
                   },
@@ -274,7 +246,6 @@ export function InsightsKitShowcase() {
                     label: "verify",
                     note: "of 9",
                     previous: 2,
-                    share: 0.11,
                     tone: "bad",
                     value: 1,
                   },
@@ -320,7 +291,6 @@ export function InsightsKitShowcase() {
                 categories={days}
                 categoryTitle="Day (UTC)"
                 height={230}
-                markers={[{ index: 14, label: "Release #9" }]}
                 reference={{ label: "Alert at 8", value: 8 }}
                 series={[
                   { color: "good", name: "Passed", values: passed },
@@ -359,8 +329,8 @@ export function InsightsKitShowcase() {
                     y: 0.84,
                   },
                   { frontier: true, label: "config-b (baseline)", x: 0.71, y: 0.9 },
-                  { label: "config-c", labelDy: 4, showLabel: true, x: 0.4, y: 0.8 },
-                  { label: "config-d", labelDy: 4, showLabel: true, x: 0.08, y: 0.62 },
+                  { label: "config-c", showLabel: true, x: 0.4, y: 0.8 },
+                  { label: "config-d", showLabel: true, x: 0.08, y: 0.62 },
                 ]}
                 reference={{ label: "75% floor", value: 0.75 }}
                 title="Pass rate against measured cost per trial (USD)"
@@ -417,8 +387,6 @@ export function InsightsKitShowcase() {
                   <th className="px-3 py-2.5">Status</th>
                   <th className="px-3 py-2.5">Before → after</th>
                   <th className="px-3 py-2.5">Repeat range</th>
-                  <th className="px-3 py-2.5">Last 14 days</th>
-                  <th className="px-3 py-2.5">Step</th>
                   <th className="px-5 py-2.5 text-right">Cost</th>
                 </tr>
               </thead>
@@ -447,26 +415,6 @@ export function InsightsKitShowcase() {
                       value={0.84}
                     />
                   </td>
-                  <td className="px-3 py-3">
-                    <HeatStrip
-                      cells={passed
-                        .slice(0, 14)
-                        .map((value, index) => ({ label: days[index]!, value }))}
-                      label="Runs per day"
-                    />
-                  </td>
-                  <td className="px-3 py-3">
-                    <StepTrack
-                      caption="4 of 5 · Adoption"
-                      steps={[
-                        { label: "Evidence", state: "done" },
-                        { label: "Change", state: "done" },
-                        { label: "Qualification", state: "done" },
-                        { label: "Adoption", state: "current" },
-                        { label: "Outcome", state: "upcoming" },
-                      ]}
-                    />
-                  </td>
                   <td className="px-5 py-3 text-right tabular-nums">{formatUsd(1.37)}</td>
                 </tr>
                 <tr>
@@ -486,26 +434,6 @@ export function InsightsKitShowcase() {
                   <td className="px-3 py-3">
                     <RangeMark high={null} label="Pass rate" low={null} value={null} />
                   </td>
-                  <td className="px-3 py-3">
-                    <HeatStrip
-                      cells={failed
-                        .slice(7)
-                        .map((value, index) => ({ label: days[index + 7]!, value }))}
-                      label="Failed runs per day"
-                    />
-                  </td>
-                  <td className="px-3 py-3">
-                    <StepTrack
-                      caption="3 of 5 · Qualification"
-                      steps={[
-                        { label: "Evidence", state: "done" },
-                        { label: "Change", state: "done" },
-                        { label: "Qualification", state: "failed" },
-                        { label: "Adoption", state: "upcoming" },
-                        { label: "Outcome", state: "upcoming" },
-                      ]}
-                    />
-                  </td>
                   <td className="px-5 py-3 text-right text-muted">{formatUsd(null)}</td>
                 </tr>
               </tbody>
@@ -514,7 +442,7 @@ export function InsightsKitShowcase() {
         </ContentSection>
 
         <ContentSection
-          description="Workflow stepper, a gantt timeline with a density lane, meters and facts."
+          description="Workflow stepper, a gantt timeline, meters and facts."
           headingId="kit-other-h"
           id="other"
           title="Other marks"
@@ -575,15 +503,6 @@ export function InsightsKitShowcase() {
                       value: formatDuration(1_020, { style: "precise" }),
                     },
                     { key: "validation", label: "Validation", value: "not reached" },
-                    {
-                      heat: [0, 3, 5, 8, 6, 9, 7, 4, 2, 0, 0, 1].map((value, index) => ({
-                        label: `${index * 5} min`,
-                        value,
-                      })),
-                      key: "events",
-                      label: "Events per 5 min",
-                      value: "45 events",
-                    },
                   ]}
                   markers={[{ at: t0 + 5 * minute, label: "09:45 started" }]}
                   start={t0}
@@ -599,14 +518,6 @@ export function InsightsKitShowcase() {
                   </p>
                   <Meter label="Candidate sessions assigned" max={20} tone="warn" value={13} />
                 </div>
-                <HeatStrip
-                  cells={passed
-                    .slice(0, 14)
-                    .map((value, index) => ({ label: days[index]!, value }))}
-                  columns={14}
-                  label="Activity by day"
-                  size="md"
-                />
                 <FactList
                   items={[
                     {

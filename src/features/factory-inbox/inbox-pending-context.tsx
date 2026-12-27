@@ -12,18 +12,14 @@ import {
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import {
   createPendingInboxSubscription,
+  HIDDEN_INBOX_SNAPSHOTS,
   type PendingInboxSnapshot,
   type PendingInboxSubscription,
 } from "./pending-inbox-subscription";
 
 const PendingInboxContext = createContext<PendingInboxSubscription | null>(null);
-const noSubscriptionSnapshot = {
-  status: "loading",
-  counts: null,
-  total: null,
-} as const satisfies PendingInboxSnapshot;
 const subscribeNothing = () => () => {};
-const getNoSubscriptionSnapshot = () => noSubscriptionSnapshot;
+const getNoSubscriptionSnapshot = () => HIDDEN_INBOX_SNAPSHOTS.loading;
 
 export function InboxPendingProvider({
   children,

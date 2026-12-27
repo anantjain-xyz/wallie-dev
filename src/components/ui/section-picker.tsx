@@ -7,8 +7,6 @@ import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import type { SectionPickerGroup } from "@/components/ui/section-picker-sheet";
 import { cn } from "@/lib/utils";
 
-export type { SectionPickerGroup };
-
 const loadSheet = () => import("@/components/ui/section-picker-sheet");
 
 // The sheet only appears after a tap, and the trigger sits in the shell on every Factory route.

@@ -12,18 +12,18 @@ import type {
 import type { ScorerTrendQuery } from "@/lib/factory-evaluations/score-trend-query";
 import type { ScoreTrendPanelData } from "@/lib/factory-evaluations/score-trends";
 import { workspaceRunDetailPath } from "@/lib/routes";
+import { utcDate } from "@/lib/utc-format";
 
-import { ScoreOutcome, scoreNumber, scoreReasonDetail, scoreValue } from "./score-outcome";
+import {
+  ScoreOutcome,
+  scoreNumber,
+  scorePercent,
+  scoreReasonDetail,
+  scoreValue,
+} from "./score-outcome";
 
 type Fields = Record<string, string | undefined>;
 
-const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
-const calendar = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
 const linkClass =
   "rounded-content text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -40,11 +40,11 @@ function HiddenFields({ values }: { values: Fields }) {
 }
 
 function cohortLabel(cohort: ScoreCohort) {
-  return `Policy ${cohort.policy_revision_number} · ${percent.format(cohort.rate_bps / 10_000)} sampling`;
+  return `Policy ${cohort.policy_revision_number} · ${scorePercent.format(cohort.rate_bps / 10_000)} sampling`;
 }
 
 function rate(part: number, total: number) {
-  return total > 0 ? percent.format(part / total) : "—";
+  return total > 0 ? scorePercent.format(part / total) : "—";
 }
 
 const countColumns = [
@@ -67,7 +67,7 @@ function TrendsFigure({ trend, dayHref }: { trend: ScoreTrend; dayHref: (day: st
           <ul className="space-y-2">
             {trend.points.map((point) => {
               const day = point.bucket_at.slice(0, 10);
-              const label = calendar.format(new Date(point.bucket_at));
+              const label = utcDate.format(new Date(point.bucket_at));
               const passRate = rate(point.pass_count, point.decided_count);
               return (
                 <li key={day}>
@@ -143,7 +143,7 @@ function TrendsFigure({ trend, dayHref }: { trend: ScoreTrend; dayHref: (day: st
                     href={dayHref(point.bucket_at.slice(0, 10))}
                     prefetch={false}
                   >
-                    {calendar.format(new Date(point.bucket_at))}
+                    {utcDate.format(new Date(point.bucket_at))}
                   </Link>
                 </th>
                 {countColumns.map(([key]) => (
@@ -309,7 +309,7 @@ function CohortRows({
           </h3>
           <p className="type-secondary text-muted">
             {scoreNumber.format(trend.row_count)} matching {trend.row_count === 1 ? "run" : "runs"}
-            {query.evaluationDay ? ` · ${calendar.format(new Date(query.evaluationDay))}` : ""}
+            {query.evaluationDay ? ` · ${utcDate.format(new Date(query.evaluationDay))}` : ""}
           </p>
         </div>
         <form
@@ -375,7 +375,7 @@ function CohortRows({
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <ScoreOutcome reason={row.reason ?? row.sample_reason} status={row.status} />
                     <span className="type-secondary text-muted">
-                      {calendar.format(new Date(row.run_finished_at))}
+                      {utcDate.format(new Date(row.run_finished_at))}
                     </span>
                     {row.target_commit_sha ? (
                       <code className="text-xs text-muted">
@@ -485,17 +485,12 @@ export function ScorerTrends({
   const cohorts = data?.cohorts ?? [];
   const isCharted = ({ value }: { value: string }) => value === data?.policyId;
   const fields = query ? { ...preserved, from: query.from, to: query.to } : preserved;
-  const revisionPage = {
-    beforeRevisionAt: query?.beforeRevisionAt,
-    beforeRevisionPolicy: query?.beforeRevisionPolicy,
-  };
   const cohortPage = {
     beforeCohortAt: query?.beforeCohortAt,
     beforeCohortPolicy: query?.beforeCohortPolicy,
   };
   const frozenFields = {
     ...fields,
-    ...revisionPage,
     ...cohortPage,
     cohort: data?.policyId,
     scoreSnapshot: trend?.snapshot,
@@ -556,7 +551,6 @@ export function ScorerTrends({
                 <HiddenFields
                   values={{
                     ...preserved,
-                    ...revisionPage,
                     ...cohortPage,
                   }}
                 />

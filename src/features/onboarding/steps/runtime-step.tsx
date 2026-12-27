@@ -11,7 +11,6 @@ import type {
 import {
   AGENT_CONFIG_VISIBLE_FIELDS,
   AGENT_EFFORT_SELECT_OPTIONS,
-  AGENT_PROVIDER_LABELS,
   AgentProviderLogo,
 } from "@/components/shared/agent-provider-options";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -70,6 +69,7 @@ import { agentModelCatalogEntries } from "@/lib/agent-config/model-catalog";
 import { selectCodexAuthSandboxProvider } from "@/lib/codex/auth-sandbox-selection";
 import { discoverCursorModels } from "@/lib/cursor/client";
 import type { CursorConnectionStatus } from "@/lib/cursor/contracts";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 import { cn } from "@/lib/utils";
 
 import { runtimeStepActionState } from "./action-states";

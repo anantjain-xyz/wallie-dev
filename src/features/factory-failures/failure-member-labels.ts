@@ -1,10 +1,5 @@
 import type { FailureCohortMember } from "@/lib/factory-failures/cohort-contracts";
-
-const observedAt = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
+import { utcDateTime } from "@/lib/utc-format";
 
 export const failureEvidenceLabels = {
   available: "Evidence available",
@@ -24,5 +19,5 @@ export function failureMemberLabel(member: FailureCohortMember) {
 }
 
 export function failureMemberObservation(member: FailureCohortMember) {
-  return `${observedAt.format(new Date(member.observed_at))} UTC`;
+  return `${utcDateTime.format(new Date(member.observed_at))} UTC`;
 }

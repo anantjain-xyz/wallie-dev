@@ -21,7 +21,7 @@ const rel = fc.constantFrom(
 const rels = fc.array(rel, { minLength: 1, maxLength: 5 });
 const step = fc.oneof(
   { weight: 3, arbitrary: fc.record({ type: fc.constant("show" as const), label: fc.string() }) },
-  { weight: 1, arbitrary: fc.record({ type: fc.constantFrom("clear" as const, "dispose") }) },
+  { weight: 1, arbitrary: fc.record({ type: fc.constant("clear" as const) }) },
   { weight: 3, arbitrary: fc.record({ type: fc.constant("navigate" as const), rels }) },
 );
 
@@ -57,7 +57,7 @@ describe("inbox favicon controller invariants", () => {
             // React removes a hoisted node through its parent, and throws when it has none.
             for (const { node } of owned) node.parentNode!.removeChild(node);
             mount(next.rels);
-          } else controller[next.type]();
+          } else controller.clear();
           // Mutation observers report in a microtask.
           await Promise.resolve();
           await Promise.resolve();
@@ -69,7 +69,7 @@ describe("inbox favicon controller invariants", () => {
             expect(owned.map(({ node }) => node.getAttribute("rel"))).toEqual(
               owned.map((entry) => entry.rel),
             );
-          if (next.type === "clear" || next.type === "dispose") expect(badge()).toBeNull();
+          if (next.type === "clear") expect(badge()).toBeNull();
         }
       }),
       { numRuns: 60 },

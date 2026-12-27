@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useContext, useId, useTransition, type RefObject } from "react";
+import { useContext, useId, useTransition, type ComponentProps, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import { workspaceFactorySwitchHref } from "@/components/app-shell/workspace-location";
@@ -29,6 +29,12 @@ import { cn } from "@/lib/utils";
 export function factoryOptionLabel(factory: FactorySelectionOption) {
   return `${factory.name}${factory.status === "archived" ? " (archived)" : ""}`;
 }
+
+/** What a page tells its guarded factory picker to offer. */
+export type FactorySelectorSelection = Pick<
+  ComponentProps<typeof FactorySelector>,
+  "factories" | "resetParams" | "selectedValue"
+>;
 
 export function FactorySelector({
   allowAll = false,

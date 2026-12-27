@@ -5,17 +5,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Legend } from "./legend";
-import {
-  changeSentiment,
-  Dumbbell,
-  heatLevel,
-  HeatStrip,
-  Meter,
-  RangeMark,
-  RankedBars,
-  SegmentBar,
-  StepTrack,
-} from "./marks";
+import { changeSentiment, Dumbbell, Meter, RangeMark, RankedBars, SegmentBar } from "./marks";
 
 afterEach(cleanup);
 
@@ -109,26 +99,6 @@ describe("SegmentBar", () => {
   });
 });
 
-describe("StepTrack", () => {
-  it("names each step's state", () => {
-    render(
-      <StepTrack
-        caption="2 of 3 · Qualification"
-        label="Proposal progress"
-        steps={[
-          { label: "Evidence", state: "done" },
-          { label: "Qualification", state: "failed" },
-          { label: "Adoption", state: "upcoming" },
-        ]}
-      />,
-    );
-    expect(screen.getByRole("img")).toHaveAccessibleName(
-      "Proposal progress: Evidence done, Qualification failed, Adoption not reached",
-    );
-    expect(screen.getByText("2 of 3 · Qualification")).toBeInTheDocument();
-  });
-});
-
 describe("RankedBars", () => {
   it("is a table that keeps each number with its label", () => {
     render(
@@ -140,7 +110,6 @@ describe("RankedBars", () => {
             label: "build",
             note: "of 58",
             previous: 6,
-            share: 0.19,
             value: 11,
           },
           { label: "deploy", value: null },
@@ -154,7 +123,7 @@ describe("RankedBars", () => {
     expect(titleLink).toHaveAttribute("href", "/runs?stage=build");
     expect(titleLink.className).not.toMatch(/\bunderline\b/);
     expect(titleLink).toHaveClass("hover:text-accent");
-    expect(rows[1]).toHaveTextContent("1119%of 58, previous period 6");
+    expect(rows[1]).toHaveTextContent("11of 58, previous period 6");
     expect(rows[2]).toHaveTextContent("unavailable");
   });
 
@@ -234,73 +203,6 @@ describe("RangeMark", () => {
     expect(screen.getByRole("img")).toHaveAccessibleName(
       "Pass rate: 86%, range 83% to 92%, reference 80%",
     );
-  });
-});
-
-describe("HeatStrip", () => {
-  it("maps values to five levels", () => {
-    expect(heatLevel(0, 10)).toBe(0);
-    expect(heatLevel(1, 10)).toBe(1);
-    expect(heatLevel(5, 10)).toBe(3);
-    expect(heatLevel(10, 10)).toBe(5);
-    expect(heatLevel(3, 0)).toBe(0);
-  });
-
-  it("reports the observed peak when the ramp maximum is set higher", () => {
-    render(
-      <HeatStrip
-        cells={[
-          { label: "1 Jan", value: 0 },
-          { label: "2 Jan", value: 4 },
-          { label: "3 Jan", value: null },
-        ]}
-        label="Failed runs per day"
-        max={10}
-      />,
-    );
-    expect(screen.getByRole("img")).toHaveAccessibleName(
-      "Failed runs per day: 3 cells, highest 4 on 2 Jan, 1 unavailable",
-    );
-  });
-
-  it("lists every reading for screen readers, outside the image", () => {
-    render(
-      <HeatStrip
-        cells={[
-          { label: "13:02", value: 3 },
-          { label: "13:07", value: null },
-        ]}
-        label="Events per 5 min"
-      />,
-    );
-    const list = screen.getByRole("list", { name: "Events per 5 min, each value" });
-    expect(
-      within(list)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual(["13:02: 3", "13:07: unavailable"]);
-    expect(screen.getByRole("img")).not.toContainElement(list);
-  });
-
-  it("summarises the peak and counts unavailable cells", () => {
-    const { container } = render(
-      <HeatStrip
-        cells={[
-          { label: "1 Jan", value: 0 },
-          { label: "2 Jan", value: 4 },
-          { label: "3 Jan", value: null },
-        ]}
-        label="Failed runs per day"
-      />,
-    );
-    expect(screen.getByRole("img")).toHaveAccessibleName(
-      "Failed runs per day: 3 cells, highest 4 on 2 Jan, 1 unavailable",
-    );
-    const cells = container.querySelectorAll("i");
-    expect(cells[0]).toHaveStyle({ background: "var(--control-muted)" });
-    expect(cells[1]).toHaveStyle({ background: "var(--viz-seq-5)" });
-    expect(cells[2]).toHaveClass("border-dashed");
-    expect(cells[2]).not.toHaveAttribute("title");
   });
 });
 

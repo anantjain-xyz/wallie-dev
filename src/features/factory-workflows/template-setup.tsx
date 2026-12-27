@@ -79,10 +79,7 @@ export function TemplateSetup({
           ? { ...defaultDelegationPolicy, maxChildren: 1, maxConcurrentChildren: 1 }
           : {
               ...defaultDelegationPolicy,
-              maxAttempts: Math.max(
-                defaultDelegationPolicy.maxAttempts,
-                workflowCodeTemplateDefaultAttempts[id],
-              ),
+              maxAttempts: workflowCodeTemplateDefaultAttempts[id],
             },
       finalApprovers: {
         anyoneCanApprove: templateSource.anyoneCanApprove,
@@ -178,7 +175,6 @@ export function TemplateSetup({
                 change={(value) => setRoles({ ...roles, [key]: value })}
                 reference={{
                   hasMore: !!choices.nextCursors[key === "reviewer" ? "prompts" : "profiles"],
-                  detail: choices.profiles.find(({ id }) => id === roles[key])?.digest,
                 }}
               />
             ))}

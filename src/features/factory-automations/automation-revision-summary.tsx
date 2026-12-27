@@ -4,7 +4,7 @@ import { SectionPanel } from "@/components/ui/page-sections";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import type { FactoryAutomationDefinition } from "@/lib/factory-automations/contracts";
 
-import { automationPullRequestActionOptions, automationTriggerLabels } from "./automation-labels";
+import { automationPullRequestActionLabel, automationTriggerLabels } from "./automation-labels";
 import {
   AutomationLinearMapping,
   linearKinds,
@@ -43,13 +43,7 @@ export function AutomationRevisionSummary({
             <MetadataItem
               label="Pull request actions"
               value={
-                filters.actions
-                  .map(
-                    (action) =>
-                      automationPullRequestActionOptions.find(({ value }) => value === action)
-                        ?.label ?? action,
-                  )
-                  .join(", ") || "Any action"
+                filters.actions.map(automationPullRequestActionLabel).join(", ") || "Any action"
               }
             />
             <MetadataItem

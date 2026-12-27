@@ -6,15 +6,14 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import {
   AGENT_EFFORT_EMPTY_OPTION,
   AGENT_EFFORT_SELECT_OPTIONS,
-  AGENT_PROVIDER_LABELS,
 } from "@/components/shared/agent-provider-options";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
+import { ContentSection } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import { ContextDocumentsEditor } from "@/features/factory-definition/context-documents-editor";
 import {
-  DefinitionSection,
   definitionSectionId,
   definitionSections,
   type DefinitionSectionKey,
@@ -49,6 +48,7 @@ import {
 import { MAX_MCP_BINDINGS, mcpOperationScopeId } from "@/lib/factory-mcp/manifest";
 import { MAX_FACTORY_SKILL_REVISIONS } from "@/lib/factory-skills/contracts";
 import { sandboxProviderSchema } from "@/lib/sandbox-connections/contracts";
+import { AGENT_PROVIDER_LABELS, SANDBOX_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 import type { EditorDiagnostic } from "./editor-requests";
 
@@ -72,12 +72,6 @@ import {
 
 type ToolBinding = NonNullable<SerialFactoryDefinition["mcpBindings"]>[number];
 type Stage = SerialFactoryDefinition["stages"][number];
-
-const sandboxLabels = {
-  vercel: "Vercel Sandbox",
-  e2b: "E2B",
-  daytona: "Daytona",
-} satisfies Record<SerialFactoryDefinition["sandboxProvider"], string>;
 
 const referenceFields = {
   pipeline: {
@@ -199,7 +193,6 @@ function AgentRuntimeFields({
           disabled={disabled}
           label="Agent provider"
           onValueChange={(next) => {
-            if (disabled) return;
             const provider = agentConfigValueSchemas.agent_provider.safeParse(next);
             if (!provider.success || provider.data === value.provider) return;
             onChange({
@@ -248,7 +241,6 @@ function AgentRuntimeFields({
             emptyOption={AGENT_EFFORT_EMPTY_OPTION}
             label="Reasoning effort"
             onValueChange={(effort) => {
-              if (disabled) return;
               if (!effort) {
                 onChange({ effort: null });
                 return;
@@ -328,9 +320,7 @@ function StageRuntimeField({
           className="size-4 shrink-0 accent-accent"
           id={`${stageField}-agent`}
           name={`${stagePrefix}-runtime`}
-          onChange={() => {
-            if (!runtime) onChange(withStageRuntime(stage, initialStageRuntime(agent)));
-          }}
+          onChange={() => onChange(withStageRuntime(stage, initialStageRuntime(agent)))}
           type="radio"
         />
         Choose a runtime for this stage
@@ -391,7 +381,6 @@ export function StructuredFactoryDefinitionEditor({
   diagnostics = [],
   disabled,
   extras,
-  firstSectionNumber = 1,
   namedReferences,
   onChange,
   onPipelineNameChange,
@@ -415,8 +404,7 @@ export function StructuredFactoryDefinitionEditor({
   diagnostics?: readonly Pick<EditorDiagnostic, "path" | "message">[];
   disabled?: boolean;
   /** Panels shown under a section's fields: what they resolve to, or a check to run. */
-  extras?: Partial<Record<DefinitionSectionKey, ReactNode>>;
-  firstSectionNumber?: number;
+  extras?: Partial<Record<"agent" | "routing" | "runtime" | "tools", ReactNode>>;
   namedReferences?: ReferencePickerCatalog;
   onChange: (value: SerialFactoryDefinition) => void;
   onPipelineNameChange?: (name: string) => void;
@@ -514,12 +502,7 @@ export function StructuredFactoryDefinitionEditor({
   }
 
   function updateStage(index: number, patch: Partial<Stage>) {
-    update(
-      "stages",
-      stages.map((stage, currentIndex) =>
-        currentIndex === index ? { ...stage, ...patch } : stage,
-      ),
-    );
+    replaceStage(index, { ...stages[index], ...patch });
   }
 
   function replaceStage(index: number, next: Stage) {
@@ -600,14 +583,14 @@ export function StructuredFactoryDefinitionEditor({
   const sandboxAvailable = enabledSandboxProviders.includes(value.sandboxProvider);
   const sandboxOptions = [
     ...enabledSandboxProviders.map((provider) => ({
-      label: sandboxLabels[provider],
+      label: SANDBOX_PROVIDER_LABELS[provider],
       value: provider,
     })),
     ...(!sandboxAvailable
       ? [
           {
             disabled: true,
-            label: `${sandboxLabels[value.sandboxProvider]} (unavailable)`,
+            label: `${SANDBOX_PROVIDER_LABELS[value.sandboxProvider]} (unavailable)`,
             value: value.sandboxProvider,
           },
         ]
@@ -622,7 +605,6 @@ export function StructuredFactoryDefinitionEditor({
       key !== "deliveryPolicy" || !selected || selected.pipelineId === pipelineId;
     return (
       <ReferencePicker
-        key={key}
         id={`definition-field-${key}`}
         catalog={namedReferences}
         kind={key}
@@ -648,22 +630,16 @@ export function StructuredFactoryDefinitionEditor({
     const index = definitionSections.findIndex((section) => section.key === key);
     return {
       id: definitionSectionId(key),
-      number: firstSectionNumber + index,
+      number: index + 1,
       title: definitionSections[index].title,
     };
   }
 
   return (
     <div className="min-w-0 space-y-10">
-      <DefinitionSection
+      <ContentSection
         actions={
-          <Button
-            className="ui-button"
-            disabled={disabled}
-            id={`${editorId}-add-stage`}
-            onClick={addStage}
-            type="button"
-          >
+          <Button className="ui-button" disabled={disabled} onClick={addStage} type="button">
             Add stage
           </Button>
         }
@@ -924,13 +900,9 @@ export function StructuredFactoryDefinitionEditor({
             ) : null}
           </fieldset>
         </div>
-        {extras?.stages}
-      </DefinitionSection>
+      </ContentSection>
 
-      <DefinitionSection
-        headingId="definition-field-repositories"
-        {...sectionProps("repositories")}
-      >
+      <ContentSection headingId="definition-field-repositories" {...sectionProps("repositories")}>
         <div className="ui-sheet min-w-0 p-4 sm:p-5">
           <fieldset className="min-w-0" disabled={disabled}>
             <FactoryRepositoryBindingsEditor
@@ -940,10 +912,9 @@ export function StructuredFactoryDefinitionEditor({
             />
           </fieldset>
         </div>
-        {extras?.repositories}
-      </DefinitionSection>
+      </ContentSection>
 
-      <DefinitionSection headingId="definition-runtime" {...sectionProps("runtime")}>
+      <ContentSection headingId="definition-runtime" {...sectionProps("runtime")}>
         <div className="ui-sheet min-w-0 p-4 sm:p-5">
           <fieldset className="min-w-0 space-y-4" disabled={disabled}>
             {sandboxConnectionsHref ? (
@@ -959,7 +930,7 @@ export function StructuredFactoryDefinitionEditor({
             {!sandboxAvailable || !readySandboxProviders.includes(value.sandboxProvider) ? (
               <p className="type-secondary text-warning">
                 {sandboxAvailable
-                  ? `Connect ${sandboxLabels[value.sandboxProvider]} before running the factory check.`
+                  ? `Connect ${SANDBOX_PROVIDER_LABELS[value.sandboxProvider]} before running the factory check.`
                   : "The saved sandbox provider isn’t enabled in this deployment. Choose an enabled provider to save the draft."}
               </p>
             ) : null}
@@ -969,7 +940,6 @@ export function StructuredFactoryDefinitionEditor({
                 disabled={disabled || !enabledSandboxProviders.length}
                 label="Sandbox provider"
                 onValueChange={(next) => {
-                  if (disabled) return;
                   const provider = sandboxProviderSchema.safeParse(next);
                   if (provider.success && enabledSandboxProviders.includes(provider.data)) {
                     update("sandboxProvider", provider.data);
@@ -1012,9 +982,9 @@ export function StructuredFactoryDefinitionEditor({
           </fieldset>
         </div>
         {extras?.runtime}
-      </DefinitionSection>
+      </ContentSection>
 
-      <DefinitionSection headingId="definition-agent" {...sectionProps("agent")}>
+      <ContentSection headingId="definition-agent" {...sectionProps("agent")}>
         <div className="ui-sheet min-w-0 p-4 sm:p-5">
           <fieldset className="min-w-0 space-y-6" disabled={disabled}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1070,9 +1040,7 @@ export function StructuredFactoryDefinitionEditor({
                   addLabel="Add a skill revision"
                   empty="No skill revisions selected."
                   unavailable="Skill revision unavailable"
-                  onChange={(next) => {
-                    if (next.length <= MAX_FACTORY_SKILL_REVISIONS) update("skills", next);
-                  }}
+                  onChange={(next) => update("skills", next)}
                   values={value.skills}
                   options={skillOptions}
                   disabled={disabled}
@@ -1089,9 +1057,7 @@ export function StructuredFactoryDefinitionEditor({
                   addLabel="Add a scorer revision"
                   empty="No scorer revisions selected."
                   unavailable="Scorer revision unavailable"
-                  onChange={(next) => {
-                    if (next.length <= MAX_FACTORY_SCORER_REVISIONS) updateScorers(next);
-                  }}
+                  onChange={updateScorers}
                   values={scorerRevisionIds}
                   options={scorerOptions}
                   disabled={disabled}
@@ -1102,9 +1068,9 @@ export function StructuredFactoryDefinitionEditor({
           </fieldset>
         </div>
         {extras?.agent}
-      </DefinitionSection>
+      </ContentSection>
 
-      <DefinitionSection headingId="definition-tools" {...sectionProps("tools")}>
+      <ContentSection headingId="definition-tools" {...sectionProps("tools")}>
         <div className="ui-sheet min-w-0 p-4 sm:p-5">
           <fieldset className="min-w-0 space-y-6" disabled={disabled}>
             <div className="space-y-4">
@@ -1314,9 +1280,9 @@ export function StructuredFactoryDefinitionEditor({
           </fieldset>
         </div>
         {extras?.tools}
-      </DefinitionSection>
+      </ContentSection>
 
-      <DefinitionSection headingId="definition-policies" {...sectionProps("policies")}>
+      <ContentSection headingId="definition-policies" {...sectionProps("policies")}>
         <div className="ui-sheet min-w-0 p-4 sm:p-5">
           <fieldset className="min-w-0" disabled={disabled}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1325,10 +1291,9 @@ export function StructuredFactoryDefinitionEditor({
             </div>
           </fieldset>
         </div>
-        {extras?.policies}
-      </DefinitionSection>
+      </ContentSection>
 
-      <DefinitionSection headingId="definition-field-modelRouting" {...sectionProps("routing")}>
+      <ContentSection headingId="definition-field-modelRouting" {...sectionProps("routing")}>
         <div className="ui-sheet min-w-0 p-4 sm:p-5">
           <fieldset className="min-w-0" disabled={disabled}>
             <ModelRoutingEditor
@@ -1344,7 +1309,7 @@ export function StructuredFactoryDefinitionEditor({
           </fieldset>
         </div>
         {extras?.routing}
-      </DefinitionSection>
+      </ContentSection>
     </div>
   );
 }

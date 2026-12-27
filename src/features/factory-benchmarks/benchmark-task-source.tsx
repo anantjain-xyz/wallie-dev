@@ -1,10 +1,9 @@
 import Link from "next/link";
 
+import { formatUtcDate } from "@/components/insights/format";
 import { workspaceRunDetailPath } from "@/lib/routes";
 
 import type { BenchmarkTaskChoice } from "./suites-data";
-
-const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 
 export function BenchmarkTaskSource({
   guardNavigation,
@@ -29,7 +28,7 @@ export function BenchmarkTaskSource({
           .filter(Boolean)
           .join(" · ")}
       </Link>
-      <p className="type-secondary text-muted">{dateFormat.format(new Date(source.createdAt))}</p>
+      <p className="type-secondary text-muted">{formatUtcDate(source.createdAt)}</p>
     </div>
   );
 }

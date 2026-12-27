@@ -22,8 +22,6 @@ import {
 } from "./analytics-filter-model";
 import { analyticsFieldsHref, applyAnalyticsFields } from "./analytics-navigation";
 
-export type { AnalyticsPreset } from "./analytics-filter-model";
-
 type Fields = Record<string, string | undefined>;
 
 // Phones only, after a tap: the sheet's code loads on first open.

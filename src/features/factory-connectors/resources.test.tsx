@@ -293,7 +293,6 @@ it("only lists Slack mappings in the selected installation", async () => {
         id: item.id,
         teamId: item.externalTenantId,
         teamName: item === north ? "Fixture North" : "Fixture South",
-        ...(item === north ? { teamDomain: "fixture-north" } : {}),
         generation: item.generation,
         status: item.status,
         grantedScopes: ["channels:read"],
@@ -302,7 +301,7 @@ it("only lists Slack mappings in the selected installation", async () => {
       })),
     }),
   );
-  expect(await screen.findByText("Fixture North · fixture-north · Connected")).toBeVisible();
+  expect(await screen.findByText("Fixture North · Connected")).toBeVisible();
   await user.click(picker);
   const options = within(screen.getByRole("listbox", { name: "Mapped channel" }));
   expect(options.getAllByRole("option").map((option) => option.textContent)).toEqual([
@@ -325,7 +324,7 @@ it("only lists Slack mappings in the selected installation", async () => {
   const workspaces = within(screen.getByRole("listbox", { name: "Slack workspace" }));
   expect(
     workspaces.getByRole("option", {
-      name: "Fixture North · fixture-north · Connected",
+      name: "Fixture North · Connected",
       selected: true,
     }),
   ).toHaveFocus();
@@ -394,7 +393,7 @@ it("only lists Slack mappings in the selected installation", async () => {
   await user.click(workspace);
   await user.click(
     within(screen.getByRole("listbox", { name: "Slack workspace" })).getByRole("option", {
-      name: "Fixture North · fixture-north · Connected",
+      name: "Fixture North · Connected",
     }),
   );
   expect(picker).toHaveAttribute("data-value", resources[1].id);

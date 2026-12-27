@@ -91,7 +91,7 @@ function lifecycle(
           ? "Split from the original group"
           : cohort.review.disposition === "dismissed"
             ? "Dismissed"
-            : `Split into ${pluralize(2, "group")}`,
+            : "Split into 2 groups",
         caption: "Review is closed",
         state: "current",
       },

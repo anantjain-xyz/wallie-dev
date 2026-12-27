@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-import { DEFAULT_ANALYTICS_DAYS } from "./analytics-filter-model";
-
-const DAY_MS = 86_400_000;
-const MAX_DAYS = 366;
+import { DAY_MS, DEFAULT_ANALYTICS_DAYS, MAX_ANALYTICS_DAYS } from "./analytics-filter-model";
 
 export const analyticsFlowPhaseSchema = z.enum([
   "queued",
@@ -133,9 +130,7 @@ export function recoverAnalyticsFilters(search: Record<string, string | string[]
   errors: AnalyticsFilterErrors;
   dates?: { from: string; to: string };
 } {
-  const parse = (input: Record<string, string | string[] | undefined>) =>
-    parseAnalyticsQuery(input, new Date());
-  const parsed = parse(search);
+  const parsed = parseAnalyticsQuery(search);
   if (parsed.success) return { query: parsed.data, errors: {} };
 
   const { factory, from, to, compare, dimension, environment, routingCanary, routingAlert } =
@@ -150,7 +145,7 @@ export function recoverAnalyticsFilters(search: Record<string, string | string[]
     routingCanary: fields.routingCanary.safeParse(routingCanary),
     routingAlert: fields.routingAlert.safeParse(routingAlert),
   };
-  const clean = parse({
+  const clean = parseAnalyticsQuery({
     factory: safe.factory.success ? safe.factory.data : undefined,
     from: datesOnly.success ? from : undefined,
     to: datesOnly.success ? to : undefined,
@@ -230,7 +225,7 @@ export function parseAnalyticsQuery(
   const end = to ? Date.parse(to) : Math.floor(now.getTime() / DAY_MS) * DAY_MS;
   const start = from ? Date.parse(from) : end - DEFAULT_ANALYTICS_DAYS * DAY_MS;
   const duration = end - start;
-  if (!(duration > 0 && duration <= MAX_DAYS * DAY_MS)) return { success: false };
+  if (!(duration > 0 && duration <= MAX_ANALYTICS_DAYS * DAY_MS)) return { success: false };
 
   const earliest = Date.parse("0001-01-01");
   const previousFits = start - duration >= earliest;

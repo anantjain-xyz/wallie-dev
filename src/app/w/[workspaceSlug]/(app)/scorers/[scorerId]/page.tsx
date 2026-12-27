@@ -32,10 +32,7 @@ import {
   readSavedScorerRevision,
 } from "@/features/factory-scorers/scorer-pages-data";
 import { ScorerTrends } from "@/features/factory-scorers/scorer-trends";
-import {
-  scorerMeasureSentences,
-  verdictRuleInput,
-} from "@/features/factory-scorers/scorer-verdict-rules";
+import { scorerMeasureSentences } from "@/features/factory-scorers/scorer-verdict-rules";
 import { pinRevisionLabel } from "@/lib/factory-definitions/release-labels";
 import { parseScorerTrendQuery } from "@/lib/factory-evaluations/score-trend-query";
 import { loadScoreTrendPanel } from "@/lib/factory-evaluations/score-trends";
@@ -341,7 +338,7 @@ export default async function ScorerDetailPage({
                   </div>
                   <ScorerRevisionText definition={latest.definition} />
                 </div>
-                <ScorerVerdictRules input={verdictRuleInput(latest.definition)} />
+                <ScorerVerdictRules input={latest.definition} />
               </ContentSection>
             )}
             <ScorerCalibrationSection

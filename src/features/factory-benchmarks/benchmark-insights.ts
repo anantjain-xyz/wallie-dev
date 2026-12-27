@@ -100,16 +100,9 @@ export function trialProgressText(counts: Counts) {
 }
 
 export function countComparisonStates(items: readonly BenchmarkComparisonItem[]) {
-  const counts: Record<ComparisonState, number> = {
-    canceled: 0,
-    complete: 0,
-    not_started: 0,
-    nothing_to_run: 0,
-    paused: 0,
-    running: 0,
-  };
-  for (const item of items) counts[comparisonState(item)] += 1;
-  return counts;
+  const states = items.map(comparisonState);
+  const count = (state: ComparisonState) => states.filter((item) => item === state).length;
+  return { complete: count("complete"), running: count("running") };
 }
 
 /* ------------------------------------------------------------- suite tasks */
@@ -122,15 +115,11 @@ type MemberLike = {
 
 export function suiteTaskStats(members: readonly MemberLike[]) {
   let replayable = 0;
-  let cannotReplay = 0;
   let newest: string | null = null;
   let oldest: string | null = null;
-  let withSource = 0;
   for (const member of members) {
     if (member.replay_eligibility === "eligible") replayable += 1;
-    else if (member.replay_eligibility === "ineligible") cannotReplay += 1;
     if (!member.source) continue;
-    withSource += 1;
     const at = member.source.createdAt;
     if (!newest || Date.parse(at) > Date.parse(newest)) newest = at;
     if (!oldest || Date.parse(at) < Date.parse(oldest)) oldest = at;
@@ -138,12 +127,9 @@ export function suiteTaskStats(members: readonly MemberLike[]) {
   return {
     total: members.length,
     replayable,
-    cannotReplay,
-    notChecked: members.length - replayable - cannotReplay,
+    /** Both skip tasks whose source run could not be read. */
     newestSource: newest,
     oldestSource: oldest,
-    /** Tasks whose source run could not be read; the newest/oldest dates skip them. */
-    withoutSource: members.length - withSource,
   };
 }
 
@@ -211,20 +197,18 @@ export function taskCoverage(members: readonly MemberLike[]) {
 
 /** Trials a two-configuration comparison will plan, split as the freeze RPC splits them. */
 export function plannedTrials({
-  configurations = 2,
   repetitions,
   replayableTasks,
   tasks,
 }: {
-  configurations?: number;
   repetitions: number;
   replayableTasks: number;
   tasks: number;
 }) {
   if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 100) return null;
   return {
-    eligible: replayableTasks * configurations * repetitions,
-    leftOut: (tasks - replayableTasks) * configurations * repetitions,
+    eligible: replayableTasks * 2 * repetitions,
+    leftOut: (tasks - replayableTasks) * 2 * repetitions,
   };
 }
 

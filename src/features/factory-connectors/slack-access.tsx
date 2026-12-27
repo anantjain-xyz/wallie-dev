@@ -17,18 +17,12 @@ import {
   slackTeamIdSchema,
 } from "@/lib/connectors/slack/contracts";
 
-import { ResourceIdDetails } from "./catalog";
+import { connectionStatusLabel, ResourceIdDetails } from "./catalog";
 import { connectorCommand, readConnectorResponse } from "./request";
 
 type SlackSetup = z.output<typeof slackConnectorSetupSchema>;
 type SlackCommand = z.input<typeof slackConnectorSetupCommandSchema>;
 type SlackInstallation = SlackSetup["installations"][number];
-
-const statusLabel = {
-  connected: "Connected",
-  disconnected: "Disconnected",
-  credential_unavailable: "Access unavailable",
-};
 
 export function slackWorkspaceName(
   installation: Pick<SlackInstallation, "teamId" | "teamName"> | undefined,
@@ -38,13 +32,7 @@ export function slackWorkspaceName(
 }
 
 export function slackWorkspaceOption(installation: SlackInstallation) {
-  return [
-    slackWorkspaceName(installation),
-    installation.teamDomain,
-    statusLabel[installation.status],
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return `${slackWorkspaceName(installation)} · ${connectionStatusLabel[installation.status]}`;
 }
 
 function readSlackWorkspaceTarget(value: string) {
@@ -229,17 +217,11 @@ export function SlackConnectorAccess({
                 <strong className="text-base font-semibold text-foreground">
                   {slackWorkspaceName(installation)}
                 </strong>
-                {installation.teamDomain ? ` · ${installation.teamDomain}` : null}
               </p>
               <ResourceIdDetails ids={[installation.teamId]} label="Slack workspace ID" />
               {link ? (
                 <>
-                  <ConnectionEvidence
-                    label={
-                      link.displayName ? `Linked as ${link.displayName}` : "Slack account linked"
-                    }
-                    state="linked"
-                  />
+                  <ConnectionEvidence label="Slack account linked" state="linked" />
                   <ResourceIdDetails ids={[link.userId]} label="Slack account ID" />
                 </>
               ) : null}

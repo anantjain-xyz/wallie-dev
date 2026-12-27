@@ -22,7 +22,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useLiveRegion } from "@/components/ui/live-region";
+import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import {
   Select,
@@ -513,7 +513,7 @@ describe("accessible overlay primitives", () => {
     const user = userEvent.setup();
 
     function Notices() {
-      const { announce } = useLiveRegion();
+      const { announce } = useOptionalLiveRegion();
       const { pushToast } = useToast();
 
       return (
@@ -673,7 +673,7 @@ describe("accessible overlay primitives", () => {
     const user = userEvent.setup();
 
     function Notices() {
-      const { announce } = useLiveRegion();
+      const { announce } = useOptionalLiveRegion();
       const { pushToast } = useToast();
       return (
         <>
@@ -879,7 +879,7 @@ describe("accessible overlay primitives", () => {
     );
   });
 
-  it("submits FormData, resets on form reset, and supports grouped options in SelectField", async () => {
+  it("submits FormData and resets on form reset in SelectField", async () => {
     const user = userEvent.setup();
     const submitted: string[] = [];
 
@@ -892,18 +892,13 @@ describe("accessible overlay primitives", () => {
       >
         <SelectField
           defaultValue="source"
-          groups={[
-            {
-              label: "Dimensions",
-              options: [
-                { label: "Request source", value: "source" },
-                { label: "Model", value: "model" },
-                { disabled: true, label: "Unavailable", value: "disabled" },
-              ],
-            },
-          ]}
           label="Break down throughput by"
           name="dimension"
+          options={[
+            { label: "Request source", value: "source" },
+            { label: "Model", value: "model" },
+            { disabled: true, label: "Unavailable", value: "disabled" },
+          ]}
         />
         <button type="submit">Apply</button>
         <button type="reset">Reset</button>
@@ -916,9 +911,7 @@ describe("accessible overlay primitives", () => {
     expect(trigger).toHaveTextContent("Request source");
 
     await user.click(trigger);
-    const group = await screen.findByRole("group", { name: "Dimensions" });
-    expect(group).toBeVisible();
-    await user.click(screen.getByRole("option", { name: "Model" }));
+    await user.click(await screen.findByRole("option", { name: "Model" }));
     expect(trigger).toHaveAttribute("data-value", "model");
     expect(trigger).toHaveTextContent("Model");
 
@@ -1008,7 +1001,7 @@ describe("accessible overlay primitives", () => {
     expect(onSubmit).toHaveBeenCalledWith("repo-1");
   });
 
-  it("resets an externally form-associated SelectField and ignores commits when a fieldset disables", async () => {
+  it("ignores SelectField commits once a fieldset disables it", async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
 
@@ -1016,19 +1009,6 @@ describe("accessible overlay primitives", () => {
       const [fieldsetDisabled, setFieldsetDisabled] = useState(false);
       return (
         <>
-          <form id="external-select-form">
-            <button type="reset">Reset external form</button>
-          </form>
-          <SelectField
-            defaultValue="source"
-            form="external-select-form"
-            label="External dimension"
-            name="dimension"
-            options={[
-              { label: "Request source", value: "source" },
-              { label: "Model", value: "model" },
-            ]}
-          />
           <button onClick={() => setFieldsetDisabled(true)} type="button">
             Disable fieldset
           </button>
@@ -1048,15 +1028,6 @@ describe("accessible overlay primitives", () => {
     }
 
     renderWithOverlays(<Harness />);
-
-    const external = screen.getByRole("combobox", { name: "External dimension" });
-    await user.click(external);
-    await user.click(await screen.findByRole("option", { name: "Model" }));
-    expect(external).toHaveAttribute("data-value", "model");
-
-    await user.click(screen.getByRole("button", { name: "Reset external form" }));
-    expect(external).toHaveAttribute("data-value", "source");
-    expect(external).toHaveTextContent("Request source");
 
     const guarded = screen.getByRole("combobox", { name: "Guarded field" });
     await user.click(guarded);

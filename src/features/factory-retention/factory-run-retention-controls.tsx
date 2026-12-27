@@ -236,18 +236,16 @@ export function FactoryRunRetentionControls({
 
   return (
     <div className="ui-sheet min-w-0 space-y-4 p-3 sm:p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-[1_1_18rem] space-y-1">
-          <h3 className={settingsSubheadingClass}>Retention</h3>
-          <p className="max-w-[72ch] text-[13px] leading-5 text-muted">
-            These limits apply to runs in{" "}
-            <span className="font-semibold text-foreground">{factoryName}</span>. Each factory keeps
-            its own limits. Wallie keeps required validation evidence for unarchived sessions.
-            Historical context limits can permanently delete older document revisions and unimported
-            proposals from finished runs. Current document text stays available while its source is
-            active.
-          </p>
-        </div>
+      <div className="space-y-1">
+        <h3 className={settingsSubheadingClass}>Retention</h3>
+        <p className="max-w-[72ch] text-[13px] leading-5 text-muted">
+          These limits apply to runs in{" "}
+          <span className="font-semibold text-foreground">{factoryName}</span>. Each factory keeps
+          its own limits. Wallie keeps required validation evidence for unarchived sessions.
+          Historical context limits can permanently delete older document revisions and unimported
+          proposals from finished runs. Current document text stays available while its source is
+          active.
+        </p>
       </div>
       {draft && savedPolicy ? (
         <form

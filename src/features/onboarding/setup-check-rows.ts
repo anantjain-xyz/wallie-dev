@@ -1,4 +1,3 @@
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import {
   SETUP_CHECK_STATUS_LABELS,
   SETUP_CHECK_STATUS_VALUES,
@@ -25,6 +24,7 @@ import {
 } from "@/features/onboarding/verification-presentation";
 import type { AgentProvider } from "@/lib/agent-config/contracts";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 /**
  * Row model for the Verify step's setup checks. It reads the existing verification checklist

@@ -7,6 +7,7 @@ import {
   formatDurationMs,
   formatPercent,
   formatPoints,
+  formatUsd,
   toMeasure,
   plural,
 } from "@/components/insights/format";
@@ -23,7 +24,7 @@ import type {
   BenchmarkFrontier,
   BenchmarkFrontierCandidate,
 } from "@/lib/factory-benchmarks/frontier-contracts";
-import { cn } from "@/lib/utils";
+import { cn, joinWithAnd } from "@/lib/utils";
 
 import {
   baselineOf,
@@ -40,7 +41,6 @@ import {
   relativeCost,
   standing,
   trialsToRun,
-  usd,
   type ConfigurationNamer,
   type Standing,
 } from "./benchmark-comparison-model";
@@ -60,11 +60,6 @@ const link =
 
 export function rowId(key: string) {
   return `frontier-configuration-${key}`;
-}
-
-function joinNames(names: readonly string[]) {
-  if (names.length < 2) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 function latencyByKey(comparison: Pick<BenchmarkComparison, "candidates">) {
@@ -204,7 +199,7 @@ export function ComparisonVerdict({
     const recommended = recommendedOf(frontier);
     const identity = recommendation.candidates[0];
     const name = names.get(identity).name;
-    headline = `Route this work to ${name}: ${passRate(recommendation.passRateBps, 0)} pass rate at ${usd(recommendation.meanCostUsd)} per trial${recommendation.costProvenance === "priced" ? " (priced)" : ""}, the cheapest configuration above the ${floor} floor.`;
+    headline = `Route this work to ${name}: ${passRate(recommendation.passRateBps, 0)} pass rate at ${formatUsd(recommendation.meanCostUsd)} per trial${recommendation.costProvenance === "priced" ? " (priced)" : ""}, the cheapest configuration above the ${floor} floor.`;
     const baseline = baselineOf(frontier);
     if (recommended && baseline && baseline.candidateKey !== recommended.candidateKey) {
       const cost = relativeCost(recommended.cost.meanCostUsd, baseline.cost.meanCostUsd);
@@ -218,7 +213,7 @@ export function ComparisonVerdict({
     tone = "good";
     const tied = recommendation.candidates.map((candidate) => names.get(candidate).name);
     const more = recommendation.candidateCount - tied.length;
-    headline = `${formatCount(recommendation.candidateCount)} configurations tie at ${usd(recommendation.meanCostUsd)} per trial${recommendation.costProvenance === "priced" ? " (priced)" : ""} and ${passRate(recommendation.passRateBps, 0)} pass rate: ${joinNames(more > 0 ? [...tied, `${formatCount(more)} more`] : tied)}.`;
+    headline = `${formatCount(recommendation.candidateCount)} configurations tie at ${formatUsd(recommendation.meanCostUsd)} per trial${recommendation.costProvenance === "priced" ? " (priced)" : ""} and ${passRate(recommendation.passRateBps, 0)} pass rate: ${joinWithAnd(more > 0 ? [...tied, `${formatCount(more)} more`] : tied)}.`;
     detail = `They are the cheapest configurations above the ${floor} floor. Either can take this work.`;
     action = routeAction;
   } else {
@@ -297,7 +292,7 @@ export function GiveUpSection({
   names,
   number,
 }: {
-  comparison: Pick<BenchmarkComparison, "candidates" | "repetitions">;
+  comparison: Pick<BenchmarkComparison, "candidates">;
   frontier: BenchmarkFrontier;
   names: ConfigurationNamer;
   number: number;
@@ -354,12 +349,14 @@ export function GiveUpSection({
           <StatTile
             delta={
               cost
-                ? { ...cost, versus: `vs baseline ${usd(baseline.cost.meanCostUsd)}` }
+                ? { ...cost, versus: `vs baseline ${formatUsd(baseline.cost.meanCostUsd)}` }
                 : undefined
             }
             label="Cost per trial"
             note={costNote(recommended.cost)}
-            value={recommended.cost.meanCostUsd === null ? null : usd(recommended.cost.meanCostUsd)}
+            value={
+              recommended.cost.meanCostUsd === null ? null : formatUsd(recommended.cost.meanCostUsd)
+            }
           />
           <StatTile
             delta={
@@ -689,7 +686,7 @@ export function QualityCostSection({
                         <strong className="block">
                           {item.cost.meanCostUsd === null
                             ? "Cost unavailable"
-                            : usd(item.cost.meanCostUsd)}
+                            : formatUsd(item.cost.meanCostUsd)}
                         </strong>
                         {provenance ? (
                           <span className="type-annotation mt-0.5 inline-flex rounded-full bg-control-muted px-2 py-0.5 font-medium text-muted">
@@ -820,7 +817,7 @@ export function RouteWorkSection({
       key: item.candidateKey,
       label: `${name.name} · ${name.detail}`,
       measuredCost:
-        item.cost.meanCostUsd === null ? null : `${usd(item.cost.meanCostUsd)} per trial`,
+        item.cost.meanCostUsd === null ? null : `${formatUsd(item.cost.meanCostUsd)} per trial`,
       measuredP95: durationText(latency.get(item.candidateKey))?.p95 ?? null,
       costProvenance: item.cost.provenance,
     };
@@ -846,7 +843,7 @@ export function RouteWorkSection({
             note:
               primary.cost.meanCostUsd === null
                 ? "cost unavailable"
-                : `${usd(primary.cost.meanCostUsd)} per trial, priced`,
+                : `${formatUsd(primary.cost.meanCostUsd)} per trial, priced`,
           }
         : {
             met: primary.cost.measuredTrials === cohort.eligibleSlotCount,
@@ -854,7 +851,7 @@ export function RouteWorkSection({
             note:
               primary.cost.meanCostUsd === null
                 ? "cost unavailable"
-                : `${usd(primary.cost.meanCostUsd)} per trial`,
+                : `${formatUsd(primary.cost.meanCostUsd)} per trial`,
           },
       {
         met: null,
@@ -1097,7 +1094,7 @@ export function ProgressSection({
                     <td className="px-4 py-3 text-right">{formatCount(counts.pass)}</td>
                     <td className="px-4 py-3 text-right">
                       <span className="block whitespace-nowrap">
-                        {knownCost ? usd(spend.combined.knownUsd) : "None yet"}
+                        {knownCost ? formatUsd(spend.combined.knownUsd) : "None yet"}
                       </span>
                       {spend?.costUnavailableTrialCount ? (
                         <span className="block text-muted">

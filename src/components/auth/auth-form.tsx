@@ -100,10 +100,6 @@ export function AuthForm({
     setCaptcha((current) => (current.status === "ready" ? { status: "idle" } : current));
   }, []);
 
-  const handleCaptchaReset = useCallback(() => {
-    setCaptcha((current) => (current.status === "ready" ? { status: "idle" } : current));
-  }, []);
-
   const handleCaptchaError = useCallback(() => {
     setCaptcha((current) => ({
       reason: "error",
@@ -217,7 +213,7 @@ export function AuthForm({
               onError={handleCaptchaError}
               onExpire={handleCaptchaExpire}
               onOpen={handleCaptchaOpen}
-              onReset={handleCaptchaReset}
+              onReset={handleCaptchaExpire}
               onToken={handleCaptchaToken}
               retryCount={retryCount}
               siteKey={captchaSiteKey}

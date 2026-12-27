@@ -4,7 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { compareMeasures, Delta, Sparkline, StatTile, StatTiles } from "./stat-tiles";
+import { compareMeasures, Delta, StatTile, StatTiles } from "./stat-tiles";
 
 afterEach(cleanup);
 
@@ -150,34 +150,6 @@ describe("StatTile", () => {
     expect(screen.getByText("Unavailable")).toHaveClass("text-[26px]", "max-sm:text-[15px]");
   });
 
-  it("states a shared comparison once on phones and hides it on each delta there", () => {
-    render(
-      <StatTiles comparison="vs previous 21 days" label="Outcomes">
-        <StatTile
-          delta={{ direction: "up", sentiment: "good", text: "12", versus: "vs previous 21 days" }}
-          label="Merged PRs"
-          value="64"
-        />
-      </StatTiles>,
-    );
-    const caption = screen.getByText("vs previous 21 days", { selector: "p" });
-    expect(caption).toHaveClass("sm:hidden");
-    expect(screen.getByRole("list", { name: "Outcomes" })).toHaveAttribute("data-comparison");
-    expect(screen.getByText("vs previous 21 days", { selector: "li span" })).toHaveClass(
-      "max-sm:group-data-[comparison]/tiles:hidden",
-    );
-  });
-
-  it("draws no comparison caption unless asked", () => {
-    const { container } = render(
-      <StatTiles label="Outcomes">
-        <StatTile label="Merged PRs" value="64" />
-      </StatTiles>,
-    );
-    expect(container.querySelector("p")).toBeNull();
-    expect(screen.getByRole("list", { name: "Outcomes" })).not.toHaveAttribute("data-comparison");
-  });
-
   it("renders a meter with its accessible value", () => {
     render(
       <StatTiles>
@@ -192,32 +164,5 @@ describe("StatTile", () => {
       "aria-valuetext",
       "47 of 96",
     );
-  });
-});
-
-describe("Sparkline", () => {
-  it("is decorative by default and skips gaps", () => {
-    const { container } = render(<Sparkline values={[1, null, 3, 4]} />);
-    const svg = container.querySelector("svg")!;
-    expect(svg).toHaveAttribute("aria-hidden", "true");
-    expect(svg.querySelector("path")!.getAttribute("d")!.match(/M/g)).toHaveLength(2);
-  });
-
-  it("is named when it carries information alone", () => {
-    render(<Sparkline label="Failed runs, last 8 weeks" values={[1, 2]} />);
-    expect(screen.getByRole("img", { name: "Failed runs, last 8 weeks" })).toBeInTheDocument();
-  });
-
-  it("includes zero at the top of a zero-based scale for negative values", () => {
-    const { container } = render(<Sparkline height={24} values={[-10, -5]} />);
-    const d = container.querySelector("path")!.getAttribute("d")!;
-    const ys = [...d.matchAll(/[ML]\s*[\d.]+[ ,]([\d.]+)/g)].map((match) => Number(match[1]));
-    // Height 24 with 3px insets: -10 at the bottom (21), -5 halfway to zero (12), not the top (3).
-    expect(ys).toEqual([21, 12]);
-  });
-
-  it("draws nothing with fewer than two known points", () => {
-    const { container } = render(<Sparkline values={[null, 3]} />);
-    expect(container).toBeEmptyDOMElement();
   });
 });

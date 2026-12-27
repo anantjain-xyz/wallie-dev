@@ -1,3 +1,4 @@
+import { usdPreciseFormat } from "@/components/insights/format";
 import { ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
@@ -5,7 +6,7 @@ import { routingDraftEvidenceHrefs } from "@/features/factory-definition/routing
 import type { RoutingCanaryAlert } from "@/lib/model-routing/canary-alert";
 import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 
-import { durationLabel, moneyFormat, numberFormat, timeLabel } from "./analytics-view-shared";
+import { durationLabel, numberFormat, timeLabel } from "./analytics-view-shared";
 
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
 
@@ -18,7 +19,7 @@ const metrics = {
   },
   spend: {
     label: "Mean spend per complete session",
-    format: (value: number) => moneyFormat.format(value),
+    format: (value: number) => usdPreciseFormat.format(value),
     threshold: (bps: number) => `At least ${percent.format(bps / 10_000)} higher`,
   },
   wall_time: {

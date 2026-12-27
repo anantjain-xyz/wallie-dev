@@ -6,9 +6,9 @@ import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
 
 import { AGENT_PROVIDERS } from "@/lib/agent-config/contracts";
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import type { FactoryEditorSnapshot } from "@/lib/factory-definitions/editor-contracts";
 import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 import { StructuredFactoryDefinitionEditor } from "./structured-editor";
 

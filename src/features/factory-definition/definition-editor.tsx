@@ -4,25 +4,28 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 
+import { useUnloadWarning } from "@/components/app-shell/use-unload-warning";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/button";
 import { GlassLens } from "@/components/ui/glass-lens";
 import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
+import { ContentSection, SectionPanel } from "@/components/ui/page-sections";
+import {
+  OnThisPage,
+  type OnThisPageGroup,
+  type OnThisPageItem,
+  PinnedBar,
+} from "@/components/ui/page-sections-client";
 import { Status } from "@/components/ui/status";
 import { Tooltip } from "@/components/ui/tooltip";
+import type { FactorySelectorSelection } from "@/features/factories/factory-selector";
 import { FactoryCapabilityProbe } from "@/features/factory-definition/capability-probe";
 import {
   DefinitionGroupHeading,
-  DefinitionPanel,
-  DefinitionSection,
-  DefinitionSectionNav,
-  StickyDefinitionBar,
   definitionSectionForField,
   definitionSectionId,
   definitionSections,
   editedDefinitionSections,
-  type DefinitionNavGroup,
-  type DefinitionNavItem,
   type DefinitionSectionKey,
 } from "@/features/factory-definition/definition-sections";
 import { DraftConflictReview } from "@/features/factory-definition/draft-conflict-review";
@@ -42,10 +45,7 @@ import {
   type FactoryEditorHistory,
 } from "@/features/factory-definition/editor-requests";
 import { CandidateTestPanel } from "@/features/factory-definition/candidate-test-panel";
-import {
-  FactoryDefinitionSwitch,
-  type FactoryDefinitionSelection,
-} from "@/features/factory-definition/factory-definition-switch";
+import { FactoryDefinitionSwitch } from "@/features/factory-definition/factory-definition-switch";
 import { FactorySetupPanel } from "@/features/factory-definition/factory-setup-panel";
 import { FactoryMcpManifestInspector } from "@/features/factory-definition/mcp-manifest-inspector";
 import { useNamedReferences } from "@/features/factory-definition/named-references";
@@ -319,7 +319,6 @@ export function FactoryDefinitionEditor({
   contextProposal,
   invalidContextProposal,
   factoryId,
-  factoryName,
   factorySelection,
   initialAgent,
   initialScorerRevisionId,
@@ -332,8 +331,7 @@ export function FactoryDefinitionEditor({
   contextProposal?: ContextDocumentReference;
   invalidContextProposal?: boolean;
   factoryId?: string;
-  factoryName?: string;
-  factorySelection?: FactoryDefinitionSelection;
+  factorySelection?: FactorySelectorSelection;
   initialAgent?: AgentSelection;
   initialScorerRevisionId?: string;
   workspaceId: string;
@@ -501,7 +499,6 @@ export function FactoryDefinitionEditor({
     active: true,
     initialTestId: draft && draft.id === requestedDraft ? selection?.test : undefined,
   });
-  const reviewedRoutingTest = draftTests.passingTest;
   const revisionTests = useCandidateTests({
     api,
     target: capabilityRepository ? null : historyCandidate,
@@ -624,15 +621,7 @@ export function FactoryDefinitionEditor({
 
   useEffect(() => () => selectionRequest.current?.abort(), []);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const preserveEdit = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = true;
-    };
-    window.addEventListener("beforeunload", preserveEdit);
-    return () => window.removeEventListener("beforeunload", preserveEdit);
-  }, [dirty]);
+  useUnloadWarning(dirty);
 
   useEffect(() => {
     if (!recoveryKey || !snapshot) return;
@@ -1632,14 +1621,14 @@ export function FactoryDefinitionEditor({
         workspaceSlug={workspaceSlug}
       />
       <div className="scroll-mt-8" id={options.capabilityAnchorId} tabIndex={-1}>
-        <DefinitionPanel
+        <SectionPanel
           title="Sandbox check"
           tagline={`${options.subject} · ${target.digest.slice(0, 12)}`}
         >
           <div className="ui-sheet space-y-4 p-4 sm:p-5">
             {capabilityProbe(target, options.onCurrentChange)}
           </div>
-        </DefinitionPanel>
+        </SectionPanel>
       </div>
     </>
   );
@@ -1743,20 +1732,20 @@ export function FactoryDefinitionEditor({
     // Present from the start so Test and Publish keep their step numbers once an edit is validated.
     const showChanges = Boolean(edit || draft || snapshot.published);
     const showTest = Boolean(edit || draft);
-    const testBadge: DefinitionNavItem["badge"] =
+    const testBadge: OnThisPageItem["badge"] =
       !workingTarget || releaseSandboxCurrent === null
         ? undefined
         : releaseSandboxCurrent
           ? { tone: "success", text: "Passed" }
           : { tone: "warning", text: "Not passed" };
-    const publishStepBadge: DefinitionNavItem["badge"] = draft
+    const publishStepBadge: OnThisPageItem["badge"] = draft
       ? publishBadge(readiness.state)
       : undefined;
 
-    const configureItems: DefinitionNavItem[] = structured
+    const configureItems: OnThisPageItem[] = structured
       ? definitionSections.map(({ key, title }, index) => {
           const issues = sectionIssues.get(key);
-          const badge: DefinitionNavItem["badge"] = issues
+          const badge: OnThisPageItem["badge"] = issues
             ? { tone: "issue", text: `${issues} ${issues === 1 ? "issue" : "issues"}` }
             : editedSections.has(key)
               ? { tone: "edited", text: "Edited" }
@@ -1767,7 +1756,7 @@ export function FactoryDefinitionEditor({
           ...(edit ? [{ id: definitionSectionId("source"), label: "Definition source" }] : []),
           { id: definitionSectionId("resolved"), label: "Resolved definition" },
         ].map((item, index) => ({ ...item, number: index + 1 }));
-    const releaseItems: DefinitionNavItem[] = [
+    const releaseItems: OnThisPageItem[] = [
       ...(showChanges
         ? [
             {
@@ -1788,7 +1777,7 @@ export function FactoryDefinitionEditor({
     const numbered = [...configureItems, ...releaseItems];
     const sectionNumber = (key: string) =>
       numbered.find(({ id }) => id === definitionSectionId(key))?.number;
-    const navGroups: DefinitionNavGroup[] = [
+    const navGroups: OnThisPageGroup[] = [
       { label: "Configure", items: configureItems },
       { label: "Release", items: releaseItems },
       {
@@ -1838,7 +1827,7 @@ export function FactoryDefinitionEditor({
     );
     const serviceCredentials =
       capabilityTarget?.bundle.executionGrant && history ? (
-        <DefinitionPanel
+        <SectionPanel
           anchorId="service-credentials"
           tagline={
             <>
@@ -1871,7 +1860,7 @@ export function FactoryDefinitionEditor({
               credential.
             </p>
           )}
-        </DefinitionPanel>
+        </SectionPanel>
       ) : null;
     const toolPanels = (
       <>
@@ -1916,7 +1905,7 @@ export function FactoryDefinitionEditor({
       ) : null;
     const selectedComparison =
       selected && !selectedMatchesDraft ? (
-        <DefinitionPanel
+        <SectionPanel
           actions={
             <Button
               className="ui-button"
@@ -1954,14 +1943,14 @@ export function FactoryDefinitionEditor({
             stagedPolicies={selected.stagedPolicies}
             {...diffOptions}
           />
-        </DefinitionPanel>
+        </SectionPanel>
       ) : null;
 
     workbench = (
       <div className="grid min-w-0 gap-x-8 gap-y-4 lg:grid-cols-[200px_minmax(0,1fr)]">
-        <DefinitionSectionNav groups={navGroups} />
+        <OnThisPage groups={navGroups} />
         <div className="min-w-0">
-          <StickyDefinitionBar>
+          <PinnedBar>
             <div
               className="ui-sheet min-w-0 space-y-3 px-4 py-3"
               id="definition-edit-controls"
@@ -2135,20 +2124,16 @@ export function FactoryDefinitionEditor({
                   ) : null}
                 </div>
               ) : null}
-              {edit ? (
-                <>
-                  {conflict || stale ? (
-                    <p className="type-secondary text-warning">
-                      <a className="underline underline-offset-2" href="#draft-conflict">
-                        {conflict ? "Load the latest definition" : "Review draft changes"}
-                      </a>{" "}
-                      before saving or validating.
-                    </p>
-                  ) : null}
-                </>
+              {edit && (conflict || stale) ? (
+                <p className="type-secondary text-warning">
+                  <a className="underline underline-offset-2" href="#draft-conflict">
+                    {conflict ? "Load the latest definition" : "Review draft changes"}
+                  </a>{" "}
+                  before saving or validating.
+                </p>
               ) : null}
             </div>
-          </StickyDefinitionBar>
+          </PinnedBar>
           <div className="mt-3 min-w-0 space-y-3 empty:hidden">
             {conflict ? (
               <div className="space-y-2 rounded-panel border border-warning/20 bg-warning-soft p-4">
@@ -2318,7 +2303,7 @@ export function FactoryDefinitionEditor({
               ) : (
                 <div className="min-w-0 space-y-10">
                   {edit?.input.kind === "json" ? (
-                    <DefinitionSection
+                    <ContentSection
                       headingId="definition-source-heading"
                       id={definitionSectionId("source")}
                       number={sectionNumber("source")}
@@ -2353,9 +2338,9 @@ export function FactoryDefinitionEditor({
                           />
                         </label>
                       </div>
-                    </DefinitionSection>
+                    </ContentSection>
                   ) : null}
-                  <DefinitionSection
+                  <ContentSection
                     description="What the definition resolves to, and the checks you can run against it."
                     headingId="definition-resolved-heading"
                     id={definitionSectionId("resolved")}
@@ -2366,7 +2351,7 @@ export function FactoryDefinitionEditor({
                     {scorerBindings}
                     {toolPanels}
                     {routingPreview}
-                  </DefinitionSection>
+                  </ContentSection>
                 </div>
               )}
             </div>
@@ -2386,7 +2371,7 @@ export function FactoryDefinitionEditor({
                 </DefinitionGroupHeading>
                 <div className="min-w-0 space-y-10">
                   {showChanges ? (
-                    <DefinitionSection
+                    <ContentSection
                       description={
                         validatedEdit && draft
                           ? "Your validated edit and the saved draft, each compared with the current release."
@@ -2450,10 +2435,10 @@ export function FactoryDefinitionEditor({
                           </p>
                         )}
                       </div>
-                    </DefinitionSection>
+                    </ContentSection>
                   ) : null}
                   {showTest ? (
-                    <DefinitionSection
+                    <ContentSection
                       description={
                         releaseChecks
                           ? "Publishing needs a current sandbox check for the saved draft."
@@ -2465,10 +2450,10 @@ export function FactoryDefinitionEditor({
                       title="Test"
                     >
                       {releaseChecks}
-                    </DefinitionSection>
+                    </ContentSection>
                   ) : null}
                   {edit ? (
-                    <DefinitionSection
+                    <ContentSection
                       headingId="definition-publish-heading"
                       id={definitionSectionId("publish")}
                       number={sectionNumber("publish")}
@@ -2562,8 +2547,8 @@ export function FactoryDefinitionEditor({
                               pending={pending === "activate-routing"}
                               restoreFocusRef={reloadButtonRef}
                               testHref={
-                                reviewedRoutingTest
-                                  ? receiptHref(draft, reviewedRoutingTest.id)
+                                draftTests.passingTest
+                                  ? receiptHref(draft, draftTests.passingTest.id)
                                   : undefined
                               }
                               workspaceSlug={workspaceSlug}
@@ -2582,7 +2567,7 @@ export function FactoryDefinitionEditor({
                           </p>
                         ) : null}
                       </div>
-                    </DefinitionSection>
+                    </ContentSection>
                   ) : null}
                 </div>
               </div>
@@ -2698,11 +2683,7 @@ export function FactoryDefinitionEditor({
     <PageContainer className="max-w-[1240px]">
       <PageHeader
         title="Runtime & Releases"
-        description={
-          factorySelection
-            ? "Shared repository, sandbox, model defaults, pinned building blocks, and versioned releases for this factory."
-            : factoryName
-        }
+        description="Shared repository, sandbox, model defaults, pinned building blocks, and versioned releases for this factory."
         actions={
           <>
             {factorySelection ? (

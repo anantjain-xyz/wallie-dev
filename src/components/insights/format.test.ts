@@ -9,7 +9,6 @@ import {
   formatPercent,
   formatPercentFromBps,
   formatPoints,
-  formatScore,
   formatTick,
   formatUsd,
   formatUtcDate,
@@ -24,19 +23,7 @@ import {
   type ValueFormat,
 } from "./format";
 
-const FORMATS: ValueFormat[] = [
-  "compact",
-  "dur",
-  "durPrecise",
-  "int",
-  "num",
-  "pct",
-  "pct1",
-  "pts",
-  "score",
-  "tok",
-  "usd",
-];
+const FORMATS: ValueFormat[] = ["dur", "int", "num", "pct", "tok", "usd"];
 
 describe("unavailable values", () => {
   it.each(FORMATS)("formats null, undefined and NaN as unavailable in %s", (format) => {
@@ -112,10 +99,6 @@ describe("numbers", () => {
     expect(formatUsd(1_200, { precision: "compact" })).toBe("$1.2K");
     expect(formatUsd("")).toBe(UNAVAILABLE);
   });
-
-  it("formats scores with two decimals", () => {
-    expect(formatScore(0.8567)).toBe("0.86");
-  });
 });
 
 describe("durations", () => {
@@ -134,7 +117,6 @@ describe("durations", () => {
     expect(formatDuration(185, { style: "precise" })).toBe("3m 05s");
     expect(formatDuration(4_140, { style: "precise" })).toBe("1h 09m");
     expect(formatDuration(30, { style: "precise" })).toBe("30s");
-    expect(formatValue(3_283, "durPrecise")).toBe("54m 43s");
   });
 
   it("converts milliseconds", () => {
@@ -148,8 +130,8 @@ describe("axis ticks", () => {
     expect(formatTick(2_500, "usd")).toBe("$2.5K");
     expect(formatTick(0.25, "usd")).toBe("$0.25");
     expect(formatTick(20_000, "int")).toBe("20K");
-    expect(formatTick(0.8, "pct1")).toBe("80%");
-    expect(formatTick(900, "durPrecise")).toBe("15m");
+    expect(formatTick(0.8, "pct")).toBe("80%");
+    expect(formatTick(900, "dur")).toBe("15m");
   });
 });
 
@@ -171,9 +153,7 @@ describe("UTC dates", () => {
   });
 
   it("formats a window, honouring an exclusive end", () => {
-    expect(formatUtcRange("2026-11-02", "2026-12-02", { endExclusive: true })).toBe(
-      "2 Nov to 1 Dec 2026, UTC",
-    );
-    expect(formatUtcRange("2025-12-20", "2026-01-05")).toBe("20 Dec 2025 to 5 Jan 2026, UTC");
+    expect(formatUtcRange("2026-11-02", "2026-12-02")).toBe("2 Nov to 1 Dec 2026, UTC");
+    expect(formatUtcRange("2025-12-20", "2026-01-06")).toBe("20 Dec 2025 to 5 Jan 2026, UTC");
   });
 });

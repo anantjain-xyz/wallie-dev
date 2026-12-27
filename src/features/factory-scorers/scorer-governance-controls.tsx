@@ -169,14 +169,7 @@ export function CalibrationForm({
       setPageMessage(null);
       setOlder((previous) => ({
         ...page,
-        candidates: [
-          ...new Map(
-            [...(previous?.candidates ?? []), ...page.candidates].map((candidate) => [
-              candidate.id,
-              candidate,
-            ]),
-          ).values(),
-        ],
+        candidates: [...(previous?.candidates ?? []), ...page.candidates],
       }));
     },
     errorText: "Could not load older calibration cases.",

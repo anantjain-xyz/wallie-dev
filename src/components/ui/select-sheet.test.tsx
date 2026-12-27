@@ -122,24 +122,16 @@ describe("select sheets", () => {
     expect(trigger).toHaveTextContent("webapp");
   });
 
-  it("titles a Select with its accessible label, and popover presentation opts out", async () => {
+  it("titles a Select with its accessible label", async () => {
     const user = userEvent.setup();
     renderWithOverlays(
-      <>
-        <Select defaultValue="all">
-          <SelectTrigger accessibleLabel="Filter by status" />
-          <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
-            <SelectItem value="failed">Failed</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select defaultValue="new">
-          <SelectTrigger accessibleLabel="Sort sessions" />
-          <SelectContent presentation="popover">
-            <SelectItem value="new">Newest</SelectItem>
-          </SelectContent>
-        </Select>
-      </>,
+      <Select defaultValue="all">
+        <SelectTrigger accessibleLabel="Filter by status" />
+        <SelectContent>
+          <SelectItem value="all">All statuses</SelectItem>
+          <SelectItem value="failed">Failed</SelectItem>
+        </SelectContent>
+      </Select>,
     );
 
     await user.click(screen.getByRole("combobox", { name: "Filter by status" }));
@@ -148,13 +140,6 @@ describe("select sheets", () => {
         .getByRole("listbox", { name: "Filter by status" })
         .querySelector(".ui-popup-sheet-title"),
     ).toHaveTextContent("Filter by status");
-    await user.keyboard("{Escape}");
-
-    await user.click(screen.getByRole("combobox", { name: "Sort sessions" }));
-    const popover = screen.getByRole("listbox", { name: "Sort sessions" });
-    expect(popover).not.toHaveClass("ui-select-sheet");
-    expect(popover.querySelector(".ui-popup-sheet-header")).toBeNull();
-    expect(document.querySelector("[data-select-sheet-backdrop]")).toBeNull();
   });
 
   it("scrolls the rows, never the sheet or its title, to a highlighted option", async () => {

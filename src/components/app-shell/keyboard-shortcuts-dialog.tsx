@@ -1,14 +1,12 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { sessionSubmitShortcutHint } from "@/features/sessions/session-submit-shortcut";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
-
-const subscribeToNothing = () => () => undefined;
 
 function ShortcutRows({ shortcuts }: { shortcuts: readonly RegisteredShortcut[] }) {
   return (
@@ -54,38 +52,25 @@ export function KeyboardShortcutsDialog({
   open: boolean;
   shortcuts: readonly RegisteredShortcut[];
 }) {
-  const submitHint = useSyncExternalStore(
-    subscribeToNothing,
-    () => sessionSubmitShortcutHint(navigator.platform),
-    () => null,
-  );
   // The dialog opens from state rather than a DialogTrigger, so Radix has no
   // trigger to restore focus to. Remember the element that was focused before
   // the dialog mounted and restore it on close.
   const [previouslyFocused] = useState<HTMLElement | null>(() =>
-    typeof document !== "undefined" && document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null,
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
 
   const page = shortcuts.filter((shortcut) => shortcut.section === "page");
   const actions = shortcuts.filter((shortcut) => shortcut.section === "actions");
   const navigation = shortcuts.filter((shortcut) => shortcut.section === "navigation");
   const dialogActions: RegisteredShortcut[] = [
-    ...(submitHint
-      ? [
-          {
-            ariaKeyShortcuts: "Meta+Enter Control+Enter",
-            id: "submit-form",
-            keys: [submitHint],
-            label: "Start session / Queue rerun",
-            section: "dialogs" as const,
-            sequence: ["Enter"],
-          },
-        ]
-      : []),
     {
-      ariaKeyShortcuts: "Escape",
+      id: "submit-form",
+      keys: [sessionSubmitShortcutHint(navigator.platform)],
+      label: "Start session / Queue rerun",
+      section: "dialogs",
+      sequence: ["Enter"],
+    },
+    {
       id: "close-dialog",
       keys: ["Esc"],
       label: "Close dialog or menu",
@@ -94,19 +79,16 @@ export function KeyboardShortcutsDialog({
     },
   ];
 
-  const actionRows = actions.some((shortcut) => shortcut.sequence[0] === "?")
-    ? actions
-    : [
-        ...actions,
-        {
-          ariaKeyShortcuts: "?",
-          id: "keyboard-shortcuts",
-          keys: ["?"],
-          label: "Keyboard shortcuts",
-          section: "actions" as const,
-          sequence: ["?"],
-        },
-      ];
+  const actionRows: RegisteredShortcut[] = [
+    ...actions,
+    {
+      id: "keyboard-shortcuts",
+      keys: ["?"],
+      label: "Keyboard shortcuts",
+      section: "actions",
+      sequence: ["?"],
+    },
+  ];
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>

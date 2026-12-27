@@ -69,7 +69,8 @@ export function automationScheduleLabel(cron: string) {
   return days === "*" ? `Every day at ${time}` : `Weekdays at ${time}`;
 }
 
-function count(n: number, noun: string, any: string) {
+/** `2 states`, or `any` when there are none. */
+export function count(n: number, noun: string, any: string) {
   return n === 0 ? any : `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 

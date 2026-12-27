@@ -1,12 +1,6 @@
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { MetadataItem } from "@/components/ui/page-shell";
 import type { RecordedRunExecutionProfile } from "@/lib/factory-definitions/execution-profile-contracts";
-
-const sandboxLabels = {
-  vercel: "Vercel Sandbox",
-  e2b: "E2B",
-  daytona: "Daytona",
-} satisfies Record<NonNullable<RecordedRunExecutionProfile["sandboxProvider"]>, string>;
+import { AGENT_PROVIDER_LABELS, SANDBOX_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 export function ExecutionProfileFields({
   profile,
@@ -26,7 +20,9 @@ export function ExecutionProfileFields({
       {profile.maxTurns != null && <MetadataItem label="Maximum turns" value={profile.maxTurns} />}
       <MetadataItem
         label="Sandbox"
-        value={profile.sandboxProvider ? sandboxLabels[profile.sandboxProvider] : "Unrecorded"}
+        value={
+          profile.sandboxProvider ? SANDBOX_PROVIDER_LABELS[profile.sandboxProvider] : "Unrecorded"
+        }
       />
     </>
   );

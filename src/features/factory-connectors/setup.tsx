@@ -25,7 +25,7 @@ import {
 } from "@/lib/connectors/setup-contracts";
 import { workspaceIntegrationsPath } from "@/lib/routes";
 
-import { CatalogStatus, ResourceIdDetails, useConnectorCatalog } from "./catalog";
+import { CatalogStatus, providerLabel, ResourceIdDetails, useConnectorCatalog } from "./catalog";
 import { connectorCommand } from "./request";
 import type { ConnectorInstallation, ConnectorProvider, ConnectorResource } from "./resources";
 
@@ -44,12 +44,6 @@ const setupMessage: Record<ConnectorSetupCommand["action"], string> = {
   disconnect: "Connector disconnected.",
   github_request: "GitHub request label saved.",
   disable_github_request: "Requests stopped. They stay off until you save a request label.",
-};
-
-const providerName: Record<ConnectorProvider, string> = {
-  github: "GitHub",
-  linear: "Linear",
-  slack: "Slack",
 };
 
 const connectScope: Record<ConnectorProvider, string> = {
@@ -266,7 +260,7 @@ export function ConnectorSetup({
     restoreFocusRef.current = opener;
     setMessage(null);
     if (command.action === "disconnect" && installation) {
-      const label = provider === "github" ? "GitHub" : provider === "linear" ? "Linear" : "Slack";
+      const label = providerLabel[provider];
       setConfirm({
         command,
         detail:
@@ -563,7 +557,7 @@ function MapResource({
           : provider === "slack"
             ? "Find Slack channels"
             : !connected
-              ? `Check ${providerName[provider]} access`
+              ? `Check ${providerLabel[provider]} access`
               : provider === "github"
                 ? "Find repositories"
                 : kind === "project"
@@ -595,7 +589,7 @@ function MapResource({
                 onClick={connect}
                 type="button"
               >
-                {authority ? "Reconnect" : "Connect"} {providerName[provider]}
+                {authority ? "Reconnect" : "Connect"} {providerLabel[provider]}
               </Button>
             </div>
           ) : (

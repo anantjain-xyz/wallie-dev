@@ -30,7 +30,6 @@ describe("getEmailCodeDigitUpdate", () => {
     "starts a complete code paste at the first digit from index %s",
     (index) => {
       expect(getEmailCodeDigitUpdate(index, "526316")).toEqual({
-        clearExistingDigits: true,
         digits: "526316",
         startIndex: 0,
       });
@@ -39,7 +38,6 @@ describe("getEmailCodeDigitUpdate", () => {
 
   it("normalizes formatted complete code pastes", () => {
     expect(getEmailCodeDigitUpdate(4, "526-316")).toEqual({
-      clearExistingDigits: true,
       digits: "526316",
       startIndex: 0,
     });
@@ -47,7 +45,6 @@ describe("getEmailCodeDigitUpdate", () => {
 
   it("keeps partial multi-digit input anchored to the focused digit", () => {
     expect(getEmailCodeDigitUpdate(2, "526")).toEqual({
-      clearExistingDigits: false,
       digits: "526",
       startIndex: 2,
     });
@@ -55,7 +52,6 @@ describe("getEmailCodeDigitUpdate", () => {
 
   it("truncates partial multi-digit input to the available inputs", () => {
     expect(getEmailCodeDigitUpdate(4, "526")).toEqual({
-      clearExistingDigits: false,
       digits: "52",
       startIndex: 4,
     });

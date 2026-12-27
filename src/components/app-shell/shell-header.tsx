@@ -135,19 +135,14 @@ export function prefetchShellNavHrefOnIntent(
   prefetchedKeys: Set<string>,
   currentPathname: string,
   targetHref: string,
-): boolean {
-  if (currentPathname === targetHref) {
-    return false;
-  }
+) {
+  if (currentPathname === targetHref) return;
 
   const key = `${currentPathname}->${targetHref}`;
-  if (prefetchedKeys.has(key)) {
-    return false;
-  }
+  if (prefetchedKeys.has(key)) return;
 
   prefetchedKeys.add(key);
   router.prefetch?.(targetHref, { kind: PrefetchKind.FULL });
-  return true;
 }
 
 /**

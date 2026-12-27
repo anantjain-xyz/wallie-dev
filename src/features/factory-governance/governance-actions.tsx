@@ -14,7 +14,7 @@ import { requestAccess } from "./access-request";
 import {
   GovernanceSelect,
   matchesGovernanceSearch,
-  type GovernanceChoice,
+  type GovernanceChoice as Choice,
 } from "./governance-fields";
 import { GrantScopeSummary, PolicyLimits, type GovernancePolicy } from "./governance-grant-summary";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -33,7 +33,6 @@ import {
 } from "@/lib/routes";
 
 type Scope = { factoryId: string; workspaceId: string; workspaceSlug: string };
-type Choice = GovernanceChoice;
 type Command = z.output<typeof factoryExecutionGrantCommandSchema>;
 const commandChoices = Object.entries(factoryCommandLabels).map(([id, label]) => ({ id, label }));
 const idReceipt = z.object({ id: z.string().uuid() });
@@ -60,18 +59,15 @@ function ChoiceField({
   onChange: (value: string) => void;
   value: string;
 }) {
-  const id = useId();
   return (
     <GovernanceSelect
       choices={choices}
       emptyOption={{ disabled: true, label: `Choose ${label.toLowerCase()}`, value: "" }}
-      id={id}
       label={label}
       labelClassName="type-label text-foreground"
       name={name}
       onValueChange={onChange}
       required
-      search
       value={value}
       wrap
     />

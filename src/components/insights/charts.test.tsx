@@ -4,7 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ColumnChart, LineChart, ScatterChart } from "./charts";
+import { ColumnChart, ScatterChart } from "./charts";
 
 afterEach(cleanup);
 
@@ -61,22 +61,6 @@ describe("ColumnChart", () => {
     ).toEqual(["This period", "Previous period"]);
   });
 
-  it("can hide the legend or replace it", () => {
-    render(
-      <ColumnChart
-        categories={categories}
-        legend={false}
-        series={[
-          { name: "A", values: [1, 2, 3] },
-          { name: "B", values: [1, 1, 1] },
-        ]}
-        stacked
-        title="Hidden"
-      />,
-    );
-    expect(screen.queryByRole("list", { name: "Series" })).not.toBeInTheDocument();
-  });
-
   it("renders a table twin with the same numbers, unavailable for gaps and a stacked total", () => {
     render(
       <ColumnChart
@@ -124,34 +108,16 @@ describe("ColumnChart", () => {
     expect(keys[6]).toBe("var(--viz-muted)");
   });
 
-  it("labels markers and reference lines", () => {
+  it("labels reference lines", () => {
     const { container } = render(
       <ColumnChart
         categories={categories}
-        markers={[{ index: 1, label: "Release #3" }]}
         reference={{ label: "Limit 5", value: 5 }}
         series={[{ name: "Runs", values: [1, 2, 3] }]}
         title="Runs"
       />,
     );
-    expect(container.querySelector(".ui-viz-marker text")).toHaveTextContent("Release #3");
     expect(container.querySelector(".ui-viz-reference text")).toHaveTextContent("Limit 5");
-  });
-
-  it("turns a marker label past the middle leftwards on phones only", () => {
-    const { container } = render(
-      <ColumnChart
-        categories={["a", "b", "c", "d"]}
-        markers={[{ index: 2, label: "Release #4" }]}
-        series={[{ name: "Runs", values: [1, 2, 3, 4] }]}
-        title="Runs"
-      />,
-    );
-    const [desktop, phone] = [...container.querySelectorAll(".ui-viz-marker text")];
-    expect(desktop).toHaveAttribute("text-anchor", "start");
-    expect(desktop).toHaveClass("max-sm:hidden");
-    expect(phone).toHaveAttribute("text-anchor", "end");
-    expect(phone!.parentElement).toHaveClass("sm:hidden");
   });
 
   it("puts tooltip rows on each category", () => {
@@ -310,72 +276,6 @@ describe("ColumnChart", () => {
     ]);
     // Desktop keeps the centred labels.
     expect(labels.every((node) => node.getAttribute("text-anchor") === "middle")).toBe(true);
-  });
-
-  it("can start in the table view", () => {
-    render(
-      <ColumnChart
-        categories={categories}
-        defaultView="table"
-        series={[{ name: "Runs", values: [1, 2, 3] }]}
-        title="Runs"
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Show Runs as a chart" })).toHaveTextContent("Chart");
-  });
-});
-
-describe("LineChart", () => {
-  it("breaks the line at gaps instead of drawing zero", () => {
-    const { container } = render(
-      <LineChart
-        categories={["a", "b", "c", "d", "e"]}
-        series={[{ area: true, name: "Median", values: [1, 2, null, 3, 4] }]}
-        title="Median duration"
-      />,
-    );
-    const paths = [...container.querySelectorAll("path")].map((path) => path.getAttribute("d"));
-    const line = paths.find((d) => d && !d.includes("Z"))!;
-    expect(line.match(/M/g)).toHaveLength(2);
-    const area = paths.find((d) => d?.includes("Z"))!;
-    expect(area.match(/Z/g)).toHaveLength(2);
-    expect(tableRows("Median duration")[3]).toEqual(["c", "unavailable"]);
-  });
-
-  it("draws a previous period dashed and keys it as dashed in the legend", () => {
-    const { container } = render(
-      <LineChart
-        categories={categories}
-        format="dur"
-        series={[
-          { name: "This period", values: [60, 120, 180] },
-          { color: "muted", dashed: true, name: "Previous 7 days", values: [90, 90, 90] },
-        ]}
-        title="Median run duration per day"
-      />,
-    );
-    expect(container.querySelector('path[stroke-dasharray="4 4"]')).toHaveAttribute(
-      "stroke",
-      "var(--viz-muted)",
-    );
-    expect(
-      screen.getByRole("list", { name: "Series" }).querySelector("line[stroke-dasharray]"),
-    ).not.toBeNull();
-    expect(tableRows("Median run duration per day")[1]).toEqual(["1 Jan", "1m", "2m"]);
-  });
-
-  it("marks only the latest point of non-muted series", () => {
-    const { container } = render(
-      <LineChart
-        categories={categories}
-        series={[
-          { name: "Now", values: [1, 2, 3] },
-          { color: "muted", name: "Before", values: [1, 1, 1] },
-        ]}
-        title="Two lines"
-      />,
-    );
-    expect(container.querySelectorAll("circle.ui-viz-dot")).toHaveLength(1);
   });
 });
 
