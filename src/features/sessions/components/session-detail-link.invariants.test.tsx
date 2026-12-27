@@ -60,12 +60,7 @@ function reset() {
 function session(number: number): SessionListItem {
   return {
     archivedAt: null,
-    createdAt: "2026-09-07T10:00:00Z",
-    currentArtifactVersion: 1,
-    currentStageId: "plan",
     currentStageName: "Plan",
-    currentStagePosition: 1,
-    currentStageSlug: "plan",
     id: `session-${number}`,
     latestRunStatus: null,
     linearIssueId: null,
@@ -73,13 +68,10 @@ function session(number: number): SessionListItem {
     number,
     phaseStatus: "in_progress",
     pipelineId: "pipeline",
-    pullRequestCount: 0,
     pullRequests: [],
-    rejectionCount: 0,
     repositoryFullName: null,
     title: `Session ${number}`,
     updatedAt: "2026-09-07T10:00:00Z",
-    workspaceId: "workspace",
   };
 }
 const hrefOf = (number: number) => `/w/acme/sessions/${number}`;
@@ -88,6 +80,7 @@ const surfaces: Record<string, (item: SessionListItem) => ReactNode> = {
   board: (item) => (
     <PipelineCard
       {...item}
+      rejectionCount={0}
       initialNow={item.updatedAt}
       key={item.id}
       pullRequestsJson="[]"

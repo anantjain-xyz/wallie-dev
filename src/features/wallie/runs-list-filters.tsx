@@ -36,7 +36,6 @@ const harnessOptions = [
 const statusOptions = [
   { label: "All", value: "" },
   { label: "Queued", value: "queued" },
-  { label: "Starting", value: "started" },
   { label: "Running", value: "running" },
   { label: "Complete", value: "success" },
   // Interrupted runs are failed runs with a timeout cause; the row's pill keeps the distinction.

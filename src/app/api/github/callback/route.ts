@@ -59,11 +59,11 @@ export async function GET(request: NextRequest) {
   let installationId: number | null = null;
   // A link flow's failures are worded as a retry of Link, not Install GitHub App.
   let failedStatus: "failed" | "link_failed" = "failed";
-  if (!matchesGitHubStateCookie(state, request.cookies.get(githubInstallCookieName)?.value)) {
-    return redirectResult(env.NEXT_PUBLIC_APP_URL, null, { status: "invalid_state" });
-  }
   const invalidState = () =>
     redirectResult(env.NEXT_PUBLIC_APP_URL, null, { status: "invalid_state" });
+  if (!matchesGitHubStateCookie(state, request.cookies.get(githubInstallCookieName)?.value)) {
+    return invalidState();
+  }
 
   try {
     const user = await getSupabaseUserOrNull(await createSupabaseServerClient());

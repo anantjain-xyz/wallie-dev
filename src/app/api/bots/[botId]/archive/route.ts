@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { botManagementFailure } from "@/app/api/bots/failure";
 import {
-  BOT_MANAGEMENT_ERROR_STATUS,
   botManagementErrorFromDatabase,
   type BotManagementErrorCode,
 } from "@/features/bots/bot-management-contracts";
@@ -18,36 +18,13 @@ const botIdSchema = z.string().uuid();
 const resultSchema = z.object({
   id: z.string().uuid(),
   status: z.enum(["active", "archived"]),
-  canceled_turns: z.number().int().nonnegative().optional(),
 });
 
-const MESSAGES = {
-  not_found: "Bot not found.",
-  invalid_name: "Invalid bot name.",
-  invalid_instructions: "Invalid instructions.",
-  invalid_job: "Invalid job.",
-  invalid_look: "Unknown look.",
-  invalid_color: "Unknown colour.",
-  name_taken: "You already have a bot with this name.",
-  limit_reached: "Too many active bots.",
-  total_limit_reached: "Too many bots.",
-  default_bot: "The default bot cannot be archived.",
-  archived: "This bot is archived.",
-  request_conflict: "Request conflict.",
-  workspace_deleting: "This workspace is being deleted.",
-  unauthenticated: "Unauthorized.",
-  invalid_request: "Invalid request.",
-  rate_limited: "Too many requests.",
-  network: "Network error.",
-  server: "Could not change the bot.",
-} as const satisfies Record<BotManagementErrorCode, string>;
-
-function failure(code: BotManagementErrorCode) {
-  return Response.json(
-    { code, error: MESSAGES[code] },
-    { status: BOT_MANAGEMENT_ERROR_STATUS[code], headers },
-  );
-}
+const failure = (code: BotManagementErrorCode) =>
+  botManagementFailure(code, {
+    default_bot: "The default bot cannot be archived.",
+    request_conflict: "Request conflict.",
+  });
 
 async function setArchived(params: Params["params"], archived: boolean): Promise<Response> {
   const botId = botIdSchema.safeParse((await params).botId);
@@ -72,13 +49,7 @@ async function setArchived(params: Params["params"], archived: boolean): Promise
   ) {
     return failure("server");
   }
-  return Response.json(
-    {
-      bot: { id: result.data.id, status: result.data.status },
-      ...(archived ? { canceledTurns: result.data.canceled_turns ?? 0 } : {}),
-    },
-    { headers },
-  );
+  return Response.json({ bot: { id: result.data.id, status: result.data.status } }, { headers });
 }
 
 /**

@@ -15,7 +15,6 @@ import { OnThisPage, type OnThisPageGroup } from "@/components/ui/page-sections-
 import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { AccessFactorySelector } from "@/features/factory-governance/access-factory-selector";
 import { AccessFormSection } from "@/features/factory-governance/access-section";
 import {
@@ -100,20 +99,9 @@ type Query = Partial<
 >;
 
 const GOVERNANCE_FACTORY_RESET_PARAMS = [
-  "principal",
-  "grant",
-  "binding",
-  "mcpBinding",
-  "event",
-  "actor",
-  "afterGrant",
-  "afterPrincipal",
-  "afterBinding",
-  "afterToken",
-  "beforeAudit",
-  "afterOAuthClient",
-  "afterOAuthGrant",
-] as const;
+  ...Object.keys(sourceKinds),
+  ...Object.keys(filters.shape),
+];
 
 function Unavailable({
   actions,
@@ -151,10 +139,6 @@ function actionScopeOf(scope: GovernanceScope) {
 
 function Sheet({ children }: { children: ReactNode }) {
   return <div className="ui-sheet min-w-0 p-4 sm:p-5">{children}</div>;
-}
-
-function SheetLine({ children }: { children: ReactNode }) {
-  return <p className="type-secondary p-4 text-muted sm:p-5">{children}</p>;
 }
 
 function ApprovalForm({ data, scope }: { data: GovernanceData; scope: GovernanceScope }) {
@@ -390,7 +374,7 @@ function AccessOverview({
         factoryId={factory.id}
         footer={
           query.afterToken || tokenList.next ? (
-            <ResourceLinks
+            <GovernanceResourcePages
               href={`${filterHref("afterToken")}#machine-tokens`}
               next={tokenList.next && `${filterHref("afterToken", tokenList.next)}#machine-tokens`}
               previous={Boolean(query.afterToken)}
@@ -480,10 +464,6 @@ function ResourcePages(props: { href: string; next?: string | null; previous: bo
       <GovernanceResourcePages {...props} />
     </div>
   );
-}
-
-function ResourceLinks(props: { href: string; next?: string | null; previous: boolean }) {
-  return <GovernanceResourcePages {...props} />;
 }
 
 function onThisPageGroups(data: GovernanceData, subscriptions: Subscriptions): OnThisPageGroup[] {
@@ -627,7 +607,7 @@ function RecordDetails({
               factoryId={factory.id}
               footer={
                 query.afterToken || data.tokenList.next ? (
-                  <ResourceLinks
+                  <GovernanceResourcePages
                     href={`${workspaceGovernancePath(workspaceSlug, {
                       factory: factory.id,
                       grant: source.id,
@@ -661,7 +641,9 @@ function RecordDetails({
             {binding ? (
               <CredentialDetails credential={binding} data={data} scope={scope} />
             ) : (
-              <SheetLine>This credential binding is unavailable.</SheetLine>
+              <p className="type-secondary p-4 text-muted sm:p-5">
+                This credential binding is unavailable.
+              </p>
             )}
           </div>
         </DetailsSection>
@@ -818,7 +800,7 @@ async function GovernancePage({
     loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
   const managedFactories = factories.filter(({ canManage }) => canManage);
-  if (!scope && managedFactories.length === 0) {
+  if (!scope) {
     const requested = typeof query.factory === "string" ? query.factory.toLowerCase() : null;
     const knownRoleBlock = factories.some(
       ({ id }) => query.factory === undefined || query.factory === "all" || requested === id,
@@ -847,21 +829,6 @@ async function GovernancePage({
       </PageContainer>
     );
   }
-  if (!scope)
-    return (
-      <FactoryUnavailable
-        actions={
-          <AccessFactorySelector
-            factories={managedFactories}
-            resetParams={GOVERNANCE_FACTORY_RESET_PARAMS}
-            selectedValue="unavailable"
-          />
-        }
-        title="Access"
-        workspaceSlug={workspaceSlug}
-      />
-    );
-
   const { factory } = scope;
   const factorySelector = (
     <AccessFactorySelector
@@ -908,7 +875,7 @@ async function GovernancePage({
 
   const { beforeAudit, afterOAuthClient, afterOAuthGrant, ...pages } = parsed.data;
   let data: GovernanceData;
-  let subscriptions: Awaited<ReturnType<typeof loadGovernanceSubscriptions>> | null;
+  let subscriptions: Subscriptions;
   try {
     [data, subscriptions] = await Promise.all([
       loadGovernance(scope, { ...pages, auditCursor: beforeAudit, source: source.data }),

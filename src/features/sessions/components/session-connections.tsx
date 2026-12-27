@@ -1,28 +1,23 @@
 import Link from "next/link";
 import { type ReactNode } from "react";
 
-import type { SessionPullRequest } from "@/features/sessions/types";
+import type { SessionPullRequestLink } from "@/features/sessions/types";
 import { cn } from "@/lib/utils";
-
-export type SessionConnectionPullRequest = Pick<
-  SessionPullRequest,
-  "id" | "pullRequestNumber" | "pullRequestUrl"
->;
 
 type SessionConnectionsProps = {
   compact?: boolean;
   linearIssueId: string | null;
   linearIssueUrl: string | null;
-  pullRequests?: SessionConnectionPullRequest[];
+  pullRequests?: SessionPullRequestLink[];
   quiet?: boolean;
 };
 
-type LinkedPullRequest = SessionConnectionPullRequest & {
+type LinkedPullRequest = SessionPullRequestLink & {
   pullRequestUrl: string;
 };
 
 function isLinkedPullRequest(
-  pullRequest: SessionConnectionPullRequest,
+  pullRequest: SessionPullRequestLink,
 ): pullRequest is LinkedPullRequest {
   return !!pullRequest.pullRequestUrl;
 }

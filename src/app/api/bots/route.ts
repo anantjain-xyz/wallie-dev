@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { botManagementFailure } from "@/app/api/bots/failure";
 import {
-  BOT_MANAGEMENT_ERROR_STATUS,
   BOT_NAME_MAX_CHARACTERS,
   botManagementErrorFromDatabase,
   botManagementInputFailure,
@@ -44,34 +44,14 @@ const postSchema = z
   })
   .strict();
 
-const MESSAGES = {
-  not_found: "Workspace not found.",
-  invalid_name: "Invalid bot name.",
-  invalid_instructions:
-    "Instructions can have at most 20,000 characters and no control characters.",
-  invalid_job: "Invalid job.",
-  invalid_look: "Unknown look.",
-  invalid_color: "Unknown colour.",
-  name_taken: "You already have a bot with this name.",
-  limit_reached: "Too many active bots.",
-  total_limit_reached: "Too many bots.",
-  default_bot: "The default bot cannot be changed this way.",
-  archived: "This bot is archived.",
-  request_conflict: "This request id was already used for different input.",
-  workspace_deleting: "This workspace is being deleted.",
-  unauthenticated: "Unauthorized.",
-  invalid_request: "Invalid request.",
-  rate_limited: "Too many requests.",
-  network: "Network error.",
-  server: "Could not complete the request.",
-} as const satisfies Record<BotManagementErrorCode, string>;
-
-function failure(code: BotManagementErrorCode) {
-  return Response.json(
-    { code, error: MESSAGES[code] },
-    { status: BOT_MANAGEMENT_ERROR_STATUS[code], headers },
-  );
-}
+const failure = (code: BotManagementErrorCode) =>
+  botManagementFailure(code, {
+    not_found: "Workspace not found.",
+    invalid_instructions:
+      "Instructions can have at most 20,000 characters and no control characters.",
+    default_bot: "The default bot cannot be changed this way.",
+    server: "Could not complete the request.",
+  });
 
 async function authorize() {
   const supabase = await createSupabaseServerClient();

@@ -144,7 +144,6 @@ export function executionStateLabel(
   if (run.status === "success") return "Publishing pull request…";
   if (!run.isActive) return "Waiting for the stage to update";
   if (snapshot.stalled) return "No recent activity";
-  if (run.status === "started") return "Starting the run";
   return "Run in progress";
 }
 

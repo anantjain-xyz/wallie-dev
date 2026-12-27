@@ -105,7 +105,6 @@ describe("loadWallieRunPage", () => {
         do {
           const page = await loadWallieRunPage({
             cursor,
-            memberIndex: new Map(),
             sessionId: "session",
             supabase: database(rows, rowsRead),
           });

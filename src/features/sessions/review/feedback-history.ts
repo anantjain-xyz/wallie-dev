@@ -36,7 +36,6 @@ export type FeedbackBatchDetail = {
   threads: Array<
     Tables<"artifact_feedback_batch_threads"> & {
       sourceVersion: number;
-      sourceStageSlug: string;
       comments: z.infer<typeof submittedCommentsSchema>;
     }
   >;

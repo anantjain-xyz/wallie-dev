@@ -56,7 +56,7 @@ function settingsData(setup: Setup): SettingsPageData {
   return {
     ...base,
     agentConfig: { ...base.agentConfig, agent_provider: setup.provider },
-    workspace: { ...base.workspace, avatarPath: null, avatarUrl: null },
+    workspace: { ...base.workspace, avatarUrl: null },
   };
 }
 

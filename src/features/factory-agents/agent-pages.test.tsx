@@ -6,7 +6,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import AgentPage from "@/app/w/[workspaceSlug]/(app)/agents/[agentId]/page";
-import AgentNotFound from "@/app/w/[workspaceSlug]/(app)/agents/[agentId]/not-found";
 import AgentsPage from "@/app/w/[workspaceSlug]/(app)/agents/page";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 
@@ -243,22 +242,16 @@ it("recovers locally from an inaccessible factory and from a stale or wrong-scop
     selection: "unavailable",
     factories: [factory],
   });
-  const directory = render(await readDirectory());
+  render(await readDetail());
   expect(screen.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
   expect(screen.getByRole("link", { name: factory.name })).toHaveAttribute(
     "href",
     `/w/release/agents?factory=${factory.id}`,
   );
-  expect(loaders.loadAgentsList).not.toHaveBeenCalled();
-  directory.unmount();
+  expect(loaders.loadAgentDetail).not.toHaveBeenCalled();
 
   loaders.loadAgentDetail.mockResolvedValueOnce(null);
   await expect(readDetail()).rejects.toThrow("Not found");
-  render(<AgentNotFound />);
-  expect(screen.getByRole("link", { name: "Back to agents" })).toHaveAttribute(
-    "href",
-    "/w/release/agents",
-  );
 });
 
 it("shows readers the published and viewed revisions without implying readiness or exposing the grant ID", async () => {

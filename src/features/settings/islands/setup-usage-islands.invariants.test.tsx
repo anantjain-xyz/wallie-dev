@@ -19,7 +19,7 @@ function settingsData(workspaceId: string): SettingsPageData {
   const data = onboardingData({ workspace: { id: workspaceId, name: "" } });
   return {
     ...data,
-    workspace: { ...data.workspace, avatarPath: null, avatarUrl: null },
+    workspace: { ...data.workspace, avatarUrl: null },
   };
 }
 

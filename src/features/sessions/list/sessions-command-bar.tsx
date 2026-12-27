@@ -202,7 +202,7 @@ export function SessionsCommandBar({
   function handleClear() {
     const needsNavigation = hasActiveFilters(latestQueryRef.current);
     setSearch({ ...search, draft: "", submitted: needsNavigation ? "" : null });
-    if (needsNavigation) updateQueryState({ ...DEFAULT_QUERY_STATE });
+    if (needsNavigation) updateQueryState(DEFAULT_QUERY_STATE);
     searchInputRef.current?.focus();
   }
 
@@ -285,7 +285,7 @@ export function SessionsCommandBar({
   if (optimisticQuery.status) {
     activeFilterChips.push({
       key: "status",
-      label: STATUS_LABELS[optimisticQuery.status] ?? optimisticQuery.status,
+      label: STATUS_LABELS[optimisticQuery.status],
       reset: { status: undefined },
     });
   }
@@ -308,7 +308,7 @@ export function SessionsCommandBar({
     ) {
       return;
     }
-    updateQueryState({ ...draft, status: draft.status });
+    updateQueryState(draft);
   }
 
   return (
@@ -482,7 +482,7 @@ export function SessionsCommandBar({
                 Reset filters
               </ClearFilters>
               <span className="sr-only" id={resetDescriptionId}>
-                Clears search and restores the default scope and sort.
+                Clears search and filters and restores the default scope and sort.
               </span>
             </>
           ) : null}

@@ -178,7 +178,7 @@ export class Database {
   }
 }
 
-export type Request = { answer: () => void; url: string };
+export type Request = { answer: (status?: number) => void; url: string };
 export type Lookup = { fail: () => void; resolve: (rows: object[]) => void; sessionId: string };
 
 /** Mounts the board with a fetch that stays pending until answered and a live channel. */
@@ -232,9 +232,9 @@ export async function openBoard(
       const answer = JSON.stringify(respond(url, body));
       return new Promise<Response>((resolve, reject) => {
         const request = {
-          answer: () => {
+          answer: (status = 200) => {
             pending.splice(pending.indexOf(request), 1);
-            resolve(new Response(answer, { status: 200 }));
+            resolve(new Response(answer, { status }));
           },
           url,
         };
@@ -253,7 +253,7 @@ export async function openBoard(
   );
   const view = render(page(data));
   const board = {
-    answer: (index = 0) => act(async () => pending[index]?.answer()),
+    answer: (index = 0, status?: number) => act(async () => pending[index]?.answer(status)),
     async close() {
       view.unmount();
       cleanup();

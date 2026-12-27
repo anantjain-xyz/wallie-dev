@@ -41,13 +41,10 @@ const onboardingData: WorkspaceOnboardingData = {
   },
   linearRouting: DEFAULT_LINEAR_ROUTING_CONFIG,
   linearSecret: {
-    createdAt: "2026-05-16T18:00:00.000Z",
-    createdByMemberId: "member-1",
     id: "secret-1",
     key: "LINEAR_API_KEY",
     updatedAt: "2026-05-16T18:00:00.000Z",
     valuePreview: "••••1234",
-    workspaceId: WORKSPACE_ID,
   },
   onboarding: {
     completedAt: null,
@@ -206,13 +203,10 @@ const onboardingData: WorkspaceOnboardingData = {
   ],
   workspaceSecrets: [
     {
-      createdAt: "2026-05-16T18:00:00.000Z",
-      createdByMemberId: "member-1",
       id: "secret-1",
       key: "LINEAR_API_KEY",
       updatedAt: "2026-05-16T18:00:00.000Z",
       valuePreview: "••••1234",
-      workspaceId: WORKSPACE_ID,
     },
   ],
 };
@@ -232,7 +226,6 @@ const mutationDelta: WorkspaceOnboardingMutationDelta = {
   setupHealth: {},
   step: "repository",
   updatedAt: "2026-05-16T18:01:00.000Z",
-  validationErrors: [],
 };
 
 function routeContext(workspaceId = WORKSPACE_ID) {
@@ -275,69 +268,8 @@ describe("workspace onboarding route", () => {
     const response = await GET(new Request("http://localhost"), routeContext());
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      ...onboardingData,
-      setupHealth: {
-        ...onboardingData.setupHealth,
-        vercelSandboxConnection: {
-          connected: true,
-          lastValidationError: null,
-          projectId: "prj_123",
-          projectName: "wallie-sandboxes",
-          status: "connected",
-          teamId: "team_123",
-          updatedAt: "2026-05-16T18:00:00.000Z",
-        },
-      },
-      vercelSandboxConnection: onboardingData.sandboxSettings.connections.vercel,
-    });
+    await expect(response.json()).resolves.toEqual(onboardingData);
     expect(mocked.loadWorkspaceOnboardingData).toHaveBeenCalledWith(WORKSPACE_ID);
-  });
-
-  it("keeps the missing Vercel wire fields separate from the active provider's health", async () => {
-    const sandboxConnection = {
-      anyConnected: false,
-      connected: false,
-      connectedProviders: [],
-      connectionRevision: null,
-      displayName: null,
-      lastValidationError: null,
-      provider: "e2b",
-      providerLabel: "E2B",
-      status: "missing",
-      updatedAt: null,
-    } satisfies WorkspaceOnboardingData["setupHealth"]["sandboxConnection"];
-    mocked.loadWorkspaceOnboardingData.mockResolvedValue({
-      data: {
-        ...onboardingData,
-        sandboxSettings: {
-          ...onboardingData.sandboxSettings,
-          activeProvider: "e2b",
-          connections: { ...onboardingData.sandboxSettings.connections, vercel: null },
-        },
-        setupHealth: { ...onboardingData.setupHealth, sandboxConnection },
-      } satisfies WorkspaceOnboardingData,
-      ok: true,
-    });
-
-    const response = await GET(new Request("http://localhost"), routeContext());
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      setupHealth: {
-        sandboxConnection,
-        vercelSandboxConnection: {
-          connected: false,
-          lastValidationError: null,
-          projectId: null,
-          projectName: null,
-          status: "missing",
-          teamId: null,
-          updatedAt: null,
-        },
-      },
-      vercelSandboxConnection: null,
-    });
   });
 
   it("rejects malformed workspace ids before loading onboarding state", async () => {
@@ -345,7 +277,7 @@ describe("workspace onboarding route", () => {
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({
-      error: "Workspace id must be a valid UUID.",
+      error: "Workspace id is invalid.",
     });
     expect(mocked.loadWorkspaceOnboardingData).not.toHaveBeenCalled();
   });
@@ -417,7 +349,7 @@ describe("workspace onboarding route", () => {
     });
   });
 
-  it("returns the authoritative version and retryable message for stale updates", async () => {
+  it("returns the authoritative version and message for stale updates", async () => {
     const conflict = {
       action: "continue" as const,
       authoritative: {
@@ -428,9 +360,7 @@ describe("workspace onboarding route", () => {
       error:
         "Onboarding changed in another session. Latest progress was restored; retry your action.",
       kind: "onboarding-conflict" as const,
-      retryable: true as const,
       step: "repository" as const,
-      validationErrors: [],
     };
     mocked.updateWorkspaceOnboardingData.mockResolvedValue({
       conflict,
@@ -450,12 +380,8 @@ describe("workspace onboarding route", () => {
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({
-      action: null,
-      error: "Workspace id must be a valid UUID.",
+      error: "Workspace id is invalid.",
       kind: "onboarding-mutation-error",
-      retryable: false,
-      step: null,
-      validationErrors: [{ field: "workspaceId", message: "Workspace id must be a valid UUID." }],
     });
     expect(mocked.updateWorkspaceOnboardingData).not.toHaveBeenCalled();
   });
@@ -471,12 +397,8 @@ describe("workspace onboarding route", () => {
 
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({
-      action: "continue",
       error: "Workspace admin access is required for this action.",
       kind: "onboarding-mutation-error",
-      retryable: false,
-      step: "repository",
-      validationErrors: [],
     });
   });
 

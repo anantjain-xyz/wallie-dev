@@ -46,7 +46,6 @@ const usageSchema = z
       asOf: usage.as_of,
       windows: usage.windows.map((window) => ({
         window: window.window,
-        since: window.since,
         turns: window.turns,
         modelCalls: window.model_calls,
         inputTokens: window.input_tokens,

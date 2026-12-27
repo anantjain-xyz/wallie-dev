@@ -6,6 +6,7 @@ import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
 } from "@/lib/factories/route-context";
+import { exportAttachmentHeaders } from "@/lib/run-exports/access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export type ComparisonFactoryParams = { workspaceId: string; factoryId: string };
@@ -51,11 +52,9 @@ export function comparisonDownload(
     ? "manifest"
     : `${part.kind === "candidates" ? "candidate-part" : "part"}-${part.ordinal}`;
   return new Response(body, {
-    headers: {
-      ...headers,
-      "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="benchmark-${exportId}-${name}.json"`,
-      "X-Content-Type-Options": "nosniff",
-    },
+    headers: exportAttachmentHeaders(
+      `benchmark-${exportId}-${name}.json`,
+      "application/json; charset=utf-8",
+    ),
   });
 }

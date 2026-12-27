@@ -43,13 +43,10 @@ describe("Linear configuration section", () => {
               linearSecret={
                 saved
                   ? {
-                      createdAt: "2026-05-16T18:00:00.000Z",
-                      createdByMemberId: null,
                       id: "secret-1",
                       key: "LINEAR_API_KEY",
                       updatedAt: "2026-05-16T18:00:00.000Z",
                       valuePreview: "lin_...123",
-                      workspaceId: "workspace-1",
                     }
                   : null
               }

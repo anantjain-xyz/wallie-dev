@@ -312,9 +312,6 @@ it("recovers independent pipeline and attachment edits despite a newer core even
       {
         id: "attachment",
         fileName: "task.png",
-        contentType: "image/png",
-        sizeBytes: 100,
-        position: 0,
       },
     ],
   };

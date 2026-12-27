@@ -352,12 +352,7 @@ export function OnboardingPageClient({
         return null;
       }
 
-      const nextData = (await response.json()) as WorkspaceOnboardingData & {
-        setupHealth: { vercelSandboxConnection?: unknown };
-        vercelSandboxConnection?: unknown;
-      };
-      delete nextData.setupHealth.vercelSandboxConnection;
-      delete nextData.vercelSandboxConnection;
+      const nextData = (await response.json()) as WorkspaceOnboardingData;
       latestDataRef.current = nextData;
       setData(nextData);
       setServerBlockerIds([]);

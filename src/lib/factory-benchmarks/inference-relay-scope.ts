@@ -44,7 +44,6 @@ export type Identity = Pick<ProxyMeta, "teamId" | "projectId" | "sandboxId">;
 export type Settlement = {
   status: "completed" | "failed" | "unavailable";
   observedModel?: string;
-  observedFingerprint?: string;
 } & Partial<BenchmarkInferenceUsage>;
 
 export type BenchmarkInferenceRelayStore = {
@@ -83,11 +82,7 @@ export function startInferenceScope(
       signal.removeEventListener("abort", settleUnavailable);
       const sent =
         result.status === "unavailable" && !result.observedModel && observed
-          ? {
-              ...result,
-              observedModel: observed.model,
-              ...(observed.fingerprint ? { observedFingerprint: observed.fingerprint } : {}),
-            }
+          ? { ...result, observedModel: observed.model }
           : result;
       const finish = () => store.finish(permit.requestId, sent, AbortSignal.timeout(rpcTimeoutMs));
       // A lost identity could let a trial that reported two models read as
@@ -213,7 +208,7 @@ export function acceptedIdentity(
   expectedModel: string,
   response: unknown,
 ) {
-  const identity = readBenchmarkInferenceObservedIdentity(provider, response);
+  const identity = readBenchmarkInferenceObservedIdentity(response);
   return identity && isAcceptedBenchmarkInferenceModel(provider, expectedModel, identity.model)
     ? identity
     : undefined;
@@ -230,7 +225,6 @@ export function observedSettlement(
   return {
     status,
     observedModel: identity.model,
-    ...(identity.fingerprint ? { observedFingerprint: identity.fingerprint } : {}),
     ...readBenchmarkInferenceUsage(provider, response.usage),
   } satisfies Settlement;
 }

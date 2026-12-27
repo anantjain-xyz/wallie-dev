@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
 
 import { isProductionDeploy } from "@/env/deploy";
 import type {
-  BotSummary,
   BotThreadMessage,
   BotThreadPage,
   BotTurnView,
@@ -25,21 +23,20 @@ import type { BotNotesPayload } from "@/features/bots/bot-memory-contracts";
 import type { BotThreadSummaryPayload } from "@/features/bots/bot-summary-contracts";
 import type { BotSettingsPayload, BotUsageWindow } from "@/features/bots/bot-settings-contracts";
 
+import { FIXTURE_WALLIE } from "./fixture-bot-list";
 import { FixtureBriefs } from "./fixture-briefs";
 import { FixtureChat } from "./fixture-chat";
 import { FixtureMemory } from "./fixture-memory";
+import { Scenario } from "./fixture-scenario";
 import { FixtureSummary } from "./fixture-summary";
 import { FixtureSettings } from "./fixture-settings";
+import {
+  FAILED_BUILD,
+  PLAN_REVIEW,
+  RUNNING_BUILD,
+  sessionReference,
+} from "./fixture-thread-states";
 
-const bot: BotSummary = {
-  id: "00000000-0000-4000-8000-000000000001",
-  name: "Wallie",
-  status: "active",
-  isDefault: true,
-  job: "",
-  look: "classic",
-  color: "indigo",
-};
 const turnA = "00000000-0000-4000-8000-00000000000a";
 const turnB = "00000000-0000-4000-8000-00000000000b";
 
@@ -165,10 +162,7 @@ const card = (
       resolution_request_id: `00000000-0000-4000-b200-${String(sequence).padStart(12, "0")}`,
       expires_at: expiresAt,
       session: {
-        id: `00000000-0000-4000-b300-${String(session.number).padStart(12, "0")}`,
-        number: session.number,
-        title: session.title,
-        path: `/w/acme/sessions/${session.number}`,
+        ...sessionReference(session),
         workspace_id: workspaceId,
         factory_id: "00000000-0000-4000-8000-0000000000fa",
       },
@@ -236,26 +230,6 @@ const resolved = (
       ...(sentText === null ? {} : { sent_text: sentText }),
     },
   });
-const planReview = {
-  stage_id: "00000000-0000-4000-8000-0000000000b1",
-  stage_slug: "plan",
-  stage_name: "Plan",
-  artifact_id: "00000000-0000-4000-8000-0000000000b2",
-  artifact_version: 2,
-  review_revision: 4,
-};
-const failedBuild = {
-  run_id: "00000000-0000-4000-8000-0000000000b3",
-  run_status: "error",
-  stage_slug: "build",
-  stage_name: "Build",
-};
-const runningBuild = {
-  run_id: "00000000-0000-4000-8000-0000000000b4",
-  cancel_via: "session",
-  stage_slug: "build",
-  stage_name: "Build",
-};
 const cardTurn = [
   user(1, turnA, "Approve the plan for #142, archive #131 and retry #139."),
   tool(2, turnA, "list_inbox", "Checked the inbox", {}, 0),
@@ -265,7 +239,7 @@ const cardTurn = [
     "approve",
     "Approve the Plan stage (version 2) of #142 “Fix flaky checkout test”.",
     { number: 142, title: "Fix flaky checkout test" },
-    planReview,
+    PLAN_REVIEW,
   ),
   card(
     4,
@@ -281,7 +255,7 @@ const cardTurn = [
     "retry",
     "Retry the failed Build run of #139 “Add CSV export”.",
     { number: 139, title: "Add CSV export" },
-    failedBuild,
+    FAILED_BUILD,
   ),
   reply(6, turnA, "I’ve put three cards above. Nothing changes until you confirm each one.", 4),
 ];
@@ -293,7 +267,7 @@ const resolvedTurn = [
     "approve",
     "Approve the Plan stage (version 2) of #142 “Fix flaky checkout test”.",
     { number: 142, title: "Fix flaky checkout test" },
-    planReview,
+    PLAN_REVIEW,
   ),
   card(
     3,
@@ -301,7 +275,7 @@ const resolvedTurn = [
     "retry",
     "Retry the failed Build run of #139 “Add CSV export”.",
     { number: 139, title: "Add CSV export" },
-    failedBuild,
+    FAILED_BUILD,
   ),
   card(
     4,
@@ -309,7 +283,7 @@ const resolvedTurn = [
     "cancel",
     "Stop the running Build work of #150 “Migrate billing webhooks”.",
     { number: 150, title: "Migrate billing webhooks" },
-    runningBuild,
+    RUNNING_BUILD,
     EXPIRED,
   ),
   card(
@@ -377,7 +351,7 @@ const textCardTurn = [
     "request_changes",
     "Request changes to the Plan stage (version 2) of #150 “Migrate billing webhooks”.",
     { number: 150, title: "Migrate billing webhooks" },
-    planReview,
+    PLAN_REVIEW,
     OPEN,
     { feedback: draftedFeedback },
   ),
@@ -413,7 +387,7 @@ const resolvedTextTurn = [
     "request_changes",
     "Request changes to the Plan stage (version 2) of #150 “Migrate billing webhooks”.",
     { number: 150, title: "Migrate billing webhooks" },
-    planReview,
+    PLAN_REVIEW,
     OPEN,
     { feedback: "Split the migration into two steps and keep the old handler." },
   ),
@@ -476,7 +450,7 @@ const page = (
   turns: BotTurnView[] = [],
   overrides: Partial<BotThreadPage> = {},
 ): BotThreadPage => ({
-  bot,
+  bot: FIXTURE_WALLIE,
   messages,
   turns,
   hasOlder: false,
@@ -521,12 +495,7 @@ const sessionEvent = (
     payload: {
       code: "session_event",
       event,
-      session: {
-        id: `00000000-0000-4000-b300-${String(session.number).padStart(12, "0")}`,
-        number: session.number,
-        title: session.title,
-        path: `/w/acme/sessions/${session.number}`,
-      },
+      session: sessionReference(session),
       ...extra,
     },
   });
@@ -603,12 +572,7 @@ const brief = (
       brief: {
         notice_message_id: messageId(sequence - 1 - step),
         event,
-        session: {
-          id: `00000000-0000-4000-b300-${String(session.number).padStart(12, "0")}`,
-          number: session.number,
-          title: session.title,
-          path: `/w/acme/sessions/${session.number}`,
-        },
+        session: sessionReference(session),
       },
     },
   });
@@ -672,11 +636,9 @@ const failedOnce = [
 
 const usageWindow = (
   window: BotUsageWindow["window"],
-  since: string,
   fields: Partial<BotUsageWindow> = {},
 ): BotUsageWindow => ({
   window,
-  since,
   turns: { finished: 0, succeeded: 0, failed: 0, canceled: 0 },
   modelCalls: 0,
   inputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 0 },
@@ -687,21 +649,21 @@ const usageWindow = (
 const recordedUsage: BotSettingsPayload["usage"] = {
   asOf: "2026-12-19T16:00:00.000Z",
   windows: [
-    usageWindow("24h", "2026-12-18T16:00:00.000Z", {
+    usageWindow("24h", {
       turns: { finished: 4, succeeded: 3, failed: 1, canceled: 0 },
       modelCalls: 9,
       inputTokens: { sum: 18_420, recordedCalls: 8, notRecordedCalls: 1 },
       outputTokens: { sum: 1_312, recordedCalls: 8, notRecordedCalls: 1 },
       costUsd: { sum: 0.0071, recordedCalls: 8, notRecordedCalls: 1 },
     }),
-    usageWindow("7d", "2026-12-12T16:00:00.000Z", {
+    usageWindow("7d", {
       turns: { finished: 27, succeeded: 24, failed: 2, canceled: 1 },
       modelCalls: 61,
       inputTokens: { sum: 412_903, recordedCalls: 58, notRecordedCalls: 3 },
       outputTokens: { sum: 20_114, recordedCalls: 58, notRecordedCalls: 3 },
       costUsd: { sum: 0.1834, recordedCalls: 58, notRecordedCalls: 3 },
     }),
-    usageWindow("30d", "2026-11-19T16:00:00.000Z", {
+    usageWindow("30d", {
       turns: { finished: 96, succeeded: 90, failed: 4, canceled: 2 },
       modelCalls: 214,
       inputTokens: { sum: 1_604_250, recordedCalls: 208, notRecordedCalls: 6 },
@@ -716,15 +678,15 @@ const recordedUsage: BotSettingsPayload["usage"] = {
 const unrecordedUsage: BotSettingsPayload["usage"] = {
   asOf: "2026-12-19T16:00:00.000Z",
   windows: [
-    usageWindow("24h", "2026-12-18T16:00:00.000Z"),
-    usageWindow("7d", "2026-12-12T16:00:00.000Z", {
+    usageWindow("24h"),
+    usageWindow("7d", {
       turns: { finished: 2, succeeded: 1, failed: 0, canceled: 1 },
       modelCalls: 2,
       inputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 2 },
       outputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 2 },
       costUsd: { sum: null, recordedCalls: 0, notRecordedCalls: 2 },
     }),
-    usageWindow("30d", "2026-11-19T16:00:00.000Z", {
+    usageWindow("30d", {
       turns: { finished: 2, succeeded: 1, failed: 0, canceled: 1 },
       modelCalls: 2,
       inputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 2 },
@@ -748,7 +710,6 @@ const memberSpend = (
   fields: Partial<BotMemberSpend> = {},
 ): BotMemberSpend => ({
   asOf: "2026-12-19T16:00:00.000Z",
-  since: "2026-12-18T16:00:00.000Z",
   limits: { dailyLimitUsd: limitUsd, dailyModelCalls: 2_000, defaultDailyModelCalls: 2_000 },
   bots: 2,
   modelCalls: calls,
@@ -840,24 +801,6 @@ const savedNotes = (count: number): BotNotesPayload => ({
   limit: 30,
 });
 
-function Scenario({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      <h2 className="type-section-title">{title}</h2>
-      <div className="ui-sheet h-[36rem]">{children}</div>
-    </section>
-  );
-}
-
-function SettingsScenario({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      <h2 className="type-section-title">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
 export default function BotsFixturePage() {
   if (isProductionDeploy()) notFound();
 
@@ -877,20 +820,21 @@ export default function BotsFixturePage() {
           New bot and a bot&apos;s Details panel run live at <code>/dev/bots/create</code> (
           <code>?cap=1</code> at the cap) and <code>/dev/bots/details</code> (
           <code>?bot=default|archived</code>, <code>?tab=instructions|memory|usage</code>); their
-          states one at a time are at <code>/dev/bots/management</code>,{" "}
-          <code>/dev/bots/archive-confirm</code> and <code>/dev/bots/model</code>.
+          states one at a time are at <code>/dev/bots/management</code> and{" "}
+          <code>/dev/bots/model</code>. The sidebar&apos;s bot list is at{" "}
+          <code>/dev/bots/sidebar</code>.
         </p>
       </header>
-      <Scenario title="New bot">
+      <Scenario frame="h-[36rem]" title="New bot">
         <FixtureChat page={page([])} />
       </Scenario>
-      <Scenario title="Conversation, activity collapsed">
+      <Scenario frame="h-[36rem]" title="Conversation, activity collapsed">
         <FixtureChat page={page(conversation, [turn(turnA, "succeeded")], { hasOlder: true })} />
       </Scenario>
-      <Scenario title="Conversation, activity expanded">
+      <Scenario frame="h-[36rem]" title="Conversation, activity expanded">
         <FixtureChat page={page(conversation, [turn(turnA, "succeeded")])} toolStepsOpen />
       </Scenario>
-      <Scenario title="Turn in progress">
+      <Scenario frame="h-[36rem]" title="Turn in progress">
         <FixtureChat
           page={page(
             [
@@ -910,7 +854,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="Failed turn and a send that did not go through">
+      <Scenario frame="h-[36rem]" title="Failed turn and a send that did not go through">
         <FixtureChat
           page={page(
             [
@@ -934,10 +878,10 @@ export default function BotsFixturePage() {
           ]}
         />
       </Scenario>
-      <Scenario title="Try again offered">
+      <Scenario frame="h-[36rem]" title="Try again offered">
         <FixtureChat page={page(failedOnce, [failedTurn(turnA, "provider_unavailable")])} />
       </Scenario>
-      <Scenario title="Try again pending">
+      <Scenario frame="h-[36rem]" title="Try again pending">
         <FixtureChat
           page={page(failedOnce, [failedTurn(turnA, "provider_unavailable")])}
           retries={{
@@ -945,7 +889,7 @@ export default function BotsFixturePage() {
           }}
         />
       </Scenario>
-      <Scenario title="Try again did not go through">
+      <Scenario frame="h-[36rem]" title="Try again did not go through">
         <FixtureChat
           page={page(failedOnce, [failedTurn(turnA, "provider_unavailable")])}
           retries={{
@@ -957,7 +901,7 @@ export default function BotsFixturePage() {
           }}
         />
       </Scenario>
-      <Scenario title="Try again refused">
+      <Scenario frame="h-[36rem]" title="Try again refused">
         <FixtureChat
           page={page(failedOnce, [failedTurn(turnA, "provider_unavailable")])}
           retries={{
@@ -969,7 +913,7 @@ export default function BotsFixturePage() {
           }}
         />
       </Scenario>
-      <Scenario title="Tried again: the retry is answering">
+      <Scenario frame="h-[36rem]" title="Tried again: the retry is answering">
         <FixtureChat
           page={page(failedOnce, [
             failedTurn(turnA, "provider_unavailable"),
@@ -977,7 +921,7 @@ export default function BotsFixturePage() {
           ])}
         />
       </Scenario>
-      <Scenario title="Tried again and answered">
+      <Scenario frame="h-[36rem]" title="Tried again and answered">
         <FixtureChat
           page={page(
             [
@@ -991,7 +935,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="Failure that Try again can't fix">
+      <Scenario frame="h-[36rem]" title="Failure that Try again can't fix">
         <FixtureChat
           page={page(
             [user(1, turnA, "Status?"), failureNotice(2, turnA, "openrouter_key_rejected")],
@@ -999,7 +943,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="Missing OpenRouter key, workspace owner">
+      <Scenario frame="h-[36rem]" title="Missing OpenRouter key, workspace owner">
         <FixtureChat
           page={page(
             [
@@ -1010,7 +954,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="Rejected OpenRouter key, member">
+      <Scenario frame="h-[36rem]" title="Rejected OpenRouter key, member">
         <FixtureChat
           canManageWorkspace={false}
           page={page(
@@ -1022,7 +966,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="OpenRouter account out of credit, workspace owner">
+      <Scenario frame="h-[36rem]" title="OpenRouter account out of credit, workspace owner">
         <FixtureChat
           page={page(
             [
@@ -1034,7 +978,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="OpenRouter account out of credit, member">
+      <Scenario frame="h-[36rem]" title="OpenRouter account out of credit, member">
         <FixtureChat
           canManageWorkspace={false}
           page={page(
@@ -1046,7 +990,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="Spending limit reached, workspace owner">
+      <Scenario frame="h-[36rem]" title="Spending limit reached, workspace owner">
         <FixtureChat
           page={page(
             [
@@ -1057,7 +1001,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="Spending limit reached, member">
+      <Scenario frame="h-[36rem]" title="Spending limit reached, member">
         <FixtureChat
           canManageWorkspace={false}
           page={page(
@@ -1070,7 +1014,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="Model call limit reached, workspace owner">
+      <Scenario frame="h-[36rem]" title="Model call limit reached, workspace owner">
         <FixtureChat
           page={page(
             [user(1, turnA, "Status?"), failureNotice(2, turnA, "bot_call_limit_reached")],
@@ -1078,7 +1022,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="Model call limit reached, member">
+      <Scenario frame="h-[36rem]" title="Model call limit reached, member">
         <FixtureChat
           canManageWorkspace={false}
           page={page(
@@ -1087,7 +1031,7 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="Long content">
+      <Scenario frame="h-[36rem]" title="Long content">
         <FixtureChat
           page={page(
             [
@@ -1115,10 +1059,10 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
-      <Scenario title="Action cards waiting for the member">
+      <Scenario frame="h-[36rem]" title="Action cards waiting for the member">
         <FixtureChat page={page(cardTurn, [turn(turnA, "succeeded")])} />
       </Scenario>
-      <Scenario title="Action cards confirming, dismissing and saving">
+      <Scenario frame="h-[36rem]" title="Action cards confirming, dismissing and saving">
         <FixtureChat
           cards={{
             [messageId(3)]: { phase: "confirming" },
@@ -1128,7 +1072,10 @@ export default function BotsFixturePage() {
           page={page(cardTurn, [turn(turnA, "succeeded")])}
         />
       </Scenario>
-      <Scenario title="Action cards confirmed, failed, expired, dismissed, unknown">
+      <Scenario
+        frame="h-[36rem]"
+        title="Action cards confirmed, failed, expired, dismissed, unknown"
+      >
         <FixtureChat
           cards={{
             [messageId(6)]: { phase: "recording", outcome: "failed", resultCode: "unconfirmed" },
@@ -1136,10 +1083,10 @@ export default function BotsFixturePage() {
           page={page(resolvedTurn, [turn(turnA, "succeeded")])}
         />
       </Scenario>
-      <Scenario title="Text cards waiting for the member">
+      <Scenario frame="h-[36rem]" title="Text cards waiting for the member">
         <FixtureChat page={page(textCardTurn, [turn(turnA, "succeeded")])} />
       </Scenario>
-      <Scenario title="Text cards edited: changed, empty, past the limit">
+      <Scenario frame="h-[36rem]" title="Text cards edited: changed, empty, past the limit">
         <FixtureChat
           cardEdits={{
             [messageId(3)]: `${draftedFeedback}\n4. Name the new setting in the changelog.`,
@@ -1149,7 +1096,7 @@ export default function BotsFixturePage() {
           page={page(textCardTurn, [turn(turnA, "succeeded")])}
         />
       </Scenario>
-      <Scenario title="Text cards confirming and saving">
+      <Scenario frame="h-[36rem]" title="Text cards confirming and saving">
         <FixtureChat
           cards={{
             [messageId(3)]: { phase: "confirming" },
@@ -1164,24 +1111,24 @@ export default function BotsFixturePage() {
           page={page(textCardTurn, [turn(turnA, "succeeded")])}
         />
       </Scenario>
-      <Scenario title="Text cards confirmed, failed, dismissed">
+      <Scenario frame="h-[36rem]" title="Text cards confirmed, failed, dismissed">
         <FixtureChat
           createdSessions={{ [messageId(4)]: "/w/acme/sessions/151" }}
           page={page(resolvedTextTurn, [turn(turnA, "succeeded")])}
         />
       </Scenario>
-      <Scenario title="Action card on an archived bot">
+      <Scenario frame="h-[36rem]" title="Action card on an archived bot">
         <FixtureChat
           page={{
             ...page(cardTurn.slice(0, 3), [turn(turnA, "succeeded")]),
-            bot: { ...bot, status: "archived" },
+            bot: { ...FIXTURE_WALLIE, status: "archived" },
           }}
         />
       </Scenario>
-      <Scenario title="Session events">
+      <Scenario frame="h-[36rem]" title="Session events">
         <FixtureChat page={page(sessionEvents, [turn(turnA, "succeeded")])} />
       </Scenario>
-      <Scenario title="Briefs: a brief after its notice, another being written">
+      <Scenario frame="h-[36rem]" title="Briefs: a brief after its notice, another being written">
         <FixtureChat
           page={page(briefThread, [
             briefTurn(briefTurnA, "succeeded", 1),
@@ -1189,7 +1136,7 @@ export default function BotsFixturePage() {
           ])}
         />
       </Scenario>
-      <Scenario title="Briefs: a brief that failed shows only its notice">
+      <Scenario frame="h-[36rem]" title="Briefs: a brief that failed shows only its notice">
         <FixtureChat
           page={page(briefThread.slice(0, 1), [
             {
@@ -1200,7 +1147,7 @@ export default function BotsFixturePage() {
           ])}
         />
       </Scenario>
-      <Scenario title="Memory: saved and forgotten notes">
+      <Scenario frame="h-[36rem]" title="Memory: saved and forgotten notes">
         <FixtureChat
           page={page(memoryThread, [
             turn(turnA, "succeeded"),
@@ -1209,7 +1156,7 @@ export default function BotsFixturePage() {
           ])}
         />
       </Scenario>
-      <Scenario title="Memory: Forget forgetting, failed, already gone">
+      <Scenario frame="h-[36rem]" title="Memory: Forget forgetting, failed, already gone">
         <FixtureChat
           notes={{
             [noteId(4)]: { phase: "forgetting" },
@@ -1219,19 +1166,19 @@ export default function BotsFixturePage() {
           page={page(memoryStates, [turn(turnA, "succeeded")])}
         />
       </Scenario>
-      <SettingsScenario title="Memory section: loading">
+      <Scenario title="Memory section: loading">
         <FixtureMemory payload={null} />
-      </SettingsScenario>
-      <SettingsScenario title="Memory section: no notes">
+      </Scenario>
+      <Scenario title="Memory section: no notes">
         <FixtureMemory payload={savedNotes(0)} />
-      </SettingsScenario>
-      <SettingsScenario title="Memory section: notes, one asking to confirm">
+      </Scenario>
+      <Scenario title="Memory section: notes, one asking to confirm">
         <FixtureMemory
           payload={savedNotes(5)}
           then={[{ type: "delete-asked", noteId: noteId(101) }]}
         />
-      </SettingsScenario>
-      <SettingsScenario title="Memory section: deleting, and a delete that failed">
+      </Scenario>
+      <Scenario title="Memory section: deleting, and a delete that failed">
         <FixtureMemory
           payload={savedNotes(3)}
           then={[
@@ -1239,56 +1186,56 @@ export default function BotsFixturePage() {
             { type: "delete-failed", noteId: noteId(101), error: "rate_limited" },
           ]}
         />
-      </SettingsScenario>
-      <SettingsScenario title="Memory section: full">
+      </Scenario>
+      <Scenario title="Memory section: full">
         <FixtureMemory payload={savedNotes(30)} />
-      </SettingsScenario>
-      <SettingsScenario title="Memory section: could not load">
+      </Scenario>
+      <Scenario title="Memory section: could not load">
         <FixtureMemory payload={null} then={[{ type: "load-failed", error: "network" }]} />
-      </SettingsScenario>
-      <SettingsScenario title="Summary section: loading">
+      </Scenario>
+      <Scenario title="Summary section: loading">
         <FixtureSummary payload={null} />
-      </SettingsScenario>
-      <SettingsScenario title="Summary section: no summary yet">
+      </Scenario>
+      <Scenario title="Summary section: no summary yet">
         <FixtureSummary payload={{ summary: null }} />
-      </SettingsScenario>
-      <SettingsScenario title="Summary section: a summary">
+      </Scenario>
+      <Scenario title="Summary section: a summary">
         <FixtureSummary payload={threadSummary} />
-      </SettingsScenario>
-      <SettingsScenario title="Summary section: asking to clear (another bot)">
+      </Scenario>
+      <Scenario title="Summary section: asking to clear (another bot)">
         <FixtureSummary
           botName="Research"
           payload={threadSummary}
           then={[{ type: "clear-asked" }]}
         />
-      </SettingsScenario>
-      <SettingsScenario title="Summary section: clearing">
+      </Scenario>
+      <Scenario title="Summary section: clearing">
         <FixtureSummary payload={threadSummary} then={[{ type: "clear-started" }]} />
-      </SettingsScenario>
-      <SettingsScenario title="Summary section: cleared">
+      </Scenario>
+      <Scenario title="Summary section: cleared">
         <FixtureSummary
           payload={threadSummary}
           then={[{ type: "clear-started" }, { type: "clear-succeeded" }]}
         />
-      </SettingsScenario>
-      <SettingsScenario title="Summary section: clear failed">
+      </Scenario>
+      <Scenario title="Summary section: clear failed">
         <FixtureSummary
           payload={threadSummary}
           then={[{ type: "clear-started" }, { type: "clear-failed", error: "network" }]}
         />
-      </SettingsScenario>
-      <SettingsScenario title="Summary section: could not load">
+      </Scenario>
+      <Scenario title="Summary section: could not load">
         <FixtureSummary payload={null} then={[{ type: "load-failed", error: "network" }]} />
-      </SettingsScenario>
-      <SettingsScenario title="Briefs section: off (default)">
+      </Scenario>
+      <Scenario title="Briefs section: off (default)">
         <FixtureBriefs
           loaded={{
             phase: "ready",
             briefs: { enabled: false, revision: 0, lastDay: { queued: 0, cap: 20 } },
           }}
         />
-      </SettingsScenario>
-      <SettingsScenario title="Briefs section: on, saving">
+      </Scenario>
+      <Scenario title="Briefs section: on, saving">
         <FixtureBriefs
           loaded={{
             phase: "ready",
@@ -1296,8 +1243,8 @@ export default function BotsFixturePage() {
           }}
           saving
         />
-      </SettingsScenario>
-      <SettingsScenario title="Briefs section: a change from another tab">
+      </Scenario>
+      <Scenario title="Briefs section: a change from another tab">
         <FixtureBriefs
           loaded={{
             phase: "ready",
@@ -1305,32 +1252,32 @@ export default function BotsFixturePage() {
           }}
           saveError="stale"
         />
-      </SettingsScenario>
-      <SettingsScenario title="Briefs section: could not load">
+      </Scenario>
+      <Scenario title="Briefs section: could not load">
         <FixtureBriefs loaded={{ phase: "failed", error: "network" }} />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: loading">
+      </Scenario>
+      <Scenario title="Settings: loading">
         <FixtureSettings payload={null} />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: no instructions, usage not recorded">
+      </Scenario>
+      <Scenario title="Settings: no instructions, usage not recorded">
         <FixtureSettings payload={settings("", unrecordedUsage)} />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: instructions and usage">
+      </Scenario>
+      <Scenario title="Settings: instructions and usage">
         <FixtureSettings payload={settings(filledInstructions)} />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: spend near the limit">
+      </Scenario>
+      <Scenario title="Settings: spend near the limit">
         <FixtureSettings payload={settings(filledInstructions, recordedUsage, spendNear)} />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: spend over the limit">
+      </Scenario>
+      <Scenario title="Settings: spend over the limit">
         <FixtureSettings payload={settings(filledInstructions, recordedUsage, spendOver)} />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: no dollar limit set">
+      </Scenario>
+      <Scenario title="Settings: no dollar limit set">
         <FixtureSettings payload={settings(filledInstructions, recordedUsage, spendNoLimit)} />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: call limit reached, cost not recorded">
+      </Scenario>
+      <Scenario title="Settings: call limit reached, cost not recorded">
         <FixtureSettings payload={settings(filledInstructions, unrecordedUsage, callsOver)} />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: edited, then saved">
+      </Scenario>
+      <Scenario title="Settings: edited, then saved">
         <FixtureSettings
           payload={settings(filledInstructions)}
           then={[
@@ -1342,8 +1289,8 @@ export default function BotsFixturePage() {
             },
           ]}
         />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: saving">
+      </Scenario>
+      <Scenario title="Settings: saving">
         <FixtureSettings
           payload={settings(filledInstructions)}
           then={[
@@ -1351,8 +1298,8 @@ export default function BotsFixturePage() {
             { type: "save-started" },
           ]}
         />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: changed in another tab">
+      </Scenario>
+      <Scenario title="Settings: changed in another tab">
         <FixtureSettings
           payload={settings(filledInstructions)}
           then={[
@@ -1360,40 +1307,30 @@ export default function BotsFixturePage() {
             { type: "save-failed", error: "stale" },
           ]}
         />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: over the limit">
+      </Scenario>
+      <Scenario title="Settings: over the limit">
         <FixtureSettings
           payload={settings(filledInstructions)}
           then={[{ type: "edited", text: "Keep it short. ".repeat(1_334) }]}
         />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: archived bot">
+      </Scenario>
+      <Scenario title="Settings: archived bot">
         <FixtureSettings archived payload={settings(filledInstructions, unrecordedUsage)} />
-      </SettingsScenario>
-      <SettingsScenario title="Settings: could not load">
+      </Scenario>
+      <Scenario title="Settings: could not load">
         <FixtureSettings payload={null} then={[{ type: "load-failed", error: "network" }]} />
-      </SettingsScenario>
-      <section aria-label="Unread counts" className="grid gap-2">
-        <h2 className="type-section-title">Unread counts</h2>
-        <p className="text-sm text-muted">
-          Each bot&rsquo;s unread count and working pulse are in the sidebar&rsquo;s bot list:{" "}
-          <Link className="text-accent underline underline-offset-2" href="/dev/bots/sidebar">
-            /dev/bots/sidebar
-          </Link>
-          .
-        </p>
-      </section>
-      <Scenario title="A draft over the limit">
+      </Scenario>
+      <Scenario frame="h-[36rem]" title="A draft over the limit">
         <FixtureChat
           initialDraft={"A draft that is far too long. ".repeat(560)}
           page={page(conversation, [turn(turnA, "succeeded")])}
         />
       </Scenario>
-      <Scenario title="Archived bot">
+      <Scenario frame="h-[36rem]" title="Archived bot">
         <FixtureChat
           page={{
             ...page(conversation, [turn(turnA, "succeeded")]),
-            bot: { ...bot, status: "archived" },
+            bot: { ...FIXTURE_WALLIE, status: "archived" },
           }}
         />
       </Scenario>

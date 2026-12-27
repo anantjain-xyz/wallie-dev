@@ -209,11 +209,6 @@ export type OnboardingSetupHealth = {
 
 export type OnboardingSetupHealthDelta = Partial<OnboardingSetupHealth>;
 
-export type OnboardingValidationError = {
-  field: string;
-  message: string;
-};
-
 export type WorkspaceOnboardingMutationDelta = {
   action: WorkspaceOnboardingMutationAction | "complete";
   kind: "onboarding-mutation";
@@ -221,7 +216,6 @@ export type WorkspaceOnboardingMutationDelta = {
   setupHealth: OnboardingSetupHealthDelta;
   step: WorkspaceOnboardingStep;
   updatedAt: string;
-  validationErrors: OnboardingValidationError[];
 };
 
 export type WorkspaceOnboardingConflictResponse = {
@@ -233,16 +227,10 @@ export type WorkspaceOnboardingConflictResponse = {
   };
   error: string;
   kind: "onboarding-conflict";
-  retryable: true;
   step: WorkspaceOnboardingStep;
-  validationErrors: OnboardingValidationError[];
 };
 
 export type WorkspaceOnboardingMutationErrorResponse = {
-  action: WorkspaceOnboardingMutationAction | "complete" | null;
   error: string;
   kind: "onboarding-mutation-error";
-  retryable: boolean;
-  step: WorkspaceOnboardingStep | null;
-  validationErrors: OnboardingValidationError[];
 };

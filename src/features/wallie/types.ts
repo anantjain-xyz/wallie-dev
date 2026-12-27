@@ -40,12 +40,10 @@ export type WallieVercelSandboxConnectionStatus = {
 
 export type WallieSessionRepository = {
   defaultBranch: string | null;
-  defaultProgrammingLanguage: string | null;
   fullName: string;
   htmlUrl: string;
   id: string;
   isArchived: boolean;
-  isPrivate: boolean;
 };
 
 export type WallieRunMessage = {

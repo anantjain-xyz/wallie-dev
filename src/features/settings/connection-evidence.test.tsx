@@ -48,13 +48,10 @@ describe("connection evidence", () => {
       <LinearKeyControls
         canManage
         linearSecret={{
-          createdAt: "2026-11-26T18:40:00.000Z",
-          createdByMemberId: null,
           id: "22222222-2222-4222-8222-222222222222",
           key: "LINEAR_API_KEY",
           updatedAt: "2026-11-26T18:40:00.000Z",
           valuePreview: "••••14b2",
-          workspaceId,
         }}
         workspaceId={workspaceId}
       />,

@@ -149,7 +149,7 @@ export default async function BenchmarkSuitePage({
   const revisionOptions = (
     revisions.some(({ id }) => id === selected.id) ? revisions : [selected, ...revisions]
   ).map((entry) => ({
-    href: `${suitePath({ ...revisionQuery, revision: entry.id })}`,
+    href: suitePath({ ...revisionQuery, revision: entry.id }),
     label: revisionLabel(entry),
     value: entry.id,
   }));
@@ -178,8 +178,8 @@ export default async function BenchmarkSuitePage({
         actionsRightOnDesktop
         actions={
           <>
-            {editable ? (
-              <ButtonLink className="ui-button" href={`${suitePath({ edit: "suite" })}#edit-suite`}>
+            {editHref ? (
+              <ButtonLink className="ui-button" href={editHref}>
                 Edit suite
               </ButtonLink>
             ) : historical ? (

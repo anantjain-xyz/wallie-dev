@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import {
   credentialReadinessStatus,
   sandboxReadinessStatus,
@@ -9,6 +7,7 @@ import {
 } from "@/lib/factory-definitions/effective-credentials-contracts";
 import type { ProfileReadiness } from "@/lib/factory-definitions/execution-profile-contracts";
 import { checkFactoryDefinitionReadiness } from "@/lib/factory-definitions/execution-profile-readiness";
+import { factoryDefinitionRouteParamsSchema } from "@/lib/factory-definitions/route-params";
 import {
   selectCurrentFactoryActivation,
   selectFactory,
@@ -16,10 +15,9 @@ import {
 } from "@/lib/factory-definitions/storage";
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { workspaceIdParamsSchema } from "@/lib/workspaces";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
-const paramsSchema = workspaceIdParamsSchema.extend({ factoryId: z.string().uuid() });
+const paramsSchema = factoryDefinitionRouteParamsSchema.required();
 const headers = { "Cache-Control": "private, no-store" };
 
 function respond(body: unknown, status = 200) {

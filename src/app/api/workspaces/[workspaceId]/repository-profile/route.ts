@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
 import { repositoryProfileSavePayloadSchema } from "@/lib/repo-inference/contracts";
 import {
@@ -8,26 +7,24 @@ import {
 } from "@/lib/repo-inference/server";
 import { getLatestSandboxCapabilityCheck } from "@/lib/sandbox-capabilities/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { workspaceIdParamsSchema } from "@/lib/workspaces";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 type RouteContext = {
   params: Promise<{ workspaceId: string }>;
 };
 
-const workspaceIdParamSchema = z.string().uuid("Workspace id must be a valid UUID.");
-
 export async function PUT(request: Request, context: RouteContext) {
-  const { workspaceId } = await context.params;
-  const parsedWorkspaceId = workspaceIdParamSchema.safeParse(workspaceId);
+  const parsedParams = workspaceIdParamsSchema.safeParse(await context.params);
 
-  if (!parsedWorkspaceId.success) {
+  if (!parsedParams.success) {
     return NextResponse.json(
-      { error: parsedWorkspaceId.error.issues[0]?.message ?? "Invalid workspace id." },
+      { error: parsedParams.error.issues[0]?.message ?? "Invalid workspace id." },
       { status: 400 },
     );
   }
 
-  const access = await requireWorkspaceAccessById(parsedWorkspaceId.data, {
+  const access = await requireWorkspaceAccessById(parsedParams.data.workspaceId, {
     requireManager: true,
   });
 
@@ -57,12 +54,12 @@ export async function PUT(request: Request, context: RouteContext) {
       saveWorkspaceRepositoryProfile({
         admin,
         payload: parsed.data,
-        workspaceId: parsedWorkspaceId.data,
+        workspaceId: parsedParams.data.workspaceId,
       }),
       getLatestSandboxCapabilityCheck({
         admin,
         repositoryId: parsed.data.githubRepositoryId,
-        workspaceId: parsedWorkspaceId.data,
+        workspaceId: parsedParams.data.workspaceId,
       }),
     ]);
 

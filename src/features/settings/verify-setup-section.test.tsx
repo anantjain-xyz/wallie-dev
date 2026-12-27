@@ -67,7 +67,6 @@ const data = applySandboxSettingsToData(
     workspace: {
       ...onboarding.workspace,
       slug: "fixture-workspace",
-      avatarPath: null,
       avatarUrl: null,
     },
   } satisfies SettingsPageData,

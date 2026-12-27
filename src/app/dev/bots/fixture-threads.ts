@@ -3,7 +3,7 @@ import "server-only";
 import type { BotThreadPage } from "@/features/bots/bot-thread-contracts";
 import { serializeBotMessage } from "@/features/bots/bot-thread.server";
 
-import { FIXTURE_BOT_IDS } from "./fixture-bot-list";
+import { FIXTURE_RESEARCH } from "./fixture-bot-list";
 
 const turnId = "00000000-0000-4000-8000-0000000002aa";
 const at = (minute: number) => `2026-12-19T15:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -26,15 +26,7 @@ export function researchThread(status: "active" | "archived"): BotThreadPage {
       payload: author === "bot" ? { final: true, model: "openrouter/auto", step: 0 } : {},
     });
   return {
-    bot: {
-      id: FIXTURE_BOT_IDS.research,
-      name: "Research",
-      status,
-      isDefault: false,
-      job: "Find prior art for importer issues and summarise it.",
-      look: "scout",
-      color: "teal",
-    },
+    bot: { ...FIXTURE_RESEARCH, status },
     messages: [
       message(1, "user", "Which sessions touched the importer this week?"),
       message(

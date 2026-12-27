@@ -194,10 +194,5 @@ export async function loadSessionReviewCapabilities({
     resolveLatestRunFailure({ sessionId, supabase }),
   ]);
 
-  return {
-    ...viewer,
-    failedStageSlug: failure.failedStageSlug,
-    hasFailedRun: failure.hasFailedRun,
-    latestRun: failure.latestRun,
-  };
+  return { ...viewer, ...failure };
 }

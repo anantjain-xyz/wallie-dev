@@ -1520,11 +1520,13 @@ describe("PipelinePageClient", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search Board sessions" }), {
       target: { value: "Ticket" },
     });
+    let status = "running";
     const emitRunChange = () =>
       act(() => {
+        status = status === "running" ? "started" : "running";
         supabase.getAgentRunsHandler()!({
           eventType: "UPDATE",
-          new: { id: "run-1", session_id: session.id, status: "running" },
+          new: { id: "run-1", session_id: session.id, status },
         });
       });
 

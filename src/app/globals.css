@@ -158,12 +158,6 @@
   animation: bot-stream-caret-blink 1s steps(2) infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .bot-stream-caret {
-    animation: none;
-  }
-}
-
 @media (forced-colors: active) {
   .bot-stream-caret {
     background: CanvasText;
@@ -400,11 +394,6 @@
   --wallie-sky: #5cb1ea;
   --wallie-slate: #a2abb9;
 
-  --foreground: var(--text-primary);
-  --muted: var(--text-secondary);
-  --accent: var(--primary);
-  --accent-foreground: var(--primary-foreground);
-  --accent-soft: var(--primary-soft);
   --shadow-elevated: 0 2px 6px rgba(0, 0, 0, 0.3), 0 18px 48px rgba(0, 0, 0, 0.5);
   --page: var(--surface-canvas);
   --button-line: transparent;
@@ -416,9 +405,6 @@
   --glass-edge: rgba(255, 255, 255, 0.16);
   --button-glass-tint: #000000;
   --field-shade: inset 0 1px 2px rgba(0, 0, 0, 0.3);
-  --focus-ring: var(--primary);
-  --focus-ring-contrast: var(--surface-sheet);
-  --focus-ring-soft: var(--primary-soft);
   --subtle-hover: rgba(255, 255, 255, 0.06);
   --overlay-backdrop: rgba(8, 8, 7, 0.56);
 }
@@ -433,7 +419,6 @@
     --panel-fill: var(--surface-sheet);
   }
 
-  .ui-dialog-sheet-footer::before,
   .ui-drawer-footer {
     background: var(--surface-overlay);
   }
@@ -481,8 +466,6 @@
   --color-overlay: var(--surface-overlay);
   --color-control-hover: var(--control-hover);
   --color-control-muted: var(--control-muted);
-  --color-text-primary: var(--text-primary);
-  --color-text-secondary: var(--text-secondary);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-foreground: var(--foreground);
@@ -500,12 +483,6 @@
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
-  --color-viz-1: var(--viz-1);
-  --color-viz-2: var(--viz-2);
-  --color-viz-3: var(--viz-3);
-  --color-viz-4: var(--viz-4);
-  --color-viz-5: var(--viz-5);
-  --color-viz-6: var(--viz-6);
   --color-viz-muted: var(--viz-muted);
   --color-viz-grid: var(--viz-grid);
   --color-viz-axis: var(--viz-axis);
@@ -519,9 +496,6 @@
   --radius-control: var(--control-radius);
   --color-page: var(--page);
   --color-panel: var(--panel-fill);
-  --color-ink: var(--ink);
-  --color-ink-hover: var(--ink-hover);
-  --color-on-ink: var(--on-ink);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-ibm-plex-mono);
 }
@@ -1710,8 +1684,6 @@
       right: 0;
       bottom: var(--wallie-visual-viewport-bottom-offset);
       left: 0;
-      display: flex;
-      flex-direction: column;
       max-height: calc(var(--wallie-visual-viewport-height) - var(--overlay-gutter-block-start));
       margin: 0;
       transform: none;
@@ -1786,8 +1758,7 @@
       isolation: isolate;
       container-type: scroll-state;
       margin-inline: calc(var(--overlay-gutter-inline) * -1);
-      padding: 12px var(--overlay-gutter-inline) 0;
-      padding-bottom: 14px;
+      padding: 12px var(--overlay-gutter-inline) 14px;
     }
 
     .ui-dialog-sheet-footer::before {
@@ -1902,7 +1873,6 @@
     z-index: var(--z-overlay-content);
     display: flex;
     min-width: 12rem;
-    max-height: 22rem;
     flex-direction: column;
     border: 1px solid var(--glass-edge);
     border-radius: var(--overlay-radius);
@@ -2216,11 +2186,7 @@
     background: var(--control-muted);
   }
 
-  .settings-anchor-active {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-
+  .settings-anchor-active,
   .settings-anchor-active:hover {
     background: var(--accent-soft);
     color: var(--accent);
@@ -2326,16 +2292,6 @@
 
   .ui-disclosure-body {
     @apply pb-2;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .ui-disclosure-icon {
-      transition: none;
-    }
-  }
-
-  :root[data-reduced-motion="reduce"] .ui-disclosure-icon {
-    transition: none;
   }
 
   .ui-icon-button {
@@ -2455,17 +2411,6 @@
   .ui-skip-link:focus-visible {
     box-shadow: var(--shadow-elevated);
     transform: translateY(0);
-  }
-
-  /* ── Issue detail: Linear-style sidebar controls ── */
-
-  /* ── Issue detail: borderless textarea ── */
-}
-
-@media (max-width: 1023px) {
-  :root {
-    /* Single-row mobile chrome matches the desktop header height budget. */
-    --shell-scroll-padding: calc(3rem + env(safe-area-inset-top));
   }
 }
 
@@ -2683,7 +2628,6 @@
   .sessions-ledger-row {
     position: relative;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
     gap: 0 0.25rem;
     min-height: 3.4375rem;
     padding: 0.3125rem 0.25rem 0.3125rem 0.875rem;
@@ -2692,7 +2636,6 @@
   .sessions-ledger-cell-session {
     grid-column: 1;
     grid-row: 1;
-    min-width: 0;
   }
 
   /* Sits above the stretched title link so the menu stays reachable. */
@@ -2701,7 +2644,6 @@
     z-index: 1;
     grid-column: 2;
     grid-row: 1;
-    justify-content: flex-end;
     align-self: center;
   }
 
@@ -2719,7 +2661,6 @@
 
   .sessions-ledger-session-summary {
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
     gap: 0.125rem 0.5rem;
   }
 
@@ -2984,38 +2925,18 @@
   }
 }
 
-/* A composer shows the text-entry indicator on its own frame, not on the
-   borderless textarea inside it. */
-.ui-composer:has(> textarea:focus-visible) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-.ui-composer > textarea:focus-visible {
-  box-shadow: none;
-}
-
-/* A prefixed field (fixed text such as a host before a borderless input)
-   shows the text-entry indicator on its frame, like a composer. */
+/* A composer, or a prefixed field (fixed text such as a host before an input),
+   shows the text-entry indicator on its own frame, not on the borderless
+   control inside it. */
+.ui-composer:has(> textarea:focus-visible),
 .ui-prefixed-field:has(> input:focus-visible) {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
+.ui-composer > textarea:focus-visible,
 .ui-prefixed-field > input:focus-visible {
   box-shadow: none;
-}
-
-@media (forced-colors: active) {
-  .ui-prefixed-field:has(> input:focus-visible) {
-    outline: 2px solid CanvasText;
-    outline-offset: 2px;
-    box-shadow: none;
-  }
-
-  .ui-prefixed-field > input:focus-visible {
-    outline: none;
-  }
 }
 
 /* A composer highlights its whole frame while files are dragged over it so
@@ -3027,13 +2948,15 @@
 }
 
 @media (forced-colors: active) {
-  .ui-composer:has(> textarea:focus-visible) {
+  .ui-composer:has(> textarea:focus-visible),
+  .ui-prefixed-field:has(> input:focus-visible) {
     outline: 2px solid CanvasText;
     outline-offset: 2px;
     box-shadow: none;
   }
 
-  .ui-composer > textarea:focus-visible {
+  .ui-composer > textarea:focus-visible,
+  .ui-prefixed-field > input:focus-visible {
     outline: none;
   }
 

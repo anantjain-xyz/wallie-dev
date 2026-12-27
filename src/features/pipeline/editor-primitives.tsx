@@ -1,14 +1,9 @@
 "use client";
 
 import { Disclosure } from "@/components/ui/disclosure";
+import type { WorkspaceMemberSummary as MemberSummary } from "@/lib/workspace-members/contracts";
 
-export type WorkspaceMemberSummary = {
-  avatarUrl: string | null;
-  id: string;
-  fullName: string | null;
-  email: string | null;
-  role: "owner" | "admin" | "member" | "agent";
-};
+export type WorkspaceMemberSummary = MemberSummary & { avatarUrl: string | null };
 
 export const PIPELINE_SESSION_VARIABLE_HELP = [
   "{{session.title}}",
@@ -57,7 +52,6 @@ export function PipelineVariableHelp({
 }
 
 export function PipelineTextField({
-  className,
   description,
   disabled,
   error,
@@ -66,10 +60,8 @@ export function PipelineTextField({
   maxLength,
   onChange,
   placeholder,
-  readOnly = false,
   value,
 }: {
-  className?: string;
   description: string;
   disabled: boolean;
   error?: string;
@@ -78,7 +70,6 @@ export function PipelineTextField({
   maxLength: number;
   onChange: (value: string) => void;
   placeholder: string;
-  readOnly?: boolean;
   value: string;
 }) {
   const descriptionId = `${id}-description`;
@@ -91,14 +82,12 @@ export function PipelineTextField({
       <input
         aria-describedby={`${descriptionId}${error ? ` ${errorId}` : ""}`}
         aria-invalid={error ? true : undefined}
-        aria-readonly={readOnly ? true : undefined}
-        className={`ui-input ${className ?? ""} ${error ? "border-danger" : ""} ${readOnly ? "bg-control-muted" : ""}`}
+        className={`ui-input ${error ? "border-danger" : ""}`}
         disabled={disabled}
         id={id}
         maxLength={maxLength}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        readOnly={readOnly}
         type="text"
         value={value}
       />

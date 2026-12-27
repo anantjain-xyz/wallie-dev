@@ -29,7 +29,6 @@ function fixtureSubscription(list: SidebarSessionList): SessionSidebarSubscripti
   const handle = { confirm: () => {}, revert: () => {} };
   return {
     applyOverride: () => handle,
-    dispose: () => {},
     getServerSnapshot: () => initial,
     getSnapshot: () => snapshot,
     refresh: () => {},
@@ -42,19 +41,12 @@ function fixtureSubscription(list: SidebarSessionList): SessionSidebarSubscripti
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    workspaceId: "00000000-0000-4000-8000-00000000f1a7",
     workspaceSlug: "acme",
   };
 }
 
-export function FixtureSessionsProvider({
-  children,
-  list = FIXTURE_SIDEBAR_SESSIONS,
-}: {
-  children: ReactNode;
-  list?: SidebarSessionList;
-}) {
-  const [subscription] = useState(() => fixtureSubscription(list));
+export function FixtureSessionsProvider({ children }: { children: ReactNode }) {
+  const [subscription] = useState(() => fixtureSubscription(FIXTURE_SIDEBAR_SESSIONS));
   return (
     <SessionSidebarContext.Provider value={subscription}>{children}</SessionSidebarContext.Provider>
   );

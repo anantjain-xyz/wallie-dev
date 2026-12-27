@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { SessionDetailPageClient } from "@/features/sessions/detail/session-detail-page-client";
 import { SessionActivityPlaceholder } from "@/features/sessions/detail/session-activity-presentation";
-import type { SessionReviewData } from "@/features/sessions/detail/data";
+import type { SessionReviewData, SessionReviewSession } from "@/features/sessions/detail/data";
 import { SessionsPage } from "@/features/sessions/list/sessions-page";
 import type { SessionListPageData } from "@/features/sessions/list/data";
-import type { SessionSummary, SessionArtifactSummary } from "@/features/sessions/types";
+import type { SessionArtifactSummary } from "@/features/sessions/types";
 
 vi.mock("@/features/sessions/detail/use-approval-review", () => ({
   useApprovalReview: () => ({
@@ -72,9 +72,6 @@ vi.mock("@/lib/supabase/browser", () => ({
 }));
 
 vi.mock("@/features/sessions/detail/artifact-panel", () => ({
-  ARTIFACT_ID_PARAM: "artifactId",
-  ARTIFACT_STAGE_PARAM: "artifactStage",
-  ARTIFACT_VERSION_PARAM: "artifactVersion",
   ArtifactPanel: function ArtifactPanel({
     isDrafting,
     loadLatest,
@@ -101,92 +98,72 @@ vi.mock("@/features/wallie/session-wallie-panel", () => ({
   SessionWalliePanel: () => null,
 }));
 
-const session: SessionSummary = {
+const session: SessionReviewSession = {
   archivedAt: null,
+  artifacts: [],
+  attachments: [],
   createdAt: "2026-07-17T10:00:00.000Z",
   currentArtifactId: "artifact-plan",
   currentArtifactVersion: 1,
   currentStageId: "stage-plan",
-  currentStageName: "Plan",
-  currentStagePosition: 0,
   currentStageSlug: "plan",
   id: "11111111-1111-4111-8111-111111111111",
   linearIssueId: null,
   linearIssueUrl: null,
   number: 1,
+  phaseCompletions: [],
   phaseStatus: "awaiting_review",
-  pipelineId: "pipeline-1",
+  pipeline: {
+    stages: [
+      {
+        description: "Plan",
+        id: "stage-plan",
+        name: "Plan",
+        position: 0,
+        slug: "plan",
+      },
+      {
+        description: "Build",
+        id: "stage-build",
+        name: "Build",
+        position: 1,
+        slug: "build",
+      },
+    ],
+  },
   promptMd: "Ship the optimistic flow",
-  pullRequestCount: 0,
   pullRequests: [],
   rejectionCount: 0,
-  repositoryFullName: null,
   title: "Optimistic session",
   updatedAt: "2026-07-17T11:00:00.000Z",
-  workspaceId: "workspace-1",
 };
 
 function makeDetailData(): SessionReviewData {
-  return {
-    creatorDisplayName: null,
-    session: {
-      archivedAt: session.archivedAt,
-      artifacts: [],
-      attachments: [],
-      createdAt: session.createdAt,
-      currentArtifactId: session.currentArtifactId,
-      currentArtifactVersion: session.currentArtifactVersion,
-      currentStageId: session.currentStageId,
-      currentStageSlug: session.currentStageSlug,
-      id: session.id,
-      linearIssueId: session.linearIssueId,
-      linearIssueUrl: session.linearIssueUrl,
-      number: session.number,
-      phaseCompletions: [],
-      phaseStatus: session.phaseStatus,
-      pipeline: {
-        stages: [
-          {
-            description: "Plan",
-            id: "stage-plan",
-            name: "Plan",
-            position: 0,
-            slug: "plan",
-          },
-          {
-            description: "Build",
-            id: "stage-build",
-            name: "Build",
-            position: 1,
-            slug: "build",
-          },
-        ],
-      },
-      promptMd: session.promptMd,
-      pullRequests: [],
-      rejectionCount: session.rejectionCount,
-      title: session.title,
-      updatedAt: session.updatedAt,
-    },
-    workspaceSlug: "acme",
-  };
+  return { creatorDisplayName: null, session, workspaceSlug: "acme" };
 }
 
 function makeListData(
-  summary: SessionSummary,
+  summary: SessionReviewSession,
   scope: "all" | "archived",
   latestRunStatus: SessionListPageData["sessions"][number]["latestRunStatus"] = null,
 ): SessionListPageData {
   return {
     hasAnySession: true,
-    hasMore: false,
     nextCursor: null,
     onboarding: null,
     queryState: { cursor: null, query: "", scope, sort: "updated", stageSlug: null },
     scopeFacets: { active: 1, all: 1, archived: 0 },
-    sessions: [{ ...summary, latestRunStatus }],
+    sessions: [
+      {
+        ...summary,
+        currentStageName: "Plan",
+        latestRunStatus,
+        pipelineId: "pipeline-1",
+        pullRequests: [],
+        repositoryFullName: null,
+      },
+    ],
     stageFacets: [{ count: 1, name: "Plan", position: 0, slug: "plan" }],
-    totalCount: 1,
     workspace: { id: "workspace-1", name: "Acme", slug: "acme" },
   };
 }

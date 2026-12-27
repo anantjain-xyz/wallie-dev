@@ -60,9 +60,7 @@ export function runStatusLabel(input: { run: WallieRun; stalled: boolean }): str
       return "Failed";
     case "success":
       return "Completed";
-    // Match the stage rail and the Runs list: a claimed run is "Starting" until the agent runs.
     case "started":
-      return "Starting";
     case "running":
       return "Working";
   }

@@ -230,7 +230,6 @@ function InFlightSheet({
         <StatTile
           href={filterHref("running")}
           label="Running"
-          note={counts.starting ? `${formatCount(counts.starting)} still starting` : undefined}
           unit={counts.runningTruncated ? "+" : undefined}
           value={formatCount(counts.running)}
         />
@@ -320,7 +319,7 @@ function inFlightLane(
             { start, end: observed, label: "Working" },
             { start: observed, label: "No recent activity", tone: "warn" },
           ]
-        : [{ start, label: run.status === "started" ? "Starting" : "Working" }];
+        : [{ start, label: "Working" }];
   return {
     key: run.id,
     label: run.sessionTitle,
@@ -338,10 +337,8 @@ function inFlightLane(
     value:
       run.status === "queued"
         ? `Queued ${elapsed}`
-        : run.status === "started"
-          ? "Starting"
-          : quiet && quietFor !== null
-            ? `${elapsed}, quiet ${formatDurationMs(quietFor)}`
-            : elapsed,
+        : quiet && quietFor !== null
+          ? `${elapsed}, quiet ${formatDurationMs(quietFor)}`
+          : elapsed,
   };
 }

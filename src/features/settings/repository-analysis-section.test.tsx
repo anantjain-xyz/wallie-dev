@@ -19,7 +19,7 @@ it("keeps the original repository's draft accessible after a conflict and resume
   const initialData: SettingsPageData = {
     ...setup,
     github: { ...setup.github, repositories: [...setup.github.repositories, nextRepository] },
-    workspace: { ...setup.workspace, avatarPath: null, avatarUrl: null },
+    workspace: { ...setup.workspace, avatarUrl: null },
   };
   const optimistic = {
     action: "repository-selection",

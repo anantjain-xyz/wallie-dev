@@ -105,7 +105,7 @@ function freshData(): SettingsPageData {
   data.setupHealth.githubInstallation.targetName = null;
   return {
     ...data,
-    workspace: { ...data.workspace, avatarPath: null, avatarUrl: null, name: "saved:" },
+    workspace: { ...data.workspace, avatarUrl: null, name: "saved:" },
   } as SettingsPageData;
 }
 

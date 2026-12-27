@@ -7,20 +7,14 @@ export type ReviewMode =
   | { kind: "failed"; reason: string }
   | { kind: "archived"; reason: string }
   | { kind: "canceled"; reason: string }
-  | { kind: "unauthorized"; reason: string }
   | { kind: "unavailable"; reason: string }
   | { kind: "historical_version"; reason: string }
   | { kind: "other_stage" };
 
 export type ResolveReviewModeInput = {
   archivedAt: string | null;
-  /** True when the viewer may approve the current stage. */
+  /** True when the viewer may approve the current stage. Any workspace member may request changes. */
   canApprove: boolean;
-  /**
-   * True when the viewer may request changes. Server allows any workspace
-   * member to reject; defaults to true for authenticated detail viewers.
-   */
-  canReject?: boolean;
   /** True when the current stage’s latest agent run ended in error. */
   hasFailedRun?: boolean;
   phaseStatus: SessionPhaseStatus;
@@ -32,8 +26,6 @@ export type ResolveReviewModeInput = {
  * Read-only modes always carry an explicit reason — never silent disabled controls.
  */
 export function resolveReviewMode(input: ResolveReviewModeInput): ReviewMode {
-  const canReject = input.canReject ?? true;
-
   // Terminal approval archives the session; prefer the completed reason so we
   // don't tell reviewers to unarchive a finished pipeline.
   if (input.phaseStatus === "approved") {
@@ -74,13 +66,6 @@ export function resolveReviewMode(input: ResolveReviewModeInput): ReviewMode {
   }
 
   if (input.phaseStatus === "awaiting_review") {
-    if (!canReject && !input.canApprove) {
-      return {
-        kind: "unauthorized",
-        reason: "You are not authorized to approve or request changes on this stage.",
-      };
-    }
-
     return { kind: "reviewable", canApprove: input.canApprove };
   }
 

@@ -14,7 +14,6 @@ export type BotUsageWindowName = "24h" | "7d" | "30d";
 
 export type BotUsageWindow = {
   window: BotUsageWindowName;
-  since: string;
   turns: { finished: number; succeeded: number; failed: number; canceled: number };
   /** Model calls begun in the window, by every attempt, including ones whose answer never arrived. */
   modelCalls: number;

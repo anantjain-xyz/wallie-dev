@@ -151,7 +151,7 @@ function data(workspaceId = "workspace-1"): SettingsPageData {
       ...onboarding.setupHealth,
       sandboxConnection: deriveActiveSandboxConnectionHealth(sandboxSettings),
     },
-    workspace: { ...onboarding.workspace, avatarPath: null, avatarUrl: null },
+    workspace: { ...onboarding.workspace, avatarUrl: null },
   };
 }
 

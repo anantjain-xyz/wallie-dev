@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -20,13 +20,20 @@ vi.mock("node:child_process", () => ({
       SERVICE_ROLE_KEY: "synthetic",
     }),
 }));
+vi.mock("../../../scripts/db-test-lanes", () => ({
+  MAX_DATABASE_LANES: 8,
+  createDatabaseLanes: async (_url: URL, count: number) =>
+    Array.from({ length: count }, (_, index) => `postgresql://127.0.0.1:${index + 3}/postgres`),
+  databaseLaneLog: async () => "",
+  removeDatabaseLanes: async () => {},
+}));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     rpc: async () => ({ data: [{ enabled: true, revision: 1 }], error: null }),
   }),
 }));
 
-type Suite = { minutes: number; exitCode: number; shard?: string };
+type Suite = { minutes: number; exitCode: number; shard?: string; lanes?: number };
 type Job = { strategy: { matrix: { shard: number[] } }; "timeout-minutes": number };
 const shardJob = (
   parse(readFileSync(new URL("../../../.github/workflows/test.yml", import.meta.url), "utf8")) as {
@@ -40,7 +47,7 @@ let runs = 0;
 let workdir: string;
 
 /** Runs the script on a pgTAP suite that needs `minutes` and would then exit with `exitCode`. */
-async function checkDbTests({ minutes, exitCode, shard }: Suite) {
+async function checkDbTests({ minutes, exitCode, shard, lanes }: Suite) {
   const limits: (number | undefined)[] = [];
   runSuite.mockImplementation((_file: string, _args: string[], options: { timeout?: number }) => {
     limits.push(options.timeout);
@@ -71,6 +78,7 @@ async function checkDbTests({ minutes, exitCode, shard }: Suite) {
           value: [
             ...["node", "check-db-tests", "--workdir", workdir],
             ...(shard ? ["--shard", shard] : []),
+            ...(lanes ? ["--lanes", String(lanes)] : []),
           ],
         },
         exitCode: { set: resolve },
@@ -81,7 +89,7 @@ async function checkDbTests({ minutes, exitCode, shard }: Suite) {
     runs += 1;
     await import(/* @vite-ignore */ `../../../scripts/check-db-tests.ts?run=${runs}`);
     const status = await finished;
-    expect(limits).toHaveLength(1);
+    if (!lanes) expect(limits).toHaveLength(1);
     return { errors, limit: limits[0], status };
   } finally {
     vi.unstubAllGlobals();
@@ -125,6 +133,41 @@ describe("pgTAP suite runner", () => {
       }),
       { numRuns: 40 },
     );
+  }, 60_000);
+
+  it("runs each file in exactly one lane and fails when any lane fails", async () => {
+    const names = Array.from({ length: 6 }, (_, index) => `lane_${index}.sql`);
+    const pass = readFileSync(join(workdir, "supabase/tests/one.sql"), "utf8");
+    for (const name of names) writeFileSync(join(workdir, "supabase/tests", name), pass);
+    try {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.integer({ min: 2, max: 8 }),
+          fc.option(fc.constantFrom("one.sql", ...names), { nil: undefined }),
+          async (lanes, failing) => {
+            const ran: string[] = [];
+            const urls: string[] = [];
+            const suite = checkDbTests({ minutes: 1, exitCode: 0, lanes });
+            runSuite.mockImplementation((_file: string, args: string[]) => {
+              const files = readdirSync(args.at(-1)!);
+              ran.push(...files);
+              urls.push(args[args.indexOf("--db-url") + 1]!);
+              const result = files.includes(failing ?? "")
+                ? Promise.reject(Object.assign(new Error("Command failed"), { code: 1 }))
+                : Promise.resolve({ stderr: "", stdout: "" });
+              return Object.assign(result, { child: { stderr: null, stdout: null } });
+            });
+            const { status } = await suite;
+            expect(ran.sort()).toEqual([...names, "one.sql"].sort());
+            expect(new Set(urls).size).toBe(urls.length);
+            expect(status).toBe(failing ? 1 : 0);
+          },
+        ),
+        { examples: [[4, "one.sql"]], numRuns: 20 },
+      );
+    } finally {
+      for (const name of names) rmSync(join(workdir, "supabase/tests", name));
+    }
   }, 60_000);
 
   it("stops a hung CI shard while its job still has time to print the diagnostics", async () => {

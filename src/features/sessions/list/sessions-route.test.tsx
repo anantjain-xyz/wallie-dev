@@ -121,7 +121,6 @@ describe("Sessions ledger factory selection", () => {
       payments,
     ]);
     expect(mocked.page.mock.calls[0]?.[0]).toMatchObject({
-      factoryName: "Payments",
       factoryQuery: payments.id,
       readOnly: false,
       showCreationOnboarding: false,

@@ -14,11 +14,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const preferredRegion = "home";
 type RouteContext = { params: Promise<{ sessionId: string }> };
 
-function unavailable(error: unknown) {
-  const code =
-    error instanceof PrDiffApiError || error instanceof PrVerificationAuthError
-      ? error.code
-      : "github_unavailable";
+function unavailable(error: PrDiffApiError | PrVerificationAuthError) {
   const status =
     error instanceof PrDiffApiError
       ? error.code === "github_not_found"
@@ -34,7 +30,7 @@ function unavailable(error: unknown) {
           ? 429
           : 503;
   return reviewJson(
-    { error: "The canonical pull request diff is unavailable from GitHub.", code },
+    { error: "The canonical pull request diff is unavailable from GitHub.", code: error.code },
     status,
   );
 }

@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
@@ -10,42 +8,34 @@ import {
   adoptFactoryImprovement,
   readFactoryImprovementAdoption,
 } from "@/lib/factory-proposals/adoption-server";
-import { factoryProposalUuidSchema } from "@/lib/factory-proposals/contracts";
 import { readFactoryImprovementPublication } from "@/lib/factory-proposals/publication-server";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
+import { type ProposalRevisionRouteContext, proposalRevisionScopeSchema } from "../revision-scope";
+
 export const maxDuration = 120;
 
-type Context = {
-  params: Promise<{
-    workspaceId: string;
-    factoryId: string;
-    proposalId: string;
-    proposalRevisionId: string;
-  }>;
-};
-
-const revisionScope = z.object({
-  proposalId: factoryProposalUuidSchema,
-  proposalRevisionId: factoryProposalUuidSchema,
-});
 const maxRequestBytes = 1024;
 
-export async function GET(request: Request, context: Context) {
+export async function GET(request: Request, context: ProposalRevisionRouteContext) {
   return handleRequest(request, context, "read");
 }
 
-export async function POST(request: Request, context: Context) {
+export async function POST(request: Request, context: ProposalRevisionRouteContext) {
   if (!isSameOriginFactoryOAuthPost(request)) return failure("Send this request from Wallie.", 403);
   return handleRequest(request, context, "adopt");
 }
 
-async function handleRequest(request: Request, { params }: Context, action: "read" | "adopt") {
+async function handleRequest(
+  request: Request,
+  { params }: ProposalRevisionRouteContext,
+  action: "read" | "adopt",
+) {
   if (new URL(request.url).search) return failure("Unexpected adoption query.", 400);
   try {
-    const revision = revisionScope.safeParse(await params);
+    const revision = proposalRevisionScopeSchema.safeParse(await params);
     if (!revision.success)
       return failure("Provide a valid improvement proposal and revision ID.", 400);
     const context = await resolveFactoryRouteContext(params);

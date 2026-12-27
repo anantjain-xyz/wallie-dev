@@ -30,6 +30,7 @@ import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factori
 import { WorkspaceMemberSettings } from "@/features/settings/workspace-member-settings";
 import { WorkspaceOAuthClients } from "@/features/settings/workspace-oauth-clients";
 import type { WorkspaceAreaPage } from "@/lib/routes";
+import { readFirstValue } from "@/lib/utils";
 
 export type WorkspaceAreaSearchParams = {
   afterOAuthClient?: string | string[];
@@ -65,10 +66,6 @@ const WORKSPACE_AREA_TAGLINES: Record<WorkspaceAreaPage, string> = {
 };
 
 const uuid = z.string().uuid();
-
-function firstValue(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 /**
  * One Workspace area page. It loads its sections' data (`loadSettingsPageData`, RLS client)
@@ -154,8 +151,8 @@ export async function WorkspaceAreaPageView({
                 workspaceId={workspace.id}
               />
             }
-            githubReason={firstValue(searchParams.reason) ?? null}
-            githubStatus={firstValue(searchParams.github) ?? null}
+            githubReason={readFirstValue(searchParams.reason) ?? null}
+            githubStatus={readFirstValue(searchParams.github) ?? null}
             initialData={initialData}
             setupData={data.setupData}
           />

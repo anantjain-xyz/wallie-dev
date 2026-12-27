@@ -23,12 +23,7 @@ function makeSession(index: number): SessionListItem {
   return {
     archivedAt: archived ? "2026-07-17T09:00:00.000Z" : null,
     latestRunStatus: index % 5 === 0 ? "error" : null,
-    createdAt: "2026-07-18T10:00:00.000Z",
-    currentArtifactVersion: 1,
-    currentStageId: "stage-plan",
     currentStageName: index % 2 === 0 ? "Plan" : "Build",
-    currentStagePosition: index % 2 === 0 ? 0 : 1,
-    currentStageSlug: index % 2 === 0 ? "plan" : "build",
     id: `aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee${padded}`,
     linearIssueId: index % 7 === 0 ? `OP-${index}` : null,
     linearIssueUrl: index % 7 === 0 ? `https://linear.app/issue/OP-${index}` : null,
@@ -41,24 +36,17 @@ function makeSession(index: number): SessionListItem {
           ? "approved"
           : "in_progress",
     pipelineId: "pipeline-1",
-    pullRequestCount: index % 5 === 0 ? 1 : 0,
     pullRequests:
       index % 5 === 0
         ? [
             {
-              branchName: `feat/session-${index}`,
               id: `pr-${index}`,
-              isDraft: false,
               pullRequestNumber: 1000 + index,
-              pullRequestState: "open",
               pullRequestUrl: `https://github.com/example/repo/pull/${1000 + index}`,
               repositoryFullName: "example/repo",
-              repositoryHtmlUrl: "https://github.com/example/repo",
-              updatedAt: "2026-07-18T11:00:00.000Z",
             },
           ]
         : [],
-    rejectionCount: 0,
     repositoryFullName:
       index === 1
         ? "acme-engineering/platform-control-plane-service"
@@ -71,7 +59,6 @@ function makeSession(index: number): SessionListItem {
               : null,
     title,
     updatedAt: "2026-07-18T11:30:00.000Z",
-    workspaceId: "workspace-fixture",
   };
 }
 

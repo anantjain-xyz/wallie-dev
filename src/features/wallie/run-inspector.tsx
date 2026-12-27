@@ -637,13 +637,12 @@ function RunVerdict({
     headline = `Queued ${formatDurationMs(Math.max(0, Date.parse(now) - Date.parse(run.createdAt)))} ago; it has not started.`;
   } else if (quietMs !== null) {
     tone = "warn";
-    headline = `${run.status === "started" ? "Starting" : "Running"}${duration ? ` for ${duration}` : ""}; no activity saved for ${formatDurationMs(quietMs)}.`;
+    headline = `Running${duration ? ` for ${duration}` : ""}; no activity saved for ${formatDurationMs(quietMs)}.`;
     detail = `The worker may still be running.${
       archivedFactory ? "" : " Check the session before acting."
     }`;
   } else {
-    headline =
-      run.status === "started" ? "Starting." : `Running${duration ? ` for ${duration}` : ""}.`;
+    headline = `Running${duration ? ` for ${duration}` : ""}.`;
     detail = recovery?.title === "Publishing saved output" ? recovery.description : detail;
   }
   return (

@@ -18,7 +18,7 @@ export type BotBriefsPayload = {
 };
 
 /** `PUT` answers the stored switch; turning briefs off cancels the queued ones. */
-export type BotBriefsSaved = { enabled: boolean; revision: number; canceledTurns: number };
+export type BotBriefsSaved = { enabled: boolean; revision: number };
 
 export type BotBriefsErrorCode =
   | "not_found"

@@ -30,6 +30,7 @@ import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/con
 import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
 import { getLatestSandboxCapabilityCheck } from "@/lib/sandbox-capabilities/server";
 import type { WorkspaceSecretPreview } from "@/lib/secrets/contracts";
+import { mapSecretPreview, type SecretPreviewRow } from "@/lib/secrets/preview";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Json, Tables, TablesUpdate } from "@/lib/supabase/database.types";
@@ -126,17 +127,6 @@ type SandboxCapabilityCheckRow = Pick<
 
 type AgentConfigRow = Pick<Tables<"workspace_agent_config">, "key" | "seeded" | "value_json">;
 
-type SecretPreviewRow = Pick<
-  Tables<"workspace_secrets">,
-  | "created_at"
-  | "created_by_member_id"
-  | "id"
-  | "key"
-  | "updated_at"
-  | "value_preview"
-  | "workspace_id"
->;
-
 function mapOnboardingRow(row: Tables<"workspace_onboarding">): WorkspaceOnboardingState {
   return {
     completedAt: row.completed_at,
@@ -218,18 +208,6 @@ function mapSandboxCapabilityCheck(
         : null,
     sandboxVercelProjectId: row.sandbox_vercel_project_id,
     sandboxVercelTeamId: row.sandbox_vercel_team_id,
-  };
-}
-
-function mapSecretPreview(row: SecretPreviewRow): WorkspaceSecretPreview {
-  return {
-    createdAt: row.created_at,
-    createdByMemberId: row.created_by_member_id,
-    id: row.id,
-    key: row.key,
-    updatedAt: row.updated_at,
-    valuePreview: row.value_preview,
-    workspaceId: row.workspace_id,
   };
 }
 
@@ -829,7 +807,7 @@ function mapWorkspaceOnboardingData(
       email: member.email,
       fullName: member.full_name,
       id: member.id,
-      role: member.role as WorkspaceMemberSummary["role"],
+      role: member.role,
     })),
     workspaceSecrets,
   };
@@ -1011,9 +989,7 @@ async function buildOnboardingConflict(input: {
     error:
       "Onboarding changed in another session. Latest progress was restored; retry your action.",
     kind: "onboarding-conflict",
-    retryable: true,
     step: input.step,
-    validationErrors: [],
   };
 }
 
@@ -1031,7 +1007,6 @@ async function buildOnboardingMutationDelta(input: {
     setupHealth: await mutationSetupHealthDelta(input),
     step: input.step,
     updatedAt: input.row.updated_at,
-    validationErrors: [],
   };
 }
 

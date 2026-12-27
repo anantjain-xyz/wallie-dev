@@ -42,11 +42,11 @@ How to read this: [README](README.md).
 ### 047cf51d-2: Claimed run labelled Working while the stage rail says Starting
 
 - Fix: [`047cf51d`](https://github.com/anantjain-xyz/wallie-dev/commit/047cf51dec773cdc583f4f36458f0d85cd5b9252) ([#973](https://github.com/anantjain-xyz/wallie-dev/pull/973))
-- Invariant: For every active run status, stalled or not, the run card's label corresponds to the stage rail's label, and is 'Starting' exactly when the Runs list says 'Starting'.
+- Invariant: For every active run status, stalled or not, the run card's label corresponds to the stage rail's label.
 - Root cause: inconsistent-status-label
-- Test: `src/features/wallie/run-activity.invariants.test.tsx`, “wallie run card invariants > names every active run status the way the stage rail and the Runs list do”
-  - With the bug back: `AssertionError: expected 'started: Run in progress' to be 'started: Starting the run' // Object.is equality`
-- Note: All members of the finite domain are enumerated.
+- Test: `src/features/wallie/run-activity.invariants.test.tsx`, “wallie run card invariants > names every active run status the way the stage rail does”
+  - With the bug back: `AssertionError: expected 'started: undefined' to be 'started: Run in progress' // Object.is equality`
+- Note: All members of the finite domain are enumerated. No run is ever saved as started, so the Starting label was removed; the test now fails when only one of the two shows it.
 
 ### 047cf51d-3: Usage called "not reported" while the run is still active
 

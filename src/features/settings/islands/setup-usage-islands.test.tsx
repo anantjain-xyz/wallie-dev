@@ -150,7 +150,7 @@ describe("VerifySetupIsland", () => {
     data.setupHealth.githubInstallation.connected = false;
     return {
       ...data,
-      workspace: { ...data.workspace, avatarPath: null, avatarUrl: null },
+      workspace: { ...data.workspace, avatarUrl: null },
     } as SettingsPageData;
   }
 

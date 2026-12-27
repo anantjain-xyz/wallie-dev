@@ -51,15 +51,13 @@ function fixtureSubscription(snapshot: BotUnreadSnapshot): BotUnreadSubscription
   };
 }
 
-export function FixtureBotsProvider({
-  bots = FIXTURE_BOTS,
-  children,
-}: {
-  bots?: readonly BotListEntry[];
-  children: ReactNode;
-}) {
+export function FixtureBotsProvider({ children }: { children: ReactNode }) {
   const [subscription] = useState(() =>
-    fixtureSubscription({ status: "ready", bots, unread: botUnreadTotal(bots) }),
+    fixtureSubscription({
+      status: "ready",
+      bots: FIXTURE_BOTS,
+      unread: botUnreadTotal(FIXTURE_BOTS),
+    }),
   );
   return <BotUnreadContext.Provider value={subscription}>{children}</BotUnreadContext.Provider>;
 }

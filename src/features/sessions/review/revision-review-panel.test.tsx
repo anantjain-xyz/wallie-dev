@@ -72,7 +72,6 @@ const detail = {
       thread_id: "mapped",
       artifact_id: "old",
       sourceVersion: 1,
-      sourceStageSlug: "build",
       kind: "blocking",
       thread_revision: 1,
       anchor: { quote: "Unique paragraph" },

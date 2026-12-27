@@ -26,7 +26,6 @@ const workspaceId = "00000000-0000-4000-8000-000000000001";
 const axeOptions = { rules: { "color-contrast": { enabled: false } } };
 
 const workspace = {
-  avatarPath: null as string | null,
   avatarUrl: null as string | null,
   id: workspaceId,
   name: "Acme",

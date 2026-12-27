@@ -33,7 +33,6 @@ describe("POST and DELETE /api/bots/<botId>/archive", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("archive_bot", { p_bot_id: botId });
     await expect(response.json()).resolves.toEqual({
       bot: { id: botId, status: "archived" },
-      canceledTurns: 2,
     });
   });
 

@@ -313,24 +313,109 @@ describe("pipeline page realtime invariants", () => {
     );
   });
 
-  it("reads the board again when the latest run of a card its lane is too full to show is deleted", async () => {
-    const stages = stagesOf(2);
-    const database = new Database(stages, 25, [2, 25]);
-    const { id } = database.cardsIn(stages[0]!)[0]!;
+  it("reads a filtered board again when a run is new, gone or changes status, but not for the activity updates each agent event sends", async () => {
+    const database = new Database(stagesOf(1), 2, [5]);
+    const { id } = database.cardsIn(stagesOf(1)[0]!)[0]!;
     const board = await openBoard(database.snapshot(), database.respond);
-    const { id: currentStageId, pipelineId } = stages[1]!;
-    await board.emit("sessions", database.update(id, { currentStageId, pipelineId }));
-    const run = { id: "run-1", session_id: id, status: "error" };
-    await board.emit("agent_runs", { eventType: "INSERT", new: run });
-    expect(cardElement(id)).toBeNull();
-    expect(board.pending).toHaveLength(0);
-    await board.emit("agent_runs", {
-      eventType: "DELETE",
-      new: {},
-      old: { id: run.id, session_id: id },
+    // Answers every read that starts and returns how many of them were for the filtered board.
+    const settle = async () => {
+      let filtered = 0;
+      await board.wait(300);
+      while (board.pending.length > 0) {
+        if (board.pending[0]!.url.includes("q=")) filtered += 1;
+        await board.answer();
+        await board.wait(300);
+      }
+      return filtered;
+    };
+    const run = (status: string, last_activity_at = 0) => ({
+      id: "run-1",
+      last_activity_at: new Date(last_activity_at).toISOString(),
+      session_id: id,
+      status,
     });
-    await vi.waitFor(() => expect(board.pending).toHaveLength(1));
-    await board.close();
+    const readsAfter = async (eventType: "INSERT" | "UPDATE" | "DELETE", status = "running") => {
+      await board.emit("agent_runs", {
+        eventType,
+        new: eventType === "DELETE" ? {} : run(status),
+        old: { id: "run-1", session_id: id },
+      });
+      return settle();
+    };
+    const readsAfterAgentEvents = async () => {
+      let reads = 0;
+      for (let event = 1; event <= 20; event++) {
+        await board.emit("agent_runs", { eventType: "UPDATE", new: run("running", event) });
+        reads += await settle();
+      }
+      return reads;
+    };
+    try {
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "session" } });
+      fireEvent.click(screen.getByRole("button", { name: "Search" }));
+      expect(await settle()).toBe(1);
+
+      // The first update for a run this page has not heard of can be a status change.
+      expect(await readsAfter("UPDATE")).toBe(1);
+      expect(await readsAfterAgentEvents()).toBe(0);
+      expect(await readsAfter("UPDATE", "error")).toBe(1);
+      expect(await readsAfter("UPDATE")).toBe(1);
+      expect(await readsAfter("DELETE")).toBe(1);
+      expect(await readsAfter("INSERT")).toBe(1);
+      expect(await readsAfterAgentEvents()).toBe(0);
+
+      // A gap in live updates can hide a status change, so the next update counts as one.
+      await act(async () => window.dispatchEvent(new Event("online")));
+      expect(await settle()).toBe(1);
+      expect(await readsAfter("UPDATE")).toBe(1);
+      expect(await readsAfterAgentEvents()).toBe(0);
+
+      // Nor do they drop the page that is loading.
+      fireEvent.click(screen.getByRole("button", { name: /^Load more / }));
+      expect(board.pending).toHaveLength(1);
+      await board.emit("agent_runs", { eventType: "UPDATE", new: run("running", 21) });
+      expect(await settle()).toBe(1);
+      expect(shownCards()).toHaveLength(4);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it("reads a filtered board again on the next activity update after a read of it failed", async () => {
+    const database = new Database(stagesOf(1), 2, [2]);
+    const { id } = database.cardsIn(stagesOf(1)[0]!)[0]!;
+    const board = await openBoard(database.snapshot(), database.respond);
+    const emitRun = async (status: string) => {
+      await board.emit("agent_runs", {
+        eventType: "UPDATE",
+        new: { id: "run-1", session_id: id, status },
+      });
+      await board.wait(300);
+    };
+    try {
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "session" } });
+      fireEvent.click(screen.getByRole("button", { name: "Search" }));
+      await board.settle();
+      await emitRun("running");
+      await board.settle();
+
+      // The read for a status change fails, and so does its first retry.
+      await emitRun("error");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect(board.pending).toHaveLength(1);
+        await board.answer(0, 500);
+        await board.wait(300);
+        expect(screen.queryByText(/refresh matching sessions/)).not.toBeNull();
+        await emitRun("error");
+      }
+      await board.settle();
+      expect(screen.queryByText(/refresh matching sessions/)).toBeNull();
+
+      await emitRun("error");
+      expect(board.pending).toHaveLength(0);
+    } finally {
+      await board.close();
+    }
   });
 
   // Fix: d5ba6e1f (#559). A factory's own board ignores deletes of sessions it has not loaded.

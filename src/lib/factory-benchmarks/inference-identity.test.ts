@@ -9,19 +9,14 @@ import {
 import { BENCHMARK_INFERENCE_PROVIDERS } from "./inference-providers";
 
 const openai = BENCHMARK_INFERENCE_PROVIDERS.openai;
-// No registered provider is provider-unpinned yet. This policy exists only in
-// the test, the way a later registry entry would declare it.
-const unpinned = {
-  observedModelSource: "model+fingerprint",
-  modelPinning: "provider-unpinned",
-} as const;
+const unpinned = BENCHMARK_INFERENCE_PROVIDERS.openrouter;
 
 describe("benchmark inference model identity", () => {
   it("keeps OpenAI pinned and read from response.model", () => {
     expect(openai.modelPinning).toBe("pinned");
     expect(openai.observedModelSource).toBe("response.model");
     expect(
-      readBenchmarkInferenceObservedIdentity(openai, {
+      readBenchmarkInferenceObservedIdentity({
         model: "gpt-4.1-2025-04-14",
         system_fingerprint: "fp_ignored",
       }),
@@ -29,50 +24,17 @@ describe("benchmark inference model identity", () => {
   });
 
   it("reads no identity from a response without a usable model", () => {
-    for (const source of ["response.model", "model+fingerprint", "modelVersion"] as const) {
-      for (const response of [
-        undefined,
-        null,
-        "gpt-4.1-2025-04-14",
-        {},
-        { model: "" },
-        { model: 7 },
-        { model: "x".repeat(201) },
-      ]) {
-        expect(
-          readBenchmarkInferenceObservedIdentity({ observedModelSource: source }, response),
-        ).toBeUndefined();
-      }
+    for (const response of [
+      undefined,
+      null,
+      "gpt-4.1-2025-04-14",
+      {},
+      { model: "" },
+      { model: 7 },
+      { model: "x".repeat(201) },
+    ]) {
+      expect(readBenchmarkInferenceObservedIdentity(response)).toBeUndefined();
     }
-  });
-
-  it("reads a model and its fingerprint for a model+fingerprint source", () => {
-    expect(
-      readBenchmarkInferenceObservedIdentity(unpinned, {
-        model: "moving-chat",
-        system_fingerprint: "fp_a1b2",
-      }),
-    ).toEqual({ model: "moving-chat", fingerprint: "fp_a1b2" });
-  });
-
-  it("treats a missing or malformed fingerprint as absent, not an error", () => {
-    for (const fingerprint of [undefined, null, "", 42, "f".repeat(201), { id: "fp" }]) {
-      expect(
-        readBenchmarkInferenceObservedIdentity(unpinned, {
-          model: "moving-chat",
-          ...(fingerprint === undefined ? {} : { system_fingerprint: fingerprint }),
-        }),
-      ).toEqual({ model: "moving-chat" });
-    }
-  });
-
-  it("does not read modelVersion until a provider uses it", () => {
-    expect(
-      readBenchmarkInferenceObservedIdentity(
-        { observedModelSource: "modelVersion" },
-        { model: "gemini-2.5-pro", modelVersion: "gemini-2.5-pro" },
-      ),
-    ).toBeUndefined();
   });
 
   it("requires a pinned provider to report exactly the requested model", () => {

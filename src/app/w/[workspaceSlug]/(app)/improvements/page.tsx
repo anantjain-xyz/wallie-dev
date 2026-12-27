@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { FilterBar, FilterButton, FilterChip, Freshness } from "@/components/insights/filter-bar";
@@ -10,7 +11,6 @@ import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { failureGroupTitle } from "@/features/factory-failures/failure-group-summary";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
-import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import {
   improvementListVerdict,
   improvementReviewStates,
@@ -46,20 +46,7 @@ async function ImprovementsPage({
     loadImprovementScope(workspaceSlug, search.factory),
     loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
-  if (!scope)
-    return (
-      <FactoryUnavailable
-        actions={
-          <FactorySelector
-            factories={factories}
-            resetParams={IMPROVEMENTS_FACTORY_RESET_PARAMS}
-            selectedValue="unavailable"
-          />
-        }
-        title="Improvements"
-        workspaceSlug={workspaceSlug}
-      />
-    );
+  if (!scope) notFound();
   const factorySelector = (
     <FactorySelector
       factories={factories}

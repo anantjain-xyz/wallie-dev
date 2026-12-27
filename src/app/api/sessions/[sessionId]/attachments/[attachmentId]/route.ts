@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { sessionAttachmentReadParamsSchema } from "@/lib/storage/contracts";
+import { inlineContentDisposition } from "@/lib/storage/image-upload";
 import { sessionAttachmentBucket } from "@/lib/storage/session-attachment";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -63,15 +64,10 @@ export async function GET(_request: Request, context: RouteContext) {
   return new NextResponse(await image.arrayBuffer(), {
     headers: {
       "cache-control": "private, no-store",
-      "content-disposition": contentDisposition(attachment.original_filename),
+      "content-disposition": inlineContentDisposition(attachment.original_filename),
       "content-type": attachment.content_type,
       "x-content-type-options": "nosniff",
     },
     status: 200,
   });
-}
-
-function contentDisposition(fileName: string) {
-  const asciiFallback = fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  return `inline; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 }

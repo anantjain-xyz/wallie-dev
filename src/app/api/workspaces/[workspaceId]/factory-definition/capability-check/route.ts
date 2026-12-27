@@ -129,9 +129,7 @@ export async function POST(request: Request, { params }: FactoryDefinitionRouteC
     });
     if (!result.ok) return errorResponse(result.error, result.status);
 
-    after(async () => {
-      await result.complete();
-    });
+    after(() => result.complete());
     return Response.json({ check: result.check }, { status: 202, headers });
   } catch {
     return errorResponse("Could not start the factory definition capability check.", 500);

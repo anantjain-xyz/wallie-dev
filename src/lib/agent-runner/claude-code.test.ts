@@ -130,7 +130,6 @@ describe("ClaudeCodeRunner", () => {
       sessionId: "s1",
       sandbox,
       prompt: "Make it so",
-      continueSessionId: "prev-session",
     })) {
       events.push(ev);
     }
@@ -154,7 +153,6 @@ describe("ClaudeCodeRunner", () => {
     expect(call.args[1]).toContain("'--strict-mcp-config'");
     expect(call.args[1]).toContain(`'--mcp-config' '{"mcpServers":{}}'`);
     expect(call.args[1]).toContain("'--permission-mode' 'bypassPermissions'");
-    expect(call.args[1]).toContain("'--resume' 'prev-session'");
     expect(call.args[1]).not.toContain("'--stdin'");
     expect(call.args[1]).toContain(`< '${harnessPath(sandbox, "prompt.txt")}'`);
     expect(call.opts.env).toMatchObject({

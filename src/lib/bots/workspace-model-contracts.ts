@@ -18,10 +18,25 @@ export type WorkspaceBotModel = {
   canManage: boolean;
 };
 
+export const storedBotModelSchema = z
+  .string()
+  .max(BOT_MODEL_ID_MAX_LENGTH)
+  .regex(BOT_MODEL_ID_PATTERN)
+  .nullable();
+
+/** A bot's or the workspace's model save. */
+export const botModelPutSchema = z
+  .object({
+    // Any string reaches the routes' model check, so a malformed id is `invalid_model`.
+    model: z.string().nullable(),
+    expectedRevision: z.number().int().min(0).max(2_147_483_647),
+  })
+  .strict();
+
 /** What `get_workspace_bot_model` and `set_workspace_bot_model` answer. */
 export const workspaceBotModelSchema = z
   .object({
-    model: z.string().max(BOT_MODEL_ID_MAX_LENGTH).regex(BOT_MODEL_ID_PATTERN).nullable(),
+    model: storedBotModelSchema,
     revision: z.number().int().nonnegative(),
     updated_at: z.string().datetime({ offset: true }).nullable(),
     can_manage: z.boolean(),
