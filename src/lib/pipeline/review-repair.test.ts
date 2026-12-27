@@ -86,6 +86,7 @@ const baseTables = (): Tables => ({
     repository_full_name: "acme/app",
   },
   github_repositories: {
+    full_name: "acme/app",
     github_installation_id: ids.installation,
     repo_id: 42,
     is_archived: false,
@@ -150,6 +151,25 @@ describe("automatic repair driver", () => {
     });
     tables.pipeline_review_ready_settings = null;
     expect(await driver.options(ids.session)).toEqual({});
+  });
+
+  it("collects evidence from a renamed repository by its current name", async () => {
+    const deps = dependencies();
+    const tables = baseTables();
+    tables.github_repositories = {
+      full_name: "acme/renamed",
+      github_installation_id: ids.installation,
+      repo_id: 42,
+      is_archived: false,
+    };
+    const { admin } = fakeAdmin(tables, {
+      data: { outcome: "started", repairId: ids.artifact, jobId: ids.job, runId: ids.job },
+      error: null,
+    });
+    await createReviewRepairDriver(admin as never, deps as never).start(startInput);
+    expect(deps.collect).toHaveBeenCalledWith(
+      expect.objectContaining({ repositoryFullName: "acme/renamed" }),
+    );
   });
 
   it("collects evidence with a repository-scoped token and starts the repair", async () => {

@@ -413,6 +413,11 @@ select is((select outcome from public.session_review_repairs r cross join rc_mai
 select is(public.claim_session_review_thread_write_backs(),'[]'::jsonb,
   'no write-back before the pull request shows the repaired commit');
 select ok((select pg_temp.rc_sync(session_id,7301) from rc_main),'main: the repaired head synchronizes');
+savepoint before_rename;
+update public.github_repositories set full_name='renamed-org/new-name' where id='12b2c3d4-0001-4000-8000-000000000001';
+select is(public.claim_session_review_thread_write_backs()#>>'{0,repositoryFullName}','renamed-org/new-name',
+  'a write-back of a renamed repository is claimed with its current name');
+rollback to savepoint before_rename;
 create temp table rc_claims as select public.claim_session_review_thread_write_backs() as value;
 select is((select jsonb_array_length(value) from rc_claims),2,'the fixed and declined threads are claimed');
 select ok((select bool_and(item->>'commitSha'=repeat('c',40) and (item->>'prNumber')::integer=7301

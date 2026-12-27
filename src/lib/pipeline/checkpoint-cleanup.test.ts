@@ -104,6 +104,20 @@ it("refuses a changed repository identity before provisioning", async () => {
   expect(mocked.sandbox).not.toHaveBeenCalled();
 });
 
+it("deletes the ref of a renamed repository by its current name", async () => {
+  const f = fixture();
+  mocked.repository.mockResolvedValue({
+    token: "synthetic-retirement-token",
+    repositoryNumericId: 777,
+    delivery: { ...cleanup, repository_full_name: "example/renamed" },
+  });
+  await cleanRetainedCheckpoint(f.admin, cleanup, new AbortController().signal);
+  expect(mocked.git).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ remoteUrl: "https://github.com/example/renamed.git" }),
+    {},
+  );
+});
+
 it("cannot delete after ownership is lost during provisioning", async () => {
   const f = fixture();
   mocked.sandbox.mockImplementation(async (_signal, _context, execute) => {
