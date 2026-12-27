@@ -52,7 +52,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
 
     const { data: epoch, error: epochError } = await admin
       .from("session_pr_epochs")
-      .select("repository_id, repository_full_name, pr_number, pr_url")
+      .select("repository_id, github_repository_id, pr_number")
       .eq("id", sync.current_epoch_id)
       .maybeSingle();
     if (epochError) throw epochError;
@@ -68,7 +68,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     if (
       !repository ||
       repository.workspace_id !== session.workspace_id ||
-      repository.full_name.toLowerCase() !== epoch.repository_full_name.toLowerCase() ||
+      repository.repo_id !== epoch.github_repository_id ||
       repository.is_archived
     )
       return reviewJson({ error: "GitHub repository access is unavailable." }, 409);
@@ -86,14 +86,6 @@ export async function GET(_request: Request, { params }: RouteContext) {
     )
       return reviewJson({ error: "GitHub installation access is unavailable." }, 409);
 
-    let expectedUrl: string | null = null;
-    try {
-      const url = new URL(epoch.pr_url ?? "");
-      if (url.protocol === "https:") expectedUrl = url.toString();
-    } catch {
-      // Legacy or absent URLs are still pinned by repository and PR number.
-    }
-
     const signal = AbortSignal.timeout(20_000);
     const credential = await mintPrVerificationToken({
       installationId: installation.installation_id,
@@ -105,7 +97,8 @@ export async function GET(_request: Request, { params }: RouteContext) {
       repositoryFullName: repository.full_name,
       repositoryNumericId: repository.repo_id,
       prNumber: epoch.pr_number,
-      expectedUrl,
+      // Not the saved URL, which keeps the old name until the next observation.
+      expectedUrl: `https://github.com/${repository.full_name}/pull/${epoch.pr_number}`,
       signal,
     });
     return reviewJson({ diff });

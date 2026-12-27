@@ -121,8 +121,7 @@ async function deliverRepository(admin: Admin, scope: DeliveryScope) {
     const current = await resolveSourceDeliveryRepository(admin, delivery, signal, purpose);
     if (
       current.repositoryNumericId !== target.repository_numeric_id ||
-      current.delivery.installation_id !== target.installation_numeric_id ||
-      current.delivery.repository_full_name !== target.repository_full_name
+      current.delivery.installation_id !== target.installation_numeric_id
     )
       throw new Error("The repository delivery installation changed.");
     return {

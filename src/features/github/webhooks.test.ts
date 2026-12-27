@@ -214,11 +214,21 @@ describe("canonical PR webhook observations", () => {
       expect(mocked.request).not.toHaveBeenCalled();
     },
   );
-  it.each([
-    { github_repository_id: 999 },
-    { repository_full_name: "acme/other" },
-    { branch_name: "wallie/other" },
-  ])(
+  it("observes a pull request opened before the repository was renamed", async () => {
+    const { rpc } = canonicalAdmin({ repository: { id: "repo-1", full_name: "acme/renamed" } });
+    const html_url = "https://github.com/acme/renamed/pull/42";
+    mocked.request.mockResolvedValue({ data: { ...canonicalSnapshot(), html_url } });
+    await handleGitHubPullRequestEvent(canonicalPayload(), env);
+    expect(mocked.request).toHaveBeenCalledWith(
+      "GET /repos/{owner}/{repo}/pulls/{pull_number}",
+      expect.objectContaining({ owner: "acme", repo: "renamed" }),
+    );
+    expect(rpc).toHaveBeenCalledWith(
+      "finish_session_pr_observation",
+      expect.objectContaining({ p_pr_url: html_url }),
+    );
+  });
+  it.each([{ github_repository_id: 999 }, { branch_name: "wallie/other" }])(
     "does not observe an epoch whose immutable repository or branch identity drifted",
     async (change) => {
       const { rpc } = canonicalAdmin({

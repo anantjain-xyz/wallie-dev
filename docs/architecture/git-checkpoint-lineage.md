@@ -21,6 +21,8 @@ The shared checkout verifies both HEAD and the attempt branch before dependency 
 
 For both a successor and a retry, the worker reads the job input within its workspace and session before provisioning and passes its exact SHA and effective ref into checkpoint mode. The selected repository wins over changed PR or workspace defaults; a missing or archived connection cannot redirect execution. An explicit session repository conflict fails before provisioning. The pinning RPC revalidates ownership and checkout afterward, and the saved base-branch identity survives a default-branch rename.
 
+A repository is identified by its row and GitHub's numeric ID. The full name saved on roots, inputs, deliveries, checkpoints, cleanup rows, PR epochs and workflow bases is history: it is copied unchanged from one record to the next and is never compared with the connected repository's current name. Work that calls GitHub uses the current name and checks the numeric ID, so a session continues after a rename and cannot reach another repository that takes the old name. A pull request keeps its number, and its saved URL follows the rename at the next synchronization or webhook.
+
 Shared real-Git tests exercise all four providers. Run a live Vercel checkout-only smoke using operator credentials in a local env file:
 
 ```bash
