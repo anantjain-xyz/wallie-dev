@@ -34,10 +34,7 @@ const activeMember: Member = {
   kind: "human",
 };
 
-function createAdmin(
-  member: Member | null,
-  options: { beforeRead?: () => void; error?: Error; missingCredential?: boolean } = {},
-) {
+function createAdmin(member: Member, options: { beforeRead?: () => void; error?: Error } = {}) {
   const credential = {
     user_id: "user-1",
     encrypted_api_key: "encrypted:personal-key",
@@ -72,13 +69,13 @@ function createAdmin(
       options.beforeRead?.();
       if (options.error) return { data: null, error: options.error };
       const authorized =
-        member?.id === args.p_creator_member_id &&
+        member.id === args.p_creator_member_id &&
         member.workspace_id === args.p_workspace_id &&
         member.is_active &&
         member.kind === "human" &&
         member.user_id === credential.user_id &&
         (!args.p_expected_user_id || args.p_expected_user_id === member.user_id);
-      return { data: authorized && !options.missingCredential ? [credential] : [], error: null };
+      return { data: authorized ? [credential] : [], error: null };
     },
   );
   return { admin: { from, rpc } as unknown as AdminClient, from, rpc };
@@ -137,13 +134,9 @@ describe.each(loaders)("$name atomic credential authority", ({ load, rpcName, ex
     ...extraArgs,
   };
 
-  it.each([
-    { name: "inactive member", member: { ...activeMember, is_active: false } },
-    { name: "member in another workspace", member: { ...activeMember, workspace_id: "other" } },
-    { name: "system member", member: { ...activeMember, kind: "system" as const } },
-    { name: "missing member", member: null },
-  ])("does not receive or decrypt credentials for an $name", async ({ member }) => {
-    const { admin, from, rpc } = createAdmin(member);
+  // The SQL suite proves which members the RPC refuses.
+  it("does not decrypt anything when the RPC authorizes no credential", async () => {
+    const { admin, from, rpc } = createAdmin({ ...activeMember, is_active: false });
 
     await expect(load(admin, session)).rejects.toThrow(/no active human owner/);
 
@@ -200,14 +193,6 @@ describe.each(loaders)("$name atomic credential authority", ({ load, rpcName, ex
 
     expect(rpc).not.toHaveBeenCalled();
     expect(from).not.toHaveBeenCalled();
-    expect(mocked.decryptSecretValue).not.toHaveBeenCalled();
-  });
-
-  it("does not decrypt when the requested credential is absent", async () => {
-    const { admin } = createAdmin(activeMember, { missingCredential: true });
-
-    await expect(load(admin, session)).rejects.toThrow(/no active human owner/);
-
     expect(mocked.decryptSecretValue).not.toHaveBeenCalled();
   });
 
