@@ -162,7 +162,7 @@ function data(workspaceId = "workspace-1"): SettingsPageData {
       hasEstimatedTokens: false,
       hasEstimatedCost: false,
     },
-    workspace: { ...onboarding.workspace, avatarPath: null, avatarUrl: null },
+    workspace: { ...onboarding.workspace, avatarUrl: null },
     workspaceInvitations: [],
   };
 }

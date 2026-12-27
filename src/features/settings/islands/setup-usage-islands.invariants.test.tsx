@@ -30,7 +30,7 @@ function settingsData(workspaceId: string): SettingsPageData {
       hasEstimatedTokens: false,
       hasEstimatedCost: false,
     },
-    workspace: { ...data.workspace, avatarPath: null, avatarUrl: null },
+    workspace: { ...data.workspace, avatarUrl: null },
     workspaceInvitations: [],
   };
 }

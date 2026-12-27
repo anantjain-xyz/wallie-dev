@@ -25,13 +25,10 @@ afterEach(() => {
 
 function preview(key: string): WorkspaceSecretPreview {
   return {
-    createdAt: "2026-07-17T12:00:00.000Z",
-    createdByMemberId: null,
     id: key,
     key,
     updatedAt: "2026-07-17T12:00:00.000Z",
     valuePreview: "••••5678",
-    workspaceId: "workspace-1",
   };
 }
 
