@@ -529,6 +529,13 @@ describe("setup check row model", () => {
         statusLabel: "Skipped",
       });
 
+      // Settings saved after the step was skipped are what sessions use.
+      skipped.setupHealth.agentConfig = { ...skipped.setupHealth.agentConfig, configured: true };
+      expect(rowsById(skipped).runtime).toMatchObject({
+        description: "Codex · gpt-5.6-sol",
+        status: "done",
+      });
+
       const completedWithDefaults = verifiedData();
       completedWithDefaults.setupHealth.agentConfig = {
         ...completedWithDefaults.setupHealth.agentConfig,
