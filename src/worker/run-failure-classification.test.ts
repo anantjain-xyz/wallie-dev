@@ -119,6 +119,16 @@ describe("errors the database classifies by their text", () => {
     expect(classified.get(new AttemptHandoffError(code).message)).toBe("timeout");
   });
 
+  it("a validation command over its own time limit is a timeout", () => {
+    const { message } = new AttemptHandoffError("validation_timeout", {
+      stage: "commands",
+      failure: "command_timeout",
+      path: "commands.0.timeoutSeconds",
+    });
+
+    expect(classified.get(message)).toBe("timeout");
+  });
+
   it("an elapsed workflow join is a timeout", async () => {
     const id = "00000000-0000-4000-8000-000000000001";
     const elapsed = new Date(Date.now() - 1_000).toISOString();

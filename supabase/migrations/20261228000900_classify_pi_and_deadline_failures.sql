@@ -34,13 +34,14 @@ CREATE OR REPLACE FUNCTION internal.terminal_run_failure(p_error text) RETURNS j
         or p_error ~ '^Worker attempt exceeded its [0-9]+ms deadline\.'
         or p_error in ('Worker attempt deadline expired before execution.',
           'Worker attempt deadline expired before dispatch.')
+        -- A validation command over its own limit appends which command it was.
+        or p_error like 'Wallie validation exceeded its deadline.%'
         or p_error in ('Stalled: claimed job has no execution for this attempt',
           'The workflow join attempt exceeded its deadline.',
           'Cloudflare execution interrupted or reached its deadline.',
           'Wallie attempt exceeded its deadline.',
           'Agent exceeded its handoff deadline; time was reserved for Wallie.',
           'Validation ran out of time: a check in the frozen plan could not finish before the finalization reserve.',
-          'Wallie validation exceeded its deadline.',
           'Wallie finalization exceeded the attempt deadline.')
         then 'timeout'
       when p_error ~* '^(Codex|Claude Code|Cursor|OpenCode) is not connected'

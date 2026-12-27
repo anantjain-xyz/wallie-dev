@@ -43,6 +43,7 @@ from (values
   ('Agent exceeded its handoff deadline; time was reserved for Wallie.','timeout','agent time limit'),
   ('Validation ran out of time: a check in the frozen plan could not finish before the finalization reserve.','timeout','no time left for a validation check'),
   ('Wallie validation exceeded its deadline.','timeout','validation deadline'),
+  ('Wallie validation exceeded its deadline. Diagnostic: stage=commands failure=command_timeout path=commands.0.timeoutSeconds.','timeout','validation command time limit'),
   ('Wallie finalization exceeded the attempt deadline.','timeout','finalization deadline'),
   ('Session elapsed execution budget exhausted.','budget','elapsed budget'),
   ('Session execution budget exhausted: total tokens.','budget','token budget'),
