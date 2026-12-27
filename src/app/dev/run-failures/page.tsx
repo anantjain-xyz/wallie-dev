@@ -39,6 +39,14 @@ const scenarios = [
   },
 ];
 
+/** No run names a member, so each card shows what the recorded kind of requester reads as. */
+const requesters: Record<string, { kind: string | null; serviceName?: string }> = {
+  configuration: { kind: "service", serviceName: "Release automation" },
+  "agent-exit": { kind: "service" },
+  timeout: { kind: "human" },
+  legacy: { kind: null },
+};
+
 /** Real run cards built from persisted row fixtures, without launching or retrying jobs. */
 export default async function RunFailuresPage({
   searchParams,
@@ -75,6 +83,10 @@ export default async function RunFailuresPage({
       last_activity_at: "2026-11-08T14:30:38.000Z",
       model_name: "gpt-5.5",
       model_provider: "codex",
+      requester_kind: (requesters[scenario.id] ?? { kind: "system" }).kind,
+      requester_service_principal_id:
+        requesters[scenario.id]?.kind === "service" ? `${scenario.id}-principal` : null,
+      requesterServiceName: requesters[scenario.id]?.serviceName,
       run_type: "code",
       sandbox_id: scenario.id === "legacy" ? null : "i56plbdccneiebc713ycb",
       sandbox_provider: "e2b",

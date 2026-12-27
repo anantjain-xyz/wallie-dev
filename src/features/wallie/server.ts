@@ -158,16 +158,31 @@ export async function loadWallieRunPage(input: {
         .eq("kind", "run_failure")
     : { data: [], error: null };
   if (failures.error) throw failures.error;
+  const serviceNames = await loadServiceRequesterNames(input.supabase, pageRows);
   const runs = buildWallieSessionData({
     sessionGithubRepositoryId: null,
     memberIndex: new Map(),
     messages: failures.data ?? [],
     repository: null,
     requiresVercelSandbox: false,
-    runs: pageRows.map((row) => ({ ...row, attemptCount: attemptOrdinals.get(row.id) ?? 1 })),
+    runs: pageRows.map((row) => ({
+      ...row,
+      attemptCount: attemptOrdinals.get(row.id) ?? 1,
+      requesterServiceName: serviceNames.get(row.requester_service_principal_id ?? ""),
+    })),
     vercelSandboxConnection: missingVercelSandboxConnection,
   }).runs;
   return { nextCursor, runs };
+}
+
+/** RLS returns names to factory managers only; other viewers see a neutral label. */
+async function loadServiceRequesterNames(supabase: SupabaseServerClient, rows: AgentRunRow[]) {
+  const ids = [
+    ...new Set(rows.flatMap(({ requester_service_principal_id: id }) => (id ? [id] : []))),
+  ];
+  if (!ids.length) return new Map<string, string>();
+  const { data } = await supabase.from("service_principals").select("id, name").in("id", ids);
+  return new Map((data ?? []).map(({ id, name }) => [id, name]));
 }
 
 export async function loadWallieSessionData(input: {
@@ -258,6 +273,9 @@ export async function loadWallieSessionData(input: {
       stage_slug: run.stageSlug,
       started_at: run.startedAt,
       status: run.status,
+      requester_kind: run.requesterKind,
+      requester_service_principal_id: run.requesterServicePrincipalId,
+      requesterServiceName: run.requesterServiceName,
       triggered_by_member_id: run.requestedByMemberId,
       updated_at: run.updatedAt,
     })),
@@ -289,7 +307,7 @@ async function loadWallieStallTimeoutMs(
 // Authenticated users can SELECT agent_runs. Do not join agent_jobs — that
 // table is service-role only and would fail the entire activity load under RLS.
 const runSelect =
-  "id, attempt_count, branch_name, created_at, cost_provenance, finished_at, input_tokens, output_tokens, total_cost_usd, token_provenance, usage_finalized_at, last_activity_at, model_name, model_provider, run_type, sandbox_id, sandbox_provider, stage_id, stage_slug, stage_name, started_at, status, triggered_by_member_id, updated_at";
+  "id, attempt_count, branch_name, created_at, cost_provenance, finished_at, input_tokens, output_tokens, total_cost_usd, token_provenance, usage_finalized_at, last_activity_at, model_name, model_provider, requester_kind, requester_service_principal_id, run_type, sandbox_id, sandbox_provider, stage_id, stage_slug, stage_name, started_at, status, triggered_by_member_id, updated_at";
 const memberSelect = "id, full_name, username, avatar_url, role, kind, user_id, is_active";
 
 type AgentRunRow = Pick<
@@ -308,6 +326,8 @@ type AgentRunRow = Pick<
   | "last_activity_at"
   | "model_name"
   | "model_provider"
+  | "requester_kind"
+  | "requester_service_principal_id"
   | "run_type"
   | "sandbox_id"
   | "sandbox_provider"

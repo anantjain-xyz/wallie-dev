@@ -169,7 +169,12 @@ export function mapAgentRunRow(
     | "triggered_by_member_id"
     | "updated_at"
   > &
-    Partial<Pick<Tables<"agent_runs">, "attempt_count">>,
+    Partial<
+      Pick<
+        Tables<"agent_runs">,
+        "attempt_count" | "requester_kind" | "requester_service_principal_id"
+      >
+    > & { requesterServiceName?: string | null },
   memberIndex: ReadonlyMap<string, WorkspaceMember>,
   messages: WallieRunMessage[],
   options?: { attemptCount?: number; failure?: WallieRun["failure"] },
@@ -194,6 +199,9 @@ export function mapAgentRunRow(
       ? (memberIndex.get(row.triggered_by_member_id) ?? null)
       : null,
     requestedByMemberId: row.triggered_by_member_id,
+    requesterKind: row.requester_kind ?? null,
+    requesterServiceName: row.requesterServiceName ?? null,
+    requesterServicePrincipalId: row.requester_service_principal_id ?? null,
     runType: parseWallieRunMode(row.run_type),
     sandboxId: row.sandbox_id ?? null,
     sandboxProvider: row.sandbox_provider ?? null,
@@ -217,7 +225,16 @@ export function mapAgentRunRow(
 export function upsertWallieRun(runs: readonly WallieRun[], nextRun: WallieRun) {
   const nextRuns = runs.filter((run) => run.id !== nextRun.id);
 
-  nextRuns.push(nextRun);
+  // Live rows and action responses carry the service account's id, not its name.
+  const named =
+    nextRun.requesterServicePrincipalId && !nextRun.requesterServiceName
+      ? runs.find(
+          (run) =>
+            run.requesterServiceName &&
+            run.requesterServicePrincipalId === nextRun.requesterServicePrincipalId,
+        )
+      : undefined;
+  nextRuns.push(named ? { ...nextRun, requesterServiceName: named.requesterServiceName } : nextRun);
 
   return normalizeWallieRuns(nextRuns);
 }

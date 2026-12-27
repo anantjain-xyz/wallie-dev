@@ -137,6 +137,10 @@ select ok((select (session.workspace_id, session.factory_id, session.github_repo
   join public.agent_jobs job on job.id=(created.receipt->>'jobId')::uuid
   join public.agent_runs run on run.id=(created.receipt->>'runId')::uuid),
   'an explicit non-default factory pins its writer, named agent and specification without fabricating a human actor');
+select is((select row(run.requester_kind, run.requester_service_principal_id)::text
+  from original_machine_create created join public.agent_runs run on run.id=(created.receipt->>'runId')::uuid),
+  (select row('service', id)::text from creation_principal),
+  'the first run names the service account that requested it');
 select ok((select inputs.invoking_actor_member_id is null and inputs.credential_owner_member_id is null
   and (inputs.invoking_actor_service_principal_id, inputs.credential_owner_service_principal_id,
      inputs.execution_grant_id, inputs.execution_grant_version, inputs.budget_payer_member_id) =
@@ -184,6 +188,10 @@ select throws_ok($q$select pg_temp.machine_create(103,p_repo=>pg_temp.creation_i
   'an unknown repository gets the same refusal, so its existence is not revealed');
 select throws_ok($q$select pg_temp.machine_create(103,p_agent=>pg_temp.creation_id(40))$q$, 'PT422', null,
   'a different agent cannot replace the factory’s pinned implementation agent');
+
+select is((select row(run.requester_kind, run.requester_service_principal_id)::text
+  from original_browser_create created join public.agent_runs run on run.id=created.run_id),
+  row('human', null::uuid)::text, 'a session created in the browser has a human requester');
 
 create function pg_temp.start_cancel_generation(p_job_id uuid, p_attempt integer) returns uuid language plpgsql as $$
 begin

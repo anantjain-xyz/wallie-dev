@@ -246,6 +246,10 @@ select ok(exists(select 1 from review_receipt receipt join public.artifact_feedb
     and message.author_kind='service' and message.originating_member_id is null
     and message.originating_service_principal_id=batch.requested_by_service_principal_id),
   'machine feedback and conversation preserve service attribution and one immutable worker input');
+select is((select row(run.requester_kind, run.requester_service_principal_id)::text
+  from review_receipt receipt join public.agent_runs run on run.id=(receipt.value->>'runId')::uuid),
+  (select row('service', id)::text from feedback_principal),
+  'the run queued by machine feedback names the service account');
 select ok((select thread.status='open' and thread.revision=1 from review_blocker blocker
   join public.artifact_review_threads thread on thread.id=blocker.id),
   'machine feedback never changes human blocking thread disposition');
@@ -265,6 +269,9 @@ select ok((select (replay.value->>'replayed')::boolean and replay.value->>'feedb
 select ok((select question.answered_by_member_id=pg_temp.spec_id(3) and question.answered_by_service_principal_id is null
   from public.session_specification_clarifications question join human_answer_receipt answer on answer.clarification_id=question.id),
   'machine replay preserves the original human answer attribution');
+select is((select row(run.requester_kind, run.requester_service_principal_id)::text
+  from human_answer_receipt answer join public.agent_runs run on run.id=answer.run_id),
+  row('human', null::uuid)::text, 'the run queued by a human answer keeps its human requester after a machine replay');
 select throws_ok(
   $q$select pg_temp.machine_feedback('answer_clarification',109,pg_temp.answer_intent('clarification'))$q$,
   'P0003','The specification review changed. Refresh before answering.',
