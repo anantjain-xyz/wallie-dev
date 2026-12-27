@@ -84,7 +84,7 @@ test.describe("Settings workbench", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
-      // Links to a section land on its heading, as the Settings outline did.
+      // Links to a section land on its heading.
       await page.evaluate(() => {
         window.location.hash = "factories";
       });

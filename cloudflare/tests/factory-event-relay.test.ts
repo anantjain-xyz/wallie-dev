@@ -33,7 +33,8 @@ it("uses the fixed authenticated Node operation from Workerd without sending dat
   expect(request?.method).toBe("POST");
   expect(request?.headers.get("Authorization")).toBe(`Bearer ${secret}`);
   expect(request?.redirect).toBe("manual");
-  expect(request?.signal).toBeInstanceOf(AbortSignal);
+  // A native Request always has a signal, so look at the options themselves.
+  expect(vi.mocked(fetch).mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
   expect(request?.body).toBeNull();
 });
 

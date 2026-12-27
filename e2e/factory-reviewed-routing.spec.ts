@@ -8,7 +8,6 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod/v4";
 
 import {
@@ -57,11 +56,7 @@ test("activates a reviewed routing draft, audits a one-task override and preserv
   );
   test.setTimeout(360_000);
   const fixture = await seedFactoryAnalytics(baseURL);
-  const admin = createClient(
-    z.url().parse(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    z.string().min(1).parse(process.env.SUPABASE_SECRET_KEY),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const { admin } = fixture;
   const scope = {
     workspace_id: fixture.workspaceId,
     workspace_slug: fixture.slug,

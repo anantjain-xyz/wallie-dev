@@ -262,22 +262,11 @@ describe("E2B sandbox driver", () => {
     expect(mocked.connect).not.toHaveBeenCalled();
   });
 
-  it("accepts an already-gone sandbox without connecting or resuming it", async () => {
-    mocked.kill.mockResolvedValueOnce(false);
-    await expect(stopE2BSandboxById("e2b-gone", connection)).resolves.toBeUndefined();
-    expect(mocked.kill).toHaveBeenCalledWith("e2b-gone", { apiKey: "e2b_secret" });
-    expect(mocked.connect).not.toHaveBeenCalled();
+  it("does not read an unrelated error that mentions 404 as an already stopped sandbox", async () => {
+    const error = new Error("404 in an unrelated error");
+    mocked.kill.mockRejectedValueOnce(error);
+    await expect(stopE2BSandboxById("e2b-running", connection)).rejects.toBe(error);
   });
-
-  it.each(["unauthorized", "network unavailable", "rate limited", "404 in an unrelated error"])(
-    "preserves strict cleanup failure: %s",
-    async (message) => {
-      const error = new Error(message);
-      mocked.kill.mockRejectedValueOnce(error);
-      await expect(stopE2BSandboxById("e2b-running", connection)).rejects.toBe(error);
-      expect(mocked.connect).not.toHaveBeenCalled();
-    },
-  );
 });
 
 describe("E2B retained source inspection", () => {

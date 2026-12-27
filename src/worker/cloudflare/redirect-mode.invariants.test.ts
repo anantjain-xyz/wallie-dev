@@ -1,42 +1,21 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { relative, resolve } from "node:path";
 
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-const suffixes = ["", ".ts", ".tsx", ".mts", ".mjs", "/index.ts", "/index.tsx"];
+import { reachableModules } from "../../../test/support/runtime-modules";
 
-function resolveImport(from: string, specifier: string) {
-  if (!specifier.startsWith("@/") && !specifier.startsWith(".")) return undefined;
-  const base = specifier.startsWith("@/")
-    ? resolve("src", specifier.slice(2))
-    : resolve(dirname(from), specifier);
-  const target = suffixes
-    .map((suffix) => base + suffix)
-    .find((path) => existsSync(path) && statSync(path).isFile());
-  if (!target) throw new Error(`${from} imports ${specifier}, which this scan cannot follow.`);
-  return target;
-}
-
-/** Every module the Wrangler entry can load at runtime; `import type` and `export type` load nothing. */
+/** Every module the Wrangler entry can load at runtime, with its text. */
 function workerModules() {
   const config = ts.parseConfigFileTextToJson(
     "wrangler.jsonc",
     readFileSync("wrangler.jsonc", "utf8"),
   ).config as { main: string; alias: Record<string, string> };
-  const queue = [config.main, ...Object.values(config.alias)].map((path) => resolve(path));
-  const modules = new Map<string, string>();
-  for (let path = queue.pop(); path; path = queue.pop()) {
-    if (modules.has(path)) continue;
-    const text = readFileSync(path, "utf8");
-    modules.set(path, text);
-    const runtimeText = text.replace(/^(?:import|export) type [^;]*;/gm, "");
-    for (const { fileName } of ts.preProcessFile(runtimeText).importedFiles) {
-      const target = resolveImport(path, fileName);
-      if (target) queue.push(target);
-    }
-  }
-  return modules;
+  const paths = [config.main, ...Object.values(config.alias)].flatMap((path) =>
+    reachableModules(resolve(path)),
+  );
+  return new Map(paths.map((path) => [path, readFileSync(path, "utf8")]));
 }
 
 /** The source text of every value given to a `redirect` property, in a literal or by assignment. */
@@ -77,7 +56,8 @@ describe("redirect modes in the Cloudflare worker", () => {
       redirectValues(text).map((value) => `${relative(resolve("."), path)}: ${value}`),
     );
 
-    // Workerd throws on any other mode; a value this scan cannot read is an offender too.
+    // Workerd throws on any other mode, so refuse redirects with fetchRefusingRedirects
+    // from @/lib/http/refuse-redirects; a value this scan cannot read is an offender too.
     expect(
       options.filter((option) => !/: "(?:manual|follow)"(?: as const)?$/.test(option)),
     ).toEqual([]);

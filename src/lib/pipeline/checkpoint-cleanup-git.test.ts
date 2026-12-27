@@ -1,16 +1,16 @@
-import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 
 import { expect, it, vi } from "vitest";
+
+import { git, isolatedGit } from "../../../test/support/isolated-git";
 
 import {
   deleteRetainedCheckpointRefWithWorkspace,
   RetainedCheckpointRefConflictError,
 } from "./checkpoint-cleanup-git";
-import type { GitExecutor, SourceGitWorkspace } from "./source-delivery-git-core";
+import type { GitExecutor } from "./source-delivery-git-core";
 
 const retainedNamespaces = ["refs/wallie/checkpoints", "refs/heads/wallie/checkpoints"] as const;
 
@@ -18,8 +18,6 @@ function fixture(namespace: (typeof retainedNamespaces)[number] = retainedNamesp
   const root = mkdtempSync(join(tmpdir(), "wallie-checkpoint-cleanup-"));
   const source = join(root, "source");
   const remote = join(root, "remote.git");
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   git("init", "-q", "--initial-branch=main", source);
   git("-C", source, "config", "user.name", "Checkpoint cleanup test");
   git("-C", source, "config", "user.email", "test@example.com");
@@ -42,41 +40,14 @@ function fixture(namespace: (typeof retainedNamespaces)[number] = retainedNamesp
     beforeDelete: vi.fn(async () => {}),
   };
   git("--git-dir", remote, "update-ref", ref, headSha);
-  const workspaces: SourceGitWorkspace[] = [];
-  const dependencies = {
-    execGit: vi.fn<GitExecutor>((args, options) =>
-      promisify(execFile)(
-        "git",
-        args.map((arg) => (arg === input.remoteUrl ? `file://${remote}` : arg)),
-        { ...options, encoding: "utf8" },
-      ),
-    ),
-    createWorkspace: vi.fn(async () => {
-      const path = mkdtempSync(join(root, "isolated-"));
-      const workspace = {
-        path,
-        writeBundle: vi.fn(async () => {}),
-        close: vi.fn(async () => rmSync(path, { recursive: true, force: true })),
-      };
-      workspaces.push(workspace);
-      return workspace;
-    }),
-  };
   return {
     input,
     ref,
     base,
     git,
     remote,
-    dependencies,
+    ...isolatedGit(root, remote, input.remoteUrl),
     refs: () => git("--git-dir", remote, "for-each-ref", "--format=%(objectname) %(refname)"),
-    pushes: () => dependencies.execGit.mock.calls.filter(([args]) => args[0] === "push"),
-    expectClean: () => {
-      for (const workspace of workspaces) {
-        expect(workspace.close).toHaveBeenCalledTimes(1);
-        expect(existsSync(workspace.path)).toBe(false);
-      }
-    },
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
 }

@@ -1,32 +1,22 @@
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(
-  new URL("../../../scripts/prepare-aws-execution-roles.mjs", import.meta.url),
-);
+import { array, runOffline } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const common = ["--account-id", account, "--region", region];
-function run(command: string, component = "web", extra: string[] = [], base = common) {
-  return spawnSync(
-    process.execPath,
-    [script, command, ...base, "--component", component, ...extra],
+const run = (command: string, component = "web", extra: string[] = [], base = common) =>
+  runOffline(
+    "prepare-aws-execution-roles.mjs",
+    [command, ...base, "--component", component, ...extra],
     {
-      encoding: "utf8",
-      timeout: 5000,
-      env: {
-        NODE_ENV: "test",
-        PATH: "",
-        AWS_PROFILE: "must-not-be-used",
-        AWS_ACCESS_KEY_ID: "ambient-not-used",
-      },
+      AWS_PROFILE: "must-not-be-used",
+      AWS_ACCESS_KEY_ID: "ambient-not-used",
     },
   );
-}
 function artifact(command: string, component = "web", extra: string[] = []) {
   const result = run(command, component, extra);
   expect(result.status).toBe(0);
@@ -88,7 +78,6 @@ describe("AWS execution-role bootstrap", () => {
         ],
       });
       const policy = JSON.parse(put.PolicyDocument);
-      const array = (x: string | string[]) => (Array.isArray(x) ? x : [x]);
       expect(policy.Statement).toHaveLength(3);
       expect(policy.Statement.map((s: { Resource: string }) => s.Resource)).toEqual([
         "*",

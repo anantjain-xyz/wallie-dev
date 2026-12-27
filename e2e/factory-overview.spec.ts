@@ -64,9 +64,6 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     await expect(outcomes).toBeVisible();
     await expect(factory).toHaveAttribute("data-value", fixture.factoryId);
 
-    const retired = await page.request.get(`${workspace}/overview?${search}`, { maxRedirects: 0 });
-    expect(retired.status()).toBe(404);
-
     await page.goto(analytics);
     await expect(
       filters.getByRole("button", { name: /^Compare to previous \d+ days?$/ }),
@@ -171,15 +168,11 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    // "Overview" links lead to the Analytics overview (or a factory's), never the
-    // retired workspace Overview page.
+    // "Overview" links lead to the Analytics overview (or a factory's).
     const overviewLinks = drawer.getByRole("link", { name: "Overview", exact: true });
     await expect(
       overviewLinks.and(drawer.locator(`[href^="${analyticsPath}?"]`)).first(),
     ).toBeVisible();
-    await expect(overviewLinks.and(drawer.locator(`[href^="${workspace}/overview"]`))).toHaveCount(
-      0,
-    );
     await expect(drawer.getByRole("link", { name: "Analytics", exact: true })).toHaveAttribute(
       "aria-current",
       "page",

@@ -81,15 +81,14 @@ describe("Daytona control-plane policy", () => {
     expect(() => normalizeDaytonaApiUrl("https://daytona.acme.test/other")).toThrow(/not allowed/);
   });
 
-  it("rejects insecure URLs, embedded credentials, queries, and fragments", () => {
-    for (const value of [
-      "http://daytona.acme.test/api",
-      "https://user:pass@daytona.acme.test/api",
-      "https://daytona.acme.test/api?token=x",
-      "https://daytona.acme.test/api#fragment",
-    ]) {
-      expect(() => normalizeDaytonaApiUrl(value)).toThrow();
-    }
+  it.each([
+    ["http://daytona.acme.test/api", /must use HTTPS/],
+    ["https://user:pass@daytona.acme.test/api", /cannot contain credentials/],
+    ["https://daytona.acme.test/api?token=x", /cannot contain credentials/],
+    ["https://daytona.acme.test/api#fragment", /cannot contain credentials/],
+  ])("rejects %s even when its endpoint is approved", (url, reason) => {
+    process.env.WALLIE_DAYTONA_API_URL_ALLOWLIST = "https://daytona.acme.test/api";
+    expect(() => normalizeDaytonaApiUrl(url)).toThrow(reason);
   });
 
   it("reports stored connections rejected by the current allowlist as invalid", async () => {

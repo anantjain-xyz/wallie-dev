@@ -11,19 +11,16 @@ it("retains the leaf operation and numeric transport metadata through wrappers",
     "read_bundle",
     new Error(secret, { cause: { response: { status: 400 }, body: secret, code: secret } }),
   );
-  try {
-    await withPublicationOperation("restore_push", async () => {
-      throw failure;
-    });
-  } catch (error) {
-    expect(error).toBe(failure);
-    expect(publicationFailureDiagnostic(error)).toEqual({
-      operation: "read_bundle",
-      errorCode: "operation_failed",
-      message: "Checkpoint publication operation failed.",
-      httpStatus: 400,
-    });
-  }
+  const caught = await withPublicationOperation("restore_push", async () => {
+    throw failure;
+  }).catch((error: unknown) => error);
+  expect(caught).toBe(failure);
+  expect(publicationFailureDiagnostic(caught)).toEqual({
+    operation: "read_bundle",
+    errorCode: "operation_failed",
+    message: "Checkpoint publication operation failed.",
+    httpStatus: 400,
+  });
 });
 
 it("retains allowlisted database codes and fixed messages without logging error contents", () => {

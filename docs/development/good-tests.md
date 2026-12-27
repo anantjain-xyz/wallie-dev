@@ -11,7 +11,7 @@ This list adds to the [bug-fix invariants](bug-fix-invariants/README.md), which 
 | `src/lib/supabase/migration-versions.test.ts`                            | Two migrations with the same version, on several pull requests                   |
 | `src/lib/factory-client-examples/contract.test.ts`                       | A generated API client that was stale after an API change                        |
 | `src/verifiers/frozen-lint-violations.test.ts`                           | Stale entries in the frozen lint list                                            |
-| `src/worker/cloudflare/redirect-mode.test.ts`                            | `redirect: "error"` in code the Cloudflare worker loads, where it is unsupported |
+| `src/worker/cloudflare/redirect-mode.invariants.test.ts`                 | `redirect: "error"` in code the Cloudflare worker loads, where it is unsupported |
 | `src/features/sessions/list/session-row-actions.invariants.test.tsx`     | A session shown in the wrong list after an archive and Undo                      |
 | `src/features/sessions/list/sessions-page-client.accessibility.test.tsx` | A tooltip over the phone sheet that swallowed the first Escape                   |
 | `src/features/sessions/detail/session-detail-page-client.test.ts`        | Approval that sent no request for the pinned artifact                            |

@@ -165,7 +165,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     await newPrincipal.click();
     const principalDialog = page.getByRole("dialog", { name: "New service principal", ...name });
     await expect(principalDialog).toHaveAccessibleDescription(
-      /^(?:Create an identity in Product delivery\. This does not grant access or issue credentials|Creates an identity in Product delivery without granting access or issuing credentials)\.$/,
+      "Creates an identity in Product delivery without granting access or issuing credentials.",
     );
     await expect(principalName).toBeFocused();
     expect(
