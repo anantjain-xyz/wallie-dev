@@ -5,6 +5,7 @@ import { z } from "zod/v4";
 
 import { Constants, type Database, type Json } from "@/lib/supabase/database.types";
 
+import { externalId } from "./setup-contracts";
 import { rateLimitBackoff } from "./rate-limit-backoff";
 
 type Admin = Pick<SupabaseClient<Database>, "rpc">;
@@ -12,11 +13,6 @@ type Provider = Database["public"]["Enums"]["connector_provider"];
 type Settlement = Database["public"]["Functions"]["settle_connector_outbound_delivery"]["Args"];
 const rpcTimeoutMs = 5_000;
 
-const providerId = z
-  .string()
-  .min(1)
-  .max(256)
-  .regex(/^[^\s\p{Cc}]+$/u);
 const jsonObject = z.record(z.string(), z.json());
 const storedContent = z.custom<Record<string, Json>>(
   (value) => jsonObject.safeParse(value).success,
@@ -27,8 +23,8 @@ const claimFields = z.object({
   lease_expires_at: z.iso.datetime({ offset: true }),
   kind: z.enum(["sending", "observing"]),
   provider: z.enum(Constants.public.Enums.connector_provider),
-  external_resource_id: providerId,
-  external_thread_id: providerId,
+  external_resource_id: externalId,
+  external_thread_id: externalId,
   content: storedContent,
   installation_id: z.uuid(),
   installation_generation: z.number().int().positive(),
@@ -40,7 +36,7 @@ const claimFields = z.object({
 const claim = z
   .discriminatedUnion("operation", [
     claimFields.extend({ operation: z.literal("reply"), edit_target: z.null() }),
-    claimFields.extend({ operation: z.literal("edit"), edit_target: providerId }),
+    claimFields.extend({ operation: z.literal("edit"), edit_target: externalId }),
     claimFields.extend({ operation: z.literal("linear_status"), edit_target: z.null() }),
   ])
   .refine((row) => row.operation !== "linear_status" || row.provider === "linear")
@@ -67,14 +63,14 @@ const claim = z
   }));
 
 export type ConnectorOutboundTarget = z.output<typeof claim>["target"];
-type Limited =
+export type Limited =
   | { kind: "rate_limited"; retryAfterSeconds?: number }
   | { kind: "credential_unavailable" };
-type SendResult =
+export type SendResult =
   | { kind: "sent"; providerReplyId: string }
   | { kind: "not_sent" | "uncertain" | "rejected" }
   | Limited;
-type Observation =
+export type Observation =
   | { kind: "found"; providerReplyId: string }
   | { kind: "absent" | "inconclusive" }
   | Limited;

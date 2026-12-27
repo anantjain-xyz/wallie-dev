@@ -105,8 +105,6 @@ export function createBotSessionEventDrainer({
       });
       return true;
     },
-    /** Whether a drain is running now. */
-    running: () => running,
     /** Whether the last finished drain left events behind. */
     hasMore: () => lastHasMore,
   };

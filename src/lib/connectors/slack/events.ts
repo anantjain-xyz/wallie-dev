@@ -2,16 +2,17 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod/v4";
 import {
+  isLaterSlackTimestamp,
   slackAppIdSchema,
   slackChannelIdSchema,
   slackTeamIdSchema,
+  slackTimestampSchema,
   slackUserIdSchema,
 } from "./contracts";
 
 export const slackEventMaxBytes = 256_000;
 const signatureWindowSeconds = 300;
 const maxMessageLength = 8_000;
-const timestamp = z.string().regex(/^[1-9][0-9]{0,11}\.[0-9]{6}$/);
 const eventId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const optionalTeam = slackTeamIdSchema.nullish();
 const sharedFlags = {
@@ -46,26 +47,26 @@ const messageScope = z.object({
   ...sharedFlags,
 });
 const messageSnapshot = messageScope.extend({
-  ts: timestamp,
+  ts: slackTimestampSchema,
   user: slackUserIdSchema,
-  thread_ts: timestamp.optional(),
+  thread_ts: slackTimestampSchema.optional(),
   text: z.string().optional(),
 });
 const eventBody = messageScope.extend({
   type: z.enum(["app_mention", "message"]),
   channel: slackChannelIdSchema,
   hidden: z.boolean().optional(),
-  ts: timestamp.optional(),
+  ts: slackTimestampSchema.optional(),
   user: slackUserIdSchema.optional(),
-  thread_ts: timestamp.optional(),
+  thread_ts: slackTimestampSchema.optional(),
   text: z.string().optional(),
-  event_ts: timestamp.optional(),
-  deleted_ts: timestamp.optional(),
+  event_ts: slackTimestampSchema.optional(),
+  deleted_ts: slackTimestampSchema.optional(),
   message: z.unknown(),
   previous_message: z.unknown(),
 });
 const editedMessage = messageSnapshot.extend({
-  edited: z.object({ user: slackUserIdSchema, ts: timestamp }),
+  edited: z.object({ user: slackUserIdSchema, ts: slackTimestampSchema }),
 });
 /** Slack revoked the app (every token) or specific tokens for this team. */
 const lifecycleEvent = z.discriminatedUnion("type", [
@@ -180,10 +181,6 @@ function inLocalChannel(scope: z.output<typeof messageScope>, { teamId, channelI
   );
 }
 
-function follows(later: string, earlier: string): boolean {
-  return later.length === earlier.length ? later > earlier : later.length > earlier.length;
-}
-
 function cleanMessageText(text: string | undefined): string | null {
   if (!text?.trim()) return null;
   const safe = text.replace(/[\u0000\uD800-\uDFFF]/gu, "�");
@@ -200,7 +197,7 @@ function normalizeMessage(
   if (event.type === "message" && event.subtype === "message_deleted") {
     const messageTs = event.deleted_ts;
     const versionTs = event.event_ts ?? event.ts;
-    if (!messageTs || !versionTs || !follows(versionTs, messageTs)) return ignored;
+    if (!messageTs || !versionTs || !isLaterSlackTimestamp(versionTs, messageTs)) return ignored;
     if (event.previous_message == null) {
       return { ...scope, action: "deleted", messageTs, threadTs: null, versionTs, actorId: null };
     }
@@ -226,7 +223,10 @@ function normalizeMessage(
     const revised = editedMessage.safeParse(event.message);
     if (!revised.success || !isHumanMessage(revised.data, scope)) return ignored;
     const message = revised.data;
-    if (message.edited.user !== message.user || !follows(message.edited.ts, message.ts))
+    if (
+      message.edited.user !== message.user ||
+      !isLaterSlackTimestamp(message.edited.ts, message.ts)
+    )
       return ignored;
 
     let threadTs = message.thread_ts;
@@ -279,7 +279,7 @@ function isHumanMessage(message: z.output<typeof messageSnapshot>, scope: EventS
     inLocalChannel(message, scope) &&
     !message.subtype &&
     message.user !== "USLACKBOT" &&
-    (!message.thread_ts || !follows(message.thread_ts, message.ts))
+    (!message.thread_ts || !isLaterSlackTimestamp(message.thread_ts, message.ts))
   );
 }
 

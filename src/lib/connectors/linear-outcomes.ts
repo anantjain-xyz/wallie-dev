@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod/v4";
 
 import { buildAppUrl } from "@/lib/app-url";
+import { responseSchema } from "@/lib/connectors/linear-discovery";
 import {
   drainConnectorOutboundDeliveries,
   type ConnectorOutboundAdapter,
@@ -107,12 +108,6 @@ const statusWrite = z.object({
     issue: node.extend({ state: node }).nullable(),
   }),
 });
-const graphResponse = z.object({
-  data: z.unknown().optional(),
-  errors: z
-    .array(z.object({ extensions: z.object({ code: z.string().optional() }).optional() }))
-    .optional(),
-});
 
 const issueFields = "id archivedAt trashed team { id } project { id }";
 const commentScopeQuery = /* GraphQL */ `
@@ -202,7 +197,7 @@ function providerRequests(key: string, fetcher: typeof fetch, signal: AbortSigna
       // Linear reports a GraphQL refusal, including RATELIMITED, with HTTP 400 and an error body.
       if (!response.ok && response.status !== 400) return { kind: "unknown" };
 
-      const payload = graphResponse.parse(await response.json());
+      const payload = responseSchema.parse(await response.json());
       if (payload.errors?.length) {
         // Partial mutation results never establish that a write did not happen.
         if (payload.data == null) {

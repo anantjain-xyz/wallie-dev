@@ -126,7 +126,7 @@ const NOTICE_KINDS: ReadonlySet<string> = new Set<BotNoticeCode>([
 ]);
 const TURN_ERROR_CODES: ReadonlySet<string> = new Set(BOT_TURN_ERROR_CODES);
 
-function isTurnErrorCode(code: string): code is BotTurnErrorCode {
+export function isTurnErrorCode(code: string): code is BotTurnErrorCode {
   return TURN_ERROR_CODES.has(code);
 }
 

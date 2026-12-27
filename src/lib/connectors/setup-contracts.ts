@@ -6,7 +6,7 @@ const uuid = z.uuid().toLowerCase();
 const provider = z.enum(["github", "linear", "slack"]);
 const revision = z.number().int().nonnegative();
 const generation = revision.positive();
-const externalId = z
+export const externalId = z
   .string()
   .min(1)
   .max(256)

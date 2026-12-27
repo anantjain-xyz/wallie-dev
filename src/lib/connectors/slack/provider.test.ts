@@ -142,7 +142,12 @@ describe("Slack authorization URLs", () => {
       nonce,
     });
     expect(() =>
-      buildSlackInstallUrl({ clientId, redirectUri: "http://wallie.example.test", state }),
+      buildSlackInstallUrl({
+        clientId,
+        redirectUri: "http://wallie.example.test",
+        state,
+        teamId: workspace,
+      }),
     ).toThrow("The Slack request is invalid.");
   });
 });

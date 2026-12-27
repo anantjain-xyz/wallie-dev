@@ -195,15 +195,13 @@ function httpsCallback(value: string) {
 
 function authorizationUrl(
   path: "/oauth/v2/authorize" | "/openid/connect/authorize",
-  input: { clientId: string; redirectUri: string; state: string; teamId?: string },
+  input: { clientId: string; redirectUri: string; state: string; teamId: string },
 ) {
   const url = new URL(path, slackOrigin);
   url.searchParams.set("client_id", parse(opaqueValue, input.clientId, "invalid_request"));
   url.searchParams.set("redirect_uri", httpsCallback(input.redirectUri));
   url.searchParams.set("state", parse(stateValue, input.state, "invalid_request"));
-  if (input.teamId !== undefined) {
-    url.searchParams.set("team", parse(teamId, input.teamId, "invalid_request"));
-  }
+  url.searchParams.set("team", parse(teamId, input.teamId, "invalid_request"));
   return url;
 }
 
@@ -211,7 +209,7 @@ export function buildSlackInstallUrl(input: {
   clientId: string;
   redirectUri: string;
   state: string;
-  teamId?: string;
+  teamId: string;
 }) {
   const url = authorizationUrl("/oauth/v2/authorize", input);
   url.searchParams.set("scope", slackRequestedScopes.join(","));
@@ -350,27 +348,23 @@ function codeExchangeForm(input: CodeExchange) {
 
 async function verifyBot(
   client: ReturnType<typeof slackClient>,
-  input: { botAccessToken: string; teamId: string; botUserId?: string },
+  input: { botAccessToken: string; teamId: string; botUserId: string },
 ) {
   const token = parse(opaqueValue, input.botAccessToken, "invalid_request");
   const expected = parse(teamId, input.teamId, "invalid_request");
-  const expectedBot =
-    input.botUserId === undefined ? null : parse(userId, input.botUserId, "invalid_request");
+  const expectedBot = parse(userId, input.botUserId, "invalid_request");
   const actual = await client.api("auth.test", authTestResponse, { token });
-  if (actual.team_id !== expected || (expectedBot !== null && actual.user_id !== expectedBot)) {
+  if (actual.team_id !== expected || actual.user_id !== expectedBot) {
     throw new SlackProviderError("scope_mismatch");
   }
 }
 
 export async function exchangeSlackInstallCode(
-  input: CodeExchange & { appId: string; expectedTeamId?: string },
+  input: CodeExchange & { appId: string; expectedTeamId: string },
   fetcher: typeof fetch = fetch,
 ) {
   const expectedAppId = parse(appId, input.appId, "invalid_request");
-  const expectedTeamId =
-    input.expectedTeamId === undefined
-      ? null
-      : parse(teamId, input.expectedTeamId, "invalid_request");
+  const expectedTeamId = parse(teamId, input.expectedTeamId, "invalid_request");
   const client = slackClient(fetcher);
   const grant = await client.api("oauth.v2.access", botTokenResponse, {
     form: codeExchangeForm(input),
@@ -383,7 +377,7 @@ export async function exchangeSlackInstallCode(
   ) {
     throw new SlackProviderError("unsupported_installation");
   }
-  if (grant.app_id !== expectedAppId || (expectedTeamId && grant.team.id !== expectedTeamId)) {
+  if (grant.app_id !== expectedAppId || grant.team.id !== expectedTeamId) {
     throw new SlackProviderError("scope_mismatch");
   }
   const grantedScopes = [
@@ -534,7 +528,7 @@ export async function exchangeSlackIdentityCode(
 type BotScope = {
   botAccessToken: string;
   teamId: string;
-  botUserId?: string;
+  botUserId: string;
   assertCurrent?: AuthorizationGuard;
 };
 

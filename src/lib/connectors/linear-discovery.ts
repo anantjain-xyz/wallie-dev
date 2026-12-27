@@ -77,7 +77,7 @@ const pageSchema = z.object({
     pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: cursor.nullable() }),
   }),
 });
-const responseSchema = z.object({
+export const responseSchema = z.object({
   data: z.unknown().optional(),
   errors: z
     .array(z.object({ extensions: z.object({ code: z.string().optional() }).optional() }))

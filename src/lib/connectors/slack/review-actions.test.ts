@@ -79,7 +79,6 @@ describe("Slack review action drain", () => {
 
     await expect(
       drainSlackReviewActionBatch(client, {
-        workspaceId: claim.workspace_id,
         isShuttingDown: () => draining,
       }),
     ).resolves.toEqual({ applied: 1, hasMore: false });
@@ -87,7 +86,7 @@ describe("Slack review action drain", () => {
     expect(outbound).toEqual([
       {
         path: claimRpc,
-        args: { p_workspace_id: claim.workspace_id },
+        args: {},
         signal: expect.any(AbortSignal),
       },
       {

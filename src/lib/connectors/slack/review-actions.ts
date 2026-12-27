@@ -23,7 +23,7 @@ const claimResult = z.discriminatedUnion("kind", [
 const rpcTimeoutMs = 5_000;
 
 type Admin = SupabaseClient<Database>;
-type DrainInput = { workspaceId?: string; isShuttingDown?: () => boolean };
+type DrainInput = { isShuttingDown?: () => boolean };
 const batchSize = 4;
 
 export async function drainSlackReviewActionBatch(admin: Admin, input: DrainInput = {}) {
@@ -32,10 +32,7 @@ export async function drainSlackReviewActionBatch(admin: Admin, input: DrainInpu
   for (; claims < batchSize; claims++) {
     if (input.isShuttingDown?.()) break;
     const claimed = await admin
-      .rpc(
-        "claim_slack_review_action",
-        input.workspaceId ? { p_workspace_id: input.workspaceId } : {},
-      )
+      .rpc("claim_slack_review_action")
       .abortSignal(AbortSignal.timeout(rpcTimeoutMs));
     if (claimed.error) throw new Error("Could not claim a Slack review action.");
     if (!claimed.data[0]) break;

@@ -218,14 +218,6 @@ export function linearCatalogProvider(encryptedKey: string, signal: AbortSignal)
   }
 
   return {
-    async tenant() {
-      const { organization } = await query(
-        "query ConnectorLinearTenant { organization { id name } }",
-        {},
-        z.object({ organization: linearNode }),
-      );
-      return { id: organization.id, label: organization.name };
-    },
     /** The organization plus whether this key's user is a Linear admin, for connector setup. */
     async connectAuthority() {
       const { organization, viewer } = await query(

@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import type { BotToolCall } from "./openrouter";
+
 /**
  * Incremental reading of a streamed chat completion (server-sent events). The
  * parts of a chat completion the bot uses are assembled from the chunks:
@@ -16,17 +18,11 @@ import { z } from "zod";
  * choice only (index 0), at most 16 tool calls.
  */
 
-export type BotStreamToolCall = {
-  id: string;
-  type: "function";
-  function: { name: string; arguments: string };
-};
-
 export type BotStreamResult =
   | {
       kind: "completed";
       content: string;
-      toolCalls: BotStreamToolCall[];
+      toolCalls: BotToolCall[];
       finishReason: string;
       /** The raw `usage` object of the last chunk that carried one. */
       usage: unknown;
@@ -228,7 +224,7 @@ export async function readBotCompletionStream(
   if (failed) return { kind: "unavailable", usage };
   // The connection closed before the provider said how the answer ended.
   if (finishReason === null) return { kind: "unavailable", usage };
-  const toolCalls: BotStreamToolCall[] = [];
+  const toolCalls: BotToolCall[] = [];
   for (const call of calls) {
     const parsed = assembledToolCallSchema.safeParse({
       id: call.id,

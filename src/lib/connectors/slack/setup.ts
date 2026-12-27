@@ -23,7 +23,7 @@ import {
 } from "./provider";
 
 type Admin = SupabaseClient<Database>;
-type Scope = {
+export type Scope = {
   p_workspace_id: string;
   p_factory_id: string;
   p_actor_user_id: string;

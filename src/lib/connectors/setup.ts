@@ -23,6 +23,7 @@ import { SlackProviderError } from "@/lib/connectors/slack/provider";
 import {
   readMappedSlackChannelCatalog,
   readSlackConnectorSetup,
+  type Scope,
   SlackSetupFailure,
   verifyMappedSlackChannel,
 } from "@/lib/connectors/slack/setup";
@@ -36,11 +37,6 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 
 type Admin = SupabaseClient<Database>;
-type Scope = {
-  p_workspace_id: string;
-  p_factory_id: string;
-  p_actor_user_id: string;
-};
 
 class ConnectorSetupFailure extends Error {
   constructor(

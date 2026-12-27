@@ -57,8 +57,6 @@ type StepState = {
   published: string;
   /** No more deltas for this step: it ended, or an event of it was lost. */
   stopped: boolean;
-  /** An event of this step was lost: later ones would arrive out of order. */
-  broken: boolean;
   timer: ReturnType<typeof setTimeout> | null;
 };
 
@@ -127,8 +125,7 @@ export function createBotReplyPublisher({
   lost.addEventListener("abort", close, { once: true });
 
   const markBroken = (step: number) => {
-    if (current?.step === step && !current.broken) {
-      current.broken = true;
+    if (current?.step === step) {
       current.stopped = true;
       if (current.timer) clearTimeout(current.timer);
       current.timer = null;
@@ -226,7 +223,6 @@ export function createBotReplyPublisher({
       raw: "",
       published: "",
       stopped: false,
-      broken: false,
       timer: null,
     };
     current = state;

@@ -1,10 +1,6 @@
+import { BOT_CONTEXT_RECORD_LIMITS, type BotLogMessage } from "./contracts";
 import {
-  BOT_CONTEXT_RECORD_LIMITS,
-  BOT_TURN_ERROR_CODES,
-  type BotLogMessage,
-  type BotTurnErrorCode,
-} from "./contracts";
-import {
+  isTurnErrorCode,
   parseBotBrief,
   parseBotCard,
   parseBotCardResolution,
@@ -62,7 +58,6 @@ export type BotContextRecord = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const CODE = /^[a-z0-9][a-z0-9_.-]{0,63}$/u;
-const TURN_ERROR_CODES: ReadonlySet<string> = new Set(BOT_TURN_ERROR_CODES);
 
 /**
  * The first `limit` code points of `value`, and when it is longer an explicit
@@ -245,14 +240,10 @@ function noticeRecord(row: BotLogMessage) {
       notice: clipLine(event.sentence, limits.maxSentenceChars),
     };
   const errorCode = row.payload.error_code;
-  if (
-    row.payload.final === true &&
-    typeof errorCode === "string" &&
-    TURN_ERROR_CODES.has(errorCode)
-  )
+  if (row.payload.final === true && typeof errorCode === "string" && isTurnErrorCode(errorCode))
     return {
       type: "reply_failed",
-      error_code: errorCode as BotTurnErrorCode,
+      error_code: errorCode,
       notice: clipLine(row.body_md, limits.maxSentenceChars),
     };
   const body = row.body_md.trim();

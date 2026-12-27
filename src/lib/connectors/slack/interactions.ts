@@ -1,8 +1,10 @@
 import { z } from "zod/v4";
 import {
+  isLaterSlackTimestamp,
   slackAppIdSchema,
   slackChannelIdSchema,
   slackTeamIdSchema,
+  slackTimestampSchema,
   slackUserIdSchema,
 } from "./contracts";
 
@@ -22,7 +24,6 @@ const modalContext = z
       ? { contextId: parts[0], bindingNonce: undefined }
       : { contextId: parts[1], bindingNonce: parts[2] },
   );
-const slackTs = z.string().regex(/^[1-9][0-9]{0,11}\.[0-9]{6}$/);
 // Slack issues one per interaction. Nothing but Slack may receive the reply.
 const responseUrl = z.url({ protocol: /^https$/, hostname: /^hooks\.slack\.com$/ }).max(2_048);
 const triggerId = z.string().regex(/^[A-Za-z0-9_.-]{1,512}$/);
@@ -43,7 +44,7 @@ const actionKind = z.object({
 const buttonAction = actionKind.extend({
   type: z.literal("button"),
   value: targetId,
-  action_ts: slackTs,
+  action_ts: slackTimestampSchema,
 });
 const blockActions = identity.extend({
   actions: z.tuple([buttonAction]),
@@ -51,8 +52,8 @@ const blockActions = identity.extend({
   container: z.object({
     type: z.literal("message"),
     channel_id: slackChannelIdSchema,
-    message_ts: slackTs,
-    thread_ts: slackTs.nullish(),
+    message_ts: slackTimestampSchema,
+    thread_ts: slackTimestampSchema.nullish(),
     is_ephemeral: z.boolean().optional(),
     is_app_unfurl: z.boolean().optional(),
   }),
@@ -60,8 +61,8 @@ const blockActions = identity.extend({
   message: z
     .object({
       type: z.literal("message").optional(),
-      ts: slackTs,
-      thread_ts: slackTs.nullish(),
+      ts: slackTimestampSchema,
+      thread_ts: slackTimestampSchema.nullish(),
       app_id: slackAppIdSchema.nullish(),
     })
     .nullish(),
@@ -150,10 +151,6 @@ function resolveIdentity(
   return { appId, teamId, userId: data.user.id };
 }
 
-function isAfter(later: string, earlier: string): boolean {
-  return later.length === earlier.length ? later > earlier : later.length > earlier.length;
-}
-
 function readButton(raw: unknown, expectedAppId: string): SlackInteraction | null {
   const result = blockActions.safeParse(raw);
   if (!result.success) return null;
@@ -174,8 +171,8 @@ function readButton(raw: unknown, expectedAppId: string): SlackInteraction | nul
     (data.container.thread_ts &&
       data.message?.thread_ts &&
       data.container.thread_ts !== data.message.thread_ts) ||
-    (threadTs && isAfter(threadTs, messageTs)) ||
-    isAfter(messageTs, action.action_ts)
+    (threadTs && isLaterSlackTimestamp(threadTs, messageTs)) ||
+    isLaterSlackTimestamp(messageTs, action.action_ts)
   ) {
     return null;
   }

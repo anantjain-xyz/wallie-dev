@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 
+import type { Limited, Observation, SendResult } from "@/lib/connectors/outbound";
 import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 
 const slackOrigin = "https://slack.com";
@@ -53,18 +54,6 @@ export type SlackOutboundTransportInput = z.input<typeof scopeSchema> & {
   fetcher?: typeof fetch;
   checkAuthority?: CheckAuthority;
 };
-
-type Limited =
-  | { kind: "rate_limited"; retryAfterSeconds?: number }
-  | { kind: "credential_unavailable" };
-export type SlackOutboundSendResult =
-  | { kind: "sent"; providerReplyId: string }
-  | { kind: "not_sent" | "uncertain" | "rejected" }
-  | Limited;
-export type SlackOutboundObservation =
-  | { kind: "found"; providerReplyId: string }
-  | { kind: "absent" | "inconclusive" }
-  | Limited;
 
 type Scope = z.output<typeof scopeSchema> & {
   deadlineMs: number;
@@ -260,8 +249,7 @@ async function readJson(response: Response): Promise<unknown> {
       }
       body += decoder.decode(next.value, { stream: true });
     }
-    const parsed: unknown = JSON.parse(body + decoder.decode());
-    return parsed;
+    return JSON.parse(body + decoder.decode());
   } finally {
     reader.releaseLock();
   }
@@ -470,7 +458,7 @@ async function readExactReply(scope: VerifiedScope, signal: AbortSignal, replyTs
   return { kind: "read", value: reply } as const;
 }
 
-function beforeWrite(failure: Failure): SlackOutboundSendResult {
+function beforeWrite(failure: Failure): SendResult {
   if (failure.kind === "rate_limited" || failure.kind === "credential_unavailable") return failure;
   if (failure.kind === "authority_unavailable") return { kind: "credential_unavailable" };
   if (failure.kind === "refused") {
@@ -480,13 +468,13 @@ function beforeWrite(failure: Failure): SlackOutboundSendResult {
   return { kind: "not_sent" };
 }
 
-function afterWrite(failure: Failure): SlackOutboundSendResult {
+function afterWrite(failure: Failure): SendResult {
   if (failure.kind === "not_started") return { kind: "not_sent" };
   const result = beforeWrite(failure);
   return result.kind === "not_sent" ? { kind: "uncertain" } : result;
 }
 
-function missedRead(failure: Failure): SlackOutboundObservation {
+function missedRead(failure: Failure): Observation {
   return failure.kind === "rate_limited" || failure.kind === "credential_unavailable"
     ? failure
     : { kind: "inconclusive" };
@@ -495,7 +483,7 @@ function missedRead(failure: Failure): SlackOutboundObservation {
 export async function sendSlackOutbound(
   input: SlackOutboundTransportInput,
   signal: AbortSignal,
-): Promise<SlackOutboundSendResult> {
+): Promise<SendResult> {
   const candidate = parseScope(input);
   if (!candidate) return { kind: "rejected" };
   if (signal.aborted || Date.now() >= candidate.deadlineMs) return { kind: "not_sent" };
@@ -553,10 +541,7 @@ export async function sendSlackOutbound(
   return { kind: "sent", providerReplyId: ts };
 }
 
-async function observeCreate(
-  scope: VerifiedScope,
-  signal: AbortSignal,
-): Promise<SlackOutboundObservation> {
+async function observeCreate(scope: VerifiedScope, signal: AbortSignal): Promise<Observation> {
   const oldest = slackTimestamp(Math.max(0, scope.authorizedMs - clockSkewMs));
   const latest = slackTimestamp(Date.now() + clockSkewMs);
   const visited = new Set<string>();
@@ -592,7 +577,7 @@ async function observeCreate(
 export async function observeSlackOutbound(
   input: SlackOutboundTransportInput,
   signal: AbortSignal,
-): Promise<SlackOutboundObservation> {
+): Promise<Observation> {
   const candidate = parseScope(input);
   if (!candidate || signal.aborted || Date.now() >= candidate.deadlineMs)
     return { kind: "inconclusive" };

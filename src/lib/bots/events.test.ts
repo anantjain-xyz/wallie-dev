@@ -146,10 +146,8 @@ describe("createBotSessionEventDrainer", () => {
     expect(drainer.run()).toBe(true);
     expect(drainer.run()).toBe(false);
     expect(drain).toHaveBeenCalledTimes(1);
-    expect(drainer.running()).toBe(true);
     release(done(true));
     await Promise.all(runs);
-    expect(drainer.running()).toBe(false);
     expect(drainer.hasMore()).toBe(true);
 
     expect(drainer.run()).toBe(true);
@@ -169,7 +167,6 @@ describe("createBotSessionEventDrainer", () => {
     expect(tracked).toHaveLength(1);
     await tracked[0];
     // A failed drain frees the slot for the next dispatch.
-    expect(drainer.running()).toBe(false);
     expect(drainer.run()).toBe(true);
   });
 

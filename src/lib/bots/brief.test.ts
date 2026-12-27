@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 
 import { buildBotBriefMessages } from "./brief";
 import {
-  BOT_BRIEF_EVENTS,
   BOT_BRIEF_LIMITS,
   botBriefMark,
   botTurnBriefSchema,
@@ -52,9 +51,8 @@ const brief: BotTurnBrief = botTurnBriefSchema.parse({
 });
 
 describe("brief contracts", () => {
-  it("pins the daily cap and the events that SQL mirrors", () => {
+  it("pins the daily cap that SQL mirrors and the events that get a brief", () => {
     expect(BOT_BRIEF_LIMITS.perBotRollingDay).toBe(20);
-    expect(BOT_BRIEF_EVENTS).toEqual(["review_ready", "clarification_asked", "run_failed"]);
     const migration = readFileSync("supabase/migrations/20261220204600_bot_briefs.sql", "utf8");
     expect(migration).toMatch(/\n {2}select 20\n\$\$;/u);
     expect(migration).toMatch(
@@ -102,7 +100,7 @@ describe("buildBotBriefMessages", () => {
     const event = system.lastIndexOf("Source: bot.briefEvent");
     expect(rule).toBeGreaterThan(system.indexOf("In this turn you can only read."));
     expect(event).toBeGreaterThan(rule);
-    expect(system).toContain(`at most ${String(BOT_BRIEF_LIMITS.maxBriefWords)} words`);
+    expect(system).toContain("at most 120 words");
     expect(system).toContain("Do not ask the member questions that you could answer by reading.");
     expect(system).toContain("never say or suggest that you did, will or can act");
     // The injection attempt in the title is inside the untrusted block only.
