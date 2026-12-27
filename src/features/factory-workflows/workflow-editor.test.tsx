@@ -6,9 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import { compileWorkflowGraph } from "@/lib/factory-definitions/workflow-compiler";
-import { workflowGraphSchema } from "@/lib/factory-definitions/workflow-schema";
 import {
-  workflowAuthoringGraphSchema,
+  workflowDraftGraphSchema,
+  workflowGraphSchema,
+} from "@/lib/factory-definitions/workflow-schema";
+import {
   type WorkflowAuthoringSnapshot,
   type WorkflowEditorCatalog,
 } from "@/lib/factory-workflows/authoring-contracts";
@@ -573,7 +575,7 @@ it("keeps selected template roles available after the starter graph is edited", 
   fetch.mockImplementationOnce(async (_, options) => {
     const command = JSON.parse(String(options?.body));
     expect(command.action).toBe("save");
-    const graph = workflowAuthoringGraphSchema.parse(command.graph);
+    const graph = workflowDraftGraphSchema.parse(command.graph);
     expect(graph.entryNodeId).toBe("confirm-scope");
     expect(JSON.stringify(graph)).not.toContain(profile.id);
     const saved: WorkflowAuthoringSnapshot = {
@@ -678,7 +680,7 @@ it.each([
     const command = JSON.parse(String(options?.body));
     expect(command.action).toBe("save");
     expect(command.expected.baseDefinition).toEqual(base);
-    const graph = workflowAuthoringGraphSchema.parse(command.graph);
+    const graph = workflowDraftGraphSchema.parse(command.graph);
     expect(graph.entryNodeId).toBe("confirm-scope");
     expect(graph.nodes).toContainEqual({
       id: "triage.route",

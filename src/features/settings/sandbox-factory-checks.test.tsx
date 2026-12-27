@@ -44,14 +44,12 @@ function listResponse(
   overrides: Partial<SandboxConnectionFactoryChecksResponse> = {},
 ): SandboxConnectionFactoryChecksResponse {
   return {
-    provider: "e2b",
     connectionRevision: "revision-2",
     hasFactoryDefinitions: true,
     factories: [
       {
         id: factoryId,
         name: "Payments",
-        isDefault: true,
         definitions: [
           {
             kind: "revision",
@@ -65,7 +63,6 @@ function listResponse(
                 isDefinitionAgent: true,
                 stageNames: ["Plan", "Build"],
                 latestCheck: check("success", "revision-1"),
-                status: "stale",
               },
             ],
           },
@@ -81,7 +78,6 @@ function listResponse(
                 isDefinitionAgent: true,
                 stageNames: ["Build"],
                 latestCheck: null,
-                status: "never_run",
               },
             ],
           },
@@ -90,7 +86,6 @@ function listResponse(
       {
         id: otherFactoryId,
         name: "Docs",
-        isDefault: false,
         definitions: [
           {
             kind: "revision",
@@ -109,7 +104,6 @@ function listResponse(
                     node: { ok: false, detail: "x" },
                   },
                 }),
-                status: "failed",
               },
             ],
           },

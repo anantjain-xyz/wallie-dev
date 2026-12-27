@@ -3,7 +3,12 @@ import { z } from "zod";
 import { factoryScorerScoreSchema } from "@/lib/factory-scorers/result";
 import { Constants } from "@/lib/supabase/database.types";
 
-import { benchmarkComparisonIdSchema as id } from "./comparison-contracts";
+import {
+  benchmarkComparisonIdSchema as id,
+  benchmarkRevisionSchema as revision,
+  benchmarkScoreStatusSchema as scoreStatus,
+  benchmarkTrialStatusSchema,
+} from "./comparison-contracts";
 
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -24,16 +29,6 @@ const evidenceSide = z.strictObject({
   mediaPlanMatched: z.boolean(),
   transcriptExpiredAt: z.string().datetime({ offset: true }).nullable(),
 });
-const revision = z.strictObject({ id, revisionId: id, revisionNumber: pos, name: z.string() });
-const scoreStatus = z.enum([
-  "pending",
-  "pass",
-  "fail",
-  "inconclusive",
-  "skipped",
-  "error",
-  "unavailable",
-]);
 const location = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("whole") }),
   z.strictObject({ kind: z.literal("lines"), startLine: pos, endLine: pos }),
@@ -69,16 +64,7 @@ export const benchmarkTrialEvidenceSchema = z.strictObject({
     timeoutMs: pos,
     eligibility: z.enum(["eligible", "ineligible", "unverified"]),
     eligibilityReason: z.string().nullable(),
-    status: z.enum([
-      "excluded",
-      "pending",
-      "running",
-      "succeeded",
-      "failed",
-      "timed_out",
-      "canceled",
-      "unavailable",
-    ]),
+    status: benchmarkTrialStatusSchema,
     reason: z.string().nullable(),
     admitted: z.boolean(),
     started: z.boolean(),

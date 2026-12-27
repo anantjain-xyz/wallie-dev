@@ -21,7 +21,6 @@ const ids = {
 const status: GitHubDeploymentStatus = {
   installationId: 11,
   githubRepositoryId: 22,
-  repositoryFullName: "acme/app",
   deploymentId: 33,
   statusId: 44,
   environment: "production",

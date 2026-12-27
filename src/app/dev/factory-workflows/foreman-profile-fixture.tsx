@@ -19,7 +19,6 @@ function profile(slot: number, name: string, provider: string, model: string) {
     id: `00000000-0000-4000-8000-00000000000${slot}`,
     digest: digest(String(slot)),
     label: `${name} · ${providerLabel} ${model} · acme/app · Activation ${slot} · 2026-12-0${slot}`,
-    agent: { provider, model },
     ...(foremanBlocker ? { foremanBlocker } : {}),
   };
 }

@@ -38,7 +38,7 @@ agent revision identities when recorded. A missing identity remains unknown.
 
 ## Reviewed groups
 
-Open **Improve → Failure groups** to filter a factory by symptom, producing
+Open **Analytics → Failure groups** to filter a factory by symptom, producing
 definition revision, or review state. The member list opens the exact run,
 evaluation or validation receipt, and the recorded execution profile.
 

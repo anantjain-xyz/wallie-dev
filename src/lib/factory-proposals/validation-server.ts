@@ -2,43 +2,21 @@ import "server-only";
 
 import { isDeepStrictEqual } from "node:util";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import type { Database } from "@/lib/supabase/database.types";
-
+import { proposalArguments, type PublicationScope } from "./publication-server";
 import {
   factoryImprovementValidationReceiptSchema,
   type FactoryImprovementValidationCommand,
   type FactoryImprovementValidationReceipt,
 } from "./validation-contracts";
 
-type ValidationScope = {
-  client: SupabaseClient<Database>;
-  workspaceId: string;
-  factoryId: string;
-  actorUserId: string;
-  proposalId: string;
-  proposalRevisionId: string;
-  signal: AbortSignal;
-};
-
 const startReceipt = z.object({
   validation: factoryImprovementValidationReceiptSchema,
   replay: z.boolean(),
 });
 
-function validationArguments(scope: ValidationScope) {
-  return {
-    p_workspace_id: scope.workspaceId,
-    p_factory_id: scope.factoryId,
-    p_actor_user_id: scope.actorUserId,
-    p_proposal_id: scope.proposalId,
-    p_proposal_revision_id: scope.proposalRevisionId,
-  };
-}
-
-function matchesScope(receipt: FactoryImprovementValidationReceipt, scope: ValidationScope) {
+function matchesScope(receipt: FactoryImprovementValidationReceipt, scope: PublicationScope) {
   return (
     receipt.proposalId === scope.proposalId &&
     receipt.proposalRevisionId === scope.proposalRevisionId
@@ -46,12 +24,12 @@ function matchesScope(receipt: FactoryImprovementValidationReceipt, scope: Valid
 }
 
 export async function startFactoryImprovementValidation(
-  scope: ValidationScope,
+  scope: PublicationScope,
   command: FactoryImprovementValidationCommand,
 ) {
   const { data, error } = await scope.client
     .rpc("start_factory_improvement_validation", {
-      ...validationArguments(scope),
+      ...proposalArguments(scope),
       p_request_id: command.requestId,
       p_targeted_suite_revision_id: command.targetedSuiteRevisionId,
       p_holdout_suite_revision_id: command.holdoutSuiteRevisionId,
@@ -82,9 +60,9 @@ export async function startFactoryImprovementValidation(
   return result;
 }
 
-export async function readFactoryImprovementValidation(scope: ValidationScope) {
+export async function readFactoryImprovementValidation(scope: PublicationScope) {
   const { data, error } = await scope.client
-    .rpc("get_factory_improvement_validation", validationArguments(scope))
+    .rpc("get_factory_improvement_validation", proposalArguments(scope))
     .abortSignal(scope.signal);
   if (error) throw error;
   if (data === null) return null;

@@ -2,7 +2,7 @@
 
 > **Historical AWS staging runbook:** The canary was torn down September 27, 2026. Account-specific status and instructions below are not current; see the [milestone](../aws-staging-milestone.md) before reuse.
 
-**Prepare four short-lived tasks: each qualified image in each private service subnet.** This batch provides offline request rendering and evidence comparison. Live execution requires review and merge; no task has been qualified by this change.
+**Prepare four short-lived tasks: each qualified image in each private service subnet.** The script renders requests and compares evidence offline; run live tasks only from reviewed, merged code.
 
 ```mermaid
 flowchart LR

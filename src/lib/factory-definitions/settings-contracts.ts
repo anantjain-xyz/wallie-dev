@@ -3,7 +3,10 @@ import { z } from "zod";
 import { agentConfigValueSchemas as config } from "@/lib/agent-config/contracts";
 import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
 import { executionRequirementsSchema } from "@/lib/execution-policy/contracts";
-import { stageAgentSchema } from "@/lib/factory-definitions/schema";
+import {
+  factoryDefinitionExpectedActivationSchema as activationNumber,
+  stageAgentSchema,
+} from "@/lib/factory-definitions/schema";
 import {
   pipelineApproversSchema,
   pipelineOperatingRulesSchema,
@@ -13,11 +16,6 @@ import { sandboxProviderSchema } from "@/lib/sandbox-connections/contracts";
 
 const uuid = z.string().uuid();
 export const pipelineNameSchema = z.string().trim().min(1, "Enter a pipeline name.").max(80);
-const activationNumber = z
-  .number()
-  .int()
-  .nonnegative()
-  .max(Number.MAX_SAFE_INTEGER - 1);
 const identity = z.object({ id: uuid, digest: z.string().regex(/^[a-f0-9]{64}$/) });
 
 const stage = z.object({

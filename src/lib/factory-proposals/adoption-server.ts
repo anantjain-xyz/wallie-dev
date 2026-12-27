@@ -74,11 +74,10 @@ export async function readFactoryImprovementAdoption(input: PublicationScope) {
 
 export async function adoptFactoryImprovement(
   input: PublicationScope,
-  requested: FactoryImprovementAdoptionCommand,
+  command: FactoryImprovementAdoptionCommand,
 ) {
   const signal = AbortSignal.any([input.signal, AbortSignal.timeout(100_000)]);
   const scope = normalizedPublicationScope({ ...input, signal });
-  const command = { ...requested, publicationId: requested.publicationId.toLowerCase() };
   const {
     data: manager,
     error: managerError,

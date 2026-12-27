@@ -41,7 +41,7 @@ AWS_PROFILE=wallie-staging node scripts/populate-aws-hosted-web-secret.mjs \
   --existing-origin 'https://<existing-project-ref>.supabase.co'
 ```
 
-At the hidden prompts, enter an **active `sb_secret_` key for the existing project** and the **same production `WALLIE_ENCRYPTION_KEY`** currently used by Wallie. A dedicated web key is preferable for independent revocation but need not be created for this PR. Validate the supplied key belongs to the reviewed project using a read-only Data API canary. Record the non-secret version ID and require exactly one `AWSCURRENT` version. If interrupted, inspect version metadata before any retry. Detach the temporary grant, restore the original ten-policy attachment set, and delete the temporary policy after readback. Keep values out of files, shell arguments, logs, PRs, and chat. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys).
+At the hidden prompts, enter an **active `sb_secret_` key for the existing project** and the **same production `WALLIE_ENCRYPTION_KEY`** currently used by Wallie. A dedicated web key is preferable for independent revocation but need not be created for this canary. Validate the supplied key belongs to the reviewed project using a read-only Data API canary. Record the non-secret version ID and require exactly one `AWSCURRENT` version. If interrupted, inspect version metadata before any retry. Detach the temporary grant, restore the original ten-policy attachment set, and delete the temporary policy after readback. Keep values out of files, shell arguments, logs, PRs, and chat. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys).
 
 ## 2. Register one reviewed web task definition
 

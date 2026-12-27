@@ -220,8 +220,7 @@ export function useCandidateTests({
     !pending && current?.version === refreshCount && !current.error
       ? (current.value?.eligibility ?? null)
       : null;
-  const canTest =
-    eligibility?.activationNumber === activationNumber && eligibility.canTest !== false;
+  const canTest = eligibility?.activationNumber === activationNumber && eligibility.canTest;
   const latest = tests.find(
     ({ baseActivationNumber }) => baseActivationNumber === activationNumber,
   );

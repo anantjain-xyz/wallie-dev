@@ -35,13 +35,26 @@ const occurrenceIdentity = z.strictObject({
   recordedAt: timestamp,
 });
 
+export const automationPendingReasonSchema = z.enum(["paused", "capacity", "authority_changing"]);
+export const automationDenialReasonSchema = z.enum([
+  "automation_archived",
+  "revision_changed",
+  "event_no_match",
+  "recursive_event",
+  "invalid_cause",
+  "invalid_assignment",
+  "budget_exhausted",
+  "retry_exhausted",
+  "factory_unavailable",
+]);
+
 export const automationHistorySchema = z.strictObject({
   occurrences: z
     .array(
       z.discriminatedUnion("status", [
         occurrenceIdentity.extend({
           status: z.literal("pending"),
-          reason: z.enum(["paused", "capacity", "authority_changing"]).nullable(),
+          reason: automationPendingReasonSchema.nullable(),
           settledAt: z.null(),
           nextAttemptAt: timestamp,
           sessionNumber: z.null(),
@@ -55,17 +68,7 @@ export const automationHistorySchema = z.strictObject({
         }),
         occurrenceIdentity.extend({
           status: z.literal("denied"),
-          reason: z.enum([
-            "automation_archived",
-            "revision_changed",
-            "event_no_match",
-            "recursive_event",
-            "invalid_cause",
-            "invalid_assignment",
-            "budget_exhausted",
-            "retry_exhausted",
-            "factory_unavailable",
-          ]),
+          reason: automationDenialReasonSchema,
           settledAt: timestamp,
           nextAttemptAt: z.null(),
           sessionNumber: z.null(),

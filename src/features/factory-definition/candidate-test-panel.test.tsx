@@ -44,7 +44,11 @@ const baseProps = {
   purpose: "rollback",
   activationNumber: 2,
   tests: [],
-  eligibility: { eligible: false, reason: "Run a test for this draft.", activationNumber: 2 },
+  eligibility: {
+    eligible: false,
+    reason: "Run a test for this draft.",
+    activationNumber: 2,
+  },
   loading: false,
   error: null,
   actionError: null,
@@ -108,9 +112,8 @@ it("keeps prior receipts and opens evidence for only the selected digest and tes
   const onSelectTest = vi.fn();
   const tests = [{ ...failed, status: "unsupported" as const }, passed];
   const eligibility = {
-    eligible: false,
+    ...baseProps.eligibility,
     reason: "A current passing test is required.",
-    activationNumber: 2,
   };
   const selectedTest: CandidateSmokeTest = {
     ...passed,
@@ -190,7 +193,7 @@ it("keeps historical evidence read-only and provides independent retries for lis
 it("suppresses positive readiness when the current eligibility cannot be verified", () => {
   const props = {
     ...baseProps,
-    eligibility: { eligible: true, reason: null, activationNumber: 2 },
+    eligibility: { ...baseProps.eligibility, eligible: true, reason: null },
   };
   const { rerender } = render(<CandidateTestPanel {...props} />);
   expect(screen.getByText("Test passed for this rollback.")).toBeVisible();

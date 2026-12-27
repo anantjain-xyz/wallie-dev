@@ -26,6 +26,10 @@ export type SessionDetailPrefetch = {
 type SessionDetailPrefetches = Map<string, SessionDetailPrefetch>;
 
 const SessionDetailPrefetchContext = createContext<SessionDetailPrefetches | null>(null);
+// `router.prefetch` returns nothing and has no completion callback, so navigation waits on resource
+// timings. Marked page data ends the wait at once. A tree or unmarked response keeps a quiet wait:
+// Next can pick its fulfilled partial head over the pending full one and issue a third RSC request.
+// Do not wait for marked data alone: if it is missing or fails, every click waits for the deadline.
 const PREFETCH_SETTLE_TIMEOUT_MS = 2_000;
 const PREFETCH_QUIET_MS = 80;
 

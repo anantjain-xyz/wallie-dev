@@ -30,7 +30,7 @@ export type PublishReadiness = {
   latest?: CandidateSmokeTest;
 };
 
-export const SANDBOX_CHECK_REASON =
+const SANDBOX_CHECK_REASON =
   "Run the sandbox check for this draft’s repository, sandbox, and agent.";
 
 const sandboxCheck: PublishRecovery = { href: "#capability-check", label: "Go to sandbox check" };
@@ -68,7 +68,6 @@ export function publishReadiness({
   conflict,
   dirty,
   busy,
-  sandboxCurrent,
   activationNumber,
   tests,
 }: {
@@ -77,11 +76,6 @@ export function publishReadiness({
   conflict: boolean;
   dirty: boolean;
   busy: boolean;
-  /**
-   * Whether the saved draft's sandbox check is current; null while it loads.
-   * Used only when the eligibility read doesn't name the blocking gate.
-   */
-  sandboxCurrent: boolean | null;
   activationNumber: number;
   tests: {
     eligible: boolean;
@@ -146,11 +140,6 @@ export function publishReadiness({
     };
   }
   if (tests.eligible) return { state: "ready", reason: null, recovery: null, latest };
-  // The database names the blocking gate. Without it (an older database), fall
-  // back to the sandbox check this page shows.
-  if (eligibility.blocker === undefined && sandboxCurrent === false) {
-    return { state: "blocked", reason: SANDBOX_CHECK_REASON, recovery: sandboxCheck, latest };
-  }
   if (eligibility.blocker === "prerequisite") {
     return {
       state: "blocked",
@@ -159,7 +148,7 @@ export function publishReadiness({
       latest,
     };
   }
-  if (eligibility.blocker === "candidate" || eligibility.canTest === false) {
+  if (eligibility.blocker === "candidate" || !eligibility.canTest) {
     return {
       state: "blocked",
       reason: eligibility.reason ?? "This saved draft can’t be published.",

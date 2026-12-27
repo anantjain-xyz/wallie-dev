@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import type { Database } from "@/lib/supabase/database.types";
 
+import { automationDenialReasonSchema, automationPendingReasonSchema } from "./operator-contracts";
+
 type Admin = Pick<SupabaseClient<Database>, "rpc">;
 const occurrenceBatchSize = 4;
 const occurrenceTimeoutMs = 8_000;
@@ -25,7 +27,7 @@ const occurrenceReceipt = z.strictObject({
 const occurrenceReceiptSchema = z.discriminatedUnion("status", [
   occurrenceReceipt.extend({
     status: z.literal("pending"),
-    reason: z.enum(["paused", "capacity", "authority_changing"]).nullable(),
+    reason: automationPendingReasonSchema.nullable(),
     sessionId: z.null(),
     mutationReceiptId: z.null(),
     nextAttemptAt: timestamp,
@@ -41,17 +43,7 @@ const occurrenceReceiptSchema = z.discriminatedUnion("status", [
   }),
   occurrenceReceipt.extend({
     status: z.literal("denied"),
-    reason: z.enum([
-      "automation_archived",
-      "revision_changed",
-      "event_no_match",
-      "recursive_event",
-      "invalid_cause",
-      "invalid_assignment",
-      "budget_exhausted",
-      "retry_exhausted",
-      "factory_unavailable",
-    ]),
+    reason: automationDenialReasonSchema,
     sessionId: z.null(),
     mutationReceiptId: z.null(),
     nextAttemptAt: z.null(),

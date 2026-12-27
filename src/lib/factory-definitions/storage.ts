@@ -2,7 +2,9 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { Database } from "@/lib/supabase/database.types";
+import type { Database, Tables } from "@/lib/supabase/database.types";
+
+import type { FactoryEditorActivation } from "./editor-contracts";
 
 export type FactoryDefinitionTarget = { kind: "draft" | "revision"; id: string };
 type AdminClient = SupabaseClient<Database>;
@@ -62,6 +64,21 @@ export function selectCurrentFactoryActivation(
     .order("activation_number", { ascending: false })
     .limit(1)
     .maybeSingle();
+}
+
+export function summarizeFactoryActivation(
+  row: Pick<
+    Tables<"factory_definition_activations">,
+    "id" | "revision_id" | "activation_number" | "previous_activation_number" | "created_at"
+  >,
+): FactoryEditorActivation {
+  return {
+    id: row.id,
+    revisionId: row.revision_id,
+    activationNumber: row.activation_number,
+    previousActivationNumber: row.previous_activation_number,
+    createdAt: row.created_at,
+  };
 }
 
 export function selectStoredFactoryDefinition(

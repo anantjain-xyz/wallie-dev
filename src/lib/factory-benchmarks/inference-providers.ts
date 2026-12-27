@@ -42,7 +42,6 @@ type BenchmarkInferenceProviderFacts = {
    * end in `[DONE]`.
    */
   readonly wireProtocol: "openai-responses" | "openai-chat-completions";
-  readonly upstreamOrigin: string;
   /** Host the sandbox network policy forwards to the relay. */
   readonly upstreamHost: string;
   /** Exact upstream URL the relay forwards inference requests to. */
@@ -88,7 +87,6 @@ export const BENCHMARK_INFERENCE_PROVIDERS = {
     displayName: "OpenAI",
     runnerRevision: "openai-responses-v1",
     wireProtocol: "openai-responses",
-    upstreamOrigin: "https://api.openai.com",
     upstreamHost: "api.openai.com",
     inferenceUrl: "https://api.openai.com/v1/responses",
     bindUrl: "https://api.openai.com/.well-known/wallie-benchmark-bind",
@@ -124,7 +122,6 @@ export const BENCHMARK_INFERENCE_PROVIDERS = {
     displayName: "OpenRouter",
     runnerRevision: "openrouter-chat-v1",
     wireProtocol: "openai-chat-completions",
-    upstreamOrigin: "https://openrouter.ai",
     upstreamHost: "openrouter.ai",
     inferenceUrl: "https://openrouter.ai/api/v1/chat/completions",
     bindUrl: "https://openrouter.ai/.well-known/wallie-benchmark-bind",

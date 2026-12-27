@@ -570,7 +570,6 @@ export function FactoryDefinitionEditor({
     conflict: conflict || stale,
     dirty,
     busy,
-    sandboxCurrent: workingTarget?.kind === "draft" ? releaseSandboxCurrent : null,
     activationNumber,
     tests: { ...draftTests.panel, eligible: draftTests.eligible },
   });

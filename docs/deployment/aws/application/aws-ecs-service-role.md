@@ -2,7 +2,7 @@
 
 > **Historical AWS staging runbook:** The canary was torn down September 27, 2026. Account-specific status and instructions below are not current; see the [milestone](../aws-staging-milestone.md) before reuse.
 
-**Create the missing account-wide ECS service-linked role before the [application foundation](aws-application-foundation.md). Review and merge this PR before live creation.**
+**Create the missing account-wide ECS service-linked role before the [application foundation](aws-application-foundation.md).** Run live creation only from reviewed, merged code.
 
 - Commercial AWS only; IAM is global. This creates no cluster, task, network, or application role.
 - AWS owns this role's trust and permissions. It allows ECS to manage task networking, load-balancer registrations, discovery, scaling, and monitoring. It is shared across the account, not scoped to staging. [ECS role documentation](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using-service-linked-roles-for-clusters.html)

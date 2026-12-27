@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 
-import { workflowGraphSchema } from "@/lib/factory-definitions/workflow-schema";
+import {
+  workflowDraftGraphSchema,
+  workflowGraphSchema,
+} from "@/lib/factory-definitions/workflow-schema";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { mutateWorkflowAuthoring } from "./authoring";
 import {
-  workflowAuthoringGraphSchema,
   type WorkflowAuthoringCommand,
   type WorkflowAuthoringSnapshot,
 } from "./authoring-contracts";
@@ -231,7 +233,7 @@ it("returns the missing Product delivery runtime settings before publication", a
 it.each([baseDefinition, null])(
   "saves the Product delivery starter with unconfigured prompts and profiles for base %j",
   async (base) => {
-    const workingGraph = workflowAuthoringGraphSchema.parse(
+    const workingGraph = workflowDraftGraphSchema.parse(
       draftProductDeliveryTemplate({
         finalApprovers: { anyoneCanApprove: true, memberIds: [] },
         budget: {

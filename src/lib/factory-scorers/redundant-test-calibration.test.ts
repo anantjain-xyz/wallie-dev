@@ -322,7 +322,6 @@ it("treats a native binary delta with no text hunk as unsupported evidence", asy
       sample_receipt_id: id(7),
       target_commit_sha: source.outputSha,
       attempt_id: id(8),
-      attempt_number: 1,
       lease_id: id(9),
       lease_expires_at: "2026-11-20T00:00:00Z",
     };
@@ -339,7 +338,6 @@ it("treats a native binary delta with no text hunk as unsupported evidence", asy
           ...reference,
           input_sha: source.inputSha,
           output_sha: source.outputSha,
-          repository_id: id(10),
           repository_full_name: source.repositoryFullName,
           github_repository_id: source.repositoryId,
           installation_id: source.installationId,

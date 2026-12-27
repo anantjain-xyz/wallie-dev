@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { FactoryScorerDefinition } from "@/lib/factory-scorers/contracts";
 
-import { runFactoryJudge, type FactoryJudgeEvidence } from "./judge";
+import { runFactoryJudge } from "./judge";
 import {
   MAX_FACTORY_JUDGE_OUTPUT_TOKENS,
   MAX_FACTORY_JUDGE_RESPONSE_BYTES,
   MAX_FACTORY_JUDGE_TEXT_BYTES,
+  type FactoryJudgeEvidence,
 } from "./judge-contracts";
 
 const profile = {
@@ -143,7 +144,7 @@ describe("tool-free factory judge", () => {
         model: profile.model,
         provider: "Google Vertex",
         requestId: "gen-scorer-fixture",
-        usage: { inputTokens: 9, outputTokens: 7, totalTokens: 16, costUsd: 0.0003 },
+        usage: { inputTokens: 9, outputTokens: 7, costUsd: 0.0003 },
       },
     });
     expect(fetcher).toHaveBeenCalledTimes(1);

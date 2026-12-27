@@ -27,14 +27,13 @@ const reportSchema = z.strictObject({
   pathsTruncated: z.boolean(),
 });
 type Conflict = Extract<IntegrationOutcome, { kind: "conflict" }>;
-type Digest = z.infer<typeof sha256>;
 
 export type PrivateConflictObjects = {
   upload: (path: string, bytes: Buffer, signal: AbortSignal) => Promise<void>;
   download: (path: string, signal: AbortSignal) => Promise<Blob | null>;
 };
 
-function pathFor(scope: Scope, digest: Digest) {
+function pathFor(scope: Scope, digest: string) {
   return [
     scope.workspaceId,
     scope.rootSessionId,
@@ -51,7 +50,7 @@ function hash(bytes: Buffer) {
 export async function readJoinConflict(
   objects: Pick<PrivateConflictObjects, "download">,
   scope: Scope,
-  digest: Digest,
+  digest: string,
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
@@ -90,8 +89,6 @@ export async function retainJoinConflict(
       conflict.pathsTruncated || paths.length === 0 || paths.length < conflict.paths.length,
   });
   const bytes = Buffer.from(JSON.stringify(report));
-  if (bytes.length > maxReportBytes)
-    throw new Error("The join conflict report exceeded its limit.");
   const reportSha256 = hash(bytes);
   const path = pathFor(report.scope, reportSha256);
   signal.throwIfAborted();

@@ -21,11 +21,11 @@ flowchart LR
 
 ## Gates before a live apply
 
-1. **Apply the base network separately.** The [Supabase network guide](../foundation/aws-supabase-network.md) still blocks its default-off three-group/four-rule apply pending the reviewed HTTPS/routing decision. Its [temporary network grant](../foundation/aws-supabase-network-grant.md) covers only those base groups and rules; it does not authorize this image-pull endpoint, route, or security-group change.
+1. **Apply the base network separately.** Follow the [Supabase network guide](../foundation/aws-supabase-network.md) for its default-off three-group/four-rule apply. Its [temporary network grant](../foundation/aws-supabase-network-grant.md) covers only those base groups and rules; it does not authorize this image-pull endpoint, route, or security-group change.
 2. **Verify identity and image inventory.** The [host foundation](aws-postgres-host.md) and its [temporary deployment grant](aws-postgres-deployment-grant.md) remain separate: the DB group, `database-a` subnet, reviewed EBS key, host boundary, and host plan must be ready first. An administrator must render and review the exact-account/region host boundary policy, create it or update its managed-policy default version, and verify the result before the host role gets ECR permissions. The [image mirror](aws-postgres-image-mirror.md) has not been verified live; require its exact digest and fresh amd64 scan receipt before a pull probe.
 3. **Authorize this extension separately.** The existing temporary Supabase network grant excludes endpoint and route changes, and the host grant is for the host foundation. Render and review the [expiring image-pull network grant](aws-postgres-image-pull-grant.md) before a future apply. `wallie-local` already has 10/10 managed-policy attachments; inventory every attachment and restore the temporarily swapped policy after the approved operation.
 
-This PR is **offline preparation only**. Do not set the flag in live state or apply either Terraform root as part of it. The network and PostgreSQL roots have separate state and require their own saved, untargeted plans.
+These steps are **offline preparation only**: do not set the flag in live state or apply either Terraform root until the gates above pass. The network and PostgreSQL roots have separate state and require their own saved, untargeted plans.
 
 ## Review at a later apply gate
 

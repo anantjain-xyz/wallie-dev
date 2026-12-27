@@ -281,6 +281,7 @@ export function factoryServer(initial: Partial<FactoryEditorSnapshot> = {}) {
           eligible: true,
           reason: null,
           activationNumber: snapshot.activationNumber,
+          testId: null,
           canTest: true,
           blocker: null,
         },

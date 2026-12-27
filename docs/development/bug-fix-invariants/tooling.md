@@ -407,7 +407,7 @@ How to read this: [README](README.md).
 - Root cause: config-doc-drift
 - Test: `src/env/env-example.invariants.test.ts`, “.env.example > documents every environment variable that application code reads directly or a src/env schema validates, except the named platform variables”
   - With the bug back: `AssertionError: expected [ { …(2) } ] to deeply equal []`
-- Note: The entry was wrong: CODEX_DEVICE_AUTH_MODE and VERCEL_REGION were and are read straight from process.env, not through a src/env schema, so the existing env-example.test.ts does not catch this fix being undone. The new test covers direct reads too.
+- Note: CODEX_DEVICE_AUTH_MODE and VERCEL_REGION were and are read straight from process.env, not through a src/env schema, so the existing env-example.test.ts does not catch this fix being undone. The new test covers direct reads too.
 
 ### 786dae2b-1: create_session_with_first_job.sql left a committed session behind and broke the next pgTAP file
 
@@ -650,7 +650,7 @@ How to read this: [README](README.md).
 - Root cause: runtime-parity-gap
 - Test: `cloudflare/tests/session-attempt.invariants.test.ts`, “whenever the deadline passes before execution, a Cloudflare attempt fails for good without running, and is retried only when interrupted in time”
   - With the bug back: `Counterexample: ["before the claim",false,{"hasRun":false,"maxRetries":0}]`
-- Note: Proven on the Workflow in workerd, the only path that had the bug. A second property test covers dispatchWork, which already settled expiry without a retry before the fix, so it has no proof entry. The Node worker loop, which the entry also names, never retried and is not covered here.
+- Note: Proven on the Workflow in workerd, the only path that had the bug. A second property test covers dispatchWork, which already settled expiry without a retry before the fix, so it has no proof entry. The Node worker loop never retried and is not covered here.
 
 ### c4dcb1dd-1: Worker could not start outside Next
 

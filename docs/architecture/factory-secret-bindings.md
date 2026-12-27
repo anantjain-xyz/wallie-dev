@@ -13,7 +13,7 @@ A binding delivers one key to the agent CLI as its provider credential, or to an
 ## Manage a binding
 
 1. Save a provider API key through the existing Workspace Secrets settings.
-2. In **Factory Definition**, set the approved `executionGrant` in the JSON source and select a versioned implementation agent. Save the draft, authorize the secret in **Service credentials**, then add that binding to the working definition.
+2. In **Factory → Runtime & Releases**, set the approved `executionGrant` in the JSON source and select a versioned implementation agent. Save the draft, authorize the secret in **Service credentials**, then add that binding to the working definition.
 3. Rotate the value under the same workspace secret key. The binding ID stays stable and new attempts use the new material revision.
 4. Revoke a binding to prevent further resolution. The Run inspector keeps its historical receipt. Deleting a source makes the binding unavailable. Recreating the key creates a new source identity that requires fresh approval.
 

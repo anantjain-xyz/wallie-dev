@@ -44,7 +44,6 @@ const receiptFields = z.object({
   regressionRisks: z.string(),
   edits: z.array(factoryProposalEditSchema),
   createdAt: z.string().datetime({ offset: true }),
-  authorMemberId: factoryProposalUuidSchema,
 });
 
 const diagnosticSchema = z.object({

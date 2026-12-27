@@ -232,7 +232,7 @@ How to read this: [README](README.md).
 - Root cause: unmapped-error-code
 - Test: `src/app/api/workspaces/[workspaceId]/repositories/[repositoryId]/onboarding/route.invariants.test.ts`, “repository setup > explains every known setup problem with the same client error, whether setup is started or marked ready”
   - With the bug back: `AssertionError: [`
-- Note: The cluster entry names GET and POST; the route has no GET. The fix made POST use the mapping PATCH already had, so the test compares those two.
+- Note: The fix made POST use the mapping PATCH already had, so the test compares those two.
 
 ### 56699755-2: No error or not-found boundaries
 
@@ -436,7 +436,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: ["text/html",undefined]`
 - Test: `src/app/oauth/authorize/consent-form.invariants.test.tsx`, “ConsentForm > posts every factory selection and decision except Allow with none, which it explains in place”
   - With the bug back: `AssertionError: Allow access: : expected [ [] ] to deeply equal []`
-- Note: Covers the rejections the route returns. An Auth outage makes the route throw instead of answering; see elsewhere.
+- Note: Covers the rejections the route returns.
 
 ### 762a13ee-1: Failure-groups error page returned to a different factory
 

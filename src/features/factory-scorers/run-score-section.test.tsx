@@ -35,7 +35,6 @@ const scoreRow = {
   scorer_revision_id: revisionId,
   scorer_revision_number: 2,
   scorer_name: "Release quality",
-  scorer_slug: "release-quality",
   sample_outcome: "excluded",
   sample_reason: "missing_evidence",
   source_attempt_id: null,

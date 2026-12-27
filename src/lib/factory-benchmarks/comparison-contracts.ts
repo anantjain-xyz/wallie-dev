@@ -75,7 +75,7 @@ export const benchmarkComparisonExportListQuerySchema = z
 
 export const benchmarkComparisonExportRequestSchema = z.strictObject({ requestId: id });
 
-const revision = z.strictObject({
+export const benchmarkRevisionSchema = z.strictObject({
   id,
   revisionId: id,
   revisionNumber: positiveInteger,
@@ -128,7 +128,7 @@ const spend = z.strictObject({
   costUnavailableTrialCount: count,
 });
 
-const scoreStatus = z.enum([
+export const benchmarkScoreStatusSchema = z.enum([
   "pending",
   "pass",
   "fail",
@@ -140,7 +140,7 @@ const scoreStatus = z.enum([
 
 const score = z.strictObject({
   scorerRevisionId: id,
-  status: scoreStatus,
+  status: benchmarkScoreStatusSchema,
   reason: label.nullable(),
   attemptId: id.nullable(),
   score: factoryScorerScoreSchema.nullable(),
@@ -202,9 +202,20 @@ const candidate = z.strictObject({
   quality: z.array(quality).max(16),
 });
 
+export const benchmarkTrialStatusSchema = z.enum([
+  "excluded",
+  "pending",
+  "running",
+  "succeeded",
+  "failed",
+  "timed_out",
+  "canceled",
+  "unavailable",
+]);
+
 const trial = z.strictObject({
   trialId: id,
-  task: revision,
+  task: benchmarkRevisionSchema,
   candidateKey: hash,
   candidatePosition: positiveInteger.nullable(),
   plannedHarness: label,
@@ -214,16 +225,7 @@ const trial = z.strictObject({
   timeoutMs: timeout,
   eligibility: z.enum(["eligible", "ineligible", "unverified"]),
   eligibilityReason: label.nullable(),
-  status: z.enum([
-    "excluded",
-    "pending",
-    "running",
-    "succeeded",
-    "failed",
-    "timed_out",
-    "canceled",
-    "unavailable",
-  ]),
+  status: benchmarkTrialStatusSchema,
   reason: label.nullable(),
   admitted: z.boolean(),
   started: z.boolean(),
@@ -249,7 +251,7 @@ const trial = z.strictObject({
 const comparisonListItem = z.strictObject({
   experimentId: id,
   createdAt: timestamp,
-  suite: revision,
+  suite: benchmarkRevisionSchema,
   repetitions: repetition,
   counts,
   scheduleState,

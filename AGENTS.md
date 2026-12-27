@@ -128,7 +128,7 @@ The cloud container is restored from a snapshot: nothing is running when a sessi
 
 - Prefer small, reviewable commits.
 - Prefer direct and typed data contracts.
-- Keep DB naming stable once feature agents begin.
+- Keep DB naming stable.
 - Treat schema, auth, GitHub, secrets, and Wallie orchestration as separate domains.
 
 ## Glossary

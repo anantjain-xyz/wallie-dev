@@ -14,13 +14,16 @@ import {
   blockedForeman as blocked,
   openAiForemanIssuanceSchema,
   readForemanProviderJson,
-  unavailableForemanUsage as unavailableUsage,
   type ForemanProviderOutcome as ProviderOutcome,
   type ForemanReadOnlyInference,
   type ForemanReadOnlyPermit,
 } from "./foreman-issuance";
 import { isForemanModel } from "./foreman-provider-route";
-import type { ForemanInferenceProvider, ForemanUsage } from "./foreman-runtime";
+import {
+  unavailableForemanUsage as unavailableUsage,
+  type ForemanInferenceProvider,
+  type ForemanUsage,
+} from "./foreman-runtime";
 
 const responsesUrl = "https://api.openai.com/v1/responses";
 const responseMaxBytes = 128 * 1024;
@@ -158,12 +161,7 @@ export function createOpenAiForemanProvider({
   decrypt?: (ciphertext: string) => string;
 }): ForemanInferenceProvider {
   const parsed = openAiForemanIssuanceSchema.safeParse(issued);
-  if (
-    !parsed.success ||
-    !modelRates.has(parsed.data.model) ||
-    !isForemanModel("codex", parsed.data.model)
-  )
-    return async () => blocked();
+  if (!parsed.success || !isForemanModel("codex", parsed.data.model)) return async () => blocked();
   return bindIssuedForemanTicket(
     parsed.data,
     pin,
@@ -229,7 +227,6 @@ export function createOpenAiReadOnlyInference({
     });
     try {
       const send = async () => {
-        if (preflightSignal.aborted) return blocked("timeout");
         const apiKey = decrypt(permit.encryptedCredential);
         if (apiKey.length > 4096 || !platformApiKey.test(apiKey)) return blocked();
         const secrets = new AgentOutputSafety([apiKey, permit.encryptedCredential]);

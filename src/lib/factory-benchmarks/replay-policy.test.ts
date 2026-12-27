@@ -94,8 +94,8 @@ describe("benchmark replay operation boundary", () => {
       { operation: "tool_read", fixtureKey, endpoint: fixtureEndpoint },
       { operation: "arbitrary_mcp_call", endpoint: fixtureEndpoint, credentials: fixtureSecret },
     ];
-    for (const [index, attack] of attacks.entries()) {
-      const result = await broker.invoke(attack, { operationId: id(20 + index) });
+    for (const attack of attacks) {
+      const result = await broker.invoke(attack);
       expect(result).toEqual({ receipt: expect.objectContaining({ decision: "denied" }) });
     }
     const attempts = calls.slice(1);
@@ -114,13 +114,11 @@ describe("benchmark replay operation boundary", () => {
     expect(JSON.stringify(calls)).not.toContain(fixtureSecret);
   });
 
-  it("waits for exact fixture evidence before returning the same isolated result on retry", async () => {
+  it("waits for exact fixture evidence before returning the isolated result", async () => {
     const { promise, resolve } = Promise.withResolvers<unknown>();
     const store = policyStore("isolated_test", () => promise);
     const broker = await store.open();
-    const invoke = () =>
-      broker.invoke({ operation: "chat_write", fixtureKey }, { operationId: id(8) });
-    const first = invoke();
+    const first = broker.invoke({ operation: "chat_write", fixtureKey });
     const delivered = vi.fn();
     void first.then(delivered);
     await vi.waitFor(() => expect(store.calls).toHaveLength(2));
@@ -128,7 +126,6 @@ describe("benchmark replay operation boundary", () => {
     resolve(matchedFixture);
 
     const result = await first;
-    expect(result).toEqual(await invoke());
     expect(result.response).toBe(responseJson);
     expect(result.receipt).toMatchObject({
       version: 1,
@@ -145,7 +142,6 @@ describe("benchmark replay operation boundary", () => {
     expect(exported).not.toHaveProperty("fixtureKey");
     expect(JSON.stringify(exported)).not.toContain(fixtureSecret);
     expect(JSON.stringify(exported)).not.toContain(fixtureEndpoint);
-    expect(store.calls[2].args).toEqual(store.calls[1].args);
   });
 
   it("accepts only a recorded read for the recorded-fixtures profile", async () => {

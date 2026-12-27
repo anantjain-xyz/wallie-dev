@@ -55,17 +55,10 @@ function parameters(schema: z.ZodObject, location: "path" | "query") {
   }));
 }
 
-const errorContent = {
-  "application/json": { schema: { $ref: "#/components/schemas/Error" } },
-};
-
 function errorResponse(description: string, component = "Error") {
   return {
     description,
-    content:
-      component === "Error"
-        ? errorContent
-        : { "application/json": { schema: { $ref: `#/components/schemas/${component}` } } },
+    content: { "application/json": { schema: { $ref: `#/components/schemas/${component}` } } },
   };
 }
 

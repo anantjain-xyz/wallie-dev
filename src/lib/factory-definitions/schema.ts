@@ -65,9 +65,7 @@ const agentSchema = z
      */
     concurrencyLimit: agentConfigValueSchemas.concurrency_limit.optional(),
     stallTimeoutMs: agentConfigValueSchemas.stall_timeout_ms,
-    maxRetries: agentConfigValueSchemas.max_retries.transform((retries) =>
-      retries === 0 ? 0 : retries,
-    ),
+    maxRetries: agentConfigValueSchemas.max_retries,
     /**
      * Legacy. Claude Code runs are no longer turn-capped, so this value is
      * ignored. It stays accepted, and is preserved when present, so stored
