@@ -3223,7 +3223,7 @@ How to read this: [README](README.md).
 - Fix: [`ca1607fc`](https://github.com/anantjain-xyz/wallie-dev/commit/ca1607fcc5d4dd97495ec8a1450f2c8a8a6f0493) ([#214](https://github.com/anantjain-xyz/wallie-dev/pull/214))
 - Invariant: The first markup of a finished sandbox capability check on a UTC/en-US server is identical in every tested browser locale and time zone, with formatters made at import included.
 - Root cause: hydration-locale-mismatch
-- Test: `src/features/settings/sandbox-capability-section.dates.invariants.test.tsx`, “sandbox capability check time > renders the same first markup for a check on a server and in browsers of other locales and time zones”
+- Test: `src/features/settings/sandbox-capability-section.dates.invariants.test.tsx`, “saved dates in settings > renders the same first markup for %s on a server and in browsers of other locales and time zones”
   - With the bug back: `Counterexample: [new Date("2020-01-01T00:00:00.000Z")]`
 - Note: The fixed RelativeTime was replaced by TimeDisplay in 2d8f24a2a (#964); the test covers the current component.
 

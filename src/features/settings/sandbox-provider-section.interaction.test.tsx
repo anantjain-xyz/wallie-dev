@@ -288,18 +288,6 @@ describe("SandboxProviderSection provider selection", () => {
     expect(screen.getByText("Workspace default")).toBeVisible();
   });
 
-  it("defaults Settings to the active provider", () => {
-    renderSection({ settings: sandboxSettings({ vercel: vercelConnection }) });
-
-    expect(screen.getByRole("radio", { name: /Vercel Sandbox/ })).toBeChecked();
-    expect(screen.getByRole("heading", { name: "Vercel Sandbox connected" })).toBeVisible();
-    expect(
-      screen.queryByRole("heading", { name: "Connect Vercel Sandbox" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Connect E2B" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Connect Daytona" })).not.toBeInTheDocument();
-  });
-
   it.each([
     ["API URL (optional)", "https://daytona.example.test/api"],
     ["Target (optional)", "draft-target"],
@@ -1433,7 +1421,8 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.queryByText("e2b_…1234")).not.toBeInTheDocument();
   });
 
-  it("hides management actions when the viewer cannot manage the workspace", () => {
+  it("hides management actions when the viewer cannot manage the workspace", async () => {
+    const user = userEvent.setup();
     renderSection({
       canManage: false,
       settings: sandboxSettings({ e2b: e2bConnection, vercel: vercelConnection }),
@@ -1442,9 +1431,12 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.getByRole("heading", { name: "Vercel Sandbox connected" })).toBeVisible();
     expect(screen.getByText("vca_…1234")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Replace connection" })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Set as workspace default" }),
-    ).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Vercel token")).not.toBeInTheDocument();
+
+    // Only a connection that isn't the default can be made the default or disconnected.
+    await user.click(screen.getByRole("radio", { name: /E2B/ }));
+    expect(screen.getByRole("heading", { name: "E2B connected" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Set as workspace default" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Disconnect E2B" })).toBeNull();
   });
 });

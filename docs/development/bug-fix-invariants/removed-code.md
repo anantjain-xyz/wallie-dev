@@ -416,9 +416,9 @@ How to read this: [README](README.md).
 ### a183d38a-1: Pending checks counted as blocked in the summary pill
 
 - Fix: [`a183d38a`](https://github.com/anantjain-xyz/wallie-dev/commit/a183d38aade4f67ed49d7c050c511a1d9d55a2f5) ([#159](https://github.com/anantjain-xyz/wallie-dev/pull/159))
-- Invariant: For every combination of setup states, the Verify setup summary counts as passing exactly the rows shown as Done or Skipped, and any number it calls blocked is the number of rows shown as blocked.
+- Invariant: For every combination of setup states, the Verify setup summary counts as passing exactly the rows shown as Done or Skipped, and every other row as needing attention.
 - Root cause: count-disagrees-with-rows
-- Test: `src/features/settings/verify-setup-section.invariants.test.tsx`, “Verify setup section > counts as passing exactly the checks shown as done or skipped, and as blocked only checks shown as blocked”
+- Test: `src/features/settings/verify-setup-section.invariants.test.tsx`, “Verify setup section > counts as passing exactly the checks shown as done or skipped, and every other check as needing attention”
   - With the bug back: `Counterexample: [{"provider":"codex","credentials":false,"github":true,"profile":false,"repositorySetup":"pr_open","pipeline":true,"linear":"saved","agent":"configured","sandbox":"error","check":"none"}]`
 
 ### a3063915-1: Duplicate enqueue surfaced a unique violation
