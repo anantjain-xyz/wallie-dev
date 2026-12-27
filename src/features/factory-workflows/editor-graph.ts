@@ -39,7 +39,6 @@ export type WorkflowEditorChoices = {
     id: string;
     digest: string;
     label: string;
-    agent?: { provider: string; model: string };
     foremanBlocker?: string;
   }[];
   grant: WorkflowGraphDefinition["grants"][number] | null;

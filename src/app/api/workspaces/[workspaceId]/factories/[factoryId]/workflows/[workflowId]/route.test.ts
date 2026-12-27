@@ -394,7 +394,6 @@ it("resolves exact off-page historical pins without changing any cursor or fetch
     digest,
     label:
       "Builder · Revision 1 · Claude Code claude-sonnet-4-6 · fixture/008 · Activation 1 · 2026-11-22",
-    agent: { provider: "claude-code", model: "claude-sonnet-4-6" },
     foremanBlocker: "agent provider not supported by the foreman",
   });
   expect(choices.approvers).toContainEqual({ id: id(301), label: "Approver 102" });

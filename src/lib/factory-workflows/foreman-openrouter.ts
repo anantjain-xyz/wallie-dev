@@ -14,13 +14,16 @@ import {
   blockedForeman as blocked,
   openRouterForemanIssuanceSchema,
   readForemanProviderJson,
-  unavailableForemanUsage as unavailableUsage,
   type ForemanProviderOutcome as ProviderOutcome,
   type ForemanReadOnlyInference,
   type ForemanReadOnlyPermit,
 } from "./foreman-issuance";
 import { isForemanModel, openRouterForemanModelId } from "./foreman-provider-route";
-import type { ForemanInferenceProvider, ForemanUsage } from "./foreman-runtime";
+import {
+  unavailableForemanUsage as unavailableUsage,
+  type ForemanInferenceProvider,
+  type ForemanUsage,
+} from "./foreman-runtime";
 
 const apiBase = "https://openrouter.ai/api/v1";
 const responseMaxBytes = 128 * 1024;
@@ -145,7 +148,6 @@ function readPricing(data: unknown): Pricing | null {
   const completion = highest(({ completion }) => completion);
   const reasoning = Number(highest(({ internal_reasoning }) => internal_reasoning ?? "0"));
   const request = Number(highest(({ request }) => request ?? "0"));
-  if (![Number(prompt), Number(completion), reasoning, request].every(Number.isFinite)) return null;
   const { id, canonical_slug } = parsed.data.data;
   return {
     models: new Set([id, canonical_slug].filter((model) => model !== undefined)),
@@ -297,7 +299,6 @@ export function createOpenRouterReadOnlyInference({
     });
     try {
       const send = async () => {
-        if (preflightSignal.aborted) return blocked("timeout");
         const apiKey = decrypt(permit.encryptedCredential);
         if (apiKey.length > 4096 || !openRouterApiKey.test(apiKey)) return blocked();
         const secrets = new AgentOutputSafety([apiKey, permit.encryptedCredential]);

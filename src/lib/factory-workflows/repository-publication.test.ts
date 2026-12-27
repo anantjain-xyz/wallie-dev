@@ -423,18 +423,20 @@ describe("exact repository claim", () => {
     ]);
   });
 
-  it("stops before the side effect when maintenance aborts during the first read", async () => {
-    const controller = new AbortController();
+  it("stops before the side effect when the lease expires during the first read", async () => {
+    const lease = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(lease.signal);
     const database = store();
     const transport = remote();
     transport.read.mockImplementationOnce(async (_target, signal) => {
-      controller.abort();
+      lease.abort();
       expect(signal.aborted).toBe(true);
       return null;
     });
-    await expect(
-      publishClaimedRepositoryCheckpoint(database, transport, claim(), controller.signal),
-    ).resolves.toBe("stale_lease");
+    await expect(publishClaimedRepositoryCheckpoint(database, transport, claim())).resolves.toBe(
+      "stale_lease",
+    );
+    timeout.mockRestore();
     expect(transport.push).not.toHaveBeenCalled();
     expect(database.settle).toHaveBeenCalledTimes(1);
   });
