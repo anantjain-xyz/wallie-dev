@@ -47,7 +47,6 @@ function initialData(role: "member" | "owner" = "owner"): SettingsInitialData {
     currentMember: { id: "member-1", role },
     github: {} as never,
     workspace: {
-      avatarPath: null,
       avatarUrl: null,
       id: "workspace-1",
       name: "Acme",

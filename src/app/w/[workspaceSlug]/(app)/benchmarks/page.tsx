@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
@@ -53,35 +54,7 @@ async function BenchmarksPage({
     loadBenchmarkScope(workspaceSlug, query.factory),
     loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
-  if (!scope) {
-    return (
-      <PageContainer className="pt-5 sm:pt-10">
-        <PageHeader
-          title="Benchmarks"
-          actionsRightOnDesktop
-          actions={
-            factories.length ? (
-              <FactorySelector
-                factories={factories}
-                resetParams={["newSuite"]}
-                selectedValue="unavailable"
-              />
-            ) : undefined
-          }
-        />
-        <section className="ui-sheet space-y-2 px-4 py-5 sm:px-5">
-          <h2 className="type-section-title">
-            {factories.length ? "Factory unavailable" : "No active factories available to you"}
-          </h2>
-          <p className="type-secondary text-muted">
-            {factories.length
-              ? "Choose another factory."
-              : "Ask a workspace admin to check setup or access."}
-          </p>
-        </section>
-      </PageContainer>
-    );
-  }
+  if (!scope) notFound();
 
   const { factory, workspaceId, canEdit } = scope;
   const factoryQuery = { factory: factory.id };

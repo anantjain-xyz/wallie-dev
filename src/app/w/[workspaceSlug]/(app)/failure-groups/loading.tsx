@@ -1,18 +1,14 @@
-import { PageContainer } from "@/components/ui/page-shell";
+import { RouteLoadingPage } from "@/components/ui/route-loading";
 import { SkeletonBlock } from "@/components/ui/skeleton";
 
 export default function FailureGroupsLoading() {
   return (
-    <PageContainer className="space-y-5">
-      <p className="sr-only" role="status">
-        Loading failure groups…
-      </p>
-      <SkeletonBlock className="h-9 w-44" />
+    <RouteLoadingPage className="" label="Loading failure groups">
       <div className="ui-sheet space-y-4 p-5">
         <SkeletonBlock className="h-9 w-full max-w-xl" />
         <SkeletonBlock className="h-5 w-full max-w-96" />
         <SkeletonBlock className="h-5 w-full max-w-72" />
       </div>
-    </PageContainer>
+    </RouteLoadingPage>
   );
 }

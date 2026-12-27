@@ -1,9 +1,30 @@
 import type { BotListEntry } from "@/features/bots/bot-management-contracts";
+import type { BotSummary } from "@/features/bots/bot-thread-contracts";
 
 const id = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
 const at = "2026-12-19T15:00:00.000Z";
 
 export const FIXTURE_BOT_IDS = { wallie: id(1), research: id(2) } as const;
+
+/** The default bot and a second one, as a thread or a profile names them. */
+export const FIXTURE_WALLIE: BotSummary = {
+  id: FIXTURE_BOT_IDS.wallie,
+  name: "Wallie",
+  status: "active",
+  isDefault: true,
+  job: "",
+  look: "classic",
+  color: "indigo",
+};
+export const FIXTURE_RESEARCH: BotSummary = {
+  id: FIXTURE_BOT_IDS.research,
+  name: "Research",
+  status: "active",
+  isDefault: false,
+  job: "Find prior art for importer issues and summarise it.",
+  look: "scout",
+  color: "teal",
+};
 
 /**
  * A member's bots: the default, active ones with and without unread replies,

@@ -1,7 +1,7 @@
+import { notFound } from "next/navigation";
+
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { FactorySelector } from "@/features/factories/factory-selector";
-import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import {
   CONNECTORS_FACTORY_RESET_PARAMS,
   FactoryConnectorsView,
@@ -34,21 +34,7 @@ async function ConnectorsPage({
   ]);
   const requestedId = typeof query.factory === "string" ? query.factory.toLowerCase() : null;
   const factory = factories.find(({ id }) => id === requestedId);
-  if (!factory) {
-    return (
-      <FactoryUnavailable
-        actions={
-          <FactorySelector
-            factories={factories}
-            resetParams={CONNECTORS_FACTORY_RESET_PARAMS}
-            selectedValue="unavailable"
-          />
-        }
-        title="Connectors"
-        workspaceSlug={workspaceSlug}
-      />
-    );
-  }
+  if (!factory) notFound();
 
   return (
     <FactoryConnectorsView

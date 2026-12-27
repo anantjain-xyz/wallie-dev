@@ -1,8 +1,7 @@
-import type { ReactNode } from "react";
-
 import { FIXTURE_BOTS_AT_CAP } from "../fixture-bot-list";
 import { FixtureChat } from "../fixture-chat";
 import { FixtureCreate, FixtureProfile } from "../fixture-management";
+import { Scenario } from "../fixture-scenario";
 import { researchThread } from "../fixture-threads";
 
 const instructions = `Watch sessions whose title starts with “Release”.
@@ -11,23 +10,6 @@ const longJob =
   `Watches every release session, reads its plan and build, and tells me what is blocked. `.repeat(
     8,
   );
-
-function Scenario({
-  title,
-  children,
-  chat,
-}: {
-  title: string;
-  children: ReactNode;
-  chat?: boolean;
-}) {
-  return (
-    <section aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      <h2 className="type-section-title">{title}</h2>
-      {chat ? <div className="ui-sheet h-[26rem]">{children}</div> : children}
-    </section>
-  );
-}
 
 /**
  * Several bots per member: a second bot's chat, New bot's body and the
@@ -45,10 +27,10 @@ export default function BotManagementFixturePage() {
           A second bot, New bot and a bot’s profile with fixture data. No sign-in or database.
         </p>
       </header>
-      <Scenario chat title="Another bot">
+      <Scenario frame="h-[26rem]" title="Another bot">
         <FixtureChat page={researchThread("active")} />
       </Scenario>
-      <Scenario chat title="An archived bot: read-only">
+      <Scenario frame="h-[26rem]" title="An archived bot: read-only">
         <FixtureChat page={researchThread("archived")} />
       </Scenario>
       <Scenario title="New bot: opened (the first template)">
@@ -128,6 +110,9 @@ export default function BotManagementFixturePage() {
       </Scenario>
       <Scenario title="Profile: colour refused">
         <FixtureProfile status={{ appearance: { phase: "failed", error: "invalid_color" } }} />
+      </Scenario>
+      <Scenario title="Profile: asking to archive">
+        <FixtureProfile archive={{ confirming: true }} />
       </Scenario>
       <Scenario title="Profile: archive failed">
         <FixtureProfile archive={{ confirming: true, error: "network" }} />

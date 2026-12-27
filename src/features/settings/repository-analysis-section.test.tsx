@@ -30,7 +30,7 @@ it("keeps the original repository's draft accessible after a conflict and resume
       hasEstimatedTokens: false,
       hasEstimatedCost: false,
     },
-    workspace: { ...setup.workspace, avatarPath: null, avatarUrl: null },
+    workspace: { ...setup.workspace, avatarUrl: null },
     workspaceInvitations: [],
   };
   const optimistic = {

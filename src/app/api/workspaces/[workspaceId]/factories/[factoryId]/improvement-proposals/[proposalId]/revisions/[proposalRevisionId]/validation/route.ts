@@ -1,11 +1,8 @@
-import { z } from "zod";
-
 import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
 } from "@/lib/factories/route-context";
 import { isSameOriginFactoryOAuthPost } from "@/lib/factory-oauth/browser-auth";
-import { factoryProposalUuidSchema } from "@/lib/factory-proposals/contracts";
 import { factoryImprovementValidationCommandSchema } from "@/lib/factory-proposals/validation-contracts";
 import {
   readFactoryImprovementValidation,
@@ -16,36 +13,28 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { wakeWorker } from "@/lib/worker/wake";
 
 import { readBenchmarkCommand } from "../../../../../benchmarks/mutation-responses";
+import { type ProposalRevisionRouteContext, proposalRevisionScopeSchema } from "../revision-scope";
 
-type RouteContext = {
-  params: Promise<{
-    workspaceId: string;
-    factoryId: string;
-    proposalId: string;
-    proposalRevisionId: string;
-  }>;
-};
-
-const revisionScope = z.object({
-  proposalId: factoryProposalUuidSchema,
-  proposalRevisionId: factoryProposalUuidSchema,
-});
 const maxRequestBytes = 16 * 1024;
 
-export async function GET(request: Request, context: RouteContext) {
+export async function GET(request: Request, context: ProposalRevisionRouteContext) {
   return handleRequest(request, context, "read");
 }
 
-export async function POST(request: Request, context: RouteContext) {
+export async function POST(request: Request, context: ProposalRevisionRouteContext) {
   if (!isSameOriginFactoryOAuthPost(request)) {
     return validationError("Send this request from Wallie.", 403);
   }
   return handleRequest(request, context, "start");
 }
 
-async function handleRequest(request: Request, { params }: RouteContext, action: "read" | "start") {
+async function handleRequest(
+  request: Request,
+  { params }: ProposalRevisionRouteContext,
+  action: "read" | "start",
+) {
   try {
-    const revision = revisionScope.safeParse(await params);
+    const revision = proposalRevisionScopeSchema.safeParse(await params);
     if (!revision.success) {
       return validationError("Provide a valid improvement proposal and revision ID.", 400);
     }

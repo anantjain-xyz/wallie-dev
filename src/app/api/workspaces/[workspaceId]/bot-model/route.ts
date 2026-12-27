@@ -5,12 +5,17 @@ import {
   type WorkspaceBotModelErrorCode,
   type WorkspaceBotModelPayload,
 } from "@/features/settings/bot-model-workspace-contracts";
-import { BOT_MODEL_ID_MAX_LENGTH, BOT_MODEL_ID_PATTERN } from "@/lib/bots/contracts";
-import { workspaceBotModelSchema } from "@/lib/bots/workspace-model-contracts";
+import {
+  botModelPutSchema,
+  storedBotModelSchema,
+  workspaceBotModelSchema,
+} from "@/lib/bots/workspace-model-contracts";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+import { workspaceBotDatabaseCode } from "../bot-database-code";
 
 export const preferredRegion = "home";
 
@@ -19,33 +24,6 @@ type Params = { params: Promise<{ workspaceId: string }> };
 const headers = { "Cache-Control": "private, no-store" };
 const paramsSchema = z.object({ workspaceId: z.string().uuid() });
 const MAX_BODY_BYTES = 1024;
-const putSchema = z
-  .object({
-    // Any string reaches the model check below, so a malformed id is `invalid_model`.
-    model: z.string().nullable(),
-    expectedRevision: z.number().int().min(0).max(2_147_483_647),
-  })
-  .strict();
-const storedModel = z.string().max(BOT_MODEL_ID_MAX_LENGTH).regex(BOT_MODEL_ID_PATTERN).nullable();
-
-/** SQLSTATEs of the bot model RPCs. A workspace the viewer is not an active member of reads as missing. */
-function databaseCode(
-  code: string | undefined,
-  action: "read" | "write",
-): WorkspaceBotModelErrorCode {
-  switch (code) {
-    case "42501":
-      return action === "read" ? "not_found" : "forbidden";
-    case "PT409":
-      return "stale";
-    case "22023":
-      return "invalid_model";
-    case "P0010":
-      return "workspace_deleting";
-    default:
-      return "server";
-  }
-}
 
 const MESSAGES = {
   not_found: "Workspace not found.",
@@ -92,7 +70,7 @@ export async function GET(_request: Request, { params }: Params): Promise<Respon
   const { data, error } = await authorized.supabase.rpc("get_workspace_bot_model", {
     p_workspace_id: ids.data.workspaceId,
   });
-  if (error) return failure(databaseCode(error.code, "read"));
+  if (error) return failure(workspaceBotDatabaseCode(error.code, "read", "invalid_model"));
   const parsed = workspaceBotModelSchema.safeParse(data);
   if (!parsed.success) return failure("server");
   const body: WorkspaceBotModelPayload = { botModel: parsed.data };
@@ -112,9 +90,9 @@ export async function PUT(request: Request, { params }: Params): Promise<Respons
   if (!ids.success) return failure("not_found");
   const raw = await readBoundedJsonBody(request, MAX_BODY_BYTES);
   if (!raw.ok) return failure("invalid_request");
-  const input = putSchema.safeParse(raw.body);
+  const input = botModelPutSchema.safeParse(raw.body);
   if (!input.success) return failure("invalid_request");
-  if (!storedModel.safeParse(input.data.model).success) return failure("invalid_model");
+  if (!storedBotModelSchema.safeParse(input.data.model).success) return failure("invalid_model");
   const authorized = await authorize();
   if (!authorized.ok) return authorized.response;
 
@@ -124,7 +102,7 @@ export async function PUT(request: Request, { params }: Params): Promise<Respons
     p_model: input.data.model as string,
     p_expected_revision: input.data.expectedRevision,
   });
-  if (error) return failure(databaseCode(error.code, "write"));
+  if (error) return failure(workspaceBotDatabaseCode(error.code, "write", "invalid_model"));
   const parsed = workspaceBotModelSchema.safeParse(data);
   if (!parsed.success) return failure("server");
   const body: WorkspaceBotModelPayload = { botModel: parsed.data };

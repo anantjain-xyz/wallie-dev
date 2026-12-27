@@ -46,7 +46,6 @@ describe("POST /api/workspaces/[workspaceId]/onboarding/complete", () => {
       setupHealth: {},
       step: "verify",
       updatedAt: UPDATED_AT,
-      validationErrors: [],
     };
     mocked.completeWorkspaceOnboarding.mockResolvedValue({ data, ok: true });
 
@@ -76,7 +75,6 @@ describe("POST /api/workspaces/[workspaceId]/onboarding/complete", () => {
 
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({
-      action: "complete",
       blockers: [
         {
           detail: "Complete the Linear step.",
@@ -87,9 +85,6 @@ describe("POST /api/workspaces/[workspaceId]/onboarding/complete", () => {
       ],
       error: "Onboarding verification is blocked.",
       kind: "onboarding-mutation-error",
-      retryable: true,
-      step: "verify",
-      validationErrors: [{ field: "linear", message: "Complete the Linear step." }],
     });
   });
 

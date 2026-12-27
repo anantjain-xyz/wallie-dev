@@ -2,10 +2,6 @@ import { NextResponse } from "next/server";
 
 import { resolveAuthenticatedHomePath } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import {
-  mapWorkspaceMemberSummaryRow,
-  type WorkspaceMemberResponse,
-} from "@/lib/workspace-members/contracts";
 import { workspaceIdParamsSchema } from "@/lib/workspaces";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
@@ -59,9 +55,7 @@ export async function POST(_request: Request, context: LeaveRouteContext) {
     throw error;
   }
 
-  const removed = data?.[0];
-
-  if (!removed) {
+  if (!data?.[0]) {
     return NextResponse.json(
       { error: "You are no longer a member of this workspace." },
       {
@@ -74,10 +68,5 @@ export async function POST(_request: Request, context: LeaveRouteContext) {
   // so this resolves to the member's next workspace or the onboarding path.
   const redirectTo = await resolveAuthenticatedHomePath(access.context.supabase);
 
-  const response: WorkspaceMemberResponse & { redirectTo: string } = {
-    member: mapWorkspaceMemberSummaryRow(removed),
-    redirectTo,
-  };
-
-  return NextResponse.json(response, { status: 200 });
+  return NextResponse.json({ redirectTo });
 }

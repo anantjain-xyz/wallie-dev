@@ -29,13 +29,10 @@ afterEach(() => {
 const flatPage = { after: 1, before: 1, depth: 0 };
 const workspace = { workspaceId: "workspace-1", workspaceName: "Acme", workspaceSlug: "acme" };
 const secret = (key: string) => ({
-  createdAt: "2026-07-17T12:00:00.000Z",
-  createdByMemberId: "member-1",
   id: key,
   key,
   updatedAt: "2026-07-17T12:00:00.000Z",
   valuePreview: "••••1234",
-  workspaceId: workspace.workspaceId,
 });
 
 type DestructiveAction = {

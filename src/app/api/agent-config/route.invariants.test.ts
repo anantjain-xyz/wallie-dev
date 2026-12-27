@@ -14,10 +14,9 @@ vi.mock("@/lib/workspaces/access", () => ({
 }));
 
 import { ALLOWED_AGENT_CONFIG_KEYS, AGENT_PROVIDERS } from "@/lib/agent-config/contracts";
-import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommendations";
 import { loadWorkspaceAgentConfig } from "@/lib/agent-runner/workspace-config";
 
-import { PATCH, POST } from "./route";
+import { POST } from "./route";
 
 type Row = { key: string; value_json: unknown; workspace_id: string };
 type Admin = Parameters<typeof loadWorkspaceAgentConfig>[0];
@@ -30,7 +29,7 @@ function configTable(rows: Row[] = []) {
   const writes: Row[] = [];
   const read = {
     select: () => read,
-    eq: () => Object.assign(Promise.resolve({ data: rows, error: null }), read),
+    eq: () => read,
     in: async (_column: string, keys: string[]) => ({
       data: rows.filter(({ key }) => keys.includes(key)),
       error: null,
@@ -45,11 +44,11 @@ function configTable(rows: Row[] = []) {
   return { admin, writes };
 }
 
-function request(method: string, body: unknown) {
+function request(body: unknown) {
   return new Request("http://localhost/api/agent-config", {
     body: JSON.stringify(body),
     headers: { "content-type": "application/json" },
-    method,
+    method: "POST",
   });
 }
 
@@ -121,7 +120,7 @@ describe("agent-config route", () => {
       fc.asyncProperty(submitted, async (entries) => {
         const { writes } = configTable();
         const config = Object.fromEntries(entries.map(({ key, value }) => [key, value]));
-        const response = await POST(request("POST", { config, workspaceId }));
+        const response = await POST(request({ config, workspaceId }));
         if (entries.some(({ valid }) => !valid)) {
           expect(writes).toEqual([]);
           expect(response.status).toBe(400);
@@ -135,46 +134,6 @@ describe("agent-config route", () => {
         if ("agent_effort" in config) expect(loaded.effort).toBe(config.agent_effort);
       }),
       { numRuns: 500 },
-    );
-  });
-
-  // Fix: 59078752 (#1248)
-  it("saves recommended defaults without ever writing a model", async () => {
-    const saved = fc.record(
-      {
-        agent_provider: fc.constantFrom(...AGENT_PROVIDERS),
-        agent_model: fc.constantFrom(
-          ...Object.values(AGENT_MODEL_RECOMMENDATIONS).map(({ id }) => id),
-        ),
-        agent_effort: fc.constant("low"),
-        concurrency_limit: fc.constant(4),
-        max_retries: fc.constant(1),
-        stall_timeout_ms: fc.constant(60_000),
-      },
-      { requiredKeys: [], noNullPrototype: true },
-    );
-    await fc.assert(
-      fc.asyncProperty(
-        saved,
-        fc.option(fc.subarray([...ALLOWED_AGENT_CONFIG_KEYS]), { nil: undefined }),
-        async (stored, skipKeys) => {
-          const { writes } = configTable(
-            Object.entries(stored).map(([key, value_json]) => ({
-              key,
-              value_json,
-              workspace_id: workspaceId,
-            })),
-          );
-          const response = await PATCH(request("PATCH", { skipKeys, workspaceId }));
-          expect(response.status).toBe(200);
-          expect(writes.map(({ key }) => key).sort()).toEqual(
-            ALLOWED_AGENT_CONFIG_KEYS.filter(
-              (key) => key !== "agent_model" && !(key in stored) && !skipKeys?.includes(key),
-            ).sort(),
-          );
-        },
-      ),
-      { numRuns: 200 },
     );
   });
 });

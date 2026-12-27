@@ -158,13 +158,10 @@ function renderSettingsDestructiveFlows() {
       <LinearKeyControls
         canManage
         linearSecret={{
-          createdAt: timestamp,
-          createdByMemberId: "owner-1",
           id: "linear-secret",
           key: "LINEAR_API_KEY",
           updatedAt: timestamp,
           valuePreview: "••••1234",
-          workspaceId,
         }}
         workspaceId={workspaceId}
       />
@@ -173,13 +170,10 @@ function renderSettingsDestructiveFlows() {
         isLoadingSecrets={false}
         secrets={[
           {
-            createdAt: timestamp,
-            createdByMemberId: "owner-1",
             id: "deploy-secret",
             key: "DEPLOY_TOKEN",
             updatedAt: timestamp,
             valuePreview: "••••5678",
-            workspaceId,
           },
         ]}
         setFlashMessage={vi.fn()}
@@ -710,13 +704,10 @@ describe("destructive settings dialogs", () => {
         <LinearKeyControls
           canManage
           linearSecret={{
-            createdAt: timestamp,
-            createdByMemberId: "owner-1",
             id: "linear-secret",
             key: "LINEAR_API_KEY",
             updatedAt: timestamp,
             valuePreview: "••••1234",
-            workspaceId,
           }}
           onSecretDeleted={onSecretDeleted}
           workspaceId={workspaceId}

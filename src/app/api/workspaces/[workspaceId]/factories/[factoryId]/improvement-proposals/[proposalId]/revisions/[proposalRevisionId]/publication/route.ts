@@ -1,47 +1,37 @@
-import { z } from "zod";
-
 import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
 } from "@/lib/factories/route-context";
 import { isSameOriginFactoryOAuthPost } from "@/lib/factory-oauth/browser-auth";
-import { factoryProposalUuidSchema } from "@/lib/factory-proposals/contracts";
 import {
   publishFactoryImprovement,
   readFactoryImprovementPublication,
 } from "@/lib/factory-proposals/publication-server";
+import { readBoundedRequestBytes } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
+import { type ProposalRevisionRouteContext, proposalRevisionScopeSchema } from "../revision-scope";
+
 export const maxDuration = 120;
 
-type Context = {
-  params: Promise<{
-    workspaceId: string;
-    factoryId: string;
-    proposalId: string;
-    proposalRevisionId: string;
-  }>;
-};
-
-const revisionScope = z.object({
-  proposalId: factoryProposalUuidSchema,
-  proposalRevisionId: factoryProposalUuidSchema,
-});
-
-export async function GET(request: Request, context: Context) {
+export async function GET(request: Request, context: ProposalRevisionRouteContext) {
   return handleRequest(request, context, "read");
 }
 
-export async function POST(request: Request, context: Context) {
+export async function POST(request: Request, context: ProposalRevisionRouteContext) {
   if (!isSameOriginFactoryOAuthPost(request)) return failure("Send this request from Wallie.", 403);
   return handleRequest(request, context, "publish");
 }
 
-async function handleRequest(request: Request, { params }: Context, action: "read" | "publish") {
+async function handleRequest(
+  request: Request,
+  { params }: ProposalRevisionRouteContext,
+  action: "read" | "publish",
+) {
   if (new URL(request.url).search) return failure("Unexpected publication query.", 400);
   try {
-    const revision = revisionScope.safeParse(await params);
+    const revision = proposalRevisionScopeSchema.safeParse(await params);
     if (!revision.success)
       return failure("Provide a valid improvement proposal and revision ID.", 400);
     const context = await resolveFactoryRouteContext(params);
@@ -57,7 +47,7 @@ async function handleRequest(request: Request, { params }: Context, action: "rea
         limit.response.headers.set("Cache-Control", headers["Cache-Control"]);
         return limit.response;
       }
-      if (await hasRequestBody(request))
+      if (request.body && !(await readBoundedRequestBytes(request, 0)).ok)
         return failure("Send publication requests without a body.", 400);
     }
 
@@ -81,26 +71,6 @@ async function handleRequest(request: Request, { params }: Context, action: "rea
     return Response.json(result, { status, headers });
   } catch (error) {
     return publicationFailure(error);
-  }
-}
-
-async function hasRequestBody(request: Request) {
-  const length = request.headers.get("Content-Length");
-  if (length !== null && !/^0+$/.test(length)) return true;
-
-  const reader = request.body?.getReader();
-  if (!reader) return false;
-  try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) return false;
-      if (chunk.value.byteLength > 0) {
-        void reader.cancel().catch(() => undefined);
-        return true;
-      }
-    }
-  } finally {
-    reader.releaseLock();
   }
 }
 

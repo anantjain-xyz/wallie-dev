@@ -48,9 +48,6 @@ const baseProps = {
     eligible: false,
     reason: "Run a test for this draft.",
     activationNumber: 2,
-    testId: null,
-    canTest: true,
-    blocker: "test",
   },
   loading: false,
   error: null,
@@ -196,7 +193,7 @@ it("keeps historical evidence read-only and provides independent retries for lis
 it("suppresses positive readiness when the current eligibility cannot be verified", () => {
   const props = {
     ...baseProps,
-    eligibility: { ...baseProps.eligibility, eligible: true, reason: null, blocker: null },
+    eligibility: { ...baseProps.eligibility, eligible: true, reason: null },
   };
   const { rerender } = render(<CandidateTestPanel {...props} />);
   expect(

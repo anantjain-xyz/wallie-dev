@@ -12,6 +12,7 @@ import { legacySettingsQueryHome } from "@/features/settings/settings-section-ho
 import { SettingsSections } from "@/features/settings/settings-server-shell";
 import { Section } from "@/features/settings/settings-ui";
 import { workspaceConnectorsPath } from "@/lib/routes";
+import { readFirstValue } from "@/lib/utils";
 
 type SettingsSearchParams = Record<string, string | string[] | undefined>;
 
@@ -21,10 +22,6 @@ type SettingsPageProps = {
   }>;
   searchParams: Promise<SettingsSearchParams>;
 };
-
-function single(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 function searchParamsOf(query: SettingsSearchParams) {
   const params = new URLSearchParams();
@@ -64,8 +61,8 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
 
   const data = await loadSettingsPageData(workspaceSlug, "personal");
   const initialData = await data.initialData;
-  const slackResult = single(resolvedSearchParams.slackResult);
-  const codexStatus = single(resolvedSearchParams.codex_connect);
+  const slackResult = readFirstValue(resolvedSearchParams.slackResult);
+  const codexStatus = readFirstValue(resolvedSearchParams.codex_connect);
 
   return (
     <SettingsSections
@@ -89,7 +86,7 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
       personalConnections={
         <PersonalOAuthConnections
           afterOAuthGrant={z.string().uuid().safeParse(resolvedSearchParams.afterOAuthGrant).data}
-          history={single(resolvedSearchParams.oauthView) === "history"}
+          history={readFirstValue(resolvedSearchParams.oauthView) === "history"}
           workspaceSlug={workspaceSlug}
         />
       }
@@ -99,7 +96,7 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
             canManageWorkspace={initialData.canManage}
             codexStatus={codexStatus}
             context={data.personalProviderContext}
-            requestedProvider={single(resolvedSearchParams.provider)}
+            requestedProvider={readFirstValue(resolvedSearchParams.provider)}
             workspaceId={initialData.workspace.id}
             workspaceSlug={workspaceSlug}
           />

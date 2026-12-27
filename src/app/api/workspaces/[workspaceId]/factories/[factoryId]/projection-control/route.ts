@@ -46,7 +46,6 @@ export async function POST(
     })
     .abortSignal(request.signal);
   if (error?.code === "PT404") return failure(404, "Data update controls are unavailable.");
-  if (error?.code === "22023") return failure(400, "Invalid data update request.");
   if (error) return failure(503, "Couldn’t update analytics data.");
   const result = projectionHealthSchema.safeParse(data);
   return result.success

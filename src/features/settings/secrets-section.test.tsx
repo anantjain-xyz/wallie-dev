@@ -18,13 +18,10 @@ const axeOptions = { rules: { "color-contrast": { enabled: false } } };
 
 function preview(key: string, valuePreview = "••••5678"): WorkspaceSecretPreview {
   return {
-    createdAt: timestamp,
-    createdByMemberId: "owner-1",
     id: `${key.toLowerCase()}-secret`,
     key,
     updatedAt: timestamp,
     valuePreview,
-    workspaceId,
   };
 }
 
