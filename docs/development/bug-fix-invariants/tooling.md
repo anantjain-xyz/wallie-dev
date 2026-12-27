@@ -333,9 +333,9 @@ How to read this: [README](README.md).
 ### 6877ff03-1: Fixture e2e specs ran nowhere in CI and drifted from the app
 
 - Fix: [`6877ff03`](https://github.com/anantjain-xyz/wallie-dev/commit/6877ff03edd007ae122bfd3c0744088997209912) ([#1283](https://github.com/anantjain-xyz/wallie-dev/pull/1283))
-- Invariant: For every Playwright spec in e2e/, a CI workflow runs it unless it imports the sign-in helper, is a benchmark, or is one of five specs left out by name with a reason.
+- Invariant: For every Playwright spec in e2e/, a CI workflow runs it unless it imports the sign-in helper or is a benchmark.
 - Root cause: test-suite-not-wired-into-ci
-- Test: `src/lib/verification/e2e-ci-coverage.invariants.test.ts`, “Playwright specs in CI > run every spec that needs no sign-in, except benchmarks and the ones left out by name”
+- Test: `src/lib/verification/e2e-ci-coverage.invariants.test.ts`, “Playwright specs in CI > run every spec that needs no sign-in, except benchmarks”
   - With the bug back: `AssertionError: expected [ …(21) ] to deeply equal []`
 - Note: All specs and all workflow steps are enumerated, following pnpm scripts.
 
