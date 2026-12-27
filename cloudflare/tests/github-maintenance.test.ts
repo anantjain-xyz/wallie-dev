@@ -460,7 +460,7 @@ it.each([
               ? { data: 1, error: null }
               : projectionFailure
                 ? { data: null, error: { message: "Projection temporarily unavailable" } }
-                : { data: { processed: 25, hasMore: true }, error: null },
+                : { data: { processed: 25, hasMore: false }, error: null },
           ),
       };
     });

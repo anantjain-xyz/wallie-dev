@@ -640,7 +640,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ["factory event delivery", () => requestFactoryEventDispatch(this.env)],
       ["factory event outbox cleanup", () => pruneFactoryEventOutbox(admin)],
       ["workspace cleanup", () => resumePendingWorkspaceDeletions(admin)],
-      ["factory flow projection", () => processFactoryFlowProjection(admin)],
+      // Later tasks and the next cycle wait for this one, so it gets a shorter slice than on Node.
+      ["factory flow projection", () => processFactoryFlowProjection(admin, { sliceMs: 10_000 })],
       ["factory scorer sampling", () => processFactoryScorerSampling(admin)],
       ["factory evaluation queue", () => maintainFactoryEvaluationQueue(admin)],
       ["factory failure cohorts", () => processFactoryFailureCohorts(admin)],
