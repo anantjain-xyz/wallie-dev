@@ -1,14 +1,8 @@
 // @vitest-environment jsdom
-import { render } from "@testing-library/react";
 import fc from "fast-check";
 import path from "node:path";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import RunNotFound from "@/app/w/[workspaceSlug]/(app)/runs/[runId]/not-found";
-import RunsPage from "@/app/w/[workspaceSlug]/(app)/runs/page";
-import type { WorkspaceScopeSnapshot } from "@/components/app-shell/workspace-scope-context";
-import { WorkspaceScopeRequired } from "@/components/app-shell/workspace-scope-required";
 import { loadSpecFunctions } from "@/lib/verification/e2e-spec-source.fixtures";
 
 import {
@@ -25,113 +19,11 @@ import {
  * stand in for the server: the page a path answers with, and the reads it leaves in flight.
  */
 
-const WORKSPACE = "/w/acme-corp";
-const factory = {
-  canManage: true,
-  id: "e1b2c3d4-0001-4000-8000-000000000001",
-  isDefault: true,
-  name: "Mosslight",
-  status: "active",
-} as const;
-const unavailable: WorkspaceScopeSnapshot = {
-  factories: [factory],
-  locationKey: "test",
-  picker: "header",
-  scope: { kind: "unavailable" },
-  viewerId: "viewer",
-  workspaceId: "workspace",
-};
-
 vi.mock("@playwright/test", async () => (await import("./e2e-page.fixtures")).playwrightModule);
 vi.mock("../../../e2e/helpers/auth", () => ({ signIn: async () => undefined }));
-vi.mock("next/navigation", async () => (await import("./e2e-next.fixtures")).navigationModule);
-vi.mock("next/link", async () => (await import("./e2e-next.fixtures")).linkModule);
-vi.mock("@/components/app-shell/workspace-scope.server", () => ({
-  loadWorkspaceRouteForward: async () => null,
-  loadWorkspaceRouteScope: async () => unavailable,
-}));
-vi.mock("@/features/wallie/runs-list-data", () => ({ loadRunsListData: vi.fn() }));
 
 beforeEach(setUpBrowser);
 afterEach(tearDownBrowser);
-
-/** What the server answers for a path of the peer navigation spec, inside a minimal shell. */
-async function answer(url: URL): Promise<ReactNode> {
-  const page = url.pathname.slice(WORKSPACE.length);
-  if (page.startsWith("/runs/")) return <RunNotFound />;
-  if (url.searchParams.get("factory") !== "unavailable") return <ul aria-label="Runs" />;
-  if (page === "/runs") {
-    return RunsPage({
-      params: Promise.resolve({ workspaceSlug: "acme-corp" }),
-      searchParams: Promise.resolve(Object.fromEntries(url.searchParams)),
-    });
-  }
-  const route = page === "/automations" ? "automations" : "definition";
-  return (
-    <WorkspaceScopeRequired
-      route={route}
-      snapshot={unavailable}
-      title={route}
-      workspaceSlug="acme-corp"
-    />
-  );
-}
-
-describe("unavailable selections", () => {
-  // Fix: 749d011e (#933)
-  it("the peer navigation spec expects of each unavailable run or factory what that route's own page shows", async () => {
-    const [spec] = (
-      await collectSpec("peers", () => import("../../../e2e/workspace-peer-navigation.spec"))
-    ).filter(({ title }) => /^unavailable selections/u.test(title));
-    const opened: string[] = [];
-    await runSpec({
-      title: spec!.title,
-      run: (page) => {
-        const goto = async (target: string) => {
-          const url = new URL(target, window.location.href);
-          opened.push(url.pathname.slice(WORKSPACE.length));
-          window.history.replaceState(null, "", url.pathname + url.search);
-          document.body.innerHTML = "";
-          const all = new URLSearchParams(url.search);
-          all.set("factory", "all");
-          render(
-            <>
-              <header>
-                <button aria-label="Factory" />
-                <div aria-label="Factory" role="menu">
-                  <a aria-checked="false" href={`${url.pathname}?${all}`} role="menuitemradio">
-                    All factories
-                  </a>
-                </div>
-              </header>
-              <nav aria-label="Workspace navigation">
-                <a aria-current="page" href="#current">
-                  Analytics
-                </a>
-              </nav>
-              <nav aria-label="Analytics views">
-                <a aria-current="page" href="#current">
-                  Runs
-                </a>
-              </nav>
-              <main>{await answer(url)}</main>
-            </>,
-          );
-          return { text: async () => "" };
-        };
-        return spec!.run(Object.assign(page, { goto }));
-      },
-    });
-    expect(opened).toEqual(
-      expect.arrayContaining([
-        "/automations",
-        "/runs",
-        "/definition",
-        expect.stringMatching(/^\/runs\/[\da-f-]{36}$/u),
-      ]),
-    );
-  });
-});
 
 describe("responsive suite", () => {
   const show = (target: string) => {

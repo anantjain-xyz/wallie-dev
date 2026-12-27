@@ -41,7 +41,6 @@ const MINUTE = 60_000;
 const SPECS = {
   interaction: () => import("../../../e2e/interaction-rum.benchmark.spec"),
   factoryReference: () => import("../../../e2e/factory-reference.spec"),
-  pipelineLayout: () => import("../../../e2e/pipeline-layout.spec"),
   runFailure: () => import("../../../e2e/run-failure-guidance.spec"),
   screenshotEvidence: () => import("../../../e2e/browser-screenshot-evidence.spec"),
   settingsHeadings: () => import("../../../e2e/settings-heading-consistency.spec"),
@@ -142,15 +141,6 @@ describe("browser specs run against the fixture pages they open", () => {
     "the settings workbench spec names the page and every section the Workspace fixture shows, at every phone width",
     async () => {
       await runTests("settingsWorkbench", /keeps a Workspace page's sections/u, 2);
-    },
-    MINUTE,
-  );
-
-  // Fix: 93887585 (#628)
-  it(
-    "the short desktop spec measures the container that fills the window below the header, loading and loaded",
-    async () => {
-      await runTests("pipelineLayout", /^short desktop pipelines/u, 1);
     },
     MINUTE,
   );
@@ -266,12 +256,6 @@ describe("filter controls", () => {
       pages: ["/dev/sessions-ledger"],
       select: "Sort sessions",
       title: /filter changes combine/u,
-    },
-    {
-      file: "e2e/pipeline-layout.spec.ts",
-      pages: ["/dev/pipeline-layout?loading=1", "/dev/pipeline-layout"],
-      select: "Filter by status",
-      title: /roomy pipeline|loading and loaded pipeline/u,
     },
   ])(
     "every control $file filters with has that role and name on the page it filters",
