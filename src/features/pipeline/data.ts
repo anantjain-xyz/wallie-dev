@@ -4,7 +4,10 @@ import { z } from "zod";
 
 import { readFactoryPages, type BrowseFactory } from "@/lib/factories/browse";
 import { mapOnboardingResumeState } from "@/features/onboarding/flow";
-import { encodePipelineDashboardCursor } from "@/features/pipeline/cursor";
+import {
+  encodePipelineDashboardCursor,
+  type PipelineDashboardCursor,
+} from "@/features/pipeline/cursor";
 import type {
   PipelineDashboardData,
   PipelineDashboardFilters,
@@ -17,7 +20,6 @@ import {
   loadAuthenticatedWorkspaceContext,
 } from "@/features/workspaces/authenticated-context";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
-import type { Database } from "@/lib/supabase/database.types";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export class PipelineWorkspaceUnavailableError extends Error {
@@ -28,21 +30,8 @@ export class PipelineWorkspaceUnavailableError extends Error {
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
-type PipelineDashboardCursor = {
-  pipelineId: string;
-  stageId: string;
-};
-
-type PipelineDashboardRpcArgs =
-  Database["public"]["Functions"]["get_filtered_pipeline_dashboard_page"]["Args"];
-
-type PipelineDashboardRpcCursor = {
-  pipelineId: string;
-  stageId: string;
-};
-
 type PipelineDashboardRpcLane = Omit<PipelineDashboardLane, "cursor"> & {
-  cursor: PipelineDashboardRpcCursor | null;
+  cursor: PipelineDashboardCursor | null;
 };
 
 type PipelineDashboardRpcPayload = {
@@ -96,13 +85,6 @@ export function filterArchivedPipelineDashboardLanes(
   );
 }
 
-async function queryPipelineDashboard(
-  supabase: SupabaseServerClient,
-  args: PipelineDashboardRpcArgs,
-) {
-  return supabase.rpc("get_filtered_pipeline_dashboard_page", args);
-}
-
 function filterArgs(filters: PipelineDashboardFilters | undefined) {
   return {
     ...(filters?.query ? { search_query: filters.query } : {}),
@@ -138,7 +120,7 @@ export async function loadPipelineDashboardLanePage({
   if (ownerError) throw ownerError;
   if (!owner) return null;
 
-  const { data, error } = await queryPipelineDashboard(supabase, {
+  const { data, error } = await supabase.rpc("get_filtered_pipeline_dashboard_page", {
     cursor_seen_ids: seenIds,
     page_limit: PIPELINE_DASHBOARD_PAGE_SIZE,
     target_factory_id: owner.factory_id,
@@ -199,7 +181,7 @@ export async function loadPipelineDashboardSnapshot({
     readFactoryPages(
       factories.map(({ id }) => id),
       (id) =>
-        queryPipelineDashboard(supabase, {
+        supabase.rpc("get_filtered_pipeline_dashboard_page", {
           page_limit: PIPELINE_DASHBOARD_PAGE_SIZE,
           target_workspace_id: workspaceId,
           target_factory_id: id,
@@ -266,7 +248,7 @@ export async function loadPipelineDashboardData(
         }),
       );
 
-      const result: PipelineDashboardData = {
+      return {
         ...snapshot,
         canManageSetup: isWorkspaceOperator(currentMember),
         ...(factoryId ? { factoryId } : {}),
@@ -276,19 +258,6 @@ export async function loadPipelineDashboardData(
           slug: workspace.slug,
         },
       };
-
-      await timing.segment("pipeline.rsc-payload", () => result, {
-        payloadBytes: approximatePayloadSizeBytes(result),
-        rows: result.lanes.reduce((count, lane) => count + lane.cards.length, 0),
-      });
-
-      return result;
     },
   );
 }
-
-export type {
-  PipelineDashboardData,
-  PipelineDashboardLane,
-  PipelineDashboardLanePage,
-} from "@/features/pipeline/types";

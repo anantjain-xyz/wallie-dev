@@ -6,7 +6,6 @@ import { FILTER_CONTROL_CLASS, FILTER_SEARCH_CLASS } from "@/components/ui/filte
 import { pipelineLayout } from "@/features/pipeline/layout";
 import { cn } from "@/lib/utils";
 
-const LANE_MIN_WIDTH_PX = 280;
 const cardTitleWidths = ["w-10/12", "w-8/12", "w-11/12"];
 
 function PipelineCardSkeleton({ index }: { index: number }) {
@@ -117,7 +116,6 @@ export function PipelineLoadingSkeleton({
             className={pipelineLayout.grid}
             style={
               {
-                "--pipeline-lane-min": `${LANE_MIN_WIDTH_PX}px`,
                 "--pipeline-stage-count": lanes,
               } as CSSProperties
             }

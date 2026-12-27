@@ -4,11 +4,11 @@ import type {
   PipelineDashboardCard,
   PipelineDashboardLane,
   PipelineDashboardLanePage,
-  PipelineDashboardPullRequest,
 } from "@/features/pipeline/types";
 import { PIPELINE_DASHBOARD_PAGE_SIZE } from "@/features/pipeline/types";
 import { encodePipelineDashboardCursor } from "@/features/pipeline/cursor";
 import { compareSessionTimestamps } from "@/features/sessions/optimistic";
+import type { SessionPullRequestLink } from "@/features/sessions/types";
 
 /** A card from a Realtime row. Postgres leaves an unchanged long title out of the event. */
 export type LivePipelineCard = Omit<PipelineDashboardCard, "title"> & { title?: string };
@@ -20,7 +20,7 @@ export type PipelineRecoveryChanges = {
     string,
     { runId: string; runStatus: PipelineDashboardCard["latestRunStatus"]; isInsert: boolean }
   >;
-  pullRequests: Map<string, PipelineDashboardPullRequest[]>;
+  pullRequests: Map<string, SessionPullRequestLink[]>;
 };
 
 export type PipelineRunChange = {
@@ -33,7 +33,7 @@ export type PipelineRunChange = {
 /** Run and pull request changes seen while a lane page was loading, before its cards were known. */
 export type PipelinePageChanges = {
   deletedRunIds: Set<string>;
-  pullRequests: Map<string, PipelineDashboardPullRequest[]>;
+  pullRequests: Map<string, SessionPullRequestLink[]>;
   /** In arrival order: an update to an older run must not replace the insert of a newer one. */
   runs: PipelineRunChange[];
 };
@@ -54,7 +54,7 @@ export type PipelineBoardAction =
   | { changes?: PipelinePageChanges; page: PipelineDashboardLanePage; type: "append-page" }
   | (PipelineRunChange & { type: "update-run" })
   | {
-      pullRequests: PipelineDashboardPullRequest[];
+      pullRequests: SessionPullRequestLink[];
       sessionId: string;
       type: "update-pull-requests";
     };
@@ -83,10 +83,7 @@ function sortCardIds(cardIds: Iterable<string>, cardsById: Record<string, Pipeli
   );
 }
 
-function samePullRequests(
-  left: PipelineDashboardPullRequest[],
-  right: PipelineDashboardPullRequest[],
-) {
+function samePullRequests(left: SessionPullRequestLink[], right: SessionPullRequestLink[]) {
   return (
     left.length === right.length &&
     left.every(
@@ -516,7 +513,7 @@ export function pipelinePageLostRun(page: PipelineDashboardLanePage, changes: Pi
 function updatePipelineCardPullRequests(
   state: PipelineBoardState,
   sessionId: string,
-  pullRequests: PipelineDashboardPullRequest[],
+  pullRequests: SessionPullRequestLink[],
 ): PipelineBoardState {
   const card = knownPipelineCard(state, sessionId);
   if (!card || samePullRequests(card.pullRequests, pullRequests)) return state;
