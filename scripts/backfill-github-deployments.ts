@@ -148,7 +148,6 @@ async function main() {
       const input = {
         installationId: installation.id,
         githubRepositoryId: args.repositoryId,
-        repositoryFullName: args.repository,
         deploymentId: deployment.id,
         statusId: status.id,
         environment,

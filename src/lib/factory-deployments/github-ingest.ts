@@ -62,7 +62,6 @@ export function githubDeploymentOutcome(state: string): GitHubDeploymentOutcome 
 export type GitHubDeploymentStatus = {
   installationId: number;
   githubRepositoryId: number;
-  repositoryFullName: string;
   deploymentId: number;
   statusId: number;
   /** Already normalized with `normalizeGitHubEnvironment`. */
@@ -92,9 +91,7 @@ export const githubDeploymentCompareBudgetMs = 6_500;
 const id = z.string().uuid();
 const ingestResultSchema = z.array(
   z.object({
-    workspaceId: id,
     factoryId: id,
-    repositoryId: id,
     disposition: z.enum([
       "recorded",
       "replayed",
@@ -103,8 +100,6 @@ const ingestResultSchema = z.array(
       "source_conflict",
       "untracked_environment",
     ]),
-    sourceId: id.nullable(),
-    deploymentId: id.nullable(),
     observationId: id.nullable(),
     outcome: z.enum(["pending", "failed", "unknown", "succeeded"]).nullable(),
     previousSourceSha: z.string().regex(shaPattern).nullable(),
@@ -130,11 +125,7 @@ export async function ingestGitHubDeploymentStatus(
   status: GitHubDeploymentStatus,
   options: { compareCommits?: CompareCommits; admin?: Admin; signal?: AbortSignal } = {},
 ): Promise<GitHubDeploymentIngestResult[]> {
-  if (
-    !environmentPattern.test(status.environment) ||
-    !shaPattern.test(status.sha) ||
-    status.environment !== githubTrackedDeploymentEnvironment
-  ) {
+  if (!shaPattern.test(status.sha) || status.environment !== githubTrackedDeploymentEnvironment) {
     return [];
   }
   const admin = options.admin ?? createSupabaseAdminClient();
@@ -242,10 +233,8 @@ export function githubCompareCommits(input: {
   repositoryFullName: string;
   signal?: AbortSignal;
   fetch?: typeof fetch;
-  apiBaseUrl?: string;
 }): (range: { base: string; head: string }) => Promise<string[] | null> {
   const request = input.fetch ?? fetch;
-  const apiBaseUrl = input.apiBaseUrl ?? "https://api.github.com";
   return async ({ base, head }) => {
     if (
       !repositoryNamePattern.test(input.repositoryFullName) ||
@@ -258,7 +247,7 @@ export function githubCompareCommits(input: {
     const commits: string[] = [];
     for (let page = 1; commits.length < maxIncludedCommits; page += 1) {
       const response = await request(
-        `${apiBaseUrl}/repos/${input.repositoryFullName}/compare/${base}...${head}?per_page=${perPage}&page=${page}`,
+        `https://api.github.com/repos/${input.repositoryFullName}/compare/${base}...${head}?per_page=${perPage}&page=${page}`,
         {
           headers: {
             accept: "application/vnd.github+json",

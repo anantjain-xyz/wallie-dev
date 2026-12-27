@@ -110,7 +110,7 @@ async function ImprovementsPage({
   ]);
   const groupHref =
     cohort.data && workspaceFailureGroupPath(workspaceSlug, cohort.data, factoryQuery);
-  const nextCursor = page.nextRevisionId ?? page.nextProposalId;
+  const nextCursor = page.nextRevisionId;
   const empty = !after.data && !reviewState.data && !page.proposals.length;
   const verdict = after.data
     ? null

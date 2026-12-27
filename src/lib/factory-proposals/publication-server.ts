@@ -122,18 +122,17 @@ export async function setFactoryImprovementPublicationTarget(
   command: ImprovementPublicationTargetCommand,
 ) {
   const scope = normalizedFactoryScope(input);
-  const repositoryId = command.repositoryId.toLowerCase();
   const { data, error, status } = await scope.client
     .rpc("set_factory_improvement_publication_target", {
       ...factoryArguments(scope),
-      p_repository_id: repositoryId,
+      p_repository_id: command.repositoryId,
       p_base_branch: command.baseBranch,
     })
     .abortSignal(scope.signal);
   if (error) throw status === 0 ? new PublicationError("PT502") : error;
   const target = improvementPublicationTargetSchema.parse(data);
   if (
-    target.repositoryId !== repositoryId ||
+    target.repositoryId !== command.repositoryId ||
     target.baseBranch !== command.baseBranch ||
     target.configPath !== `.wallie/factory-definitions/${scope.factoryId}.json`
   )

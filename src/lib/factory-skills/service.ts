@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { z } from "zod";
 
-import type { Database, Tables } from "@/lib/supabase/database.types";
+import type { Database } from "@/lib/supabase/database.types";
 
 import type {
   createFactorySkillSchema,
@@ -14,7 +14,6 @@ import type {
 type Client = SupabaseClient<Database>;
 type FactoryScope = { workspaceId: string; factoryId: string };
 type ActorScope = FactoryScope & { actorUserId: string };
-type SkillRevision = Tables<"factory_skill_revisions">;
 
 export async function listFactorySkills(
   client: Client,
@@ -106,8 +105,8 @@ export async function createFactorySkill(
       p_content_md: input.contentMd,
       ...source,
     })
-    .single<SkillRevision>();
-  if (error || !data) throw error ?? new Error("Skill creation returned no revision.");
+    .single();
+  if (error) throw error;
   return data;
 }
 
@@ -126,8 +125,8 @@ export async function saveFactorySkillRevision(
       p_content_md: input.contentMd,
       ...source,
     })
-    .single<SkillRevision>();
-  if (error || !data) throw error ?? new Error("Skill edit returned no revision.");
+    .single();
+  if (error) throw error;
   return data;
 }
 
@@ -143,7 +142,7 @@ export async function revokeFactorySkillRevision(
       p_skill_id: input.skillId,
       p_revision_id: input.revisionId,
     })
-    .single<SkillRevision>();
-  if (error || !data) throw error ?? new Error("Skill revocation returned no revision.");
+    .single();
+  if (error) throw error;
   return data;
 }
