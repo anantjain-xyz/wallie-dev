@@ -73,6 +73,7 @@ export default async function OnboardingPreview({
       "github-unsynced",
       "sandbox-new",
       "sandbox-e2b-not-default",
+      "sandbox-e2b-only",
       "sandbox-vercel",
       "sandbox-vercel-teams",
       "sandbox-vercel-manual",
@@ -120,6 +121,15 @@ export default async function OnboardingPreview({
   if (state === "sandbox-new" || state === "sandbox-e2b-not-default") {
     const sandboxData = sandboxStepData(state === "sandbox-new" ? null : "e2b");
     return <OnboardingPageClient initialData={sandboxData} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+  if (state === "sandbox-e2b-only") {
+    // The only saved connection is the workspace default, so there is no other one to switch to.
+    return (
+      <OnboardingPageClient
+        initialData={sandboxStepData("e2b", "e2b")}
+        initialNow="2026-09-06T19:20:00.000Z"
+      />
+    );
   }
   if (state.startsWith("sandbox-vercel")) {
     // The Vercel form on a fresh Sandbox step; the fixture answers the team and project lookup.
