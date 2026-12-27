@@ -90,17 +90,7 @@ export function applySessionMutationPatch<Session extends OptimisticSession>(
       ? { currentArtifactVersion: patch.currentArtifactVersion }
       : {}),
     ...(patch.currentStageId !== undefined ? { currentStageId: patch.currentStageId } : {}),
-    ...(currentStage
-      ? {
-          currentStageSlug: currentStage.slug,
-          ...(Object.hasOwn(session, "currentStageName")
-            ? { currentStageName: currentStage.name }
-            : {}),
-          ...(Object.hasOwn(session, "currentStagePosition")
-            ? { currentStagePosition: currentStage.position }
-            : {}),
-        }
-      : {}),
+    ...(currentStage ? { currentStageSlug: currentStage.slug } : {}),
     ...(patch.phaseStatus !== undefined ? { phaseStatus: patch.phaseStatus } : {}),
     ...(patch.rejectionCount !== undefined ? { rejectionCount: patch.rejectionCount } : {}),
     ...(patch.title !== undefined ? { title: patch.title } : {}),

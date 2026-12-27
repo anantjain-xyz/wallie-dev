@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { SessionsPage } from "@/features/sessions/list/sessions-page";
-import type { SessionListPageData, SessionStageFacet } from "@/features/sessions/list/data";
+import type { SessionListPageData } from "@/features/sessions/list/data";
 import type { SessionListItem } from "@/features/sessions/types";
 
 const mocked = vi.hoisted(() => ({
@@ -46,26 +46,6 @@ function makeSession(overrides: Partial<SessionListItem> = {}): SessionListItem 
   };
 }
 
-function makeStageFacets(sessions: SessionListItem[]): SessionStageFacet[] {
-  const facets = new Map<string, SessionStageFacet>();
-  for (const session of sessions) {
-    const facet = facets.get(session.currentStageSlug);
-    if (facet) {
-      facet.count += 1;
-      continue;
-    }
-
-    facets.set(session.currentStageSlug, {
-      count: 1,
-      name: session.currentStageName,
-      position: session.currentStagePosition,
-      slug: session.currentStageSlug,
-    });
-  }
-
-  return [...facets.values()];
-}
-
 function makeSessionListData(
   sessions: SessionListItem[] = [makeSession()],
   overrides: Partial<SessionListPageData> = {},
@@ -87,7 +67,9 @@ function makeSessionListData(
       archived: sessions.filter((session) => session.archivedAt !== null).length,
     },
     sessions,
-    stageFacets: makeStageFacets(sessions),
+    stageFacets: sessions.length
+      ? [{ count: sessions.length, name: "Product", position: 0, slug: "product" }]
+      : [],
     workspace: {
       id: "22222222-2222-4222-8222-222222222222",
       name: "Acme",
@@ -113,8 +95,6 @@ describe("SessionsPage", () => {
       [
         makeSession({
           currentStageName: "Build",
-          currentStagePosition: 1,
-          currentStageSlug: "build",
           number: 1,
         }),
       ],

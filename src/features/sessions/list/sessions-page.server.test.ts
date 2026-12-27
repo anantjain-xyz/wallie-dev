@@ -175,15 +175,10 @@ describe("Sessions ledger server render", () => {
     data.sessions[0].repositoryFullName = "acme/very-long-repository-name";
     data.sessions[0].pullRequests = [
       {
-        branchName: "feat/one",
         id: "pr-1",
-        isDraft: false,
         pullRequestNumber: 12,
-        pullRequestState: "open",
         pullRequestUrl: "https://github.com/acme/repo/pull/12",
         repositoryFullName: "acme/repo",
-        repositoryHtmlUrl: "https://github.com/acme/repo",
-        updatedAt: "2026-06-07T11:00:00.000Z",
       },
     ];
     data.sessions[1].phaseStatus = "in_progress";

@@ -9,14 +9,13 @@ import {
 } from "@/features/sessions/optimistic";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
 
-const session: SessionReviewSession & { currentStageName: string } = {
+const session: SessionReviewSession = {
   archivedAt: null,
   artifacts: [],
   attachments: [],
   createdAt: "2026-07-17T12:00:00.000Z",
   currentArtifactVersion: 1,
   currentStageId: "stage-plan",
-  currentStageName: "Plan",
   currentStageSlug: "plan",
   id: "session-1",
   linearIssueId: null,
@@ -131,7 +130,7 @@ describe("optimistic session mutations", () => {
     });
   });
 
-  it("resolves stage metadata when an approval advances", () => {
+  it("resolves the stage slug when an approval advances", () => {
     const next = applySessionMutationPatch(session, {
       currentArtifactVersion: 0,
       currentStageId: "stage-build",
@@ -140,7 +139,6 @@ describe("optimistic session mutations", () => {
 
     expect(next).toMatchObject({
       currentArtifactVersion: 0,
-      currentStageName: "Build",
       currentStageSlug: "build",
       phaseStatus: "in_progress",
     });

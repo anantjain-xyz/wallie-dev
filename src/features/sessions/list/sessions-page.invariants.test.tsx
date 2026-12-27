@@ -150,12 +150,7 @@ describe("sessions page whose rows are all hidden here", () => {
 
   const session = (index: number, archived: boolean): SessionListItem => ({
     archivedAt: archived ? "2026-06-08T10:00:00.000Z" : null,
-    createdAt: "2026-06-07T10:00:00.000Z",
-    currentArtifactVersion: 1,
-    currentStageId: "stage-1",
     currentStageName: "Plan",
-    currentStagePosition: 0,
-    currentStageSlug: "plan",
     id: `session-${index}`,
     latestRunStatus: null,
     linearIssueId: null,
@@ -163,13 +158,10 @@ describe("sessions page whose rows are all hidden here", () => {
     number: index,
     phaseStatus: "awaiting_review",
     pipelineId: "pipeline-1",
-    pullRequestCount: 0,
     pullRequests: [],
-    rejectionCount: 0,
     repositoryFullName: null,
     title: `Session ${index}`,
     updatedAt: "2026-06-07T11:00:00.000Z",
-    workspaceId: "workspace-1",
   });
 
   // Fix: e167d053 (#743)
