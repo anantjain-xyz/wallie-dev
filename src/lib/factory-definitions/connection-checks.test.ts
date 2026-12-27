@@ -203,7 +203,6 @@ describe("loadSandboxConnectionFactoryChecks", () => {
 
     expect(requested).not.toContain("workspace_vercel_sandbox_connections");
     expect(result).toMatchObject({
-      provider: "e2b",
       connectionRevision: currentRevision,
       hasFactoryDefinitions: true,
     });
@@ -211,7 +210,6 @@ describe("loadSandboxConnectionFactoryChecks", () => {
       {
         id: alphaId,
         name: "Alpha",
-        isDefault: true,
         definitions: [
           {
             kind: "revision",
@@ -224,7 +222,6 @@ describe("loadSandboxConnectionFactoryChecks", () => {
                 isDefinitionAgent: true,
                 stageNames: ["Build"],
                 latestCheck: null,
-                status: "never_run",
               },
             ],
           },
@@ -233,7 +230,6 @@ describe("loadSandboxConnectionFactoryChecks", () => {
       {
         id: betaId,
         name: "Beta",
-        isDefault: false,
         definitions: [
           {
             kind: "draft",
@@ -261,11 +257,13 @@ describe("loadSandboxConnectionFactoryChecks", () => {
     });
   });
 
-  it("marks a check from a replaced connection stale and a current one passing or failed", async () => {
-    mocks.latest
-      .mockResolvedValueOnce(check("success", "54300000-0003-4000-8000-0000000000e1"))
-      .mockResolvedValueOnce(check("success"))
-      .mockResolvedValueOnce(check("error"));
+  it("returns each runtime's own latest check", async () => {
+    const checks = [
+      check("success", "54300000-0003-4000-8000-0000000000e1"),
+      check("success"),
+      check("error"),
+    ];
+    for (const latest of checks) mocks.latest.mockResolvedValueOnce(latest);
     const { client } = testClient(fixture());
 
     const result = await loadSandboxConnectionFactoryChecks({
@@ -274,10 +272,10 @@ describe("loadSandboxConnectionFactoryChecks", () => {
       provider: "e2b",
     });
 
-    const statuses = result.factories.flatMap(({ definitions }) =>
-      definitions.flatMap(({ runtimes }) => runtimes.map(({ status }) => status)),
+    const latest = result.factories.flatMap(({ definitions }) =>
+      definitions.flatMap(({ runtimes }) => runtimes.map(({ latestCheck }) => latestCheck)),
     );
-    expect(statuses).toEqual(["stale", "passing", "failed"]);
+    expect(latest).toEqual(checks);
   });
 
   it("includes a factory listed after the first 1,000", async () => {
@@ -333,7 +331,6 @@ describe("loadSandboxConnectionFactoryChecks", () => {
     await expect(
       loadSandboxConnectionFactoryChecks({ client, workspaceId, provider: "e2b" }),
     ).resolves.toEqual({
-      provider: "e2b",
       connectionRevision: currentRevision,
       hasFactoryDefinitions: false,
       factories: [],
@@ -341,7 +338,7 @@ describe("loadSandboxConnectionFactoryChecks", () => {
     expect(mocks.latest).not.toHaveBeenCalled();
   });
 
-  it("treats every check as stale when the provider is not connected", async () => {
+  it("returns no connected revision when the provider is not connected", async () => {
     mocks.latest.mockResolvedValue(check("success"));
     const { client } = testClient(
       fixture({ connection: { connection_revision: currentRevision, status: "error" } }),
@@ -354,7 +351,6 @@ describe("loadSandboxConnectionFactoryChecks", () => {
     });
 
     expect(result.connectionRevision).toBeNull();
-    expect(result.factories[0]?.definitions[0]?.runtimes[0]?.status).toBe("stale");
   });
 });
 

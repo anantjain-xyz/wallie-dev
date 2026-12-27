@@ -81,11 +81,19 @@ const stored = {
   definition_json: definition.definitionJson,
 };
 const command = { target, expectedActivationNumber: 4, expectedDigest: definition.canonicalDigest };
+const passedEligibility = {
+  eligible: true,
+  reason: null,
+  activationNumber: 4,
+  testId,
+  canTest: true,
+  blocker: null,
+};
 
 function fixture({
   status = "running",
   expired = false,
-  eligibility = { eligible: true, reason: null, activationNumber: 4, testId },
+  eligibility = passedEligibility,
 }: {
   status?: "running" | "blocked" | "passed";
   expired?: boolean;
@@ -401,7 +409,7 @@ describe("candidate smoke orchestration", () => {
 
     expect(await readFactoryDefinitionSmokeEligibility(scope)).toEqual({
       ok: true,
-      eligibility: { eligible: true, reason: null, activationNumber: 4, testId },
+      eligibility: passedEligibility,
     });
     expect(calls).toMatchObject([
       {

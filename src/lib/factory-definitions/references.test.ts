@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveFactoryReference, supportsFactoryComponent } from "./references";
+import { resolveFactoryReference } from "./references";
 
 const workspaceId = "972ae71a-d497-492b-9684-ef9dee9d744d";
 const repositoryId = "c8f9f432-6e75-461d-bf55-cc532655d5e1";
@@ -71,30 +71,5 @@ describe("resolveFactoryReference", () => {
         code: "ambiguous_reference",
       });
     }
-  });
-});
-
-describe("supportsFactoryComponent", () => {
-  const entry = { id: "Screenshot", workspaceId };
-
-  it("requires both provider constraints and distinguishes empty from absent lists", () => {
-    expect(supportsFactoryComponent(entry, "codex", "e2b")).toBe(true);
-    expect(
-      supportsFactoryComponent(
-        { ...entry, agentProviders: ["codex"], sandboxProviders: ["e2b"] },
-        "codex",
-        "e2b",
-      ),
-    ).toBe(true);
-    expect(
-      supportsFactoryComponent(
-        { ...entry, agentProviders: ["claude-code"], sandboxProviders: ["e2b"] },
-        "codex",
-        "e2b",
-      ),
-    ).toBe(false);
-    expect(supportsFactoryComponent({ ...entry, sandboxProviders: [] }, "codex", "e2b")).toBe(
-      false,
-    );
   });
 });

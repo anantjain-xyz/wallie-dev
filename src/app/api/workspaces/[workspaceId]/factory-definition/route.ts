@@ -11,10 +11,9 @@ import {
 } from "@/lib/factory-definitions/schema";
 import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serialization";
 import { pipelineNameSchema } from "@/lib/factory-definitions/settings-contracts";
-import { selectFactory } from "@/lib/factory-definitions/storage";
+import { selectFactory, summarizeFactoryActivation } from "@/lib/factory-definitions/storage";
 import { routingCanarySelectionSchema } from "@/lib/model-routing/canary-contracts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { Tables } from "@/lib/supabase/database.types";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 const headers = { "Cache-Control": "private, no-store" };
@@ -69,20 +68,6 @@ const commandSchema = z.discriminatedUnion("action", [
 
 const activationColumns =
   "id, revision_id, activation_number, previous_activation_number, created_at";
-type ActivationRow = Pick<
-  Tables<"factory_definition_activations">,
-  "id" | "revision_id" | "activation_number" | "previous_activation_number" | "created_at"
->;
-
-function summarizeActivation(row: ActivationRow) {
-  return {
-    id: row.id,
-    revisionId: row.revision_id,
-    activationNumber: row.activation_number,
-    previousActivationNumber: row.previous_activation_number,
-    createdAt: row.created_at,
-  };
-}
 
 function errorResponse(error: string, status: number) {
   return Response.json({ error }, { status, headers });
@@ -123,7 +108,7 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
     if (currentError) throw currentError;
 
     const { beforeActivationNumber, limit } = query.data;
-    const currentActivation = current ? summarizeActivation(current) : null;
+    const currentActivation = current ? summarizeFactoryActivation(current) : null;
     // A later activation cannot appear in the page above the head read for this response.
     const throughActivationNumber = Math.min(
       current?.activation_number ?? 0,
@@ -145,7 +130,7 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
       .lte("activation_number", throughActivationNumber)
       .limit(limit + 1);
     if (historyError) throw historyError;
-    const activations = (history ?? []).slice(0, limit).map(summarizeActivation);
+    const activations = (history ?? []).slice(0, limit).map(summarizeFactoryActivation);
     const nextBeforeActivationNumber =
       (history?.length ?? 0) > limit ? activations[limit - 1].activationNumber : null;
     return Response.json(

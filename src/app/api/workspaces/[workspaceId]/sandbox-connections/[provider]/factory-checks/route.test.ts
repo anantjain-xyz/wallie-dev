@@ -29,7 +29,6 @@ describe("GET sandbox connection factory checks", () => {
       context: { supabase, workspace: { id: workspaceId } },
     });
     const payload = {
-      provider: "e2b",
       connectionRevision: "revision-2",
       hasFactoryDefinitions: true,
       factories: [],

@@ -64,7 +64,7 @@ const catalog: FactoryDefinitionCatalog = {
   ],
   skills: [
     { id: "review@1", workspaceId, aliases: ["Review"] },
-    { id: "proof@2", workspaceId, aliases: ["Proof"], sandboxProviders: ["vercel"] },
+    { id: "proof@2", workspaceId, aliases: ["Proof"] },
   ],
   tools: [],
   approvers: [
@@ -950,7 +950,6 @@ describe("compileFactoryDefinition", () => {
 
   it("compiles structured and JSON inputs into the same stable IDs, canonical bytes, and digest", () => {
     const input = candidate();
-    input.agent.maxRetries = -0;
     const byId = {
       ...input,
       repository: repositoryId.toUpperCase(),
@@ -1183,7 +1182,6 @@ describe("compileFactoryDefinition", () => {
         { path: ["sandboxProvider"], code: "unsupported_capability", message: expect.any(String) },
         { path: ["agent", "model"], code: "unsupported_capability", message: expect.any(String) },
         { path: ["agent", "effort"], code: "unsupported_capability", message: expect.any(String) },
-        { path: ["skills", 1], code: "unsupported_capability", message: expect.any(String) },
         { path: ["tools"], code: "unsupported_capability", message: expect.any(String) },
         {
           path: ["stages", 1, "approverMemberIds", 0],
@@ -1626,27 +1624,6 @@ describe("stage runtime overrides", () => {
           code: "unsupported_capability",
           message:
             "Remove this stage runtime or the model routing policy. A definition can't use both.",
-        },
-      ],
-    });
-  });
-
-  it("requires every harness to support the selected skills", () => {
-    const references: FactoryDefinitionCatalog = {
-      ...catalog,
-      skills: [
-        { id: "review@1", workspaceId, aliases: ["Review"], agentProviders: ["claude-code"] },
-      ],
-    };
-    const source = { ...candidate(), skills: ["Review"] };
-    expect(compile(source, references)).toMatchObject({ ok: true });
-    expect(compile(withBuildAgent(codex, source), references)).toEqual({
-      ok: false,
-      diagnostics: [
-        {
-          path: ["skills", 0],
-          code: "unsupported_capability",
-          message: '"Review" is unavailable for codex on vercel.',
         },
       ],
     });
