@@ -16,7 +16,6 @@ const leftOut: Record<string, string> = {
   "e2e/concise-copy.spec.ts": "stale against the setup redesign",
   "e2e/metadata-copy.spec.ts": "flaky: tooltips sometimes stay open",
   "e2e/onboarding-step-navigation.spec.ts": "stale against the setup redesign",
-  "e2e/pipeline-layout.spec.ts": "stale: the fixture disables New session",
   "e2e/setup-outcomes.spec.ts": "stale against the setup redesign",
 };
 
