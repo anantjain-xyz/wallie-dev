@@ -10,7 +10,7 @@ const mocked = vi.hoisted(() => ({
   confirmConnectionSandboxCleanup: vi.fn().mockResolvedValue(undefined),
   listRunningSandboxes: vi.fn(),
   loadWorkspaceSandboxConnection: vi.fn(),
-  loadWorkspaceSandboxSettings: vi.fn(),
+  loadWorkspaceSandboxOverview: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
   saveDaytonaSandboxConnection: vi.fn(),
   saveE2BSandboxConnection: vi.fn(),
@@ -54,7 +54,7 @@ vi.mock("@/lib/sandbox-connections/server", async () => {
     acquireSandboxConnectionMutationLock: mocked.acquireSandboxConnectionMutationLock,
     adoptSandboxProviderIfNoDefault: mocked.adoptSandboxProviderIfNoDefault,
     loadWorkspaceSandboxConnection: mocked.loadWorkspaceSandboxConnection,
-    loadWorkspaceSandboxSettings: mocked.loadWorkspaceSandboxSettings,
+    loadWorkspaceSandboxOverview: mocked.loadWorkspaceSandboxOverview,
     saveDaytonaSandboxConnection: mocked.saveDaytonaSandboxConnection,
     saveE2BSandboxConnection: mocked.saveE2BSandboxConnection,
     stopWorkspaceOwnedSandboxes: mocked.stopWorkspaceOwnedSandboxes,
@@ -287,8 +287,10 @@ beforeEach(() => {
   });
   mockAccess();
   mocked.loadWorkspaceSandboxConnection.mockResolvedValue({ connection, preview: vercelPreview });
-  mocked.loadWorkspaceSandboxSettings.mockResolvedValue({
+  mocked.loadWorkspaceSandboxOverview.mockResolvedValue({
     activeProvider: "e2b",
+    connections: { daytona: null, e2b: null, vercel: vercelPreview },
+    enabledProviders: ["vercel", "e2b", "daytona"],
     revision: 2,
     updatedAt: null,
   });
@@ -479,9 +481,11 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     expect(mocked.loadWorkspaceSandboxConnection).not.toHaveBeenCalled();
   });
 
-  it("blocks disconnect while Vercel is the active provider", async () => {
-    mocked.loadWorkspaceSandboxSettings.mockResolvedValueOnce({
+  it("blocks disconnect while Vercel is the active provider and E2B is connected", async () => {
+    mocked.loadWorkspaceSandboxOverview.mockResolvedValueOnce({
       activeProvider: "vercel",
+      connections: { daytona: null, e2b: { status: "connected" }, vercel: vercelPreview },
+      enabledProviders: ["vercel", "e2b", "daytona"],
       revision: 2,
       updatedAt: null,
     });

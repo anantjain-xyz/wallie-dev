@@ -1102,6 +1102,38 @@ describe("SandboxProviderSection disconnect confirmation", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it.each([
+    ["no other connection", {}],
+    ["another connection that failed", { e2b: { ...e2bConnection, status: "error" as const } }],
+  ])("disconnects the workspace default with %s", async (_, others) => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ connection: null }), {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      }),
+    );
+    renderSection({
+      settings: sandboxSettings({ vercel: vercelConnection, ...others }),
+      stateful: true,
+    });
+
+    expect(screen.queryByText(/before disconnecting this one/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Disconnect Vercel Sandbox" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Vercel Sandbox?" });
+    expect(dialog).toHaveAccessibleDescription(
+      "This removes the saved Vercel Sandbox connection. Wallie can’t run sessions in this workspace until you connect a sandbox provider again.",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Disconnect Vercel Sandbox" }));
+
+    expect(await screen.findByRole("heading", { name: "Connect Vercel Sandbox" })).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/workspaces/${workspaceId}/sandbox-connections/vercel`,
+      expect.objectContaining({ method: "DELETE" }),
+    );
+    expect(screen.getByText("No sandbox connected")).toBeInTheDocument();
+  });
+
   it("keeps a failed disconnect visible and retryable", async () => {
     const user = userEvent.setup();
     const fetchMock = vi
