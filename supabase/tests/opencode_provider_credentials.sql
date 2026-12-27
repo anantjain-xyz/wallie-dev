@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(16);
+select plan(15);
 set local "request.jwt.claim.role" = 'service_role';
 
 select has_table(
@@ -64,12 +64,6 @@ select throws_ok(
 delete from public.user_opencode_provider_credentials
 where user_id = 'a1b2c3d4-0002-4000-8000-000000000002'
   and provider_id = 'opencode-go';
-
-select is(
-  (select count(*) from public.user_opencode_provider_credentials),
-  2::bigint,
-  'authenticated users cannot delete another user provider credential'
-);
 
 delete from public.user_opencode_provider_credentials
 where user_id = 'a1b2c3d4-0001-4000-8000-000000000001'

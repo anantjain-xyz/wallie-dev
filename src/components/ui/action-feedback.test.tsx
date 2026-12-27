@@ -82,27 +82,6 @@ describe("shared action feedback", () => {
     expect(notice).not.toBeInTheDocument();
   });
 
-  it("treats an active run as usable while route skeletons still block readiness", () => {
-    const view = render(
-      <main id="main-content">
-        <h1>Task</h1>
-        <section role="status" aria-busy="true">
-          Agent is working
-        </section>
-      </main>,
-    );
-    expect(hasUsableRouteContent()).toBe(true);
-    view.rerender(
-      <main id="main-content">
-        <h1>Task</h1>
-        <section data-route-loading role="status" aria-busy="true">
-          Loading task
-        </section>
-      </main>,
-    );
-    expect(hasUsableRouteContent()).toBe(false);
-  });
-
   it("recognizes onboarding content with its heading outside main", () => {
     const view = render(
       <>

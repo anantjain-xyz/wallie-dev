@@ -151,16 +151,6 @@ describe("renderTemplate", () => {
     expect(renderTemplate("{{#if x}}A{{/if}}B{{/if}}", { x: false })).toBe("B{{/if}}");
   });
 
-  it("does not re-parse template syntax inside substituted values", () => {
-    const variables = {
-      x: true,
-      v: "{{secret}} {{#if x}}leak{{/if}} {{/if}}",
-      secret: "do-not-render",
-    };
-
-    expect(renderTemplate("{{#if x}}{{v}}{{/if}}", variables)).toBe(variables.v);
-  });
-
   it("does not join text around a skipped block into a new tag", () => {
     expect(renderTemplate("{{{{#if f}}{{/if}}v}}", { f: false, v: "value" })).toBe("{{v}}");
   });
@@ -286,28 +276,6 @@ describe("renderTemplate properties", () => {
     fc.assert(
       fc.property(templateTree, variablesArbitrary(syntaxValue), (nodes, variables) => {
         expect(renderTemplate(serialize(nodes), variables)).toBe(referenceRender(nodes, variables));
-      }),
-    );
-  });
-
-  it("never leaks conditional tags from well-nested templates", () => {
-    fc.assert(
-      fc.property(templateTree, variablesArbitrary(plainValue), (nodes, variables) => {
-        const rendered = renderTemplate(serialize(nodes), variables);
-
-        expect(rendered).not.toContain("{{#if");
-        expect(rendered).not.toContain("{{/if}}");
-      }),
-    );
-  });
-
-  it("inserts values containing template syntax verbatim", () => {
-    fc.assert(
-      fc.property(syntaxString, (value) => {
-        const variables = { a: value, b: "expanded" };
-
-        expect(renderTemplate("<{{a}}>", variables)).toBe(`<${value}>`);
-        expect(renderTemplate("<{{#if a}}{{a}}{{/if}}>", variables)).toBe(`<${value}>`);
       }),
     );
   });

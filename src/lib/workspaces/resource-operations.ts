@@ -122,6 +122,17 @@ export async function createWorkspaceSessionSandbox(
   }
 }
 
+/**
+ * storage-js puts the path into the request URL without encoding it, so accept
+ * only characters and segments that cannot change which object the URL names.
+ */
+function assertStorageObjectPath(path: string) {
+  const safe = path
+    .split("/")
+    .every((segment) => /^[\w.-]+$/.test(segment) && segment !== "." && segment !== "..");
+  if (!safe) throw new Error("Storage object path is invalid.");
+}
+
 export async function uploadWorkspaceObject(
   admin: AdminClient,
   input: {
@@ -140,6 +151,7 @@ export async function uploadWorkspaceObject(
   },
 ) {
   input.signal?.throwIfAborted();
+  assertStorageObjectPath(input.path);
   const reserve = admin.rpc("begin_workspace_resource_operation", {
     p_kind: "upload",
     p_provider: "",

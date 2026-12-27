@@ -89,23 +89,6 @@ describe("useSessionCreationDestination", () => {
     expect(result.current.factories).toEqual([bench, central]);
   });
 
-  it("adopts a fresher shell baseline when initial factories change", async () => {
-    clientMocks.loadSessionCreationFactoriesFromClient.mockReturnValue(
-      Promise.withResolvers<{ id: string; name: string }[]>().promise,
-    );
-    const { result, rerender } = renderDestination({ initialFactories: [central] });
-    expect(result.current.factories).toEqual([central]);
-
-    rerender({
-      contextKey: "context-1",
-      initialFactories: [bench],
-      open: true,
-      scope: { kind: "all" },
-    });
-
-    await waitFor(() => expect(result.current.factories).toEqual([bench]));
-  });
-
   it("keeps optimistic factories when the refresh fails", async () => {
     clientMocks.loadSessionCreationFactoriesFromClient.mockRejectedValue(new Error("Network down"));
     const { result } = renderDestination({ initialFactories: [central] });

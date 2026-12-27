@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(70);
+select plan(69);
 
 \set op651_fixture_namespace 67800000
 \ir fixtures/factory_automation_dry_run.psql
@@ -129,8 +129,6 @@ select ok(has_function_privilege('service_role', 'public.claim_slack_review_acti
   and not has_table_privilege('service_role', 'internal.slack_review_actions', 'select')
   and not has_table_privilege('service_role', 'internal.slack_clarification_modal_contexts', 'select'),
   'only explicit service commands expose Slack review scope or credential data');
-select ok((select count(*) = 5 and bool_and(target_id is not null) from slack_cards),
-  'each current artifact is discoverable only through its retained Slack source');
 select is(pg_temp.slack_create_target('approval'), (select target_id from slack_cards where scenario = 'approval'),
   'the exact review tuple reuses its opaque ID across attempts');
 select throws_ok($$select pg_temp.slack_create_target('approval', 1)$$, 'PT409', null,

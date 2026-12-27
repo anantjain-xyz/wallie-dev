@@ -312,15 +312,14 @@ describe("globals.css layout invariants", () => {
 
   // The rule of the dialog and sheet, for the docked drawer.
   it("ends a docked drawer above the on-screen keyboard, however tall that is", () => {
-    const root = document.documentElement;
     fc.assert(
       fc
         .property(
           screens.filter(({ width }) => width >= 768),
           fc.integer({ max: 700, min: 0 }),
           (screen, keyboard) => {
-            root.style.setProperty("--wallie-visual-viewport-bottom-offset", `${keyboard}px`);
             const drawer = mount("ui-drawer-content");
+            drawer.style.setProperty("--wallie-visual-viewport-bottom-offset", `${keyboard}px`);
             const found = styles.winner(
               drawer,
               ["bottom", "inset-block", "inset-block-end"],
@@ -330,7 +329,7 @@ describe("globals.css layout invariants", () => {
             expect(toPixels(parts.at(-1)!, screen)).toBe(keyboard);
           },
         )
-        .afterEach(() => root.removeAttribute("style")),
+        .afterEach(() => document.body.replaceChildren()),
       { includeErrorInReport: true, numRuns: 50 },
     );
   });

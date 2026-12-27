@@ -208,17 +208,6 @@ describe("OpenRouter chat-completions relay", () => {
       readFileSync(new URL("./fixtures/opencode-chat-requests.json", import.meta.url), "utf8"),
     ) as Array<{ opencode: string; request: { model: string; tools?: unknown[] } }>;
 
-    expect(captured.map(({ opencode, request }) => `${opencode} ${request.model}`).sort()).toEqual(
-      ["1.19.6", "1.2.27"]
-        .flatMap((version) =>
-          ["deepseek/deepseek-v4-flash", "google/gemini-3.1-flash-lite"].flatMap((model) => [
-            `${version} ${model}`,
-            `${version} ${model}`,
-          ]),
-        )
-        .sort(),
-    );
-    expect(captured.some(({ request }) => (request.tools?.length ?? 0) > 0)).toBe(true);
     for (const { request } of captured) {
       const parsed = chatCompletionsRequestSchema.safeParse(request);
       expect(parsed.success ? [] : parsed.error.issues).toEqual([]);

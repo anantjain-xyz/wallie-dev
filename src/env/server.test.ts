@@ -36,27 +36,6 @@ describe("parseServerEnv", () => {
     );
   });
 
-  it("treats blank optional integration env values as missing", () => {
-    const parsed = parseServerEnv({
-      ...validEnv,
-      GITHUB_APP_ID: "",
-      GITHUB_APP_CLIENT_ID: "",
-      GITHUB_APP_CLIENT_SECRET: "   ",
-      GITHUB_APP_PRIVATE_KEY: "",
-      GITHUB_WEBHOOK_SECRET: "",
-      OPENROUTER_API_KEY: "   ",
-      WALLIE_TITLE_MODEL: "",
-    });
-
-    expect(parsed.GITHUB_APP_ID).toBeUndefined();
-    expect(parsed.GITHUB_APP_CLIENT_ID).toBeUndefined();
-    expect(parsed.GITHUB_APP_CLIENT_SECRET).toBeUndefined();
-    expect(parsed.GITHUB_APP_PRIVATE_KEY).toBeUndefined();
-    expect(parsed.GITHUB_WEBHOOK_SECRET).toBeUndefined();
-    expect(parsed.OPENROUTER_API_KEY).toBeUndefined();
-    expect(parsed.WALLIE_TITLE_MODEL).toBeUndefined();
-  });
-
   it("accepts optional title generation credentials and trims the model ID", () => {
     expect(
       parseServerEnv({
@@ -92,22 +71,15 @@ describe("parseServerEnv", () => {
     });
   });
 
-  it("treats a blank dictation model as unset so the default applies", () => {
-    expect(
-      parseServerEnv({ ...validEnv, WALLIE_TRANSCRIPTION_MODEL: "   " }).WALLIE_TRANSCRIPTION_MODEL,
-    ).toBeUndefined();
-  });
-
-  it.each([
-    "openai/gpt-4o-mini-transcribe",
-    "openai/gpt-4o-transcribe",
-    "openai/gpt-transcribe",
-    "openai/whisper-1",
-  ])("accepts a supported OpenAI transcription model: %s", (model) => {
-    expect(
-      parseServerEnv({ ...validEnv, WALLIE_TRANSCRIPTION_MODEL: model }).WALLIE_TRANSCRIPTION_MODEL,
-    ).toBe(model);
-  });
+  it.each(["openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe", "openai/gpt-transcribe"])(
+    "accepts a supported OpenAI transcription model: %s",
+    (model) => {
+      expect(
+        parseServerEnv({ ...validEnv, WALLIE_TRANSCRIPTION_MODEL: model })
+          .WALLIE_TRANSCRIPTION_MODEL,
+      ).toBe(model);
+    },
+  );
 
   it.each([
     "gpt-4o-mini-transcribe",

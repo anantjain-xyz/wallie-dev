@@ -338,6 +338,8 @@ describe("bot action cards", () => {
       outcome: "confirmed",
       resultCode: null,
       sentText: "Keep the old column.\n\tAnd add a test.",
+      sessionPath: null,
+      sessionNumber: null,
     });
     // A prompt at the longest limit reads; anything the server would refuse does not.
     const longest = "p".repeat(BOT_CARD_INPUT_LIMITS.prompt);
@@ -370,6 +372,8 @@ describe("bot action cards", () => {
       outcome: "dismissed",
       resultCode: null,
       sentText: null,
+      sessionPath: null,
+      sessionNumber: null,
     });
     expect(
       parseBotCardResolution({
@@ -383,6 +387,8 @@ describe("bot action cards", () => {
       outcome: "failed",
       resultCode: "stale_version",
       sentText: null,
+      sessionPath: null,
+      sessionNumber: null,
     });
     expect(parseBotCardResolution({ code: "card_resolved", card_message_id: id })).toBeNull();
     expect(parseBotCardResolution({ code: "card_resolved", outcome: "confirmed" })).toBeNull();

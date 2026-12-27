@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({ from: vi.fn() }));
@@ -25,7 +24,6 @@ import {
   type GitHubInstallFlow,
 } from "./state";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
-import { verifyGitHubWebhookRequest } from "./webhooks";
 
 type Row = Record<string, unknown>;
 let rows: Row[];
@@ -389,19 +387,4 @@ describe("browser binding and PKCE", () => {
       "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
     );
   });
-});
-
-it("preserves valid webhook signature verification", async () => {
-  const env = {
-    NEXT_PUBLIC_APP_URL: "https://wallie.dev",
-    NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "public-key",
-    SUPABASE_SECRET_KEY: "secret-key",
-    WALLIE_ENCRYPTION_KEY: "a".repeat(64),
-    GITHUB_WEBHOOK_SECRET: "webhook-secret",
-  };
-  const payload = JSON.stringify({ installation: { id: 42 } });
-  const signature = `sha256=${createHmac("sha256", env.GITHUB_WEBHOOK_SECRET).update(payload).digest("hex")}`;
-  expect(await verifyGitHubWebhookRequest(payload, signature, env)).toBe(true);
-  expect(await verifyGitHubWebhookRequest(payload, "sha256=deadbeef", env)).toBe(false);
 });

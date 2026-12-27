@@ -137,7 +137,7 @@ describe("Cloudflare maintenance reporting", () => {
           } as never);
           vi.mocked(drainCanonicalPullRequests).mockImplementation(async () => {
             if (failing.includes("pull requests")) throw error;
-            return undefined as never;
+            return { processed: 0, failed: 0 };
           });
           const maintenance = {
             create: async () => {

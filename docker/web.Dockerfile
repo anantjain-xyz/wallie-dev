@@ -37,6 +37,7 @@ COPY --chown=node:node LICENSE package.json next.config.ts tsconfig.json ./
 # next start reloads this configuration at startup, including the exact avatar
 # origin allowlist. Standalone output would freeze it at build time. Every module
 # the configuration imports must be here; container-images.invariants.test.ts checks.
+COPY --chown=node:node src/env/build.ts ./src/env/
 COPY --chown=node:node src/lib/legacy-route-redirects.ts src/lib/routes.ts ./src/lib/
 COPY --chown=node:node src/lib/performance/session-prefetch.ts ./src/lib/performance/
 COPY --chown=node:node src/lib/storage/image-optimizer-config.ts ./src/lib/storage/

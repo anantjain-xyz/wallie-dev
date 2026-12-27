@@ -39,6 +39,11 @@ function tallestBox(className: string, screen: Parameters<typeof toPixels>[1]) {
   const element = document.createElement("div");
   element.className = className;
   document.body.append(element);
+  // The coordinator's own rule carries the measured values; the compiled stylesheet has defaults.
+  for (const name of ["height", "offset-top", "bottom-offset"].map(
+    (part) => `--wallie-visual-viewport-${part}`,
+  ))
+    element.style.setProperty(name, getComputedStyle(element).getPropertyValue(name));
   const pixels = (prop: string) => {
     const value = styles.value(element, prop, screen);
     if (value === null || value === "auto") return null;

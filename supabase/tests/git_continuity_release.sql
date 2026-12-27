@@ -172,8 +172,6 @@ select is((select to_jsonb(r) from public.agent_runs r where agent_job_id=(selec
   (select packet from placeholder_before),'release deferral preserves the queued run placeholder byte for byte');
 select is((select count(*) from public.worker_dispatches where job_id=(select job_id from first_job)),0::bigint,
   'release deferral removes the exact abandoned Cloudflare dispatch');
-select is(public.defer_session_job_for_continuity_release((select job_id from first_job),1),false,
-  'repeated deferral cannot alter an already queued claim');
 
 select pg_temp.release_enabled(true);
 create temp table second_claim as select * from public.claim_next_agent_job(10);

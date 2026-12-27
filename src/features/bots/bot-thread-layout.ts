@@ -230,6 +230,30 @@ export function buildBotThreadLayout({
 }
 
 /**
+ * Whether two pieces of plain thread data (an item, a row, a bot) hold the
+ * same values. Rows and items are rebuilt whenever a message or turn arrives,
+ * but the messages in them keep their identity, so this rarely looks deeper
+ * than the item itself. Anything that is not a plain object or array, such as
+ * a handler, is compared by identity.
+ */
+export function sameBotThreadData(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  const prototype = Object.getPrototypeOf(left);
+  if (prototype !== Object.getPrototypeOf(right)) return false;
+  if (prototype !== Object.prototype && prototype !== Array.prototype) return false;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(right, key) &&
+        sameBotThreadData(left[key as keyof typeof left], right[key as keyof typeof right]),
+    )
+  );
+}
+
+/**
  * Messages that arrived below the reader since they were last at the bottom:
  * what the jump button counts. Settling notices are not messages of their own.
  */

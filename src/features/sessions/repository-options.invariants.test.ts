@@ -15,11 +15,24 @@ type Repository = {
 
 /**
  * PostgREST over an in-memory catalog. A filter on an embedded table empties the embed; it drops
- * the parent row only when the select marks that embed `!inner`.
+ * the parent row only when the select marks that embed `!inner`. The one primary profile is read
+ * from its own table.
  */
 function catalogClient(catalog: Repository[]) {
   return {
-    from: () => {
+    from: (table: string) => {
+      if (table === "workspace_repository_profiles") {
+        const primary = catalog.find((row) => row.workspace_repository_profiles.length > 0);
+        const profile = {
+          eq: () => profile,
+          maybeSingle: async () => ({
+            data: primary ? { github_repository_id: primary.id } : null,
+            error: null,
+          }),
+          select: () => profile,
+        };
+        return profile;
+      }
       let rows: Repository[] = [...catalog];
       let selected = "";
       const query = {
@@ -82,6 +95,11 @@ describe("loadSessionRepositoryOptionsWithPrimary", () => {
         ...row,
         full_name: `acme/repo-${String((index * 7) % 19).padStart(2, "0")}`,
         id: `repo-${index}`,
+        // A unique index allows one primary repository per workspace.
+        workspace_repository_profiles:
+          index === rows.findIndex((other) => other.workspace_repository_profiles.length > 0)
+            ? [{ is_primary: true }]
+            : [],
       }));
     });
     await fc.assert(
@@ -99,8 +117,8 @@ describe("loadSessionRepositoryOptionsWithPrimary", () => {
         expect(repositoryOptions.map(({ id }) => id).sort()).toEqual(
           usable.map(({ id }) => id).sort(),
         );
-        if (primaryGithubRepositoryId !== null)
-          expect(usable.map(({ id }) => id)).toContain(primaryGithubRepositoryId);
+        const usablePrimary = usable.find((row) => row.workspace_repository_profiles.length > 0);
+        expect(primaryGithubRepositoryId).toBe(usablePrimary?.id ?? null);
       }),
       { numRuns: 100 },
     );

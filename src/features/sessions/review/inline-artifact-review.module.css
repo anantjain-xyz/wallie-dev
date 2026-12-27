@@ -46,8 +46,21 @@
   }
 }
 
+/* The keyboard changes both on every step. Not inherited, so the artifact is not restyled. */
+@property --comments-sheet-height {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --comments-sheet-bottom {
+  syntax: "*";
+  inherits: false;
+}
+
 @media (width < 64rem) {
-  .workspace {
+  .workspace:where([data-visual-viewport]),
+  .panel:where([data-visual-viewport]),
+  .selectionAction:where([data-visual-viewport]) {
     --comments-sheet-height: min(54dvh, 54vh, calc(var(--wallie-visual-viewport-height) * 0.54));
     --comments-sheet-bottom: var(--wallie-visual-viewport-bottom-offset);
   }

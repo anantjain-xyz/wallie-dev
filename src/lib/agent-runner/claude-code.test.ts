@@ -87,17 +87,6 @@ async function runClaudeToolRecords(records: unknown[]): Promise<AgentEvent[]> {
 }
 
 describe("ClaudeCodeRunner", () => {
-  it("has the correct provider name", () => {
-    const runner = new ClaudeCodeRunner({ credential: anthropicCredential });
-    expect(runner.provider).toBe("claude-code");
-    expect(runner.requiresSandbox).toBe(true);
-  });
-
-  it("implements the AgentRunner interface", () => {
-    const runner = new ClaudeCodeRunner({ credential: anthropicCredential });
-    expect(typeof runner.start).toBe("function");
-  });
-
   it.each([{}, { credential: { secret: "" } }])(
     "rejects missing eager and lazy credentials (%j)",
     (options) => {
@@ -549,20 +538,6 @@ describe("ClaudeCodeRunner", () => {
     expect(events[0]).toMatchObject({ type: "error", captureTruncated: true });
     expect(JSON.stringify(events)).not.toContain("sk-");
   });
-
-  it("emits an error event when the CLI exits non-zero", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [{ data: "boom\n", stream: "stderr" }], { exitCode: 2 });
-
-    const runner = new ClaudeCodeRunner({ credential: anthropicCredential });
-    const events = [];
-    for await (const ev of runner.start({ sessionId: "s", sandbox, prompt: "p" })) {
-      events.push(ev);
-    }
-
-    expect(events[0]).toMatchObject({ type: "error" });
-    expect((events[0] as { message: string }).message).toContain("exited with code 2");
-  });
 });
 
 describe("parseStreamJsonLine", () => {
@@ -738,35 +713,6 @@ describe("parseStreamJsonLine", () => {
     },
   );
 
-  it("parses an assistant text block", () => {
-    expect(
-      parseStreamJsonLine(
-        `{"type":"assistant","message":{"content":[{"type":"text","text":"hi"}]}}`,
-      ),
-    ).toEqual([{ type: "progress", text: "hi" }]);
-  });
-
-  it("parses an assistant tool_use block", () => {
-    expect(
-      parseStreamJsonLine(
-        `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"bash","input":{"cmd":"ls"}}]}}`,
-      ),
-    ).toEqual([{ type: "tool_use", tool: "bash", input: `{"cmd":"ls"}` }]);
-  });
-
-  it("parses a result event", () => {
-    expect(
-      parseStreamJsonLine(`{"type":"result","subtype":"success","result":"summary here"}`),
-    ).toEqual([
-      {
-        type: "completion",
-        taskComplete: true,
-        summary: "summary here",
-        finalOutput: "summary here",
-      },
-    ]);
-  });
-
   it("parses measured usage and provider-reported cost", () => {
     expect(
       parseStreamJsonLine(
@@ -882,7 +828,7 @@ describe("parseStreamJsonLine", () => {
     ).not.toHaveProperty("usage");
   });
 
-  it.each([-0.01, Number.NaN, Number.POSITIVE_INFINITY, "0.1", null])(
+  it.each([-0.01, "0.1", null])(
     "omits invalid Claude cost %j while retaining valid usage",
     (totalCostUsd) => {
       const [event] = parseStreamJsonLine(

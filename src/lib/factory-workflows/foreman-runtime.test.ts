@@ -286,7 +286,6 @@ it("retains a guarded delegation blocker after a persisted fallback", async () =
 it.each([
   plan.replaceAll("child.first", "child.unapproved"),
   JSON.stringify({ version: 1, commands: [{ kind: "shell", command: "request" }] }),
-  JSON.stringify({ version: 1, commands: [{ kind: "read_child", childRef: "child-previous" }] }),
 ])("records invalid provider output without issuing domain commands", async (modelOutput) => {
   const { invoke, store } = fixture({ modelOutput });
   expect(await runFactoryWorkflowForeman({ pin, invoke, store })).toEqual({

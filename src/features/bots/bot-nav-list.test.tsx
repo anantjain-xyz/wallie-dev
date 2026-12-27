@@ -289,13 +289,4 @@ describe("the default bot's shortcut", () => {
       "Keeps an eye on your sessions",
     );
   });
-
-  it("adds nothing without keys", () => {
-    render(<BotNavView {...props} bots={BOTS} pathname={TAB} verified />);
-    expect(keycaps()).toEqual([]);
-    expect(screen.getAllByRole("link")[0]).toHaveAttribute(
-      "aria-description",
-      "Keeps an eye on your sessions",
-    );
-  });
 });

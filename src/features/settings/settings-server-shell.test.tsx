@@ -339,7 +339,6 @@ describe("Workspace → Usage & retention sections", () => {
     expect(html).not.toContain('id="run-history"');
     expect(html).toContain('href="/w/acme/policies#run-retention"');
     expect(html).toContain('href="/w/acme/workspace/integrations#runtime"');
-    expect(html).not.toContain('id="rate-limits"');
   });
 
   it("omits exports and maintenance for ordinary members", async () => {

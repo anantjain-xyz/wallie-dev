@@ -201,7 +201,7 @@ How to read this: [README](README.md).
 - Fix: [`5774b82a`](https://github.com/anantjain-xyz/wallie-dev/commit/5774b82ab4da5b02cacc53cb66260a0de1f31a60) ([#38](https://github.com/anantjain-xyz/wallie-dev/pull/38))
 - Root cause: unconstrained-enum-column
 - Outcome: **no-test**
-- Reason: 11577978b (#358) dropped agent_jobs.job_type, so a job of an unhandled type cannot be stored; src/lib/supabase/agent-jobs-migration.test.ts asserts that the column is gone. src/worker/loop.ts sends every claimed job through processFactoryWorkflowJoinJob and then processPipelineJob, with no type switch that could lack a branch.
+- Reason: 11577978b (#358) dropped agent_jobs.job_type, so a job of an unhandled type cannot be stored. src/worker/loop.ts sends every claimed job through processFactoryWorkflowJoinJob and then processPipelineJob, with no type switch that could lack a branch.
 
 ### 598544d9-1: Failed health shown as neutral
 

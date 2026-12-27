@@ -161,9 +161,11 @@ test("390px keyboard viewport keeps a focused field and its validation visible",
   await page.setViewportSize({ height: 380, width: 390 });
   await expect
     .poll(() =>
-      page.evaluate(() =>
-        document.documentElement.style.getPropertyValue("--wallie-visual-viewport-height"),
-      ),
+      page
+        .getByRole("dialog")
+        .evaluate((dialog) =>
+          getComputedStyle(dialog).getPropertyValue("--wallie-visual-viewport-height"),
+        ),
     )
     .toBe("380px");
   await expect

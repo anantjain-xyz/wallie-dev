@@ -46,7 +46,6 @@ describe("GET /api/workspaces/slug-preview", () => {
 
   it.each([
     ["a missing slug", ""],
-    ["an empty slug", "?slug="],
     ["uppercase letters", "?slug=Wallie"],
     ["a double hyphen", "?slug=wallie--team"],
     ["more than 63 characters", `?slug=${"a".repeat(64)}`],

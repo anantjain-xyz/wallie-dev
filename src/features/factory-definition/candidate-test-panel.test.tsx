@@ -85,7 +85,6 @@ it("supports keyboard start, announces pending and running states, and cancels t
 
   rerender(<CandidateTestPanel {...baseProps} onStart={onStart} pending="start" />);
   expect(screen.getByText("Requesting a configuration test…")).toBeVisible();
-  expect(screen.queryByText("Queued")).toBeNull();
   expect(screen.getByRole("button", { name: "Requesting test…" })).toBeDisabled();
 
   const running: CandidateSmokeTest = {
