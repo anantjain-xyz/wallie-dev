@@ -124,7 +124,6 @@ const receipt = {
   diff,
   diagnostics: [],
   createdAt: "2026-11-22T04:00:00+00:00",
-  authorMemberId: id(14),
 };
 const scope = { workspaceId, factoryId };
 const listParams = { params: Promise.resolve(scope) };
@@ -407,7 +406,9 @@ it("rejects oversized, non-JSON, forged, and wrong-factory requests before privi
 });
 
 it("reads the selected revision or latest through the signed-in client and projects only the receipt", async () => {
-  const { requests } = transport(() => Response.json({ ...receipt, internalGrant: grant }));
+  const { requests } = transport(() =>
+    Response.json({ ...receipt, authorMemberId: id(14), internalGrant: grant }),
+  );
   const response = await GET(new Request(appOrigin + "?revisionId=" + revisionId), detailParams);
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");

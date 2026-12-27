@@ -79,7 +79,6 @@ export type ForemanCommandReceipt = {
 );
 
 export type ForemanRunSnapshot = { identity: ForemanRunIdentity } & (
-  | { phase: "prepared" }
   | { phase: "issued"; deadlineAt: string }
   | { phase: "blocked"; code: InferenceBlocker }
   | {
@@ -159,7 +158,11 @@ export type ForemanInferenceProvider = (input: {
   signal: AbortSignal;
 }) => Promise<ProviderOutcome>;
 
-const unavailableUsage = { inputTokens: null, outputTokens: null, costUsd: null };
+export const unavailableForemanUsage: ForemanUsage = {
+  inputTokens: null,
+  outputTokens: null,
+  costUsd: null,
+};
 const maxInferenceMs = 30_000;
 const lateReceiptGraceMs = 250;
 const settlementAttemptMs = 2_000;
@@ -308,7 +311,7 @@ async function performInference(
   const { budget, context, profile, prompt } = permit;
   const blocked = (
     code: InferenceBlocker,
-    fields: ReturnType<typeof accountingFields> = { usage: unavailableUsage },
+    fields: ReturnType<typeof accountingFields> = { usage: unavailableForemanUsage },
   ): InferenceResolution => ({ outcome: { status: "blocked", code, ...fields } });
   const deadlineAt = Math.min(Date.parse(budget.deadlineAt), Date.now() + maxInferenceMs);
   if (
@@ -355,7 +358,6 @@ async function performInference(
   if (remainingMs <= 0) return blocked("timeout");
   const deadline = AbortSignal.timeout(remainingMs);
   const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
-  if (signal.aborted) return blocked("timeout");
 
   const provider = Promise.resolve()
     .then(() =>
@@ -427,22 +429,20 @@ export async function runFactoryWorkflowForeman({
   store,
   invoke,
   pin,
-  foremanRunId,
   signal,
 }: {
   store: ForemanRunStore;
   invoke: ForemanInferenceProvider;
   pin: WorkflowOccurrencePin;
-  foremanRunId?: string;
   signal?: AbortSignal;
 }) {
   let run = await store.readRun(pin);
-  const state = readState(pin, run, foremanRunId);
+  const state = readState(pin, run);
   if (state !== null) return state;
-  let expectedRunId = run?.identity.foremanRunId;
 
-  if (!run || run.phase === "prepared") {
+  if (!run) {
     if (signal?.aborted) return { status: "waiting", code: "interrupted" } as const;
+    let expectedRunId: string | undefined;
     let issued;
     try {
       issued = await store.beginInference(pin);
@@ -455,8 +455,7 @@ export async function runFactoryWorkflowForeman({
       const { permit } = issued;
       if (
         !sameRunScope(pin, permit.identity) ||
-        permit.identity.generation !== pin.p_expected_generation ||
-        (expectedRunId !== undefined && expectedRunId !== permit.identity.foremanRunId)
+        permit.identity.generation !== pin.p_expected_generation
       )
         return { status: "unavailable" } as const;
       expectedRunId = permit.identity.foremanRunId;

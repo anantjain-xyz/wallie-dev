@@ -111,7 +111,6 @@ type Fixture = {
   label: string;
   tests: CandidateSmokeTest[];
   eligibility: CandidateSmokeEligibility;
-  sandboxCurrent?: boolean;
   dirty?: boolean;
   historyOpen?: boolean;
 };
@@ -122,7 +121,6 @@ const fixtures: Fixture[] = [
     label: "Blocked: no current sandbox check",
     tests: [blockedReceipt],
     eligibility: eligibility({ reason: capabilityReason, canTest: false, blocker: "prerequisite" }),
-    sandboxCurrent: false,
   },
   {
     label: "Blocked: unsaved edits",
@@ -157,7 +155,6 @@ function PublishState({ fixture }: { fixture: Fixture }) {
     conflict: false,
     dirty: fixture.dirty ?? false,
     busy: false,
-    sandboxCurrent: fixture.sandboxCurrent ?? true,
     activationNumber: 11,
     tests: {
       eligible,
@@ -205,7 +202,7 @@ function PublishState({ fixture }: { fixture: Fixture }) {
         pending={false}
         readiness={readiness}
         test={{
-          canStart: fixture.eligibility.canTest !== false && !fixture.dirty,
+          canStart: fixture.eligibility.canTest && !fixture.dirty,
           pending: null,
           actionError: null,
           onStart: () => undefined,

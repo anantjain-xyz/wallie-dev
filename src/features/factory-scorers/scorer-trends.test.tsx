@@ -22,7 +22,6 @@ const counts = {
   candidate_count: 4,
   eligible_count: 4,
   sampled_count: 4,
-  not_sampled_count: 0,
   excluded_count: 0,
   usable_count: 3,
   decided_count: 2,
@@ -32,22 +31,16 @@ const counts = {
   skipped_count: 0,
   error_count: 1,
   unsettled_count: 0,
-  missing_evidence_count: 0,
-  withheld_evidence_count: 0,
-  unsupported_evidence_count: 0,
   mean_numeric_score: 0.5,
 };
 const cohort = {
   scorer_name: "Release quality",
-  scorer_slug: "release-quality",
   scorer_id: "608a0000-0000-4000-8000-000000000008",
   scorer_revision_id: revisionId,
   scorer_revision_number: 2,
   policy_id: policyId,
   policy_revision_number: 1,
   rate_bps: 10000,
-  terminal_statuses: ["success"],
-  stage_ids: [],
   created_at: at,
 } satisfies ScoreTrend["cohort"];
 
@@ -82,7 +75,6 @@ describe("scorer trends", () => {
                 sample_outcome: "sampled",
                 sample_reason: null,
                 evaluation_job_id: jobId,
-                evaluation_sample_receipt_id: null,
                 evaluation_attempt_id: attemptId,
                 status: "fail",
                 reason: null,

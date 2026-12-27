@@ -159,7 +159,7 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
       failure = "inference_relay_unavailable";
       const proxyUrl = benchmarkRelayUrl(provider);
       failure = "replay_unavailable";
-      const staged = await withQualifiedBenchmarkReplay(
+      return await withQualifiedBenchmarkReplay(
         {
           principal: {
             admin,
@@ -369,7 +369,6 @@ export async function runQualifiedBenchmarkTrial(input: BenchmarkJob) {
           return completed;
         },
       );
-      return staged;
     } catch {
       signal.throwIfAborted();
       return null;

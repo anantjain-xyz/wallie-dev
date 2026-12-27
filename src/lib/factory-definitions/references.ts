@@ -1,4 +1,4 @@
-import type { AgentProvider, SandboxProvider } from "@/lib/sandbox/types";
+import type { SandboxProvider } from "@/lib/sandbox/types";
 import type { FactoryAgentPromptSnapshot } from "@/lib/factory-agents/contracts";
 import type { FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
 import type { ModelRoutingConfiguration } from "@/lib/model-routing/contracts";
@@ -10,11 +10,6 @@ export type FactoryReferenceEntry = {
 };
 
 type DeliveryPolicyReference = FactoryReferenceEntry & { pipelineId: string };
-
-type FactoryComponentReference = FactoryReferenceEntry & {
-  agentProviders?: readonly AgentProvider[];
-  sandboxProviders?: readonly SandboxProvider[];
-};
 
 export type FactoryMcpRevision = FactoryReferenceEntry &
   Omit<FactoryMcpManifest["servers"][number], "toolRevisionId" | "auth"> & {
@@ -47,7 +42,7 @@ export type FactoryDefinitionCatalog = {
   repositories: readonly FactoryReferenceEntry[];
   executionPolicyRevisions: readonly FactoryReferenceEntry[];
   deliveryPolicyRevisions: readonly DeliveryPolicyReference[];
-  skills: readonly FactoryComponentReference[];
+  skills: readonly FactoryReferenceEntry[];
   scorerRevisions?: readonly { id: string; workspaceId: string; factoryId: string }[];
   tools: readonly FactoryMcpRevision[];
   mcpSecretBindings?: readonly FactoryMcpSecretBinding[];
@@ -93,15 +88,4 @@ export function resolveFactoryReference<T extends FactoryReferenceEntry>(
     return { ok: false, code: "ambiguous_reference" };
   }
   return { ok: true, entry: match };
-}
-
-export function supportsFactoryComponent(
-  entry: FactoryComponentReference,
-  agentProvider: AgentProvider,
-  sandboxProvider: SandboxProvider,
-): boolean {
-  return (
-    (entry.agentProviders === undefined || entry.agentProviders.includes(agentProvider)) &&
-    (entry.sandboxProviders === undefined || entry.sandboxProviders.includes(sandboxProvider))
-  );
 }

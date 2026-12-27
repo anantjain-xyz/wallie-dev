@@ -5,11 +5,11 @@ import { z } from "zod";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import { QUALIFIED_BENCHMARK_RUNNERS } from "./qualified-trial-contracts";
+import { BENCHMARK_INFERENCE_RUNNER_REVISIONS } from "./inference-providers";
 import { RECORDED_FIXTURE_RUNNER, replayDigestSchema } from "./replay-contracts";
 
 const maxTrials = 10_000;
-const liveRunnerRevision = z.enum(QUALIFIED_BENCHMARK_RUNNERS);
+const liveRunnerRevision = z.enum(BENCHMARK_INFERENCE_RUNNER_REVISIONS);
 const runnerRevision = z.union([z.literal(RECORDED_FIXTURE_RUNNER), liveRunnerRevision]);
 const scheduleUsd = z.number().min(0).max(1_000_000).multipleOf(0.000001);
 const factoryConcurrencyLimit = z.number().int().min(1).max(100);

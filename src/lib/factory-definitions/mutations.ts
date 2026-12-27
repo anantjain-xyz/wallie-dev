@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import type { RoutingCanarySelection } from "@/lib/model-routing/canary-contracts";
-import type { Database, Tables } from "@/lib/supabase/database.types";
+import type { Database } from "@/lib/supabase/database.types";
 
 import { factoryActivationRequirements, loadFactoryDefinitionCatalog } from "./authority";
 import {
@@ -14,6 +14,7 @@ import {
   type FactoryDefinitionDiagnostic,
   type FactoryDefinitionSource,
 } from "./compiler";
+import type { FactoryEditorActivation } from "./editor-contracts";
 import {
   archiveRemovedFactoryStages,
   catalogForStoredFactoryDefinition,
@@ -23,7 +24,11 @@ import {
   type RoutingDraftWrite,
   saveSettingsFactoryDraft,
 } from "./settings-persistence";
-import { selectFactory, selectStoredFactoryDefinition } from "./storage";
+import {
+  selectFactory,
+  selectStoredFactoryDefinition,
+  summarizeFactoryActivation,
+} from "./storage";
 import {
   readCompiledFactoryDefinition,
   recompileStoredFactoryDefinition,
@@ -51,14 +56,6 @@ export type FactoryDefinitionMutation =
       targetActivationNumber?: number;
     };
 
-export type FactoryActivationSummary = {
-  id: string;
-  revisionId: string;
-  activationNumber: number;
-  previousActivationNumber: number | null;
-  createdAt: string;
-};
-
 type FactoryDraftSummary = {
   id: string;
   baseActivationNumber: number | null;
@@ -75,7 +72,7 @@ export type FactoryDefinitionMutationFailure = {
 };
 
 type FactoryMutationResult =
-  | { ok: true; result: { draft: FactoryDraftSummary } | { activation: FactoryActivationSummary } }
+  | { ok: true; result: { draft: FactoryDraftSummary } | { activation: FactoryEditorActivation } }
   | FactoryDefinitionMutationFailure;
 
 type AdminClient = SupabaseClient<Database>;
@@ -261,20 +258,10 @@ export async function mutateFactoryDefinition({
               p_target_activation_number: command.targetActivationNumber,
             }));
     if (error || !data) return mutationError(error);
-    return { ok: true, result: { activation: mapActivation(data) } };
+    return { ok: true, result: { activation: summarizeFactoryActivation(data) } };
   } catch {
     return mutationError(null);
   }
-}
-
-function mapActivation(row: Tables<"factory_definition_activations">): FactoryActivationSummary {
-  return {
-    id: row.id,
-    revisionId: row.revision_id,
-    activationNumber: row.activation_number,
-    previousActivationNumber: row.previous_activation_number,
-    createdAt: row.created_at,
-  };
 }
 
 export function invalidDefinition(

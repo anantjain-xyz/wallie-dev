@@ -38,7 +38,7 @@ const listSchema = z.object({
     }),
   ),
   nextProposalId: id.nullable(),
-  nextRevisionId: id.nullable().optional(),
+  nextRevisionId: id.nullable(),
 });
 
 const workbenchSchema = z.object({

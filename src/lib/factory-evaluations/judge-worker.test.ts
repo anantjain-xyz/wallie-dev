@@ -37,7 +37,6 @@ function fixture(
     sample_receipt_id: id(7),
     target_commit_sha: "a".repeat(40),
     attempt_id: id(8),
-    attempt_number: 1,
     lease_id: id(9),
     lease_expires_at: new Date(Date.now() + 90_000).toISOString(),
   };

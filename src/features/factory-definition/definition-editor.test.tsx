@@ -514,6 +514,7 @@ function setup({
           eligible,
           reason: eligible ? null : "A current passing smoke test is required.",
           activationNumber: snapshot.activationNumber,
+          testId: null,
           canTest: true,
           blocker: eligible ? null : "test",
           ...(eligible ? {} : eligibilityBlocker),

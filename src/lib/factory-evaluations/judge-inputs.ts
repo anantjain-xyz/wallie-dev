@@ -28,7 +28,6 @@ export const factoryJudgeClaimSchema = z.object({
   sample_receipt_id: id,
   target_commit_sha: commitSha,
   attempt_id: id,
-  attempt_number: z.number().int().positive(),
   lease_id: id,
   lease_expires_at: z.iso.datetime({ offset: true }),
 });
@@ -49,7 +48,6 @@ const evidence = z.union([
     id,
     input_sha: commitSha,
     output_sha: commitSha,
-    repository_id: id,
     repository_full_name: z.string().max(300),
     github_repository_id: z.number().int().positive().nullable(),
     installation_id: z.number().int().positive().nullable(),

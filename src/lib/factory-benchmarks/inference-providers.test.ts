@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BENCHMARK_INFERENCE_PROVIDERS,
+  BENCHMARK_INFERENCE_RUNNER_REVISIONS,
   benchmarkInferenceModelKey,
   benchmarkInferenceNativeModel,
   benchmarkInferenceProviderForModelKey,
@@ -10,7 +11,6 @@ import {
   getBenchmarkInferenceProvider,
   QUALIFIED_BENCHMARK_INFERENCE_PROVIDER,
 } from "./inference-providers";
-import { QUALIFIED_BENCHMARK_RUNNERS } from "./qualified-trial-contracts";
 
 const openai = BENCHMARK_INFERENCE_PROVIDERS.openai;
 const openrouter = BENCHMARK_INFERENCE_PROVIDERS.openrouter;
@@ -19,7 +19,10 @@ describe("benchmark inference provider registry", () => {
   it("holds the OpenAI Responses provider and the OpenRouter chat provider", () => {
     expect(Object.keys(BENCHMARK_INFERENCE_PROVIDERS)).toEqual(["openai", "openrouter"]);
     expect(QUALIFIED_BENCHMARK_INFERENCE_PROVIDER).toBe(openai);
-    expect(QUALIFIED_BENCHMARK_RUNNERS).toEqual(["openai-responses-v1", "openrouter-chat-v1"]);
+    expect(BENCHMARK_INFERENCE_RUNNER_REVISIONS).toEqual([
+      "openai-responses-v1",
+      "openrouter-chat-v1",
+    ]);
     expect(openrouter).toMatchObject({
       providerId: "openrouter",
       displayName: "OpenRouter",
@@ -46,7 +49,6 @@ describe("benchmark inference provider registry", () => {
   it("keeps every provider keyed by its id and its URLs on its upstream host", () => {
     for (const [key, provider] of Object.entries(BENCHMARK_INFERENCE_PROVIDERS)) {
       expect(provider.providerId).toBe(key);
-      expect(new URL(provider.upstreamOrigin).host).toBe(provider.upstreamHost);
       for (const url of [
         provider.inferenceUrl,
         provider.bindUrl,
@@ -54,7 +56,7 @@ describe("benchmark inference provider registry", () => {
         provider.opencode.baseURL,
         ...("codex" in provider ? [provider.codex.baseURL] : []),
       ])
-        expect(new URL(url).origin).toBe(provider.upstreamOrigin);
+        expect(new URL(url).origin).toBe(`https://${provider.upstreamHost}`);
       expect(provider.isolationProbe.url).not.toBe(provider.inferenceUrl);
     }
   });

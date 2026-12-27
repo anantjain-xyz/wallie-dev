@@ -46,7 +46,6 @@ export async function captureGitHubDeploymentStatus(payload: unknown): Promise<b
     {
       installationId: installation.id,
       githubRepositoryId: repository.id,
-      repositoryFullName: repository.full_name,
       deploymentId: deployment.id,
       statusId: status.id,
       environment,

@@ -209,9 +209,7 @@ it("invokes the one issued tool-free permit and resumes the same ordered receipt
   expect(store.settleInference).toHaveBeenCalledTimes(2);
   expect(store.dispatchCommand.mock.calls.map(([, , ordinal]) => ordinal)).toEqual([1, 2]);
 
-  expect(
-    await runFactoryWorkflowForeman({ pin, foremanRunId: identity.foremanRunId, invoke, store }),
-  ).toEqual({
+  expect(await runFactoryWorkflowForeman({ pin, invoke, store })).toEqual({
     status: "completed",
     receipts: [recordedRoute, recordedChild],
   });
@@ -400,7 +398,7 @@ it("retains the committed route across replay when its later child read is block
 });
 
 it("settles an expired issuance without calling the provider", async () => {
-  const { invoke, store } = fixture({ initial: { identity, phase: "prepared" } });
+  const { invoke, store } = fixture();
   const expired = permit();
   expired.budget.deadlineAt = new Date(Date.now() - 1).toISOString();
   store.beginInference.mockResolvedValueOnce({ status: "issued", permit: expired });

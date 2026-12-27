@@ -8,7 +8,6 @@ import type { Database } from "@/lib/supabase/database.types";
 import { readPages } from "@/lib/supabase/read-pages";
 
 import {
-  factoryConnectionCheckStatus,
   type FactoryConnectionCheckDefinition,
   type FactoryConnectionCheckFactory,
   type SandboxConnectionFactoryChecksResponse,
@@ -72,8 +71,8 @@ async function factoryRecords(client: Client, workspaceId: string, factoryId: st
 
 /**
  * The active factories whose live release or current draft runs on `provider`,
- * with each declared runtime's latest capability check measured against the
- * provider's connected revision. The caller must be a workspace manager; the
+ * with each declared runtime's latest capability check and the provider's
+ * connected revision. The caller must be a workspace manager; the
  * client is the caller's RLS client, so it only sees factories they can manage.
  */
 export async function loadSandboxConnectionFactoryChecks(input: {
@@ -86,7 +85,7 @@ export async function loadSandboxConnectionFactoryChecks(input: {
     readPages((from, to) =>
       client
         .from("factories")
-        .select("id, name, is_default")
+        .select("id, name")
         .eq("workspace_id", workspaceId)
         .eq("status", "active")
         .order("is_default", { ascending: false })
@@ -127,14 +126,13 @@ export async function loadSandboxConnectionFactoryChecks(input: {
       .eq("workspace_id", workspaceId)
       .in("id", repositoryIds.slice(offset, offset + 100));
     if (error) throw error;
-    for (const row of data) repositoryNames.set(row.id.toLowerCase(), row.full_name);
+    for (const row of data) repositoryNames.set(row.id, row.full_name);
   }
 
   const result: FactoryConnectionCheckFactory[] = await Promise.all(
     affected.map(async ({ factory, definitions }) => ({
       id: factory.id,
       name: factory.name,
-      isDefault: factory.is_default,
       definitions: await Promise.all(
         definitions.map(
           async ({ record, bundle }): Promise<FactoryConnectionCheckDefinition> => ({
@@ -143,7 +141,7 @@ export async function loadSandboxConnectionFactoryChecks(input: {
             activationNumber: record.activationNumber,
             repository: {
               id: bundle.repositoryId,
-              fullName: repositoryNames.get(bundle.repositoryId.toLowerCase()) ?? null,
+              fullName: repositoryNames.get(bundle.repositoryId) ?? null,
             },
             runtimes: await Promise.all(
               factoryDefinitionRuntimes(bundle).map(
@@ -163,10 +161,6 @@ export async function loadSandboxConnectionFactoryChecks(input: {
                       (id) => bundle.stages.find((stage) => stage.id === id)?.name ?? id,
                     ),
                     latestCheck,
-                    status: factoryConnectionCheckStatus(latestCheck, {
-                      provider,
-                      revision: connectionRevision,
-                    }),
                   };
                 },
               ),
@@ -177,5 +171,5 @@ export async function loadSandboxConnectionFactoryChecks(input: {
     })),
   );
 
-  return { provider, connectionRevision, hasFactoryDefinitions, factories: result };
+  return { connectionRevision, hasFactoryDefinitions, factories: result };
 }

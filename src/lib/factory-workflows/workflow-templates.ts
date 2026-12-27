@@ -39,7 +39,6 @@ type CodeRoles = {
   reviewer: {
     promptRevisionId: string;
     ruleIds: Review["ruleIds"];
-    repair?: Omit<NonNullable<Review["repair"]>, "edgeId">;
   };
 };
 export type WorkflowTemplateRequest = BaseBindings &
@@ -182,13 +181,6 @@ function buildTemplate(request: WorkflowTemplateRequest | ProductDraftBindings) 
       kind: "review",
       reviewerPromptRevisionId: reviewer?.promptRevisionId ?? "",
       ruleIds: reviewer ? [...reviewer.ruleIds] : ["scope", "validation"],
-      ...(reviewer?.repair && {
-        repair: {
-          edgeId: "review.repair",
-          maxRepairs: reviewer.repair.maxRepairs,
-          eligibleRuleIds: [...reviewer.repair.eligibleRuleIds],
-        },
-      }),
     },
   ];
   graph.nodes.unshift(...codeNodes);

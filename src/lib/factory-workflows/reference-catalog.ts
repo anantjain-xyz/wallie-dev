@@ -3,7 +3,6 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
-import { withCatalogSignal } from "@/lib/factory-definitions/catalog-query";
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
 import type { WorkflowGraphDefinition } from "@/lib/factory-definitions/workflow-schema";
 import type { Database } from "@/lib/supabase/database.types";
@@ -191,7 +190,6 @@ async function loadProfileChoices(
           .filter(Boolean)
           .join(" · "),
         ...(templateRole ? { templateRole } : {}),
-        agent: { provider: definition.agent.provider, model: definition.agent.model },
         ...(foremanBlocker ? { foremanBlocker } : {}),
       };
     }),
@@ -226,12 +224,7 @@ async function loadWriterChoices(
   afterId?: string,
   pinned?: string[],
 ) {
-  if (
-    !base ||
-    !definition?.repositoryId ||
-    !definition.executionPolicyRevisionId ||
-    !definition.executionGrant
-  ) {
+  if (!base || !definition || !definition.executionPolicyRevisionId || !definition.executionGrant) {
     return { items: [], nextCursor: null };
   }
   const { supabase, workspaceId, factoryId } = scope;
@@ -337,8 +330,7 @@ async function loadTemplateSource(
   if (
     !stage ||
     (!product &&
-      (!definition.repositoryId ||
-        !definition.credentialBindingId ||
+      (!definition.credentialBindingId ||
         !definition.implementationAgent ||
         !definition.executionGrant))
   )
@@ -393,7 +385,7 @@ export async function loadWorkflowPrimaryGrant(
   definition: PublishedDefinition,
 ) {
   const { executionGrant, repositoryId, executionPolicyRevisionId } = definition;
-  if (!executionGrant || !repositoryId || !executionPolicyRevisionId) return null;
+  if (!executionGrant || !executionPolicyRevisionId) return null;
   const { data, error } = await supabase
     .from("factory_execution_grants")
     .select("id, version, workspace_id")
@@ -599,21 +591,17 @@ async function loadWorkflowApprovers(
   admin: SupabaseClient<Database>,
   workspaceId: string,
   approverIds: string[],
-  signal?: AbortSignal,
 ) {
   const approvers: { id: string; workspaceId: string }[] = [];
   const batchSize = 128;
   for (let from = 0; from < approverIds.length; from += batchSize) {
-    const { data, error } = await withCatalogSignal(
-      admin
-        .from("workspace_members")
-        .select("id, workspace_id")
-        .eq("workspace_id", workspaceId)
-        .eq("kind", "human")
-        .eq("is_active", true)
-        .in("id", approverIds.slice(from, from + batchSize)),
-      signal,
-    );
+    const { data, error } = await admin
+      .from("workspace_members")
+      .select("id, workspace_id")
+      .eq("workspace_id", workspaceId)
+      .eq("kind", "human")
+      .eq("is_active", true)
+      .in("id", approverIds.slice(from, from + batchSize));
     if (error) throw error;
     approvers.push(
       ...(data ?? []).map(({ id, workspace_id }) => ({
@@ -625,50 +613,31 @@ async function loadWorkflowApprovers(
   return approvers;
 }
 
-/** The editor and graph enrollment resolve the same scoped prompt and approver references. */
+/** Resolve the scoped prompt and approver references a graph pins. */
 export async function loadWorkflowGraphReferences(
   admin: SupabaseClient<Database>,
   {
     workspaceId,
     factoryId,
     graph,
-    signal,
   }: {
     workspaceId: string;
     factoryId: string;
     graph: WorkflowGraphDefinition;
-    signal?: AbortSignal;
   },
 ) {
-  const revisionIds = [
-    ...new Set(
-      graph.nodes.flatMap((node) =>
-        node.kind === "review"
-          ? [node.reviewerPromptRevisionId]
-          : "agentPromptRevisionId" in node
-            ? [node.agentPromptRevisionId]
-            : [],
-      ),
-    ),
-  ];
-  const approverIds = [
-    ...new Set(
-      graph.nodes.flatMap((node) => (node.kind === "human-gate" ? node.approverMemberIds : [])),
-    ),
-  ];
+  const pins = workflowEditorReferencePins(graph);
+  const revisionIds = [...pins.prompts];
   const [prompts, approvers] = await Promise.all([
     revisionIds.length
-      ? withCatalogSignal(
-          admin
-            .from("factory_agent_prompt_revisions")
-            .select("id, workspace_id")
-            .eq("workspace_id", workspaceId)
-            .eq("factory_id", factoryId)
-            .in("id", revisionIds),
-          signal,
-        )
+      ? admin
+          .from("factory_agent_prompt_revisions")
+          .select("id, workspace_id")
+          .eq("workspace_id", workspaceId)
+          .eq("factory_id", factoryId)
+          .in("id", revisionIds)
       : { data: [], error: null },
-    loadWorkflowApprovers(admin, workspaceId, approverIds, signal),
+    loadWorkflowApprovers(admin, workspaceId, [...pins.approvers]),
   ]);
   if (prompts.error) throw prompts.error;
   return {

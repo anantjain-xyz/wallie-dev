@@ -131,7 +131,7 @@ starting the second.
   Vercel's `deny-all` policy, and rechecks access. Trial commands cannot inject
   environment variables. The replay broker has no production transport.
 - The isolated runtime receives approved task context for local processing.
-  Snapshot exports contain IDs, digests, and qualification codes. Private
+  Snapshot exports contain only commit and tree IDs and digests. Private
   context, raw fixture responses, endpoints, and credentials are outside that
   export.
 

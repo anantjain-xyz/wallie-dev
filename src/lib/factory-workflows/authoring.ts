@@ -10,6 +10,7 @@ import {
   compileWorkflowGraph,
 } from "@/lib/factory-definitions/workflow-compiler";
 import {
+  workflowDraftGraphSchema,
   workflowGraphSchema,
   type WorkflowDiagnostic,
 } from "@/lib/factory-definitions/workflow-schema";
@@ -18,7 +19,6 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import {
   createWorkflowAuthoringSchema,
-  workflowAuthoringGraphSchema,
   workflowAuthoringListSchema,
   workflowAuthoringSnapshotSchema,
   workflowDeleteReceiptSchema,
@@ -179,7 +179,7 @@ async function compileScopedWorkflow(
 }
 
 function compileProductDeliveryDraft(graph: unknown) {
-  const parsed = workflowAuthoringGraphSchema.safeParse(graph);
+  const parsed = workflowDraftGraphSchema.safeParse(graph);
   if (!parsed.success) {
     const diagnostics = parsed.error.issues.map(
       ({ path, message }) =>
@@ -219,7 +219,7 @@ function workflowAuthoringFingerprint(
   command: Exclude<WorkflowAuthoringCommand, { action: "delete" }>,
 ) {
   if (command.action === "publish") return serializeFactoryDefinition(command).canonicalDigest;
-  const graph = workflowAuthoringGraphSchema.safeParse(command.graph);
+  const graph = workflowDraftGraphSchema.safeParse(command.graph);
   return graph.success
     ? serializeFactoryDefinition({ ...command, graph: graph.data }).canonicalDigest
     : null;

@@ -154,30 +154,6 @@ it.each([product, scopedFix])("pins a reviewer after adoption for $templateId", 
   });
 });
 
-it("stores a configured bounded repair without adding a graph edge", () => {
-  const graph = materializeWorkflowTemplate({
-    ...product,
-    reviewer: {
-      ...code.reviewer,
-      repair: { maxRepairs: 2, eligibleRuleIds: ["scope"] },
-    },
-  });
-  const compiled = compile(graph);
-  if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
-  expect(compiled.bundle.nodes).toContainEqual(
-    expect.objectContaining({
-      repair: {
-        edgeId: "review.repair",
-        maxRepairs: 2,
-        eligibleRuleIds: ["scope"],
-      },
-    }),
-  );
-  expect(compiled.bundle.edges.map(({ id: edge }) => edge)).not.toContain("review.repair");
-  expect(compiled.bundle.routePolicy).toMatchObject({ maxNodeVisits: 16, maxLoopTraversals: 0 });
-  expect(compiled.bundle.delegationPolicy?.maxAttempts).toBe(base.budget.maxAttempts);
-});
-
 it("keeps a later maximum repair edit within the product template visit and attempt bounds", () => {
   const graph = materializeWorkflowTemplate({
     ...product,

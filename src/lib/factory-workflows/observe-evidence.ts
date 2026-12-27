@@ -7,6 +7,8 @@ import { isWallieCheckpointRef } from "@/lib/checkpoint-ref";
 import { loadPinnedFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
+import type { GateTarget, RunTarget } from "./deterministic-command";
+
 type Admin = SupabaseClient<Database>;
 type WorkflowFunctions = Database["public"]["Functions"];
 type RootScope = WorkflowFunctions["read_factory_workflow_execution"]["Args"];
@@ -17,23 +19,6 @@ type ObservationPin = Readonly<
       "p_expected_generation" | "p_ownership_token"
     >
 >;
-type RunTarget = {
-  sessionId: string;
-  jobId: string;
-  attemptCount: number;
-  runId: string;
-  repositoryId: string;
-  commitSha: string;
-};
-type GateTarget = {
-  sessionId: string;
-  stageId: string;
-  artifactId: string;
-  artifactVersion: number;
-  artifactDigest: string;
-  anyoneCanApprove: boolean;
-  approverMemberIds: readonly string[];
-};
 type ObserverInput<Target> = {
   admin: Admin;
   // Supplied by the worker handoff. The SQL command compares ownership

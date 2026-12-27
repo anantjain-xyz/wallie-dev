@@ -5,7 +5,6 @@ import { untrustedPromptValue, verifyPromptBoundary } from "@/lib/pipeline/promp
 import { decryptSecretValue, encryptSecretValue } from "@/lib/secrets/crypto";
 
 import type { WorkflowOccurrencePin } from "./deterministic-command";
-import { foremanIssuanceRoute, foremanIssuanceSchema } from "./foreman-issuance";
 import { createOpenAiForemanProvider } from "./foreman-openai";
 import { FOREMAN_MODELS } from "./foreman-provider-route";
 import type { ForemanInferenceProvider } from "./foreman-runtime";
@@ -228,16 +227,6 @@ describe("issued foreman OpenAI transport", () => {
       usage: { inputTokens: 400, outputTokens: 100, costUsd: 0.0072 },
     });
     expect(JSON.parse(String(infer.mock.calls[0][1]?.body)).model).toBe("gpt-6.3-astra-2026-12-11");
-  });
-
-  it("accepts a Codex ticket from a database that predates the agentProvider field", async () => {
-    const { issue, request, infer, bind } = setup();
-    const legacy: Record<string, unknown> = { ...issue };
-    delete legacy.agentProvider;
-    const parsed = foremanIssuanceSchema.parse(legacy);
-    expect(foremanIssuanceRoute(parsed)).toBe("openai");
-    infer.mockResolvedValueOnce(response());
-    await expect(bind(legacy)(request)).resolves.toMatchObject({ status: "completed" });
   });
 
   it("checks the scoped issuance, frozen inputs and requested cap before decrypting", async () => {

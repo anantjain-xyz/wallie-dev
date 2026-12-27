@@ -8,9 +8,9 @@ import {
   answerUnconfirmed,
   unconfirmedReplies,
 } from "@/features/factory-definition/editor-requests.fixtures";
+import { workflowDraftGraphSchema } from "@/lib/factory-definitions/workflow-schema";
 import {
   type WorkflowAuthoringCommand,
-  workflowAuthoringGraphSchema,
   type WorkflowAuthoringSnapshot,
 } from "@/lib/factory-workflows/authoring-contracts";
 
@@ -30,7 +30,7 @@ const initial: WorkflowAuthoringSnapshot = {
   draftBaseDefinition: baseDefinition,
   draftDigest: digest,
   draftId: id(4),
-  graph: workflowAuthoringGraphSchema.parse({
+  graph: workflowDraftGraphSchema.parse({
     edges: [],
     entryNodeId: "build",
     grants: [],

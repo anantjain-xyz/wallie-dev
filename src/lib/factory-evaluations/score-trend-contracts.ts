@@ -14,7 +14,6 @@ const scorer = {
   scorer_revision_id: id,
   scorer_revision_number: count.min(1),
   scorer_name: z.string().min(1).max(120),
-  scorer_slug: z.string().min(1).max(60),
 };
 
 export const scoreCohortSchema = z.object({
@@ -22,11 +21,6 @@ export const scoreCohortSchema = z.object({
   policy_id: id,
   policy_revision_number: count.min(1),
   rate_bps: count.max(10_000),
-  terminal_statuses: z
-    .array(z.enum(["success", "error", "canceled"]))
-    .min(1)
-    .max(3),
-  stage_ids: z.array(id).max(32),
   created_at: timestamp,
 });
 export type ScoreCohort = z.output<typeof scoreCohortSchema>;
@@ -53,7 +47,6 @@ const scoreMetricShape = {
   candidate_count: count,
   eligible_count: count,
   sampled_count: count,
-  not_sampled_count: count,
   excluded_count: count,
   usable_count: count,
   decided_count: count,
@@ -63,9 +56,6 @@ const scoreMetricShape = {
   skipped_count: count,
   error_count: count,
   unsettled_count: count,
-  missing_evidence_count: count,
-  withheld_evidence_count: count,
-  unsupported_evidence_count: count,
   mean_numeric_score: z.number().finite().nullable(),
 };
 const scoreMetricsSchema = z.object(scoreMetricShape);
@@ -90,7 +80,6 @@ const scoreTrendRowSchema = z.object({
   sample_outcome: z.enum(["sampled", "not_sampled", "excluded"]),
   sample_reason: z.string().max(80).nullable(),
   evaluation_job_id: id.nullable(),
-  evaluation_sample_receipt_id: id.nullable(),
   evaluation_attempt_id: id.nullable(),
   status: scoreTrendStatusSchema,
   reason: z.string().max(80).nullable(),

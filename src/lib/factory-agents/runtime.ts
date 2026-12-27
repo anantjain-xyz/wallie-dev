@@ -26,7 +26,6 @@ export async function loadRunAgentPrompt(
     .eq("id", input.runId)
     .single();
   if (runError) throw runError;
-  if (!run) throw new Error("The run's agent identity is unavailable.");
 
   const { data: revision, error } = await client
     .from("factory_agent_prompt_revisions")
@@ -37,7 +36,6 @@ export async function loadRunAgentPrompt(
     .eq("id", run.agent_prompt_revision_id)
     .single();
   if (error) throw error;
-  if (!revision) throw new Error("The run's pinned agent prompt is unavailable.");
 
   const snapshot = factoryAgentPromptSnapshotSchema.parse({
     agentId: revision.agent_id,

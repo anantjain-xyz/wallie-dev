@@ -16,13 +16,23 @@ export type WorkflowOccurrencePin = WorkflowOccurrenceMetadata & {
   readonly p_ownership_token: RecordResult["Args"]["p_ownership_token"];
 };
 
-type RunTarget = {
+export type RunTarget = {
   readonly sessionId: string;
   readonly jobId: string;
   readonly attemptCount: number;
   readonly runId: string;
   readonly repositoryId: string;
   readonly commitSha: string;
+};
+
+export type GateTarget = {
+  readonly sessionId: string;
+  readonly stageId: string;
+  readonly artifactId: string;
+  readonly artifactVersion: number;
+  readonly artifactDigest: string;
+  readonly anyoneCanApprove: boolean;
+  readonly approverMemberIds: readonly string[];
 };
 
 type DeterministicCommand =
@@ -38,18 +48,7 @@ type DeterministicCommand =
       target: { sessionId: string; executionPolicyRevisionId: string };
     }
   | { kind: "checkpoint"; target: RunTarget }
-  | {
-      kind: "human-gate";
-      target: {
-        sessionId: string;
-        stageId: string;
-        artifactId: string;
-        artifactVersion: number;
-        artifactDigest: string;
-        anyoneCanApprove: boolean;
-        approverMemberIds: readonly string[];
-      };
-    };
+  | { kind: "human-gate"; target: GateTarget };
 
 type CommandKind = DeterministicCommand["kind"];
 

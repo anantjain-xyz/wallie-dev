@@ -41,7 +41,14 @@ function runningReceipt(target: Candidate): CandidateSmokeTest {
 function history(tests: CandidateSmokeTest[], canTest = true) {
   return Response.json({
     tests,
-    eligibility: { eligible: false, reason: null, activationNumber, canTest },
+    eligibility: {
+      eligible: false,
+      reason: null,
+      activationNumber,
+      testId: null,
+      canTest,
+      blocker: canTest ? "test" : "prerequisite",
+    },
   });
 }
 
