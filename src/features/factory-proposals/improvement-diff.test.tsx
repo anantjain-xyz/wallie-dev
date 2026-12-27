@@ -32,6 +32,38 @@ const constraints: ModelRoutingPolicy["rules"][number]["constraints"] = {
   minConfidenceBps: null,
 };
 
+type Rule = ModelRoutingPolicy["rules"][number];
+const maintenance = { id: taskClassId, slug: "maintenance", name: "Maintenance" };
+
+/** A saved policy with one maintenance rule; everything it doesn't cover escalates. */
+function policyJson({
+  rule = {},
+  taskClasses = [maintenance],
+  onUnmatched = { kind: "escalate" },
+}: {
+  rule?: Partial<Rule>;
+  taskClasses?: ModelRoutingPolicy["taskClasses"];
+  onUnmatched?: ModelRoutingPolicy["onUnmatched"];
+} = {}) {
+  return JSON.stringify(
+    modelRoutingPolicySchema.parse({
+      version: 1,
+      taskClasses,
+      rules: [
+        {
+          id: id(6),
+          taskClassId,
+          configuration: target,
+          constraints,
+          onUnavailable: { kind: "escalate" },
+          ...rule,
+        },
+      ],
+      onUnmatched,
+    }),
+  );
+}
+
 async function renderRoutingDiff(
   before: string,
   after: string,
@@ -72,27 +104,16 @@ async function renderRoutingDiff(
 it.each(["primary", "fallback"] as const)(
   "shows a runtime-only change in the readable %s target",
   async (changedTarget) => {
-    function policy(workerRuntime: ModelRoutingConfiguration["workerRuntime"]) {
-      return JSON.stringify(
-        modelRoutingPolicySchema.parse({
-          version: 1,
-          taskClasses: [{ id: taskClassId, slug: "maintenance", name: "Maintenance" }],
-          rules: [
-            {
-              id: id(6),
-              taskClassId,
-              configuration: changedTarget === "primary" ? { ...target, workerRuntime } : target,
-              constraints,
-              onUnavailable: {
-                kind: "fallback",
-                configuration: changedTarget === "fallback" ? { ...backup, workerRuntime } : backup,
-              },
-            },
-          ],
-          onUnmatched: { kind: "escalate" },
-        }),
-      );
-    }
+    const policy = (workerRuntime: ModelRoutingConfiguration["workerRuntime"]) =>
+      policyJson({
+        rule: {
+          configuration: changedTarget === "primary" ? { ...target, workerRuntime } : target,
+          onUnavailable: {
+            kind: "fallback",
+            configuration: changedTarget === "fallback" ? { ...backup, workerRuntime } : backup,
+          },
+        },
+      });
     const { before, after } = await renderRoutingDiff(policy("node"), policy("workerd"));
     const label = changedTarget === "primary" ? target.modelKey : `Fallback: ${backup.modelKey}`;
     expect(before).toContain(`${label} · codex · Node.js · Review agent`);
@@ -102,27 +123,13 @@ it.each(["primary", "fallback"] as const)(
 
 it("shows changed task classes when routing rules are unchanged", async () => {
   const unchangedTaskClassId = id(10);
-  function policy(name: string) {
-    return JSON.stringify(
-      modelRoutingPolicySchema.parse({
-        version: 1,
-        taskClasses: [
-          { id: taskClassId, slug: "maintenance", name },
-          { id: unchangedTaskClassId, slug: "docs", name: "Documentation" },
-        ],
-        rules: [
-          {
-            id: id(6),
-            taskClassId,
-            configuration: target,
-            constraints,
-            onUnavailable: { kind: "escalate" },
-          },
-        ],
-        onUnmatched: { kind: "escalate" },
-      }),
-    );
-  }
+  const policy = (name: string) =>
+    policyJson({
+      taskClasses: [
+        { ...maintenance, name },
+        { id: unchangedTaskClassId, slug: "docs", name: "Documentation" },
+      ],
+    });
   const { html, before, after } = await renderRoutingDiff(
     policy("Maintenance"),
     policy("Bug triage"),
@@ -134,32 +141,18 @@ it("shows changed task classes when routing rules are unchanged", async () => {
 });
 
 it("shows changed rule constraints while keeping target labels", async () => {
-  function policy(ruleConstraints: typeof constraints) {
-    return JSON.stringify(
-      modelRoutingPolicySchema.parse({
-        version: 1,
-        taskClasses: [{ id: taskClassId, slug: "maintenance", name: "Maintenance" }],
-        rules: [
-          {
-            id: id(6),
-            taskClassId,
-            configuration: target,
-            constraints: ruleConstraints,
-            onUnavailable: { kind: "escalate" },
-          },
-        ],
-        onUnmatched: { kind: "escalate" },
-      }),
-    );
-  }
   const { html, before, after } = await renderRoutingDiff(
-    policy(constraints),
-    policy({
-      qualityFloorBps: 9500,
-      maxMeanCostUsd: 0.75,
-      maxLatencyMs: 2500,
-      minResolvedTrials: 5,
-      minConfidenceBps: 9000,
+    policyJson(),
+    policyJson({
+      rule: {
+        constraints: {
+          qualityFloorBps: 9500,
+          maxMeanCostUsd: 0.75,
+          maxLatencyMs: 2500,
+          minResolvedTrials: 5,
+          minConfidenceBps: 9000,
+        },
+      },
     }),
   );
   expect(before).toContain(
@@ -174,27 +167,14 @@ it("shows changed rule constraints while keeping target labels", async () => {
 
 it("includes task-class slugs in rule labels when classes share a name", async () => {
   const secondTaskClassId = id(11);
-  function policy(assignedTaskClassId: string) {
-    return JSON.stringify(
-      modelRoutingPolicySchema.parse({
-        version: 1,
-        taskClasses: [
-          { id: taskClassId, slug: "maintenance-fast", name: "Maintenance" },
-          { id: secondTaskClassId, slug: "maintenance-deep", name: "Maintenance" },
-        ],
-        rules: [
-          {
-            id: id(6),
-            taskClassId: assignedTaskClassId,
-            configuration: target,
-            constraints,
-            onUnavailable: { kind: "escalate" },
-          },
-        ],
-        onUnmatched: { kind: "escalate" },
-      }),
-    );
-  }
+  const policy = (assignedTaskClassId: string) =>
+    policyJson({
+      rule: { taskClassId: assignedTaskClassId },
+      taskClasses: [
+        { id: taskClassId, slug: "maintenance-fast", name: "Maintenance" },
+        { id: secondTaskClassId, slug: "maintenance-deep", name: "Maintenance" },
+      ],
+    });
   const { html, before, after } = await renderRoutingDiff(
     policy(taskClassId),
     policy(secondTaskClassId),
@@ -210,30 +190,18 @@ it("distinguishes changes to experimentId, qualificationId, and scorerRevisionId
   const nextQualificationId = id(13);
   const beforeScorerId = id(14);
   const afterScorerId = id(15);
-  function policy(configuration: ModelRoutingConfiguration) {
-    return JSON.stringify(
-      modelRoutingPolicySchema.parse({
-        version: 1,
-        taskClasses: [{ id: taskClassId, slug: "maintenance", name: "Maintenance" }],
-        rules: [
-          {
-            id: id(6),
-            taskClassId,
-            configuration,
-            constraints,
-            onUnavailable: { kind: "escalate" },
-          },
-        ],
-        onUnmatched: { kind: "escalate" },
-      }),
-    );
-  }
-  const beforePolicy = policy({ ...target, scorerRevisionId: beforeScorerId });
-  const afterPolicy = policy({
-    ...target,
-    experimentId: nextExperimentId,
-    qualificationId: nextQualificationId,
-    scorerRevisionId: afterScorerId,
+  const beforePolicy = policyJson({
+    rule: { configuration: { ...target, scorerRevisionId: beforeScorerId } },
+  });
+  const afterPolicy = policyJson({
+    rule: {
+      configuration: {
+        ...target,
+        experimentId: nextExperimentId,
+        qualificationId: nextQualificationId,
+        scorerRevisionId: afterScorerId,
+      },
+    },
   });
 
   const resolved = await renderRoutingDiff(beforePolicy, afterPolicy, {
@@ -281,35 +249,14 @@ it("distinguishes changes to experimentId, qualificationId, and scorerRevisionId
 });
 
 it("shows changes to unmatched-task behavior", async () => {
-  const basePolicy = {
-    version: 1 as const,
-    taskClasses: [{ id: taskClassId, slug: "maintenance", name: "Maintenance" }],
-    rules: [
-      {
-        id: id(6),
-        taskClassId,
-        configuration: target,
-        constraints,
-        onUnavailable: { kind: "escalate" as const },
-      },
-    ],
-  };
-  const beforePolicy = JSON.stringify(
-    modelRoutingPolicySchema.parse({
-      ...basePolicy,
-      onUnmatched: { kind: "escalate" },
-    }),
-  );
-  const afterPolicy = JSON.stringify(
-    modelRoutingPolicySchema.parse({
-      ...basePolicy,
-      onUnmatched: {
-        kind: "fallback",
-        configuration: backup,
-        constraints: { ...constraints, maxMeanCostUsd: 1.5, maxLatencyMs: 3000 },
-      },
-    }),
-  );
+  const beforePolicy = policyJson();
+  const afterPolicy = policyJson({
+    onUnmatched: {
+      kind: "fallback",
+      configuration: backup,
+      constraints: { ...constraints, maxMeanCostUsd: 1.5, maxLatencyMs: 3000 },
+    },
+  });
   const { html, before, after } = await renderRoutingDiff(beforePolicy, afterPolicy);
   expect(before).toContain("Unmatched tasks: Escalate");
   expect(after).toContain(
@@ -319,38 +266,12 @@ it("shows changes to unmatched-task behavior", async () => {
 });
 
 it("shows unmatched-task changes alongside task-class and rule changes", async () => {
-  const beforePolicy = JSON.stringify(
-    modelRoutingPolicySchema.parse({
-      version: 1,
-      taskClasses: [{ id: taskClassId, slug: "maintenance", name: "Maintenance" }],
-      rules: [
-        {
-          id: id(6),
-          taskClassId,
-          configuration: target,
-          constraints,
-          onUnavailable: { kind: "escalate" },
-        },
-      ],
-      onUnmatched: { kind: "escalate" },
-    }),
-  );
-  const afterPolicy = JSON.stringify(
-    modelRoutingPolicySchema.parse({
-      version: 1,
-      taskClasses: [{ id: taskClassId, slug: "maintenance", name: "Bug triage" }],
-      rules: [
-        {
-          id: id(6),
-          taskClassId,
-          configuration: { ...target, workerRuntime: "workerd" },
-          constraints,
-          onUnavailable: { kind: "escalate" },
-        },
-      ],
-      onUnmatched: { kind: "fallback", configuration: backup, constraints },
-    }),
-  );
+  const beforePolicy = policyJson();
+  const afterPolicy = policyJson({
+    rule: { configuration: { ...target, workerRuntime: "workerd" } },
+    taskClasses: [{ ...maintenance, name: "Bug triage" }],
+    onUnmatched: { kind: "fallback", configuration: backup, constraints },
+  });
   const { before, after } = await renderRoutingDiff(beforePolicy, afterPolicy);
   expect(before).toContain("Task class: Maintenance · maintenance");
   expect(before).toContain(`${target.modelKey} · codex · Node.js · Review agent`);
@@ -361,33 +282,9 @@ it("shows unmatched-task changes alongside task-class and rule changes", async (
 });
 
 it("keeps the generic routing summary when only entry ordering differs", async () => {
-  const firstClass = { id: taskClassId, slug: "maintenance", name: "Maintenance" };
-  const secondClass = { id: id(10), slug: "docs", name: "Documentation" };
-  const basePolicy = {
-    version: 1 as const,
-    rules: [
-      {
-        id: id(6),
-        taskClassId,
-        configuration: target,
-        constraints,
-        onUnavailable: { kind: "escalate" as const },
-      },
-    ],
-    onUnmatched: { kind: "escalate" as const },
-  };
-  const beforePolicy = JSON.stringify(
-    modelRoutingPolicySchema.parse({
-      ...basePolicy,
-      taskClasses: [firstClass, secondClass],
-    }),
-  );
-  const afterPolicy = JSON.stringify(
-    modelRoutingPolicySchema.parse({
-      ...basePolicy,
-      taskClasses: [secondClass, firstClass],
-    }),
-  );
+  const documentation = { id: id(10), slug: "docs", name: "Documentation" };
+  const beforePolicy = policyJson({ taskClasses: [maintenance, documentation] });
+  const afterPolicy = policyJson({ taskClasses: [documentation, maintenance] });
   const { before, after } = await renderRoutingDiff(beforePolicy, afterPolicy);
   expect(before).toContain("Routing policy changed.");
   expect(after).toContain("Routing policy changed.");

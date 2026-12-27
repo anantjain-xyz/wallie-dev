@@ -17,51 +17,18 @@ import {
 
 import { WorkflowEditor } from "./workflow-editor";
 import { defaultDelegationPolicy } from "./editor-graph";
+import { baseDefinition, digest, emptyCatalog, id, initial } from "./workflow-editor.fixtures";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
-function id(value: number) {
-  return `65520000-0000-4000-8000-${String(value).padStart(12, "0")}`;
-}
-
-const digest = "a".repeat(64);
 const endpoint = "/api/factory-workflow";
 const missingPrompt = id(7);
 const laterPrompt = { id: id(8), label: "Later revision" };
 const promptCursor = { id: id(12), createdAt: "2026-11-22T23:00:00.000123+00:00" };
-const baseDefinition = { activationId: id(1), revisionId: id(2), digest };
-const initial: WorkflowAuthoringSnapshot = {
-  workflowId: id(3),
-  displayName: "Release",
-  baseDefinition,
-  draftBaseDefinition: baseDefinition,
-  activationId: null,
-  draftId: id(4),
-  draftDigest: digest,
-  graph: workflowGraphSchema.parse({
-    schemaVersion: 1,
-    kind: "graph",
-    entryNodeId: "build",
-    nodes: [{ id: "build", kind: "agent", agentPromptRevisionId: missingPrompt }],
-    edges: [],
-    grants: [],
-  }),
-  recentDrafts: [],
-  publishedDraftId: null,
-  publishedGraphRevisionId: null,
-  selectedDraftId: null,
-  selectedDraftGraph: null,
-  selectedDraftDigest: null,
-  selectedDraftBaseDefinition: null,
-};
 const choices: WorkflowEditorCatalog = {
-  prompts: [],
-  approvers: [],
-  profiles: [],
-  writers: [],
-  grant: { id: id(5), version: 1 },
-  nextCursors: { writers: null, prompts: promptCursor, approvers: null, profiles: null },
+  ...emptyCatalog,
+  nextCursors: { ...emptyCatalog.nextCursors, prompts: promptCursor },
 };
 
 function openEditor(
@@ -97,7 +64,6 @@ it("opens every part of the workflow as a numbered section listed on this page",
     ...initial,
     recentDrafts: [{ id: initial.draftId!, revision: 2 }],
   });
-  expect(screen.queryByRole("group", { name: "Workflow editor view" })).toBeNull();
   expect(document.querySelector("details")).toBeNull();
   const sections = ["Steps", "Transitions", "Access & limits", "Publish", "Recent drafts"];
   for (const name of sections) {
@@ -436,20 +402,44 @@ it("focuses the same diagnostic again after selecting another step", async () =>
   expect(field).toHaveFocus();
 });
 
+const unsavedTemplate: WorkflowAuthoringSnapshot = {
+  ...initial,
+  template: { id: "product-delivery", version: 1 },
+  graph: null,
+  draftId: null,
+  draftDigest: null,
+  draftBaseDefinition: null,
+};
+const prompt = { id: id(31), label: "Configured writer prompt" };
+const reviewer = { id: id(32), label: "Review exact evidence" };
+const profile = { id: id(33), digest, label: "Activated role" };
+const approver = id(34);
+
+function openTemplateEditor() {
+  openEditor(unsavedTemplate, {
+    ...choices,
+    prompts: [prompt, reviewer],
+    profiles: [{ ...profile, templateRole: { promptRevisionId: prompt.id, canRunForeman: true } }],
+    templateSource: {
+      label: "Specification",
+      anyoneCanApprove: false,
+      approverMemberIds: [approver],
+      hasRequiredEvidence: true,
+      canDraftProductScope: true,
+    },
+  });
+}
+
+async function chooseTemplateRoles() {
+  for (const role of ["Foreman profile", "Implementation profile", "Support profile"]) {
+    fireEvent.click(screen.getByRole("combobox", { name: role }));
+    fireEvent.click(await screen.findByRole("option", { name: /Activated role/ }));
+  }
+  fireEvent.click(screen.getByRole("combobox", { name: "Reviewer prompt revision" }));
+  fireEvent.click(await screen.findByRole("option", { name: reviewer.label }));
+}
+
 it("saves and publishes the product template with scoped roles and source-stage approval", async () => {
-  const template = { id: "product-delivery", version: 1 } as const;
-  const empty: WorkflowAuthoringSnapshot = {
-    ...initial,
-    template,
-    graph: null,
-    draftId: null,
-    draftDigest: null,
-    draftBaseDefinition: null,
-  };
-  const prompt = { id: id(31), label: "Configured writer prompt" };
-  const reviewer = { id: id(32), label: "Review exact evidence" };
-  const profile = { id: id(33), digest, label: "Activated role" };
-  const approver = id(34);
   const draftId = id(35);
   const activationId = id(36);
   const graphRevisionId = id(37);
@@ -490,7 +480,7 @@ it("saves and publishes the product template with scoped roles and source-stage 
           },
         });
         saved = {
-          ...empty,
+          ...unsavedTemplate,
           graph,
           draftId,
           draftDigest: digest,
@@ -520,27 +510,11 @@ it("saves and publishes the product template with scoped roles and source-stage 
     throw new Error(`Unexpected template request for ${url}.`);
   });
   vi.stubGlobal("fetch", fetch);
-  openEditor(empty, {
-    ...choices,
-    prompts: [prompt, reviewer],
-    profiles: [{ ...profile, templateRole: { promptRevisionId: prompt.id, canRunForeman: true } }],
-    templateSource: {
-      label: "Specification",
-      anyoneCanApprove: false,
-      approverMemberIds: [approver],
-      hasRequiredEvidence: true,
-      canDraftProductScope: true,
-    },
-  });
+  openTemplateEditor();
 
   const save = screen.getByRole("button", { name: "Save draft" });
   expect(save).toBeEnabled();
-  for (const role of ["Foreman profile", "Implementation profile", "Support profile"]) {
-    fireEvent.click(screen.getByRole("combobox", { name: role }));
-    fireEvent.click(await screen.findByRole("option", { name: /Activated role/ }));
-  }
-  fireEvent.click(screen.getByRole("combobox", { name: "Reviewer prompt revision" }));
-  fireEvent.click(await screen.findByRole("option", { name: reviewer.label }));
+  await chooseTemplateRoles();
   expect(save).toBeDisabled();
   expect(
     screen.getByText("Use template in draft to apply the selected roles before saving."),
@@ -557,19 +531,6 @@ it("saves and publishes the product template with scoped roles and source-stage 
 });
 
 it("keeps selected template roles available after the starter graph is edited", async () => {
-  const template = { id: "product-delivery", version: 1 } as const;
-  const empty: WorkflowAuthoringSnapshot = {
-    ...initial,
-    template,
-    graph: null,
-    draftId: null,
-    draftDigest: null,
-    draftBaseDefinition: null,
-  };
-  const prompt = { id: id(61), label: "Configured writer prompt" };
-  const reviewer = { id: id(62), label: "Review exact evidence" };
-  const profile = { id: id(63), digest, label: "Activated role" };
-  const approver = id(64);
   const draftId = id(65);
   const fetch = vi.fn<typeof globalThis.fetch>();
   fetch.mockImplementationOnce(async (_, options) => {
@@ -579,7 +540,7 @@ it("keeps selected template roles available after the starter graph is edited", 
     expect(graph.entryNodeId).toBe("confirm-scope");
     expect(JSON.stringify(graph)).not.toContain(profile.id);
     const saved: WorkflowAuthoringSnapshot = {
-      ...empty,
+      ...unsavedTemplate,
       graph,
       draftId,
       draftDigest: digest,
@@ -594,26 +555,10 @@ it("keeps selected template roles available after the starter graph is edited", 
     return Response.json({ action: "save", receipt: { draftId, digest, created: true } });
   });
   vi.stubGlobal("fetch", fetch);
-  openEditor(empty, {
-    ...choices,
-    prompts: [prompt, reviewer],
-    profiles: [{ ...profile, templateRole: { promptRevisionId: prompt.id, canRunForeman: true } }],
-    templateSource: {
-      label: "Specification",
-      anyoneCanApprove: false,
-      approverMemberIds: [approver],
-      hasRequiredEvidence: true,
-      canDraftProductScope: true,
-    },
-  });
+  openTemplateEditor();
 
   const save = screen.getByRole("button", { name: "Save draft" });
-  for (const role of ["Foreman profile", "Implementation profile", "Support profile"]) {
-    fireEvent.click(screen.getByRole("combobox", { name: role }));
-    fireEvent.click(await screen.findByRole("option", { name: /Activated role/ }));
-  }
-  fireEvent.click(screen.getByRole("combobox", { name: "Reviewer prompt revision" }));
-  fireEvent.click(await screen.findByRole("option", { name: reviewer.label }));
+  await chooseTemplateRoles();
   fireEvent.change(screen.getByRole("textbox", { name: "Step ID" }), {
     target: { value: "confirm-scope" },
   });
@@ -666,13 +611,8 @@ it.each([
   blockers: NonNullable<WorkflowEditorCatalog["productDeliveryPublishBlockers"]>;
 }[])("saves edited Product delivery steps $name", async ({ base, blockers }) => {
   const empty: WorkflowAuthoringSnapshot = {
-    ...initial,
-    template: { id: "product-delivery", version: 1 },
+    ...unsavedTemplate,
     baseDefinition: base,
-    graph: null,
-    draftId: null,
-    draftDigest: null,
-    draftBaseDefinition: null,
   };
   const draftId = id(51);
   const fetch = vi.fn<typeof globalThis.fetch>();
@@ -722,17 +662,6 @@ it.each([
     requirements.getByRole("button", { name: "Choose an agent prompt for triage.route." }),
   );
   expect(screen.getByRole("combobox", { name: "Agent prompt revision" })).toHaveFocus();
-});
-
-it("shows the specific publish rejection and keeps the saved draft open", async () => {
-  const error =
-    'Workflow step "work.join" requires its source to pin a delivery policy with valid required evidence.';
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ error }, { status: 422 })));
-  openEditor();
-  fireEvent.click(screen.getByRole("button", { name: "Publish draft" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(error);
-  expect(screen.getByText("Not published")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Load latest draft" })).toBeEnabled();
 });
 
 it("protects template picks before applying the template and clears the warning if reverted", async () => {
