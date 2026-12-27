@@ -10,6 +10,18 @@ class VisualViewportStub extends EventTarget {
   offsetTop = 0;
 }
 
+/** A visual viewport a test can resize, with animation frames that run at once. */
+function stubViewport() {
+  const viewport = new VisualViewportStub();
+  Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    callback(0);
+    return 1;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+  return viewport;
+}
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -33,7 +45,7 @@ describe("ViewportCoordinator", () => {
   // Every phone keyboard and URL bar step used to restyle the whole page once per value.
   it("reads every viewport value before it writes one, and writes nothing to an element", () => {
     const steps: string[] = [];
-    const viewport = new VisualViewportStub();
+    const viewport = stubViewport();
     const read = (name: string, value: number) => ({
       configurable: true,
       get: () => {
@@ -41,12 +53,6 @@ describe("ViewportCoordinator", () => {
         return value;
       },
     });
-    Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-      callback(0);
-      return 1;
-    });
-    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
     const view = render(<ViewportCoordinator />);
     const styled = () =>
       [...document.querySelectorAll("[style]")].map((element) => element.getAttribute("style"));
@@ -97,16 +103,7 @@ describe("ViewportCoordinator", () => {
   });
 
   it("tracks the visual viewport and scrolls linked validation content above the keyboard", () => {
-    const viewport = new VisualViewportStub();
-    Object.defineProperty(window, "visualViewport", {
-      configurable: true,
-      value: viewport,
-    });
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-      callback(0);
-      return 1;
-    });
-    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+    const viewport = stubViewport();
     const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
 
     const view = render(
@@ -143,16 +140,7 @@ describe("ViewportCoordinator", () => {
   });
 
   it("prioritizes the focused field when its description group cannot fit", () => {
-    const viewport = new VisualViewportStub();
-    Object.defineProperty(window, "visualViewport", {
-      configurable: true,
-      value: viewport,
-    });
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-      callback(0);
-      return 1;
-    });
-    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+    const viewport = stubViewport();
     const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
 
     const view = render(
