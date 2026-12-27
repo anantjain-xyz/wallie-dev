@@ -4,7 +4,6 @@ import {
   ExecutionBudgetExhaustedError,
   loadSessionExecutionBudget,
   recordSessionRunUsage,
-  remainingTokenBudget,
 } from "./execution-budget";
 
 const budgetRow = {
@@ -24,7 +23,7 @@ const budgetRow = {
 };
 
 describe("execution budget accounting contract", () => {
-  it("loads versioned limits and computes the remaining adapter ceiling", async () => {
+  it("loads versioned limits", async () => {
     const admin = {
       rpc: vi.fn(async () => ({ data: [budgetRow], error: null })),
     };
@@ -34,7 +33,6 @@ describe("execution budget accounting contract", () => {
       p_session_id: "session-1",
     });
     expect(budget).toMatchObject({ policyRevision: 7, maxTotalTokens: 1_000, totalTokens: 250 });
-    expect(remainingTokenBudget(budget)).toBe(750);
   });
 
   it("normalizes measured usage and cost with independent provenance", async () => {

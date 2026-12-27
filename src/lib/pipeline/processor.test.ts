@@ -6677,20 +6677,6 @@ describe("processPipelineJob (generic stage runner)", () => {
     expect((await mocked.createSessionSandbox.mock.results[0].value).stop).toHaveBeenCalledOnce();
   });
 
-  it("passes the remaining session token ceiling to the adapter contract", async () => {
-    const { admin } = buildAdminMock({
-      session: baseSession(),
-      executionBudget: { max_total_tokens: 1_000, total_tokens: 250 },
-    });
-    const runner = makeRunner([
-      { type: "completion", taskComplete: true, summary: "Done", finalOutput: "Done" },
-    ]);
-    mocked.createAgentRunner.mockReturnValue(runner);
-
-    expect((await processPipelineJob({ admin, job: baseJob() })).result).toBe("success");
-    expect(runner.start).toHaveBeenCalledWith(expect.objectContaining({ maxTokens: 750 }));
-  });
-
   it("pins durable publication recovery to the budget-adjusted deadline", async () => {
     const { admin } = buildAdminMock({
       session: baseSession(),

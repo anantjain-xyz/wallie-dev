@@ -32,7 +32,7 @@ const LABELS: Record<Status, string> = {
   error: "Failed",
   queued: "Queued",
   running: "Working",
-  started: "Starting",
+  started: "Working",
   success: "Completed",
 };
 beforeEach(() => {

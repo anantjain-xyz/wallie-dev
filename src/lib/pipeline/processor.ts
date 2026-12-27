@@ -186,7 +186,6 @@ import {
   ExecutionBudgetExhaustedError,
   loadSessionExecutionBudget,
   recordSessionRunUsage,
-  remainingTokenBudget,
 } from "./execution-budget";
 
 import { handleApproval, type PipelinePhaseActionResult } from "./approval";
@@ -1409,10 +1408,6 @@ async function runStage(input: {
     captureOpen = true;
     let sawTerminal = false;
     const events = runner.start({
-      // No current CLI exposes a verified max-output-token option. The value is
-      // available to future adapters; unsupported providers remain bounded by
-      // the session's attempt and wall-time limits and reactive usage checks.
-      maxTokens: remainingTokenBudget(executionBudget),
       prompt,
       runId: runId ?? undefined,
       sandbox: agentSandbox ?? undefined,

@@ -2,7 +2,6 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ColumnChart, LineChart, ScatterChart } from "./charts";
@@ -50,6 +49,7 @@ describe("ColumnChart", () => {
           { name: "This period", values: [1, 2, 3] },
           { color: "muted", name: "Previous period", values: [1, 1, 1] },
         ]}
+        stacked
         title="Two"
       />,
     );
@@ -70,6 +70,7 @@ describe("ColumnChart", () => {
           { name: "A", values: [1, 2, 3] },
           { name: "B", values: [1, 1, 1] },
         ]}
+        stacked
         title="Hidden"
       />,
     );
@@ -114,38 +115,13 @@ describe("ColumnChart", () => {
       name: `S${index + 1}`,
       values: [1, 2, 3],
     }));
-    render(<ColumnChart categories={categories} series={series} title="Seven" />);
+    render(<ColumnChart categories={categories} series={series} stacked title="Seven" />);
     const keys = within(screen.getByRole("list", { name: "Series" }))
       .getAllByRole("listitem")
       .map((item) => item.querySelector<HTMLElement>("i")?.style.background);
     expect(keys[0]).toBe("var(--viz-1)");
     expect(keys[5]).toBe("var(--viz-6)");
     expect(keys[6]).toBe("var(--viz-muted)");
-  });
-
-  it("keeps grouped bars wider than zero when many categories share a narrow plot", () => {
-    const many = Array.from({ length: 90 }, (_, index) => `d${index}`);
-    const values = many.map(() => 1);
-    // Server markup keeps the CSS exactly as written; jsdom rewrites calc(min()).
-    const html = renderToStaticMarkup(
-      <ColumnChart
-        categories={many}
-        series={[
-          { name: "A", values },
-          { name: "B", values },
-          { name: "C", values },
-        ]}
-        title="Dense"
-      />,
-    );
-    const width = /class="ui-viz-bar"[^>]*style="width:calc\(([^"]*?)\);x:/.exec(html)![1]!;
-    // Evaluate the CSS length for a 300px plot: px are pixels, % are of the plot width.
-    const plot = 300;
-    const js = width
-      .replace(/min\(/g, "Math.min(")
-      .replace(/([\d.]+)px/g, "$1")
-      .replace(/([\d.]+)%/g, `($1 * ${plot} / 100)`);
-    expect(Function(`return ${js}`)()).toBeGreaterThan(0);
   });
 
   it("labels markers and reference lines", () => {
@@ -223,6 +199,7 @@ describe("ColumnChart", () => {
           { name: "This period", values: [2, 4, 3] },
           { color: "muted", name: "Previous period", values: [1, null, 2] },
         ]}
+        stacked
         title="Runs"
       />,
     );

@@ -3,7 +3,6 @@ import type { PrivilegedImportBoundaryConfig } from "./verify-privileged-imports
 
 export const privilegedImportBoundaryConfig = {
   browserEntryPoints: ["src/lib/supabase/browser.ts"],
-  exceptions: [],
   // Service-role (RLS-bypassing) Supabase access is an explicit allowlist:
   // the worker runtimes plus the exact module paths generated into
   // scripts/privileged-admin-allowlist.ts. Neither `import "server-only"` nor

@@ -225,7 +225,7 @@ describe("SessionWalliePanel", () => {
             isTerminal: false,
             canCancel: true,
             messages: [],
-            status: "started",
+            status: "running",
             usage: { ...run().usage, finalized: false },
           }),
         ],
@@ -238,7 +238,7 @@ describe("SessionWalliePanel", () => {
       },
     );
 
-    expect(html).toContain("Starting");
+    expect(html).toContain("Working");
     expect(html).toContain("Activity will appear here as the run progresses.");
     expect(html).not.toContain("before retrying");
     expect(html).not.toContain("Usage not reported");
