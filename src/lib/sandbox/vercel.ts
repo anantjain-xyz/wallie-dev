@@ -345,8 +345,6 @@ export async function createVercelSessionSandbox(
   const mode = input.mode ?? { kind: "fresh-branch" as const };
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  const revision = mode.kind === "checkout-pr" ? mode.prBranch : input.baseBranch;
-
   const credentials = connection.credentials;
   const secrets = [credentials.token, input.installationToken];
 
@@ -360,7 +358,7 @@ export async function createVercelSessionSandbox(
             url: `https://github.com/${input.repoFullName}.git`,
             username: "x-access-token",
             password: input.installationToken,
-            revision,
+            revision: input.baseBranch,
             depth: 1,
           },
         }),
@@ -643,10 +641,10 @@ function adaptVercelDetachedCommand(command: Command): DetachedSandboxCommand {
  * unchanged so callers can read the provider status with
  * `vercelSandboxErrorStatus`.
  */
-function adaptVercelDetachedSandbox(sandbox: Sandbox & { sandboxId?: string }) {
+function adaptVercelDetachedSandbox(sandbox: Sandbox) {
   return {
     get id() {
-      return sandbox.name || sandbox.sandboxId || "";
+      return sandbox.name;
     },
     homePath: REPO_PATH,
     startCommand: async (input) =>

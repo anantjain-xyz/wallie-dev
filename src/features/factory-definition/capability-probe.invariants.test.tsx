@@ -5,7 +5,7 @@ import fc from "fast-check";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
-import { SANDBOX_PROVIDERS } from "@/lib/sandbox-connections/contracts";
+import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
 
 import { FactoryCapabilityProbe } from "./capability-probe";
 
@@ -74,7 +74,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const provider = fc.constantFrom(...SANDBOX_PROVIDERS);
+const provider = fc.constantFrom(...SANDBOX_PROVIDER_IDS);
 const revision = fc.constantFrom("connection-1", "connection-2", null);
 
 // Fix: 97823440 (#939)
@@ -98,7 +98,7 @@ it.each([
               setup: connected,
               check: {
                 ...connected,
-                provider: SANDBOX_PROVIDERS.find((name) => name !== setup.provider) ?? "",
+                provider: SANDBOX_PROVIDER_IDS.find((name) => name !== setup.provider) ?? "",
               },
               current: false,
             },

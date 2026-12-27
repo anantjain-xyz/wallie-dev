@@ -11,7 +11,7 @@ export function mapWallieSandboxConnectionStatus(
   if (!overview.enabledProviders.includes(provider)) {
     return {
       connected: false,
-      connectionRevision: connection ? String(connection.connectionRevision) : null,
+      connectionRevision: connection ? connection.connectionRevision : null,
       displayName: null,
       lastValidationError: `${providerLabel(provider)} is disabled in this Wallie deployment. Switch to an enabled sandbox provider.`,
       provider,
@@ -41,7 +41,7 @@ export function mapWallieSandboxConnectionStatus(
   const vercel = provider === "vercel" ? overview.connections.vercel : null;
   return {
     connected: connection.status === "connected",
-    connectionRevision: String(connection.connectionRevision),
+    connectionRevision: connection.connectionRevision,
     displayName:
       provider === "vercel"
         ? (vercel?.projectName ?? vercel?.projectId ?? null)

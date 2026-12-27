@@ -339,7 +339,6 @@ describe("sandbox provider adapters", () => {
 
   const MODES: SandboxCheckoutMode[] = [
     { kind: "fresh-branch" },
-    { kind: "checkout-pr", prBranch: "wallie/test" },
     { kind: "checkpoint", sha: "a".repeat(40) },
   ];
 

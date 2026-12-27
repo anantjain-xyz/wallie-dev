@@ -17,11 +17,7 @@ import {
 const AGENTS: AgentProvider[] = ["codex", "claude-code", "cursor", "opencode", "pi"];
 const BRANCH = "wallie/test";
 const SHA = "a".repeat(40);
-const MODES: SandboxCheckoutMode[] = [
-  { kind: "fresh-branch" },
-  { kind: "checkout-pr", prBranch: BRANCH },
-  { kind: "checkpoint", sha: SHA },
-];
+const MODES: SandboxCheckoutMode[] = [{ kind: "fresh-branch" }, { kind: "checkpoint", sha: SHA }];
 
 /** Shared objects Chromium links against, and the Amazon Linux 2023 package that ships each. */
 const CHROMIUM_LIBRARIES = {

@@ -60,13 +60,7 @@ function vercelResponse(error: unknown): Record<string, unknown> | undefined {
 }
 
 function responseMethod(response: Record<string, unknown>): string | undefined {
-  if (response instanceof Response) {
-    const remembered = responseMethods.get(response);
-    if (remembered) return remembered;
-  }
-  return typeof response.method === "string" && /^[A-Z]+$/.test(response.method)
-    ? response.method
-    : undefined;
+  return response instanceof Response ? responseMethods.get(response) : undefined;
 }
 
 function responseUrl(response: Record<string, unknown>): string | undefined {
@@ -160,7 +154,7 @@ export function sandboxFailureText(
   error: unknown,
   secrets: Array<string | undefined> = [],
 ): string {
-  if (isVercelSandboxApiError(error) || error instanceof Error) {
+  if (error instanceof Error) {
     return formatVercelSandboxError(error, secrets);
   }
   if (typeof error === "string" && error.trim()) return redactPersistedText(error, secrets);

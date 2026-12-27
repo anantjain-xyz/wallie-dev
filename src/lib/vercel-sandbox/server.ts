@@ -43,7 +43,6 @@ export function mapVercelSandboxConnectionPreview(
 
   return {
     connectionRevision: row.connection_revision,
-    lastValidatedAt: row.last_validated_at,
     lastValidationError: row.last_validation_error,
     projectId: row.project_id,
     projectName: row.project_name,
@@ -172,7 +171,7 @@ export async function loadVercelSandboxConnectionPreview(
     .maybeSingle();
 
   if (error) throw error;
-  return data ? mapVercelSandboxConnectionPreview(data as ConnectionRow) : null;
+  return data ? mapVercelSandboxConnectionPreview(data) : null;
 }
 
 export async function loadVercelSandboxConnection(
@@ -191,7 +190,7 @@ export async function loadVercelSandboxConnection(
   if (error) throw error;
   if (!data) return null;
 
-  const row = data as ConnectionRow;
+  const row = data;
   return {
     credentials: {
       projectId: row.project_id,
@@ -274,5 +273,5 @@ export async function saveVercelSandboxConnection(input: {
     .single();
 
   if (error) throw error;
-  return mapVercelSandboxConnectionPreview(data as ConnectionRow);
+  return mapVercelSandboxConnectionPreview(data);
 }

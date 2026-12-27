@@ -15,7 +15,6 @@ vi.mock("@/lib/pipeline/cancel", () => ({ cancelWorkspaceWork: mocked.cancelWork
 vi.mock("@/lib/sandbox", () => ({ stopSandboxById: mocked.stopSandboxById }));
 vi.mock("@/lib/sandbox-connections/server", () => ({
   loadWorkspaceSandboxConnection: mocked.loadWorkspaceSandboxConnection,
-  providerLabel: (provider: string) => provider,
   SandboxConnectionActiveWorkError: class extends Error {},
 }));
 

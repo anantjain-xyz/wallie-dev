@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-export const vercelSandboxConnectionStatusSchema = z.enum(["connected", "error"]);
-
 const vercelIdSchema = z
   .string()
   .trim()
@@ -14,20 +12,15 @@ export const upsertVercelSandboxConnectionSchema = z.object({
   token: z.string().trim().min(1, "Vercel token is required.").max(4000),
 });
 
-export type VercelSandboxConnectionStatus = z.infer<typeof vercelSandboxConnectionStatusSchema>;
+export type VercelSandboxConnectionStatus = "connected" | "error";
 
-export type VercelSandboxCredentials = {
-  projectId: string;
-  teamId: string;
-  token: string;
-};
+export type VercelSandboxCredentials = z.infer<typeof upsertVercelSandboxConnectionSchema>;
 
 export type VercelProjectOption = { id: string; name: string };
 export type VercelTeamOption = VercelProjectOption & { slug: string };
 
 export type VercelSandboxConnectionPreview = {
-  connectionRevision?: string;
-  lastValidatedAt: string | null;
+  connectionRevision: string;
   lastValidationError: string | null;
   projectId: string;
   projectName: string | null;

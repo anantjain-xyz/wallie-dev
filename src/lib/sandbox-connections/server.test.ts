@@ -199,7 +199,6 @@ describe("adoptSandboxProviderIfNoDefault", () => {
   };
   const vercelPreview = {
     connectionRevision: "revision-vercel",
-    lastValidatedAt: "2026-07-22T00:00:00.000Z",
     lastValidationError: null,
     projectId: "prj_123",
     projectName: "wallie-sandboxes",

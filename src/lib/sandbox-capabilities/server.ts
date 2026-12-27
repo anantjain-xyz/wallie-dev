@@ -10,10 +10,14 @@ import { getClaudeCodeCredentialForUser } from "@/lib/claude-code/tokens";
 import { getCodexCredentialForUser } from "@/lib/codex/tokens";
 import { getCursorCredentialForUser } from "@/lib/cursor/tokens";
 import { getOpenCodeAuthForUser } from "@/lib/opencode/tokens";
-import { createSessionSandbox } from "@/lib/sandbox";
 import { sandboxFailureText } from "@/lib/vercel-sandbox/errors";
 import { createWorkspaceSessionSandbox } from "@/lib/workspaces/resource-operations";
-import type { AgentProvider, SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
+import type {
+  AgentProvider,
+  SandboxConnection,
+  SandboxHandle,
+  SandboxProvider,
+} from "@/lib/sandbox/types";
 import { loadRequiredWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import type { Database, TablesUpdate } from "@/lib/supabase/database.types";
 import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
@@ -104,13 +108,7 @@ async function loadRepositoryForCapabilityCheck(input: {
     .limit(1);
 
   if (input.repositoryId) {
-    query = input.admin
-      .from("github_repositories")
-      .select("id, workspace_id, github_installation_id, full_name, default_branch")
-      .eq("workspace_id", input.workspaceId)
-      .eq("id", input.repositoryId)
-      .eq("is_archived", false)
-      .limit(1);
+    query = query.eq("id", input.repositoryId);
   }
 
   const { data, error } = await query.maybeSingle();
@@ -261,7 +259,7 @@ async function updateCheckSandbox(input: {
   if (!input.checkId) throw new Error("Sandbox capability check reservation is required.");
 
   const vercel = input.connection.provider === "vercel" ? input.connection.credentials : null;
-  const { data, error } = await updateReservedCheck({
+  const { error } = await updateReservedCheck({
     admin: input.admin,
     checkId: input.checkId,
     candidate: input.candidate,
@@ -279,7 +277,6 @@ async function updateCheckSandbox(input: {
     .single();
 
   if (error) throw error;
-  if (!data) throw new Error("Sandbox capability check reservation was lost.");
 }
 
 export async function startSandboxCapabilityCheck(input: {
@@ -345,7 +342,7 @@ export async function completeSandboxCapabilityCheck(input: {
   workspaceId: string;
   candidate?: FactoryCapabilityReservation;
 }): Promise<SandboxCapabilityCheckState> {
-  let sandbox = null as Awaited<ReturnType<typeof createSessionSandbox>> | null;
+  let sandbox: SandboxHandle | null = null;
   const { candidate } = input;
   const candidateScope = candidate && {
     ...candidate,

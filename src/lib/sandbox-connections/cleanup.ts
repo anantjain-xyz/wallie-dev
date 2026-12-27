@@ -9,15 +9,6 @@ import { SandboxConnectionActiveWorkError } from "./server";
 
 type AdminClient = SupabaseClient<Database>;
 type VercelConnection = Extract<SandboxConnection, { provider: "vercel" }>;
-type AgentRunSandboxRow = Pick<
-  Tables<"agent_runs">,
-  | "agent_job_id"
-  | "attempt_count"
-  | "sandbox_id"
-  | "status"
-  | "workspace_id"
-  | "source_recovery_required"
->;
 type CapabilityCheckSandboxRow = Pick<
   Tables<"sandbox_capability_checks">,
   "checked_at" | "sandbox_id" | "status" | "workspace_id"
@@ -68,8 +59,8 @@ export async function stopVercelWorkspaceOwnedSandboxes(input: {
   if (runResult.error) throw runResult.error;
   if (checkResult.error) throw checkResult.error;
 
-  const rows = (runResult.data ?? []) as AgentRunSandboxRow[];
-  const checkRows = (checkResult.data ?? []) as CapabilityCheckSandboxRow[];
+  const rows = runResult.data;
+  const checkRows = checkResult.data;
   const protectedJobAttempts = await loadSandboxProtectedJobAttempts(
     input.admin,
     rows

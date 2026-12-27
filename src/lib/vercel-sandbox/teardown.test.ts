@@ -22,7 +22,6 @@ vi.mock("@/lib/sandbox-connections/server", () => ({
     provider === "vercel"
       ? mocked.loadVercelSandboxConnection(admin, workspaceId)
       : Promise.resolve(null),
-  providerLabel: (provider: string) => provider,
 }));
 
 import { stopWorkspaceProviderSandboxes } from "./teardown";
@@ -129,11 +128,11 @@ describe("stopWorkspaceProviderSandboxes", () => {
         data: Array.from({ length: 205 }, (_, index) => ({ sandbox_id: `auth-${index}` })),
       },
     });
-    const result = await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
-    expect(result.stoppedSandboxIds).toHaveLength(410);
-    expect(result.stoppedSandboxIds).toContain("check-204");
-    expect(result.stoppedSandboxIds).toContain("auth-204");
-    expect(new Set(mocked.stopSandboxById.mock.calls.map(([id]) => id)).size).toBe(410);
+    await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
+    const stopped = new Set(mocked.stopSandboxById.mock.calls.map(([id]) => id));
+    expect(stopped.size).toBe(410);
+    expect(stopped).toContain("check-204");
+    expect(stopped).toContain("auth-204");
   });
 
   it("cancels the workspace's jobs and runs before snapshotting sandboxes", async () => {
@@ -142,17 +141,15 @@ describe("stopWorkspaceProviderSandboxes", () => {
     );
     mocked.loadVercelSandboxConnection.mockResolvedValue(connection());
 
-    const result = await stopWorkspaceProviderSandboxes(buildAdminMock({}).admin, WORKSPACE_ID);
+    await stopWorkspaceProviderSandboxes(buildAdminMock({}).admin, WORKSPACE_ID);
 
     expect(mocked.cancelWorkspaceWork).toHaveBeenCalledWith(expect.anything(), {
       reason: "Workspace deleted.",
       workspaceId: WORKSPACE_ID,
     });
-    expect(result.canceledJobIds).toEqual(["job-1"]);
-    expect(result.canceledRunIds).toEqual(["run-1"]);
   });
 
-  it("merges sandboxes stopped by the cancel step with capability-check sandboxes", async () => {
+  it("stops capability-check sandboxes besides those the cancel step stopped", async () => {
     mocked.cancelWorkspaceWork.mockResolvedValue(
       cancelResult({ canceledRunIds: ["run-1"], stoppedSandboxIds: ["sbx_run_1"] }),
     );
@@ -161,9 +158,8 @@ describe("stopWorkspaceProviderSandboxes", () => {
       sandbox_capability_checks: { data: [{ sandbox_id: "sbx_check_1" }] },
     });
 
-    const result = await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
+    await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
 
-    expect(result.stoppedSandboxIds).toEqual(["sbx_run_1", "sbx_check_1"]);
     // The run sandbox was already stopped inside cancelWorkspaceWork; only the
     // capability-check sandbox is stopped here.
     expect(mocked.stopSandboxById).toHaveBeenCalledTimes(1);
@@ -182,9 +178,8 @@ describe("stopWorkspaceProviderSandboxes", () => {
       },
     });
 
-    const result = await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
+    await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
 
-    expect(result.stoppedSandboxIds).toEqual(["sbx_auth_1"]);
     expect(mocked.stopSandboxById).toHaveBeenCalledWith("sbx_auth_1", {
       connection: { credentials: CREDENTIALS, provider: "vercel", revision: "revision-1" },
       throwOnError: true,
@@ -201,9 +196,8 @@ describe("stopWorkspaceProviderSandboxes", () => {
       sandbox_capability_checks: { data: [{ sandbox_id: "sbx_shared" }] },
     });
 
-    const result = await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
+    await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
 
-    expect(result.stoppedSandboxIds).toEqual(["sbx_shared"]);
     expect(mocked.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sbx_shared", {
       connection: { credentials: CREDENTIALS, provider: "vercel", revision: "revision-1" },
       throwOnError: true,
@@ -214,11 +208,9 @@ describe("stopWorkspaceProviderSandboxes", () => {
     mocked.cancelWorkspaceWork.mockResolvedValue(cancelResult({ canceledJobIds: ["job-1"] }));
     mocked.loadVercelSandboxConnection.mockResolvedValue(null);
 
-    const result = await stopWorkspaceProviderSandboxes(buildAdminMock({}).admin, WORKSPACE_ID);
+    await stopWorkspaceProviderSandboxes(buildAdminMock({}).admin, WORKSPACE_ID);
 
     expect(mocked.cancelWorkspaceWork).toHaveBeenCalled();
-    expect(result.canceledJobIds).toEqual(["job-1"]);
-    expect(result.stoppedSandboxIds).toEqual([]);
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });
 
@@ -229,9 +221,9 @@ describe("stopWorkspaceProviderSandboxes", () => {
       sandbox_capability_checks: { data: [{ sandbox_id: null }, { sandbox_id: "sbx_ok" }] },
     });
 
-    const result = await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
+    await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
 
-    expect(result.stoppedSandboxIds).toEqual(["sbx_ok"]);
+    expect(mocked.stopSandboxById.mock.calls.map(([id]) => id)).toEqual(["sbx_ok"]);
   });
 
   it("blocks deletion when loading a provider connection fails", async () => {
@@ -284,9 +276,9 @@ describe("stopWorkspaceProviderSandboxes", () => {
       sandbox_capability_checks: { data: [{ sandbox_id: "sbx_finished_check" }] },
     });
 
-    const result = await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
+    await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
 
-    expect(result.stoppedSandboxIds).toEqual(["sbx_finished_check"]);
+    expect(mocked.stopSandboxById.mock.calls.map(([id]) => id)).toEqual(["sbx_finished_check"]);
     expect(eqCalls).not.toContainEqual(["status", "running"]);
   });
 });

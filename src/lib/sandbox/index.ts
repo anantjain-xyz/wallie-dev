@@ -10,37 +10,28 @@ import type {
   SandboxImplementation,
   SandboxProviderDriver,
 } from "./types";
+import { SANDBOX_PROVIDER_IDS } from "./types";
 import { redactSecrets } from "./command";
 import { SandboxCheckpointRecoveryError } from "./checkout";
 import { SandboxCredentialsRefusedError } from "./credentials-refused";
 import { runBoundedSandboxProviderOperation, SandboxProviderDeadlineError } from "./lifecycle";
-import {
-  getSandboxProviderContract,
-  loadSandboxProviderDriver,
-  listSandboxProviders,
-} from "./provider-contract";
+import { getSandboxProviderContract, loadSandboxProviderDriver } from "./provider-contract";
 
 export type {
-  CreateSessionSandboxInput,
-  CreateUtilitySandboxInput,
   DaytonaSandboxCredentials,
   E2BSandboxCredentials,
-  RunningSandboxSummary,
   SandboxConnection,
-  SandboxHandle,
-  SandboxImplementation,
   SandboxProvider,
-  SandboxProviderDriver,
   VercelSandboxCredentials,
 } from "./types";
-const IMPLEMENTATIONS = [...listSandboxProviders(), "fake"] as const;
+const IMPLEMENTATIONS = [...SANDBOX_PROVIDER_IDS, "fake"] as const;
 
 export async function createUtilitySandbox(
   input: CreateUtilitySandboxInput,
   connection: SandboxConnection,
 ): Promise<SandboxHandle> {
   return acquireUtilitySandbox(input, connection, async (request) =>
-    (await loadProviderDriver(connection)).createUtility(request, connection),
+    (await loadSandboxProviderDriver(connection.provider)).createUtility(request, connection),
   );
 }
 
@@ -68,7 +59,10 @@ export async function createDetachedSandbox(
     operation: "acquire",
     provider: connection.provider,
     run: async (signal) =>
-      (await loadProviderDriver(connection)).createDetached({ ...input, signal }, connection),
+      (await loadSandboxProviderDriver(connection.provider)).createDetached(
+        { ...input, signal },
+        connection,
+      ),
     signal: input.signal,
     timeoutMs: Math.min(
       DETACHED_SANDBOX_ACQUIRE_TIMEOUT_MS,
@@ -90,7 +84,8 @@ export async function attachDetachedSandbox(
     onLateSuccess: (sandbox) => sandbox.close(),
     operation: "acquire",
     provider: connection.provider,
-    run: async () => (await loadProviderDriver(connection)).attachDetached(sandboxId, connection),
+    run: async () =>
+      (await loadSandboxProviderDriver(connection.provider)).attachDetached(sandboxId, connection),
     timeoutMs: DETACHED_SANDBOX_ATTACH_TIMEOUT_MS,
   });
 }
@@ -136,14 +131,6 @@ async function acquireUtilitySandbox(
   } catch (error) {
     throw sanitizedSandboxError(error, connection, []);
   }
-}
-
-async function loadProviderDriver<Connection extends SandboxConnection>(
-  connection: Connection,
-): Promise<SandboxProviderDriver<Connection>> {
-  return (await loadSandboxProviderDriver(
-    connection.provider,
-  )) as SandboxProviderDriver<Connection>;
 }
 
 export function resolveSandboxImplementation(
@@ -230,7 +217,10 @@ export async function createSessionSandbox(
       operation: "acquire",
       provider: connection.provider,
       run: async (signal) =>
-        (await loadProviderDriver(connection)).create({ ...input, signal }, connection),
+        (await loadSandboxProviderDriver(connection.provider)).create(
+          { ...input, signal },
+          connection,
+        ),
       signal: input.signal,
     });
   } catch (error) {
@@ -245,7 +235,7 @@ export async function validateSandboxConnection(
     const result = await runBoundedSandboxProviderOperation({
       operation: "validate",
       provider: connection.provider,
-      run: async () => (await loadProviderDriver(connection)).validate(connection),
+      run: async () => (await loadSandboxProviderDriver(connection.provider)).validate(connection),
     });
     return result.error
       ? { ...result, error: redactSecrets(result.error, connectionSecrets(connection)) }
@@ -268,7 +258,7 @@ function runProviderResourceOperation<T>(
     operation,
     provider: connection.provider,
     run: async () => {
-      const driver = await loadProviderDriver(connection);
+      const driver = await loadSandboxProviderDriver(connection.provider);
       try {
         return await run(driver);
       } catch (error) {
@@ -399,7 +389,7 @@ function connectionSecrets(connection: SandboxConnection): string[] {
 function sanitizedSandboxError(
   error: unknown,
   connection: SandboxConnection,
-  extraSecrets: string[] = [],
+  extraSecrets: string[],
 ): Error {
   if (error instanceof SandboxCheckpointRecoveryError) {
     return new SandboxCheckpointRecoveryError(error.code, error.exitCode);

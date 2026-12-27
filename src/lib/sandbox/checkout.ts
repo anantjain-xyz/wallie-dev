@@ -48,7 +48,6 @@ export function assertValidSandboxCheckpoint(checkpoint: SandboxCheckpoint): voi
   }
 }
 
-/** Shared by provider setup and the initial-base pinning compatibility path. */
 export async function checkoutSandboxCheckpoint(input: {
   sandbox: SandboxHandle;
   branch: string;

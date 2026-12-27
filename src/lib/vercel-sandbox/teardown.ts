@@ -4,21 +4,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { cancelWorkspaceWork } from "@/lib/pipeline/cancel";
 import { stopSandboxById } from "@/lib/sandbox";
-import { loadWorkspaceSandboxConnection, providerLabel } from "@/lib/sandbox-connections/server";
+import { loadWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import { hasSandboxCleanupReceipt } from "@/lib/sandbox-connections/cleanup-receipts";
-import type { SandboxProvider } from "@/lib/sandbox/types";
+import { providerLabel } from "@/lib/sandbox/provider-contract";
+import { SANDBOX_PROVIDER_IDS, type SandboxProvider } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 
 type AdminClient = SupabaseClient<Database>;
-
-export interface WorkspaceSandboxTeardownResult {
-  /** Active jobs we flipped to `canceled` so no new sandbox spins up. */
-  canceledJobIds: string[];
-  /** Active runs we flipped to `canceled`. */
-  canceledRunIds: string[];
-  /** Provider sandbox IDs we asked the provider to stop. */
-  stoppedSandboxIds: string[];
-}
 
 /**
  * Cancel a workspace's in-flight work and stop every provider sandbox it still
@@ -55,22 +47,17 @@ export interface WorkspaceSandboxTeardownResult {
 export async function stopWorkspaceProviderSandboxes(
   admin: AdminClient,
   workspaceId: string,
-): Promise<WorkspaceSandboxTeardownResult> {
-  const canceled = await cancelWorkspaceWork(admin, {
+): Promise<void> {
+  await cancelWorkspaceWork(admin, {
     reason: "Workspace deleted.",
     workspaceId,
   });
-  const result: WorkspaceSandboxTeardownResult = {
-    canceledJobIds: canceled.canceledJobIds,
-    canceledRunIds: canceled.canceledRunIds,
-    stoppedSandboxIds: [...canceled.stoppedSandboxIds],
-  };
 
   // A bare sandbox ID returned by run cancellation is not proof for another
   // provider/revision. Repeating an idempotent stop is safer than dropping an
   // independently recorded ownership obligation.
   const alreadyStopped = new Set<string>();
-  for (const provider of ["vercel", "e2b", "daytona"] as const) {
+  for (const provider of SANDBOX_PROVIDER_IDS) {
     // Use the unguarded loader — a connection flagged `error` may still hold
     // usable credentials, and there is nothing to lose by attempting cleanup.
     const record = await loadWorkspaceSandboxConnection(admin, workspaceId, provider);
@@ -98,7 +85,6 @@ export async function stopWorkspaceProviderSandboxes(
         throw new Error("Workspace sandbox cleanup connection changed.");
       await stopSandboxById(sandboxId, { connection: record.connection, throwOnError: true });
       alreadyStopped.add(ownershipKey);
-      if (!result.stoppedSandboxIds.includes(sandboxId)) result.stoppedSandboxIds.push(sandboxId);
       console.log("[workspace-teardown] stopped sandbox before workspace delete", {
         provider: providerLabel(provider),
         sandboxId,
@@ -106,8 +92,6 @@ export async function stopWorkspaceProviderSandboxes(
       });
     }
   }
-
-  return result;
 }
 
 async function loadOwnedSandboxIds(

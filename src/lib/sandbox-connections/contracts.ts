@@ -3,9 +3,7 @@ import { z } from "zod";
 import type { VercelSandboxConnectionPreview } from "@/lib/vercel-sandbox/contracts";
 import { SANDBOX_PROVIDER_IDS, type SandboxProvider } from "@/lib/sandbox/types";
 
-export const SANDBOX_PROVIDERS = SANDBOX_PROVIDER_IDS;
-export const sandboxProviderSchema = z.enum(SANDBOX_PROVIDERS);
-export const sandboxConnectionStatusSchema = z.enum(["connected", "error"]);
+export const sandboxProviderSchema = z.enum(SANDBOX_PROVIDER_IDS);
 
 export const upsertE2BSandboxConnectionSchema = z.object({
   apiKey: z.string().trim().min(1, "E2B API key is required.").max(4000),
@@ -33,12 +31,11 @@ export const updateSandboxSettingsSchema = z.object({
   expectedRevision: z.number().int().positive(),
 });
 
-export type SandboxConnectionStatus = z.infer<typeof sandboxConnectionStatusSchema>;
+export type SandboxConnectionStatus = "connected" | "error";
 
 type ApiKeySandboxConnectionPreview = {
   apiKeyPreview: string | null;
   connectionRevision: string;
-  lastValidatedAt: string | null;
   lastValidationError: string | null;
   status: SandboxConnectionStatus;
   updatedAt: string;

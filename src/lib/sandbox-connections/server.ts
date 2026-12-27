@@ -24,11 +24,8 @@ import {
   runBoundedSandboxProviderOperation,
   SandboxProviderDeadlineError,
 } from "@/lib/sandbox/lifecycle";
-import {
-  getSandboxProviderContract,
-  listSandboxProviders,
-  providerLabel,
-} from "@/lib/sandbox/provider-contract";
+import { providerLabel } from "@/lib/sandbox/provider-contract";
+import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import {
   loadConnectedVercelSandboxConnections,
@@ -90,20 +87,11 @@ export class SandboxSettingsStaleError extends Error {
   }
 }
 
-export { providerLabel };
-
 export function getEnabledSandboxProviders(): SandboxProvider[] {
-  const providers = listSandboxProviders();
-  const environmentVariable = getSandboxProviderContract(providers[0]).enablementPolicy
-    .environmentVariable;
-  const raw = process.env[environmentVariable];
-  if (!raw) {
-    return providers.filter(
-      (provider) => getSandboxProviderContract(provider).enablementPolicy.defaultEnabled,
-    );
-  }
+  const raw = process.env.WALLIE_ENABLED_SANDBOX_PROVIDERS;
+  if (!raw) return [...SANDBOX_PROVIDER_IDS];
   const selected = new Set(raw.split(",").map((value) => value.trim().toLowerCase()));
-  return providers.filter((provider) => selected.has(provider));
+  return SANDBOX_PROVIDER_IDS.filter((provider) => selected.has(provider));
 }
 
 export function normalizeDaytonaApiUrl(value?: string): string {
@@ -152,7 +140,7 @@ export async function loadWorkspaceSandboxSettings(
   if (error) throw error;
   return {
     activeProvider: normalizeProvider(data?.active_provider),
-    revision: Number(data?.revision ?? 1),
+    revision: data?.revision ?? 1,
     updatedAt: data?.updated_at ?? null,
   };
 }
@@ -215,7 +203,7 @@ export async function loadWorkspaceSandboxConnection(
       connection: {
         credentials: record.credentials,
         provider,
-        revision: record.preview.connectionRevision ?? record.preview.updatedAt,
+        revision: record.preview.connectionRevision,
       },
       preview: record.preview,
     };
@@ -638,7 +626,6 @@ function mapApiKeyPreview(row: E2BRow | DaytonaRow) {
   return {
     apiKeyPreview: row.api_key_preview,
     connectionRevision: row.connection_revision,
-    lastValidatedAt: row.last_validated_at,
     lastValidationError: row.last_validation_error,
     status: normalizeStatus(row.status),
     updatedAt: row.updated_at,

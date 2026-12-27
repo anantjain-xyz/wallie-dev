@@ -88,7 +88,7 @@ export async function prepareSessionSandbox(input: {
     );
     return;
   }
-  const revision = mode.kind === "checkout-pr" ? mode.prBranch : request.baseBranch;
+  const revision = request.baseBranch;
   const checkoutArgs =
     mode.kind === "fresh-branch"
       ? `checkout -B ${shellQuote(request.branch)}`

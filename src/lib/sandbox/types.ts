@@ -1,6 +1,6 @@
 /**
  * Sandbox abstraction — a per-session Linux microVM used to run the coding
- * agent CLI (Codex or Claude Code). Wraps provider-specific SDKs (Vercel
+ * agent CLI. Wraps provider-specific SDKs (Vercel
  * Sandbox, E2B, and Daytona) so the rest of Wallie only depends on this
  * interface.
  */
@@ -80,13 +80,12 @@ export interface SandboxHandle {
   [Symbol.asyncDispose]?(): Promise<void>;
 }
 
-// ---------------------------------------------------------------------------
-// Factory input
-// ---------------------------------------------------------------------------
-
 export type AgentProvider = "codex" | "claude-code" | "cursor" | "opencode" | "pi";
 export const SANDBOX_PROVIDER_IDS = ["vercel", "e2b", "daytona"] as const;
 export type SandboxProvider = (typeof SANDBOX_PROVIDER_IDS)[number];
+export function isSandboxProvider(value: string | null): value is SandboxProvider {
+  return (SANDBOX_PROVIDER_IDS as readonly (string | null)[]).includes(value);
+}
 export type SandboxImplementation = SandboxProvider | "fake";
 
 export type VercelSandboxCredentials = {
@@ -129,9 +128,7 @@ export type SandboxCheckoutMode =
   /** Restore a pinned commit; a retained ref, when supplied, must still match. */
   | { kind: "checkpoint"; sha: string; ref?: string }
   /** Clone baseBranch and create a new `branch` from it (default). */
-  | { kind: "fresh-branch" }
-  /** Clone and check out an existing PR branch (review phase). */
-  | { kind: "checkout-pr"; prBranch: string };
+  | { kind: "fresh-branch" };
 
 /**
  * Summary of a running sandbox returned by `listRunningSandboxes`. The
@@ -160,7 +157,7 @@ export interface CreateSessionSandboxInput {
   agentProvider: AgentProvider;
   /**
    * Override the configured sandbox implementation. Capability checks use this
-   * to prove Vercel Sandbox works even when local dev uses the fake adapter.
+   * to prove the selected provider works even when local dev uses the fake adapter.
    */
   implementation?: SandboxImplementation;
   mode?: SandboxCheckoutMode;

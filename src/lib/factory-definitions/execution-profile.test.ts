@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AGENT_PROVIDERS, RECOMMENDED_AGENT_MODELS } from "@/lib/agent-config/contracts";
+import { AGENT_PROVIDERS, getRecommendedAgentModel } from "@/lib/agent-config/contracts";
 import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
 
 import { resolveFactoryExecutionProfile } from "./execution-profile";
@@ -15,7 +15,7 @@ describe("effective factory execution profile", () => {
   )(
     "keeps $provider and $sandboxProvider and reports only effective options",
     ({ provider, sandboxProvider }) => {
-      const model = RECOMMENDED_AGENT_MODELS[provider];
+      const model = getRecommendedAgentModel(provider);
       expect(
         resolveFactoryExecutionProfile(
           { agent: { provider, model, effort: "high" }, sandboxProvider },

@@ -169,7 +169,7 @@ export async function checkFactoryProfileSandboxReadiness({
   const state = await readSandboxCapabilityCheckState({
     admin,
     agent: { provider: profile.provider, model: profile.model },
-    connection: { provider, revision: connection.connectionRevision ?? connection.updatedAt },
+    connection: { provider, revision: connection.connectionRevision },
     definitionDigest: digest,
     repositoryId,
     workspaceId,

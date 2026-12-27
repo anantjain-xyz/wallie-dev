@@ -1,16 +1,11 @@
 import type { SandboxCapabilityName } from "@/lib/sandbox-capabilities/contracts";
 
 import {
-  SANDBOX_PROVIDER_IDS,
   type AgentProvider,
   type SandboxConnection,
   type SandboxProvider,
   type SandboxProviderDriver,
 } from "./types";
-
-export type ExplicitCapability<T> =
-  | { state: "supported"; value: T }
-  | { reason: string; state: "unsupported" };
 
 export type SandboxProviderOperation =
   | "acquire"
@@ -33,16 +28,7 @@ export interface ProviderContract {
   driver: {
     load: ProviderDriverLoader;
   };
-  enablementPolicy: {
-    defaultEnabled: boolean;
-    environmentVariable: "WALLIE_ENABLED_SANDBOX_PROVIDERS";
-    kind: "environment-allowlist";
-  };
   label: string;
-  reaper: ExplicitCapability<{
-    kind: "revision-aware-provider-list";
-    owner: "reapOrphanSandboxes";
-  }>;
 }
 
 const REQUIRED_CAPABILITY_PROBES = [
@@ -81,12 +67,6 @@ const DAYTONA_DEADLINES = {
   stopById: 65_000,
 } as const satisfies Record<SandboxProviderOperation, number>;
 
-const ENABLEMENT_POLICY = {
-  defaultEnabled: true,
-  environmentVariable: "WALLIE_ENABLED_SANDBOX_PROVIDERS",
-  kind: "environment-allowlist",
-} as const;
-
 export const SANDBOX_PROVIDER_CONTRACTS = {
   daytona: {
     capabilityProbes: {
@@ -100,15 +80,7 @@ export const SANDBOX_PROVIDER_CONTRACTS = {
     driver: {
       load: async () => (await import("./daytona")).daytonaSandboxDriver,
     },
-    enablementPolicy: ENABLEMENT_POLICY,
     label: "Daytona",
-    reaper: {
-      state: "supported",
-      value: {
-        kind: "revision-aware-provider-list",
-        owner: "reapOrphanSandboxes",
-      },
-    },
   },
   e2b: {
     capabilityProbes: {
@@ -122,15 +94,7 @@ export const SANDBOX_PROVIDER_CONTRACTS = {
     driver: {
       load: async () => (await import("./e2b")).e2bSandboxDriver,
     },
-    enablementPolicy: ENABLEMENT_POLICY,
     label: "E2B",
-    reaper: {
-      state: "supported",
-      value: {
-        kind: "revision-aware-provider-list",
-        owner: "reapOrphanSandboxes",
-      },
-    },
   },
   vercel: {
     capabilityProbes: {
@@ -144,24 +108,12 @@ export const SANDBOX_PROVIDER_CONTRACTS = {
     driver: {
       load: async () => (await import("./vercel")).vercelSandboxDriver,
     },
-    enablementPolicy: ENABLEMENT_POLICY,
     label: "Vercel Sandbox",
-    reaper: {
-      state: "supported",
-      value: {
-        kind: "revision-aware-provider-list",
-        owner: "reapOrphanSandboxes",
-      },
-    },
   },
 } satisfies Record<SandboxProvider, ProviderContract>;
 
 export function getSandboxProviderContract(provider: SandboxProvider): ProviderContract {
   return SANDBOX_PROVIDER_CONTRACTS[provider];
-}
-
-export function listSandboxProviders(): SandboxProvider[] {
-  return [...SANDBOX_PROVIDER_IDS];
 }
 
 export function providerLabel(provider: SandboxProvider): string {
