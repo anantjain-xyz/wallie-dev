@@ -18,6 +18,7 @@ function announcedStatuses(pair: (typeof statusPairs)[number]) {
       <div data-surface="board">
         <PipelineCard
           {...session}
+          rejectionCount={0}
           initialNow={LISTED_AT}
           pullRequestsJson="[]"
           workspaceSlug="acme"

@@ -11,7 +11,6 @@ export const SIDEBAR_MAX_PAGE_SIZE = 100;
 export type SidebarSessionPhase = "in_progress" | "approved" | "awaiting_review" | "rejected";
 
 export type SidebarSession = {
-  factoryId: string;
   id: string;
   number: number;
   phaseStatus: SidebarSessionPhase;
@@ -43,7 +42,6 @@ function parseSession(value: unknown): SidebarSession | null {
     typeof row.number !== "number" ||
     !Number.isSafeInteger(row.number) ||
     typeof row.title !== "string" ||
-    typeof row.factoryId !== "string" ||
     typeof row.phaseStatus !== "string" ||
     !PHASES.has(row.phaseStatus) ||
     typeof row.updatedAt !== "string" ||
@@ -52,7 +50,6 @@ function parseSession(value: unknown): SidebarSession | null {
     return null;
   }
   return {
-    factoryId: row.factoryId,
     id: row.id,
     number: row.number,
     phaseStatus: row.phaseStatus as SidebarSessionPhase,
@@ -163,8 +160,7 @@ export function sameSidebarList(left: SidebarSessionList | null, right: SidebarS
         session.title === other.title &&
         session.phaseStatus === other.phaseStatus &&
         session.updatedAt === other.updatedAt &&
-        session.pinnedAt === other.pinnedAt &&
-        session.factoryId === other.factoryId
+        session.pinnedAt === other.pinnedAt
       );
     });
   return same(left.pinned, right.pinned) && same(left.recent, right.recent);

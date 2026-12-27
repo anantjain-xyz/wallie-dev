@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type {
   ExhaustedFeedbackReceipt,
+  FeedbackReceipt,
   SessionMutationErrorCode,
   SessionMutationErrorResponse,
   SessionPhaseMutationResult,
@@ -370,21 +371,12 @@ function isStaleVersionError(error: string | undefined) {
   return error?.includes("Version mismatch") || error?.includes("raced with another update");
 }
 
-type FeedbackReceipt =
-  | {
-      feedbackBatchId: string;
-      revisionJobId: string;
-      revisionRunId: string;
-      revisionGeneration: string;
-    }
-  | ExhaustedFeedbackReceipt;
-
 /** Identifies stored feedback: with the rerun it queued, or without one once the budget ran out. */
 function feedbackReceipt(result: {
   feedbackBatchId?: string;
   jobId?: string | null;
   revisionRunId?: string | null;
-}): FeedbackReceipt | undefined {
+}): FeedbackReceipt | ExhaustedFeedbackReceipt | undefined {
   const { feedbackBatchId, jobId, revisionRunId } = result;
   if (!feedbackBatchId) return undefined;
   if (jobId && revisionRunId)
@@ -404,7 +396,7 @@ async function loadMutationResult(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   timing: ServerTimingCollector,
   sessionId: string,
-  receipt?: FeedbackReceipt,
+  receipt?: FeedbackReceipt | ExhaustedFeedbackReceipt,
 ) {
   const { data, error } = await timing.segment("mutation.result", () =>
     querySessionPhaseState(supabase, sessionId).single(),

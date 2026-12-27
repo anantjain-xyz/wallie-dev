@@ -24,7 +24,6 @@ function workspace(count: number, pinned: number) {
   let clock = count;
   let created = count;
   const session = (n: number, pin: boolean): SidebarSession => ({
-    factoryId: "factory",
     id: id(n),
     number: n,
     phaseStatus: "in_progress",

@@ -4,7 +4,6 @@ import { stageStatusMood } from "./session-stage-status";
 it.each([
   ["Run in progress", "working"],
   ["Publishing pull request…", "working"],
-  ["Starting the run", "thinking"],
   ["Changes requested", "thinking"],
   ["Ready for your review", "review"],
   ["Run failed", "concerned"],

@@ -13,7 +13,6 @@ export function stageStatusMood(label: string): WallieMood {
     case "Run in progress":
     case "Publishing pull request…":
       return "working";
-    case "Starting the run":
     case "Changes requested":
       return "thinking";
     case "Run failed":

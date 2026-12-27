@@ -27,16 +27,7 @@ export type PrivilegedImportDiagnosticCode =
   | "invalid-config"
   | "missing-server-only-boundary"
   | "stale-allowlist-entry"
-  | "unapproved-owner"
-  | "unused-exception";
-
-export type PrivilegedImportException = Readonly<{
-  code: Extract<PrivilegedImportDiagnosticCode, "client-reachability" | "unapproved-owner">;
-  from: string;
-  owner: string;
-  reason: string;
-  to: string;
-}>;
+  | "unapproved-owner";
 
 export type PrivilegedOwnerRule = Readonly<{
   boundary: "explicit-allowlist" | "next-route" | "server-only-import" | "worker-runtime";
@@ -58,7 +49,6 @@ export type PrivilegedModule = Readonly<{
 
 export type PrivilegedImportBoundaryConfig = Readonly<{
   browserEntryPoints: readonly string[];
-  exceptions: readonly PrivilegedImportException[];
   ownerRules: readonly PrivilegedOwnerRule[];
   privilegedModules: readonly PrivilegedModule[];
   sourceRoots: readonly string[];
@@ -281,15 +271,6 @@ function approvedOwnerDescriptions(
   );
 }
 
-function exceptionMatches(
-  exception: PrivilegedImportException,
-  code: PrivilegedImportException["code"],
-  from: string,
-  to: string,
-) {
-  return exception.code === code && exception.from === from && exception.to === to;
-}
-
 function invalidConfigDiagnostics(
   config: PrivilegedImportBoundaryConfig,
   modules: ReadonlyMap<string, ModuleRecord>,
@@ -375,27 +356,6 @@ function invalidConfigDiagnostics(
     }
   }
 
-  const exceptionKeys = new Set<string>();
-  for (const exception of config.exceptions) {
-    if (!exception.owner.trim() || !exception.reason.trim()) {
-      diagnostics.push({
-        code: "invalid-config",
-        from: exception.from,
-        message: `Exception ${exception.code} ${exception.from} -> ${exception.to} must include a non-empty owner and reason.`,
-        to: exception.to,
-      });
-    }
-    const key = `${exception.code}\0${exception.from}\0${exception.to}`;
-    if (exceptionKeys.has(key)) {
-      diagnostics.push({
-        code: "invalid-config",
-        from: exception.from,
-        message: `Exception ${exception.code} ${exception.from} -> ${exception.to} is declared more than once.`,
-        to: exception.to,
-      });
-    }
-    exceptionKeys.add(key);
-  }
   return diagnostics;
 }
 
@@ -443,8 +403,8 @@ function buildModuleGraph({
 /**
  * Modules that need an `exactPaths` entry on owner `ownerId`: those with a
  * value import of a privileged module that approves `ownerId`, which no other
- * approved owner of that module covers and no exception suppresses. This is
- * the exact list `--write-allowlist` generates and the stale check enforces.
+ * approved owner of that module covers. This is the exact list
+ * `--write-allowlist` generates and the stale check enforces.
  */
 function requiredExactPaths(
   config: PrivilegedImportBoundaryConfig,
@@ -465,13 +425,6 @@ function requiredExactPaths(
       );
       if (!privilegedModule?.approvedOwnerIds.includes(ownerId)) continue;
       if (privilegedModule.approvedOwnerIds.some((id) => otherOwnerIds.has(id))) continue;
-      if (
-        config.exceptions.some((exception) =>
-          exceptionMatches(exception, "unapproved-owner", edge.from, edge.to),
-        )
-      ) {
-        continue;
-      }
       required.add(moduleRecord.path);
     }
   }
@@ -493,16 +446,6 @@ export function verifyPrivilegedImports(input: VerificationInput): PrivilegedImp
   const privilegedModuleByPath = new Map(
     config.privilegedModules.map((privilegedModule) => [privilegedModule.path, privilegedModule]),
   );
-  const consumedExceptions = new Set<number>();
-
-  function consumeException(code: PrivilegedImportException["code"], from: string, to: string) {
-    const index = config.exceptions.findIndex((exception) =>
-      exceptionMatches(exception, code, from, to),
-    );
-    if (index === -1) return false;
-    consumedExceptions.add(index);
-    return true;
-  }
 
   for (const privilegedModule of config.privilegedModules) {
     const moduleRecord = modules.get(privilegedModule.path);
@@ -533,7 +476,7 @@ export function verifyPrivilegedImports(input: VerificationInput): PrivilegedImp
       const approved = privilegedModule.approvedOwnerIds.some((ownerId) =>
         matchingOwnerIds.has(ownerId),
       );
-      if (approved || consumeException("unapproved-owner", edge.from, edge.to)) continue;
+      if (approved) continue;
       const approvedOwners = approvedOwnerDescriptions(privilegedModule, ownerRuleById);
       diagnostics.push({
         approvedOwners,
@@ -569,7 +512,6 @@ export function verifyPrivilegedImports(input: VerificationInput): PrivilegedImp
           const edgeKey = `${edge.from}\0${edge.to}`;
           if (reportedEdges.has(edgeKey)) continue;
           reportedEdges.add(edgeKey);
-          if (consumeException("client-reachability", edge.from, edge.to)) continue;
           const approvedOwners = approvedOwnerDescriptions(privilegedModule, ownerRuleById);
           diagnostics.push({
             approvedOwners,
@@ -604,16 +546,6 @@ export function verifyPrivilegedImports(input: VerificationInput): PrivilegedImp
       });
     }
   }
-
-  config.exceptions.forEach((exception, index) => {
-    if (consumedExceptions.has(index)) return;
-    diagnostics.push({
-      code: "unused-exception",
-      from: exception.from,
-      message: `Unused ${exception.code} exception ${exception.from} -> ${exception.to} (owner: ${exception.owner}; reason: ${exception.reason}). Remove stale exceptions when their forbidden edge is gone.`,
-      to: exception.to,
-    });
-  });
 
   return diagnostics;
 }

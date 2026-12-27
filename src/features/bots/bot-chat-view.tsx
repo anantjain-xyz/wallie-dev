@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import { allowsMotion } from "@/components/ui/motion";
 import { Tooltip } from "@/components/ui/tooltip";
-import { insertDictatedText } from "@/features/dictation/text-insertion";
+import { insertDictatedTextAtCaret } from "@/features/dictation/text-insertion";
 import type { WallieRealtimeConnectionState } from "@/features/wallie/activity-summary";
 import { BOT_OPENROUTER_SECRET_NAME } from "@/lib/bots/contracts";
 import { BOT_MESSAGE_MAX_IMAGES, botImageApiPath } from "@/lib/bots/image-contracts";
@@ -711,14 +711,7 @@ export function BotChatView({
   }
 
   function handleDictation(transcript: string) {
-    const textarea = textareaRef.current;
-    const focused = Boolean(textarea && document.activeElement === textarea);
-    const insertion = insertDictatedText({
-      currentValue: textarea?.value ?? draft,
-      transcript,
-      selectionStart: focused && textarea ? textarea.selectionStart : null,
-      selectionEnd: focused && textarea ? textarea.selectionEnd : null,
-    });
+    const insertion = insertDictatedTextAtCaret(textareaRef.current, draft, transcript);
     updateDraft(insertion.nextValue);
     focusComposer(insertion.nextCaret);
   }

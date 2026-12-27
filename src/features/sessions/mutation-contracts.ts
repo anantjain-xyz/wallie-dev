@@ -35,6 +35,14 @@ export type SessionMutationStage = {
   slug: string;
 };
 
+/** Stored feedback and the rerun it queued. */
+export type FeedbackReceipt = {
+  feedbackBatchId: string;
+  revisionJobId: string;
+  revisionRunId: string;
+  revisionGeneration: string;
+};
+
 /**
  * Feedback that was saved with the rejection after the execution budget ran
  * out: the batch exists, and no rerun was or will be queued for it.

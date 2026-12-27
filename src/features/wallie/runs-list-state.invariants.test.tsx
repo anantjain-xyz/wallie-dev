@@ -118,7 +118,9 @@ describe("Returning from a run to the Runs list", () => {
     await fc.assert(
       fc.asyncProperty(slug, listParams, async (workspaceSlug, params) => {
         const back = await goBack(workspaceSlug, openRunFromList(workspaceSlug, params));
-        expect(back).toEqual({ params, path: `/w/${workspaceSlug}/runs` });
+        // The list opens an old link to the retired Starting filter as Running.
+        const shown = params.status === "started" ? { ...params, status: "running" } : params;
+        expect(back).toEqual({ params: shown, path: `/w/${workspaceSlug}/runs` });
       }),
       { numRuns: 20 },
     );

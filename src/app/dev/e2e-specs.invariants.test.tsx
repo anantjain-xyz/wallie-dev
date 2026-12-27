@@ -304,12 +304,7 @@ describe("readiness checks", () => {
         await page.route("**/api/**", (route) => route.abort());
         await page.goto("/dev/stage-startup?open=1");
         await expectPageReady(page);
-        for (const phase of [
-          "Queue Plan rerun",
-          "Worker pickup",
-          "Start agent",
-          "Ready for review",
-        ]) {
+        for (const phase of ["Queue Plan rerun", "Start agent", "Ready for review"]) {
           await page.getByRole("button", { exact: true, name: phase }).click();
           await expectPageReady(page);
         }

@@ -39,14 +39,12 @@ export type SessionListPageData = {
   canManageSetup?: boolean;
   factoriesByPipeline?: Record<string, BrowseFactory>;
   hasAnySession: boolean;
-  hasMore: boolean;
   nextCursor: string | null;
   onboarding: OnboardingResumeState | null;
   queryState: SessionListQueryState;
   scopeFacets: SessionScopeFacets;
   sessions: SessionListItem[];
   stageFacets: SessionStageFacet[];
-  totalCount: number;
   workspace: WorkspaceSummary;
 };
 
@@ -278,7 +276,6 @@ export async function loadSessionListPageData(
       return {
         factoriesByPipeline,
         hasAnySession: pages.some(({ hasAnySession }) => hasAnySession),
-        hasMore,
         nextCursor,
         canManageSetup: isWorkspaceOperator(context.currentMember),
         onboarding: mapOnboardingResumeState(onboardingRow),
@@ -286,7 +283,6 @@ export async function loadSessionListPageData(
         scopeFacets,
         sessions,
         stageFacets,
-        totalCount: sessions.length,
         workspace: context.workspace,
       };
     },

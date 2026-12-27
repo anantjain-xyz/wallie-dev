@@ -66,9 +66,6 @@ export class ClaudeCodeRunner implements AgentRunner {
     if (input.mcp && !material) {
       throw new McpAdapterError("Claude Code MCP requires scoped credential delivery.");
     }
-    if (input.mcp && input.continueSessionId) {
-      throw new McpAdapterError("Claude Code cannot resume a run with pinned MCP operations.");
-    }
 
     // Vercel Sandbox's runCommand has no stdin support; materialise the prompt
     // as a file and pipe it via bash redirection.
@@ -123,9 +120,6 @@ export class ClaudeCodeRunner implements AgentRunner {
       "--verbose",
     ];
     if (mcp) cliArgs.push("--setting-sources", "", "--no-session-persistence");
-    if (input.continueSessionId) {
-      cliArgs.push("--resume", input.continueSessionId);
-    }
 
     const shellCmd = `${mcp ? "exec " : ""}claude ${cliArgs.map(shellQuote).join(" ")} < ${shellQuote(promptFile)}`;
 

@@ -784,10 +784,10 @@ How to read this: [README](README.md).
 ### 7b699201-1: Claude CLI started with flags it does not support
 
 - Fix: [`7b699201`](https://github.com/anantjain-xyz/wallie-dev/commit/7b699201d6a3557c77421a5add33dc397a96520d) ([#110](https://github.com/anantjain-xyz/wallie-dev/pull/110))
-- Invariant: For every runner input, the Claude Code command has only flags the CLI supports, bypasses permission prompts, passes a session to continue as --resume &lt;id> and carries the API key.
+- Invariant: For every runner input, the Claude Code command has only flags the CLI supports, bypasses permission prompts, starts a fresh session and carries the API key.
 - Root cause: invalid-cli-arguments
-- Test: `src/lib/agent-runner/claude-code.invariants.test.ts`, “the Claude Code command line > has only supported flags, bypasses permission prompts, resumes by id and carries the API key”
-  - With the bug back: `Counterexample: [{},{"continueSessionId":"00000000-0000-1000-8000-000000000000","prompt":"","servers":0}]`
+- Test: `src/lib/agent-runner/claude-code.invariants.test.ts`, “the Claude Code command line > has only supported flags, bypasses permission prompts, starts a fresh session and carries the API key”
+  - With the bug back: `Counterexample: [{},{"prompt":"","servers":0}]`
 
 ### 7b699201-2: Final stdout line without newline was lost
 

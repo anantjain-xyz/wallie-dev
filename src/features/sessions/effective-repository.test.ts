@@ -8,28 +8,24 @@ const SESSION_ID = "sess-1";
 
 type Repo = {
   default_branch: string | null;
-  default_programming_language: string | null;
   factory_id: string;
   full_name: string;
   github_installation_id: string;
   html_url: string;
   id: string;
   is_archived: boolean;
-  private: boolean;
   workspace_id: string;
 };
 
 function repo(id: string, fullName: string, overrides: Partial<Repo> = {}): Repo {
   return {
     default_branch: "main",
-    default_programming_language: "TypeScript",
     factory_id: FACTORY_ID,
     full_name: fullName,
     github_installation_id: "ghi-1",
     html_url: `https://github.com/${fullName}`,
     id,
     is_archived: false,
-    private: false,
     workspace_id: WORKSPACE_ID,
     ...overrides,
   };
@@ -155,7 +151,7 @@ describe("resolveEffectiveSessionRepository", () => {
       pullRequestRepositoryId: "repo-new-pr",
       onboardingRepositoryId: "repo-onboarding",
       repositories: [
-        repo("repo-job", "acme/reviewed", { default_branch: "release", private: true }),
+        repo("repo-job", "acme/reviewed", { default_branch: "release" }),
         repo("repo-new-primary", "acme/new-primary"),
         repo("repo-new-pr", "acme/new-pr"),
         repo("repo-onboarding", "acme/onboarding"),
@@ -172,13 +168,11 @@ describe("resolveEffectiveSessionRepository", () => {
     });
 
     expect(resolution).toMatchObject({
-      source: "job_git_input",
       repositoryId: "repo-job",
       repository: {
         id: "repo-job",
         fullName: "acme/reviewed",
         defaultBranch: "release",
-        isPrivate: true,
         isArchived: false,
       },
     });
@@ -219,7 +213,7 @@ describe("resolveEffectiveSessionRepository", () => {
         workspaceId: WORKSPACE_ID,
       });
 
-      expect(resolution).toEqual({ repository: null, repositoryId: null, source: null });
+      expect(resolution).toEqual({ repository: null, repositoryId: null });
     },
   );
 });

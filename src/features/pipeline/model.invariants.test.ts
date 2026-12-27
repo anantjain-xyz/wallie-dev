@@ -13,8 +13,8 @@ import {
   type PipelineBoardState,
   type PipelineDashboardCard,
   type PipelineDashboardLane,
-  type PipelineDashboardPullRequest,
 } from "@/features/pipeline/types";
+import type { SessionPullRequestLink } from "@/features/sessions/types";
 
 const STAGES = [
   { pipelineId: "pipeline-a", stageId: "plan" },
@@ -221,7 +221,7 @@ describe("pipeline board model invariants", () => {
     const pullRequests = (label: string) =>
       fc.array(fc.integer({ max: 99, min: 1 }), { maxLength: 3 }).map((numbers) =>
         numbers.map(
-          (number, index): PipelineDashboardPullRequest => ({
+          (number, index): SessionPullRequestLink => ({
             id: `${label}-${index}`,
             pullRequestNumber: number,
             pullRequestUrl: `https://github.com/acme/repo/pull/${number}`,

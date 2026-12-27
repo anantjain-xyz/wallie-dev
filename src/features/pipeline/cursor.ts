@@ -1,4 +1,4 @@
-type PipelineDashboardCursor = {
+export type PipelineDashboardCursor = {
   pipelineId: string;
   stageId: string;
 };

@@ -71,13 +71,7 @@ describe("SessionInspector", () => {
             promptMd: hasPrompt ? "Build it" : "",
             pullRequests: (unlinked ? [] : links).map((link, index) => ({
               ...link,
-              branchName: `wallie/${index}`,
               id: `pr-${index}`,
-              isDraft: null,
-              pullRequestState: null,
-              repositoryFullName: null,
-              repositoryHtmlUrl: null,
-              updatedAt: session.updatedAt,
             })),
           };
           const view = render(

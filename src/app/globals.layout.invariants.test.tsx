@@ -527,12 +527,7 @@ describe("globals.css layout invariants", () => {
         (pullRequests, linear, archived, factoryName, ledgerWidth) => {
           const session: SessionListItem = {
             archivedAt: archived ? "2026-06-07T12:00:00.000Z" : null,
-            createdAt: "2026-06-07T10:00:00.000Z",
-            currentArtifactVersion: 1,
-            currentStageId: "stage-1",
             currentStageName: "Plan",
-            currentStagePosition: 0,
-            currentStageSlug: "plan",
             id: "11111111-1111-4111-8111-111111111111",
             latestRunStatus: null,
             linearIssueId: linear ? "ACME-1" : null,
@@ -540,21 +535,13 @@ describe("globals.css layout invariants", () => {
             number: 7,
             phaseStatus: "awaiting_review",
             pipelineId: "pipeline-1",
-            pullRequestCount: pullRequests.length,
             pullRequests: pullRequests.map((entry) => ({
               ...entry,
-              branchName: "wallie/7",
-              isDraft: false,
-              pullRequestState: "open",
               repositoryFullName: "acme/app",
-              repositoryHtmlUrl: "https://github.com/acme/app",
-              updatedAt: "2026-06-07T11:00:00.000Z",
             })),
-            rejectionCount: 0,
             repositoryFullName: "acme/app",
             title: "Session title",
             updatedAt: "2026-06-07T11:00:00.000Z",
-            workspaceId: "22222222-2222-4222-8222-222222222222",
           };
           const { container } = render(
             <OverlayProvider>
