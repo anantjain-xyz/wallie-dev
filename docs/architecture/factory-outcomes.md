@@ -59,6 +59,10 @@ Replaying a batch is safe. A null cursor means that the bounded scan is complete
   their own Inbox.
 - These rules are revision 2 of `workflow_flow`. The migration that introduced
   them marked every projected session for a rebuild.
+- The session that runs a workflow's repository validation is not a request. It
+  can never publish a pull request, so the projection leaves it out of phase
+  time, the counts of sessions in each phase, and both delivery measures. Its
+  observations are kept, and its attempts still count toward operating cost.
 - Request-to-merge uses the first proven merge for each request in the cohort.
   Request-to-deployment uses the first eligible deployment in the selected
   environment. Their distributions count measured samples separately from
