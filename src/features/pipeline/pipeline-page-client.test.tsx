@@ -972,8 +972,9 @@ describe("PipelinePageClient", () => {
     installSupabaseMock();
     const view = render(<PipelinePageClient initialData={initialData()} />);
 
-    expect(view.container.firstElementChild?.classList).toContain("flex");
-    expect(view.container.firstElementChild?.classList).toContain(
+    const page = view.container.querySelector(":scope > :not(style)");
+    expect(page?.classList).toContain("flex");
+    expect(page?.classList).toContain(
       "pipeline-wide:h-[calc(100svh-var(--shell-scroll-padding)-env(safe-area-inset-bottom))]",
     );
     expect(view.container.querySelector("[data-pipeline-board]")?.getAttribute("style")).toContain(
