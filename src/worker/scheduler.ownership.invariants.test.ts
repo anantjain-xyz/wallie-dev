@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Tables } from "@/lib/supabase/database.types";
+import type { ActiveAttempt } from "@/lib/worker/heartbeat-attempts";
 
 import type { WorkerConfig } from "./config";
 import type { ClaimNextResult } from "./loop";
@@ -81,7 +82,8 @@ describe("jobs a worker reports as its own", () => {
           );
           // Only the first heartbeat that names a job can fail; later ones are recorded.
           mocked.sendHeartbeat.mockImplementation(
-            async (_admin: unknown, _worker: string, ids: string[]) => {
+            async (_admin: unknown, _worker: string, attempts: ActiveAttempt[]) => {
+              const ids = attempts.map(({ jobId }) => jobId);
               const added = ids.filter((id) => !announced.has(id));
               for (const id of added) announced.add(id);
               if (added.some((id) => jobs[Number(id.slice(4))]!.heartbeatFails))

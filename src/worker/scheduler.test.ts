@@ -126,9 +126,9 @@ describe("createScheduler", () => {
     expect(mocked.claimNextJob).toHaveBeenCalledTimes(3);
     expect(scheduler.getActiveJobIds()).toEqual(["job-1", "job-2", "job-3"]);
     expect(mocked.sendHeartbeat).toHaveBeenLastCalledWith(admin, "worker-test", [
-      "job-1",
-      "job-2",
-      "job-3",
+      { jobId: "job-1", attemptCount: 1 },
+      { jobId: "job-2", attemptCount: 1 },
+      { jobId: "job-3", attemptCount: 1 },
     ]);
   });
 
@@ -159,7 +159,10 @@ describe("createScheduler", () => {
 
     expect(mocked.claimNextJob).toHaveBeenCalledTimes(2);
     expect(scheduler.getActiveJobIds()).toEqual(["retried-job"]);
-    expect(mocked.sendHeartbeat).toHaveBeenLastCalledWith(admin, "worker-test", ["retried-job"]);
+    expect(mocked.sendHeartbeat).toHaveBeenLastCalledWith(admin, "worker-test", [
+      { jobId: "retried-job", attemptCount: 1 },
+      { jobId: "retried-job", attemptCount: 2 },
+    ]);
 
     let drained = false;
     const draining = scheduler.waitForIdle().then(() => {
@@ -170,7 +173,9 @@ describe("createScheduler", () => {
     await Promise.resolve();
     expect(drained).toBe(false);
     expect(scheduler.getActiveJobIds()).toEqual(["retried-job"]);
-    expect(mocked.sendHeartbeat).toHaveBeenLastCalledWith(admin, "worker-test", ["retried-job"]);
+    expect(mocked.sendHeartbeat).toHaveBeenLastCalledWith(admin, "worker-test", [
+      { jobId: "retried-job", attemptCount: 2 },
+    ]);
 
     replacement.resolve();
     await draining;
@@ -361,8 +366,8 @@ describe("createScheduler", () => {
       return job("job-1");
     });
     mocked.runClaimedJob.mockResolvedValue(undefined);
-    mocked.sendHeartbeat.mockImplementation((_admin, _workerId, activeJobIds: string[]) =>
-      activeJobIds.length === 0 ? completionHeartbeat.promise : Promise.resolve(),
+    mocked.sendHeartbeat.mockImplementation((_admin, _workerId, activeAttempts: unknown[]) =>
+      activeAttempts.length === 0 ? completionHeartbeat.promise : Promise.resolve(),
     );
     const scheduler = createScheduler(admin, config, { isShuttingDown: () => draining });
     await scheduler.run();

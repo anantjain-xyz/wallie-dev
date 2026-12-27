@@ -375,8 +375,9 @@ Unarchive compares the expected archive marker when supplied and does not enqueu
   enforces the per-workspace concurrency limit (`workspace_agent_config`
   `concurrency_limit`, shared by every factory; pinned definitions do not
   override it).
-- The worker heartbeat records the full in-flight job set.
-- A fresh heartbeat protects an active job from the stall detector.
+- The worker heartbeat records the full in-flight set of job attempts.
+- A fresh heartbeat protects the attempts it names from the stall detector. An
+  older attempt still unwinding does not protect the attempt that replaced it.
 - A claimed job whose run is already `success` for the same captured attempt
   is completed through the ownership RPC. Historical successful runs do not
   complete a newer retry or protect its older sandbox. Recovery skips provider
@@ -409,8 +410,8 @@ Unarchive compares the expected archive marker when supplied and does not enqueu
   created before a crash that prevented ownership from being recorded; those
   rely on provider TTLs or operator cleanup. Credential rotation/disconnection
   uses the same matching-attempt rule for terminal run protection. A completed
-  successful job stays protected while a fresh worker heartbeat still reports
-  that job and the run matches its current attempt; canceled/error jobs never gain
+  successful job stays protected while a fresh worker heartbeat still names its
+  current attempt and the run matches that attempt; canceled/error jobs never gain
   that protection. Rotation/disconnection waits for protected work in the owning
   workspace so credentials stay available through PR delivery.
 - Graceful worker shutdown stops new claims, keeps heartbeats and maintenance

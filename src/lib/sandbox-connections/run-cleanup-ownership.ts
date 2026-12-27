@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { hasRecoverableSandboxSource } from "@/lib/sandbox";
 import type { SandboxConnection } from "@/lib/sandbox/types";
+import { heldAttempts } from "@/lib/worker/heartbeat-attempts";
 
 const FRESH_WORKER_HEARTBEAT_MS = 60_000;
 
@@ -75,16 +76,17 @@ export async function loadSandboxProtectedJobAttempts(
   if (!jobs.some((job) => job.status === "success")) return protectedAttempts;
 
   // Recovery can close a published job while its worker still finishes PR work.
-  // A heartbeat protects only the job's current attempt, never older run rows.
+  // A heartbeat protects only the job's current attempt, never older run rows,
+  // and only when it names that attempt.
   const { data: heartbeats, error: heartbeatError } = await admin
     .from("worker_heartbeats")
-    .select("active_job_ids")
+    .select("active_job_ids, metadata")
     .gte("last_heartbeat_at", new Date(Date.now() - FRESH_WORKER_HEARTBEAT_MS).toISOString());
   if (heartbeatError) throw heartbeatError;
 
-  const workerJobIds = new Set((heartbeats ?? []).flatMap((row) => row.active_job_ids));
+  const isHeld = heldAttempts(heartbeats ?? []);
   for (const job of jobs) {
-    if (job.status === "success" && workerJobIds.has(job.id)) {
+    if (job.status === "success" && isHeld(job.id, job.attempt_count)) {
       protectedAttempts.set(job.id, job.attempt_count);
     }
   }

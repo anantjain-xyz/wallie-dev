@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { ACTIVE_AGENT_RUN_STATUSES, stopRunSandbox } from "@/lib/pipeline/cancel";
 import type { SandboxConnection } from "@/lib/sandbox/types";
+import { heldAttempts } from "@/lib/worker/heartbeat-attempts";
 import { redactedLogError } from "@/lib/worker/log-error";
 import {
   attemptKey,
@@ -123,12 +124,12 @@ export async function sweepStalledRuns(
   result.claimedAttemptKeys = jobs.map((job) => attemptKey(job.id, job.attempt_count));
   if (!jobs.length) return result;
   const now = Date.now();
-  const freshWorkerJobIds = await loadFreshWorkerJobIds(admin, now);
-  if (!freshWorkerJobIds) {
+  const isHeld = await loadHeldAttempts(admin, now);
+  if (!isHeld) {
     incomplete("worker_heartbeats_unreadable");
     return result;
   }
-  const candidates = jobs.filter((job) => !freshWorkerJobIds.has(job.id));
+  const candidates = jobs.filter((job) => !isHeld(job.id, job.attempt_count));
   result.counts.heartbeatProtected = jobs.length - candidates.length;
   if (!candidates.length) return result;
 
@@ -442,19 +443,16 @@ async function insertRunErrorMessage(admin: AdminClient, run: RecoveryRun, reaso
   return !error;
 }
 
-async function loadFreshWorkerJobIds(
-  admin: AdminClient,
-  nowMs: number,
-): Promise<Set<string> | null> {
+async function loadHeldAttempts(admin: AdminClient, nowMs: number) {
   const { data, error } = await admin
     .from("worker_heartbeats")
-    .select("active_job_ids")
+    .select("active_job_ids, metadata")
     .gte("last_heartbeat_at", new Date(nowMs - FRESH_WORKER_HEARTBEAT_MS).toISOString());
   if (error) {
     console.error("[stall-detector] failed to load worker heartbeats", { error: error.message });
     return null;
   }
-  return new Set((data ?? []).flatMap((row) => row.active_job_ids ?? []));
+  return heldAttempts(data ?? []);
 }
 
 /**

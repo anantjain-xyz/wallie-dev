@@ -515,8 +515,13 @@ running `WALLIE_REQUIRE_BROWSER_VIDEO_TESTS=1 pnpm test src/lib/validation-evide
 - Heartbeat failure is logged but does not crash the worker.
 - Before processing, the worker touches activity on linked active runs.
 - Persisting an agent event refreshes the run's `last_activity_at`.
-- The stall detector protects jobs advertised by a heartbeat newer than its
-  freshness window.
+- A heartbeat names the exact attempts the worker holds, as
+  `"<job id>:<attempt>"` strings in `metadata.activeAttempts`. `active_job_ids`
+  lists the same jobs without their attempts.
+- The stall detector protects attempts named by a heartbeat newer than its
+  freshness window. A worker still unwinding attempt 1 does not hold off recovery
+  of attempt 2. A heartbeat without `activeAttempts` comes from an older worker
+  version and protects every attempt of the jobs it lists.
 - Graceful shutdown deletes the worker's row. A worker that stops without that
   step (a crash, or a retired host) leaves a stale row. Readers ignore rows
   outside the 60-second freshness window, so a stale row only shows up when
@@ -539,7 +544,7 @@ The stall sweep (`sweepStalledRuns` in `src/worker/stall-detector.ts`):
 
 1. Pages claimed (`started` or `running`) jobs, scoped to one workspace when
    workspace maintenance runs it.
-2. Skips jobs advertised by a worker heartbeat from the last 60 seconds.
+2. Skips attempts held by a worker heartbeat from the last 60 seconds.
 3. Loads the remaining jobs' runs, their pinned recovery settings, and each
    workspace's `stall_timeout_ms` and `max_retries`. If any of these reads
    fails, the sweep stops and reports `sweep_incomplete`

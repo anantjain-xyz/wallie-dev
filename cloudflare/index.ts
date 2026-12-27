@@ -427,7 +427,7 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
           const heartbeats = new Set<Promise<void>>();
           await registerWorker(admin, workerId);
           const heartbeat = () => {
-            const task = sendHeartbeat(admin, workerId, [jobId])
+            const task = sendHeartbeat(admin, workerId, [{ jobId, attemptCount }])
               .catch((error: unknown) =>
                 console.warn("[cloudflare-attempt] heartbeat unavailable", {
                   jobId,
@@ -440,7 +440,7 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
           };
           const timer = setInterval(heartbeat, 10_000);
           try {
-            await sendHeartbeat(admin, workerId, [jobId]);
+            await sendHeartbeat(admin, workerId, [{ jobId, attemptCount }]);
             await runClaimedJob(admin, job.data, {
               captureOrderedEvents,
               timeoutMs: remaining,

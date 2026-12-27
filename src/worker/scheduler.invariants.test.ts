@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Tables } from "@/lib/supabase/database.types";
+import type { ActiveAttempt } from "@/lib/worker/heartbeat-attempts";
 
 import type { WorkerConfig } from "./config";
 import type { ClaimNextResult } from "./loop";
@@ -86,8 +87,8 @@ function harness(maxConcurrentJobs: number, options: { holdHeartbeats: boolean }
       }),
   );
   mocked.sendHeartbeat.mockImplementation(
-    (_admin: unknown, _workerId: string, jobIds: string[]) => {
-      reported.push([...jobIds].sort());
+    (_admin: unknown, _workerId: string, attempts: ActiveAttempt[]) => {
+      reported.push(attempts.map(({ jobId, attemptCount }) => `${jobId}:${attemptCount}`).sort());
       if (!hold) return Promise.resolve();
       return new Promise<void>((resolve) => {
         const heartbeat = {
@@ -205,7 +206,10 @@ describe("scheduler invariants", () => {
           const expectTracked = () => {
             const advertised = [...new Set(worker.running.map((attempt) => attempt.jobId))].sort();
             expect([...worker.scheduler.getActiveJobIds()].sort()).toEqual(advertised);
-            if (worker.reported.length > 0) expect(worker.reported.at(-1)).toEqual(advertised);
+            if (worker.reported.length > 0) {
+              const held = worker.running.map((attempt) => attempt.label).sort();
+              expect(worker.reported.at(-1)).toEqual(held);
+            }
           };
           for (const next of steps) {
             if ("claim" in next) {
