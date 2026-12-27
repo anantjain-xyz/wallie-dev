@@ -174,6 +174,28 @@ describe("select sheets", () => {
     expect(list.scrollTop).toBe(154);
     expect(listbox.scrollTop).toBe(0);
   });
+
+  it("closes only an open list on Escape, then the surrounding dialog on the next Escape", async () => {
+    const user = userEvent.setup();
+    renderWithOverlays(
+      <Dialog defaultOpen>
+        <DialogContent title="Invite member">
+          <RepositoryField />
+        </DialogContent>
+      </Dialog>,
+    );
+    const trigger = await screen.findByRole("combobox", { name: "Repository" });
+
+    await user.click(trigger);
+    expect(screen.getByRole("listbox", { name: "Repository" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Invite member" })).toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
 });
 
 describe("dropdown menu sheet", () => {

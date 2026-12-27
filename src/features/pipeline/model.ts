@@ -23,6 +23,21 @@ export type PipelineRecoveryChanges = {
   pullRequests: Map<string, PipelineDashboardPullRequest[]>;
 };
 
+export type PipelineRunChange = {
+  isInsert: boolean;
+  runId: string;
+  runStatus: PipelineDashboardCard["latestRunStatus"];
+  sessionId: string;
+};
+
+/** Run and pull request changes seen while a lane page was loading, before its cards were known. */
+export type PipelinePageChanges = {
+  deletedRunIds: Set<string>;
+  pullRequests: Map<string, PipelineDashboardPullRequest[]>;
+  /** In arrival order: an update to an older run must not replace the insert of a newer one. */
+  runs: PipelineRunChange[];
+};
+
 /** Session version at which Realtime removed each card; null for a deleted session. */
 type RemovedPipelineCards = ReadonlyMap<string, string | null>;
 
@@ -36,14 +51,8 @@ export type PipelineBoardAction =
     }
   | { card: LivePipelineCard; isInsert: boolean; type: "upsert" }
   | { cardId: string; type: "remove" }
-  | { page: PipelineDashboardLanePage; type: "append-page" }
-  | {
-      isInsert: boolean;
-      runId: string;
-      runStatus: PipelineDashboardCard["latestRunStatus"];
-      sessionId: string;
-      type: "update-run";
-    }
+  | { changes?: PipelinePageChanges; page: PipelineDashboardLanePage; type: "append-page" }
+  | (PipelineRunChange & { type: "update-run" })
   | {
       pullRequests: PipelineDashboardPullRequest[];
       sessionId: string;
@@ -437,6 +446,7 @@ function removePipelineCard(state: PipelineBoardState, cardId: string): Pipeline
 function appendPipelineBoardLanePage(
   state: PipelineBoardState,
   page: PipelineDashboardLanePage,
+  changes?: PipelinePageChanges,
 ): PipelineBoardState {
   const requestedLaneIndex = state.lanes.findIndex(
     (lane) => lane.id === page.id && lane.pipeline.id === page.pipeline.id,
@@ -474,7 +484,33 @@ function appendPipelineBoardLanePage(
       : lane,
   );
 
-  return { ...state, cardsById, lanes, offPageCardLaneKeys, offPageCards };
+  let next: PipelineBoardState = {
+    ...state,
+    cardsById,
+    lanes,
+    offPageCardLaneKeys,
+    offPageCards,
+  };
+  if (!changes) return next;
+  const appendedIds = new Set(safeCards.map((card) => card.id));
+  for (const run of changes.runs) {
+    if (appendedIds.has(run.sessionId)) next = updatePipelineCardRun(next, run);
+  }
+  for (const id of appendedIds) {
+    const pullRequests = changes.pullRequests.get(id);
+    if (pullRequests) next = updatePipelineCardPullRequests(next, id, pullRequests);
+  }
+  return next;
+}
+
+/** Whether a page's latest run was deleted while the page loaded; only a new read finds the prior. */
+export function pipelinePageLostRun(page: PipelineDashboardLanePage, changes: PipelinePageChanges) {
+  return page.cards.some((card) =>
+    [
+      card.latestRunId,
+      ...changes.runs.filter((run) => run.sessionId === card.id).map((run) => run.runId),
+    ].some((runId) => runId !== null && changes.deletedRunIds.has(runId)),
+  );
 }
 
 function updatePipelineCardPullRequests(
@@ -500,12 +536,7 @@ function updatePipelineCardPullRequests(
 
 function updatePipelineCardRun(
   state: PipelineBoardState,
-  input: {
-    isInsert: boolean;
-    runId: string;
-    runStatus: PipelineDashboardCard["latestRunStatus"];
-    sessionId: string;
-  },
+  input: PipelineRunChange,
 ): PipelineBoardState {
   const card = knownPipelineCard(state, input.sessionId);
   if (!card || (!input.isInsert && card.latestRunId !== input.runId)) return state;
@@ -605,7 +636,7 @@ export function pipelineBoardReducer(
     case "recover":
       return recoverPipelineBoard(state, action.lanes, action.changes);
     case "append-page":
-      return appendPipelineBoardLanePage(state, action.page);
+      return appendPipelineBoardLanePage(state, action.page, action.changes);
     case "reconcile":
       return reconcilePipelineBoard(
         state,

@@ -59,10 +59,13 @@ import {
   createPipelineBoardState,
   knownPipelineCard,
   pipelineBoardReducer,
+  pipelinePageLostRun,
   pipelineRecoveryNeedsFollowup,
   pipelineLaneKey,
   type LivePipelineCard,
+  type PipelinePageChanges,
   type PipelineRecoveryChanges,
+  type PipelineRunChange,
 } from "@/features/pipeline/model";
 import type {
   PipelineBoardLane,
@@ -481,8 +484,9 @@ function PipelinePageContent({
   const loadingLaneKeyRef = useRef<string | null>(null);
   const pendingCardFocus = useRef<PendingCardFocus | null>(null);
   const { recovery } = useRealtimeRecovery();
-  const eventRevision = useRef(0);
+  const sessionRevision = useRef(0);
   const pageController = useRef<AbortController | null>(null);
+  const pageChanges = useRef<PipelinePageChanges | null>(null);
   const supabaseConfig = useSupabasePublicConfig();
   boardRef.current = unfilteredBoard;
   visibleBoardRef.current = board;
@@ -526,6 +530,7 @@ function PipelinePageContent({
   useEffect(() => {
     pageController.current?.abort();
     pageController.current = null;
+    pageChanges.current = null;
     loadingLaneKeyRef.current = null;
     setLoadingLaneKey(null);
     setLaneErrors({});
@@ -794,6 +799,7 @@ function PipelinePageContent({
         }));
 
       recoveryChanges.current?.pullRequests.set(sessionId, pullRequests);
+      pageChanges.current?.pullRequests.set(sessionId, pullRequests);
       dispatch({ pullRequests, sessionId, type: "update-pull-requests" });
     }
 
@@ -834,7 +840,7 @@ function PipelinePageContent({
                         if (factoryId) return;
                         recovery.invalidate();
                       }
-                      eventRevision.current += 1;
+                      sessionRevision.current += 1;
                       recoveryChanges.current?.sessions.set(oldId, null);
                       removedCards.current.set(oldId, null);
                       dispatch({ cardId: oldId, type: "remove" });
@@ -844,7 +850,7 @@ function PipelinePageContent({
 
                   const row = payload.new as Tables<"sessions">;
                   if (factoryId && row.factory_id !== factoryId) return;
-                  eventRevision.current += 1;
+                  sessionRevision.current += 1;
                   setHasObservedSession(true);
                   if (row.archived_at) {
                     if (
@@ -939,9 +945,11 @@ function PipelinePageContent({
                   if (!isCurrent()) return;
                   if (payload.eventType === "DELETE") {
                     if (filterHrefRef.current) invalidateFilters();
-                    eventRevision.current += 1;
                     const deletedRun = payload.old as { id?: string; session_id?: string } | null;
-                    if (deletedRun?.id) liveRunStatuses.current.delete(deletedRun.id);
+                    if (deletedRun?.id) {
+                      liveRunStatuses.current.delete(deletedRun.id);
+                      pageChanges.current?.deletedRunIds.add(deletedRun.id);
+                    }
                     const card = deletedRun?.session_id
                       ? knownPipelineCard(boardRef.current, deletedRun.session_id)
                       : null;
@@ -954,14 +962,12 @@ function PipelinePageContent({
                     "id" | "session_id" | "status"
                   >;
                   // Each agent event updates its run's activity time. A filtered board matches and
-                  // shows only the run's status, so other updates neither reload it nor drop the
-                  // page it is loading.
+                  // shows only the run's status, so other updates do not reload it.
                   const changed =
                     payload.eventType === "INSERT" ||
                     liveRunStatuses.current.get(run.id) !== run.status;
                   liveRunStatuses.current.set(run.id, run.status);
                   if (filterHrefRef.current && changed) invalidateFilters();
-                  if (!filterHrefRef.current || changed) eventRevision.current += 1;
                   const priorRun = recoveryChanges.current?.runs.get(run.session_id);
                   recoveryChanges.current?.runs.set(run.session_id, {
                     runId: run.id,
@@ -970,13 +976,14 @@ function PipelinePageContent({
                       payload.eventType === "INSERT" ||
                       (priorRun?.runId === run.id && priorRun.isInsert),
                   });
-                  dispatch({
+                  const change: PipelineRunChange = {
                     isInsert: payload.eventType === "INSERT",
                     runId: run.id,
                     runStatus: run.status,
                     sessionId: run.session_id,
-                    type: "update-run",
-                  });
+                  };
+                  pageChanges.current?.runs.push(change);
+                  dispatch({ ...change, type: "update-run" });
                 },
               )
               .on(
@@ -990,7 +997,6 @@ function PipelinePageContent({
                 (payload) => {
                   if (!isCurrent()) return;
                   if (filterHrefRef.current) invalidateFilters();
-                  eventRevision.current += 1;
                   const row =
                     payload.eventType === "DELETE"
                       ? (payload.old as { session_id?: string } | null)
@@ -1039,7 +1045,13 @@ function PipelinePageContent({
       const { signal } = controller;
       const current = () => !signal.aborted && filterHrefRef.current === filterHref;
       pageController.current = controller;
-      const revision = eventRevision.current;
+      const revision = sessionRevision.current;
+      const changes: PipelinePageChanges = {
+        deletedRunIds: new Set(),
+        pullRequests: new Map(),
+        runs: [],
+      };
+      pageChanges.current = changes;
       loadingLaneKeyRef.current = requestedLaneKey;
       setLoadingLaneKey(requestedLaneKey);
       setLaneErrors((current) => ({ ...current, [requestedLaneKey]: "" }));
@@ -1053,7 +1065,8 @@ function PipelinePageContent({
         if (!page || !current()) return;
         // A bounded page cannot reconstruct counts/ownership changed mid-read.
         // Reject that snapshot instead of resurrecting deleted or moved cards.
-        if (eventRevision.current !== revision) {
+        // Run and pull request changes affect neither, so they are applied to the page's cards.
+        if (sessionRevision.current !== revision || pipelinePageLostRun(page, changes)) {
           recovery.invalidate();
           return;
         }
@@ -1062,12 +1075,16 @@ function PipelinePageContent({
             current?.href === filterHref && current.board
               ? {
                   ...current,
-                  board: pipelineBoardReducer(current.board, { page, type: "append-page" }),
+                  board: pipelineBoardReducer(current.board, {
+                    changes,
+                    page,
+                    type: "append-page",
+                  }),
                 }
               : current,
           );
         } else {
-          dispatch({ page, type: "append-page" });
+          dispatch({ changes, page, type: "append-page" });
         }
       } catch (error) {
         if (!current()) return;
@@ -1079,6 +1096,7 @@ function PipelinePageContent({
       } finally {
         if (pageController.current === controller) {
           pageController.current = null;
+          pageChanges.current = null;
           loadingLaneKeyRef.current = null;
           if (!controller.signal.aborted) setLoadingLaneKey(null);
         }
