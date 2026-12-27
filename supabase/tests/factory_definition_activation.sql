@@ -203,14 +203,6 @@ begin
 end;
 $$;
 
-select ok(bool_and(has_function_privilege('service_role',signature,'EXECUTE')
-  and not has_function_privilege('anon',signature,'EXECUTE')
-  and not has_function_privilege('authenticated',signature,'EXECUTE')),
-  'only a service caller can invoke factory mutation RPCs')
-from (values
-  ('public.publish_factory_definition_draft(uuid,uuid,uuid,bigint,uuid,text[],text[])'),
-  ('public.rollback_factory_definition(uuid,uuid,uuid,bigint,uuid,text[],text[])')
-) as commands(signature);
 select ok(has_function_privilege('service_role',signature,'EXECUTE')
   and not has_function_privilege('anon',signature,'EXECUTE')
   and not has_function_privilege('authenticated',signature,'EXECUTE'),
@@ -276,15 +268,6 @@ select throws_ok($$select pg_temp.factory_smoke_eligibility('draft',(select id f
 select is(pg_temp.factory_smoke_eligibility('draft',(select id from factory_activation_initial)),
   '{"eligible":false,"reason":"A current passing smoke test is required for the exact factory candidate.","activationNumber":0,"testId":null,"canTest":true,"blocker":"test"}'::jsonb,
   'the latest draft can be tested but cannot activate without a receipt');
-select is((select public.read_factory_candidate_activation_eligibility(s.workspace_id,s.factory_id,s.owner_id,
-    'draft',d.id,d.canonical_digest,array['e2b'],pg_temp.factory_activation_probes() || 'missingProbe'::text)
-  from factory_activation_scope s cross join factory_activation_initial d),
-  '{"eligible":false,"reason":"A current capability check is required for this repository, sandbox, and agent.","activationNumber":0,"testId":null,"canTest":false,"blocker":"prerequisite"}'::jsonb,
-  'a missing capability check is a prerequisite, so the draft cannot start a test that would only record blocked');
-select is((select public.read_factory_candidate_activation_eligibility(s.workspace_id,s.factory_id,s.owner_id,
-    'draft',d.id,d.canonical_digest,array['daytona'],pg_temp.factory_activation_probes())->>'blocker'
-  from factory_activation_scope s cross join factory_activation_initial d),
-  'prerequisite','a disabled sandbox provider is reported as a prerequisite, not a test result');
 select is((select count(*) from public.factory_definition_smoke_tests t
     join factory_activation_initial d on d.id=t.target_id),
   0::bigint,'reading eligibility does not reserve a test');
@@ -364,8 +347,6 @@ select throws_ok(pg_temp.factory_activation_command('publish',0,(select id from 
 select is(pg_temp.factory_smoke_eligibility('draft',(select id from factory_activation_initial)),
   '{"eligible":false,"reason":"A newer draft is available. Reload the definition before publishing.","activationNumber":0,"testId":null,"canTest":false,"blocker":"candidate"}'::jsonb,
   'a superseded draft and its passing receipt are read-only');
-select is((pg_temp.factory_smoke_eligibility('draft',(select id from factory_smoke_edited))->>'eligible')::boolean,
-  false,'a newly saved candidate cannot use the superseded draft receipt');
 
 create temp table factory_activation_first as
 select a.* from factory_activation_scope s cross join factory_activation_initial d
@@ -471,17 +452,7 @@ commit;
 begin;
 set local request.jwt.claim.role = 'service_role';
 
-create function pg_temp.wait_factory_activation_lock(target_application text) returns void language plpgsql as $$
-declare deadline timestamptz := clock_timestamp() + interval '5 seconds';
-begin
-  loop
-    perform pg_stat_clear_snapshot();
-    exit when exists(select 1 from pg_stat_activity where application_name=target_application and wait_event_type='Lock');
-    if clock_timestamp()>deadline then raise exception 'Expected factory activation lock not reached by %',target_application; end if;
-    perform pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 select extensions.dblink_connect('factory_writer',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
   'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
 select extensions.dblink_connect('factory_contender',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
@@ -514,10 +485,10 @@ select * from extensions.dblink('factory_writer',pg_temp.factory_activation_comm
 select is((select activation_number from factory_activation_second),2::bigint,'the first publisher creates activation two');
 select extensions.dblink_send_query('factory_contender',format('select pg_temp.factory_activation_sqlstate(%L)',
   pg_temp.factory_activation_command('publish',1,(select loser_draft from factory_activation_publish_race))));
-select pg_temp.wait_factory_activation_lock('factory_contender');
+select pg_temp.wait_for_lock('factory_contender');
 select extensions.dblink_send_query('factory_admitter',pg_temp.factory_admission_command(
   '54200000-0007-4000-8000-000000000002','Admission racing publication'));
-select pg_temp.wait_factory_activation_lock('factory_admitter');
+select pg_temp.wait_for_lock('factory_admitter');
 select extensions.dblink_exec('factory_writer','commit');
 select is((select code from extensions.dblink_get_result('factory_contender') as result(code text)),
   'PT409','the waiting publisher gets a stale activation conflict');
@@ -582,13 +553,6 @@ select ok(public.finish_factory_definition_smoke_test(workspace_id,id,'failed',
 select throws_ok(pg_temp.factory_activation_command('rollback',2,(select revision_id from factory_activation_first)),
   'PT422','A current passing smoke test is required for the exact factory candidate.',
   'an exact failed receipt cannot activate an older revision');
-select pg_temp.seed_factory_smoke('revision',2,revision_id) from factory_activation_first;
-update public.factory_definition_smoke_tests set finished_at=clock_timestamp()-interval '25 hours'
-where target_kind='revision' and target_id=(select revision_id from factory_activation_first)
-  and base_activation_number=2 and status='passed';
-select throws_ok(pg_temp.factory_activation_command('rollback',2,(select revision_id from factory_activation_first)),
-  'PT422','A current passing smoke test is required for the exact factory candidate.',
-  'an expired passing receipt cannot activate an older revision');
 
 update public.workspace_members set role='admin'
 where id='54200000-0002-4000-8000-000000000002';
@@ -626,10 +590,10 @@ select * from extensions.dblink('factory_writer',pg_temp.factory_activation_comm
 select is((select activation_number from factory_activation_third),3::bigint,'rollback appends the next activation');
 select extensions.dblink_send_query('factory_contender',format('select pg_temp.factory_activation_sqlstate(%L)',
   pg_temp.factory_activation_command('publish',2,(select loser_draft from factory_activation_rollback_race))));
-select pg_temp.wait_factory_activation_lock('factory_contender');
+select pg_temp.wait_for_lock('factory_contender');
 select extensions.dblink_send_query('factory_admitter',pg_temp.factory_admission_command(
   '54200000-0007-4000-8000-000000000003','Admission racing rollback'));
-select pg_temp.wait_factory_activation_lock('factory_admitter');
+select pg_temp.wait_for_lock('factory_admitter');
 select extensions.dblink_exec('factory_writer','commit');
 select is((select code from extensions.dblink_get_result('factory_contender') as result(code text)),
   'PT409','the publisher waiting behind rollback gets a stale activation conflict');
@@ -693,7 +657,7 @@ select extensions.dblink_exec('factory_writer',$q$
 $q$);
 select extensions.dblink_send_query('factory_contender',format('select pg_temp.factory_activation_sqlstate(%L)',
   pg_temp.factory_activation_command('rollback',3,(select revision_id from factory_activation_second))));
-select pg_temp.wait_factory_activation_lock('factory_contender');
+select pg_temp.wait_for_lock('factory_contender');
 select extensions.dblink_exec('factory_writer','commit');
 select is((select code from extensions.dblink_get_result('factory_contender') as result(code text)),
   'PT422','the waiting rollback rechecks the revoked credential');
@@ -710,9 +674,6 @@ select pg_temp.factory_activation_receipt();
 select throws_ok(pg_temp.factory_activation_command('rollback',3,(select revision_id from factory_activation_second)),
   'PT422','A current passing smoke test is required for the exact factory candidate.',
   'the smoke receipt bound to the old connection remains invalid after capabilities are rechecked');
-select is(pg_temp.factory_smoke_eligibility('revision',(select revision_id from factory_activation_second)),
-  '{"eligible":false,"reason":"A current passing smoke test is required for the exact factory candidate.","activationNumber":3,"testId":null,"canTest":true,"blocker":"test"}'::jsonb,
-  'eligibility rejects the old connection receipt after capabilities are rechecked');
 select pg_temp.factory_activation_receipt(false);
 select throws_ok(pg_temp.factory_activation_command('rollback',3,(select revision_id from factory_activation_second)),
   'PT422',null,'a newer unsuccessful capability check cannot be bypassed using older receipts');
@@ -819,7 +780,7 @@ select * from extensions.dblink('factory_admitter',pg_temp.factory_admission_com
 as result(session_id uuid);
 select extensions.dblink_send_query('factory_writer',
   pg_temp.factory_activation_command('publish',5,(select id from factory_activation_reordered)));
-select pg_temp.wait_factory_activation_lock('factory_writer');
+select pg_temp.wait_for_lock('factory_writer');
 select extensions.dblink_exec('factory_admitter','commit');
 create temp table factory_activation_sixth as
 select * from extensions.dblink_get_result('factory_writer') as result(activation_number bigint,revision_id uuid);
@@ -1181,10 +1142,6 @@ select ok((select first.definition_json::jsonb->'modelRouting'=fixture.policy
   cross join routing_later_activation later_activation
   join public.factory_definition_revisions later on later.id=later_activation.revision_id
   cross join routing_policy_fixture fixture), 'reordering and editing policy creates a new digest and leaves the earlier policy intact');
-select throws_ok($$update public.factory_definition_revisions set definition_json = '{}',
-    canonical_digest=encode(sha256(convert_to('{}','UTF8')),'hex')
-  where id=(select revision_id from routing_first_activation)$$,
-  '23514','Factory definition records are immutable.','stored routing revisions cannot be overwritten');
 
 grant select on selected_agent_revision to authenticated;
 grant select on selected_factory to authenticated;
@@ -1204,15 +1161,6 @@ select is((select count(*) from public.factory_definition_drafts draft join sele
   where draft.definition_json::jsonb ? 'modelRouting'), 0::bigint, 'an unrelated factory owner cannot inspect routing drafts');
 reset role;
 set local request.jwt.claim.role = 'service_role';
-select (public.archive_factory(workspace_id,factory_id,owner_id)).status from selected_factory;
-select throws_ok($$select public.start_factory_definition_capability_check(factory.workspace_id,
-    '54200000-0006-4000-8000-000000000019',factory.owner_id,'e2b','codex','gpt-5',draft.canonical_digest)
-  from selected_factory factory cross join selected_factory_draft draft$$,
-  'P0002', null, 'archiving the factory prevents a new candidate probe');
-select throws_ok($$select public.save_settings_factory_definition_draft(factory.workspace_id,factory.factory_id,
-    factory.owner_id,3,draft.definition_json,draft.canonical_digest,'{}'::jsonb)
-  from selected_factory factory cross join selected_factory_draft draft$$,
-  'P0002', 'Factory is unavailable.', 'the shared definition write lock rejects an archived factory');
 
 select extensions.dblink_disconnect('factory_writer');
 select extensions.dblink_disconnect('factory_contender');

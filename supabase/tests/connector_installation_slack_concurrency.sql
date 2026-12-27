@@ -27,17 +27,7 @@ create function pg_temp.live_installation() returns jsonb language sql as $$
   join internal.connector_installations installation on installation.workspace_id = scope.workspace_id
   join internal.slack_connector_credentials credential on credential.installation_id = installation.id
 $$;
-create function pg_temp.wait_slack_lock(target_application text) returns void language plpgsql as $$
-declare deadline timestamptz := clock_timestamp() + interval '5 seconds';
-begin
-  while not exists (select 1 from pg_catalog.pg_stat_activity
-    where application_name = target_application and wait_event_type = 'Lock') loop
-    if clock_timestamp() > deadline then raise exception 'Expected lock boundary not reached by %', target_application; end if;
-    perform pg_catalog.pg_stat_clear_snapshot();
-    perform pg_catalog.pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 commit;
 
 begin;
@@ -69,7 +59,7 @@ begin
   perform extensions.dblink_send_query('slack_webhook', format(
     'select public.revoke_slack_connector_installations(%L,%L,%L::text[],%L::timestamptz)',
     'T99013311', 'A99013311', p_bots, event_time));
-  perform pg_temp.wait_slack_lock('slack_webhook');
+  perform pg_temp.wait_for_lock('slack_webhook');
   perform extensions.dblink_exec('slack_oauth', 'commit');
   select result.count into revoked from extensions.dblink_get_result('slack_webhook') as result(count integer);
   perform * from extensions.dblink_get_result('slack_webhook') as result(count integer);

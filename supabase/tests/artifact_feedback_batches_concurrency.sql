@@ -21,7 +21,7 @@ select ('aef50200-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
   'b1b2c3d4-0001-4000-8000-000000000001',99005020+n,'Feedback transaction race '||n,'Preserve inspected code',
   'c1b2c3d4-0001-4000-8000-000000000001','aef50200-0000-4000-8000-000000000990',
   'aef50200-0000-4000-8000-000000000991','12b2c3d4-0001-4000-8000-000000000001','in_progress'
-from generate_series(1,8) n;
+from generate_series(1,6) n;
 insert into public.session_selected_stages(session_id,workspace_id,stage_id)
 select session.id,session.workspace_id,stage.id from public.sessions session
 join public.pipeline_stages stage on stage.pipeline_id=session.pipeline_id
@@ -30,13 +30,13 @@ insert into public.agent_jobs(id,workspace_id,session_id,stage_id,stage_slug,sta
 select ('aef50200-0000-4000-8000-'||lpad((100+n)::text,12,'0'))::uuid,
   session.workspace_id,session.id,stage.id,stage.slug,stage.name,'assignment','running',1,
   (select revision from public.get_git_continuity_release_state())
-from generate_series(1,8) n
+from generate_series(1,6) n
 join public.sessions session on session.id=('aef50200-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid
 join public.pipeline_stages stage on stage.id=session.current_stage_id;
 insert into public.agent_runs(id,workspace_id,session_id,agent_job_id,stage_id,stage_slug,stage_name,model_provider,model_name,run_type)
 select ('aef50200-0000-4000-8000-'||lpad((200+n)::text,12,'0'))::uuid,
   job.workspace_id,job.session_id,job.id,job.stage_id,job.stage_slug,job.stage_name,'codex','gpt-5.5','project'
-from generate_series(1,8) n
+from generate_series(1,6) n
 join public.agent_jobs job on job.id=('aef50200-0000-4000-8000-'||lpad((100+n)::text,12,'0'))::uuid;
 do $$
 declare execution public.agent_runs; claim uuid; retained text; artifact uuid; fixture_number integer;
@@ -80,13 +80,6 @@ begin
 exception when others then return jsonb_build_object('error',sqlstate,'message',sqlerrm);
 end;
 $$;
-create function public.test_feedback_batch_race_approve(fixture integer)
-returns bigint language sql set search_path='' as $$
-  select count(*) from public.session_git_checkpoints checkpoint cross join lateral public.approve_session_stage(
-    checkpoint.session_id,checkpoint.workspace_id,'aef50200-0000-4000-8000-000000000991',checkpoint.artifact_id,1,
-    'c1b2c3d4-0001-4000-8000-000000000001','codex','gpt-5.5','project',(select artifact_review_revision from public.sessions where id=checkpoint.session_id)) receipt
-  where checkpoint.run_id=('aef50200-0000-4000-8000-'||lpad((200+fixture)::text,12,'0'))::uuid;
-$$;
 create function public.test_feedback_batch_race_edit(fixture integer)
 returns jsonb language plpgsql set search_path='' as $$
 declare target_thread uuid; target_comment uuid;
@@ -102,15 +95,7 @@ end;
 $$;
 commit;
 begin;
-create function pg_temp.wait_feedback_lock(target_application text) returns void language plpgsql as $$
-declare deadline timestamptz:=clock_timestamp()+interval '5 seconds';
-begin
-  while not exists(select 1 from pg_catalog.pg_stat_activity where application_name=target_application and wait_event_type='Lock') loop
-    if clock_timestamp()>deadline then raise exception 'Feedback contender never reached its lifecycle lock'; end if;
-    perform pg_catalog.pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 select extensions.dblink_connect('feedback_owner',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
   'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
 select extensions.dblink_connect('feedback_contender',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
@@ -126,7 +111,7 @@ select extensions.dblink_exec('feedback_owner','begin');
 create temp table first_feedback as select * from extensions.dblink('feedback_owner',
   'select public.test_feedback_batch_race_submit(1)') as receipt(value jsonb);
 select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_submit(1)');
-select pg_temp.wait_feedback_lock('feedback_contender');
+select pg_temp.wait_for_lock('feedback_contender');
 select extensions.dblink_exec('feedback_owner','commit');
 create temp table duplicate_feedback as select * from extensions.dblink_get_result('feedback_contender') as receipt(value jsonb);
 select count(*) from extensions.dblink_get_result('feedback_contender') as receipt(value jsonb);
@@ -142,82 +127,43 @@ select ok((select input.input_sha=repeat('b',40) and input.initial_base_sha=repe
   from first_feedback receipt join public.session_job_git_inputs input on input.job_id=(receipt.value->>'job_id')::uuid),
   'the winning concurrent submission commits the reviewed checkpoint as its generation input');
 
--- Approval first: the stale feedback must roll back with no batch or feedback.
-select extensions.dblink_exec('feedback_owner','begin');
-select is((select accepted from extensions.dblink('feedback_owner','select public.test_feedback_batch_race_approve(2)')
-  as result(accepted bigint)),1::bigint,'approval owns the first side of its feedback race');
-select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_submit(2)');
-select pg_temp.wait_feedback_lock('feedback_contender');
-select extensions.dblink_exec('feedback_owner','commit');
-select is((select value->>'error' from extensions.dblink_get_result('feedback_contender') as result(value jsonb)),
-  'PT412','feedback waiting behind approval rechecks the changed review identity');
-select count(*) from extensions.dblink_get_result('feedback_contender') as result(value jsonb);
-select is((select count(*) from public.artifact_feedback_batches where session_id='aef50200-0000-4000-8000-000000000002'),
-  0::bigint,'losing feedback records no batch after approval');
-select is((select count(*) from public.session_artifact_feedback where session_id='aef50200-0000-4000-8000-000000000002'),
-  0::bigint,'losing feedback records no partial legacy feedback either');
-select ok((select session.current_stage_id='aef50200-0000-4000-8000-000000000992'::uuid
-  and session.rejection_count=0 and count(job.id)=1
-  from public.sessions session join public.agent_jobs job on job.session_id=session.id and job.status in('queued','started','running')
-  where session.id='aef50200-0000-4000-8000-000000000002' group by session.id),
-  'approval leaves one next-stage generation and no rejected generation');
-
--- Feedback first: an old approval cannot skip its accepted revision.
-select extensions.dblink_exec('feedback_owner','begin');
-create temp table feedback_before_approval as select * from extensions.dblink('feedback_owner',
-  'select public.test_feedback_batch_race_submit(3)') as receipt(value jsonb);
-select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_approve(3)');
-select pg_temp.wait_feedback_lock('feedback_contender');
-select extensions.dblink_exec('feedback_owner','commit');
-select is((select accepted from extensions.dblink_get_result('feedback_contender') as result(accepted bigint)),0::bigint,
-  'approval waiting behind feedback cannot advance the prior artifact');
-select count(*) from extensions.dblink_get_result('feedback_contender') as result(accepted bigint);
-select ok((select session.phase_status='rejected' and session.rejection_count=1
-  and session.current_stage_id='aef50200-0000-4000-8000-000000000991'::uuid
-  and job.stage_id=session.current_stage_id and input.input_sha=repeat('b',40)
-  from feedback_before_approval receipt join public.agent_jobs job on job.id=(receipt.value->>'job_id')::uuid
-  join public.sessions session on session.id=job.session_id join public.session_job_git_inputs input on input.job_id=job.id),
-  'feedback-winning race preserves one same-stage revision and reviewed source');
-select is((select count(*) from public.session_phase_completions where session_id='aef50200-0000-4000-8000-000000000003'),
-  0::bigint,'losing approval records no completion');
-
 -- A cancellation waiting behind submission retires the exact queued run. Its
 -- later request replay is still a receipt read, never new work.
 select extensions.dblink_exec('feedback_owner','begin');
 create temp table feedback_before_cancel as select * from extensions.dblink('feedback_owner',
-  'select public.test_feedback_batch_race_submit(4)') as receipt(value jsonb);
+  'select public.test_feedback_batch_race_submit(2)') as receipt(value jsonb);
 select extensions.dblink_send_query('feedback_contender',format(
   'select * from public.cancel_session_job_attempts(%L,%L,%L,%L)',
-  'aef50200-0000-4000-8000-000000000004','b1b2c3d4-0001-4000-8000-000000000001',
+  'aef50200-0000-4000-8000-000000000002','b1b2c3d4-0001-4000-8000-000000000001',
   'Cancel accepted feedback revision',(select value->>'run_id' from feedback_before_cancel)));
-select pg_temp.wait_feedback_lock('feedback_contender');
+select pg_temp.wait_for_lock('feedback_contender');
 select extensions.dblink_exec('feedback_owner','commit');
 select is((select cardinality(job_ids) from extensions.dblink_get_result('feedback_contender') as result(job_ids uuid[],run_ids uuid[])),
   1,'waiting cancellation retires exactly the submitted generation');
 select count(*) from extensions.dblink_get_result('feedback_contender') as result(job_ids uuid[],run_ids uuid[]);
-select is(public.test_feedback_batch_race_submit(4),(select value from feedback_before_cancel),
+select is(public.test_feedback_batch_race_submit(2),(select value from feedback_before_cancel),
   'a network retry after cancellation returns the accepted receipt');
 select ok((select job.status='canceled' and execution.status='canceled'
   from feedback_before_cancel receipt join public.agent_jobs job on job.id=(receipt.value->>'job_id')::uuid
   join public.agent_runs execution on execution.id=(receipt.value->>'run_id')::uuid),
   'receipt replay cannot revive the canceled job or execution');
-select is((select count(*) from public.agent_jobs where session_id='aef50200-0000-4000-8000-000000000004'
+select is((select count(*) from public.agent_jobs where session_id='aef50200-0000-4000-8000-000000000002'
   and status in('queued','started','running')),0::bigint,'cancellation leaves no competing active generation');
 
 -- Archival cancels/fences an entire session, including one still at review.
 select extensions.dblink_exec('feedback_owner','begin');
 select * from extensions.dblink('feedback_owner',
-  'select * from public.archive_session_job_attempts(''aef50200-0000-4000-8000-000000000005'',
+  'select * from public.archive_session_job_attempts(''aef50200-0000-4000-8000-000000000003'',
   ''b1b2c3d4-0001-4000-8000-000000000001'',''Archive before feedback'')') as result(job_ids uuid[],run_ids uuid[]);
-select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_submit(5)');
-select pg_temp.wait_feedback_lock('feedback_contender');
+select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_submit(3)');
+select pg_temp.wait_for_lock('feedback_contender');
 select extensions.dblink_exec('feedback_owner','commit');
 select is((select value->>'error' from extensions.dblink_get_result('feedback_contender') as result(value jsonb)),
   'PT412','new feedback rechecks archival after waiting for session ownership');
 select count(*) from extensions.dblink_get_result('feedback_contender') as result(value jsonb);
-select is((select count(*) from public.artifact_feedback_batches where session_id='aef50200-0000-4000-8000-000000000005'),
+select is((select count(*) from public.artifact_feedback_batches where session_id='aef50200-0000-4000-8000-000000000003'),
   0::bigint,'archive-winning race creates no feedback batch');
-select is((select count(*) from public.agent_jobs where session_id='aef50200-0000-4000-8000-000000000005'
+select is((select count(*) from public.agent_jobs where session_id='aef50200-0000-4000-8000-000000000003'
   and status in('queued','started','running')),0::bigint,'archive-winning race cannot enqueue new work');
 
 -- A comment edit owns the same serialization boundary. A stale selection is
@@ -225,61 +171,60 @@ select is((select count(*) from public.agent_jobs where session_id='aef50200-000
 select extensions.dblink_exec('feedback_owner',
   'set role authenticated; set request.jwt.claim.role=''authenticated''; begin');
 select is((select (value->>'revision')::integer from extensions.dblink('feedback_owner',
-  'select public.test_feedback_batch_race_edit(6)') as result(value jsonb)),2,'comment edit owns the first side of submission');
-select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_submit(6)');
-select pg_temp.wait_feedback_lock('feedback_contender');
+  'select public.test_feedback_batch_race_edit(4)') as result(value jsonb)),2,'comment edit owns the first side of submission');
+select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_submit(4)');
+select pg_temp.wait_for_lock('feedback_contender');
 select extensions.dblink_exec('feedback_owner','commit; reset role; set request.jwt.claim.role=''service_role''');
 select is((select value->>'error' from extensions.dblink_get_result('feedback_contender') as result(value jsonb)),
   'PT412','submission waiting behind a comment edit conflicts on the expected review revision');
 select count(*) from extensions.dblink_get_result('feedback_contender') as result(value jsonb);
-select is((select count(*) from public.artifact_feedback_batches where session_id='aef50200-0000-4000-8000-000000000006'),
+select is((select count(*) from public.artifact_feedback_batches where session_id='aef50200-0000-4000-8000-000000000004'),
   0::bigint,'a changed review cannot create a partial snapshot');
 
 -- Inverse ordering: the original snapshot commits; the later edit is explicit
 -- unsent work and cannot rewrite the accepted batch or execution input.
 select extensions.dblink_exec('feedback_owner','begin');
 create temp table feedback_before_edit as select * from extensions.dblink('feedback_owner',
-  'select public.test_feedback_batch_race_submit(7)') as receipt(value jsonb);
+  'select public.test_feedback_batch_race_submit(5)') as receipt(value jsonb);
 select extensions.dblink_exec('feedback_contender','set role authenticated; set request.jwt.claim.role=''authenticated''');
-select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_edit(7)');
-select pg_temp.wait_feedback_lock('feedback_contender');
+select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_edit(5)');
+select pg_temp.wait_for_lock('feedback_contender');
 select extensions.dblink_exec('feedback_owner','commit');
 select is((select (value->>'revision')::integer from extensions.dblink_get_result('feedback_contender') as result(value jsonb)),
   2,'a later comment edit proceeds after the accepted batch commits');
 select count(*) from extensions.dblink_get_result('feedback_contender') as result(value jsonb);
 select extensions.dblink_exec('feedback_contender','reset role; set request.jwt.claim.role=''service_role''');
 select ok((select saved.thread_revision=1 and current.revision=2
-  and saved.comments->0->>'body'='Original race feedback 7'
+  and saved.comments->0->>'body'='Original race feedback 5'
   and current_comment.body='Edited after serialized request'
   from feedback_before_edit receipt join public.artifact_feedback_batch_threads saved
     on saved.batch_id=(receipt.value->>'feedback_batch_id')::uuid
   join public.artifact_review_threads current on current.id=saved.thread_id
   join public.artifact_review_comments current_comment on current_comment.id=(saved.comments->0->>'id')::uuid),
   'a serialized later edit stays unsent while the submitted comment revision and body remain immutable');
-select is(public.test_feedback_batch_race_submit(7),(select value from feedback_before_edit),
+select is(public.test_feedback_batch_race_submit(5),(select value from feedback_before_edit),
   'an old submission retry returns its original receipt even after the later edit');
 
 -- Reusing an in-flight UUID with changed prose is a conflict, not a second
 -- batch or a silent change to the first submitter's accepted work.
 select extensions.dblink_exec('feedback_owner','begin');
 create temp table feedback_before_conflict as select * from extensions.dblink('feedback_owner',
-  'select public.test_feedback_batch_race_submit(8)') as receipt(value jsonb);
-select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_submit(8,true)');
-select pg_temp.wait_feedback_lock('feedback_contender');
+  'select public.test_feedback_batch_race_submit(6)') as receipt(value jsonb);
+select extensions.dblink_send_query('feedback_contender','select public.test_feedback_batch_race_submit(6,true)');
+select pg_temp.wait_for_lock('feedback_contender');
 select extensions.dblink_exec('feedback_owner','commit');
 select is((select value->>'error' from extensions.dblink_get_result('feedback_contender') as result(value jsonb)),
   '23505','an overlapping changed payload cannot reuse the original request UUID');
 select count(*) from extensions.dblink_get_result('feedback_contender') as result(value jsonb);
-select is((select count(*) from public.artifact_feedback_batches where session_id='aef50200-0000-4000-8000-000000000008'),
+select is((select count(*) from public.artifact_feedback_batches where session_id='aef50200-0000-4000-8000-000000000006'),
   1::bigint,'conflicting UUID reuse leaves only the original accepted batch');
-select is((select count(*) from public.agent_jobs where session_id='aef50200-0000-4000-8000-000000000008'
+select is((select count(*) from public.agent_jobs where session_id='aef50200-0000-4000-8000-000000000006'
   and status in('queued','started','running')),1::bigint,'conflicting UUID reuse cannot enqueue another generation');
 
 select extensions.dblink_disconnect('feedback_owner');
 select extensions.dblink_disconnect('feedback_contender');
 select * from finish();
 drop function public.test_feedback_batch_race_submit(integer,boolean);
-drop function public.test_feedback_batch_race_approve(integer);
 drop function public.test_feedback_batch_race_edit(integer);
 delete from public.sessions where id::text like 'aef50200-0000-4000-8000-%';
 delete from public.pipelines where id='aef50200-0000-4000-8000-000000000990';

@@ -1,6 +1,5 @@
 {
   "approval_handoff_concurrency.sql": 3.3,
-  "approver_eligibility.sql": 0.1,
   "artifact_feedback_batches.sql": 1.6,
   "artifact_feedback_batches_concurrency.sql": 0.9,
   "artifact_review_idempotency.sql": 0.1,
