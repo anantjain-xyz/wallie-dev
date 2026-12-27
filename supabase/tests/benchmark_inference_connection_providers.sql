@@ -6,105 +6,25 @@ set local request.jwt.claim.role = 'service_role';
 -- Benchmark inference connections belong to an inference provider. Storage,
 -- the current connection, every pin site and the relay lookup are scoped to
 -- the provider. A second provider exists only inside this transaction.
-create function pg_temp.icp_id(slot integer) returns uuid language sql immutable as $$
+create function pg_temp.live_id(slot integer) returns uuid language sql immutable as $$
   select ('73800000-0000-4000-9000-' || lpad(slot::text, 12, '0'))::uuid
 $$;
 
-insert into auth.users(id, email) values (pg_temp.icp_id(1), 'benchmark-connection-providers@example.test');
-insert into public.workspaces(id, slug, name)
-values (pg_temp.icp_id(11), 'benchmark-connection-providers', 'Benchmark connection providers test');
-insert into public.workspace_members(id, workspace_id, user_id, kind, role)
-values (pg_temp.icp_id(21), pg_temp.icp_id(11), pg_temp.icp_id(1), 'human', 'owner');
+\ir fixtures/benchmark_replay.psql
 
-create temp table icp_scope as
-select workspace_id, id as factory_id, pg_temp.icp_id(1) as owner_id
-from public.factories where workspace_id = pg_temp.icp_id(11) and is_default;
-
-insert into public.pipelines(id, workspace_id, factory_id, name)
-select pg_temp.icp_id(40), workspace_id, factory_id, 'Connection provider pipeline' from icp_scope;
-insert into public.pipeline_stages(id, workspace_id, pipeline_id, position, slug, name, prompt_template_md)
-values (pg_temp.icp_id(41), pg_temp.icp_id(11), pg_temp.icp_id(40), 1, 'review', 'Review', 'Review the task.');
-insert into public.github_installations(id, workspace_id, installation_id, installation_url, app_id, target_type, target_name, permissions)
-values (pg_temp.icp_id(35), pg_temp.icp_id(11), 73800001, 'https://example.test/install', 7380,
-  'Organization', 'Connection provider fixture', '{"contents":"write","pull_requests":"write"}');
-insert into public.github_repositories(id, workspace_id, factory_id, github_installation_id, repo_id, name, full_name,
-  private, html_url, default_branch)
-select pg_temp.icp_id(42), workspace_id, factory_id, pg_temp.icp_id(35), 73800002,
-  'connection-provider-fixture', 'fixture/connection-provider', true, 'https://example.test/connection-provider', 'main'
-from icp_scope;
-with definition as (
-  select scope.*, jsonb_build_object(
-    'schemaVersion', 1, 'kind', 'serial', 'pipelineId', pg_temp.icp_id(40), 'repositoryId', pg_temp.icp_id(42),
-    'sandboxProvider', 'vercel', 'agent', jsonb_build_object(
-      'provider','codex','model','gpt-4.1-2025-04-14','concurrencyLimit',2),
-    'stages', jsonb_build_array(jsonb_build_object('id', pg_temp.icp_id(41), 'slug','review'))
-  )::text as body from icp_scope scope
-)
-insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json,
-  canonical_digest, created_by)
-select pg_temp.icp_id(43), workspace_id, factory_id, 1, body,
-  encode(sha256(convert_to(body, 'UTF8')), 'hex'), owner_id from definition;
-
--- The source session finished its run and was approved.
-insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
-  factory_definition_provenance, factory_definition_revision_id, phase_status)
-select pg_temp.icp_id(44), workspace_id, factory_id, 1, 'Synthetic replay source', pg_temp.icp_id(40),
-  pg_temp.icp_id(41), 'pinned', pg_temp.icp_id(43), 'approved' from icp_scope;
-insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count, finished_at)
-values (pg_temp.icp_id(45), pg_temp.icp_id(11), pg_temp.icp_id(44), pg_temp.icp_id(41),
-  'review', 'manual_run', 'success', 1, clock_timestamp());
-insert into public.agent_runs(id, workspace_id, session_id, agent_job_id, stage_id, stage_slug, run_type,
-  model_provider, model_name, status, attempt_count, finished_at)
-values (pg_temp.icp_id(46), pg_temp.icp_id(11), pg_temp.icp_id(44), pg_temp.icp_id(45), pg_temp.icp_id(41),
-  'review', 'project', 'codex', 'gpt-4.1-2025-04-14', 'success', 1, clock_timestamp());
-create temp table icp_task as
-select revision.* from icp_scope scope
-cross join lateral public.create_factory_benchmark_task(scope.workspace_id, scope.factory_id, scope.owner_id,
-  pg_temp.icp_id(46), 'Synthetic connection provider replay', 'Keep the frozen acceptance criteria.', '{}', 'eligible') revision;
-insert into public.factory_benchmark_task_inputs(task_id, workspace_id, factory_id, source_run_id, source_session_id,
-  source_job_id, source_attempt_count, definition_revision_id, repository_id, checkout_sha)
-select task_id, workspace_id, factory_id, pg_temp.icp_id(46), pg_temp.icp_id(44), pg_temp.icp_id(45), 1,
-  pg_temp.icp_id(43), pg_temp.icp_id(42), repeat('a', 40) from icp_task;
-create temp table icp_suite as
-select suite.* from icp_scope scope cross join icp_task task
-cross join lateral public.save_factory_benchmark_suite_revision(scope.workspace_id, scope.factory_id,
-  scope.owner_id, 'Connection provider suite', 'regression', p_task_revision_ids => array[task.id]) suite;
-create temp table icp_policy as
-select policy.* from icp_scope scope
-cross join lateral public.publish_factory_benchmark_replay_policy(scope.workspace_id, scope.factory_id,
-  scope.owner_id, 'blocked') policy;
-
-insert into public.workspace_vercel_sandbox_connections(workspace_id, connection_revision, encrypted_token, team_id, project_id)
-values (pg_temp.icp_id(11), pg_temp.icp_id(50), 'synthetic-encrypted-token', 'team_icp', 'prj_icp');
-insert into public.sandbox_capability_checks(id, workspace_id, github_repository_id, agent_provider, agent_model,
-  sandbox_provider, sandbox_id, sandbox_connection_revision, sandbox_vercel_team_id, sandbox_vercel_project_id, status, capabilities)
-select pg_temp.icp_id(config.slot), pg_temp.icp_id(11), pg_temp.icp_id(42), config.harness, config.model,
-  'vercel', 'sbx_icp_capability', pg_temp.icp_id(50), 'team_icp', 'prj_icp', 'success',
-  (select jsonb_object_agg(key, jsonb_build_object('ok', true, 'detail', config.cli))
-    from unnest(array['agentCli','git','node','packageManager','playwrightPackage','chromium',
-      'screenshotSmoke','codexExternalSandbox']) capability(key))
-from (values (51, 'codex', 'gpt-4.1-2025-04-14', 'codex-cli 0.88.0'),
-  (52, 'opencode', 'openai/gpt-4.1-2025-04-14', '1.2.27')) config(slot, harness, model, cli);
-
-create function pg_temp.icp_profile() returns jsonb language sql immutable as $$
-  select jsonb_build_object(
-    'image', 'vcr.vercel.com/example/managed@sha256:' || repeat('d', 64),
-    'codex', jsonb_build_object('cliVersion','0.88.0','cliDigest',repeat('c',64)),
-    'opencode', jsonb_build_object('cliVersion','1.2.27','cliDigest',repeat('e',64)))
-$$;
 create function pg_temp.icp_connect(provider text) returns jsonb language sql as $$
   select public.configure_factory_benchmark_inference_connection(scope.workspace_id, scope.factory_id, scope.owner_id,
-    'synthetic-encrypted-key-' || coalesce(provider, 'default'), pg_temp.icp_profile(), p_provider_id => provider)
-  from icp_scope scope
+    'synthetic-encrypted-key-' || coalesce(provider, 'default'), pg_temp.live_profile(), p_provider_id => provider)
+  from live_scope scope
 $$;
 create function pg_temp.icp_read(provider text) returns jsonb language sql as $$
   select public.read_factory_benchmark_inference_connection(scope.workspace_id, scope.factory_id, scope.owner_id,
     p_provider_id => provider)
-  from icp_scope scope
+  from live_scope scope
 $$;
 create function pg_temp.icp_active() returns table(provider_id text, id uuid) language sql as $$
   select connection.provider_id, connection.id from internal.factory_benchmark_inference_connections connection
-  join icp_scope scope on (connection.workspace_id, connection.factory_id) = (scope.workspace_id, scope.factory_id)
+  join live_scope scope on (connection.workspace_id, connection.factory_id) = (scope.workspace_id, scope.factory_id)
   where connection.revoked_at is null
 $$;
 
@@ -138,7 +58,7 @@ select is(pg_temp.icp_read(null)->>'id', (select receipt->>'id' from icp_first),
 select is(pg_temp.icp_read('openai'), pg_temp.icp_read(null), 'naming the qualified provider reads the same connection');
 select is(
   (select public.read_factory_benchmark_inference_connection(scope.workspace_id, scope.factory_id, scope.owner_id)
-    from icp_scope scope), pg_temp.icp_read(null), 'the three-argument read still resolves');
+    from live_scope scope), pg_temp.icp_read(null), 'the three-argument read still resolves');
 
 select throws_ok($$select pg_temp.icp_connect('deepseek')$$, '22023',
   'The benchmark inference provider is not registered.', 'an unregistered provider cannot be connected');
@@ -175,40 +95,40 @@ select ok((select connection.revoked_at is not null from internal.factory_benchm
   'the replaced revision is revoked, not rewritten');
 select throws_ok($$insert into internal.factory_benchmark_inference_connections(workspace_id, factory_id, provider_id,
       sandbox_connection_revision, encrypted_api_key, profile, created_by)
-    select workspace_id, factory_id, 'fixture-provider', pg_temp.icp_id(50), 'duplicate', pg_temp.icp_profile(), owner_id
-    from icp_scope$$, '23505', null, 'a provider cannot have two current connections in one factory');
+    select workspace_id, factory_id, 'fixture-provider', pg_temp.live_id(50), 'duplicate', pg_temp.live_profile(), owner_id
+    from live_scope$$, '23505', null, 'a provider cannot have two current connections in one factory');
 select throws_ok($$insert into internal.factory_benchmark_inference_connections(workspace_id, factory_id, provider_id,
       sandbox_connection_revision, encrypted_api_key, profile, created_by)
-    select workspace_id, factory_id, 'deepseek', pg_temp.icp_id(50), 'unregistered', pg_temp.icp_profile(), owner_id
-    from icp_scope$$, '23503', null, 'a connection cannot name an unregistered provider');
+    select workspace_id, factory_id, 'deepseek', pg_temp.live_id(50), 'unregistered', pg_temp.live_profile(), owner_id
+    from live_scope$$, '23503', null, 'a connection cannot name an unregistered provider');
 
 -- Pin sites. Live candidates, schedules and trials run on the qualified
 -- runner, so only its provider's connection can be pinned.
 create function pg_temp.icp_freeze(slot integer) returns jsonb language sql as $$
   select public.freeze_factory_benchmark_experiment_axes(scope.workspace_id, scope.factory_id, scope.owner_id,
-    pg_temp.icp_id(slot), suite.id, policy.id,
-    (select jsonb_agg(jsonb_build_object('definitionRevisionId', pg_temp.icp_id(43),
-      'qualificationId', pg_temp.icp_id(qualification), 'workerRuntime', 'workerd') order by qualification)
+    pg_temp.live_id(slot), suite.id, policy.id,
+    (select jsonb_agg(jsonb_build_object('definitionRevisionId', pg_temp.live_id(43),
+      'qualificationId', pg_temp.live_id(qualification), 'workerRuntime', 'workerd') order by qualification)
      from (values (51),(52)) checked(qualification)), 2, 311, 120000)
-  from icp_scope scope cross join icp_suite suite cross join icp_policy policy
+  from live_scope scope cross join live_suite suite cross join live_policy policy
 $$;
 create function pg_temp.icp_schedule(slot integer, connection_id uuid) returns jsonb language sql as $$
-  select public.configure_factory_benchmark_live_schedule(scope.workspace_id, scope.factory_id, pg_temp.icp_id(slot),
+  select public.configure_factory_benchmark_live_schedule(scope.workspace_id, scope.factory_id, pg_temp.live_id(slot),
     scope.owner_id, connection_id, 0.50, 0, 1.00, 3, 4)
-  from icp_scope scope
+  from live_scope scope
 $$;
 
 select is(
-  (select count(*) from icp_scope scope cross join icp_suite suite
+  (select count(*) from live_scope scope cross join live_suite suite
     cross join lateral internal.factory_benchmark_axis_profiles(scope.workspace_id, scope.factory_id, suite.id) profile
     where profile.worker_runtime = 'workerd'),
-  (select count(*) from icp_scope scope cross join icp_suite suite
+  (select count(*) from live_scope scope cross join live_suite suite
     cross join lateral internal.factory_benchmark_node_axis_profiles(scope.workspace_id, scope.factory_id, suite.id) node),
   'another provider''s current connection adds no Workerd axis profile');
 select is(pg_temp.icp_freeze(80)->>'expectedTrialCount', '4', 'a live matrix freezes beside another provider');
 select set_eq(
   $$select candidate.live_inference_connection_revision from public.factory_benchmark_experiment_candidates candidate
-    where candidate.experiment_id = pg_temp.icp_id(80)$$,
+    where candidate.experiment_id = pg_temp.live_id(80)$$,
   $$select (receipt->>'id')::uuid from icp_current$$,
   'frozen live candidates pin the qualified provider''s connection');
 
@@ -220,21 +140,21 @@ select is(pg_temp.icp_schedule(80, (select (receipt->>'id')::uuid from icp_curre
 
 select public.save_execution_policy(scope.workspace_id, scope.owner_id, 0,
   '{"version":1,"maxRepairAttempts":0,"maxExecutionMs":180000,"maxTotalTokens":15,"maxCostUsd":null}'::jsonb)
-from icp_scope scope;
+from live_scope scope;
 update public.agent_jobs set scheduled_at = clock_timestamp() + interval '1 hour' where status = 'queued';
 select is(public.reconcile_factory_benchmark_schedules(10), 1, 'reconciliation admits a live cell');
 create temp table icp_trial as
-select trial.* from public.factory_benchmark_trials trial where trial.workspace_id = pg_temp.icp_id(11);
+select trial.* from public.factory_benchmark_trials trial where trial.workspace_id = pg_temp.live_id(11);
 select is((select inference_connection_revision from icp_trial), (select (receipt->>'id')::uuid from icp_current),
   'the admitted trial pins the runner provider''s connection');
 
 create function pg_temp.icp_admit(connection_id uuid) returns uuid language sql as $$
   select (internal.admit_factory_benchmark_live_trial(scope.workspace_id, scope.factory_id, scope.owner_id,
     cell.trial_id, cell.task_revision_id, policy.id, policy.policy_digest, cell.candidate_key,
-    pg_temp.icp_id(50), connection_id)).id
-  from icp_scope scope cross join icp_policy policy
+    pg_temp.live_id(50), connection_id)).id
+  from live_scope scope cross join live_policy policy
   cross join lateral (select frozen.* from public.factory_benchmark_experiment_trials frozen
-    where frozen.experiment_id = pg_temp.icp_id(80)
+    where frozen.experiment_id = pg_temp.live_id(80)
       and not exists (select 1 from public.factory_benchmark_trials known where known.id = frozen.trial_id)
     order by frozen.trial_id limit 1) cell
 $$;
@@ -251,7 +171,7 @@ select throws_ok(
 -- trial runner's provider; both the runner start and the relay fail closed.
 select ok(public.revoke_factory_benchmark_inference_connection(scope.workspace_id, scope.factory_id, scope.owner_id,
   (other.receipt->>'id')::uuid), 'the second provider''s connection is revoked')
-from icp_scope scope cross join icp_other other;
+from live_scope scope cross join icp_other other;
 create function pg_temp.icp_mislabel(provider text) returns void language sql as $$
   update internal.factory_benchmark_inference_connections set provider_id = provider
   where id = (select inference_connection_revision from icp_trial)
@@ -280,7 +200,7 @@ select (receipt#>>'{identity,trialId}')::uuid as trial_id, (receipt#>>'{identity
 from icp_started;
 select ok(public.arm_factory_benchmark_live_sandbox_binding(trial_id, job_id, run_id, attempt_count, repeat('7', 64),
   clock_timestamp() + interval '20 seconds'), 'the canary arms') from icp_live;
-select ok(public.consume_factory_benchmark_live_sandbox_binding(repeat('7', 64), 'team_icp', 'prj_icp', 'sbx_icp_signed'),
+select ok(public.consume_factory_benchmark_live_sandbox_binding(repeat('7', 64), 'team_live', 'prj_live', 'sbx_icp_signed'),
   'the signed sandbox binds');
 select is((public.open_factory_benchmark_replay_execution(t.workspace_id, t.factory_id, t.actor_user_id, t.id,
   t.task_revision_id, t.policy_revision_id, t.policy_digest, repeat('a', 64))).id, t.id, 'the replay opens')
@@ -289,14 +209,14 @@ select ok(public.enable_factory_benchmark_live_inference(trial_id, job_id, run_i
   repeat('b', 64), repeat('c', 64), repeat('a', 64)), 'inference is enabled') from icp_live;
 
 select pg_temp.icp_mislabel('fixture-provider');
-select is(public.begin_factory_benchmark_inference_request('team_icp', 'prj_icp', 'sbx_icp_signed', repeat('d', 64)),
+select is(public.begin_factory_benchmark_inference_request('team_live', 'prj_live', 'sbx_icp_signed', repeat('d', 64)),
   null::jsonb, 'the relay gets no permit for a connection of another provider');
 select is((select count(*) from internal.factory_benchmark_inference_requests request
     join icp_live live on live.trial_id = request.trial_id), 0::bigint,
   'a refused permit reserves no inference request');
 select pg_temp.icp_mislabel('openai');
 create temp table icp_permit as
-select public.begin_factory_benchmark_inference_request('team_icp', 'prj_icp', 'sbx_icp_signed', repeat('d', 64))
+select public.begin_factory_benchmark_inference_request('team_live', 'prj_live', 'sbx_icp_signed', repeat('d', 64))
   as receipt;
 select is((select receipt->>'providerId' from icp_permit), 'openai', 'the relay permit reports the connection provider');
 select is((select receipt->>'encryptedApiKey' from icp_permit), 'synthetic-encrypted-key-openai',
@@ -306,7 +226,7 @@ select is((select receipt->>'encryptedApiKey' from icp_permit), 'synthetic-encry
 -- Workerd profile to pin.
 select ok(public.revoke_factory_benchmark_inference_connection(scope.workspace_id, scope.factory_id, scope.owner_id,
   (current.receipt->>'id')::uuid), 'the qualified provider''s connection is revoked')
-from icp_scope scope cross join icp_current current;
+from live_scope scope cross join icp_current current;
 select is(pg_temp.icp_connect('fixture-provider')->>'providerId', 'fixture-provider',
   'the second provider reconnects');
 select throws_ok($$select pg_temp.icp_freeze(81)$$, 'PT422', 'A candidate lacks a current compatible capability check.',
