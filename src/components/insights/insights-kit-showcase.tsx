@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+
 import { ColumnChart, ScatterChart } from "@/components/insights/charts";
 import {
   FilterBar,
@@ -38,6 +42,8 @@ const inFlightNow = Date.UTC(2026, 9, 21, 18, 36);
 const inFlightStart = inFlightNow - 60 * minute;
 
 export function InsightsKitShowcase() {
+  const [comparison, setComparison] = useState("previous");
+  const [environment, setEnvironment] = useState("staging");
   const throughput = compareMeasures(64, 52, { better: "higher" });
   const leadTime = compareMeasures(93_600, 111_600, { better: "lower", format: "dur" });
   const rate = compareMeasures(0.79, 0.83, { better: "higher", mode: "points" });
@@ -85,7 +91,8 @@ export function InsightsKitShowcase() {
             { label: "Previous 21 days", value: "previous" },
             { label: "No comparison", value: "none" },
           ]}
-          value="previous"
+          onValueChange={setComparison}
+          value={comparison}
         />
         <FilterSelect
           label="Environment"
@@ -93,7 +100,8 @@ export function InsightsKitShowcase() {
             { label: "staging", value: "staging" },
             { label: "production", value: "production" },
           ]}
-          value="staging"
+          onValueChange={setEnvironment}
+          value={environment}
         />
         <FilterChip count={9} href="?state=open" pressed>
           Open

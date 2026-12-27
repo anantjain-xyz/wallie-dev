@@ -1,4 +1,4 @@
-import type { CSSProperties, HTMLAttributes } from "react";
+import type { HTMLAttributes } from "react";
 
 import type { PipelinePhaseStatus } from "@/lib/pipeline/types";
 import type { Enums } from "@/lib/supabase/database.types";
