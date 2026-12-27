@@ -1,11 +1,10 @@
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, it, vi } from "vitest";
 
-import { isolatedGit } from "../../../test/support/isolated-git";
+import { git, isolatedGit } from "../../../test/support/isolated-git";
 
 import {
   deleteRetainedCheckpointRefWithWorkspace,
@@ -19,8 +18,6 @@ function fixture(namespace: (typeof retainedNamespaces)[number] = retainedNamesp
   const root = mkdtempSync(join(tmpdir(), "wallie-checkpoint-cleanup-"));
   const source = join(root, "source");
   const remote = join(root, "remote.git");
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   git("init", "-q", "--initial-branch=main", source);
   git("-C", source, "config", "user.name", "Checkpoint cleanup test");
   git("-C", source, "config", "user.email", "test@example.com");

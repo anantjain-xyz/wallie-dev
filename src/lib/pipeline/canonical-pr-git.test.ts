@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +5,7 @@ import { join } from "node:path";
 
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { isolatedGit } from "../../../test/support/isolated-git";
+import { git, isolatedGit } from "../../../test/support/isolated-git";
 
 import {
   CanonicalRefConflictError,
@@ -45,8 +44,6 @@ function fixture(refKind: "custom" | "legacy" = "custom") {
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const source = join(root, "source");
   const remote = join(root, "remote.git");
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const repoGit = (...args: string[]) => git("-C", source, ...args);
   git("init", "--quiet", "--initial-branch=main", source);
   repoGit("config", "user.name", "Canonical test");

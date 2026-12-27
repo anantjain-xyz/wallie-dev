@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -6,6 +6,9 @@ import { promisify } from "node:util";
 import { expect, vi } from "vitest";
 
 import type { GitExecutor, SourceGitWorkspace } from "@/lib/pipeline/source-delivery-git-core";
+
+export const git = (...args: string[]) =>
+  execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 /** Runs real Git in throwaway workspaces under `root`, with `remoteUrl` served by the bare repository `remote`. */
 export function isolatedGit(root: string, remote: string, remoteUrl: string) {
