@@ -175,6 +175,14 @@ select ok((select reclaim.turn_id = claim.turn_id and reclaim.attempt_id <> clai
 update claim set attempt_id = reclaim.attempt_id, lease_id = reclaim.lease_id from reclaim;
 select is(pg_temp.start_card((select card from interrupted))->>'status', 'started',
   'the next attempt starts the session of the stored card');
+select results_eq($$
+  select session.prompt_md, attribution.source
+  from internal.factory_request_attribution attribution join public.sessions session on session.id = attribution.session_id
+  where session.workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
+    and session.prompt_md in ('Add a CSV export of the sessions list.', 'Confirmed first.', 'Interrupted start.')
+  order by session.prompt_md$$,
+  $$values ('Add a CSV export of the sessions list.', 'bot'), ('Confirmed first.', 'browser'), ('Interrupted start.', 'bot')$$,
+  'sessions the worker starts are named bot, and one the member confirmed stays a browser request');
 set local role service_role;
 
 select throws_ok(

@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(98);
+select plan(99);
 
 \set op651_fixture_namespace 67700000
 \ir fixtures/factory_automation_dry_run.psql
@@ -380,6 +380,9 @@ select ok((select result = 'admitted' and session_id is not null and receipt.ser
   from internal.slack_connector_event_receipts receipt cross join slack_event_scope scope cross join slack_event_actors actor
   where event_id = 'root-mention' and actor.actor_id = 'U67700002'),
   'the durable Slack admission distinguishes the linked human, execution principal and budget payer');
+select is((select attribution.source from internal.slack_connector_event_receipts receipt
+  join internal.factory_request_attribution attribution using (session_id) where receipt.event_id = 'root-mention'),
+  'slack', 'a Slack mention names Slack as the source of its session');
 select ok((select count(*) = 1 and bool_and(event.result = 'expired' and event.body is null and event.lease_id is null)
   from internal.slack_connector_event_receipts event where event.event_id = 'expired-event'),
   'expired delivery records its outcome and scrubs retained content');

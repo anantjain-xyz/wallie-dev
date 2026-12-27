@@ -1760,7 +1760,7 @@ Cursor: start → after a session → start when a page has under 50 links. Issu
 | pending | Admit                                  | admitted                     | Workspace, factory, rule and row locks, `SKIP LOCKED` |
 | pending | Admit, a rule or authority check fails | denied                       |                                                       |
 
-**Invariants**: 1. settled rows are immutable (trigger); 2. an admitted row has one session and one mutation receipt (CHECK, request id is the occurrence id); 3. concurrency stays within `max_concurrent_sessions` (rule row lock); 4. `internal.factory_automation_admission_permits` rows exist only inside the admitting transaction. A replay returns the first receipt.
+**Invariants**: 1. settled rows are immutable (trigger); 2. an admitted row has one session and one mutation receipt (CHECK, request id is the occurrence id); 3. concurrency stays within `max_concurrent_sessions` (rule row lock); 4. `internal.factory_automation_admission_permits` rows exist only inside the admitting transaction; 5. an event caused by an automation session, an incident session or work delegated from either is denied `recursive_event`. A replay returns the first receipt.
 
 ### Monitoring binding
 
@@ -1779,7 +1779,7 @@ Cursor: start → after a session → start when a page has under 50 links. Issu
 | pending           | Admit                                             | admitted                  | Deployment, cause and authority unchanged                                                                            |
 | pending           | Admit, a check fails or 30 minutes pass           | denied                    | `monitor_unavailable`, `incident_expired`, `deployment_changed`, `incident_authority_unavailable`, `retry_exhausted` |
 
-**Invariants**: 1. one signal per scope and event id; a replay with another body digest is `ignored`; 2. a deployment caused by an incident session cannot open one; 3. `internal.factory_monitoring_admission_permits` rows exist only inside the admitting transaction. Lock conflicts at ingress return 503, and a replayed event returns its receipt.
+**Invariants**: 1. one signal per scope and event id; a replay with another body digest is `ignored`; 2. a deployment caused by an incident session, its delegated work or an automation that session caused cannot open one (`internal.factory_monitoring_cause_allowed`); 3. `internal.factory_monitoring_admission_permits` rows exist only inside the admitting transaction. Lock conflicts at ingress return 503, and a replayed event returns its receipt.
 
 ### Factory event subscription
 
@@ -1908,7 +1908,7 @@ Outcomes `pending`, `failed`, `unknown`, `succeeded`; any later revision can fol
 - `internal.linear_connector_notice_targets`: immutable send conditions.
 - `internal.factory_event_live_credentials`: view of live credentials.
 - `internal.factory_current_deployment_observations`: view of the highest revision per deployment. `internal.current_factory_linked_deployment_deliveries`: view of current successful deployments joined to exactly one current canonical merge of the same commit. `internal.current_factory_revert_relationships`: view of the latest revision per relationship.
-- `internal.factory_request_attribution`: immutable source (`browser`, `api` or `mcp`) of the command that created a session, written once per session from its first creation receipt (trigger `internal.capture_factory_request_attribution`).
+- `internal.factory_request_attribution`: immutable source (`browser`, `api`, `mcp`, `automation`, `incident`, `linear`, `github`, `slack` or `bot`) of what created a session, written once per session from its first creation receipt (trigger function `internal.capture_factory_request_attribution`, on the receipt and on the Linear and GitHub admissions stored after it). `bot` is a session the bot worker started; a card the member confirms is `browser`.
 - `internal.factory_automation_admission_permits`, `internal.factory_monitoring_admission_permits`: transaction-scoped.
 - `src/lib/factory-automations/{cron,schedule}.ts`, `src/lib/linear/state-spans.ts`, `src/lib/linear-routing/contracts.ts`: pure calculations.
 
