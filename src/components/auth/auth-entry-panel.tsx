@@ -15,8 +15,6 @@ const authErrorMessages = {
   captcha_failed: "The security check didn’t finish. Try sending the sign-in email again.",
   email_code_failed: "That code didn’t work. Check all 6 digits or request a new email.",
   email_sign_in_failed: "We couldn’t send the sign-in email. Check your address and try again.",
-  invalid_provider: "That sign-in method isn’t available. Use your email to sign in.",
-  oauth_sign_in_failed: "That sign-in method couldn’t start. Use your email to sign in.",
 } as const;
 
 /** Errors from a failed send, after which the form offers the same address again. */
@@ -107,20 +105,18 @@ export function AuthEntryPanel({
           </header>
 
           {showEmailCodeForm ? (
-            <>
-              <AuthForm
-                action="/auth/code"
-                ariaLabelledBy="sign-in-heading"
-                className="email-code-form grid gap-4"
-                feedback={feedback}
-                pendingLabel="Verifying code…"
-                submitLabel="Verify code"
-              >
-                <input type="hidden" name="next" value={next} />
-                {isSignUp ? <input type="hidden" name="mode" value="signup" /> : null}
-                <EmailCodeInputs />
-              </AuthForm>
-            </>
+            <AuthForm
+              action="/auth/code"
+              ariaLabelledBy="sign-in-heading"
+              className="email-code-form grid gap-4"
+              feedback={feedback}
+              pendingLabel="Verifying code…"
+              submitLabel="Verify code"
+            >
+              <input type="hidden" name="next" value={next} />
+              {isSignUp ? <input type="hidden" name="mode" value="signup" /> : null}
+              <EmailCodeInputs />
+            </AuthForm>
           ) : (
             <>
               <AuthForm

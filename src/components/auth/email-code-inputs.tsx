@@ -5,7 +5,6 @@ import { useRef } from "react";
 const CODE_LENGTH = 6;
 
 export type EmailCodeDigitUpdate = {
-  clearExistingDigits: boolean;
   digits: string;
   startIndex: number;
 };
@@ -18,7 +17,6 @@ export function getEmailCodeDigitUpdate(
 
   if (normalizedCompleteCode) {
     return {
-      clearExistingDigits: true,
       digits: normalizedCompleteCode,
       startIndex: 0,
     };
@@ -31,7 +29,6 @@ export function getEmailCodeDigitUpdate(
   }
 
   return {
-    clearExistingDigits: false,
     digits,
     startIndex,
   };
@@ -57,14 +54,6 @@ export function EmailCodeInputs() {
 
     if (!update) {
       return;
-    }
-
-    if (update.clearExistingDigits) {
-      inputRefs.current.forEach((input) => {
-        if (input) {
-          input.value = "";
-        }
-      });
     }
 
     update.digits.split("").forEach((digit, offset) => {

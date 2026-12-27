@@ -108,7 +108,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <div className={`${styles.tour} ${styles.shell}`}>
+        <div className={styles.shell}>
           <ConfigureChapter />
 
           <section className={styles.chapter} id="run" aria-labelledby="run-title" tabIndex={-1}>

@@ -6,12 +6,7 @@ const buildPrompt = scenario.stages[1].prompt;
 
 export function ImproveChapter() {
   return (
-    <section
-      className={`${styles.chapter} ${styles.improve}`}
-      id="improve"
-      aria-labelledby="improve-title"
-      tabIndex={-1}
-    >
+    <section className={styles.chapter} id="improve" aria-labelledby="improve-title" tabIndex={-1}>
       <div className={`${styles.chapterIndex} ${styles.technical}`}>
         <span className={styles.indexPin} aria-hidden="true">
           03

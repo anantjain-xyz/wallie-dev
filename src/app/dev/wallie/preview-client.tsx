@@ -9,14 +9,8 @@ import {
   wallieLookAt,
 } from "@/components/shared/wallie-attention";
 import { WallieAvatar, WallieBot } from "@/components/shared/wallie-avatar";
-import {
-  WALLIE_COLOR_VALUES,
-  WALLIE_COLORS,
-  WALLIE_LOOKS,
-  WALLIE_MOODS,
-  type WallieColor,
-  type WallieLook,
-} from "@/components/shared/wallie-looks";
+import { WALLIE_COLOR_VALUES, WALLIE_MOODS } from "@/components/shared/wallie-looks";
+import { BOT_COLORS, BOT_LOOKS, type BotColor, type BotLook } from "@/lib/bots/appearance";
 
 const LABELS: Record<WallieMood, string> = {
   idle: "Idle: nothing running",
@@ -30,7 +24,7 @@ const LABELS: Record<WallieMood, string> = {
 };
 
 const SIZES = [24, 32, 40, 48] as const;
-const SAMPLE_COLORS: WallieColor[] = ["indigo", "orange", "teal", "pink"];
+const SAMPLE_COLORS: BotColor[] = ["indigo", "orange", "teal", "pink"];
 
 const NAMES = [
   "Wallie",
@@ -59,8 +53,8 @@ const LIST_MOODS: WallieMood[] = ["idle", "working", "review", "idle", "thinking
 const ROWS = NAMES.map((name, index) => ({
   id: `bot-${index}`,
   name,
-  look: WALLIE_LOOKS[index % WALLIE_LOOKS.length]!,
-  color: WALLIE_COLORS[index % WALLIE_COLORS.length]!,
+  look: BOT_LOOKS[index % BOT_LOOKS.length]!,
+  color: BOT_COLORS[index % BOT_COLORS.length]!,
   mood: index === 0 ? "idle" : LIST_MOODS[index % LIST_MOODS.length]!,
 }));
 
@@ -72,7 +66,7 @@ const button =
 
 export function WalliePreview() {
   const [mood, setMood] = useState<WallieMood>("idle");
-  const [look, setLook] = useState<WallieLook>("classic");
+  const [look, setLook] = useState<BotLook>("classic");
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 p-6">
       <h1 className="text-2xl font-semibold">Wallie</h1>
@@ -117,9 +111,9 @@ export function WalliePreview() {
           Looks
         </h2>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {WALLIE_LOOKS.map((option, index) => (
+          {BOT_LOOKS.map((option, index) => (
             <li key={option} className={card} {...WALLIE_POKE_HOST}>
-              <span style={{ color: WALLIE_COLOR_VALUES[WALLIE_COLORS[index]!] }}>
+              <span style={{ color: WALLIE_COLOR_VALUES[BOT_COLORS[index]!] }}>
                 <WallieBot
                   look={option}
                   motionKey={`look-body-${option}`}
@@ -148,7 +142,7 @@ export function WalliePreview() {
           Colours and sizes
         </h2>
         <div className="ui-sheet grid gap-3 p-4">
-          {WALLIE_COLORS.map((color) => (
+          {BOT_COLORS.map((color) => (
             <div key={color} className="flex items-center gap-4" {...WALLIE_POKE_HOST}>
               <span className={`${label} w-14`}>{color}</span>
               {SIZES.map((size) => (
@@ -170,7 +164,7 @@ export function WalliePreview() {
           Avatar moods
         </h2>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Look">
-          {WALLIE_LOOKS.map((option) => (
+          {BOT_LOOKS.map((option) => (
             <button
               key={option}
               type="button"
