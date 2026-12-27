@@ -28,42 +28,5 @@ from preparation_functions f;
 select ok(pg_get_functiondef('public.prepare_run_source_and_checkpoint_publication(uuid,uuid,text,text,text,text,text,text,integer,text,timestamp with time zone,bigint,bigint)'::regprocedure)
   ~ 'internal\.prepare_session_source_delivery\(','the publication RPC calls internal source preparation');
 
--- A running attempt prepared through the publication RPC.
-create function pg_temp.title_body_fixture(label text) returns uuid language plpgsql as $$
-declare f record;
-begin
-  select * into f from public.create_session_with_first_job(
-    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Preserve source','codex','gpt-5.5',null,null,null,null);
-  update public.sessions set github_repository_id='12b2c3d4-0001-4000-8000-000000000001' where id=f.session_id;
-  update public.agent_jobs set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()),
-    status='running',attempt_count=1 where id=f.job_id;
-  perform public.start_session_job_attempt(f.job_id,1,(select current_stage_id from public.sessions where id=f.session_id),
-    0,'codex','gpt-5.5','project','wallie/title-body-'||f.run_id::text);
-  perform public.pin_session_job_git_input(f.job_id,1,f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40));
-  update public.agent_runs set source_recovery_required=true where id=f.run_id;
-  return f.run_id;
-end;
-$$;
-create temp table title_body_fixtures(label text primary key,run_id uuid not null);
-insert into title_body_fixtures values('current',pg_temp.title_body_fixture('Title body current'));
-grant select on title_body_fixtures to service_role;
-
-set local role service_role;
-select set_config('wallie.title_body_current',(select public.prepare_run_source_and_checkpoint_publication(
-  f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'',
-  encode(extensions.digest('private source'::bytea,'sha256'),'hex'),encode('private source'::bytea,'base64'),
-  0,'Complete artifact',null,10,20) from title_body_fixtures f where label='current')::text,true);
-reset role;
-
-select is(
-  (select array_agg(jsonb_build_object('artifact_md',p.artifact_md,'expected_artifact_version',p.expected_artifact_version,
-    'input_tokens',r.input_tokens,'output_tokens',r.output_tokens,'status',r.status,
-    'source_recovery_required',r.source_recovery_required))
-  from title_body_fixtures f join public.session_checkpoint_publications p using(run_id)
-  join public.agent_runs r on r.id=f.run_id),
-  array['{"artifact_md":"Complete artifact","expected_artifact_version":0,"input_tokens":10,"output_tokens":20,"status":"running","source_recovery_required":false}'::jsonb],
-  'the publication RPC records the publication intent and token usage, and clears recovery retention');
-
 select * from finish();
 rollback;

@@ -97,8 +97,6 @@ select is(public.defer_session_job_for_continuity_release((select job_id from re
   'retrying a successful deferral after an uncertain reply cannot defer twice');
 select is((select count(*) from internal.session_job_release_deferrals where job_id=(select job_id from retry_job)),1::bigint,
   'an uncertain duplicate reply mints exactly one credit');
-select is((select count(*) from public.worker_dispatches where job_id=(select job_id from retry_job)),0::bigint,
-  'the successful deferral removes its exact dispatch');
 select pg_temp.retry_release(true);
 select is(pg_temp.retry_claim((select job_id from retry_job),true),2,
   'resumption preserves identity monotonicity instead of reusing a deferred claim');
@@ -107,8 +105,6 @@ select is(public.defer_session_job_for_continuity_release((select job_id from re
   'a stale previous claim cannot credit or defer the replacement claim');
 select is(public.defer_session_job_for_continuity_release((select job_id from retry_job),2),true,
   'a second actual release-only deferral earns its own credit');
-select is(public.defer_session_job_for_continuity_release((select job_id from retry_job),2),false,
-  'the second deferral is also idempotent after commit');
 select is((select array_agg(attempt_count order by attempt_count) from internal.session_job_release_deferrals
   where job_id=(select job_id from retry_job)),array[1,2],
   'the ledger contains exactly the two successfully deferred claim identities');

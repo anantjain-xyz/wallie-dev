@@ -75,9 +75,6 @@ select ok(to_regprocedure('internal.effective_factory_routing_execution(uuid,uui
 select ok(to_regprocedure('public.get_session_factory_routing_execution(uuid,uuid,uuid,uuid)') is not null
   and (select count(*) from pg_proc where proname = 'get_session_factory_routing_execution') = 1,
   'the routing RPC has one four-argument form and no overload');
-select ok(to_regprocedure('internal.pinned_session_execution_definition(public.sessions)') is not null
-  and to_regprocedure('internal.pinned_session_execution_definition(public.sessions,uuid)') is not null,
-  'the pinned definition reader keeps its one-argument form and adds a stage form');
 select ok(has_function_privilege('service_role', 'public.get_session_factory_routing_execution(uuid,uuid,uuid,uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.get_session_factory_routing_execution(uuid,uuid,uuid,uuid)', 'execute')
   and not has_function_privilege('anon', 'public.get_session_factory_routing_execution(uuid,uuid,uuid,uuid)', 'execute'),

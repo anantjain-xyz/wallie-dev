@@ -22,8 +22,6 @@ from ids left join public.sessions session on session.workspace_id = ids.workspa
 group by ids.workspace_id
 on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 
--- ---------------------------------------------------------------- shape
-
 select ok(has_table_privilege('authenticated', 'public.factory_linear_stage_routing', 'SELECT')
   and not has_table_privilege('authenticated', 'public.factory_linear_stage_routing', 'INSERT')
   and not has_table_privilege('authenticated', 'public.factory_linear_stage_routing', 'UPDATE')
@@ -45,8 +43,6 @@ select is((select count(*) from public.factories factory
   where not exists (select 1 from public.factory_linear_stage_routing routing
     where (routing.workspace_id, routing.factory_id) = (factory.workspace_id, factory.id))),
   0::bigint, 'every factory has a stage routing row');
-
--- ------------------------------------------------------ second factory
 
 create temp table factory_b as
 select factory.id from ids
@@ -117,8 +113,6 @@ select ok((select options->'stages' @> '[{"slug": "triage"}, {"slug": "fix"}, {"
   cross join lateral internal.factory_linear_stage_route_options(ids.workspace_id, factory_b.id) options),
   'a published factory offers its own active revision stages');
 
--- --------------------------------------------------------- validation
-
 create function pg_temp.save_b(actor uuid, rework text, land text) returns public.factory_linear_stage_routing
 language sql as $$
   select public.save_factory_linear_stage_routing(ids.workspace_id, factory_b.id, actor, rework, land)
@@ -161,8 +155,6 @@ select ok((select land_stage_slug = 'land' and rework_stage_slug = 'build'
   from public.factory_linear_stage_routing where factory_id = (select default_factory_id from ids)),
   'saving one factory leaves the default factory''s routing unchanged');
 
--- ---------------------------------------------------------------- reads
-
 select ok((select (result->>'canManage')::boolean
     and result->'routing'->>'reworkStageSlug' = 'fix' and result->'routing'->>'landStageSlug' = 'ship'
     and jsonb_array_length(result->'stages') = 3 and result->>'revisionId' = (select revision_id::text from b)
@@ -180,8 +172,6 @@ select throws_ok($$select public.read_factory_linear_stage_routing(ids.workspace
     gen_random_uuid()) from ids cross join factory_b$$,
   '42501', null, 'a non-member cannot read routing');
 
--- ------------------------------------------------------------------ RLS
-
 set local role authenticated;
 set local "request.jwt.claim.role" = 'authenticated';
 set local "request.jwt.claim.sub" = 'a1b2c3d4-0002-4000-8000-000000000002';
@@ -197,8 +187,6 @@ select is((select count(*) from public.factory_linear_stage_routing
   2::bigint, 'a workspace owner sees every factory''s routing');
 reset role;
 set local "request.jwt.claim.role" = 'service_role';
-
--- ---------------------------------------------------- transition reader
 
 -- Each factory routes Rework to its own target: the default factory to
 -- `build`, factory B to `fix` (B's pipeline has no `build` stage).
@@ -240,8 +228,6 @@ select is((select run.stage_slug from public.agent_runs run join route_a on rout
 delete from public.factory_linear_stage_routing where factory_id = (select id from factory_b);
 select is((select outcome from pg_temp.route((select session_id from session_b), 'ROUTE-B', 'Merging', 2)),
   'observed', 'a factory with no routing row pauses at Merging (manual merge)');
-
--- ------------------------------------------------------------- backfill
 
 -- The migration copies each workspace's targets to its default factory only.
 delete from public.factory_linear_stage_routing where workspace_id = (select workspace_id from ids);

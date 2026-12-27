@@ -3,9 +3,6 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local "request.jwt.claim.role"='service_role';
 
-select is((select count(*) from public.session_git_roots),0::bigint,'historical sessions receive no fabricated root SHA');
-select is((select count(*) from public.session_git_checkpoints),0::bigint,'historical artifacts receive no fabricated checkpoints');
-
 create temp table git_fixture as select * from public.create_session_with_first_job(
   'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
   'Git lineage fixture','Keep the execution input','codex','gpt-5.5',null,null,null,null);

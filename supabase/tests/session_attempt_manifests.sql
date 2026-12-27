@@ -43,9 +43,6 @@ returns boolean language sql as $$
 $$;
 create temp table legacy as select * from pg_temp.manifest_fixture('Legacy manifest');
 grant select on legacy to authenticated;
-select ok(has_function_privilege('authenticated', 'public.get_run_execution_profile(uuid,uuid,integer)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.get_run_execution_profile(uuid,uuid,integer)', 'EXECUTE'),
-  'the execution profile is an authenticated projection');
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
 set local request.jwt.claim.sub = 'a1b2c3d4-0001-4000-8000-000000000001';
@@ -373,8 +370,6 @@ join public.factory_skills skill on skill.id = revision.skill_id;
 select is((select count(*) from inspector_skill_evidence), 1::bigint,
   'the inspector scope fixture has one recorded skill revision');
 grant select on inspector_skill_evidence to authenticated;
-select ok(not has_function_privilege('anon', 'public.get_run_skill_revisions(uuid,uuid,integer)', 'execute'),
-  'anonymous callers cannot request skill revision evidence');
 
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';

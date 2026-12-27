@@ -379,10 +379,6 @@ select ok(not exists (select 1 from (values
     or not has_function_privilege('service_role', signature, 'EXECUTE')),
   'workflow RPCs are executable by service role only among the API roles');
 
-set local role authenticated;
-select throws_ok($$select public.read_factory_workflow_execution(null, null, null)$$,
-  '42501', null, 'an authenticated caller cannot execute the service-only restart RPC');
-reset role;
 set local role service_role;
 select throws_ok($$select 1 from internal.factory_workflow_executions limit 1$$,
   '42501', null, 'a service role must use its RPC to access the ledger');

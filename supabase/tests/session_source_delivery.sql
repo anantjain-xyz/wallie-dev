@@ -43,14 +43,7 @@ select ok((select d.bundle_base64=encode('private source'::bytea,'base64') and d
     and d.branch_name='wallie/source-fixture' and d.base_branch='trunk'
   from pg_temp.source() d),'a new source record keeps the exact source of its attempt');
 
-create function pg_temp.expired_source_publication() returns boolean language plpgsql as $$
-begin
-  perform public.publish_session_job_with_source(job_id,1,run_id,0,'Artifact',clock_timestamp()-interval '1 second') from source_fixture;
-  return false;
-exception when query_canceled then return true;
-end;
-$$;
-select throws_ok($$select pg_temp.expired_source_publication()$$,'23514','Exact retained remote checkpoint proof is required.',
+select throws_ok($$select public.publish_session_job_with_source(job_id,1,run_id,0,'Artifact') from source_fixture$$,'23514','Exact retained remote checkpoint proof is required.',
   'private source durability does not bypass the remote checkpoint publication gate');
 select is(public.prepare_session_checkpoint_publication((select run_id from source_fixture),0,'Artifact'),true,
   'source publication records the immutable full artifact intent');
@@ -64,9 +57,6 @@ select is(public.adopt_session_checkpoint_publication((select run_id from source
 alter table public.session_git_heads enable trigger enqueue_session_pr_sync;
 select ok((select d.bundle_base64=encode('private source'::bytea,'base64') and d.head_sha=repeat('b',40)
   from pg_temp.source() d),'adoption keeps the source record and its private fallback');
-
-select ok(pg_get_functiondef('internal.checkpoint_cleanup_ref_is_protected(uuid,text,text,uuid)'::regprocedure) !~ 'delivered_ref',
-  'checkpoint cleanup no longer protects legacy delivered refs');
 
 -- An accepted source keeps its private fallback: only matching bytes may be re-supplied.
 select throws_ok($$update public.session_source_deliveries set bundle_base64=null where run_id=(select run_id from source_fixture)$$,

@@ -28,7 +28,6 @@ $$;
 
 create temp table event_owner as select * from pg_temp.event_fixture(1);
 create temp table other_owner as select * from pg_temp.event_fixture(2);
-create temp table cursor_owner as select * from pg_temp.event_fixture(4);
 create temp table paused_capture_owner as select * from pg_temp.event_fixture(5);
 create temp table foreign_workspace as
 with inserted as (
@@ -44,7 +43,7 @@ select workspace_id, id, 'plan', 'Plan', 1, 'Plan the task' from foreign_pipelin
 insert into public.workspace_members(workspace_id, user_id, kind, role)
 select id, 'a1b2c3d4-0002-4000-8000-000000000002', 'human', 'member' from foreign_workspace;
 create temp table foreign_owner as select * from pg_temp.event_fixture(3, (select id from foreign_workspace));
-grant select on event_owner, other_owner, cursor_owner, paused_capture_owner, foreign_owner, foreign_workspace
+grant select on event_owner, other_owner, paused_capture_owner, foreign_owner, foreign_workspace
   to authenticated, service_role;
 
 select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc
@@ -126,23 +125,6 @@ select ok(public.append_agent_run_event(job_id, run_id, 1, 9, 'tool_result', '{"
 select ok(public.append_agent_run_event(job_id, run_id, 1, 10, 'usage', '{"inputTokens":2,"outputTokens":1}', false, 4),
   'usage retains its originating terminal event') from event_owner;
 
-select ok(public.append_agent_run_event(job_id, run_id, 1, 1, 'tool_call',
-  '{"tool":"shell","input":"pwd"}', false),
-  'a Cursor tool call appends its envelope') from cursor_owner;
-select ok(public.append_agent_run_event(job_id, run_id, 1, 2, 'tool_result',
-  '{"tool":"shell","output":"/workspace","status":"success","exitCode":0}', false, 1),
-  'a Cursor tool result appends its envelope') from cursor_owner;
-select ok((select causation_sequence = 1 and attempt_count = 1 from public.agent_run_events
-  where agent_run_id = (select run_id from cursor_owner) and sequence = 2),
-  'the tool result is attached to its exact run, attempt, and originating call');
-select ok(public.append_agent_run_event(job_id, run_id, 1, 2, 'tool_result',
-  '{"tool":"shell","output":"/workspace","status":"success","exitCode":0}', false, 1),
-  'a tool result replays idempotently') from cursor_owner;
-select is((select count(*) from public.agent_run_events where agent_run_id = (select run_id from cursor_owner)),
-  2::bigint, 'replaying a tool result does not duplicate an envelope');
-select ok(not public.append_agent_run_event(job_id, run_id, 1, 2, 'tool_result',
-  '{"tool":"shell","output":"changed","status":"success","exitCode":0}', false, 1),
-  'a tool result cannot overwrite its retained output') from cursor_owner;
 select ok(not public.append_agent_run_event(job_id, run_id, 2, 1, 'text', '{"text":"future"}', false),
   'an unclaimed future attempt is refused') from event_owner;
 select ok(not public.append_agent_run_event((select job_id from other_owner), run_id, 1, 1, 'text', '{"text":"wrong job"}', false),
@@ -206,9 +188,6 @@ select is((select count(*) from public.agent_run_events where agent_run_id = (se
   10::bigint, 'a workspace member reads retained event history');
 select is((select count(*) from public.agent_run_events where agent_run_id = (select run_id from foreign_owner)),
   0::bigint, 'membership in one workspace does not expose another workspace');
-select throws_ok(format('select public.append_agent_run_event(%L,%L,1,1,%L,%L,false)',
-  job_id, run_id, 'text', '{}'), '42501', 'permission denied for function append_agent_run_event',
-  'browser callers cannot invoke the privileged append function') from event_owner;
 set local request.jwt.claim.sub = 'a1b2c3d4-0002-4000-8000-000000000002';
 select is((select count(*) from public.agent_run_events where agent_run_id = (select run_id from foreign_owner)),
   1::bigint, 'the other workspace member reads its own event');

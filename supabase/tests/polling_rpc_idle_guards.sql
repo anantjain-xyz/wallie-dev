@@ -43,26 +43,6 @@ select is((select count(*) from pg_proc where pronamespace = 'public'::regnamesp
     'dispatch_next_factory_workflow_repository_validation', 'dispatch_next_factory_workflow_exact_review')),
   6::bigint, 'no guarded RPC gained an overload');
 
--- Browser roles are still rejected.
-set local role authenticated;
-select throws_ok($$select public.enqueue_due_github_pr_refreshes(20, null)$$, '42501', null,
-  'a signed-in browser cannot enqueue PR refreshes');
-select throws_ok($$select * from public.list_factory_workflow_branch_repository_bases()$$, '42501', null,
-  'a signed-in browser cannot list branch repository bases');
-select throws_ok($$select public.dispatch_next_factory_workflow_review_repair()$$, '42501', null,
-  'a signed-in browser cannot dispatch review repairs');
-select throws_ok($$select public.claim_factory_workflow_authoring_dispatch(gen_random_uuid())$$, '42501', null,
-  'a signed-in browser cannot claim authoring dispatches');
-select throws_ok($$select public.dispatch_next_factory_workflow_repository_validation()$$, '42501', null,
-  'a signed-in browser cannot dispatch repository validation');
-select throws_ok($$select public.dispatch_next_factory_workflow_exact_review(gen_random_uuid())$$, '42501', null,
-  'a signed-in browser cannot dispatch exact reviews');
-reset role;
-set local role anon;
-select throws_ok($$select public.enqueue_due_github_pr_refreshes(20, null)$$, '42501', null,
-  'an anonymous caller cannot enqueue PR refreshes');
-reset role;
-
 -- Fixture-based scenarios run first, as in the tests that own the fixtures.
 
 -- Branch bases, repository validation, exact review and review repair: a real

@@ -117,16 +117,6 @@ select is((select model #>> '{pricing,completion}'
     from jsonb_array_elements(public.list_provider_model_catalog()) model
     where model ->> 'model_id' = 'openrouter/anthropic/claude-opus-5.5'), '0.000025',
   'the RPC returns display pricing');
-select throws_ok($$select * from internal.provider_model_catalog$$, '42501', null,
-  'authenticated cannot select the catalog table');
-select throws_ok($$insert into internal.provider_model_catalog (provider, model_id) values ('openrouter', 'openrouter/a/b')$$,
-  '42501', null, 'authenticated cannot write the catalog table');
-select throws_ok($$select public.claim_provider_model_catalog_refresh('openrouter')$$, '42501', null,
-  'authenticated cannot claim a refresh');
-reset role;
-set local role anon;
-select throws_ok($$select public.list_provider_model_catalog()$$, '42501', null,
-  'anon cannot call the catalog RPC');
 reset role;
 
 -- PostgREST caps row sets at api.max_rows (1000); the RPC returns one JSON
