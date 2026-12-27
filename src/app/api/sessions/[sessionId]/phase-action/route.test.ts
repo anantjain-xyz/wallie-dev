@@ -394,6 +394,32 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     );
   });
 
+  it("records auth, lookup, authorization, rate-limit, and mutation timing spans", async () => {
+    vi.stubEnv("WALLIE_TIMING_LOGS", "1");
+    const timingLog = vi.spyOn(console, "info").mockImplementation(() => undefined);
+
+    await POST(
+      makeRequest({ action: "reject", feedbackText: "Needs sharper scope.", version: 1 }),
+      routeContext(),
+    );
+
+    expect(timingLog).toHaveBeenCalledWith(
+      "[server-timing]",
+      expect.objectContaining({
+        name: "session.phase-action",
+        segments: expect.arrayContaining([
+          expect.objectContaining({ name: "auth" }),
+          expect.objectContaining({ name: "lookup" }),
+          expect.objectContaining({ name: "authorization" }),
+          expect.objectContaining({ name: "rate-limit" }),
+          expect.objectContaining({ name: "mutation" }),
+          expect.objectContaining({ name: "mutation.result" }),
+        ]),
+      }),
+    );
+    vi.unstubAllEnvs();
+  });
+
   const submission = {
     requestId: "e1b2c3d4-0001-4000-8000-000000000001",
     expectedReviewRevision: 4,
@@ -631,4 +657,29 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       error: "The workflow is still starting. Refresh this review after it starts, then approve.",
     });
   });
+
+  it.each([
+    ["42501", 403, "forbidden", "You do not have access"],
+    ["PT409", 409, "blocking_review", "Resolve or supersede"],
+    ["PT422", 422, "invalid_state", "Request a scope revision"],
+    ["PT423", 409, "invalid_state", "Answer the current clarification"],
+    ["PT412", 409, "stale_version", "This review changed"],
+  ])(
+    "returns a deterministic approval failure for %s",
+    async (errorCode, status, code, message) => {
+      mocked.handleApproval.mockResolvedValue({
+        success: false,
+        errorCode,
+        error: "Database conflict",
+      });
+      const response = await POST(makeRequest({ action: "approve", version: 1 }), routeContext());
+      expect(response.status).toBe(status);
+      const payload = await response.json();
+      expect(payload.code).toBe(code);
+      expect(payload.error).toContain(message);
+      expect(mocked.handleApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ expectedReviewRevision: 7 }),
+      );
+    },
+  );
 });

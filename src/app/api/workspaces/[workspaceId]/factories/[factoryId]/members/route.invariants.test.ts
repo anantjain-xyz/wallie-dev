@@ -60,6 +60,7 @@ describe("factory membership refusals", () => {
           expect(archived.save.status).toBe(409);
           expect(lastManager.save.status).toBe(422);
           expect(archived.save.error).not.toBe(lastManager.save.error);
+          expect(lastManager.save.error).toMatch(/Assign another factory manager/);
           for (const method of ["remove", "save"] as const) {
             expect(archived[method].error).not.toBe(generic[method].error);
             expect(lastManager[method].error).not.toBe(generic[method].error);

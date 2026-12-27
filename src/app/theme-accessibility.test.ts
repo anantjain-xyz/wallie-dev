@@ -240,6 +240,8 @@ describe("shared interaction accessibility tokens", () => {
       /@media \(pointer: coarse\), \(max-width: 767px\) \{\s*:where\(\s*input:not\(([^)]*)\),\s*select,\s*textarea\s*\):not\(([^)]*)\) \{\s*font-size: 16px;\s*\}/u,
     );
     expect(rule).not.toBeNull();
+    expect(rule?.[1]).toContain('[type="checkbox"]');
+    expect(rule?.[1]).toContain('[type="radio"]');
     // Larger display fields (the 22px code and session title inputs) keep their size.
     expect(rule?.[2]).toContain('[class*="text-[2"]');
   });
