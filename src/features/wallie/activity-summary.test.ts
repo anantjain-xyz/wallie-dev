@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  connectionStateCopy,
   currentOperationLabel,
   isRunActivityStalled,
   lastActivityTimestamp,
@@ -81,14 +80,12 @@ describe("activity-summary helpers", () => {
     ).toBe(false);
   });
 
-  it("labels operations and connection states with distinct copy", () => {
+  it("labels operations with distinct copy", () => {
     expect(currentOperationLabel({ run: run({ status: "queued" }), stalled: false })).toBe(
       "Queued",
     );
     expect(currentOperationLabel({ run: run(), stalled: true })).toBe("No recent activity");
     expect(currentOperationLabel({ run: run(), stalled: false })).toBe("Working");
-    expect(connectionStateCopy("reconnecting")).toContain("Reconnecting");
-    expect(connectionStateCopy("recovered")).toContain("restored");
   });
 
   it.each([

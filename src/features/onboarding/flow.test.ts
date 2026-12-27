@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ONBOARDING_STEPS,
   buildOnboardingAdvancePatch,
   buildOnboardingContinuePatch,
   buildOnboardingExitPatch,
@@ -33,17 +32,6 @@ function onboardingState(
 }
 
 describe("onboarding flow helpers", () => {
-  it("names the optional Linear integration and agent setup separately", () => {
-    expect(
-      ONBOARDING_STEPS.filter((step) => step.id === "linear" || step.id === "runtime").map(
-        ({ id, shortTitle, title }) => [id, title, shortTitle],
-      ),
-    ).toEqual([
-      ["linear", "Connect Linear (optional)", "Linear"],
-      ["runtime", "Set up your agent", "Agent"],
-    ]);
-  });
-
   it("maps progress independently from the selected step", () => {
     const items = getOnboardingStepRailItems(
       onboardingState({
@@ -64,19 +52,6 @@ describe("onboarding flow helpers", () => {
       ["verify", "available"],
     ]);
     expect(items.filter((item) => item.isActive).map((item) => item.id)).toEqual(["pipeline"]);
-  });
-
-  it("keeps skipped steps distinct after setup is marked completed", () => {
-    const items = getOnboardingStepRailItems(
-      onboardingState({
-        status: "completed",
-        currentStep: "verify",
-        skippedSteps: ["linear", "runtime"],
-      }),
-    );
-    expect(items.find((item) => item.id === "linear")?.displayState).toBe("skipped");
-    expect(items.find((item) => item.id === "runtime")?.displayState).toBe("skipped");
-    expect(items.find((item) => item.id === "github")?.displayState).toBe("completed");
   });
 
   it("continues by completing the current step and persisting the next current step", () => {

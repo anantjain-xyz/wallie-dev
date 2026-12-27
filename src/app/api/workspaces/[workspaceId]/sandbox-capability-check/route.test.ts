@@ -31,6 +31,7 @@ vi.mock("@/lib/sandbox-capabilities/server", () => ({
   startSandboxCapabilityCheck: mocked.startSandboxCapabilityCheck,
 }));
 
+import { workspaceAccess } from "@/app/api/workspace-route.fixtures";
 import { GET, POST } from "./route";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -49,15 +50,7 @@ function routeContext() {
 }
 
 function grantAccess() {
-  mocked.requireWorkspaceAccessById.mockResolvedValue({
-    context: {
-      currentMember: { id: "member-1", is_active: true, kind: "human", role: "owner" },
-      supabase: {},
-      user: { id: "user-1" },
-      workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
-    },
-    ok: true,
-  });
+  mocked.requireWorkspaceAccessById.mockResolvedValue(workspaceAccess(WORKSPACE_ID));
 }
 
 describe("POST /api/workspaces/[workspaceId]/sandbox-capability-check", () => {

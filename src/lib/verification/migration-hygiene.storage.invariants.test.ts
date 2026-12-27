@@ -38,7 +38,7 @@ const flagged = (diagnostics: readonly { code: string; file: string }[]) =>
   diagnostics.map(({ code, file }) => `${code} ${file}`).sort();
 
 describe("migration version uniqueness", () => {
-  // Fix: 06e257ed (#184), c7810831 (#199), 9337075d (#253)
+  // Fix: b1977eaf (#70), 06e257ed (#184), c7810831 (#199), 9337075d (#253)
   it("reports every migration whose version another file shares, and no other, in any directory listing", () => {
     // How many files carry each version, shuffled into one listing.
     const listing = versions(1, 8).chain((unique) =>

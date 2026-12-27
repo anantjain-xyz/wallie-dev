@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { SupabasePublicConfig } from "@/lib/supabase/config";
 import type { Database } from "@/lib/supabase/database.types";
 import { reviewEvidenceDeliverySchema } from "./review-evidence-contracts";
+import { realtimeClient } from "./supabase-realtime.fixtures";
 import { useReviewEvidence } from "./use-review-evidence";
 
 const mocked = vi.hoisted(() => ({
@@ -102,25 +103,6 @@ function delivery(
     },
     sourceObservationId: "44444444-4444-4444-8444-444444444444",
   });
-}
-
-function realtimeClient() {
-  const channel = {
-    on: vi.fn().mockReturnThis(),
-    subscribe: vi.fn().mockReturnThis(),
-  };
-  const client = {
-    auth: {
-      getSession: vi.fn().mockResolvedValue({
-        data: { session: { access_token: "session-token" } },
-        error: null,
-      }),
-    },
-    realtime: { setAuth: vi.fn().mockResolvedValue(undefined) },
-    channel: vi.fn(() => channel),
-    removeChannel: vi.fn(),
-  };
-  return { client: client as unknown as SupabaseClient<Database>, calls: client, channel };
 }
 
 afterEach(() => {

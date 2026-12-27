@@ -44,16 +44,7 @@ function announcedStatuses(pair: (typeof statusPairs)[number]) {
 }
 
 describe("the status of a session", () => {
-  // Fix: 04295d99 (#459)
-  it("reads the same in the sessions list and on the pipeline board for every phase and newest run", () => {
-    for (const pair of statusPairs) {
-      const { board, list } = announcedStatuses(pair);
-      expect(board, JSON.stringify(pair)).toHaveLength(1);
-      expect(list, JSON.stringify(pair)).toEqual(board);
-    }
-  });
-
-  // Fix: 82eb72de (#1048)
+  // Fixes: 04295d99 (#459), 82eb72de (#1048)
   it("shows a rejected session with a queued, started or running run as in progress on the list and the board, and otherwise lets only a failed run override the phase, or a canceled one a rejection", () => {
     const LABELS = {
       approved: "Approved",

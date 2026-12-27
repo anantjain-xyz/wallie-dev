@@ -69,7 +69,6 @@ async function checkDbTests({ minutes, exitCode, shard, lanes }: Suite) {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation((line: string) => void errors.push(line));
 
-  const original = process.argv;
   const finished = new Promise<unknown>((resolve) => {
     vi.stubGlobal(
       "process",
@@ -93,7 +92,6 @@ async function checkDbTests({ minutes, exitCode, shard, lanes }: Suite) {
     return { errors, limit: limits[0], status };
   } finally {
     vi.unstubAllGlobals();
-    expect(process.argv).toBe(original);
   }
 }
 

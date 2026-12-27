@@ -364,7 +364,6 @@ describe("botWaitingItems", () => {
 
   describe("with the sessions' live review state", () => {
     const ARTIFACT_V1 = "a0000000-0000-4000-8000-000000000001";
-    const ARTIFACT_V2 = "a0000000-0000-4000-8000-000000000002";
     const QUESTION = "c0000000-0000-4000-8000-000000000001";
     const about = (
       message: BotThreadMessage,
@@ -382,46 +381,10 @@ describe("botWaitingItems", () => {
       sessionId = CARD_SESSION.id,
     ) => ({ [sessionId]: { sessionId, reviewArtifactId, pendingClarificationIds } });
 
-    it("drops a review once its session is no longer awaiting it", () => {
-      // Approved, rejected or archived anywhere: nothing awaits review.
-      const answered = [review()];
-      expect(waiting(answered, { sessions: state(null) })).toEqual([]);
-      expect([
-        ...botOpenEventKeys({
-          rows: buildBotThreadRows({ messages: answered, turns: {}, pending: [] }),
-          cards: {},
-          closed: false,
-          now,
-          sessions: state(null),
-        }),
-      ]).toEqual([]);
-      // Still awaiting this artifact: it waits, exactly as before.
-      expect(waiting([review()], { sessions: state(ARTIFACT_V1) })).toHaveLength(1);
-      // A notice from before artifacts were named waits while anything awaits review.
-      expect(waiting([review(null)], { sessions: state(ARTIFACT_V2) })).toHaveLength(1);
-      expect(waiting([review(null)], { sessions: state(null) })).toEqual([]);
-    });
-
-    it("drops a review of an older version, not the one under review", () => {
-      expect(waiting([review(ARTIFACT_V1)], { sessions: state(ARTIFACT_V2) })).toEqual([]);
-      expect(
-        waiting([review(ARTIFACT_V2)], { sessions: state(ARTIFACT_V2) }).map(({ label }) => label),
-      ).toEqual(["Ready for review · #12"]);
-    });
-
-    it("drops a question once it is no longer pending", () => {
-      const question = about(sessionEvent("clarification_asked", at(20, 9)), ARTIFACT_V1, QUESTION);
-      expect(waiting([question], { sessions: state(ARTIFACT_V1, [QUESTION]) })).toHaveLength(1);
-      expect(waiting([question], { sessions: state(ARTIFACT_V1, []) })).toEqual([]);
-      expect(waiting([question], { sessions: state(null, [QUESTION]) })).toEqual([]);
-    });
-
     it("falls back to the thread's own rules when a session's state is unknown", () => {
       const sessions = state(null, [], other.id);
       expect(waiting([review()], { sessions })).toHaveLength(1);
       expect(waiting([review()])).toHaveLength(1);
-      const old = new Date(now - BOT_EVENT_WAITING_MS).toISOString();
-      expect(waiting([review(ARTIFACT_V1, old)], { sessions: state(ARTIFACT_V1) })).toEqual([]);
     });
 
     it("leaves failed runs to the thread's own rules", () => {

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceSubNavigation } from "@/components/app-shell/workspace-subnavigation";
+import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { OnThisPage } from "@/components/ui/page-sections-client";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
@@ -39,28 +40,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-beforeAll(() => {
-  class ResizeObserverStub {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  }
-  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-  vi.stubGlobal("PointerEvent", MouseEvent);
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    value: vi.fn().mockImplementation((query: string) => ({
-      addEventListener: vi.fn(),
-      matches: false,
-      media: query,
-      removeEventListener: vi.fn(),
-    })),
-  });
-  Element.prototype.scrollIntoView = vi.fn();
-});
+setUpOverlayDom();
 
 afterEach(() => {
-  cleanup();
   navigate.mockClear();
   window.location.hash = "";
 });

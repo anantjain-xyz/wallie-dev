@@ -124,63 +124,26 @@ it("keeps a conflicted draft, shows the latest text, and retries only from the r
   });
 });
 
-it("warns about leaving with an unsaved draft without losing the text", async () => {
+it.each([
+  [
+    { kind: "revise", agentId, revision: 2, prompt: "Starting prompt" },
+    "Leave without saving this prompt?",
+  ],
+  [{ kind: "create" }, "Leave without creating this agent?"],
+] as const)("names what an unsaved draft would lose", async (form, title) => {
   render(
     <>
       <Link href="/w/release/agents">Back to agents</Link>
-      <AgentPromptForm
-        {...scope}
-        form={{ kind: "revise", agentId, revision: 2, prompt: "Starting prompt" }}
-      />
+      <AgentPromptForm {...scope} form={form} />
     </>,
     { wrapper: PortalRootProvider },
   );
-  const textarea = screen.getByRole("textbox", { name: "Implementation prompt" });
-  const unload = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
-  expect(unload()).toBe(true);
-  fireEvent.change(textarea, { target: { value: "Keep my changes" } });
-  expect(unload()).toBe(false);
-  expect(fireEvent.click(screen.getByRole("link", { name: "Back to agents" }))).toBe(false);
-  const dialog = await screen.findByRole("alertdialog", {
-    name: "Leave without saving this prompt?",
+  fireEvent.change(screen.getByRole("textbox", { name: "Implementation prompt" }), {
+    target: { value: "Unsaved" },
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
-  expect(push).not.toHaveBeenCalled();
-  expect(textarea).toHaveValue("Keep my changes");
   fireEvent.click(screen.getByRole("link", { name: "Back to agents" }));
-  fireEvent.click(
-    within(
-      await screen.findByRole("alertdialog", { name: "Leave without saving this prompt?" }),
-    ).getByRole("button", { name: "Discard and leave" }),
-  );
-  expect(push).toHaveBeenCalledWith("/w/release/agents");
-  push.mockClear();
-  fireEvent.change(textarea, { target: { value: "Starting prompt" } });
-  expect(unload()).toBe(true);
-});
-
-it("asks in a dialog before a link leaves a new agent that is not created yet", async () => {
-  render(
-    <>
-      <Link href="/w/release/agents">Back to agents</Link>
-      <AgentPromptForm {...scope} form={{ kind: "create" }} />
-    </>,
-    { wrapper: PortalRootProvider },
-  );
-  const name = screen.getByLabelText("Agent name");
-  const leave = () => fireEvent.click(screen.getByRole("link", { name: "Back to agents" }));
-  const answer = async (button: string) => {
-    const title = "Leave without creating this agent?";
-    const dialog = await screen.findByRole("alertdialog", { name: title });
-    fireEvent.click(within(dialog).getByRole("button", { name: button }));
-  };
-  fireEvent.change(name, { target: { value: "Reviewer" } });
-  leave();
-  await answer("Keep editing");
-  expect(push).not.toHaveBeenCalled();
-  expect(name).toHaveValue("Reviewer");
-  leave();
-  await answer("Discard and leave");
+  const dialog = await screen.findByRole("alertdialog", { name: title });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
   expect(push).toHaveBeenCalledExactlyOnceWith("/w/release/agents");
 });
 

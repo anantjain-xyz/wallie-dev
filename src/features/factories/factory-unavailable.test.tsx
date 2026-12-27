@@ -13,19 +13,6 @@ describe("FactoryUnavailable", () => {
     activeFactories.mockReset().mockResolvedValue([{ id: "fictional-active", status: "active" }]);
   });
 
-  it("links to the workspace-scoped aggregate sessions view without a detail id", async () => {
-    const html = renderToStaticMarkup(
-      await FactoryUnavailable({ title: "Agents", workspaceSlug: "acme" }),
-    );
-
-    expect(html).toContain("Factory unavailable");
-    expect(html).toContain("View all sessions");
-    expect(html).toContain('href="/w/acme/sessions?factory=all"');
-    expect(html).not.toContain("agentId=");
-    expect(html).not.toContain("scorerId=");
-    expect(html).not.toContain("sessionId=");
-  });
-
   it("renders optional recovery actions in the page header", async () => {
     const html = renderToStaticMarkup(
       await FactoryUnavailable({
@@ -36,6 +23,7 @@ describe("FactoryUnavailable", () => {
     );
 
     expect(html).toContain("Switch factory");
+    expect(html).toContain("View all sessions");
   });
 
   it("asks for access instead of linking to another blocked page when there are no active factories", async () => {

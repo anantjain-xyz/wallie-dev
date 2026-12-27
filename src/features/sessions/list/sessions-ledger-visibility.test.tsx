@@ -1,189 +1,75 @@
 // @vitest-environment jsdom
 
-import { act, useEffect, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
-import { describe, expect, it } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { useEffect, type ReactNode } from "react";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   SessionsLedgerVisibilityProvider,
   useSessionsLedgerVisibility,
 } from "@/features/sessions/list/sessions-ledger-visibility";
 
-function Harness({
-  onReady,
-}: {
-  onReady: (api: { hideSession: (id: string) => void; hiddenCount: number }) => void;
-}) {
+const latest: { current: ReturnType<typeof useSessionsLedgerVisibility> } = { current: null };
+function Probe() {
   const visibility = useSessionsLedgerVisibility();
   useEffect(() => {
-    if (!visibility) return;
-    onReady({
-      hideSession: visibility.hideSession,
-      hiddenCount: visibility.hiddenCount,
-    });
-  }, [onReady, visibility]);
-  return <div data-testid="children">rows</div>;
+    latest.current = visibility;
+  }, [visibility]);
+  return null;
 }
 
-function renderProvider(sessionIds: readonly string[], child: ReactNode) {
-  return (
-    <SessionsLedgerVisibilityProvider
-      emptyFallback={<div data-testid="empty">empty</div>}
-      sessionIds={sessionIds}
-    >
-      {child}
-    </SessionsLedgerVisibilityProvider>
-  );
-}
+const ledger = (sessionIds: readonly string[], rows: ReactNode = null) => (
+  <SessionsLedgerVisibilityProvider emptyFallback={<p>empty</p>} sessionIds={sessionIds}>
+    <Probe />
+    {rows}
+  </SessionsLedgerVisibilityProvider>
+);
+
+afterEach(cleanup);
 
 describe("SessionsLedgerVisibilityProvider", () => {
-  it("ignores stale hidden ids from a prior result set", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
+  it("ignores stale hidden ids from a prior result set", () => {
+    const { rerender } = render(ledger(["a", "b"], <p>rows</p>));
+    act(() => latest.current!.hideSession("a"));
 
-    const latest = {
-      current: null as {
-        hideSession: (id: string) => void;
-        hiddenCount: number;
-      } | null,
-    };
+    rerender(ledger(["c"], <p>rows</p>));
 
-    await act(async () => {
-      root.render(
-        renderProvider(
-          ["a", "b"],
-          <Harness
-            onReady={(api) => {
-              latest.current = api;
-            }}
-          />,
-        ),
-      );
-    });
-
-    expect(latest.current).not.toBeNull();
-    await act(async () => {
-      latest.current!.hideSession("a");
-    });
-
-    await act(async () => {
-      root.render(
-        renderProvider(
-          ["c"],
-          <Harness
-            onReady={(api) => {
-              latest.current = api;
-            }}
-          />,
-        ),
-      );
-    });
-
-    expect(container.querySelector('[data-testid="empty"]')).toBeNull();
-    expect(container.querySelector('[data-testid="children"]')).not.toBeNull();
-    expect(latest.current?.hiddenCount).toBe(0);
-
-    root.unmount();
-    container.remove();
+    expect(screen.queryByText("empty")).toBeNull();
+    expect(screen.getByText("rows")).toBeTruthy();
+    expect(latest.current!.hiddenCount).toBe(0);
   });
 
-  it("keeps row islands mounted under the empty presentation", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
-
-    const latest = {
-      current: null as {
-        hideSession: (id: string) => void;
-        showSession: (id: string) => void;
-        hiddenCount: number;
-      } | null,
-    };
-
-    function DualHarness({
-      onReady,
-    }: {
-      onReady: (api: {
-        hideSession: (id: string) => void;
-        showSession: (id: string) => void;
-        hiddenCount: number;
-      }) => void;
-    }) {
-      const visibility = useSessionsLedgerVisibility();
-      useEffect(() => {
-        if (!visibility) return;
-        onReady({
-          hideSession: visibility.hideSession,
-          showSession: visibility.showSession,
-          hiddenCount: visibility.hiddenCount,
-        });
-      }, [onReady, visibility]);
-      return (
+  it("keeps row islands mounted under the empty presentation", () => {
+    render(
+      ledger(
+        ["a", "b"],
         <>
-          <div data-testid="row-a">a</div>
-          <div data-testid="row-b">b</div>
-        </>
-      );
-    }
-
-    await act(async () => {
-      root.render(
-        renderProvider(
-          ["a", "b"],
-          <DualHarness
-            onReady={(api) => {
-              latest.current = api;
-            }}
-          />,
-        ),
-      );
-    });
-
-    expect(latest.current).not.toBeNull();
-    await act(async () => {
+          <p>row a</p>
+          <p>row b</p>
+        </>,
+      ),
+    );
+    const rows = [screen.getByText("row a"), screen.getByText("row b")];
+    act(() => {
       latest.current!.hideSession("a");
       latest.current!.hideSession("b");
     });
 
-    expect(container.querySelector('[data-testid="empty"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="row-a"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="row-b"]')).not.toBeNull();
+    expect(screen.getByText("empty")).toBeTruthy();
+    expect(rows.map((row) => row.isConnected)).toEqual([true, true]);
 
-    await act(async () => {
-      latest.current!.showSession("a");
-    });
+    act(() => latest.current!.showSession("a"));
 
-    expect(container.querySelector('[data-testid="empty"]')).toBeNull();
-    expect(container.querySelector('[data-testid="row-a"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="row-b"]')).not.toBeNull();
-
-    root.unmount();
-    container.remove();
+    expect(screen.queryByText("empty")).toBeNull();
+    expect(rows.map((row) => row.isConnected)).toEqual([true, true]);
   });
 
-  it("marks only sessions that join the result set after it first rendered as arrivals", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
-    let isArrival: ((id: string) => boolean) | null = null;
-    function Probe() {
-      isArrival = useSessionsLedgerVisibility()?.isArrival ?? null;
-      return null;
-    }
+  it("marks only sessions that join the result set after it first rendered as arrivals", () => {
+    const { rerender } = render(ledger(["a", "b"]));
+    rerender(ledger(["c", "a", "b"]));
 
-    await act(async () => {
-      root.render(renderProvider(["a", "b"], <Probe />));
-    });
-    await act(async () => {
-      root.render(renderProvider(["c", "a", "b"], <Probe />));
-    });
-
-    expect(isArrival!("a")).toBe(false);
-    expect(isArrival!("b")).toBe(false);
-    expect(isArrival!("c")).toBe(true);
-
-    root.unmount();
-    container.remove();
+    expect(latest.current!.isArrival("a")).toBe(false);
+    expect(latest.current!.isArrival("b")).toBe(false);
+    expect(latest.current!.isArrival("c")).toBe(true);
   });
 });

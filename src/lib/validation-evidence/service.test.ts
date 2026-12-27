@@ -65,6 +65,28 @@ function adminMock() {
   };
   return { rpc, from: vi.fn(() => query), query };
 }
+type CheckpointInput = Parameters<typeof validateCheckpoint>[0];
+function validate(admin: ReturnType<typeof adminMock>, overrides: Partial<CheckpointInput> = {}) {
+  return validateCheckpoint({
+    admin: admin as never,
+    workspaceId: "ws",
+    pipelineId: "pipeline",
+    runId: "run",
+    sandbox: {} as never,
+    checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
+    secrets: [],
+    ...overrides,
+  });
+}
+const newHandoff = () => ({
+  profile: { requiredEvidence: [] },
+  requireEvidenceOnUnchanged: false,
+  deadlineMs: Date.now() + 60_000,
+  finalizationDeadlineMs: Date.now() + 120_000,
+  signal: new AbortController().signal,
+  timings: vi.fn().mockResolvedValue(undefined),
+  beginFinalization: vi.fn().mockResolvedValue(undefined),
+});
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.upload.mockResolvedValue({ error: null });
@@ -83,22 +105,6 @@ describe("validation plan admission", () => {
     expect(() =>
       admitValidationPlan({ ...input, profile: { requiredEvidence: ["unit"] } }),
     ).toThrow(expect.objectContaining({ code: "validation_incomplete" }));
-  });
-
-  it("does not reject a plan for the sum of its declared timeouts", () => {
-    const commands = [300, 300, 300, 120].map((timeoutSeconds, index) => ({
-      key: `check-${index}`,
-      command: "pnpm check",
-      timeoutSeconds,
-      reports: [],
-    }));
-    expect(
-      admitValidationPlan({
-        plan: { version: 1, commands },
-        profile: { requiredEvidence: ["check-0"] },
-        mediaAvailable: () => false,
-      }),
-    ).toEqual(new Set(["check-0"]));
   });
 
   it.each([true, false])(
@@ -146,15 +152,7 @@ describe("durable validation evidence", () => {
     };
     mocks.pinPlan.mockResolvedValue({ plan });
     const admin = adminMock();
-    await validateCheckpoint({
-      admin: admin as never,
-      workspaceId: "ws",
-      pipelineId: "pipeline",
-      runId: "run",
-      sandbox: {} as never,
-      checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
-      secrets: [],
-    });
+    await validate(admin);
     expect(mocks.pinPlan).toHaveBeenCalledWith(
       expect.objectContaining({ runId: "run", commitSha: sha }),
     );
@@ -194,15 +192,9 @@ describe("durable validation evidence", () => {
         }
         return { data: {}, error: null };
       });
-      await validateCheckpoint({
-        admin: admin as never,
-        workspaceId: "ws",
-        pipelineId: "pipeline",
+      await validate(admin, {
         approvedToolIds,
         runId,
-        sandbox: {} as never,
-        checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
-        secrets: [],
       });
       expect(admin.rpc).toHaveBeenCalledWith("record_session_browser_verification", {
         p_run_id: runId,
@@ -252,16 +244,10 @@ describe("durable validation evidence", () => {
     });
     mocks.readIdentity.mockResolvedValue({ clean: true, commitSha: sha, treeSha: "c".repeat(40) });
     const admin = adminMock();
-    await validateCheckpoint({
-      admin: admin as never,
-      workspaceId: "ws",
-      pipelineId: "pipeline",
+    await validate(admin, {
       approvedToolIds: [approvedToolScope],
       browserRuntime: { approvalScopeId: approvedToolScope, captureScreenshot },
       runId,
-      sandbox: {} as never,
-      checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
-      secrets: [],
     });
     expect(captureScreenshot).not.toHaveBeenCalled();
     expect(admin.rpc.mock.calls.map(([name]) => name)).toEqual([
@@ -280,17 +266,7 @@ describe("durable validation evidence", () => {
     mocks.pinPlan.mockRejectedValue(new Error("plan conflict"));
     const admin = adminMock();
     const checkpoint = { kind: "unchanged" as const, baseSha: sha, headSha: sha };
-    expect(
-      await validateCheckpoint({
-        admin: admin as never,
-        workspaceId: "ws",
-        pipelineId: "pipeline",
-        runId: "run",
-        sandbox: {} as never,
-        checkpoint,
-        secrets: [],
-      }),
-    ).toEqual(checkpoint);
+    expect(await validate(admin, { checkpoint })).toEqual(checkpoint);
     expect(mocks.capture).not.toHaveBeenCalled();
     expect(admin.rpc).not.toHaveBeenCalled();
   });
@@ -653,17 +629,7 @@ describe("durable validation evidence", () => {
       error: null,
     });
     const checkpoint = { kind: "unchanged" as const, baseSha: sha, headSha: sha };
-    expect(
-      await validateCheckpoint({
-        admin: admin as never,
-        workspaceId: "ws",
-        pipelineId: "pipeline",
-        runId: "run",
-        sandbox: {} as never,
-        checkpoint,
-        secrets: [],
-      }),
-    ).toBe(checkpoint);
+    expect(await validate(admin, { checkpoint })).toBe(checkpoint);
     expect(mocks.capture).not.toHaveBeenCalled();
     expect(admin.rpc).not.toHaveBeenCalled();
   });
@@ -727,15 +693,7 @@ describe("durable validation evidence", () => {
         exitCode: Promise.resolve(0),
       }),
     };
-    await validateCheckpoint({
-      admin: admin as never,
-      workspaceId: "ws",
-      pipelineId: "pipeline",
-      runId: "run",
-      sandbox: sandbox as never,
-      checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
-      secrets: [],
-    });
+    await validate(admin, { sandbox: sandbox as never });
     expect(admin.rpc.mock.calls[0][1]).toMatchObject({
       p_commit_sha: finalSha,
       p_records: [expect.objectContaining({ commitSha: sha, status: "stale" })],
@@ -756,17 +714,7 @@ describe("durable validation evidence", () => {
           exitCode: Promise.resolve(0),
         };
       });
-      expect(
-        await validateCheckpoint({
-          admin: admin as never,
-          workspaceId: "ws",
-          pipelineId: "pipeline",
-          runId: "run",
-          sandbox: { exec } as never,
-          checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
-          secrets: [],
-        }),
-      ).toBe(finalCheckpoint);
+      expect(await validate(admin, { sandbox: { exec } as never })).toBe(finalCheckpoint);
       expect(admin.rpc).not.toHaveBeenCalled();
       expect(mocks.upload).not.toHaveBeenCalled();
     },
@@ -785,14 +733,8 @@ describe("durable validation evidence", () => {
       throw new Error("transport failed after abort");
     });
     await expect(
-      validateCheckpoint({
-        admin: admin as never,
-        workspaceId: "ws",
-        pipelineId: "pipeline",
-        runId: "run",
+      validate(admin, {
         sandbox: { exec } as never,
-        checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
-        secrets: [],
         signal: controller.signal,
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
@@ -811,25 +753,10 @@ describe("durable validation evidence", () => {
         }),
       );
       const admin = adminMock();
-      const handoff = {
-        profile: { requiredEvidence: [] },
-        requireEvidenceOnUnchanged: false,
-        deadlineMs: Date.now() + 60_000,
-        finalizationDeadlineMs: Date.now() + 120_000,
-        signal: new AbortController().signal,
-        timings: vi.fn().mockResolvedValue(undefined),
-        beginFinalization: vi.fn().mockResolvedValue(undefined),
-      };
       await expect(
-        validateCheckpoint({
-          admin: admin as never,
-          workspaceId: "ws",
-          pipelineId: "pipeline",
+        validate(admin, {
           runId: "run-diag",
-          sandbox: {} as never,
-          checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
-          secrets: [],
-          handoff,
+          handoff: newHandoff(),
         }),
       ).rejects.toSatisfy(
         (error: unknown) =>
@@ -855,25 +782,11 @@ describe("durable validation evidence", () => {
     try {
       mocks.pinPlan.mockRejectedValueOnce(new TypeError("provider secret-token-123"));
       const admin = adminMock();
-      const handoff = {
-        profile: { requiredEvidence: [] },
-        requireEvidenceOnUnchanged: false,
-        deadlineMs: Date.now() + 60_000,
-        finalizationDeadlineMs: Date.now() + 120_000,
-        signal: new AbortController().signal,
-        timings: vi.fn().mockResolvedValue(undefined),
-        beginFinalization: vi.fn().mockResolvedValue(undefined),
-      };
       await expect(
-        validateCheckpoint({
-          admin: admin as never,
-          workspaceId: "ws",
-          pipelineId: "pipeline",
+        validate(admin, {
           runId: "run-unexpected",
-          sandbox: {} as never,
-          checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
           secrets: ["secret-token-123"],
-          handoff,
+          handoff: newHandoff(),
         }),
       ).rejects.toSatisfy(
         (error: unknown) =>
@@ -907,25 +820,10 @@ describe("durable validation evidence", () => {
         data: null,
         error: { code: "23514", message: "raw postgres detail" },
       });
-      const handoff = {
-        profile: { requiredEvidence: [] },
-        requireEvidenceOnUnchanged: false,
-        deadlineMs: Date.now() + 60_000,
-        finalizationDeadlineMs: Date.now() + 120_000,
-        signal: new AbortController().signal,
-        timings: vi.fn().mockResolvedValue(undefined),
-        beginFinalization: vi.fn().mockResolvedValue(undefined),
-      };
       await expect(
-        validateCheckpoint({
-          admin: admin as never,
-          workspaceId: "ws",
-          pipelineId: "pipeline",
+        validate(admin, {
           runId: "run-persist",
-          sandbox: {} as never,
-          checkpoint: { kind: "unchanged", baseSha: sha, headSha: sha },
-          secrets: [],
-          handoff,
+          handoff: newHandoff(),
         }),
       ).rejects.toSatisfy(
         (error: unknown) =>

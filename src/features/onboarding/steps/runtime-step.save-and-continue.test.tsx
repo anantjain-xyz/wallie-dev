@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ import { PortalRootProvider } from "@/components/ui/portal-root";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { verificationData } from "@/features/onboarding/fixtures";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
+import { stepFooter as footer } from "@/features/onboarding/step-footer.fixtures";
 import type { OnboardingStepProps } from "@/features/onboarding/steps/types";
 import { DEFAULT_WORKSPACE_CONCURRENCY_LIMIT } from "@/lib/agent-config/contracts";
 
@@ -89,12 +90,6 @@ function renderSetup(data = agentStepData()) {
       </OverlayProvider>
     </PortalRootProvider>,
   );
-}
-
-function footer() {
-  const element = document.querySelector<HTMLElement>("[data-onboarding-step-footer]");
-  if (!element) throw new Error("The step footer was not rendered.");
-  return within(element);
 }
 
 function requests() {

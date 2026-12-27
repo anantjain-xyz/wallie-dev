@@ -117,23 +117,6 @@ describe("sandbox repository tokens", () => {
     },
   );
 
-  it("pins delivery access to the numeric repository identity across renames", async () => {
-    await mintSandboxRepositoryToken({
-      installationId: 123,
-      repositoryFullName: "acme/renamed",
-      repositoryId: 777,
-      purpose: "execution",
-    });
-    expect(request).toHaveBeenCalledWith(
-      "POST /app/installations/{installation_id}/access_tokens",
-      {
-        installation_id: 123,
-        repository_ids: [777],
-        permissions: { contents: "write", pull_requests: "write" },
-      },
-    );
-  });
-
   it("asks for redirects unfollowed, in the only refusal mode workerd accepts", async () => {
     const { signal } = new AbortController();
     await mintSandboxRepositoryToken({

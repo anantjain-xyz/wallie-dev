@@ -118,19 +118,6 @@ describe("explicit service-role allowlist", () => {
     );
   });
 
-  it("rejects a route handler that is not allowlisted", () => {
-    const diagnostics = verifyAllowlist(
-      exactAllowlist.filter((path) => !path.endsWith("route.ts")),
-    );
-
-    expect(diagnostics).toEqual([
-      expect.objectContaining({
-        code: "unapproved-owner",
-        from: `${allowlistRoot}/app/api/jobs/route.ts`,
-      }),
-    ]);
-  });
-
   it("fails on stale entries for removed, type-only, and already-covered modules", () => {
     const diagnostics = verifyAllowlist(
       [

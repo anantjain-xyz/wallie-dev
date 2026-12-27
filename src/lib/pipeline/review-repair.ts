@@ -392,7 +392,7 @@ export function createReviewRepairDriver(
     try {
       const { data: epoch, error: epochError } = await admin
         .from("session_pr_epochs")
-        .select("session_id, repository_id, github_repository_id, repository_full_name")
+        .select("session_id, repository_id, github_repository_id")
         .eq("id", epochId)
         .maybeSingle();
       // A failed read is not proof that the repository is gone.
@@ -401,7 +401,7 @@ export function createReviewRepairDriver(
         return fallback("github_repository_unavailable");
       const { data: repository, error: repositoryError } = await admin
         .from("github_repositories")
-        .select("github_installation_id, repo_id, is_archived")
+        .select("full_name, github_installation_id, repo_id, is_archived")
         .eq("id", epoch.repository_id)
         .maybeSingle();
       if (repositoryError) return fallback("github_evidence_unavailable");
@@ -426,7 +426,7 @@ export function createReviewRepairDriver(
           ? deps.collect({
               token: credential.token,
               installationPermissions: credential.installationPermissions,
-              repositoryFullName: epoch.repository_full_name,
+              repositoryFullName: repository.full_name,
               headSha,
               failedChecks,
               signal,

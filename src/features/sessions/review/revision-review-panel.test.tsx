@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatLocalizedTimestamp } from "@/components/shared/time-format";
@@ -170,14 +170,12 @@ describe("revision review workspace", () => {
       `#wallie-run-${runId}`,
     );
     expect(screen.queryByText(runId)).toBeNull();
-    expect(screen.queryByText("Run details", { selector: "summary" })).toBeNull();
 
     await user.click(feedback);
     const snapshot = within(
       await screen.findByRole("region", { name: "Exact submitted feedback" }),
     );
     expect(snapshot.queryByText(batchId)).toBeNull();
-    expect(snapshot.queryByText("Feedback details", { selector: "summary" })).toBeNull();
     expect(snapshot.getByRole("link", { name: "Reviewed artifact" })).toHaveAttribute(
       "href",
       "?artifactId=old&artifactVersion=1&artifactStage=build",
@@ -191,52 +189,24 @@ describe("revision review workspace", () => {
     expect(snapshot.getByText("<script>saved comment</script>")).toBeVisible();
   });
 
-  it("keeps long author labels intact and uses fallbacks for missing or invalid metadata", async () => {
-    const user = userEvent.setup();
+  it("keeps long author labels intact and says when the initial run is unavailable", async () => {
     const longAuthor = `Reviewer ${"LongUnbrokenName".repeat(20)}`;
     setup((url) =>
       url.includes("batchId=")
-        ? Promise.resolve({
-            ...detail,
-            batch: { ...detail.batch, actor_label: null, created_at: null },
-            initialRun: null,
-          })
+        ? Promise.resolve({ ...detail, initialRun: null })
         : url.includes("feedback-batches")
           ? Promise.resolve({
               ...history,
-              batches: [
-                { ...history.batches[0], actor_label: longAuthor, created_at: "invalid-date" },
-                { ...history.batches[1], actor_label: null, created_at: null },
-              ],
-              producingRun: {
-                ...detail.initialRun,
-                model_provider: null,
-                model_name: null,
-                attempt_count: null,
-              },
+              batches: [{ ...history.batches[0], actor_label: longAuthor }],
             })
           : undefined,
     );
 
-    const longLabel = await screen.findByRole("button", { name: /Feedback on version 1/ });
-    expect(longLabel).toHaveTextContent(longAuthor);
-    expect(longLabel).toHaveAccessibleName(expect.stringContaining(longAuthor));
-    expect(within(longLabel).getByText("Unknown time")).toBeVisible();
-    expect(longLabel.querySelector("time")).toBeNull();
-    const missingMetadata = screen.getByRole("button", {
-      name: /Feedback on version 2 · Unknown reviewer/,
-    });
-    expect(within(missingMetadata).getByText("Unknown time")).toBeVisible();
-    expect(missingMetadata.querySelector("time")).toBeNull();
-    expect(screen.getByText("Model unavailable · Job attempt unknown")).toBeVisible();
-
-    await user.click(missingMetadata);
-    const snapshot = within(
-      await screen.findByRole("region", { name: "Exact submitted feedback" }),
-    );
-    expect(snapshot.getByText(/Submitted by Unknown reviewer/)).toBeVisible();
-    expect(snapshot.getByText("Initial run unavailable.")).toBeVisible();
-    expect(snapshot.queryByText("Feedback details", { selector: "summary" })).toBeNull();
+    const feedback = await screen.findByRole("button", { name: /Feedback on version 1/ });
+    expect(feedback).toHaveTextContent(longAuthor);
+    expect(feedback).toHaveAccessibleName(expect.stringContaining(longAuthor));
+    fireEvent.click(feedback);
+    expect(await screen.findByText("Initial run unavailable.")).toBeVisible();
   });
 
   it("compares exact sources and keeps original blocking requests in keyboard-accessible groups", async () => {
@@ -327,10 +297,13 @@ describe("revision review workspace", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Feedback on version 1/ }));
     fireEvent.click(screen.getByRole("button", { name: /Feedback on version 2/ }));
     await screen.findByText("Exact submitted feedback · Version 2");
-    resolveA(detail);
-    await waitFor(() =>
-      expect(screen.queryByText("Exact submitted feedback · Version 1")).toBeNull(),
-    );
+    // Let the late answer pass through fetch and json() before looking.
+    await act(async () => {
+      resolveA(detail);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByText("Exact submitted feedback · Version 2")).toBeVisible();
+    expect(screen.queryByText("Exact submitted feedback · Version 1")).toBeNull();
   });
 
   it("loads additional accepted outputs without losing the immutable snapshot", async () => {

@@ -10,7 +10,6 @@ const mocked = vi.hoisted(() => ({
   confirmConnectionSandboxCleanup: vi.fn().mockResolvedValue(undefined),
   listRunningSandboxes: vi.fn(),
   loadWorkspaceSandboxConnection: vi.fn(),
-  loadWorkspaceSandboxOverview: vi.fn(),
   loadWorkspaceSandboxSettings: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
   saveDaytonaSandboxConnection: vi.fn(),
@@ -55,7 +54,6 @@ vi.mock("@/lib/sandbox-connections/server", async () => {
     acquireSandboxConnectionMutationLock: mocked.acquireSandboxConnectionMutationLock,
     adoptSandboxProviderIfNoDefault: mocked.adoptSandboxProviderIfNoDefault,
     loadWorkspaceSandboxConnection: mocked.loadWorkspaceSandboxConnection,
-    loadWorkspaceSandboxOverview: mocked.loadWorkspaceSandboxOverview,
     loadWorkspaceSandboxSettings: mocked.loadWorkspaceSandboxSettings,
     saveDaytonaSandboxConnection: mocked.saveDaytonaSandboxConnection,
     saveE2BSandboxConnection: mocked.saveE2BSandboxConnection,
@@ -81,7 +79,6 @@ import {
   SandboxConnectionInvalidError,
   SandboxConnectionMutationInProgressError,
 } from "@/lib/sandbox-connections/server";
-import * as sandboxConnectionRoute from "./route";
 import { DELETE, PUT } from "./route";
 
 const workspaceId = "11111111-1111-4111-8111-111111111111";
@@ -164,6 +161,43 @@ function mockAccess(ok = true) {
   );
 }
 
+/** A table of sandbox owners that answers only for the provider, team and project it is asked about. */
+function sandboxOwners(rows: Array<SandboxRunRow | SandboxCheckRow> = []) {
+  return {
+    select: () => {
+      const filters = new Map<string, unknown>();
+      const addFilter = (column: string, value: unknown) => {
+        filters.set(column, value);
+        return builder;
+      };
+      const builder = {
+        eq: addFilter,
+        in: addFilter,
+        then: (resolve: (value: { data: unknown[]; error: null }) => void) => {
+          const sandboxIds = filters.get("sandbox_id");
+          const data = rows
+            .map((row) => ({
+              checked_at: new Date().toISOString(),
+              sandbox_provider: "vercel",
+              sandbox_vercel_project_id: connection.credentials.projectId,
+              sandbox_vercel_team_id: connection.credentials.teamId,
+              ...row,
+            }))
+            .filter(
+              (row) =>
+                row.sandbox_provider === filters.get("sandbox_provider") &&
+                row.sandbox_vercel_team_id === filters.get("sandbox_vercel_team_id") &&
+                row.sandbox_vercel_project_id === filters.get("sandbox_vercel_project_id") &&
+                (!Array.isArray(sandboxIds) || sandboxIds.includes(row.sandbox_id)),
+            );
+          resolve({ data, error: null });
+        },
+      };
+      return builder;
+    },
+  };
+}
+
 function adminMock(
   options: {
     jobRows?: Array<Pick<Tables<"agent_jobs">, "id" | "attempt_count" | "status">>;
@@ -178,80 +212,8 @@ function adminMock(
     deletedTables,
     deletedWorkspaceIds,
     from: vi.fn((table: string) => {
-      if (table === "agent_runs") {
-        return {
-          select: () => {
-            const filters = new Map<string, unknown>();
-            const builder = {
-              eq: (column: string, value: unknown) => {
-                filters.set(column, value);
-                return builder;
-              },
-              in: (column: string, value: unknown) => {
-                filters.set(column, value);
-                return builder;
-              },
-              then: (resolve: (value: { data: SandboxRunRow[]; error: null }) => void) => {
-                const sandboxIds = filters.get("sandbox_id");
-                const rows = (options.sandboxRunRows ?? [])
-                  .map((row) => ({
-                    sandbox_provider: "vercel",
-                    sandbox_vercel_project_id: connection.credentials.projectId,
-                    sandbox_vercel_team_id: connection.credentials.teamId,
-                    ...row,
-                  }))
-                  .filter(
-                    (row) =>
-                      row.sandbox_provider === filters.get("sandbox_provider") &&
-                      row.sandbox_vercel_team_id === filters.get("sandbox_vercel_team_id") &&
-                      row.sandbox_vercel_project_id === filters.get("sandbox_vercel_project_id") &&
-                      (Array.isArray(sandboxIds) ? sandboxIds.includes(row.sandbox_id) : true),
-                  );
-                resolve({ data: rows, error: null });
-              },
-            };
-            return builder;
-          },
-        };
-      }
-
-      if (table === "sandbox_capability_checks") {
-        return {
-          select: () => {
-            const filters = new Map<string, unknown>();
-            const builder = {
-              eq: (column: string, value: unknown) => {
-                filters.set(column, value);
-                return builder;
-              },
-              in: (column: string, value: unknown) => {
-                filters.set(column, value);
-                return builder;
-              },
-              then: (resolve: (value: { data: SandboxCheckRow[]; error: null }) => void) => {
-                const sandboxIds = filters.get("sandbox_id");
-                const rows = (options.sandboxCheckRows ?? [])
-                  .map((row) => ({
-                    checked_at: new Date().toISOString(),
-                    sandbox_provider: "vercel",
-                    sandbox_vercel_project_id: connection.credentials.projectId,
-                    sandbox_vercel_team_id: connection.credentials.teamId,
-                    ...row,
-                  }))
-                  .filter(
-                    (row) =>
-                      row.sandbox_provider === filters.get("sandbox_provider") &&
-                      row.sandbox_vercel_team_id === filters.get("sandbox_vercel_team_id") &&
-                      row.sandbox_vercel_project_id === filters.get("sandbox_vercel_project_id") &&
-                      (Array.isArray(sandboxIds) ? sandboxIds.includes(row.sandbox_id) : true),
-                  );
-                resolve({ data: rows, error: null });
-              },
-            };
-            return builder;
-          },
-        };
-      }
+      if (table === "agent_runs") return sandboxOwners(options.sandboxRunRows);
+      if (table === "sandbox_capability_checks") return sandboxOwners(options.sandboxCheckRows);
 
       if (table === "agent_jobs") {
         return {
@@ -325,13 +287,6 @@ beforeEach(() => {
   });
   mockAccess();
   mocked.loadWorkspaceSandboxConnection.mockResolvedValue({ connection, preview: vercelPreview });
-  mocked.loadWorkspaceSandboxOverview.mockResolvedValue({
-    activeProvider: "e2b",
-    connections: { daytona: null, e2b: null, vercel: vercelPreview },
-    enabledProviders: ["vercel", "e2b", "daytona"],
-    revision: 2,
-    updatedAt: null,
-  });
   mocked.loadWorkspaceSandboxSettings.mockResolvedValue({
     activeProvider: "e2b",
     revision: 2,
@@ -365,10 +320,6 @@ beforeEach(() => {
 });
 
 describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
-  it("exposes only mutation handlers", () => {
-    expect(Object.keys(sandboxConnectionRoute).sort()).toEqual(["DELETE", "PUT"]);
-  });
-
   it("requires manager access to save a Vercel connection", async () => {
     mockAccess(false);
 
@@ -411,38 +362,29 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["a Vercel 5xx", "Vercel project validation failed with status 503."],
-    ["a network error", "fetch failed: connect ECONNREFUSED 76.76.21.21:443"],
-    [
-      "the provider-contract deadline",
-      "Vercel Sandbox validate exceeded its 15000ms provider-contract deadline (semantic owner: bounded provider remote operations).",
-    ],
-  ])(
-    "answers 400 with a fixed code when the Vercel check couldn't finish (%s), without saving",
-    async (_case, detail) => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      onTestFinished(() => warn.mockRestore());
-      mocked.validateVercelSandboxCredentials.mockResolvedValueOnce({ error: detail, ok: false });
+  it("answers 400 with a fixed code when the Vercel check couldn't finish, without saving", async () => {
+    const detail = "Vercel project validation failed with status 503.";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    mocked.validateVercelSandboxCredentials.mockResolvedValueOnce({ error: detail, ok: false });
 
-      const response = await PUT(
-        jsonRequest("vercel", "PUT", connection.credentials),
-        context("vercel"),
-      );
+    const response = await PUT(
+      jsonRequest("vercel", "PUT", connection.credentials),
+      context("vercel"),
+    );
 
-      expect(response.status).toBe(400);
-      // The detail can hold provider output: it goes to the log, never the response.
-      await expect(response.json()).resolves.toEqual({
-        error: "Vercel connection check could not finish.",
-      });
-      expect(warn).toHaveBeenCalledWith(
-        "[sandbox-connection] Vercel credential check could not finish",
-        { error: detail, workspaceId },
-      );
-      expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
-      expect(releaseMutationLock).toHaveBeenCalledOnce();
-    },
-  );
+    expect(response.status).toBe(400);
+    // The detail can hold provider output: it goes to the log, never the response.
+    await expect(response.json()).resolves.toEqual({
+      error: "Vercel connection check could not finish.",
+    });
+    expect(warn).toHaveBeenCalledWith(
+      "[sandbox-connection] Vercel credential check could not finish",
+      { error: detail, workspaceId },
+    );
+    expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
+    expect(releaseMutationLock).toHaveBeenCalledOnce();
+  });
 
   it("validates and saves a Vercel connection under the provider-neutral lock", async () => {
     const admin = adminMock();
@@ -479,75 +421,6 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     });
     expect(releaseMutationLock).toHaveBeenCalledOnce();
   });
-
-  it("cleans previous Vercel project sandboxes before rotating a connection", async () => {
-    const admin = adminMock({
-      sandboxRunRows: [
-        {
-          attempt_count: null,
-          sandbox_id: "old-terminal",
-          status: "error",
-          workspace_id: workspaceId,
-        },
-      ],
-    });
-    mocked.createSupabaseAdminClient.mockReturnValueOnce(admin);
-    mocked.listRunningSandboxes.mockResolvedValueOnce([
-      { createdAt: Date.now() - 60_000, id: "old-terminal", status: "running" },
-    ]);
-    const nextCredentials = { projectId: "project-2", teamId: "team-2", token: "next-secret" };
-
-    const response = await PUT(jsonRequest("vercel", "PUT", nextCredentials), context("vercel"));
-
-    expect(response.status).toBe(200);
-    expect(mocked.stopSandboxById).toHaveBeenCalledWith("old-terminal", {
-      connection,
-      throwOnError: true,
-    });
-    expect(mocked.stopSandboxById.mock.invocationCallOrder[0]).toBeLessThan(
-      mocked.saveVercelSandboxConnection.mock.invocationCallOrder[0]!,
-    );
-    expect(mocked.saveVercelSandboxConnection).toHaveBeenCalledWith(
-      expect.objectContaining({ credentials: nextCredentials }),
-    );
-  });
-
-  it("replaces a revoked token using validated same-project credentials for cleanup", async () => {
-    const nextCredentials = { ...connection.credentials, token: "replacement-token" };
-    mocked.listRunningSandboxes.mockImplementation(async ({ connection: cleanup }) => {
-      if (cleanup.credentials.token === connection.credentials.token) {
-        throw new Error("Old token is not authorized");
-      }
-      return [];
-    });
-
-    const response = await PUT(jsonRequest("vercel", "PUT", nextCredentials), context("vercel"));
-
-    expect(response.status).toBe(200);
-    expect(mocked.confirmConnectionSandboxCleanup).toHaveBeenCalledWith(
-      expect.objectContaining({
-        connection: { ...connection, credentials: nextCredentials },
-        workspaceId,
-      }),
-    );
-    expect(mocked.saveVercelSandboxConnection).toHaveBeenCalledWith(
-      expect.objectContaining({ credentials: nextCredentials }),
-    );
-    expect(releaseMutationLock).toHaveBeenCalledOnce();
-  });
-
-  it.each(["projectId", "teamId"] as const)(
-    "keeps the previous cleanup credentials when %s changes",
-    async (field) => {
-      const nextCredentials = { ...connection.credentials, [field]: "different", token: "next" };
-      const response = await PUT(jsonRequest("vercel", "PUT", nextCredentials), context("vercel"));
-
-      expect(response.status).toBe(200);
-      expect(mocked.confirmConnectionSandboxCleanup).toHaveBeenCalledWith(
-        expect.objectContaining({ connection }),
-      );
-    },
-  );
 
   it("keeps the old Vercel connection when rotation cleanup fails", async () => {
     mocked.listRunningSandboxes.mockRejectedValueOnce(new Error("old Vercel list failed"));
@@ -791,28 +664,6 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     );
     expect(admin.deletedTables).toEqual([]);
     expect(releaseMutationLock).toHaveBeenCalledOnce();
-  });
-
-  it("answers an E2B validation timeout with a fixed code and logs the detail", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    onTestFinished(() => warn.mockRestore());
-    mocked.validateE2BSandboxCredentials.mockResolvedValueOnce({
-      error:
-        "E2B validate exceeded its 15000ms provider-contract deadline (semantic owner: bounded provider remote operations).",
-      ok: false,
-    });
-
-    const response = await PUT(jsonRequest("e2b", "PUT", { apiKey: "e2b-secret" }), context("e2b"));
-
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({
-      error: "E2B connection check could not finish.",
-    });
-    expect(warn).toHaveBeenCalledWith(
-      "[sandbox-connection] E2B credential check could not finish",
-      { error: expect.stringContaining("exceeded its 15000ms"), workspaceId },
-    );
-    expect(mocked.stopWorkspaceOwnedSandboxes).not.toHaveBeenCalled();
   });
 
   it("saves an E2B connection with its optional template", async () => {

@@ -585,6 +585,7 @@ $$;
 insert into fixture_sessions values
   ('service-stage', pg_temp.admit_service('Service stage-scoped routed')),
   ('service-routed', pg_temp.admit_service('Service session-scoped routed')),
+  ('service-override', pg_temp.admit_service('Service session-scoped overridden')),
   ('service-plain', pg_temp.admit_service('Service unrouted'));
 update public.agent_runs set status = 'canceled', finished_at = clock_timestamp()
 where session_id in (select id from fixture_sessions where label like 'service-%');
@@ -594,18 +595,18 @@ where session_id in (select id from fixture_sessions where label like 'service-%
 set constraints all immediate;
 alter table public.sessions disable trigger preserve_session_factory_definition_pin;
 update public.sessions set factory_definition_revision_id = pg_temp.rid(252)
-where id in (pg_temp.sid('service-stage'), pg_temp.sid('service-routed'));
+where id in (pg_temp.sid('service-stage'), pg_temp.sid('service-routed'), pg_temp.sid('service-override'));
 alter table public.sessions enable trigger preserve_session_factory_definition_pin;
 alter table public.session_factory_admission_inputs disable trigger user;
 update public.session_factory_admission_inputs
 set definition_revision_id = pg_temp.rid(252), definition_digest = (select canonical_digest
     from public.factory_definition_revisions where id = pg_temp.rid(252)),
   routing_scope = case when session_id = pg_temp.sid('service-stage') then 'stage' else 'session' end,
-  routing_decision = case when session_id = pg_temp.sid('service-routed')
+  routing_decision = case when session_id in (pg_temp.sid('service-routed'), pg_temp.sid('service-override'))
     then pg_temp.decision(pg_temp.service_execution('gpt-5.5-routed')) end,
-  routing_execution = case when session_id = pg_temp.sid('service-routed')
+  routing_execution = case when session_id in (pg_temp.sid('service-routed'), pg_temp.sid('service-override'))
     then pg_temp.service_execution('gpt-5.5-routed') end
-where session_id in (pg_temp.sid('service-stage'), pg_temp.sid('service-routed'));
+where session_id in (pg_temp.sid('service-stage'), pg_temp.sid('service-routed'), pg_temp.sid('service-override'));
 alter table public.session_factory_admission_inputs enable trigger user;
 insert into public.session_factory_stage_routing_decisions(session_id, stage_id, workspace_id, factory_id,
   activation_number, stage_position, stage_slug, decision, execution)
@@ -660,18 +661,54 @@ select throws_ok(format('update public.agent_runs set model_name = %L where id =
   'a routed service stage run cannot move to the definition model') from service_stage_attempt;
 select pg_temp.finish_job(job_id) from service_stage_attempt;
 
--- Session-scope parity: the session-scoped routed run resolves its provider
--- credential and, as before, is refused MCP credentials: that check compares
--- the run with the definition's own runtime.
+-- Session scope: the routed run resolves its provider and MCP credentials on the
+-- admitted routing.
 create temp table service_routed_attempt as select * from pg_temp.service_attempt('service-routed', 'gpt-5.5-routed');
 select is(pg_temp.manifest_link(run_id), format('%s/', pg_temp.sid('service-routed')),
   'session scope: the service manifest links the admission decision') from service_routed_attempt;
 select is(pg_temp.credential(job_id, run_id), 'codex/synthetic-provider-material',
   'session scope: a routed run resolves its provider credential') from service_routed_attempt;
-select throws_ok(format('select pg_temp.mcp_material(%L, %L)', job_id, run_id), '42501',
+select is(pg_temp.mcp_material(job_id, run_id), 'synthetic-mcp-material',
+  'session scope: a routed run resolves its MCP credentials') from service_routed_attempt;
+
+-- MCP credentials are released to the admitted routed model only. The triggers
+-- that stop a run or its manifest from changing model are off here, so the
+-- resolver's own check is what refuses.
+create function pg_temp.mcp_material_on(p_job uuid, p_run uuid, p_model text) returns text language plpgsql as $$
+begin
+  set constraints all immediate;
+  alter table public.agent_runs disable trigger user;
+  alter table public.session_attempt_manifests disable trigger user;
+  update public.agent_runs set model_name = p_model where id = p_run;
+  update public.session_attempt_manifests set model_name = p_model where run_id = p_run;
+  alter table public.session_attempt_manifests enable trigger user;
+  alter table public.agent_runs enable trigger user;
+  set constraints all deferred;
+  return pg_temp.mcp_material(p_job, p_run);
+end;
+$$;
+select throws_ok(format('select pg_temp.mcp_material_on(%L, %L, %L)', job_id, run_id, model), '42501',
   'The worker does not own a current scoped MCP attempt.',
-  'session scope: MCP resolution still compares a routed run with the definition runtime') from service_routed_attempt;
+  format('session scope: a routed run on %s gets no MCP credentials', model))
+from service_routed_attempt cross join unnest(array['gpt-5.5', 'gpt-5.5-target', 'gpt-5.5-other']) model;
+select is(pg_temp.mcp_material_on(job_id, run_id, 'gpt-5.5-routed'), 'synthetic-mcp-material',
+  'session scope: only the admitted routed model gets them') from service_routed_attempt;
 select pg_temp.finish_job(job_id) from service_routed_attempt;
+
+-- A session-wide override replaces the admitted execution.
+insert into public.factory_routing_activations(workspace_id, factory_id, activation_number, revision_id, draft_id,
+  draft_digest, benchmark_evidence_draft_id, reviewed_by_member_id, reviewed_targets)
+select workspace_id, factory_id, 1, pg_temp.rid(250), pg_temp.rid(801), repeat('c', 64), pg_temp.rid(801),
+  pg_temp.rid(202), '[]'::jsonb from principal;
+insert into public.session_factory_routing_overrides(session_id, workspace_id, factory_id, activation_number, rule_id,
+  target, actor_member_id, reason, routing_execution)
+select pg_temp.sid('service-override'), workspace_id, factory_id, 1, pg_temp.rid(705), 'primary', pg_temp.rid(202),
+  'Session-wide override', pg_temp.service_execution('gpt-5.5-override')
+from principal;
+create temp table service_override_attempt as select * from pg_temp.service_attempt('service-override', 'gpt-5.5-override');
+select is(pg_temp.mcp_material(job_id, run_id), 'synthetic-mcp-material',
+  'session scope: an overridden run resolves its MCP credentials on the override') from service_override_attempt;
+select pg_temp.finish_job(job_id) from service_override_attempt;
 
 create temp table service_plain_attempt as select * from pg_temp.service_attempt('service-plain', 'gpt-5.5');
 select is(pg_temp.credential(job_id, run_id), 'codex/synthetic-provider-material',

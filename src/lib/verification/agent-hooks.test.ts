@@ -15,6 +15,7 @@ import {
   protectedEditReason,
 } from "../../../.claude/hooks/guards.mjs";
 import { withoutRepositoryGitEnv } from "./git-environment";
+import { git } from "./git-fixture.fixtures";
 
 const hooksDirectory = fileURLToPath(new URL("../../../.claude/hooks/", import.meta.url));
 
@@ -211,14 +212,6 @@ describe("SessionStart hook", () => {
   afterEach(() => {
     for (const root of roots.splice(0)) rmSync(root, { force: true, recursive: true });
   });
-
-  function git(cwd: string, ...args: string[]) {
-    return execFileSync(
-      "git",
-      ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args],
-      { cwd, encoding: "utf8", env: gitEnv, stdio: ["ignore", "pipe", "pipe"] },
-    ).trim();
-  }
 
   // A remote whose main moved on after the checkout was cloned, like a cloud
   // container restored from an older snapshot.

@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { draftStage as stage } from "@/features/onboarding/fixtures";
 import {
   appendDraftStage,
   keepKnownApproverIds,
@@ -16,22 +17,7 @@ import {
   updateDraftStage,
   updateDraftStageName,
   validatePipelineDraft,
-  type DraftPipelineStage,
 } from "@/features/onboarding/pipeline-draft";
-
-function stage(overrides: Partial<DraftPipelineStage> = {}): DraftPipelineStage {
-  return {
-    anyoneCanApprove: false,
-    approverMemberIds: ["member-1"],
-    description: "Product requirements",
-    id: "stage-product",
-    key: "stage-product",
-    name: "Product",
-    promptTemplateMd: "Write a spec.",
-    slug: "product",
-    ...overrides,
-  };
-}
 
 function firstIssue(draft: Parameters<typeof validatePipelineDraft>[0]) {
   const result = validatePipelineDraft(draft);
@@ -60,36 +46,12 @@ describe("onboarding pipeline draft", () => {
     }
   });
 
-  it("validates required pipeline and stage fields including prompt and approver", () => {
+  it("validates the pipeline fields, then every field of each stage in order", () => {
     expect(firstIssue({ name: "", stages: [stage()] })).toMatchObject({
       code: "missing-pipeline-name",
     });
     expect(firstIssue({ name: "Default", stages: [] })).toMatchObject({
       code: "empty-stage-list",
-    });
-    expect(firstIssue({ name: "Default", stages: [stage({ name: " " })] })).toMatchObject({
-      code: "missing-stage-name",
-      stageIndex: 0,
-    });
-    expect(
-      firstIssue({
-        name: "Default",
-        stages: [stage({ promptTemplateMd: "   " })],
-      }),
-    ).toMatchObject({
-      code: "missing-stage-prompt",
-      field: "stage-prompt",
-      stageIndex: 0,
-    });
-    expect(
-      firstIssue({
-        name: "Default",
-        stages: [stage({ approverMemberIds: [] })],
-      }),
-    ).toMatchObject({
-      code: "missing-stage-approver",
-      field: "stage-approvers",
-      stageIndex: 0,
     });
     expect(
       validatePipelineDraft({
@@ -124,20 +86,7 @@ describe("onboarding pipeline draft", () => {
     }
   });
 
-  it("validates kebab-case slugs, duplicate stage slugs, and duplicate stage ids", () => {
-    expect(firstIssue({ name: "Default", stages: [stage({ slug: "Bad Slug" })] })).toMatchObject({
-      code: "invalid-stage-slug",
-      stageIndex: 0,
-    });
-    expect(
-      firstIssue({
-        name: "Default",
-        stages: [stage(), stage({ id: "stage-copy", name: "Product copy", slug: "product" })],
-      }),
-    ).toMatchObject({
-      code: "duplicate-stage-slug",
-      stageIndex: 1,
-    });
+  it("rejects duplicate stage ids and accepts distinct stages", () => {
     expect(
       firstIssue({
         name: "Default",

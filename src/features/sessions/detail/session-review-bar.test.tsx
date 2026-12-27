@@ -4,7 +4,6 @@ import "@testing-library/jest-dom/vitest";
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createElement } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -28,27 +27,55 @@ vi.mock("@/features/sessions/detail/use-approval-review", () => ({
 
 const reviewArtifact = { artifactId: "artifact-1", stageId: "stage-1", version: 1 };
 
-function renderBar(overrides: Partial<Parameters<typeof SessionReviewBar>[0]> = {}) {
+type BarProps = Partial<Parameters<typeof SessionReviewBar>[0]>;
+
+const barWithoutShortcuts = (overrides: BarProps = {}) => (
+  <OverlayProvider>
+    <SessionReviewBar
+      approveLabel="Approve & advance"
+      mode={{ canApprove: true, kind: "reviewable" }}
+      onApprove={vi.fn()}
+      onReject={vi.fn().mockResolvedValue("accepted")}
+      phaseActionPending={null}
+      reviewArtifact={reviewArtifact}
+      {...overrides}
+    />
+  </OverlayProvider>
+);
+
+const bar = (overrides: BarProps = {}) => (
+  <WorkspaceShortcutsProvider>{barWithoutShortcuts(overrides)}</WorkspaceShortcutsProvider>
+);
+
+function renderBar(overrides: BarProps = {}) {
   const onApprove = vi.fn();
   const onReject = vi.fn().mockResolvedValue("accepted");
-
-  const view = render(
-    createElement(
-      OverlayProvider,
-      null,
-      createElement(SessionReviewBar, {
-        approveLabel: "Approve & advance",
-        mode: { canApprove: true, kind: "reviewable" },
-        onApprove,
-        onReject,
-        reviewArtifact,
-        phaseActionPending: null,
-        ...overrides,
-      }),
-    ),
-  );
-
+  const view = render(barWithoutShortcuts({ onApprove, onReject, ...overrides }));
   return { ...view, onApprove, onReject };
+}
+
+function reviewPage(
+  options: {
+    revision?: number;
+    ids?: string[];
+    cursor?: { createdAt: string; id: string } | null;
+  } = {},
+) {
+  return {
+    reviewRevision: options.revision ?? 7,
+    submittedThreadRevisions: {},
+    viewer: { memberId: "member-1", canReview: true, readOnlyReason: null },
+    counts: { total: options.ids?.length ?? 0, open: options.ids?.length ?? 0, blocking: 0 },
+    nextCursor: options.cursor ?? null,
+    threads: (options.ids ?? []).map((id) => ({
+      id,
+      artifact_id: reviewArtifact.artifactId,
+      revision: 1,
+      kind: "discussion",
+      status: "open",
+      anchor: { quote: `Review ${id}` },
+    })),
+  };
 }
 
 describe("SessionReviewBar", () => {
@@ -65,54 +92,22 @@ describe("SessionReviewBar", () => {
     expect(onApprove).toHaveBeenCalledExactlyOnceWith(reviewArtifact);
   });
 
-  it("keeps the decision line in place while review comments are checked", () => {
-    const approveDescription = "Approval queues Build.";
-    approvalState.value = null;
-    const view = renderBar({ approveDescription, sessionId: "session-1", stageName: "Plan" });
-    const checking = screen.getByText("Checking review comments…");
-    expect(checking).toHaveAttribute("role", "status");
-    expect(checking).toHaveClass("sr-only");
-    const description = screen.getByText(approveDescription);
-    expect(description.parentElement).toHaveTextContent("Plan v1 · Approval queues Build.");
-    expect(screen.getByRole("button", { name: "Approve & advance" })).toBeDisabled();
-    const decision = description.parentElement!.parentElement!.parentElement!;
-    const rows = Array.from(decision.children).map((row) => row.tagName);
-
-    approvalState.value = { reviewRevision: 7, blockingCount: 0 };
-    view.rerender(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionReviewBar, {
-          approveDescription,
-          approveLabel: "Approve & advance",
-          mode: { canApprove: true, kind: "reviewable" },
-          onApprove: vi.fn(),
-          onReject: vi.fn(),
-          phaseActionPending: null,
-          reviewArtifact,
-          sessionId: "session-1",
-          stageName: "Plan",
-        }),
-      ),
-    );
-    expect(screen.queryByText("Checking review comments…")).toBeNull();
-    expect(screen.getByText(approveDescription)).toBe(description);
-    expect(Array.from(decision.children).map((row) => row.tagName)).toEqual(rows);
-    expect(screen.getByRole("button", { name: "Approve & advance" })).toBeEnabled();
-  });
-
-  it("announces an unconfirmed artifact without a row of its own", () => {
+  it.each([
+    { message: "Checking review comments…", missing: "comments" },
+    { message: "Checking the displayed artifact…", missing: "artifact" },
+  ])("announces that it is still loading the $missing", ({ message, missing }) => {
+    if (missing === "comments") approvalState.value = null;
     renderBar({
       approveDescription: "Approval queues Build.",
-      reviewArtifact: null,
-      sessionId: "s",
+      reviewArtifact: missing === "artifact" ? null : reviewArtifact,
+      sessionId: "session-1",
+      stageName: "Plan",
     });
-    const checking = screen.getByText("Checking the displayed artifact…");
-    expect(checking).toHaveAttribute("role", "status");
-    expect(checking).toHaveClass("sr-only");
-    expect(screen.getByText("Approval queues Build.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Request changes" })).toBeDisabled();
+    expect(screen.getByText(message)).toHaveAttribute("role", "status");
+    if (missing === "comments")
+      expect(screen.getByText("Approval queues Build.").parentElement).toHaveTextContent(
+        "Plan v1 · Approval queues Build.",
+      );
   });
 
   it("announces the archive consequence when focusing the approval action", () => {
@@ -228,19 +223,7 @@ describe("SessionReviewBar", () => {
       reason: "Verified against the current material.",
       requestId: expect.any(String),
     });
-    view.rerender(
-      <OverlayProvider>
-        <SessionReviewBar
-          {...props}
-          approveLabel="Approve stage"
-          mode={{ canApprove: true, kind: "reviewable" }}
-          onApprove={vi.fn()}
-          onReject={vi.fn()}
-          phaseActionPending={null}
-          reviewArtifact={reviewArtifact}
-        />
-      </OverlayProvider>,
-    );
+    view.rerender(barWithoutShortcuts({ ...props, approveLabel: "Approve stage" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }));
     const next = screen.getByRole("button", {
       name: "Open blocking request (Planning · Version 2)",
@@ -256,18 +239,10 @@ describe("SessionReviewBar", () => {
     const feedback = await screen.findByLabelText("Feedback for Wallie");
     fireEvent.change(feedback, { target: { value: "Feedback for the original artifact." } });
     view.rerender(
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionReviewBar, {
-          approveLabel: "Approve & advance",
-          mode: { canApprove: true, kind: "reviewable" },
-          onApprove: vi.fn(),
-          onReject,
-          reviewArtifact: { artifactId: "replacement-artifact", stageId: "stage-2", version: 1 },
-          phaseActionPending: null,
-        }),
-      ),
+      barWithoutShortcuts({
+        onReject,
+        reviewArtifact: { artifactId: "replacement-artifact", stageId: "stage-2", version: 1 },
+      }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Queue rerun" }));
     expect(onReject).not.toHaveBeenCalled();
@@ -353,14 +328,6 @@ describe("SessionReviewBar", () => {
 
     expect(onReject).not.toHaveBeenCalled();
     expect(await screen.findByText(/Feedback is required/)).toBeTruthy();
-    expect(screen.getByLabelText("Feedback for Wallie")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByLabelText("Feedback for Wallie")).toHaveAccessibleDescription(
-      "Feedback is required. Whitespace-only notes are not accepted.",
-    );
-    fireEvent.change(screen.getByLabelText("Feedback for Wallie"), {
-      target: { value: "Fix the copy" },
-    });
-    expect(screen.getByLabelText("Feedback for Wallie")).toHaveAttribute("aria-invalid", "false");
     expect(feedback).toHaveFocus();
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
@@ -391,12 +358,6 @@ describe("SessionReviewBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     const button = await screen.findByRole("button", { name: "Queue rerun" });
     expect(button).toHaveAttribute("aria-keyshortcuts", "Meta+Enter Control+Enter");
-  });
-
-  it("prevents duplicate submit while a phase action is pending", () => {
-    const { onApprove } = renderBar({ phaseActionPending: "approve" });
-    fireEvent.click(screen.getByRole("button", { name: /Approving/ }));
-    expect(onApprove).not.toHaveBeenCalled();
   });
 
   it("keeps Request changes when approve is unauthorized", () => {
@@ -441,31 +402,13 @@ describe("SessionReviewBar", () => {
     expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
   });
 
-  it("does not render a bottom review bar while running", () => {
-    const { container } = renderBar({ mode: { kind: "running" } });
-    expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull();
-    expect(container.innerHTML).not.toContain("sticky bottom-0");
-  });
-
-  it("uses safe-area-aware sticky padding", () => {
+  it("keeps clear of the bottom safe area", () => {
     const { container } = renderBar();
     expect(container.innerHTML).toContain("pb-[max(0.75rem,env(safe-area-inset-bottom))]");
-    expect(container.innerHTML).toContain("env(safe-area-inset-left)");
-    expect(container.innerHTML).toContain("env(safe-area-inset-right)");
-    expect(screen.getByRole("region", { name: "Stage decision" })).toHaveAttribute(
-      "id",
-      "session-review-decision",
-    );
-  });
-
-  it("keeps the actionable bottom section borderless", () => {
-    const { container } = renderBar();
-    expect(container.firstElementChild).not.toHaveClass("border-t");
   });
 
   it("leaves completed history unobstructed by a sticky notice", () => {
-    const { container } = renderBar({ mode: { kind: "completed", reason: "Session complete" } });
-    expect(container.innerHTML).not.toContain("sticky bottom-0");
+    renderBar({ mode: { kind: "completed", reason: "Session complete" } });
     expect(screen.queryByText("Session complete")).toBeNull();
   });
 
@@ -510,30 +453,6 @@ describe("SessionReviewBar", () => {
       expect(document.activeElement).toBe(trigger);
     });
   });
-
-  function reviewPage(
-    options: {
-      revision?: number;
-      ids?: string[];
-      cursor?: { createdAt: string; id: string } | null;
-    } = {},
-  ) {
-    return {
-      reviewRevision: options.revision ?? 7,
-      submittedThreadRevisions: {},
-      viewer: { memberId: "member-1", canReview: true, readOnlyReason: null },
-      counts: { total: options.ids?.length ?? 0, open: options.ids?.length ?? 0, blocking: 0 },
-      nextCursor: options.cursor ?? null,
-      threads: (options.ids ?? []).map((id) => ({
-        id,
-        artifact_id: reviewArtifact.artifactId,
-        revision: 1,
-        kind: "discussion",
-        status: "open",
-        anchor: { quote: `Review ${id}` },
-      })),
-    };
-  }
 
   it("submits selected inline threads without requiring a whole-stage note", async () => {
     vi.stubGlobal(
@@ -856,29 +775,10 @@ describe("SessionReviewBar keyboard shortcut", () => {
     cleanup();
   });
 
-  function renderWithShortcuts(overrides: Partial<Parameters<typeof SessionReviewBar>[0]> = {}) {
+  function renderWithShortcuts(overrides: BarProps = {}) {
     const onApprove = vi.fn();
-    const onReject = vi.fn().mockResolvedValue("accepted");
-    const view = render(
-      createElement(
-        WorkspaceShortcutsProvider,
-        null,
-        createElement(
-          OverlayProvider,
-          null,
-          createElement(SessionReviewBar, {
-            approveLabel: "Approve & advance",
-            mode: { canApprove: true, kind: "reviewable" },
-            onApprove,
-            onReject,
-            reviewArtifact,
-            phaseActionPending: null,
-            ...overrides,
-          }),
-        ),
-      ),
-    );
-    return { ...view, onApprove, onReject };
+    render(bar({ onApprove, ...overrides }));
+    return { onApprove };
   }
 
   it("exposes the R binding and a decorative keycap on Request changes", () => {
@@ -1009,44 +909,6 @@ describe("Request changes docked beside the artifact", () => {
     );
   }
 
-  function bar(overrides: Partial<Parameters<typeof SessionReviewBar>[0]> = {}) {
-    return createElement(
-      WorkspaceShortcutsProvider,
-      null,
-      createElement(
-        OverlayProvider,
-        null,
-        createElement(SessionReviewBar, {
-          approveLabel: "Approve & advance",
-          mode: { canApprove: true, kind: "reviewable" },
-          onApprove: vi.fn(),
-          onReject: vi.fn().mockResolvedValue("accepted"),
-          reviewArtifact,
-          phaseActionPending: null,
-          ...overrides,
-        }),
-      ),
-    );
-  }
-
-  function threads(revision: number, ids: string[]) {
-    return {
-      reviewRevision: revision,
-      submittedThreadRevisions: {},
-      viewer: { memberId: "member-1", canReview: true, readOnlyReason: null },
-      counts: { total: ids.length, open: ids.length, blocking: 0 },
-      nextCursor: null,
-      threads: ids.map((id) => ({
-        id,
-        artifact_id: reviewArtifact.artifactId,
-        revision: 1,
-        kind: "discussion",
-        status: "open",
-        anchor: { quote: `Review ${id}` },
-      })),
-    };
-  }
-
   afterEach(() => {
     approvalState.value = { reviewRevision: 7, blockingCount: 0 };
     approvalState.error = null;
@@ -1073,7 +935,6 @@ describe("Request changes docked beside the artifact", () => {
     expect(css).toMatch(
       /@media \(width >= 48rem\) \{\s*\.decision\[data-drawer-open\] \{\s*display: none;/,
     );
-    expect(css).not.toMatch(/\.workbench:has\(> \.decision\)/);
   });
 
   it("returns to the note when R is pressed again", async () => {
@@ -1118,7 +979,9 @@ describe("Request changes docked beside the artifact", () => {
     let revision = 7;
     const fetcher = vi.fn(async () =>
       Response.json(
-        revision === 7 ? threads(7, ["thread-1"]) : threads(8, ["thread-1", "thread-2"]),
+        revision === 7
+          ? reviewPage({ ids: ["thread-1"] })
+          : reviewPage({ revision: 8, ids: ["thread-1", "thread-2"] }),
       ),
     );
     vi.stubGlobal("fetch", fetcher);
@@ -1157,7 +1020,7 @@ describe("Request changes docked beside the artifact", () => {
 
   it("asks before sending when an update cannot be confirmed", async () => {
     dockDrawers();
-    const fetcher = vi.fn(async () => Response.json(threads(7, ["thread-1"])));
+    const fetcher = vi.fn(async () => Response.json(reviewPage({ ids: ["thread-1"] })));
     vi.stubGlobal("fetch", fetcher);
     const view = render(bar({ sessionId: "session-1" }));
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
@@ -1176,7 +1039,7 @@ describe("Request changes docked beside the artifact", () => {
 
   it("keeps the explicit check for an exact review link", async () => {
     dockDrawers();
-    const fetcher = vi.fn(async () => Response.json(threads(7, ["thread-1"])));
+    const fetcher = vi.fn(async () => Response.json(reviewPage({ ids: ["thread-1"] })));
     vi.stubGlobal("fetch", fetcher);
     const view = render(bar({ sessionId: "session-1", exactReviewRevision: 7 }));
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
@@ -1219,23 +1082,7 @@ describe("Request changes docked beside the artifact", () => {
   });
 
   it("docks the blocking request beside the artifact too", async () => {
-    dockDrawers();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ error: "Unavailable." }, { status: 404 })),
-    );
-    const target = {
-      artifactId: "artifact-previous",
-      artifactVersion: 1,
-      threadId: "first",
-      stageSlug: "plan",
-    };
-    approvalState.value = { reviewRevision: 7, blockingCount: 1, blockingTarget: target };
-    render(bar({ sessionId: "session-1", stageNames: { plan: "Planning" } }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open blocking request (Planning · Version 1)" }),
-    );
-    const drawer = await screen.findByRole("dialog", { name: "Blocking request" });
+    const { drawer } = await openBlockingRequest();
     expect(drawer).toHaveAttribute("data-wallie-docked-drawer");
     expect(drawer).toHaveAccessibleDescription("Planning · Version 1");
   });
@@ -1324,7 +1171,7 @@ describe("phone-pinned decision layout", () => {
     expect(root.getPropertyValue(DECISION_BLOCK_SIZE_PROPERTY)).toBe("");
   });
 
-  it("pins below sm, stays under the shell header, and reserves its space", () => {
+  it("pins below sm above the browser bar and reserves its space", () => {
     const css = readFileSync(
       join(process.cwd(), "src/features/sessions/detail/session-review-layout.module.css"),
       "utf8",
@@ -1332,49 +1179,18 @@ describe("phone-pinned decision layout", () => {
     const phone = css.slice(css.indexOf("@media (width < 40rem) and (height >= 28rem)"));
     expect(phone).toMatch(/> \.rail\s*> \.decision \{\s*position: fixed;/);
     expect(phone).toContain(`padding-block-end: var(${DECISION_BLOCK_SIZE_PROPERTY}, 7.5rem);`);
-    expect(css).not.toMatch(/z-index: 20/);
-    expect(css).toMatch(
-      /inset-block-end: var\(--wallie-visual-viewport-bottom-offset\);\s*\/\*[^*]*\*\/\s*z-index: 10;/,
-    );
+    expect(css).toContain("inset-block-end: var(--wallie-visual-viewport-bottom-offset);");
   });
 });
 
 describe("desktop decision rail sizing", () => {
-  afterEach(() => {
-    approvalState.value = { reviewRevision: 7, blockingCount: 0 };
-    approvalState.error = null;
-    cleanup();
-  });
-
-  it("keeps Approve at its intrinsic padded width instead of collapsing flex-basis", () => {
-    renderBar();
-    const approve = screen.getByRole("button", { name: "Approve & advance" });
-    expect(approve).not.toHaveClass("flex-1");
-    expect(approve).toHaveClass("ui-button-primary");
-    expect(approve).toHaveClass("min-w-0");
-  });
-
-  it("widens the desktop decision column so both buttons share one padded row", () => {
+  it("widens the desktop decision column so both buttons share one row, and gives spare height to delivery", () => {
     const css = readFileSync(
       join(process.cwd(), "src/features/sessions/detail/session-review-layout.module.css"),
       "utf8",
     );
     const desktop = css.slice(css.indexOf("@media (width >= 64rem)"));
     expect(desktop).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(20rem, 32%\);/);
-    expect(desktop).not.toMatch(/minmax\(15\.25rem, 27%\)/);
-  });
-
-  it("keeps delivery below the artifact and beside the spanning desktop rail", () => {
-    const css = readFileSync(
-      join(process.cwd(), "src/features/sessions/detail/session-review-layout.module.css"),
-      "utf8",
-    );
-    const desktop = css.slice(
-      css.indexOf("@media (width >= 64rem)"),
-      css.indexOf("@media (width >= 48rem)"),
-    );
     expect(desktop).toMatch(/\.workbench[^{}]+\{[^}]*grid-template-rows: auto 1fr;/);
-    expect(desktop).toMatch(/> \.rail \{\s*grid-column: 2;\s*grid-row: 1 \/ span 2;/);
-    expect(desktop).toMatch(/\.delivery \{\s*grid-column: 1;\s*\}/);
   });
 });

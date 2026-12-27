@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   StageTimeline,
   buildStageTimeline,
-  centerStageTimelineSelection,
   stageTimelineDisplayLabel,
   stageTimelineLabel,
   stageTimelineOverflow,
@@ -57,17 +56,6 @@ function makeSession(overrides: Partial<SessionReviewSession> = {}): SessionRevi
 }
 
 describe("buildStageTimeline", () => {
-  it("ignores a historical failure while the session is starting a newer execution", () => {
-    const timeline = buildStageTimeline(
-      makeSession({ phaseStatus: "in_progress", updatedAt: "2026-06-07T12:02:00Z" }),
-      {
-        currentRun: { ...execution, status: "error" },
-        failedStageSlug: "build",
-      },
-    );
-    expect(timeline[1]?.status).toBe("current");
-  });
-
   it.each([
     ["queued", "Queued"],
     ["started", "In progress"],
@@ -195,25 +183,6 @@ it.each(["in_progress", "awaiting_review"] as const)(
   },
 );
 
-describe("centerStageTimelineSelection", () => {
-  it("centers the selected stage with horizontal rail scrolling only", () => {
-    const scrollTo = vi.fn();
-    const rail = {
-      clientWidth: 320,
-      scrollTo,
-      scrollWidth: 900,
-    } as unknown as HTMLOListElement;
-    const selectedButton = {
-      offsetLeft: 480,
-      offsetWidth: 120,
-    } as HTMLButtonElement;
-
-    centerStageTimelineSelection(rail, selectedButton);
-
-    expect(scrollTo).toHaveBeenCalledWith({ behavior: "auto", left: 380 });
-  });
-});
-
 describe("StageTimeline", () => {
   it("keeps stage selection wired to each stage name", () => {
     const onSelect = vi.fn();
@@ -244,43 +213,6 @@ describe("StageTimeline", () => {
     expect(completed.hasAttribute("aria-current")).toBe(false);
     expect(current.getAttribute("aria-current")).toBe("step");
     expect(current.getAttribute("aria-pressed")).toBe("false");
-  });
-
-  it.each([
-    ["a live", false],
-    ["an archived", true],
-  ] as const)("keeps a forced-colors ring on the selected stage of %s session", (_, archived) => {
-    const session = makeSession(archived ? { archivedAt: "2026-06-07T13:00:00.000Z" } : {});
-    render(
-      createElement(StageTimeline, {
-        archived,
-        onSelect: vi.fn(),
-        selectedStageSlug: "plan",
-        timeline: buildStageTimeline(session),
-      }),
-    );
-    const forcedRing = [
-      "forced-colors:outline-2",
-      "forced-colors:-outline-offset-2",
-      "forced-colors:outline-[Highlight]",
-    ];
-    const selected = screen.getByRole("button", { pressed: true });
-    expect(selected.getAttribute("aria-label")).toMatch(/^Plan: /u);
-    for (const token of forcedRing) {
-      expect(selected.classList.contains(token)).toBe(true);
-    }
-    for (const other of screen.getAllByRole("button", { pressed: false })) {
-      for (const token of forcedRing) {
-        expect(other.classList.contains(token)).toBe(false);
-      }
-    }
-  });
-
-  it("marks a terminal approved stage completed before its completion event arrives", () => {
-    const timeline = buildStageTimeline(
-      makeSession({ currentStageId: "stage-3", currentStageSlug: "land", phaseStatus: "approved" }),
-    );
-    expect(timeline.map(stageTimelineLabel)).toEqual(["Completed", "Not approved", "Completed"]);
   });
 
   it("does not mark an earlier failed stage as the current step", () => {
@@ -359,6 +291,7 @@ describe("StageTimeline", () => {
         }),
       );
       const rail = screen.getByRole("navigation", { name: "Pipeline stages" }).querySelector("ol")!;
+      expect(rail.className).toContain("overflow-x-auto");
       expect(rail.dataset.overflowEnd).toBe("true");
       expect(rail.dataset.overflowStart).toBeUndefined();
       expect(rail.className).toContain("max-sm:[mask-image:linear-gradient(to_right");
@@ -366,33 +299,6 @@ describe("StageTimeline", () => {
       widths.mockRestore();
       client.mockRestore();
     }
-  });
-
-  it("contains long unbroken stage names at narrow widths", () => {
-    const session = makeSession({
-      pipeline: {
-        stages: [
-          {
-            description: "Custom stage",
-            id: "stage-2",
-            name: "ImplementationReviewWithAnExtremelyLongUnbrokenName",
-            position: 0,
-            slug: "build",
-          },
-        ],
-      },
-    });
-    const html = renderToStaticMarkup(
-      createElement(StageTimeline, {
-        onSelect: vi.fn(),
-        selectedStageSlug: "build",
-        timeline: buildStageTimeline(session),
-      }),
-    );
-
-    expect(html).toContain("overflow-x-auto");
-    expect(html).toContain("max-w-52");
-    expect(html).toContain("[overflow-wrap:anywhere]");
   });
 });
 

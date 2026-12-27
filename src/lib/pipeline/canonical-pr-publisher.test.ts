@@ -1043,17 +1043,26 @@ it.each(["id", "session_id", "workspace_id"] as const)(
   },
 );
 
-it.each(["numeric id", "full name"])(
-  "rejects a changed repository %s before API or Git access",
-  async (changed) => {
-    const { state, publish } = makeState();
-    if (changed === "numeric id") state.repositoryNumericId = 999;
-    else state.repositoryFullName = "foreign/repository";
-    await expect(publish()).rejects.toThrow("repository identity changed");
-    expect(mocked.api).not.toHaveBeenCalled();
-    expect(mocked.promote).not.toHaveBeenCalled();
-  },
-);
+it("rejects a changed repository numeric id before API or Git access", async () => {
+  const { state, publish } = makeState();
+  state.repositoryNumericId = 999;
+  await expect(publish()).rejects.toThrow("repository identity changed");
+  expect(mocked.api).not.toHaveBeenCalled();
+  expect(mocked.promote).not.toHaveBeenCalled();
+});
+
+it("publishes to a renamed repository by its current name", async () => {
+  const { state, publish } = makeState({ pinned: true });
+  state.repositoryFullName = "renamed/repository";
+  await publish();
+  expect(mocked.api).toHaveBeenCalledWith(
+    expect.objectContaining({ repositoryFullName: "renamed/repository", repositoryNumericId: 777 }),
+  );
+  expect(mocked.promote).toHaveBeenCalledWith(
+    expect.objectContaining({ remoteUrl: "https://github.com/renamed/repository.git" }),
+    expect.anything(),
+  );
+});
 
 it("rejects another operation's claim before repository resolution", async () => {
   const { state, admin, claim } = makeState();

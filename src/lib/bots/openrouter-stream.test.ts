@@ -374,7 +374,7 @@ describe("requestBotCompletion streaming", () => {
 });
 
 describe("requestBotCompletion without a content callback", () => {
-  it("sends the same non-streaming request as before and reads JSON", async () => {
+  it("sends a non-streaming request and reads JSON", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     const accepts: Array<string | null> = [];
     const outcome = await requestBotCompletion({

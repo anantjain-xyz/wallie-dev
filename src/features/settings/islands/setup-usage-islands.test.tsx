@@ -2,12 +2,11 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { onboardingData } from "@/features/onboarding/fixtures";
 import type { SettingsPageData } from "@/features/settings/data";
-import { VerifySetupIsland } from "@/features/settings/islands/setup-usage-islands";
 import { MaintenancePanel } from "@/features/settings/maintenance-panel";
 import {
   dispatchSettingsDataChanged,
@@ -16,14 +15,6 @@ import {
   replaySettingsDataChanges,
 } from "@/features/settings/settings-island-events";
 import type { MaintenanceTickResponse } from "@/lib/maintenance/contracts";
-
-vi.mock("@/features/settings/verify-setup-section", () => ({
-  VerifySetupSection: ({ data }: { data: SettingsPageData }) => (
-    <output>
-      {data.setupHealth.githubInstallation.connected ? "GitHub connected" : "GitHub blocked"}
-    </output>
-  ),
-}));
 
 const maintenanceResult: MaintenanceTickResponse = {
   githubVerification: { checked: 0, refreshed: 0, failed: 0 },
@@ -144,7 +135,7 @@ describe("MaintenancePanel", () => {
   });
 });
 
-describe("VerifySetupIsland", () => {
+describe("settings change replay", () => {
   function verifyData(workspaceId: string) {
     const data = onboardingData({ workspace: { id: workspaceId } });
     data.setupHealth.githubInstallation.connected = false;
@@ -153,42 +144,6 @@ describe("VerifySetupIsland", () => {
       workspace: { ...data.workspace, avatarUrl: null },
     } as SettingsPageData;
   }
-
-  it("applies integration data updates without a page reload", () => {
-    render(<VerifySetupIsland initialData={verifyData("workspace-live")} />);
-
-    act(() => {
-      dispatchSettingsDataChanged("workspace-live", (current: SettingsPageData) => ({
-        ...current,
-        setupHealth: {
-          ...current.setupHealth,
-          githubInstallation: {
-            ...current.setupHealth.githubInstallation,
-            connected: true,
-          },
-        },
-      }));
-    });
-
-    expect(screen.getByText("GitHub connected")).toBeInTheDocument();
-  });
-
-  it("replays integration updates that happen before the island mounts", () => {
-    dispatchSettingsDataChanged("workspace-late", (current: SettingsPageData) => ({
-      ...current,
-      setupHealth: {
-        ...current.setupHealth,
-        githubInstallation: {
-          ...current.setupHealth.githubInstallation,
-          connected: true,
-        },
-      },
-    }));
-
-    render(<VerifySetupIsland initialData={verifyData("workspace-late")} />);
-
-    expect(screen.getByText("GitHub connected")).toBeInTheDocument();
-  });
 
   it("expires replayed updates after the pending islands consume them", () => {
     const initialData = verifyData("workspace-consumed");

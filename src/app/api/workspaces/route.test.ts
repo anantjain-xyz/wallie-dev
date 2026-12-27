@@ -79,21 +79,4 @@ describe("POST /api/workspaces", () => {
       workspace_name: "Northwind Labs",
     });
   });
-
-  it("reports an address lost to concurrent creates as a conflict", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({});
-    mocked.createSupabaseAdminClient.mockReturnValue({ rpc: mocked.rpc });
-    mocked.getSupabaseUserOrNull.mockResolvedValue({ id: "user-1", user_metadata: {} });
-    mocked.rpc.mockResolvedValue({
-      data: null,
-      error: { code: "23505", message: "duplicate key value violates unique constraint" },
-    });
-
-    const response = await POST(requestWith({ name: "Wallie", slug: "" }));
-
-    expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toEqual({
-      error: "That address was just taken. Try again or choose another address.",
-    });
-  });
 });

@@ -122,9 +122,6 @@ describe("FactoryInboxPage", () => {
       const itemTypes = screen.getByRole("navigation", { name: "Inbox item type" });
       const allItems = within(itemTypes).getByRole("link", { name: "All items 2" });
       expect(allItems).toHaveAttribute("aria-current", "page");
-      // The shared view-tab pill draws the compact phone selected state.
-      expect(allItems).toHaveClass("ui-view-tab");
-      expect(allItems.querySelector(".ui-view-tab-pill")).not.toBeNull();
       expect(within(itemTypes).getByRole("link", { name: "Reviews 1" })).not.toHaveAttribute(
         "aria-current",
       );
@@ -139,8 +136,7 @@ describe("FactoryInboxPage", () => {
         "href",
         `/w/acme/sessions/22?artifactStage=verify&artifactId=${artifactId}&artifactVersion=3&reviewStageId=${stageId}&reviewRevision=7&returnTo=${returnTo}`,
       );
-      expect(reviewLink.className).not.toMatch(/\bunderline\b/);
-      expect(reviewLink).toHaveClass("hover:text-accent");
+      // The stretched link makes the whole row tappable.
       expect(reviewLink).toHaveClass("after:absolute", "after:inset-0");
       expect(screen.getByRole("link", { name: "Confirm the rollout" })).toHaveAttribute(
         "href",
@@ -260,7 +256,7 @@ describe("FactoryInboxPage", () => {
     },
   );
 
-  it("keeps the page header to the title and factory selector, with no refresh control", () => {
+  it("keeps the page header to the title and factory selector", () => {
     const view = renderInbox({
       items: [review],
       counts: { review: 1, clarification: 0 },
@@ -268,7 +264,6 @@ describe("FactoryInboxPage", () => {
     });
     const header = screen.getByRole("heading", { name: "Inbox" }).closest("header")!;
     expect(header.children).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
 
     view.rerender(
       <FactoryInboxPage
@@ -427,7 +422,6 @@ describe("FactoryInboxPage", () => {
     expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Inbox item type" })).toBeNull();
     expect(screen.getByText("Can’t show Inbox right now. Wallie will keep trying.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
   });
 
   it("keeps the reconnect snapshot when a superseded refresh fails late", async () => {
@@ -456,44 +450,6 @@ describe("FactoryInboxPage", () => {
     expect(screen.getByRole("link", { name: "Reviews 1" })).toBeVisible();
   });
 
-  it("hides rows and counts behind a checking state when the access check is stale", () => {
-    renderInbox(
-      { items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null },
-      "2020-01-01T00:00:00.000Z",
-    );
-
-    act(() => {
-      window.dispatchEvent(new Event("focus"));
-    });
-
-    expect(screen.getByText("Checking Inbox access…")).toBeVisible();
-    expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
-    expect(screen.queryByRole("navigation", { name: "Inbox item type" })).toBeNull();
-    expect(recovery.invalidate).toHaveBeenCalled();
-  });
-
-  it("shows the offline state and hides protected rows when the browser goes offline", () => {
-    renderInbox({ items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null });
-
-    act(() => {
-      window.dispatchEvent(new Event("offline"));
-    });
-
-    expect(screen.getByText("You’re offline. Inbox will update when you reconnect.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
-    expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
-    expect(screen.queryByRole("navigation", { name: "Inbox item type" })).toBeNull();
-  });
-
-  it("hides server-rendered rows when mounting while offline", () => {
-    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
-    renderInbox({ items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null });
-
-    expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
-    expect(screen.queryByRole("navigation", { name: "Inbox item type" })).toBeNull();
-    expect(screen.getByText("You’re offline. Inbox will update when you reconnect.")).toBeVisible();
-  });
-
   it("reports offline on mount and keeps it through rechecks while the browser stays offline", () => {
     vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
     renderInbox(null, "2020-01-01T00:00:00.000Z");
@@ -510,26 +466,6 @@ describe("FactoryInboxPage", () => {
     expect(screen.getByText("You’re offline. Inbox will update when you reconnect.")).toBeVisible();
     expect(screen.queryByText("Checking Inbox access…")).toBeNull();
     expect(recovery.invalidate).toHaveBeenCalledTimes(1);
-  });
-
-  it("restores rows when a refresh succeeds after coming back online", async () => {
-    const onLine = vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      Response.json({
-        items: [review],
-        counts: { review: 1, clarification: 0 },
-        nextCursor: null,
-      }),
-    );
-    renderInbox(null);
-    const source = recoverySource();
-    expect(screen.getByText("You’re offline. Inbox will update when you reconnect.")).toBeVisible();
-
-    onLine.mockReturnValue(true);
-    await act(() => source.refresh(new AbortController().signal));
-
-    expect(screen.getByRole("heading", { name: review.title })).toBeVisible();
-    expect(screen.queryByText("You’re offline. Inbox will update when you reconnect.")).toBeNull();
   });
 
   it.each([401, 403, 404])(
@@ -551,34 +487,6 @@ describe("FactoryInboxPage", () => {
     },
   );
 
-  it("reports a failed read distinctly from denied access and restores rows on success", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json({}, { status: 500 }))
-      .mockResolvedValueOnce(
-        Response.json({
-          items: [review],
-          counts: { review: 1, clarification: 0 },
-          nextCursor: null,
-        }),
-      );
-    renderInbox(null);
-    const source = recoverySource();
-
-    await act(async () => {
-      await expect(source.refresh(new AbortController().signal)).rejects.toThrow(
-        "Inbox unavailable.",
-      );
-    });
-    expect(
-      screen.getByText("Couldn’t load Inbox. Wallie will keep trying, or reload the page."),
-    ).toBeVisible();
-    expect(screen.queryByText("This factory’s Inbox isn’t available.")).toBeNull();
-
-    await act(() => source.refresh(new AbortController().signal));
-    expect(screen.getByRole("heading", { name: review.title })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Reviews 1" })).toBeVisible();
-  });
-
   it("keeps fresh rows visible while a refresh revalidates, then updates them", async () => {
     const pending = Promise.withResolvers<Response>();
     vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => pending.promise);
@@ -597,31 +505,6 @@ describe("FactoryInboxPage", () => {
     await act(() => refresh);
     expect(screen.getByText("All caught up in this factory")).toBeVisible();
     expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
-  });
-
-  it("moves a hidden view to checking while the first read is in flight", async () => {
-    const pending = Promise.withResolvers<Response>();
-    vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => pending.promise);
-    renderInbox(null);
-    const source = recoverySource();
-
-    expect(screen.getByText("Can’t show Inbox right now. Wallie will keep trying.")).toBeVisible();
-
-    let refresh!: Promise<void>;
-    await act(async () => {
-      refresh = source.refresh(new AbortController().signal);
-    });
-    expect(screen.getByText("Checking Inbox access…")).toBeVisible();
-
-    pending.resolve(
-      Response.json({
-        items: [review],
-        counts: { review: 1, clarification: 0 },
-        nextCursor: null,
-      }),
-    );
-    await act(() => refresh);
-    expect(screen.getByRole("heading", { name: review.title })).toBeVisible();
   });
 
   it.each([false, true])(

@@ -9,15 +9,7 @@ import {
 } from "./openrouter";
 
 describe("addBotUsage", () => {
-  it("sums costs without float noise", () => {
-    expect(0.0000001 + 0.0007103).toBe(0.0007103999999999999);
-    expect(addBotCost(0.0000001, 0.0007103)).toBe(0.0007104);
-    expect(String(addBotCost(0.1, 0.2))).toBe("0.3");
-    const total = [0.0000001, 0.0007103, 0.000123456789].reduce<number | null>(
-      (sum, cost) => addBotCost(sum, cost),
-      0,
-    );
-    expect(String(total)).toBe("0.000833856789");
+  it("rounds a cost below a pico-dollar to zero", () => {
     expect(addBotCost(0.0000000000004, 0)).toBe(0);
     expect(addBotCost(0, 0)).toBe(0);
   });

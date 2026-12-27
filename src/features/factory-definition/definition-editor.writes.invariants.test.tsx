@@ -8,8 +8,6 @@ import {
   SESSION_REPOSITORIES_CHANGED_EVENT,
   type SessionRepositoriesChangedDetail,
 } from "@/features/sessions/session-repository-cache-events";
-import { modelRoutingPolicySchema } from "@/lib/model-routing/contracts";
-import type { RoutingDraftEvidence } from "@/lib/model-routing/draft-contracts";
 
 import {
   editRules,
@@ -20,6 +18,8 @@ import {
   receiptOf,
   record,
   reply,
+  routedSource,
+  routingReceipt,
   source,
   workspaceId,
 } from "./definition-editor.fixtures";
@@ -34,59 +34,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-
-const constraints = {
-  qualityFloorBps: 8_000,
-  minResolvedTrials: 5,
-  maxMeanCostUsd: null,
-  maxLatencyMs: null,
-  minConfidenceBps: null,
-};
-const routedSource = {
-  ...source,
-  modelRouting: modelRoutingPolicySchema.parse({
-    version: 1,
-    taskClasses: [{ id: id(70), slug: "plan", name: "Planning" }],
-    rules: [
-      {
-        id: id(71),
-        taskClassId: id(70),
-        configuration: {
-          agentId: id(72),
-          definitionRevisionId: id(73),
-          experimentId: id(74),
-          qualificationId: id(75),
-          modelKey: "openai/gpt-5.5",
-          harness: "codex",
-          workerRuntime: "node",
-        },
-        constraints,
-        onUnavailable: { kind: "escalate" },
-      },
-    ],
-    onUnmatched: { kind: "escalate" },
-  }),
-};
-const receipt: RoutingDraftEvidence = {
-  version: 1,
-  experimentId: id(74),
-  candidateKey: "a".repeat(64),
-  suite: { id: id(78), revisionId: id(79), purpose: "holdout", name: "Delivery suite" },
-  scorerRevisionId: id(80),
-  scorerName: "Delivery scorer",
-  taskClassName: "Planning",
-  definitionDigest: "c".repeat(64),
-  replayPolicyRevisionId: id(81),
-  replayPolicyDigest: "b".repeat(64),
-  ruleId: id(71),
-  capturedAt: "2026-11-15T20:00:00Z",
-  qualityPassRateBps: 9_000,
-  resolvedTrials: 12,
-  measuredMeanCostUsd: "0.08",
-  constraints,
-  p95WallLatencyMs: null,
-  isRecommended: true,
-};
 
 type Server = ReturnType<typeof factoryServer>;
 type Operation = {
@@ -114,7 +61,9 @@ const activations: Operation[] = [
     operation: "routing activation",
     async prepare(server) {
       released(server);
-      server.saveDraft(record(6, "draft", routedSource, { routingDraftReceipts: [receipt] }));
+      server.saveDraft(
+        record(6, "draft", routedSource, { routingDraftReceipts: [routingReceipt] }),
+      );
       await openEditor();
     },
     buttons: ["Review routing rollout", "Activate routing for new sessions"],

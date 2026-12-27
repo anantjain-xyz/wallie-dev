@@ -8,7 +8,8 @@ import { POST } from "@/app/api/internal/benchmark-openai/[...path]/route";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import type { Database } from "@/lib/supabase/database.types";
 
-import { relayBenchmarkInference, type BenchmarkInferenceRelayStore } from "./inference-relay";
+import { relayBenchmarkInference } from "./inference-relay";
+import { relayStore } from "./inference-relay.fixtures";
 import { BENCHMARK_INFERENCE_PROVIDERS } from "./inference-providers";
 import { bindQualifiedSandbox } from "./qualified-sandbox-binding";
 
@@ -37,20 +38,7 @@ function request(body: unknown, url = responsesUrl) {
 }
 
 function fixture() {
-  const store = {
-    bind: vi.fn<BenchmarkInferenceRelayStore["bind"]>().mockResolvedValue(true),
-    begin: vi.fn<BenchmarkInferenceRelayStore["begin"]>().mockImplementation(async () => ({
-      requestId,
-      model,
-      deadlineAt: new Date(Date.now() + 30_000).toISOString(),
-      encryptedApiKey: "sealed-fixture",
-    })),
-    finish: vi.fn<BenchmarkInferenceRelayStore["finish"]>().mockResolvedValue(true),
-    isOpen: vi.fn<BenchmarkInferenceRelayStore["isOpen"]>().mockResolvedValue(true),
-    recordModelConflict: vi
-      .fn<BenchmarkInferenceRelayStore["recordModelConflict"]>()
-      .mockResolvedValue(true),
-  };
+  const store = relayStore({ requestId, model });
   const fetch = vi.fn<typeof globalThis.fetch>();
   const decrypt = vi.fn<(value: string) => string>().mockReturnValue("provider-fixture");
   const relay = (request: Request, signal?: AbortSignal) =>

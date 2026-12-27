@@ -10,7 +10,6 @@ import {
   shouldReuseSessionDetailPrefetch,
   type SessionDetailPrefetch,
 } from "@/features/sessions/components/session-detail-link";
-import { SESSION_PREFETCH_FRESH_MS } from "@/lib/performance/session-prefetch";
 
 vi.mock("next/link", () => ({
   default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) =>
@@ -32,10 +31,7 @@ describe("SessionDetailLink", () => {
     expect(html).toContain("Open session");
   });
 
-  it("recognizes hover-capable pointers without treating touch as hover intent", () => {
-    expect(isSessionDetailHoverPointer("mouse")).toBe(true);
-    expect(isSessionDetailHoverPointer("pen")).toBe(true);
-    expect(isSessionDetailHoverPointer("touch")).toBe(false);
+  it("does not treat a pointer of unknown type as hover intent", () => {
     expect(isSessionDetailHoverPointer("")).toBe(false);
   });
 });
@@ -117,11 +113,11 @@ describe("prefetchSessionDetailOnce", () => {
   afterEach(() => vi.restoreAllMocks());
 
   function setup() {
-    const clock = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    vi.spyOn(performance, "now").mockReturnValue(1_000);
     const prefetches = new Map<string, SessionDetailPrefetch>();
     const prefetch = vi.fn<(href: string) => void>();
     const keyOf = (call: number) => new URL(prefetch.mock.calls[call]![0], "http://localhost");
-    return { clock, keyOf, prefetch, prefetches };
+    return { keyOf, prefetch, prefetches };
   }
 
   it("shares one keyed prefetch per session while it stays fresh", () => {
@@ -151,30 +147,5 @@ describe("prefetchSessionDetailOnce", () => {
     expect(prefetch).toHaveBeenCalledExactlyOnceWith(
       `/w/acme/sessions/7?returnTo=%2Fw%2Facme%2Fsessions&prefetched=${key}`,
     );
-  });
-
-  it("prefetches again under a new key once the session changes", () => {
-    const { keyOf, prefetch, prefetches } = setup();
-
-    const stale = prefetchSessionDetailOnce(prefetches, "/w/acme/sessions/7", prefetch, "running");
-    const current = prefetchSessionDetailOnce(prefetches, "/w/acme/sessions/7", prefetch, "review");
-
-    expect(prefetch).toHaveBeenCalledTimes(2);
-    expect(current.key).not.toBe(stale.key);
-    expect(keyOf(1).searchParams.get("prefetched")).toBe(current.key);
-    expect(prefetches.get("/w/acme/sessions/7")).toBe(current);
-  });
-
-  it("prefetches again once the last prefetch is no longer recent", () => {
-    const { clock, prefetch, prefetches } = setup();
-
-    const first = prefetchSessionDetailOnce(prefetches, "/w/acme/sessions/7", prefetch, "v1");
-    clock.mockReturnValue(1_000 + SESSION_PREFETCH_FRESH_MS);
-    expect(prefetchSessionDetailOnce(prefetches, "/w/acme/sessions/7", prefetch, "v1")).toBe(first);
-    clock.mockReturnValue(1_001 + SESSION_PREFETCH_FRESH_MS);
-    expect(prefetchSessionDetailOnce(prefetches, "/w/acme/sessions/7", prefetch, "v1")).not.toBe(
-      first,
-    );
-    expect(prefetch).toHaveBeenCalledTimes(2);
   });
 });

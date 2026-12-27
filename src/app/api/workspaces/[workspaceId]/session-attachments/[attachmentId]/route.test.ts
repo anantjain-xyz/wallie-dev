@@ -83,6 +83,21 @@ describe("DELETE pending session attachment", () => {
     expect(response.status).toBe(404);
   });
 
+  it("makes the image attachable again when storage cannot delete it", async () => {
+    const calls = setup(
+      { id: ATTACHMENT_ID, storage_path: `${WORKSPACE_ID}/image.png` },
+      { storageError: { message: "storage down" } },
+    );
+
+    const response = await DELETE(new Request("http://localhost"), {
+      params: Promise.resolve({ attachmentId: ATTACHMENT_ID, workspaceId: WORKSPACE_ID }),
+    });
+
+    expect(response.status).toBe(500);
+    expect(calls.update).toHaveBeenLastCalledWith({ delete_claimed_at: null, status: "ready" });
+    expect(calls.del).not.toHaveBeenCalled();
+  });
+
   it("keeps the deletion lease when metadata deletion fails after storage succeeds", async () => {
     const calls = setup(
       { id: ATTACHMENT_ID, storage_path: `${WORKSPACE_ID}/image.png` },

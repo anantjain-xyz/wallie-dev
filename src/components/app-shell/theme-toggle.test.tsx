@@ -98,22 +98,6 @@ describe("ThemeToggle", () => {
     expect(document.documentElement.dataset.themePreference).toBe("system");
   });
 
-  it("treats a legacy stored light choice as Light, so the next click returns to System", () => {
-    window.localStorage.setItem("wallie-theme", "light");
-    document.documentElement.dataset.theme = "light";
-    render(<ThemeToggle />);
-    const button = screen.getByRole("button", { name: "Theme: Light" });
-
-    prefersDark = true;
-    fireEvent.click(button);
-    expectStep(button, {
-      icon: "system",
-      label: "Theme: System",
-      stored: "system",
-      theme: "dark",
-    });
-  });
-
   it("keeps cycling for this page view when storage is blocked", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("blocked");

@@ -90,6 +90,7 @@ it.each([
     expect(action).toHaveAttribute("aria-disabled", item.disabledAfter);
   });
   expect(controls.getByRole("status")).toBe(status);
+  expect(action).toHaveFocus();
   expect(refresh).toHaveBeenCalledOnce();
 });
 
@@ -116,6 +117,7 @@ it("keeps queued rebuilds unavailable and reports a rejected action without refr
   await waitFor(() =>
     expect(controls.getByRole("status")).toHaveTextContent("Action no longer available."),
   );
+  await waitFor(() => expect(resume).toHaveFocus());
   expect(refresh).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Resume data updates" })).toHaveAttribute(
     "aria-disabled",

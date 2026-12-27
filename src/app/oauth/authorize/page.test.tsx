@@ -52,6 +52,23 @@ function authorization(resource?: string | string[]) {
   });
 }
 
+/** Makes the database offer these factories to the signed-in member. */
+function offer(factories: { factory_id: string; name: string; scopes: string[] }[]) {
+  mocks.rpc.mockReturnValue({
+    single: async () => ({
+      data: {
+        authorization_id: "56800000-0000-4000-8000-000000000003",
+        client_name: "Release tools",
+        workspace_id: workspace,
+        workspace_name: "Northwind",
+        scopes: ["sessions:read", "sessions:cancel"],
+        factories,
+      },
+      error: null,
+    }),
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("NEXT_PUBLIC_APP_URL", issuer);
@@ -61,22 +78,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 it("shows the exact offered scopes next to each selectable factory", async () => {
-  mocks.rpc.mockReturnValue({
-    single: async () => ({
-      data: {
-        authorization_id: "56800000-0000-4000-8000-000000000003",
-        client_name: "Release tools",
-        workspace_id: workspace,
-        workspace_name: "Northwind",
-        scopes: ["sessions:read", "sessions:cancel"],
-        factories: [
-          { factory_id: readFactory, name: "Customer tools", scopes: ["sessions:read"] },
-          { factory_id: cancelFactory, name: "Batch jobs", scopes: ["sessions:cancel"] },
-        ],
-      },
-      error: null,
-    }),
-  });
+  offer([
+    { factory_id: readFactory, name: "Customer tools", scopes: ["sessions:read"] },
+    { factory_id: cancelFactory, name: "Batch jobs", scopes: ["sessions:cancel"] },
+  ]);
 
   const html = renderToStaticMarkup(await authorization());
   expect(html).toContain("Signed in as");
@@ -86,7 +91,6 @@ it("shows the exact offered scopes next to each selectable factory", async () =>
   expect(html).toContain(
     "The app can take all listed actions on your behalf in each factory you select.",
   );
-  expect(html).not.toContain("What this app can do");
   expect(html).toContain("Denying won’t grant access from this request.");
   expect(html).toContain(`aria-describedby="scopes-${readFactory}"`);
   expect(html).toMatch(new RegExp(`id="scopes-${readFactory}"[^>]*>.*?Read sessions.*?</ul>`));
@@ -99,21 +103,10 @@ it("shows the exact offered scopes next to each selectable factory", async () =>
 });
 
 it("disambiguates equal factory names with slugs visible to this account", async () => {
-  mocks.rpc.mockReturnValue({
-    single: async () => ({
-      data: {
-        authorization_id: "56800000-0000-4000-8000-000000000003",
-        client_name: "Release tools",
-        workspace_id: workspace,
-        workspace_name: "Northwind",
-        factories: [
-          { factory_id: readFactory, name: "Release", scopes: ["sessions:read"] },
-          { factory_id: cancelFactory, name: "Release", scopes: ["sessions:cancel"] },
-        ],
-      },
-      error: null,
-    }),
-  });
+  offer([
+    { factory_id: readFactory, name: "Release", scopes: ["sessions:read"] },
+    { factory_id: cancelFactory, name: "Release", scopes: ["sessions:cancel"] },
+  ]);
   mocks.factories.mockResolvedValue({
     data: [
       { id: readFactory, slug: "release-public" },
@@ -135,18 +128,7 @@ it("disambiguates equal factory names with slugs visible to this account", async
 });
 
 it("shows the exact factory and actions before decisions, with resource and issuer in details", async () => {
-  mocks.rpc.mockReturnValue({
-    single: async () => ({
-      data: {
-        authorization_id: "56800000-0000-4000-8000-000000000003",
-        client_name: "Release tools",
-        workspace_id: workspace,
-        workspace_name: "Northwind",
-        factories: [{ factory_id: readFactory, name: "Customer tools", scopes: ["sessions:read"] }],
-      },
-      error: null,
-    }),
-  });
+  offer([{ factory_id: readFactory, name: "Customer tools", scopes: ["sessions:read"] }]);
   const html = renderToStaticMarkup(await authorization(target));
   expect(mocks.rpc).toHaveBeenCalledWith(
     "begin_factory_oauth_authorization",
@@ -155,8 +137,6 @@ it("shows the exact factory and actions before decisions, with resource and issu
   expect(html).toContain(`type="hidden" name="factoryIds" value="${readFactory}"`);
   expect(html).toContain("Customer tools");
   expect(html).toContain("Read sessions");
-  expect(html).not.toContain("What this app can do");
-  expect(html).not.toContain("Technical details");
   expect(html).not.toContain("<details");
   expect(html.indexOf("Read sessions")).toBeLessThan(html.indexOf("Allow access"));
   expect(html.indexOf("Allow access")).toBeLessThan(html.indexOf(">Issuer<"));
@@ -206,18 +186,7 @@ it("sends invalid_target only after the exact registered callback passes databas
 });
 
 it("composes the consent render inside one focusable main landmark", async () => {
-  mocks.rpc.mockReturnValue({
-    single: async () => ({
-      data: {
-        authorization_id: "56800000-0000-4000-8000-000000000003",
-        client_name: "Release tools",
-        workspace_id: workspace,
-        workspace_name: "Northwind",
-        factories: [{ factory_id: readFactory, name: "Customer tools", scopes: ["sessions:read"] }],
-      },
-      error: null,
-    }),
-  });
+  offer([{ factory_id: readFactory, name: "Customer tools", scopes: ["sessions:read"] }]);
 
   const html = renderToStaticMarkup(<AuthorizeLayout>{await authorization()}</AuthorizeLayout>);
   expect(html.match(/id="main-content"/g)).toHaveLength(1);

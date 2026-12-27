@@ -83,6 +83,14 @@ it("pins a lifecycle evidence link to the recorded attempt and omits unscheduled
   );
 });
 
+const href = (selection?: Record<string, unknown>) =>
+  `/w/demo/analytics?${new URLSearchParams(
+    Object.entries(selection ?? {}).filter(([, value]) => value !== undefined) as [
+      string,
+      string,
+    ][],
+  )}`;
+
 it("titles a delivery drill-down, counts its facets from the period summary and pages by 25", () => {
   const { query } = recoverAnalyticsFilters({
     from: "2026-11-01",
@@ -93,13 +101,6 @@ it("titles a delivery drill-down, counts its facets from the period summary and 
   });
   const period = readyPeriod(query);
   const flow = period.flow.status === "ready" ? period.flow.data : null;
-  const href = (selection?: Record<string, unknown>) =>
-    `/w/demo/analytics?${new URLSearchParams(
-      Object.entries(selection ?? {}).filter(([, value]) => value !== undefined) as [
-        string,
-        string,
-      ][],
-    )}`;
   render(
     <AnalyticsEvidence
       bucketLabel={undefined}
@@ -166,13 +167,6 @@ it("clears the throughput group when an empty group offers Show all", () => {
     metric: "throughput",
     bucket: "model-a",
   });
-  const href = (selection?: Record<string, unknown>) =>
-    `/w/demo/analytics?${new URLSearchParams(
-      Object.entries(selection ?? {}).filter(([, value]) => value !== undefined) as [
-        string,
-        string,
-      ][],
-    )}`;
   render(
     <AnalyticsEvidence
       bucketLabel="model-a"

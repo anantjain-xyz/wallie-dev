@@ -251,15 +251,20 @@ describe("the onboarding loader", () => {
               onboardingRow({ selected_github_repository_id: primary }),
             ];
           }
-          checks = checked.map((id, age) =>
-            checkRow(id, new Date(Date.parse(NOW) - age).toISOString()),
-          );
+          checks = checked.map((id, age) => ({
+            ...checkRow(id, new Date(Date.parse(NOW) - age).toISOString()),
+            sandbox_connection_revision: `revision-${id}`,
+          }));
 
           const { latestSandboxCapabilityCheck } = (await load()).setupHealth;
 
           expect(latestSandboxCapabilityCheck?.githubRepositoryId ?? "no check").toBe(
             checked.includes(primary) ? primary : "no check",
           );
+          if (latestSandboxCapabilityCheck)
+            expect(latestSandboxCapabilityCheck.sandboxConnectionRevision).toBe(
+              `revision-${primary}`,
+            );
         },
       ),
     );

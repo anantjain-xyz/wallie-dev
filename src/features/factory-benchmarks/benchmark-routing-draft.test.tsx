@@ -66,7 +66,6 @@ it("retains an unchanged draft request on retry and opens the exact saved draft"
     }),
   ).toHaveValue(8);
   expect(dialog.getByRole("spinbutton", { name: "Pass-rate floor (%)" })).toHaveValue(82.75);
-  expect(dialog.getByRole("spinbutton", { name: "Minimum resolved trials" })).toHaveValue(8);
   fireEvent.change(dialog.getByRole("textbox", { name: "Task class name" }), {
     target: { value: "Bug fix" },
   });
