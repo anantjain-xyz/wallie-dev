@@ -37,35 +37,9 @@ describe("workflow directory availability", () => {
 });
 
 describe("workflow card publish blockers", () => {
-  it("keeps a published workflow on its launch status", () => {
-    expect(
-      workflowCardPublishBlockers({
-        published: true,
-        draftSaved: true,
-        runtimeMessages: ["Pin a delivery policy revision with required validation evidence."],
-      }),
-    ).toEqual([]);
-  });
-
-  it("asks for a saved draft and still shows factory setup blockers", () => {
-    expect(
-      workflowCardPublishBlockers({
-        published: false,
-        draftSaved: false,
-        runtimeMessages: ["Configure exactly one specification stage in the factory definition."],
-        graphMessages: ["Choose an agent prompt for triage.route"],
-      }),
-    ).toEqual([
-      "Save a draft before publishing.",
-      "Configure exactly one specification stage in the factory definition.",
-    ]);
-  });
-
   it("collapses a long list of graph gaps into one next step", () => {
     expect(
       workflowCardPublishBlockers({
-        published: false,
-        draftSaved: true,
         runtimeMessages: ["Select an execution grant instead of Use session creator."],
         graphMessages: [
           "Choose an agent prompt for triage.route",
@@ -168,7 +142,7 @@ describe("workflow directory rows", () => {
         ...draft,
         draftRevision: null,
         template: { id: "incident-analysis", version: 1 },
-        publishBlockers: ["Save a draft before publishing."],
+        publishBlockers: [],
       }).text,
     ).toContain("choose the template roles");
     expect(

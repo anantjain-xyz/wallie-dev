@@ -67,6 +67,7 @@ import {
   NodeFields,
   PolicyFields,
   WorkflowOptions,
+  groupTitle,
   nodeOptions,
   transitionName,
   workflowFieldId,
@@ -110,7 +111,6 @@ const mapBox =
 const rowHeader =
   "flex min-h-11 w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 px-4 py-3 text-left text-muted hover:bg-control-hover focus-visible:outline-2 focus-visible:-outline-offset-2! focus-visible:outline-accent aria-expanded:bg-accent-soft aria-expanded:text-foreground sm:px-5";
 const badge = "type-annotation shrink-0 rounded-full px-1.5 py-px font-medium";
-const groupTitle = "text-sm font-semibold text-foreground";
 
 /** The read-only map of the workflow above the step list. Choosing a box opens that step. */
 function WorkflowMap({
@@ -637,13 +637,6 @@ export function WorkflowEditor({
 
   async function run(nextAction: DraftAction) {
     if (submitting.current || (nextAction !== "reload" && readOnly)) return;
-    if (nextAction === "save" && hasUnappliedTemplateRoles) {
-      setNotice({
-        kind: "alert",
-        message: "Use template in draft to apply the selected roles before saving.",
-      });
-      return;
-    }
     submitting.current = true;
     setAction(nextAction);
     setNotice(null);

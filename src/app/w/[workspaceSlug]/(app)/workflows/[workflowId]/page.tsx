@@ -2,10 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { WorkspaceResourceScope } from "@/components/app-shell/workspace-factory-page.server";
-import {
-  loadWorkflowAuthoringPageScope,
-  loadWorkflowEditorChoices,
-} from "@/features/factory-workflows/authoring-page-data";
+import { loadWorkflowAuthoringPageScope } from "@/features/factory-workflows/authoring-page-data";
+import { loadWorkflowEditorChoices } from "@/lib/factory-workflows/reference-catalog";
 import { WorkflowEditor } from "@/features/factory-workflows/workflow-editor";
 import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import { readWorkflowAuthoring } from "@/lib/factory-workflows/authoring";

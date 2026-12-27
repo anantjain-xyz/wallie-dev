@@ -1,14 +1,10 @@
 import type { ReactNode } from "react";
 
+import { usdPreciseFormat } from "@/components/insights/format";
 import type { WorkflowInspection } from "@/lib/factory-workflows/inspection-contracts";
 
 const count = new Intl.NumberFormat("en-US");
 const seconds = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
-const currency = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 6,
-});
 const elapsed = (milliseconds: number) => `${seconds.format(milliseconds / 1000)} s`;
 
 function shown(value: number | null | undefined, format: (value: number) => string) {
@@ -86,9 +82,9 @@ export function WorkflowInspectionBudget({
                 usage.totalCostUsd,
                 usage.costUnavailable,
                 usage.costUnreported,
-                currency.format,
+                usdPreciseFormat.format,
               )}
-              {limit(limits?.maxCostUsd, currency.format)}
+              {limit(limits?.maxCostUsd, usdPreciseFormat.format)}
             </BudgetRow>
           </dl>
         </div>
@@ -113,8 +109,8 @@ export function WorkflowInspectionBudget({
                 {limit(graph.limits.maxTotalTokens, count.format)}
               </BudgetRow>
               <BudgetRow label="Accounted spend">
-                {currency.format(graph.accountedSpendUsd)}
-                {limit(graph.limits.maxCostUsd, currency.format)}
+                {usdPreciseFormat.format(graph.accountedSpendUsd)}
+                {limit(graph.limits.maxCostUsd, usdPreciseFormat.format)}
               </BudgetRow>
             </dl>
           </div>

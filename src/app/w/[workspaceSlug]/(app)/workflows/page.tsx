@@ -321,8 +321,6 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                   availability,
                   released,
                   publishBlockers: workflowCardPublishBlockers({
-                    published: publication !== null,
-                    draftSaved: draftRevision !== null,
                     runtimeMessages: notes?.runtimeMessages,
                     graphMessages: notes?.graphMessages,
                   }),

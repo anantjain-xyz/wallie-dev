@@ -1,4 +1,5 @@
 import type { EditorDiagnostic } from "@/features/factory-definition/editor-requests";
+import { joinWithAnd } from "@/lib/utils";
 
 import { edgeLabels, nodeLabels, workflowLayers, type WorkflowGraphDraft } from "./editor-graph";
 
@@ -88,12 +89,6 @@ export function stepsInRunningOrder(graph: WorkflowGraphDraft) {
     .map(({ index }) => index);
 }
 
-function listNames(names: readonly string[]) {
-  return names.length < 2
-    ? (names[0] ?? "")
-    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
 const nextVerbs = {
   next: "then",
   route: "routes to",
@@ -112,7 +107,7 @@ export function stepSummary(graph: WorkflowGraphDraft, index: number, names: Nam
     const targets = [
       ...new Set(outgoing.filter((edge) => edge.kind === kind).map(({ to }) => label(to))),
     ];
-    return targets.length ? [`${nextVerbs[kind]} ${listNames(targets)}`] : [];
+    return targets.length ? [`${nextVerbs[kind]} ${joinWithAnd(targets)}`] : [];
   });
   return [
     nodeLabels[node.kind],
