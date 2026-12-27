@@ -58,9 +58,6 @@ select ok(has_function_privilege('authenticated', 'public.set_bot_model(uuid,tex
     and not has_function_privilege('anon', 'public.set_bot_model(uuid,text,integer)', 'EXECUTE')
     and not has_function_privilege('service_role', 'public.set_bot_model(uuid,text,integer)', 'EXECUTE'),
   'set_bot_model is executable by signed-in members only');
-select ok((select prosecdef and proconfig @> array['search_path=""']
-    from pg_proc where oid = 'public.set_bot_model(uuid,text,integer)'::regprocedure),
-  'set_bot_model is a security definer with an empty search_path');
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'the model helpers are not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role']) role

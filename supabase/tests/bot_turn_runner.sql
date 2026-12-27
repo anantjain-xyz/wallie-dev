@@ -89,22 +89,7 @@ insert into public.workspace_secrets(workspace_id, key, encrypted_value) values
   (pg_temp.id(102), 'OPENROUTER_API_KEY', 'cipher-w2-openrouter');
 
 -- Each member provisions a bot and posts; claims are kept here.
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role;
-create function pg_temp.post_and_claim(n integer, ws integer, label text) returns void language plpgsql as $$
-begin
-  perform pg_temp.login(n);
-  set local role authenticated;
-  perform public.post_bot_message((public.ensure_my_bot(pg_temp.id(ws))).id, 'Hello', gen_random_uuid());
-  reset role;
-  perform pg_temp.as_service();
-  set local role service_role;
-  insert into claims select label, * from public.claim_bot_turn();
-  reset role;
-end;
-$$;
+\ir fixtures/bot_claims.psql
 select pg_temp.post_and_claim(3, 101, 'member');
 select pg_temp.post_and_claim(1, 101, 'owner');
 select pg_temp.post_and_claim(4, 102, 'foreign');

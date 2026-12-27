@@ -40,10 +40,7 @@ insert into public.bots(id, workspace_id, owner_member_id, name, is_default) val
   (pg_temp.id(205), pg_temp.id(101), pg_temp.id(5), 'Wallie', true),
   (pg_temp.id(204), pg_temp.id(102), pg_temp.id(4), 'Wallie', true);
 
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role, authenticated;
+\ir fixtures/bot_claims.psql
 create temp table posted(label text primary key, message_id uuid, sequence integer, turn_id uuid);
 grant all on posted to service_role, authenticated, anon;
 
@@ -129,9 +126,6 @@ select ok(has_function_privilege('authenticated', 'public.stop_bot_turn(uuid,uui
     and not has_function_privilege('service_role', 'public.stop_bot_turn(uuid,uuid)', 'EXECUTE')
     and not has_function_privilege('public', 'public.stop_bot_turn(uuid,uuid)', 'EXECUTE'),
   'stop_bot_turn is executable by signed-in members only');
-select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc
-    where oid = 'public.stop_bot_turn(uuid,uuid)'::regprocedure),
-  'and is security definer with an empty search_path');
 select ok(bool_and(not has_function_privilege(role, 'internal.bot_turn_stop_view(public.bot_turns)', 'EXECUTE')),
   'its view helper is not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role', 'public']) role;

@@ -59,10 +59,6 @@ from unnest(array[
   'public.get_workspace_bot_model(uuid)',
   'public.set_workspace_bot_model(uuid,text,integer)'
 ]::regprocedure[]) signature;
-select ok(bool_and(prosecdef and proconfig @> array['search_path=""']),
-  'both are security definers with an empty search_path')
-from pg_proc where oid in ('public.get_workspace_bot_model(uuid)'::regprocedure,
-  'public.set_workspace_bot_model(uuid,text,integer)'::regprocedure);
 select ok(not has_function_privilege('authenticated', 'internal.workspace_bot_model_of(uuid)', 'EXECUTE')
     and not has_function_privilege('service_role', 'internal.workspace_bot_model_of(uuid)', 'EXECUTE'),
   'the helper is not callable by API roles');

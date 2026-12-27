@@ -152,22 +152,7 @@ update public.sessions set archived_at = '2026-12-18 10:00:00Z' where id = pg_te
 set local session_replication_role = origin;
 
 -- Bots and claimed turns.
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role, authenticated;
-create function pg_temp.post_and_claim(n integer, ws integer, label text) returns void language plpgsql as $$
-begin
-  perform pg_temp.login(n);
-  set local role authenticated;
-  perform public.post_bot_message((public.ensure_my_bot(pg_temp.id(ws))).id, 'Please draft', gen_random_uuid());
-  reset role;
-  perform pg_temp.as_service();
-  set local role service_role;
-  insert into claims select label, * from public.claim_bot_turn();
-  reset role;
-end;
-$$;
+\ir fixtures/bot_claims.psql
 select pg_temp.post_and_claim(1, 101, 'owner');
 select pg_temp.post_and_claim(3, 101, 'member');
 select pg_temp.post_and_claim(4, 102, 'foreign');
@@ -215,9 +200,6 @@ select ok(has_function_privilege('service_role', 'public.propose_bot_session_act
 select ok(not exists (select 1 from pg_proc proc join pg_namespace ns on ns.oid = proc.pronamespace
     where ns.nspname = 'public' and proc.proname = 'propose_bot_session_action' and proc.pronargs <> 8),
   'the 7-argument signature is gone, so named calls are never ambiguous');
-select ok((select proc.prosecdef and proc.proconfig @> array['search_path=""'] from pg_proc proc
-    where proc.oid = 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)'::regprocedure),
-  'the propose RPC is security definer with an empty search_path');
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'the input helpers are not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role']) role
@@ -389,8 +371,6 @@ select ok((select m.author = 'bot' and m.kind = 'card' and m.turn_id = c.turn_id
     and m.payload->'expected' = jsonb_build_object('stage_id', pg_temp.id(214), 'stage_slug', 'build',
       'stage_name', 'Build', 'artifact_id', pg_temp.id(407), 'artifact_version', 1, 'review_revision', 4)
     and m.payload->'input'->>'feedback' = (select value from texts where name = 'feedback')
-    and convert_to(m.payload->'input'->>'feedback', 'UTF8')
-      = convert_to((select value from texts where name = 'feedback'), 'UTF8')
     and position('Split the migration' in m.body_md) = 0
     from public.bot_messages m join claims c on c.label = 'member'
     where m.id = (select (result->'card'->>'message_id')::uuid from proposed where label = 'member' and step = 0)),

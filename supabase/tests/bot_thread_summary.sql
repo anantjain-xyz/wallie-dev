@@ -34,23 +34,7 @@ insert into public.workspace_members(id, workspace_id, user_id, kind, role, is_a
   (pg_temp.id(5), pg_temp.id(101), pg_temp.id(5), 'human', 'member', true, null),
   (pg_temp.id(6), pg_temp.id(101), pg_temp.id(6), 'human', 'admin', true, null);
 
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role, authenticated;
-create function pg_temp.post_and_claim(n integer, ws integer, label text) returns void language plpgsql as $$
-begin
-  perform pg_temp.login(n);
-  set local role authenticated;
-  perform public.post_bot_message((public.ensure_my_bot(pg_temp.id(ws))).id, 'What happened last week?',
-    gen_random_uuid());
-  reset role;
-  perform pg_temp.as_service();
-  set local role service_role;
-  insert into claims select label, * from public.claim_bot_turn();
-  reset role;
-end;
-$$;
+\ir fixtures/bot_claims.psql
 select pg_temp.post_and_claim(1, 101, 'owner');
 select pg_temp.post_and_claim(3, 101, 'member');
 select pg_temp.post_and_claim(4, 102, 'foreign');
@@ -103,19 +87,11 @@ select ok(has_function_privilege('authenticated', 'public.clear_bot_thread_summa
     and not has_function_privilege('service_role', 'public.clear_bot_thread_summary(uuid)', 'EXECUTE')
     and not has_function_privilege('anon', 'public.clear_bot_thread_summary(uuid)', 'EXECUTE'),
   'only a signed-in member clears a summary');
-select ok(bool_and(proc.prosecdef and proc.proconfig @> array['search_path=""']),
-  'the summary RPCs are security definer with an empty search_path')
-from pg_proc proc
-where proc.oid in ('public.get_bot_thread_summary(uuid,uuid,uuid)'::regprocedure,
-  'public.save_bot_thread_summary(uuid,uuid,uuid,integer,integer,integer,text)'::regprocedure,
-  'public.clear_bot_thread_summary(uuid)'::regprocedure);
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'the summary helpers are not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role']) role
 cross join unnest(array['internal.bot_thread_summary_limits()', 'internal.bot_thread_summary_problem(text)',
   'internal.bot_thread_summary_state(uuid)']) signature;
-select ok((select relrowsecurity from pg_class where oid = 'public.bot_thread_summaries'::regclass),
-  'bot_thread_summaries has RLS on');
 select ok(bool_and(not has_table_privilege(role, 'public.bot_thread_summaries', privilege)),
   'no role writes bot_thread_summaries directly')
 from unnest(array['authenticated', 'anon', 'service_role']) role

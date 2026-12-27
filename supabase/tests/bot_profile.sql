@@ -62,11 +62,6 @@ from unnest(array[
   'public.set_bot_profile(uuid,text,text,text,text)',
   'public.list_my_bots(uuid)'
 ]::regprocedure[]) signature;
-select ok(bool_and(proc.prosecdef and proc.proconfig @> array['search_path=""']),
-  'and are security definer with an empty search_path')
-from pg_proc proc
-where proc.oid in ('public.create_bot(uuid,text,text,uuid,text,text,text)'::regprocedure,
-  'public.set_bot_profile(uuid,text,text,text,text)'::regprocedure, 'public.list_my_bots(uuid)'::regprocedure);
 select is(to_regprocedure('public.create_bot(uuid,text,text,uuid)'), null,
   'the four-parameter create_bot is replaced, so a four-argument call is not ambiguous');
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),

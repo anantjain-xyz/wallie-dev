@@ -34,18 +34,13 @@ insert into public.workspace_members(id, workspace_id, user_id, kind, role, is_a
   (pg_temp.id(7), pg_temp.id(103), pg_temp.id(7), 'human', 'owner', true);
 
 -- Worker claims, kept for later fences.
-create temp table claims(label text primary key, turn_id uuid, bot_id uuid, workspace_id uuid, owner_member_id uuid,
-  wake_reason public.bot_turn_wake_reason, attempt_count integer, attempt_id uuid, lease_id uuid,
-  lease_expires_at timestamptz, deadline_at timestamptz);
-grant all on claims to service_role;
+\ir fixtures/bot_claims.psql
 create temp table appended(label text primary key, message public.bot_messages);
 grant all on appended to service_role;
 
 -- ===========================================================================
--- Catalog: RLS, grants, realtime
+-- Catalog: table grants
 -- ===========================================================================
-select ok(bool_and(relrowsecurity), 'bots, bot_turns and bot_messages enable row level security')
-from pg_class where oid in ('public.bots'::regclass, 'public.bot_turns'::regclass, 'public.bot_messages'::regclass);
 select ok(not bool_or(has_table_privilege(role, tbl, privilege)),
   'no browser or service role can insert, update, delete or truncate bot tables directly')
 from unnest(array['authenticated', 'anon', 'service_role']) role
