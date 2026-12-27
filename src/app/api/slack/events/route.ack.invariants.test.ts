@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +9,7 @@ vi.mock("@/env/server", () => ({
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({ rpc }) }));
 
 import { POST } from "./route";
+import { signedSlackEvent } from "./signed-request.fixtures";
 
 /** Slack sends an event again when it has no answer after this long. */
 const SLACK_LIMIT_MS = 3_000;
@@ -17,26 +17,14 @@ const NEVER = Number.POSITIVE_INFINITY;
 /** The one write that makes each kind of event durable. */
 const STORES = ["enqueue_slack_connector_event", "revoke_slack_connector_installations"];
 
-function signed(event: unknown) {
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const body = JSON.stringify({
+const signed = (event: unknown) =>
+  signedSlackEvent(fixture.secret, {
     type: "event_callback",
     team_id: "TTEST01",
     api_app_id: fixture.appId,
     event_id: "EvTEST01",
     event,
   });
-  const digest = createHmac("sha256", fixture.secret).update(`v0:${timestamp}:${body}`);
-  return new Request("https://wallie.test/api/slack/events", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Slack-Request-Timestamp": timestamp,
-      "X-Slack-Signature": `v0=${digest.digest("hex")}`,
-    },
-    body,
-  });
-}
 
 /** Settles after `delay`, or with an error once the caller gives up, as supabase-js does. */
 function answerAfter(delay: number, signal?: AbortSignal | null) {
