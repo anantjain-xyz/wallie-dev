@@ -6,8 +6,9 @@ import { z } from "zod";
 import { isRecord } from "@/lib/agent-runner/is-record";
 import { loadWorkspaceAgentConfig } from "@/lib/agent-runner/workspace-config";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
+import { sessionDisplayStatus } from "@/lib/sessions/display-status";
 import { generateSessionTitle } from "@/lib/sessions/generate-title";
-import type { Database } from "@/lib/supabase/database.types";
+import type { Database, Enums } from "@/lib/supabase/database.types";
 import { wakeWorker } from "@/lib/worker/wake";
 
 import {
@@ -61,7 +62,7 @@ export const BOT_TOOL_DEFINITIONS: readonly BotToolDefinition[] = [
             type: "string",
             enum: [...sessionStatuses],
             description:
-              "Only sessions in this state. awaiting_review: an artifact waits for approval. failed: the latest run errored.",
+              "Only sessions in this state. awaiting_review: an artifact waits for approval. failed: the latest run errored. rejected: a reviewer asked for changes, or the latest run was stopped (those sessions have status canceled).",
           },
           search: {
             type: "string",
@@ -640,6 +641,55 @@ function withFailureCauses(data: unknown): unknown {
   };
 }
 
+/** A session record with the status the web app shows for its latest run. */
+function withDisplayStatus(session: unknown, phaseStatus: unknown, latestRunStatus: unknown) {
+  if (!isRecord(session) || typeof phaseStatus !== "string") return session;
+  return {
+    ...session,
+    status: sessionDisplayStatus({
+      phaseStatus: phaseStatus as Enums<"pipeline_phase_status">,
+      latestRunStatus: latestRunStatus as Enums<"agent_run_status"> | null | undefined,
+    }),
+  };
+}
+
+/** list_sessions: each row carries its phase and latest run status. */
+function withListedStatuses(data: unknown): unknown {
+  if (!isRecord(data) || !Array.isArray(data.sessions)) return data;
+  return {
+    ...data,
+    sessions: data.sessions.map((session: unknown) =>
+      isRecord(session)
+        ? withDisplayStatus(session, session.phase_status, session.latest_run_status)
+        : session,
+    ),
+  };
+}
+
+/** get_session: the record carries its phase status and latest run. */
+function withReadStatus(data: unknown): unknown {
+  if (!isRecord(data)) return data;
+  const latestRun = isRecord(data.latest_run) ? data.latest_run.status : null;
+  return withDisplayStatus(data, data.phase_status, latestRun);
+}
+
+/**
+ * list_runs of every stage: the session's status is its phase status, and the
+ * first run is its latest. One stage's runs may not include the latest.
+ */
+function withRunsSessionStatus(data: unknown): unknown {
+  if (!isRecord(data) || !isRecord(data.session) || !Array.isArray(data.runs)) return data;
+  const latestRun: unknown = data.runs[0];
+  return {
+    ...data,
+    session: withDisplayStatus(
+      data.session,
+      data.session.status,
+      isRecord(latestRun) ? latestRun.status : null,
+    ),
+  };
+}
+
 function readArguments(raw: string): unknown {
   if (raw.trim() === "") return {};
   try {
@@ -717,7 +767,7 @@ export async function runBotTool(
           p_limit: args.limit ?? 10,
         })
         .abortSignal(rpcSignal);
-      return settle(error, data, "Listed sessions", loggedArguments(args));
+      return settle(error, withListedStatuses(data), "Listed sessions", loggedArguments(args));
     }
     case "get_session": {
       const parsed = getArguments.safeParse(raw);
@@ -727,7 +777,7 @@ export async function runBotTool(
         .rpc("get_bot_owner_session", { ...identity, ...sessionRpcTarget(args) })
         .abortSignal(rpcSignal);
       const summary = args.number !== undefined ? `Read session #${args.number}` : "Read a session";
-      return settle(error, data, summary, loggedArguments(args));
+      return settle(error, withReadStatus(data), summary, loggedArguments(args));
     }
     case "list_inbox": {
       const parsed = inboxArguments.safeParse(raw);
@@ -779,7 +829,7 @@ export async function runBotTool(
         .abortSignal(rpcSignal);
       return settle(
         error,
-        withFailureCauses(data),
+        withFailureCauses(args.stage ? data : withRunsSessionStatus(data)),
         `Listed the runs of ${sessionLabel(args)}`,
         loggedArguments(args),
       );

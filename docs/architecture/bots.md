@@ -729,6 +729,15 @@ Every session-scoped tool names the session as `{id, number, title, path}`
 and returns null for a session the owner cannot read, exactly as for a missing
 one (`internal.bot_owner_session`, the same visibility as `get_session`).
 
+- **Session status.** The `status` of `list_sessions` and `get_session` is the
+  one the web app shows: the runner derives it from the session's phase status
+  and latest run with `sessionDisplayStatus`
+  (`src/lib/sessions/display-status.ts`), so a session whose run was stopped
+  reads `canceled` and one whose run errored `failed`, not `rejected`.
+  `list_runs` does the same without a `stage`; with one, the session's latest
+  run may be missing from the result and `status` stays the phase status. The
+  `rejected` filter covers changes requested and stopped runs, as "Changes
+  requested or stopped" does in the web app.
 - **Inbox.** The same targets and viewer check as the app's Inbox
   (`get_factory_inbox`, `get_factory_inbox_counts`):
   `internal.factory_live_review_targets` of every active factory the owner can
