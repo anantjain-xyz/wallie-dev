@@ -1981,18 +1981,6 @@ function CreateSessionDialogBody({
         }
         variant="sheet"
         onCloseAutoFocus={onCloseAutoFocus}
-        onEscapeKeyDown={(event) => {
-          // An open select (factory, repository, workflow, routing) handles its own Escape; on
-          // phones it is a sheet over this one, so Escape must close only that sheet.
-          if (
-            document.getElementById(factoryFieldId)?.getAttribute("aria-expanded") === "true" ||
-            document.querySelector(
-              '[role="dialog"] [aria-haspopup="listbox"][aria-expanded="true"]',
-            )
-          ) {
-            event.preventDefault();
-          }
-        }}
         onOpenAutoFocus={(event) => {
           if (visibleErrorMessage) {
             event.preventDefault();
