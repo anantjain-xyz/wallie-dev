@@ -214,6 +214,9 @@ export function buildOnboardingRepositorySelectionPatch(
 
   return {
     completedSteps: onboarding.completedSteps.filter((step) => !dependentSteps.has(step)),
+    // Finished setup is stored on "verify" and moving between its steps is not saved,
+    // so reopening it has to say which step it resumes on.
+    ...(onboarding.status === "completed" ? { currentStep: "repository" as const } : {}),
     selectedGithubRepositoryId: repositoryId,
     skippedSteps: onboarding.skippedSteps.filter((step) => !dependentSteps.has(step)),
     status: "in_progress",

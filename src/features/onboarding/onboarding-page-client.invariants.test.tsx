@@ -295,4 +295,30 @@ describe("OnboardingPageClient", () => {
       }
     }
   });
+
+  it("stays on the Repository step when another repository is chosen after setup has finished", async () => {
+    renderSetup(
+      onboardingData({
+        onboarding: {
+          completedSteps: [...WORKSPACE_ONBOARDING_STEPS],
+          currentStep: "verify",
+          selectedGithubRepositoryId: "repo-old",
+          status: "completed",
+        },
+      }),
+    );
+    // Navigation is local once setup has finished, so the server still holds "verify".
+    await pressRail(WORKSPACE_ONBOARDING_STEPS.indexOf("repository"));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const repository = { id: "repo-new" } as Parameters<StepProps["onSelectGithubRepository"]>[0];
+    await act(async () => void (await step().onSelectGithubRepository(repository)));
+
+    expect(shown.steps).toEqual(["verify", "repository"]);
+    expect(step().data.onboarding).toMatchObject({
+      currentStep: "repository",
+      selectedGithubRepositoryId: "repo-new",
+      status: "in_progress",
+    });
+  });
 });
