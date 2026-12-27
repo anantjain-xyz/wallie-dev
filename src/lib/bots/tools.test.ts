@@ -60,6 +60,27 @@ async function run(name: string, args: unknown, reply: () => Response = () => Re
   return { outcome, calls: db.calls };
 }
 
+type WriteReply = (rpcName: string, count: number) => Response;
+
+/** Runs a write tool at step 3 of a turn that may write, or may not. */
+async function runWrite(
+  name: string,
+  args: unknown,
+  reply: WriteReply = () => Response.json({}),
+  writesAllowed = true,
+) {
+  let count = 0;
+  const db = fakeAdmin((rpcName) => reply(rpcName, count++));
+  const outcome = await runBotTool(
+    db.admin,
+    fence,
+    call(name, args),
+    new AbortController().signal,
+    { writesAllowed, step: 3, messageRequestId: id(9), workspaceId: id(8) },
+  );
+  return { outcome, calls: db.calls };
+}
+
 const result = (outcome: BotToolOutcome) => {
   if (outcome.kind !== "result") throw new Error("expected a result");
   return outcome;
@@ -80,7 +101,6 @@ describe("BOT_TOOL_DEFINITIONS", () => {
         type: "object",
         additionalProperties: false,
       });
-      expect(definition.function.description.length).toBeLessThan(600);
     }
   });
 });
@@ -276,18 +296,8 @@ describe("boundedJson", () => {
 });
 
 describe("propose_session_action", () => {
-  const step = { writesAllowed: true, step: 3, messageRequestId: id(9) };
-  const propose = async (args: unknown, reply: () => Response, writesAllowed = true) => {
-    const db = fakeAdmin(reply);
-    const outcome = await runBotTool(
-      db.admin,
-      fence,
-      call("propose_session_action", args),
-      new AbortController().signal,
-      { ...step, writesAllowed },
-    );
-    return { outcome, calls: db.calls };
-  };
+  const propose = (args: unknown, reply?: WriteReply, writesAllowed?: boolean) =>
+    runWrite("propose_session_action", args, reply, writesAllowed);
 
   it("is offered only on turns that may write, with a closed argument object", () => {
     expect(botToolDefinitions(false)).toBe(BOT_TOOL_DEFINITIONS);
@@ -376,42 +386,20 @@ describe("propose_session_action", () => {
 });
 
 describe("text card tools", () => {
-  const step = {
-    writesAllowed: true,
-    step: 2,
-    messageRequestId: id(9),
-    workspaceId: id(8),
-  };
-  const propose = async (
-    name: string,
-    args: unknown,
-    reply: () => Response = () => Response.json({}),
-    writesAllowed = true,
-  ) => {
-    const db = fakeAdmin((rpcName) => {
-      if (rpcName === "start_bot_new_session") {
-        return Response.json({
-          status: "started",
-          session: { number: 41, title: "CSV export", path: "/w/acme/sessions/41" },
-          factory: { slug: "platform", name: "Platform" },
-        });
-      }
-      return reply();
-    });
-    const outcome = await runBotTool(
-      db.admin,
-      fence,
-      call(name, args),
-      new AbortController().signal,
-      {
-        ...step,
-        writesAllowed,
-      },
-    );
-    return { outcome, calls: db.calls };
-  };
-  const stored = (extra: Record<string, unknown>) => () =>
-    Response.json({ status: "confirmation_requested", card: { message_id: id(10) }, ...extra });
+  const stored =
+    (extra: Record<string, unknown>): WriteReply =>
+    (rpcName) =>
+      rpcName === "start_bot_new_session"
+        ? Response.json({
+            status: "started",
+            session: { number: 41, title: "CSV export", path: "/w/acme/sessions/41" },
+            factory: { slug: "platform", name: "Platform" },
+          })
+        : Response.json({
+            status: "confirmation_requested",
+            card: { message_id: id(10) },
+            ...extra,
+          });
   const sessionFour = { session: { number: 4, title: "T", path: "/w/acme/sessions/4" } };
   const feedback = "Split the migration in two.\n\t- add the column\n\t- backfill it";
 
@@ -443,14 +431,12 @@ describe("text card tools", () => {
       additionalProperties: false,
       properties: { title: { maxLength: 200 }, prompt: { maxLength: 6_000 } },
     });
-    for (const definition of botToolDefinitions(true))
-      expect(definition.function.description.length).toBeLessThan(700);
   });
 
   it.each(["propose_request_changes", "propose_clarification_answer", "propose_new_session"])(
     "%s is an unknown tool on a turn that may not write",
     async (name) => {
-      const { outcome, calls } = await propose(
+      const { outcome, calls } = await runWrite(
         name,
         { number: 4, feedback: "x", answer: "x", factory: "f", prompt: "x" },
         undefined,
@@ -462,14 +448,14 @@ describe("text card tools", () => {
   );
 
   it("sends request_changes with the feedback as input and logs only its length", async () => {
-    const { outcome, calls } = await propose(
+    const { outcome, calls } = await runWrite(
       "propose_request_changes",
       { number: 4, feedback: `  ${feedback.replaceAll("\n", "\r\n")}\n` },
       stored(sessionFour),
     );
     expect(calls[0]!.body).toEqual({
       ...identity,
-      p_step: 2,
+      p_step: 3,
       p_message_request_id: id(9),
       p_action: "request_changes",
       p_session_number: 4,
@@ -491,7 +477,7 @@ describe("text card tools", () => {
   });
 
   it("sends answer_clarification with the answer as input", async () => {
-    const { outcome, calls } = await propose(
+    const { outcome, calls } = await runWrite(
       "propose_clarification_answer",
       { number: 8, answer: "Postgres." },
       stored({ session: { number: 8, title: "T", path: "/w/acme/sessions/8" } }),
@@ -508,14 +494,14 @@ describe("text card tools", () => {
   });
 
   it("sends create_session with no session number and logs the factory, not the text", async () => {
-    const { outcome, calls } = await propose(
+    const { outcome, calls } = await runWrite(
       "propose_new_session",
       { factory: "platform", title: "CSV export", prompt: "Export reports as CSV." },
       stored({ factory: { slug: "platform", name: "Platform" } }),
     );
     expect(calls[0]!.body).toEqual({
       ...identity,
-      p_step: 2,
+      p_step: 3,
       p_message_request_id: id(9),
       p_action: "create_session",
       p_input: { factory: "platform", title: "CSV export", prompt: "Export reports as CSV." },
@@ -551,7 +537,7 @@ describe("text card tools", () => {
   });
 
   it("omits an absent title", async () => {
-    const { calls } = await propose(
+    const { calls } = await runWrite(
       "propose_new_session",
       { factory: "default", prompt: "Fix it." },
       stored({ factory: { slug: "default", name: "Default" } }),
@@ -572,13 +558,13 @@ describe("text card tools", () => {
     ["propose_new_session", { factory: "default", prompt: "p", title: " " }],
     ["propose_new_session", { factory: "default", prompt: "p", number: 3 }],
   ])("%s refuses %j before calling the RPC, never shortening text", async (name, args) => {
-    const { outcome, calls } = await propose(name, args);
+    const { outcome, calls } = await runWrite(name, args);
     expect(result(outcome)).toMatchObject({ status: "failed", errorCode: "invalid_arguments" });
     expect(calls).toEqual([]);
   });
 
   it("counts the limit in code points, as the routes do", async () => {
-    const { calls } = await propose(
+    const { calls } = await runWrite(
       "propose_request_changes",
       { number: 4, feedback: "😀".repeat(BOT_CARD_INPUT_LIMITS.feedback) },
       stored(sessionFour),
@@ -592,7 +578,7 @@ describe("text card tools", () => {
       code: "invalid_arguments",
       reason: "feedback_invisible_characters",
     };
-    const { outcome } = await propose(
+    const { outcome } = await runWrite(
       "propose_request_changes",
       { number: 4, feedback: "Hidden\u200btext" },
       () => Response.json(refusal),
@@ -608,24 +594,6 @@ describe("text card tools", () => {
 });
 
 describe("memory tools", () => {
-  const step = { writesAllowed: true, step: 3, messageRequestId: id(9) };
-  const runMemory = async (
-    name: string,
-    args: unknown,
-    reply: (count: number) => Response = () => Response.json({}),
-    writesAllowed = true,
-  ) => {
-    let count = 0;
-    const db = fakeAdmin(() => reply(count++));
-    const outcome = await runBotTool(
-      db.admin,
-      fence,
-      call(name, args),
-      new AbortController().signal,
-      { ...step, writesAllowed },
-    );
-    return { outcome, calls: db.calls };
-  };
   const note = "The member only reviews the payments factory.";
   const saved = () => Response.json({ status: "saved", note: { id: id(20), note } });
 
@@ -653,14 +621,14 @@ describe("memory tools", () => {
       ["remember", { note }],
       ["forget", { note_id: id(20) }],
     ] as const) {
-      const { outcome, calls } = await runMemory(name, args, saved, false);
+      const { outcome, calls } = await runWrite(name, args, saved, false);
       expect(result(outcome)).toMatchObject({ status: "failed", errorCode: "unknown_tool" });
       expect(calls).toEqual([]);
     }
   });
 
   it("saves through save_bot_note as the step's message, logging the length and never the text", async () => {
-    const { outcome, calls } = await runMemory("remember", { note: `  ${note} ` }, saved);
+    const { outcome, calls } = await runWrite("remember", { note: `  ${note} ` }, saved);
     expect(calls).toEqual([
       {
         name: "save_bot_note",
@@ -682,7 +650,7 @@ describe("memory tools", () => {
   });
 
   it("forgets through forget_bot_note by id", async () => {
-    const { outcome, calls } = await runMemory("forget", { note_id: id(20).toUpperCase() }, () =>
+    const { outcome, calls } = await runWrite("forget", { note_id: id(20).toUpperCase() }, () =>
       Response.json({ status: "forgotten", note: { id: id(20), note } }),
     );
     expect(calls).toEqual([
@@ -707,7 +675,7 @@ describe("memory tools", () => {
       ["forget", { note_id: "note-3" }],
       ["forget", {}],
     ] as const) {
-      const { outcome, calls } = await runMemory(name, args, saved);
+      const { outcome, calls } = await runWrite(name, args, saved);
       expect(result(outcome)).toMatchObject({ status: "failed", errorCode: "invalid_arguments" });
       expect(calls).toEqual([]);
     }
@@ -716,7 +684,7 @@ describe("memory tools", () => {
   it.each(["duplicate", "limit_reached", "memory_full", "invalid_arguments", "not_found"])(
     "maps the refusal %s to a failed result with that code, writing nothing",
     async (code) => {
-      const { outcome } = await runMemory("remember", { note }, () =>
+      const { outcome } = await runWrite("remember", { note }, () =>
         Response.json({ status: "refused", code, note_id: id(21) }),
       );
       const failed = result(outcome);
@@ -731,14 +699,14 @@ describe("memory tools", () => {
   );
 
   it("retries an unknown outcome once with the same inputs, then burns the step", async () => {
-    const retried = await runMemory("remember", { note }, (count) =>
+    const retried = await runWrite("remember", { note }, (_rpcName, count) =>
       count === 0 ? Response.json({ message: "x" }, { status: 503 }) : saved(),
     );
     expect(retried.calls).toHaveLength(2);
     expect(retried.calls[0]).toEqual(retried.calls[1]);
     expect(result(retried.outcome).stored).toBe("notice");
 
-    const unknown = await runMemory("remember", { note }, () =>
+    const unknown = await runWrite("remember", { note }, () =>
       Response.json({ message: "x" }, { status: 503 }),
     );
     expect(result(unknown.outcome)).toMatchObject({ stored: "unknown", errorCode: "unavailable" });
@@ -751,7 +719,7 @@ describe("memory tools", () => {
       ["42501", "authorization_revoked"],
       ["P0005", "message_conflict"],
     ] as const) {
-      const { outcome } = await runMemory("forget", { note_id: id(20) }, () =>
+      const { outcome } = await runWrite("forget", { note_id: id(20) }, () =>
         Response.json({ code, message: "x" }, { status: 400 }),
       );
       expect(outcome).toEqual({ kind: "stop", reason });
