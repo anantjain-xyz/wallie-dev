@@ -8,6 +8,8 @@ import {
   githubInstallationChoices,
   githubInstallationPreview,
   linkableGitHubInstallations,
+  profile,
+  repository,
   verificationData,
   workspaceSecret,
 } from "@/features/onboarding/fixtures";
@@ -243,6 +245,14 @@ export default async function SettingsPreviewPage({
     // No Linear key and Linear not skipped in setup: Verify setup offers the fix, and the
     // sandbox check waits on it.
     data.onboarding = { ...data.onboarding, skippedSteps: [] };
+  }
+  if (state === "repository-change") {
+    // Finished setup with a second repository: Edit repository profile there asks before changing
+    // the setup repository.
+    const other = repository("repo-b", { profile: profile("repo-b", { isPrimary: false }) });
+    other.onboarding.status = "ready";
+    data.github.repositories = [...data.github.repositories, other];
+    data.onboarding = { ...data.onboarding, currentStep: "verify", status: "completed" };
   }
   if (state === "missing-usage") {
     usage = {
