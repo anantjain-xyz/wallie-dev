@@ -12,6 +12,7 @@ import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { verificationData } from "@/features/onboarding/fixtures";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
 import type { OnboardingStepProps } from "@/features/onboarding/steps/types";
+import { DEFAULT_WORKSPACE_CONCURRENCY_LIMIT } from "@/lib/agent-config/contracts";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -38,7 +39,7 @@ let agentConfigResponse: () => Response;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  agentConfigResponse = () => Response.json({ entries: [{ key: "concurrency_limit", value: 2 }] });
+  agentConfigResponse = () => Response.json({ entries: [{ key: "concurrency_limit", value: 3 }] });
   fetchMock.mockReset();
   fetchMock.mockImplementation((input, init) => {
     const url = String(input);
@@ -110,7 +111,7 @@ async function editConcurrency(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByText("Concurrency, stall timeout and retries"));
   const concurrency = screen.getByRole("spinbutton", { name: "Concurrency" });
   await user.clear(concurrency);
-  await user.type(concurrency, "2");
+  await user.type(concurrency, "3");
 }
 
 describe("Agent step Save and continue", () => {
@@ -124,6 +125,22 @@ describe("Agent step Save and continue", () => {
     expect(screen.queryByRole("button", { name: /Save agent settings/ })).not.toBeInTheDocument();
   });
 
+  it("shows the limit the worker applies when none is saved, and can save a limit of 1", async () => {
+    const user = userEvent.setup();
+    renderSetup();
+    await user.click(await screen.findByText("Concurrency, stall timeout and retries"));
+    const concurrency = screen.getByRole("spinbutton", { name: "Concurrency" });
+    expect(concurrency).toHaveValue(DEFAULT_WORKSPACE_CONCURRENCY_LIMIT);
+
+    await user.clear(concurrency);
+    await user.type(concurrency, "1");
+    await user.click(footer().getByRole("button", { name: "Save and continue" }));
+
+    await waitFor(() =>
+      expect(requests()[0]?.body).toMatchObject({ config: { concurrency_limit: 1 } }),
+    );
+  });
+
   it("saves the changed settings, then advances", async () => {
     const user = userEvent.setup();
     renderSetup();
@@ -134,7 +151,7 @@ describe("Agent step Save and continue", () => {
     expect(await screen.findByText("The verify step")).toBeInTheDocument();
     expect(requests()).toEqual([
       {
-        body: { config: { concurrency_limit: 2 }, workspaceId: "workspace-1" },
+        body: { config: { concurrency_limit: 3 }, workspaceId: "workspace-1" },
         method: "POST",
         url: "/api/agent-config",
       },
@@ -166,7 +183,7 @@ describe("Agent step Save and continue", () => {
     await waitFor(() =>
       expect(footer().getByRole("button", { name: "Save and continue" })).toBeEnabled(),
     );
-    expect(screen.getByRole("spinbutton", { name: "Concurrency" })).toHaveValue(2);
+    expect(screen.getByRole("spinbutton", { name: "Concurrency" })).toHaveValue(3);
     expect(screen.queryByText("The verify step")).not.toBeInTheDocument();
     expect(requests().map((request) => request.method)).toEqual(["POST"]);
   });
@@ -176,7 +193,7 @@ describe("Agent step Save and continue", () => {
       Response.json(
         {
           error: "Review the highlighted agent settings.",
-          fieldErrors: { concurrency_limit: "Use at most 1 for this workspace." },
+          fieldErrors: { concurrency_limit: "Use at most 2 for this workspace." },
         },
         { status: 400 },
       );
@@ -186,7 +203,7 @@ describe("Agent step Save and continue", () => {
 
     await user.click(footer().getByRole("button", { name: "Save and continue" }));
 
-    expect(await screen.findByText("Use at most 1 for this workspace.")).toBeInTheDocument();
+    expect(await screen.findByText("Use at most 2 for this workspace.")).toBeInTheDocument();
     expect(footer().getByRole("button", { name: "Save and continue" })).toBeDisabled();
     expect(footer().getByText("Fix the highlighted agent settings to continue.")).toBeVisible();
     expect(screen.queryByText("The verify step")).not.toBeInTheDocument();
@@ -213,7 +230,7 @@ describe("Agent step Save and continue", () => {
     expect(screen.getByRole("heading", { name: "Choose your coding agent" })).toBeInTheDocument();
     expect(requests()).toEqual([
       {
-        body: { config: { concurrency_limit: 2 }, workspaceId: "workspace-1" },
+        body: { config: { concurrency_limit: 3 }, workspaceId: "workspace-1" },
         method: "POST",
         url: "/api/agent-config",
       },
