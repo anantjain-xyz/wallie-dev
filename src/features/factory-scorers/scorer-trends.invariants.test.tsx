@@ -18,9 +18,6 @@ const cohort = (n: number) =>
     scorer_name: `Scorer ${n}`,
     scorer_revision_id: id(n),
     scorer_revision_number: 1,
-    scorer_slug: `scorer-${n}`,
-    stage_ids: [],
-    terminal_statuses: ["success"],
   }) satisfies ScoreTrend["cohort"];
 
 afterEach(cleanup);

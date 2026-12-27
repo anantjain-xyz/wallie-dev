@@ -34,12 +34,6 @@ import {
   MAX_FACTORY_JUDGE_VIDEO_BYTES,
 } from "./judge-contracts";
 
-export type {
-  FactoryJudgeEvidence,
-  FactoryJudgeOutcome,
-  FactoryJudgeProfile,
-} from "./judge-contracts";
-
 const endpoint = "https://openrouter.ai/api/v1/chat/completions";
 const maxRequestBytes = 13 * 1024 * 1024;
 const instructions = trustedPromptValue(
@@ -180,7 +174,6 @@ function judgeMetadata(response: unknown): JudgeMetadata | undefined {
   const measurements = {
     ...(usage?.prompt_tokens !== undefined && { inputTokens: usage.prompt_tokens }),
     ...(usage?.completion_tokens !== undefined && { outputTokens: usage.completion_tokens }),
-    ...(usage?.total_tokens !== undefined && { totalTokens: usage.total_tokens }),
     ...(usage?.cost !== undefined && { costUsd: usage.cost }),
   };
   return {
