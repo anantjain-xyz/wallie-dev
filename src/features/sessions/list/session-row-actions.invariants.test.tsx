@@ -85,14 +85,12 @@ function openList(first: SessionFilterKey) {
     const sessions = server.filter((session) => inScope(session, scope)).map((row) => ({ ...row }));
     const initialData: SessionListPageData = {
       hasAnySession: true,
-      hasMore: false,
       nextCursor: null,
       onboarding: null,
       queryState: { cursor: null, query: "", scope, sort: "updated", stageSlug: null },
       scopeFacets: { active: 0, all: 0, archived: 0 },
       sessions,
       stageFacets: [],
-      totalCount: sessions.length,
       workspace: { id: "workspace", name: "Acme", slug: "acme" },
     };
     return (

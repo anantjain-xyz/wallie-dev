@@ -31,14 +31,12 @@ function pageData(
   const count = sessions.length;
   return {
     hasAnySession: count > 0,
-    hasMore: false,
     nextCursor: null,
     onboarding: null,
     queryState,
     scopeFacets: { active: count, all: count, archived: 0 },
     sessions,
     stageFacets: [],
-    totalCount: count,
     workspace: { id: "workspace-1", name: "Acme", slug: "acme" },
     ...overrides,
   };
@@ -195,7 +193,7 @@ describe("sessions page whose rows are all hidden here", () => {
         const nextCursor = hasMore ? "next-page" : null;
         render(
           <OverlayProvider>
-            <SessionsPage initialData={pageData(sessions, queryState, { hasMore, nextCursor })} />
+            <SessionsPage initialData={pageData(sessions, queryState, { nextCursor })} />
           </OverlayProvider>,
         );
         const action = archived ? "Unarchive session" : "Archive session";

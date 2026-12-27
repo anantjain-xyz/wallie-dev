@@ -45,7 +45,6 @@ vi.mock("next/navigation", () => ({
 
 const initialData: SessionListPageData = {
   hasAnySession: true,
-  hasMore: false,
   nextCursor: null,
   onboarding: null,
   queryState: {
@@ -82,7 +81,6 @@ const initialData: SessionListPageData = {
   ],
   scopeFacets: { active: 1, all: 1, archived: 0 },
   stageFacets: [{ count: 1, name: "Build", position: 1, slug: "build" }],
-  totalCount: 1,
   workspace: {
     id: "00000000-0000-4000-8000-000000000002",
     name: "Acme",
@@ -134,7 +132,7 @@ describe("SessionsPage accessibility", () => {
     );
     expect(screen.getByRole("combobox", { name: "Sort sessions" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reset filters" })).toHaveAccessibleDescription(
-      "Clears search and restores the default scope and sort.",
+      "Clears search and filters and restores the default scope and sort.",
     );
 
     const search = screen.getByRole("searchbox", {
@@ -404,7 +402,6 @@ describe("SessionsPage accessibility", () => {
     render(
       <OverlayProvider>
         <SessionsPage
-          factoryName="Payments"
           factoryQuery="payments-id"
           initialData={{
             ...initialData,

@@ -2,11 +2,6 @@ import type { PipelinePhaseStatus } from "@/lib/pipeline/types";
 import type { Enums } from "@/lib/supabase/database.types";
 import type { SessionDisplayStatus } from "@/features/sessions/display-status";
 
-// Sessions used to be pinned to a hardcoded phase enum. They now reference a
-// workspace's pipeline by id and advance through pipeline_stages by `position`.
-// Stages are user-editable in settings; the seeded default is the
-// Symphony-inspired plan → build → review → land shape.
-
 export type SessionPhaseStatus = PipelinePhaseStatus;
 
 export type PipelineStage = {
@@ -34,20 +29,17 @@ export type ArchivedPipelineStage = PipelineStage & {
 };
 
 export type PipelineConfiguration = SessionPipeline & {
-  /** Present on current Settings/API payloads; optional for persisted legacy clients. */
   archivedStages?: ArchivedPipelineStage[];
 };
 
-export type SessionPullRequest = {
-  branchName: string;
+export type SessionPullRequestLink = {
   id: string;
-  isDraft: boolean | null;
   pullRequestNumber: number | null;
-  pullRequestState: string | null;
   pullRequestUrl: string | null;
+};
+
+export type SessionPullRequest = SessionPullRequestLink & {
   repositoryFullName: string | null;
-  repositoryHtmlUrl: string | null;
-  updatedAt: string;
 };
 
 export type SessionRepositoryOption = {
@@ -66,7 +58,7 @@ export type SessionCreationStageOption = {
 export type SessionPhaseCompletion = {
   completedAt: string;
   id?: string;
-  /** Stable identity; optional for payloads cached before this field was added. */
+  /** Stable identity; null when only the slug was recorded. */
   stageId?: string | null;
   stageSlug: string;
 };
@@ -93,41 +85,21 @@ export type SessionArtifactBody = SessionArtifactSummary & {
   sanitizedHtml: string | null;
 };
 
-export type SessionSummary = {
+export type SessionListItem = {
   archivedAt: string | null;
-  createdAt: string;
-  currentArtifactId?: string | null;
-  currentArtifactVersion: number | null;
-  currentStageId: string;
   currentStageName: string;
-  currentStagePosition: number;
-  currentStageSlug: string;
   id: string;
+  latestRunStatus: Enums<"agent_run_status"> | null;
   linearIssueId: string | null;
   linearIssueUrl: string | null;
   number: number;
   phaseStatus: SessionPhaseStatus;
   pipelineId: string;
-  promptMd: string;
-  pullRequestCount: number;
   pullRequests: SessionPullRequest[];
-  rejectionCount: number;
   /** Resolved from the session's pinned GitHub repository when present. */
   repositoryFullName: string | null;
   title: string;
   updatedAt: string;
-  workspaceId: string;
-};
-
-export type SessionListItem = Omit<SessionSummary, "promptMd"> & {
-  latestRunStatus: Enums<"agent_run_status"> | null;
-};
-
-export type SessionDetail = SessionSummary & {
-  artifacts: SessionArtifactSummary[];
-  phaseCompletions: SessionPhaseCompletion[];
-  pipeline: SessionPipeline;
-  pullRequests: SessionPullRequest[];
 };
 
 export type SessionFilterKey = "all" | "active" | "archived";

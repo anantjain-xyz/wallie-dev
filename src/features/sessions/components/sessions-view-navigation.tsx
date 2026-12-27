@@ -50,13 +50,16 @@ export function SessionsViewNavigation({
   ] as const;
   const currentIndex = views.findIndex((entry) => entry.key === view);
   const previous = currentIndex > 0 ? views[currentIndex - 1] : undefined;
-  const next =
-    currentIndex >= 0 && currentIndex < views.length - 1 ? views[currentIndex + 1] : undefined;
+  const next = currentIndex < views.length - 1 ? views[currentIndex + 1] : undefined;
 
-  const navigateToView = (target: (typeof views)[number]) => {
-    if (target.key === "list") {
+  const startViewInteraction = (key: (typeof views)[number]["key"]) => {
+    if (key === "list") {
       startInteraction("pipeline_to_sessions", "/w/[workspaceSlug]", "/w/[workspaceSlug]/sessions");
     }
+  };
+
+  const navigateToView = (target: (typeof views)[number]) => {
+    startViewInteraction(target.key);
     router.push(target.href);
   };
 
@@ -107,16 +110,7 @@ export function SessionsViewNavigation({
               onClick={(event) => {
                 if (isUnmodifiedPrimaryClick(event)) writeSessionsViewPreference(key);
               }}
-              onNavigate={
-                key === "list"
-                  ? () =>
-                      startInteraction(
-                        "pipeline_to_sessions",
-                        "/w/[workspaceSlug]",
-                        "/w/[workspaceSlug]/sessions",
-                      )
-                  : undefined
-              }
+              onNavigate={() => startViewInteraction(key)}
             >
               <LinkHighlight current={false} />
               {name}
