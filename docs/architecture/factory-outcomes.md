@@ -46,6 +46,10 @@ Replaying a batch is safe. A null cursor means that the bounded scan is complete
   to its review stays active while the artifact is published. A job that ends
   in error starts a failed wait that lasts until the next job is queued or the
   session is canceled.
+- A review ends at its approval, change request or cancellation. A Linear
+  status that reruns a stage, such as Rework, records none of these, so the
+  review and any open question end when the rerun is queued. An artifact that
+  an automatic repair replaced was held back from review and has no such end.
 - Time between events that no phase covers is reported as unaccounted gaps in
   Data health, with its hours and session count. It is not a phase row and is
   left out of phase shares and the phase that holds the most time. Sessions in
