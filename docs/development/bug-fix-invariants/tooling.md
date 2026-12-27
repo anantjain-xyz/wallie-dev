@@ -579,9 +579,9 @@ How to read this: [README](README.md).
 ### aaf96916-1: supabase start failures in CI printed no output
 
 - Fix: [`aaf96916`](https://github.com/anantjain-xyz/wallie-dev/commit/aaf96916a2ba53b14b88cd4f733f0d45e24bccd4) ([#1138](https://github.com/anantjain-xyz/wallie-dev/pull/1138))
-- Invariant: For every output and exit status of `supabase start`, each workflow step that runs it fails exactly when the start fails, and then prints every captured line.
+- Invariant: For every output and exit status of `supabase start`, each workflow job that runs it fails exactly when the start fails, and then prints every captured line.
 - Root cause: ci-failure-output-discarded
-- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “CI steps that explain a failure > every supabase start fails its step exactly when the start fails, and then prints all captured output”
+- Test: `src/lib/verification/ci-workflows.invariants.test.ts`, “CI steps that explain a failure > every supabase start fails its job exactly when the start fails, and then prints all captured output”
   - With the bug back: `Counterexample: [{"name":"database-test-shard","step":{"name":"Start isolated local Supabase","run":"supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > \"$RUNNER_TEMP/supabase-start.log\" 2>&1"}},[…`
 
 ### aaf96916-2: Database diagnostics step failed on a container that did not exist

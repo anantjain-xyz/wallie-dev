@@ -7,6 +7,7 @@ on:
       - ".github/workflows/authenticated-performance.yml"
       - "docs/performance/authenticated-runtime.md"
       - "scripts/bench/**"
+      - "scripts/ci/start-supabase.sh"
       - "supabase/**"
       - "src/**"
       - "public/**"
