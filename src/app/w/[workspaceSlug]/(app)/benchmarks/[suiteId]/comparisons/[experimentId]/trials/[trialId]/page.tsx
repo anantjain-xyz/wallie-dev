@@ -51,11 +51,10 @@ export default async function BenchmarkTrialPage({
   const path = pathSchema.safeParse(rawPath);
   const from = benchmarkComparisonQuerySchema.safeParse({
     trialsAfter: query.trialsAfter,
-    afterCandidateKey: query.afterCandidateKey,
   });
   // The comparison's basis travels with the trial link so the verdict speaks
   // for the same scorer and the back link returns to the same view.
-  const basis = comparisonBasis.safeParse(query);
+  const basis = comparisonBasis.parse(query);
   if (!path.success || !from.success) notFound();
   const { workspaceSlug, suiteId, experimentId, trialId } = path.data;
   const [scope, access] = await Promise.all([
@@ -98,13 +97,12 @@ export default async function BenchmarkTrialPage({
         detail={detail}
         endpoint={`/api/workspaces/${workspaceId}/factories/${factory.id}/benchmarks/experiments/${experimentId}/trials/${trialId}`}
         transcript={transcript}
-        scorerRevisionId={basis.success ? basis.data.scorerRevisionId : undefined}
+        scorerRevisionId={basis.scorerRevisionId}
         workspaceSlug={workspaceSlug}
         comparisonHref={`${workspaceBenchmarkComparisonPath(workspaceSlug, suiteId, experimentId, {
           factory: factory.id,
           trialsAfter: from.data.trialsAfter,
-          afterCandidateKey: from.data.afterCandidateKey,
-          ...(basis.success ? basis.data : {}),
+          ...basis,
         })}#trial-${trialId}`}
       />
     </>

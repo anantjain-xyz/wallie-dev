@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
@@ -30,7 +31,6 @@ import {
   AnalyticsView,
 } from "@/features/factory-analytics/analytics-view";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import {
   isWorkspaceOperator,
   loadAuthenticatedWorkspaceContext,
@@ -75,23 +75,7 @@ async function AnalyticsPage({
   const [{ workspaceSlug }, search] = await Promise.all([params, searchParams]);
   const factories = await loadActiveWorkspaceFactoryOptions(workspaceSlug);
   const factory = resolveAnalyticsFactory(factories, search.factory);
-  if (!factory)
-    return (
-      <FactoryUnavailable
-        actions={
-          <FactorySelector
-            factories={factories}
-            resetParams={ANALYTICS_FACTORY_RESET_PARAMS}
-            selectedValue="unavailable"
-          />
-        }
-        description={
-          factories.length ? "Choose a factory you can access to see its reports." : undefined
-        }
-        title="Analytics"
-        workspaceSlug={workspaceSlug}
-      />
-    );
+  if (!factory) notFound();
 
   const { query, errors, dates } = recoverAnalyticsFilters(search);
   const { currentMember, supabase, workspace } =
@@ -219,14 +203,15 @@ async function AnalyticsPage({
         ),
         dataHealth: (
           <Suspense fallback={<p className="type-secondary text-muted">Checking data health…</p>}>
-            <DataHealth
+            <ReportingHealth
               factoryId={factory.id}
-              fieldsHref={(day) =>
-                analyticsFieldsHref(path, {
-                  ...applyAnalyticsFields({ from: day }, coreFields, {}, scorerFields),
-                })
+              periods={periodsRead.catch(() => null)}
+              showSinceHref={(day) =>
+                analyticsFieldsHref(
+                  path,
+                  applyAnalyticsFields({ from: day }, coreFields, {}, scorerFields),
+                )
               }
-              periodsRead={periodsRead}
               supabase={supabase}
               workspaceId={workspace.id}
             />
@@ -258,23 +243,6 @@ async function RoutingCanarySection({
       latestAlertHref={alertHref}
       liveReportHref={canary.kind === "retained" ? liveReportHref : undefined}
       state={canary}
-    />
-  );
-}
-
-function DataHealth({
-  periodsRead,
-  fieldsHref,
-  ...props
-}: Omit<Parameters<typeof ReportingHealth>[0], "periods" | "showSinceHref"> & {
-  periodsRead: ReturnType<typeof loadAnalyticsPeriods>;
-  fieldsHref: (day: string) => string;
-}) {
-  return (
-    <ReportingHealth
-      {...props}
-      periods={periodsRead.catch(() => null)}
-      showSinceHref={fieldsHref}
     />
   );
 }

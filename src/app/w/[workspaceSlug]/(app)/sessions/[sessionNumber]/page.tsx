@@ -34,7 +34,7 @@ type SessionDetailPageProps = {
     sessionNumber: string;
     workspaceSlug: string;
   }>;
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 async function loadExactReview(
@@ -144,7 +144,7 @@ async function loadInitialApprovalReview(
 
 export default async function SessionDetailPage({ params, searchParams }: SessionDetailPageProps) {
   const { sessionNumber, workspaceSlug } = await params;
-  const query = (await searchParams) ?? {};
+  const query = await searchParams;
   const browseReturn = parseSessionBrowseReturn(workspaceSlug, query.returnTo);
   const request = parseSessionReviewTarget(query);
   if (request.kind === "invalid") notFound();
