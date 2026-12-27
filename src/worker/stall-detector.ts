@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { ACTIVE_AGENT_RUN_STATUSES, stopRunSandbox } from "@/lib/pipeline/cancel";
 import type { SandboxConnection } from "@/lib/sandbox/types";
+import { redactedLogError } from "@/lib/worker/log-error";
 import {
   attemptKey,
   type RecoveryEvent,
@@ -296,7 +297,7 @@ export async function sweepStalledRuns(
         // provider errors, which may echo credentials; those are not logged.
         if (!options.workspaceId)
           console.error("[stall-detector] failed to stop stalled attempt sandbox", {
-            error: error instanceof Error ? error.message : String(error),
+            error: redactedLogError(error),
             jobId: job.id,
             runId: run.id,
           });

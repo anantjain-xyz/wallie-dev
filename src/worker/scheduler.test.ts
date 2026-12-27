@@ -331,6 +331,28 @@ describe("createScheduler", () => {
     expect(idle).toBe(true);
   });
 
+  it("logs the message of an unexpected failure that is a plain object", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let draining = false;
+    mocked.claimNextJob.mockImplementation(async () => {
+      draining = true;
+      return job("job-1");
+    });
+    mocked.runClaimedJob.mockRejectedValue({ code: "57014", message: "statement timeout" });
+    mocked.sendHeartbeat.mockResolvedValue(undefined);
+    try {
+      const scheduler = createScheduler(admin, config, { isShuttingDown: () => draining });
+      await scheduler.run();
+      await scheduler.waitForIdle();
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith("[worker] unexpected job failure", {
+        error: "statement timeout",
+        jobId: "job-1",
+      });
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it("waits for a completion heartbeat after the active job list is empty", async () => {
     const completionHeartbeat = deferred();
     let draining = false;
