@@ -140,12 +140,9 @@ export class OpenCodeRunner implements AgentRunner {
     if (input.mcp && !material) {
       throw new McpAdapterError("OpenCode MCP requires scoped credential delivery.");
     }
-    if (input.mcp && input.continueSessionId) {
-      throw new McpAdapterError("OpenCode cannot resume a run with pinned MCP operations.");
-    }
     const replay = this.options.isolatedBenchmark === true;
     const replayProvider = this.replayProvider;
-    if (replay && (input.mcp || input.scopedCredential || input.continueSessionId))
+    if (replay && (input.mcp || input.scopedCredential))
       throw new Error("Isolated OpenCode replay requires a fresh local task.");
 
     const root = await prepareRunnerDirectory(this.provider, sandbox, input.signal);
@@ -243,9 +240,6 @@ export class OpenCodeRunner implements AgentRunner {
     input.signal?.throwIfAborted();
 
     const cliArgs = ["run", "--format", "json", "--model", this.model];
-    if (input.continueSessionId) {
-      cliArgs.push("--session", input.continueSessionId);
-    }
 
     const environment = {
       CI: "1",

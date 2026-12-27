@@ -1,4 +1,5 @@
 import { monitoringIncidentEvidenceSchema } from "@/lib/factory-monitoring/contracts";
+import type { Database } from "@/lib/supabase/database.types";
 
 import type { SessionActivityContext, SessionReviewData, SessionReviewSession } from "./data";
 
@@ -9,13 +10,8 @@ export type SessionDetailRpcPayload = {
   workspaceSlug: string;
 };
 
-export type SessionAttachmentRpcRow = {
-  attachment_position: number;
-  content_type: string;
-  id: string;
-  original_filename: string;
-  size_bytes: number;
-};
+type SessionAttachmentRpcRow =
+  Database["public"]["Functions"]["get_session_prompt_attachments"]["Returns"][number];
 
 /**
  * Build every client-bound object explicitly.This deliberately avoids row or
@@ -39,11 +35,8 @@ export function serializeSessionReviewData(
         version: artifact.version,
       })),
       attachments: attachments.map((attachment) => ({
-        contentType: attachment.content_type,
         fileName: attachment.original_filename,
         id: attachment.id,
-        position: attachment.attachment_position,
-        sizeBytes: attachment.size_bytes,
       })),
       createdAt: payload.session.createdAt,
       currentArtifactId: payload.session.currentArtifactId ?? null,

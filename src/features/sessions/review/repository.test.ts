@@ -9,10 +9,9 @@ import {
   listArtifactReviewThreads,
   transitionArtifactReviewThread,
   writeArtifactReviewComment,
-  type ArtifactReviewComment,
-  type ArtifactReviewThread,
 } from "./repository";
 import { createArtifactSourceAnchor } from "./source-anchor";
+import type { ArtifactReviewComment, ArtifactReviewThread } from "./types";
 
 const anchor = createArtifactSourceAnchor("Review this source", 0, 6);
 const createdAt = "2026-11-05T00:00:00.000Z";
@@ -237,32 +236,6 @@ describe("artifact review repository", () => {
     });
   });
 
-  it.each([
-    [undefined, 51],
-    [0, 2],
-    [-1, 2],
-    [2.9, 3],
-    [99, 100],
-    [1000, 100],
-    [NaN, 51],
-    [Infinity, 51],
-  ])("bounds page size %s and reserves a lookahead row", async (pageSize, limit) => {
-    const { supabase, fetcher } = clientWithResponse([]);
-
-    expect(
-      await listArtifactReviewThreads(supabase, {
-        workspaceId: "workspace-1",
-        artifactId: "artifact-1",
-        pageSize,
-      }),
-    ).toEqual({ items: [], nextCursor: null });
-    expectRequest(fetcher, "list_artifact_review_threads", {
-      p_workspace_id: "workspace-1",
-      p_artifact_id: "artifact-1",
-      p_limit: limit,
-    });
-  });
-
   const operations = [
     (supabase: ReturnType<typeof clientWithResponse>["supabase"]) =>
       createArtifactReviewThread(supabase, createInput),
@@ -286,9 +259,14 @@ describe("artifact review repository", () => {
       listArtifactReviewThreads(supabase, {
         workspaceId: "workspace-1",
         artifactId: "artifact-1",
+        pageSize: 20,
       }),
     (supabase: ReturnType<typeof clientWithResponse>["supabase"]) =>
-      listArtifactReviewComments(supabase, { workspaceId: "workspace-1", threadId: "thread-1" }),
+      listArtifactReviewComments(supabase, {
+        workspaceId: "workspace-1",
+        threadId: "thread-1",
+        pageSize: 20,
+      }),
   ];
 
   it.each(operations)("propagates database authorization errors (%#)", async (operation) => {

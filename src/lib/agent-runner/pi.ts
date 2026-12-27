@@ -90,8 +90,6 @@ export class PiRunner implements AgentRunner {
     const unavailable = input.mcp && unavailableMcpAdapterReason(this.provider);
     if (unavailable) throw new McpAdapterError(unavailable);
     if (!input.sandbox) throw new Error("PiRunner requires a sandbox.");
-    // Each invocation owns a fresh agent directory, so there is no session to resume.
-    if (input.continueSessionId) throw new Error("Pi cannot resume a previous session.");
     const sandbox = input.sandbox;
 
     const directory = await prepareRunnerDirectory(this.provider, sandbox, input.signal);

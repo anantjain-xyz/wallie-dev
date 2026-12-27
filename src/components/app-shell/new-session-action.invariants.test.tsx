@@ -43,7 +43,6 @@ async function freshShell(download: () => Promise<unknown>) {
           launchKey="launch"
           onClose={() => undefined}
           open
-          workspaceSlug="acme"
           {...viewer}
         />
       </OverlayProvider>

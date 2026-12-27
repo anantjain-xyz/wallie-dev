@@ -109,6 +109,7 @@ describe("inline artifact review", () => {
           <InlineArtifactReview
             artifactId="artifact"
             artifactVersion={1}
+            commentControlHost={document.body}
             historical={false}
             sessionId="session"
             source={`${heading}${text}`}
@@ -188,6 +189,7 @@ describe("inline artifact review", () => {
         <InlineArtifactReview
           artifactId="artifact"
           artifactVersion={1}
+          commentControlHost={document.body}
           historical={false}
           initiallyOpen
           sessionId="session"

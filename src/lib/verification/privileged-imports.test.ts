@@ -11,14 +11,10 @@ import {
 
 const fixtureRoot = resolve(process.cwd(), "test/fixtures/privileged-imports");
 
-function fixtureConfig(
-  fixture: string,
-  exceptions: PrivilegedImportBoundaryConfig["exceptions"] = [],
-): PrivilegedImportBoundaryConfig {
+function fixtureConfig(fixture: string): PrivilegedImportBoundaryConfig {
   const root = `cases/${fixture}`;
   return {
     browserEntryPoints: [],
-    exceptions,
     ownerRules: [
       {
         boundary: "worker-runtime",
@@ -51,12 +47,9 @@ function fixtureConfig(
   };
 }
 
-function verifyFixture(
-  fixture: string,
-  exceptions: PrivilegedImportBoundaryConfig["exceptions"] = [],
-) {
+function verifyFixture(fixture: string) {
   return verifyPrivilegedImports({
-    config: fixtureConfig(fixture, exceptions),
+    config: fixtureConfig(fixture),
     projectRoot: fixtureRoot,
     tsconfigPath: "tsconfig.json",
   });
@@ -266,87 +259,18 @@ describe("privileged import boundary verifier", () => {
     expect(verifyFixture("valid-seams")).toEqual([]);
   });
 
-  it("consumes a documented exception with an owner and reason", () => {
-    expect(
-      verifyFixture("invalid-owner", [
-        {
-          code: "unapproved-owner",
-          from: "cases/invalid-owner/shared.ts",
-          owner: "security@example.com",
-          reason: "Temporary migration seam with a tracked removal date.",
-          to: "cases/invalid-owner/admin.ts",
-        },
-      ]),
-    ).toEqual([]);
-  });
+  it("reports every forbidden edge that one client module reaches", () => {
+    const diagnostics = verifyFixture("parallel-edges");
 
-  it("matches client exceptions to the forbidden edge reported by the diagnostic", () => {
-    expect(
-      verifyFixture("indirect-alias", [
-        {
-          code: "client-reachability",
-          from: "cases/indirect-alias/bridge.ts",
-          owner: "security@example.com",
-          reason: "Temporary browser path with a tracked removal date.",
-          to: "cases/indirect-alias/admin.ts",
-        },
-      ]),
-    ).toEqual([]);
-  });
-
-  it("does not let one client exception hide a sibling forbidden edge", () => {
-    const diagnostics = verifyFixture("parallel-exception", [
-      {
+    expect(diagnostics.map(({ code, from, to }) => ({ code, from, to }))).toEqual(
+      ["bridge-a", "bridge-b"].map((bridge) => ({
         code: "client-reachability",
-        from: "cases/parallel-exception/bridge-a.ts",
-        owner: "security@example.com",
-        reason: "Temporary browser path with a tracked removal date.",
-        to: "cases/parallel-exception/admin.ts",
-      },
-    ]);
-
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]).toMatchObject({
-      code: "client-reachability",
-      from: "cases/parallel-exception/bridge-b.ts",
-      to: "cases/parallel-exception/admin.ts",
-    });
-    expect(diagnostics[0]?.message).toContain(
-      "cases/parallel-exception/client.ts -> cases/parallel-exception/bridge-b.ts -> cases/parallel-exception/admin.ts",
+        from: `cases/parallel-edges/${bridge}.ts`,
+        to: "cases/parallel-edges/admin.ts",
+      })),
     );
-  });
-
-  it("fails when an exception no longer suppresses a violation", () => {
-    const diagnostics = verifyFixture("valid-seams", [
-      {
-        code: "unapproved-owner",
-        from: "cases/valid-seams/removed.ts",
-        owner: "security@example.com",
-        reason: "The old import was removed.",
-        to: "cases/valid-seams/admin.ts",
-      },
-    ]);
-
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]).toMatchObject({
-      code: "unused-exception",
-      from: "cases/valid-seams/removed.ts",
-      to: "cases/valid-seams/admin.ts",
-    });
-  });
-
-  it("rejects exception metadata without an owner and reason", () => {
-    const diagnostics = verifyFixture("invalid-owner", [
-      {
-        code: "unapproved-owner",
-        from: "cases/invalid-owner/shared.ts",
-        owner: "",
-        reason: "",
-        to: "cases/invalid-owner/admin.ts",
-      },
-    ]);
-
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]?.code).toBe("invalid-config");
+    expect(diagnostics[1]?.message).toContain(
+      "cases/parallel-edges/client.ts -> cases/parallel-edges/bridge-b.ts -> cases/parallel-edges/admin.ts",
+    );
   });
 });

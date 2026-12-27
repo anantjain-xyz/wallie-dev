@@ -262,7 +262,6 @@ describe("active factory Session List", () => {
     expect(page.scopeFacets).toEqual({ active: 48, archived: 4, all: 52 });
     expect(page.stageFacets).toEqual([{ count: 52, name: "Plan", slug: "plan", position: 0 }]);
     expect(page.factoriesByPipeline).toEqual({ [primary.id]: primary, [secondary.id]: secondary });
-    expect(page.hasMore).toBe(true);
     expect(JSON.parse(Buffer.from(page.nextCursor!, "base64url").toString())).toMatchObject({
       id: rows[3].id,
       number: 4,

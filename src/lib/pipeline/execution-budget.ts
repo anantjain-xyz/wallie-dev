@@ -90,8 +90,3 @@ export async function recordSessionRunUsage(
     throw new ExecutionBudgetExhaustedError(receipt.exhaustion_code);
   }
 }
-
-export function remainingTokenBudget(budget: SessionExecutionBudget | null): number | undefined {
-  if (!budget || budget.maxTotalTokens === null) return undefined;
-  return Math.max(1, Math.floor(budget.maxTotalTokens - budget.totalTokens));
-}

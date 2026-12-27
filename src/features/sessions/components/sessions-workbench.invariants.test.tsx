@@ -14,12 +14,7 @@ const runs = [null, "queued", "started", "running", "success", "error", "cancele
 
 const session = fc.record<SessionListItem>({
   archivedAt: fc.constant(null),
-  createdAt: fc.constant("2026-09-07T10:00:00Z"),
-  currentArtifactVersion: fc.nat({ max: 9 }),
-  currentStageId: fc.constant("plan"),
   currentStageName: fc.string(),
-  currentStagePosition: fc.nat({ max: 9 }),
-  currentStageSlug: fc.constant("plan"),
   id: fc.uuid(),
   latestRunStatus: fc.constant(null),
   linearIssueId: fc.constant(null),
@@ -27,13 +22,10 @@ const session = fc.record<SessionListItem>({
   number: fc.integer({ max: 99_999, min: 1 }),
   phaseStatus: fc.constant("in_progress"),
   pipelineId: fc.constant("pipeline"),
-  pullRequestCount: fc.constant(0),
   pullRequests: fc.constant([]),
-  rejectionCount: fc.nat({ max: 9 }),
   repositoryFullName: fc.constant(null),
   title: fc.string(),
   updatedAt: fc.constant("2026-09-07T10:00:00Z"),
-  workspaceId: fc.constant("workspace"),
 });
 
 /** Bytes of the class attribute, as sent, of the visible status pill in each row. */
@@ -57,6 +49,7 @@ describe("inline session status", () => {
                 {items.map((item) => (
                   <PipelineCard
                     {...item}
+                    rejectionCount={0}
                     initialNow={item.updatedAt}
                     key={item.id}
                     pullRequestsJson="[]"

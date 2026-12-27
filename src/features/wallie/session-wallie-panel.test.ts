@@ -79,12 +79,10 @@ function data(overrides: Partial<WallieSessionData> = {}): WallieSessionData {
     mode: "code",
     repository: {
       defaultBranch: "main",
-      defaultProgrammingLanguage: "TypeScript",
       fullName: "anantjain-xyz/wallie-dev",
       htmlUrl: "https://github.com/anantjain-xyz/wallie-dev",
       id: "repo-1",
       isArchived: false,
-      isPrivate: true,
     },
     requiresVercelSandbox: true,
     runs,
@@ -227,7 +225,7 @@ describe("SessionWalliePanel", () => {
             isTerminal: false,
             canCancel: true,
             messages: [],
-            status: "started",
+            status: "running",
             usage: { ...run().usage, finalized: false },
           }),
         ],
@@ -240,7 +238,7 @@ describe("SessionWalliePanel", () => {
       },
     );
 
-    expect(html).toContain("Starting");
+    expect(html).toContain("Working");
     expect(html).toContain("Activity will appear here as the run progresses.");
     expect(html).not.toContain("before retrying");
     expect(html).not.toContain("Usage not reported");

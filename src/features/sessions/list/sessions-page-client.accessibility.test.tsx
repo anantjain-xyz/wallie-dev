@@ -45,7 +45,6 @@ vi.mock("next/navigation", () => ({
 
 const initialData: SessionListPageData = {
   hasAnySession: true,
-  hasMore: false,
   nextCursor: null,
   onboarding: null,
   queryState: {
@@ -59,30 +58,21 @@ const initialData: SessionListPageData = {
     {
       archivedAt: null,
       latestRunStatus: null,
-      createdAt: "2026-07-18T10:00:00.000Z",
-      currentArtifactVersion: 1,
-      currentStageId: "stage-build",
       currentStageName: "Build",
-      currentStagePosition: 1,
-      currentStageSlug: "build",
       id: "00000000-0000-4000-8000-000000000001",
       linearIssueId: "OP-339",
       linearIssueUrl: null,
       number: 339,
       phaseStatus: "awaiting_review",
       pipelineId: "pipeline-default",
-      pullRequestCount: 0,
       pullRequests: [],
-      rejectionCount: 0,
       repositoryFullName: "acme/wallie",
       title: "Label forms and filters",
       updatedAt: "2026-07-18T11:00:00.000Z",
-      workspaceId: "00000000-0000-4000-8000-000000000002",
     },
   ],
   scopeFacets: { active: 1, all: 1, archived: 0 },
   stageFacets: [{ count: 1, name: "Build", position: 1, slug: "build" }],
-  totalCount: 1,
   workspace: {
     id: "00000000-0000-4000-8000-000000000002",
     name: "Acme",
@@ -134,7 +124,7 @@ describe("SessionsPage accessibility", () => {
     );
     expect(screen.getByRole("combobox", { name: "Sort sessions" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reset filters" })).toHaveAccessibleDescription(
-      "Clears search and restores the default scope and sort.",
+      "Clears search and filters and restores the default scope and sort.",
     );
 
     const search = screen.getByRole("searchbox", {
@@ -404,7 +394,6 @@ describe("SessionsPage accessibility", () => {
     render(
       <OverlayProvider>
         <SessionsPage
-          factoryName="Payments"
           factoryQuery="payments-id"
           initialData={{
             ...initialData,

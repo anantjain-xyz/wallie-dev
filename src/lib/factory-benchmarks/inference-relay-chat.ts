@@ -164,12 +164,7 @@ function readChatResponse(data: string) {
 function failedSettlement(identity: BenchmarkInferenceObservedIdentity | undefined) {
   return {
     status: "failed",
-    ...(identity
-      ? {
-          observedModel: identity.model,
-          ...(identity.fingerprint ? { observedFingerprint: identity.fingerprint } : {}),
-        }
-      : {}),
+    ...(identity ? { observedModel: identity.model } : {}),
   } satisfies Settlement;
 }
 
@@ -188,13 +183,6 @@ export function readChatCompletionsOutcome(data: string) {
       response.choices.length > 0 &&
       response.choices.every((choice) => completeFinishReasons.has(choice.finish_reason ?? "")),
   };
-}
-
-function sameIdentity(
-  first: BenchmarkInferenceObservedIdentity,
-  next: BenchmarkInferenceObservedIdentity,
-) {
-  return first.model === next.model && first.fingerprint === next.fingerprint;
 }
 
 /**
@@ -246,13 +234,12 @@ export function relayChatCompletionsStream(
           throw new Error("Benchmark inference failed.");
         }
         const accepted = acceptedIdentity(provider, expectedModel, chunk);
-        if (!accepted || (identity && !sameIdentity(identity, accepted))) {
+        if (!accepted || (identity && identity.model !== accepted.model)) {
           // The model already forwarded stays on the request and the other
           // one is recorded beside it, so the trial's identity is mixed
           // whatever a retry reports.
           await runtime.settle(failedSettlement(identity));
-          if (identity && accepted && accepted.model !== identity.model)
-            await runtime.conflict(accepted.model);
+          if (identity && accepted) await runtime.conflict(accepted.model);
           throw new Error("Unexpected benchmark inference model.");
         }
         identity ??= accepted;

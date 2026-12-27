@@ -851,7 +851,6 @@ describe("OpenCodeRunner", () => {
     });
     const events = [];
     for await (const event of runner.start({
-      continueSessionId: "native-previous",
       prompt: "Implement it",
       sandbox,
       sessionId: "session-1",
@@ -896,7 +895,6 @@ describe("OpenCodeRunner", () => {
     expect(call.args[1]).toContain('export WALLIE_GIT_CREDENTIAL_FILE="$HOME/.git-credentials"');
     expect(call.args[1]).toContain(`export HOME='${promptPath.replace(/\/prompt\.txt$/, "")}'`);
     expect(call.args[1]).toContain("unset OPENCODE_TEST_HOME OPENCODE_TEST_MANAGED_CONFIG_DIR");
-    expect(call.args[1]).toContain("'--session' 'native-previous'");
     expect(call.args[1]).toContain(`< '${promptPath}'`);
     expect(call.args.join(" ")).not.toContain(credential.secret);
     expect(call.opts.env).toMatchObject({

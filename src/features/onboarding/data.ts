@@ -823,7 +823,7 @@ function mapWorkspaceOnboardingData(
       email: member.email,
       fullName: member.full_name,
       id: member.id,
-      role: member.role as WorkspaceMemberSummary["role"],
+      role: member.role,
     })),
     workspaceSecrets,
   };

@@ -90,8 +90,6 @@ export interface AgentRunnerStartInput {
    */
   sandbox?: SandboxHandle;
   prompt: string;
-  /** Optional session ID from a previous turn for continuation. */
-  continueSessionId?: string;
   /** Agent run row id. No adapter reads it; the release fixtures match runs by it. */
   runId?: string;
   /** Delivers a factory API key via private files with bounded cleanup. */
@@ -112,8 +110,6 @@ export interface AgentRunnerStartInput {
   onSensitiveValue?: (value: string) => void;
   /** Register a reader for credentials the active CLI may refresh before it exits. */
   onCheckpointSensitiveValues?: (read: (signal: AbortSignal) => Promise<readonly string[]>) => void;
-  /** Max output tokens for the agent (optional, provider-specific). */
-  maxTokens?: number;
   /** Optional deadline or cancellation signal. */
   signal?: AbortSignal;
 }

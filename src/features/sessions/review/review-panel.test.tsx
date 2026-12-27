@@ -217,16 +217,6 @@ describe("artifact threaded review", () => {
         ...scope,
         artifactId: "55555555-5555-4555-8555-555555555555",
       });
-      window.dispatchEvent(
-        new CustomEvent("wallie:artifact-feedback-submitted", {
-          detail: { ...scope, batchId: null },
-        }),
-      );
-      window.dispatchEvent(
-        new CustomEvent("wallie:artifact-feedback-submitted", {
-          detail: { ...scope, extra: "unexpected" },
-        }),
-      );
     });
     expect(fetchMock.mock.calls).toHaveLength(initialRequests);
 

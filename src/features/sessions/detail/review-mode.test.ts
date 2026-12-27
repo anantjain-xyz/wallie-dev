@@ -19,7 +19,6 @@ describe("resolveReviewMode", () => {
       resolveReviewMode({
         archivedAt: null,
         canApprove: false,
-        canReject: true,
         phaseStatus: "awaiting_review",
         selectedStageIsCurrent: true,
       }),
@@ -74,20 +73,6 @@ describe("resolveReviewMode", () => {
     expect(mode.kind).toBe("archived");
     if (mode.kind === "archived") {
       expect(mode.reason).toMatch(/archived/i);
-    }
-  });
-
-  it("returns unauthorized when neither approve nor reject is allowed", () => {
-    const mode = resolveReviewMode({
-      archivedAt: null,
-      canApprove: false,
-      canReject: false,
-      phaseStatus: "awaiting_review",
-      selectedStageIsCurrent: true,
-    });
-    expect(mode.kind).toBe("unauthorized");
-    if (mode.kind === "unauthorized") {
-      expect(mode.reason).toMatch(/not authorized/i);
     }
   });
 

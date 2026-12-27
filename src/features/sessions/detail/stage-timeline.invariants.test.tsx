@@ -157,7 +157,7 @@ describe("stage timeline status invariants", () => {
             error: superseded ? idle : "Failed",
             queued: "Queued",
             running: "In progress",
-            started: "Starting",
+            started: "In progress",
             success: idle,
           }[newest.status];
           expect(stageTimelineLabel(entry!)).toBe(expected);
@@ -210,7 +210,6 @@ describe("stage timeline chip invariants", () => {
       failed: true,
       not_running: true,
       queued: true,
-      starting: true,
       unapproved: true,
       upcoming: true,
       waiting: true,

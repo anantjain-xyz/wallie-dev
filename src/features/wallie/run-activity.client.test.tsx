@@ -348,11 +348,11 @@ describe("concise run activity", () => {
     expect(screen.queryByText(/0 in|0 out|\$0\.000000/)).toBeNull();
   });
 
-  it("reports nothing as missing while a run is only starting", () => {
+  it("reports nothing as missing before a run has any activity", () => {
     const props = cardProps();
-    render(<WallieRunCard {...props} run={{ ...props.run, status: "started", messages: [] }} />);
+    render(<WallieRunCard {...props} run={{ ...props.run, status: "running", messages: [] }} />);
 
-    expect(screen.getByText("Starting")).toBeTruthy();
+    expect(screen.getByText("Working")).toBeTruthy();
     expect(screen.getByText("Activity will appear here as the run progresses.")).toBeTruthy();
     // Usage is finalized after the run; its creation time is not activity.
     expect(screen.queryByText("Usage not reported")).toBeNull();

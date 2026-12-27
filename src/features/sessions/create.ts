@@ -125,7 +125,7 @@ export function normalizeCreateSessionPayload(payload: CreateSessionPayload) {
       ? { factoryDefinitionDigest: payload.factoryDefinitionDigest }
       : {}),
     ...(payload.factoryId ? { factoryId: payload.factoryId.toLowerCase() } : {}),
-    githubRepositoryId: payload.githubRepositoryId?.trim() || null,
+    githubRepositoryId: payload.githubRepositoryId ?? null,
     linearIssueId: linearIssueUrl ? extractLinearIssueId(linearIssueUrl) : null,
     linearIssueUrl,
     promptMd,

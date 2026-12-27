@@ -51,8 +51,6 @@ export function mapRevisionAnchor(source: string, target: string, anchor: unknow
     uniqueOffset(target, salientQuote) === null
   )
     return outdated("Selected text was deleted, edited or repeated.");
-  if (uniqueOffset(source, anchor.quote) === null || uniqueOffset(target, anchor.quote) === null)
-    return outdated("Selected text was deleted, edited or repeated.");
   const blocks = markdownBlocks(source);
   if (!blocks) return outdated("Source Markdown block positions are unavailable.");
   if (blocks.some(({ anchor: value }) => value.end - value.start >= 10000))
@@ -60,10 +58,7 @@ export function mapRevisionAnchor(source: string, target: string, anchor: unknow
   const block = blocks.find(
     ({ anchor: value }) => value.start <= anchor.start && value.end >= anchor.end,
   );
-  // Large blocks are split by the keyboard picker. They cannot prove that an
-  // enclosing code fence is unchanged, so conservatively leave them outdated.
-  if (!block || block.anchor.end - block.anchor.start === 10000)
-    return outdated("The original block cannot be mapped safely.");
+  if (!block) return outdated("The original block cannot be mapped safely.");
   const targetBlocks = markdownBlocks(target);
   if (!targetBlocks) return outdated("Target Markdown block positions are unavailable.");
   if (targetBlocks.some(({ anchor: value }) => value.end - value.start >= 10000))

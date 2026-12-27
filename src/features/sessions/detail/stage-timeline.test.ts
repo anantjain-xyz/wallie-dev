@@ -70,7 +70,7 @@ describe("buildStageTimeline", () => {
 
   it.each([
     ["queued", "Queued"],
-    ["started", "Starting"],
+    ["started", "In progress"],
     ["running", "In progress"],
   ] as const)("keeps the displayed ordinal for %s custom-stage reruns", (status, label) => {
     const session = makeSession({ phaseStatus: "rejected" });

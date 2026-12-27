@@ -421,12 +421,10 @@ describe("wallie service helpers", () => {
         agentConfig: { effort: "xhigh", model: "gpt-5.5", provider: "codex" },
         repository: {
           defaultBranch: "main",
-          defaultProgrammingLanguage: "TypeScript",
           fullName: "acme/archived",
           htmlUrl: "https://github.com/acme/archived",
           id: "repo-archived",
           isArchived: true,
-          isPrivate: false,
         },
         vercelSandboxConnection: {
           connected: true,

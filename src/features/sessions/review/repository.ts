@@ -2,32 +2,23 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { Database, Tables } from "@/lib/supabase/database.types";
+import type { Database } from "@/lib/supabase/database.types";
 
 import type { ArtifactSourceAnchor } from "./source-anchor";
+import type { ArtifactReviewComment, ArtifactReviewThread, ReviewCursor } from "./types";
 
-export type ArtifactReviewThread = Tables<"artifact_review_threads">;
-export type ArtifactReviewComment = Tables<"artifact_review_comments">;
-
-export type ArtifactReviewCursor = Readonly<{ createdAt: string; id: string }>;
 export type ArtifactReviewPage<Row> = {
   items: Row[];
-  nextCursor: ArtifactReviewCursor | null;
+  nextCursor: ReviewCursor | null;
 };
 
 type ReviewPageInput = {
   workspaceId: string;
-  pageSize?: number;
-  cursor?: ArtifactReviewCursor;
+  pageSize: number;
+  cursor?: ReviewCursor;
 };
 
-function pageSize(requested: number | undefined): number {
-  return requested === undefined || !Number.isFinite(requested)
-    ? 50
-    : Math.min(99, Math.max(1, Math.trunc(requested)));
-}
-
-function toPage<Row extends { created_at: string; id: string }>(
+export function toPage<Row extends { created_at: string; id: string }>(
   rows: Row[],
   size: number,
 ): ArtifactReviewPage<Row> {
@@ -124,30 +115,28 @@ export async function listArtifactReviewThreads(
   supabase: SupabaseClient<Database>,
   input: ReviewPageInput & { artifactId: string },
 ): Promise<ArtifactReviewPage<ArtifactReviewThread>> {
-  const size = pageSize(input.pageSize);
   const { data, error } = await supabase.rpc("list_artifact_review_threads", {
     p_workspace_id: input.workspaceId,
     p_artifact_id: input.artifactId,
-    p_limit: size + 1,
+    p_limit: input.pageSize + 1,
     p_after_created_at: input.cursor?.createdAt,
     p_after_id: input.cursor?.id,
   });
   if (error) throw error;
-  return toPage(data ?? [], size);
+  return toPage(data ?? [], input.pageSize);
 }
 
 export async function listArtifactReviewComments(
   supabase: SupabaseClient<Database>,
   input: ReviewPageInput & { threadId: string },
 ): Promise<ArtifactReviewPage<ArtifactReviewComment>> {
-  const size = pageSize(input.pageSize);
   const { data, error } = await supabase.rpc("list_artifact_review_comments", {
     p_workspace_id: input.workspaceId,
     p_thread_id: input.threadId,
-    p_limit: size + 1,
+    p_limit: input.pageSize + 1,
     p_after_created_at: input.cursor?.createdAt,
     p_after_id: input.cursor?.id,
   });
   if (error) throw error;
-  return toPage(data ?? [], size);
+  return toPage(data ?? [], input.pageSize);
 }

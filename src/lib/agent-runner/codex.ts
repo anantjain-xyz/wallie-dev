@@ -109,7 +109,7 @@ export class CodexRunner implements AgentRunner {
     }
     const replay = this.options.isolatedBenchmark === true;
     const replayProvider = this.replayProvider;
-    if (replay && (input.mcp || input.scopedCredential || input.continueSessionId))
+    if (replay && (input.mcp || input.scopedCredential))
       throw new Error("Isolated Codex replay requires a fresh local task.");
 
     const model = this.options.model ?? DEFAULT_CODEX_MODEL;

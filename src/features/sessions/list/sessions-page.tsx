@@ -23,7 +23,6 @@ import { workspaceSessionsPath } from "@/lib/routes";
 type SessionsPageProps = {
   emptyFactoryScope?: { manageHref?: string };
   factoryId?: string;
-  factoryName?: string;
   factoryQuery?: string;
   factorySelector?: ReactNode;
   initialData: SessionListPageData;
@@ -39,25 +38,24 @@ type SessionsEmptyResolution =
   | { kind: "filtered" }
   | { kind: "first-run" }
   | { kind: "slice-empty"; scope: "active" | "archived" }
-  | { kind: "scope-empty"; aggregate: boolean };
+  | { kind: "scope-empty" };
 
 function resolveSessionsEmptyState(input: {
   hasAnySession: boolean;
   queryState: SessionListQueryState;
   showCreationOnboarding: boolean;
-  aggregate: boolean;
 }): SessionsEmptyResolution {
-  const { aggregate, hasAnySession, queryState, showCreationOnboarding } = input;
+  const { hasAnySession, queryState, showCreationOnboarding } = input;
   if (queryState.cursor) return { kind: "paged-out" };
   if (queryState.query.trim() || queryState.stageSlug || queryState.status)
     return { kind: "filtered" };
   if (!hasAnySession) {
-    return showCreationOnboarding ? { kind: "first-run" } : { kind: "scope-empty", aggregate };
+    return showCreationOnboarding ? { kind: "first-run" } : { kind: "scope-empty" };
   }
   if (queryState.scope === "active" || queryState.scope === "archived") {
     return { kind: "slice-empty", scope: queryState.scope };
   }
-  return { kind: "scope-empty", aggregate };
+  return { kind: "scope-empty" };
 }
 
 function SessionsEmptyPanel({
@@ -165,7 +163,6 @@ export function SessionsPage({
 
   function renderListEmpty(hasAnySession: boolean): ReactNode {
     const resolution = resolveSessionsEmptyState({
-      aggregate: aggregateScope,
       hasAnySession,
       queryState,
       showCreationOnboarding,
@@ -250,7 +247,7 @@ export function SessionsPage({
           />
         );
       case "scope-empty":
-        return resolution.aggregate ? (
+        return aggregateScope ? (
           <SessionsEmptyPanel
             body="No sessions have started in any of these factories yet."
             title="No sessions across these factories yet"
@@ -360,7 +357,7 @@ export function SessionsPage({
                 Back to first page
               </ButtonLink>
             ) : null}
-            {initialData.hasMore && initialData.nextCursor ? (
+            {initialData.nextCursor ? (
               <>
                 <ButtonLink
                   aria-describedby="sessions-next-page-direction"

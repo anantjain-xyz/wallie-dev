@@ -135,9 +135,7 @@ describe("the Claude Code command line", () => {
     { requiredKeys: [] },
   );
   const inputs: fc.Arbitrary<Partial<AgentRunnerStartInput> & { servers: number }> = fc.oneof(
-    fc
-      .record({ continueSessionId: fc.option(fc.uuid(), { nil: undefined }), prompt: fc.string() })
-      .map((input) => ({ ...input, servers: 0 })),
+    fc.string().map((prompt) => ({ prompt, servers: 0 })),
     fc.integer({ max: 3, min: 1 }).map((servers) => ({ ...approvedMcp(servers), servers })),
   );
 
@@ -157,13 +155,13 @@ describe("the Claude Code command line", () => {
   }
 
   // Fix: 7b699201 (#110)
-  it("has only supported flags, bypasses permission prompts, resumes by id and carries the API key", async () => {
+  it("has only supported flags, bypasses permission prompts, starts a fresh session and carries the API key", async () => {
     await fc.assert(
       fc.asyncProperty(settings, inputs, async (options, { servers, ...input }) => {
         const { flags, sandbox, started, unsupported } = await launch(options, input);
         expect(unsupported).toEqual([]);
         expect(flags.get("--permission-mode")).toBe("bypassPermissions");
-        expect(flags.get("--resume")).toBe(input.continueSessionId);
+        expect(flags.has("--resume")).toBe(false);
         expect(flags.has("--continue")).toBe(false);
         const delivered = servers
           ? [...sandbox.files.values()].map(({ data }) => data.toString())

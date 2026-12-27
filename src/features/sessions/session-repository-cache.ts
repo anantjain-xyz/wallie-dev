@@ -201,10 +201,6 @@ export function loadSessionRepositories(
   return promise;
 }
 
-export function preloadSessionRepositories(key: SessionRepositoryCacheKey) {
-  return loadSessionRepositories(key);
-}
-
 export function retrySessionRepositories(key: SessionRepositoryCacheKey) {
   return loadSessionRepositories(key, { force: true });
 }

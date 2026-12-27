@@ -16,12 +16,10 @@ const PHASES = ["in_progress", "awaiting_review", "approved", "rejected"] as con
 const STATUSES = ["queued", "started", "running", "success", "error", "canceled"] as const;
 const repository = {
   defaultBranch: "main",
-  defaultProgrammingLanguage: "TypeScript",
   fullName: "acme/wallie",
   htmlUrl: "https://github.com/acme/wallie",
   id: "repository-1",
   isArchived: false,
-  isPrivate: true,
 };
 const connection = {
   connected: false,

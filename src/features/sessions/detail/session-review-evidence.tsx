@@ -22,12 +22,8 @@ import {
   reviewHoldReleaseNote,
   reviewHoldResolvedNote,
 } from "./review-evidence-presentation";
-import { SessionReviewDiff } from "./session-review-diff";
+import { SessionReviewDiff, shortSha } from "./session-review-diff";
 import { useReviewEvidence } from "./use-review-evidence";
-
-function shortSha(value: string) {
-  return value.slice(0, 7);
-}
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -51,8 +47,7 @@ function checkTone(status: ReviewEvidenceDelivery["checks"][number]["status"]) {
 function evidenceTone(status: "passed" | "missing" | "stale" | "failed" | "unavailable") {
   if (status === "passed") return "text-success";
   if (status === "failed" || status === "unavailable") return "text-danger";
-  if (status === "missing" || status === "stale") return "text-warning";
-  return "text-muted";
+  return "text-warning";
 }
 
 function reviewDecisionLabel(decision: string | null) {
@@ -283,9 +278,7 @@ export function SessionReviewEvidenceView({
         return;
       }
       const settled =
-        Boolean(next) &&
-        next?.refresh.status === "current" &&
-        next.sourceObservationId !== pollBaselineRef.current;
+        next?.refresh.status === "current" && next.sourceObservationId !== pollBaselineRef.current;
       if (settled) {
         setRefreshError(null);
         setPolling(false);
@@ -307,7 +300,6 @@ export function SessionReviewEvidenceView({
   const queueRefreshing =
     value?.refresh.status === "pending" || value?.refresh.status === "claimed";
   const refreshBusy = refreshPending || polling;
-  const displayedError = refreshError;
 
   const requestRefresh = useCallback(async () => {
     setRefreshPending(true);
@@ -439,7 +431,7 @@ export function SessionReviewEvidenceView({
           {historicalNote}
         </p>
       ) : null}
-      {holdNote && hold ? (
+      {holdNote ? (
         <div
           className="mt-3 rounded-content border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
           role="note"
@@ -525,12 +517,12 @@ export function SessionReviewEvidenceView({
         </p>
       )}
 
-      {displayedError ? (
+      {refreshError ? (
         <p className="mt-3 text-xs text-danger" role="alert">
-          {displayedError}
+          {refreshError}
         </p>
       ) : null}
-      {error && value ? (
+      {error ? (
         <p className="mt-3 text-xs text-warning" role="status">
           Couldn’t refresh. Showing saved evidence.
         </p>
@@ -617,11 +609,7 @@ export function SessionReviewEvidenceView({
                   <span className="text-muted">
                     {check.sources
                       .map((source) =>
-                        source === "policy"
-                          ? "policy"
-                          : source === "ruleset"
-                            ? "ruleset"
-                            : "branch protection",
+                        source === "branch_protection" ? "branch protection" : source,
                       )
                       .join(" · ")}
                   </span>

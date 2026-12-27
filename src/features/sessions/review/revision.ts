@@ -6,26 +6,18 @@ export type AnchorMapping =
 
 export type RevisionDiff = { kind: "unchanged" | "removed" | "added"; text: string };
 
-type RevisionComparison = {
-  kind: "line_diff" | "complete_sources";
-  rows: RevisionDiff[];
-};
-
 /** Exact source line comparison; no HTML, newline or Unicode normalization.
  * Bound quadratic work; large revisions fall back to complete before/after.
  */
-export function compareRevisionSources(before: string, after: string): RevisionComparison {
-  if (before === after) return { kind: "line_diff", rows: [{ kind: "unchanged", text: before }] };
+export function compareRevisionSources(before: string, after: string): RevisionDiff[] {
+  if (before === after) return [{ kind: "unchanged", text: before }];
   const left = before.match(/[^\n]*(?:\n|$)/gu)?.filter(Boolean) ?? [];
   const right = after.match(/[^\n]*(?:\n|$)/gu)?.filter(Boolean) ?? [];
   if ((left.length + 1) * (right.length + 1) > 250000)
-    return {
-      kind: "complete_sources",
-      rows: [
-        { kind: "removed", text: before },
-        { kind: "added", text: after },
-      ],
-    };
+    return [
+      { kind: "removed", text: before },
+      { kind: "added", text: after },
+    ];
   const matrix = Array.from({ length: left.length + 1 }, () => new Uint32Array(right.length + 1));
   for (let i = left.length - 1; i >= 0; i--)
     for (let j = right.length - 1; j >= 0; j--)
@@ -48,5 +40,5 @@ export function compareRevisionSources(before: string, after: string): RevisionC
       append("removed", left[i++]!);
     else append("added", right[j++]!);
   }
-  return { kind: "line_diff", rows: result };
+  return result;
 }
