@@ -16,6 +16,7 @@ import {
   redactRunSensitiveText,
   redactRunToolText,
 } from "@/lib/agent-runner/redact-sensitive-text";
+import { isWallieRunTerminalStatus } from "@/features/wallie/utils";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -161,7 +162,11 @@ export async function loadScopedRunTranscript(
   if (current.transcript_expired_at || attemptCount === null) {
     return emptyPage(scope, current.status, current.transcript_expired_at ?? null);
   }
-  if (!cursor && !isTerminal(owner.status) && isTerminal(current.status)) {
+  if (
+    !cursor &&
+    !isWallieRunTerminalStatus(owner.status) &&
+    isWallieRunTerminalStatus(current.status)
+  ) {
     throw new RunTranscriptResetError();
   }
   const first = entries.at(0);
@@ -195,10 +200,6 @@ function emptyPage(
     hasOlder: false,
     hasNewer: false,
   };
-}
-
-function isTerminal(status: RunTranscriptPage["runStatus"]): boolean {
-  return status === "success" || status === "error" || status === "canceled";
 }
 
 async function readOwner(input: Input): Promise<RunTranscriptOwner | null> {

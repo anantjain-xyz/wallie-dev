@@ -22,9 +22,7 @@ import {
 } from "@/features/workspace-members/model";
 import type { WorkspaceMemberRow } from "@/features/workspace-members/types";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { loadWorkspaceSandboxOverview } from "@/lib/sandbox-connections/server";
-import { mapWallieSandboxConnectionStatus } from "@/lib/sandbox-connections/wallie-status";
-import type { SandboxProvider } from "@/lib/sandbox/types";
+import { loadWallieSandboxConnectionStatus } from "@/lib/sandbox-connections/wallie-status";
 import { resolveEffectiveSessionRepository } from "@/features/sessions/effective-repository";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -33,36 +31,6 @@ type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 export const WALLIE_RUN_PAGE_SIZE = 20;
 /** PostgREST `api.max_rows` is 1000 — page so newer runs are not dropped. */
 export const ATTEMPT_ORDINAL_PAGE_SIZE = 1000;
-
-function toBuildableRunRow(row: AgentRunRow, attemptCount: number) {
-  return {
-    attemptCount,
-    attempt_count: row.attempt_count,
-    branch_name: row.branch_name,
-    created_at: row.created_at,
-    cost_provenance: row.cost_provenance,
-    finished_at: row.finished_at,
-    id: row.id,
-    input_tokens: row.input_tokens,
-    output_tokens: row.output_tokens,
-    total_cost_usd: row.total_cost_usd,
-    token_provenance: row.token_provenance,
-    usage_finalized_at: row.usage_finalized_at,
-    last_activity_at: row.last_activity_at,
-    model_name: row.model_name,
-    model_provider: row.model_provider,
-    run_type: row.run_type,
-    sandbox_id: row.sandbox_id,
-    sandbox_provider: row.sandbox_provider,
-    started_at: row.started_at,
-    stage_id: row.stage_id,
-    stage_name: row.stage_name,
-    stage_slug: row.stage_slug,
-    status: row.status,
-    triggered_by_member_id: row.triggered_by_member_id,
-    updated_at: row.updated_at,
-  };
-}
 
 export type OrdinalRunRow = {
   created_at: string;
@@ -89,8 +57,6 @@ export function computeAttemptOrdinalsFromRows(rows: OrdinalRunRow[]): Map<strin
   const perStage = new Map<string, number>();
 
   for (const row of sorted) {
-    // Key by immutable stage_id so slug renames (rewrite_default_pipeline) do
-    // not reset attempt ordinals mid-history.
     const stageKey = row.stage_id ?? "__session__";
     const next = (perStage.get(stageKey) ?? 0) + 1;
     perStage.set(stageKey, next);
@@ -197,10 +163,9 @@ export async function loadWallieRunPage(input: {
     sessionGithubRepositoryId: null,
     memberIndex: input.memberIndex,
     messages: failures.data ?? [],
-    loadedMessageRunIds: [],
     repository: null,
     requiresVercelSandbox: false,
-    runs: pageRows.map((row) => toBuildableRunRow(row, attemptOrdinals.get(row.id) ?? 1)),
+    runs: pageRows.map((row) => ({ ...row, attemptCount: attemptOrdinals.get(row.id) ?? 1 })),
     vercelSandboxConnection: missingVercelSandboxConnection,
   }).runs;
   return { nextCursor, runs };
@@ -238,7 +203,7 @@ export async function loadWallieSessionData(input: {
           ? await loadPinnedFactoryRepositoryId(admin, sessionPin, pinned)
           : undefined;
       const [vercelSandboxConnection, stallTimeoutMs, repository] = await Promise.all([
-        loadWallieVercelSandboxConnection(admin, input.workspaceId, pinned?.sandboxProvider),
+        loadWallieSandboxConnectionStatus(admin, input.workspaceId, pinned?.sandboxProvider),
         pinned?.agent.stallTimeoutMs ?? loadWallieStallTimeoutMs(admin, input.workspaceId),
         pinnedRepositoryId && sessionPin
           ? resolveEffectiveSessionRepository({
@@ -265,7 +230,6 @@ export async function loadWallieSessionData(input: {
 
   const activity = buildWallieSessionData({
     sessionGithubRepositoryId: pinnedRepositoryId ?? input.session.githubRepositoryId,
-    loadedMessageRunIds: [],
     memberIndex,
     messages: [],
     nextRunCursor: runPage.nextCursor,
@@ -304,15 +268,6 @@ export async function loadWallieSessionData(input: {
     workspaceMembers: members,
   });
   return pinnedRepositoryId ? { ...activity, factoryPinned: true } : activity;
-}
-
-async function loadWallieVercelSandboxConnection(
-  admin: ReturnType<typeof createSupabaseAdminClient>,
-  workspaceId: string,
-  requestedProvider?: SandboxProvider,
-): Promise<WallieVercelSandboxConnectionStatus> {
-  const overview = await loadWorkspaceSandboxOverview(admin, workspaceId);
-  return mapWallieSandboxConnectionStatus(overview, requestedProvider);
 }
 
 async function loadWallieStallTimeoutMs(
@@ -370,8 +325,5 @@ type AgentRunRow = Pick<
 const missingVercelSandboxConnection: WallieVercelSandboxConnectionStatus = {
   connected: false,
   lastValidationError: null,
-  projectId: null,
-  projectName: null,
   status: "missing",
-  teamId: null,
 };

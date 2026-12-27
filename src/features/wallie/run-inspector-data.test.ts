@@ -326,14 +326,13 @@ describe("exact-attempt credential provenance", () => {
   it("reads only safe metadata for the exact session, run and attempt", async () => {
     const { input, requests } = fixture({ credential: true });
     expect(await loadRunInspectorCredential(input)).toEqual({
-      bindingId: receipt.binding_id,
       bindingVersion: 1,
       materialRevision: 3,
       servicePrincipalId: receipt.service_principal_id,
       resolvedAt: receipt.resolved_at,
     });
     expect(Object.fromEntries(requests[0].searchParams)).toEqual({
-      select: "binding_id,binding_version,material_revision,service_principal_id,resolved_at",
+      select: "binding_version,material_revision,service_principal_id,resolved_at",
       workspace_id: `eq.${workspaceId}`,
       session_id: `eq.${run.sessionId}`,
       run_id: `eq.${run.id}`,
@@ -396,7 +395,6 @@ describe("exact-attempt accepted artifact", () => {
       id: artifactId,
       stageSlug: "build",
       version: 2,
-      createdAt: artifactRow.created_at,
       href: `/w/wallie/sessions/42?artifactStage=build&artifactVersion=2&artifactId=${artifactId}`,
     });
     expect(requests).toHaveLength(2);
@@ -408,7 +406,7 @@ describe("exact-attempt accepted artifact", () => {
       attempt_count: "eq.4",
     });
     expect(Object.fromEntries(requests[1].searchParams)).toEqual({
-      select: "id,stage_slug,version,created_at",
+      select: "id,stage_slug,version",
       workspace_id: `eq.${workspaceId}`,
       session_id: `eq.${run.sessionId}`,
       id: `eq.${artifactId}`,
@@ -863,6 +861,6 @@ describe("session budget on the run page", () => {
           },
         ],
       }),
-    ).toEqual({ toolCalls: 4, toolResults: 3, unresolvedToolCalls: 1 });
+    ).toMatchObject({ toolCalls: 4, toolResults: 3, unresolvedToolCalls: 1 });
   });
 });

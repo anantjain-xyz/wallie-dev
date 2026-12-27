@@ -51,9 +51,7 @@ import {
   assertCurrentSandboxCapabilityCheck,
   SandboxCapabilityCheckStaleError,
 } from "@/lib/sandbox-capabilities/readiness";
-import { loadWorkspaceSandboxOverview } from "@/lib/sandbox-connections/server";
-import { mapWallieSandboxConnectionStatus } from "@/lib/sandbox-connections/wallie-status";
-import type { SandboxProvider } from "@/lib/sandbox/types";
+import { loadWallieSandboxConnectionStatus } from "@/lib/sandbox-connections/wallie-status";
 
 type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -216,7 +214,7 @@ export async function loadSessionFirstRunPrerequisites(input: {
           effort: profile.effort ?? RECOMMENDED_AGENT_EFFORT,
         }
       : loadWorkspaceAgentConfig(admin, input.workspaceId),
-    loadWallieVercelSandboxConnection(admin, input.workspaceId, profile?.sandboxProvider),
+    loadWallieSandboxConnectionStatus(admin, input.workspaceId, profile?.sandboxProvider),
   ]);
 
   return { agentConfig, vercelSandboxConnection };
@@ -568,15 +566,6 @@ async function loadSessionForRun(
   return data as SessionForRun;
 }
 
-async function loadWallieVercelSandboxConnection(
-  admin: AdminClient,
-  workspaceId: string,
-  requestedProvider?: SandboxProvider,
-): Promise<WallieVercelSandboxConnectionStatus> {
-  const overview = await loadWorkspaceSandboxOverview(admin, workspaceId);
-  return mapWallieSandboxConnectionStatus(overview, requestedProvider);
-}
-
 async function loadActiveRunForSession(admin: AdminClient, sessionId: string) {
   const { data, error } = await admin
     .from("agent_runs")
@@ -665,7 +654,7 @@ async function validateQueuedRunRequest(input: {
       supabase: input.admin,
       workspaceId: workspace.id,
     }),
-    loadWallieVercelSandboxConnection(input.admin, workspace.id, profile?.sandboxProvider),
+    loadWallieSandboxConnectionStatus(input.admin, workspace.id, profile?.sandboxProvider),
   ]);
   if (routing && vercelSandboxConnection.connectionRevision !== routing.sandboxConnectionRevision) {
     throw new WallieActionError({

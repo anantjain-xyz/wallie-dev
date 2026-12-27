@@ -700,9 +700,7 @@ function usageTiles(
               ? formatUtcDay(run.finishedAt) === formatUtcDay(run.startedAt)
                 ? `${formatUtcTime(run.finishedAt)} UTC`
                 : formatUtcDateTime(run.finishedAt)
-              : active
-                ? "now"
-                : "not recorded"
+              : "not recorded"
           }`
         ) : (
           `Queued ${formatUtcDateTime(run.createdAt)}`
@@ -1312,7 +1310,7 @@ function RunNextSteps({
                 ) : null}
               </div>
               <p className="type-body text-foreground">{cause}</p>
-              {stalled && gap !== null && threshold !== null ? (
+              {stalled ? (
                 <p className="type-secondary text-muted">
                   Here it stopped reporting: no activity was saved for the last{" "}
                   {formatDurationMs(gap, { style: "precise" })}, past the{" "}
@@ -1556,7 +1554,6 @@ function recoveryNotice(
   title: string;
   description: string;
   scheduledAt?: string | null;
-  href?: string;
   sessionAction?: boolean;
 } | null {
   const recovery = run.recovery;
@@ -1590,7 +1587,6 @@ function recoveryNotice(
     return {
       title: "A newer attempt exists",
       description: "The activity and outcome here still belong to the selected attempt.",
-      href: newerRunHref,
     };
   if (!recovery?.metadataAvailable)
     return {

@@ -7,8 +7,6 @@ import {
   VERCEL_SANDBOX_FAILURE_DIAGNOSTIC_MAX_LENGTH,
 } from "@/lib/pipeline/failure-diagnostic";
 import {
-  buildWallieBlockingReasons,
-  canCancelWallieRun,
   canRetryWallieRun,
   inferWallieRunMode,
   isWallieRunActiveStatus,
@@ -101,9 +99,9 @@ export function normalizeWallieRuns(runs: readonly WallieRun[]) {
   const hasActiveRun = sortedRuns.some((run) => isWallieRunActiveStatus(run.status));
 
   return sortedRuns.map((run) => {
-    const canCancel = canCancelWallieRun(run.status);
     const canRetry = canRetryWallieRun(run.status, hasActiveRun);
     const isActive = isWallieRunActiveStatus(run.status);
+    const canCancel = isActive;
     const isTerminal = isWallieRunTerminalStatus(run.status);
 
     if (
@@ -288,7 +286,6 @@ export function upsertWallieRunMessages(
 
 export function buildWallieSessionData(input: {
   sessionGithubRepositoryId: string | null;
-  loadedMessageRunIds?: readonly string[];
   memberIndex: ReadonlyMap<string, WorkspaceMember>;
   messages: readonly Pick<
     Tables<"agent_run_messages">,
@@ -297,32 +294,10 @@ export function buildWallieSessionData(input: {
   nextRunCursor?: WallieSessionData["nextRunCursor"];
   repository: WallieSessionRepository | null;
   requiresVercelSandbox: boolean;
-  runs: readonly (Pick<
-    Tables<"agent_runs">,
-    | "branch_name"
-    | "created_at"
-    | "cost_provenance"
-    | "finished_at"
-    | "id"
-    | "input_tokens"
-    | "output_tokens"
-    | "total_cost_usd"
-    | "token_provenance"
-    | "usage_finalized_at"
-    | "last_activity_at"
-    | "model_name"
-    | "model_provider"
-    | "run_type"
-    | "sandbox_id"
-    | "sandbox_provider"
-    | "started_at"
-    | "stage_id"
-    | "stage_name"
-    | "stage_slug"
-    | "status"
-    | "triggered_by_member_id"
-    | "updated_at"
-  > & { attempt_count?: number | null; attemptCount?: number; failure?: WallieRun["failure"] })[];
+  runs: readonly (Parameters<typeof mapAgentRunRow>[0] & {
+    attemptCount?: number;
+    failure?: WallieRun["failure"];
+  })[];
   stallTimeoutMs?: number;
   vercelSandboxConnection: WallieVercelSandboxConnectionStatus;
   workspaceMembers?: readonly WorkspaceMember[];
@@ -345,7 +320,6 @@ export function buildWallieSessionData(input: {
     messagesByRunId.set(message.agent_run_id, currentMessages);
   }
 
-  const mode = inferWallieRunMode(input.sessionGithubRepositoryId);
   const runs = normalizeWallieRuns(
     input.runs.map((run) =>
       mapAgentRunRow(run, input.memberIndex, messagesByRunId.get(run.id) ?? [], {
@@ -354,19 +328,10 @@ export function buildWallieSessionData(input: {
       }),
     ),
   );
-  const blockingReasons = buildWallieBlockingReasons({
-    hasActiveRun: runs.some((run) => run.isActive),
-    mode,
-    repository: input.repository,
-    requiresVercelSandbox: input.requiresVercelSandbox,
-    vercelSandboxConnection: input.vercelSandboxConnection,
-  });
 
   return {
-    blockingReasons,
-    canEnqueue: blockingReasons.length === 0,
-    loadedMessageRunIds: [...(input.loadedMessageRunIds ?? messagesByRunId.keys())],
-    mode,
+    loadedMessageRunIds: [],
+    mode: inferWallieRunMode(input.sessionGithubRepositoryId),
     nextRunCursor: input.nextRunCursor ?? null,
     repository: input.repository,
     requiresVercelSandbox: input.requiresVercelSandbox,

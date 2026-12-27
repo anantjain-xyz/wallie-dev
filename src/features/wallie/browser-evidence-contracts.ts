@@ -19,8 +19,10 @@ type TrialBrowserEvidenceScope = {
   treeSha: string;
 };
 
+export type SessionEvidenceScope = BrowserEvidenceSelection & { sessionId: string };
+
 export type BrowserEvidenceScope =
-  | (BrowserEvidenceSelection & { sessionId: string; trial?: never })
+  | (SessionEvidenceScope & { trial?: never })
   | { trial: TrialBrowserEvidenceScope; sessionId?: never; runId?: never; artifactId?: never };
 
 export type BrowserEvidenceInspectorProps = BrowserEvidenceScope & { artifactLinkQuery?: string };
@@ -85,6 +87,14 @@ export function browserRecordingDownloadPath(
   selection: BrowserEvidenceSelection,
 ) {
   return `/api/sessions/${sessionId}/validation-evidence/browser-videos/${assetId}${selectionQuery(selection)}`;
+}
+
+export function visualProofDownloadPath(
+  sessionId: string,
+  assetId: string,
+  selection: BrowserEvidenceSelection,
+) {
+  return `/api/sessions/${sessionId}/validation-evidence/visual-proofs/${assetId}${selectionQuery(selection)}`;
 }
 
 const recordingOffset = z.number().int().min(0).lt(30_000);
