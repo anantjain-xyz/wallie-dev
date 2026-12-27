@@ -272,6 +272,17 @@ describe("runner credential boundary", () => {
     expect(serialized.match(/\[REDACTED\]/g)).toHaveLength(25);
   });
 
+  it("ignores empty and short values in secret JSON fields but redacts long ones", async () => {
+    const safety = new AgentOutputSafety([
+      JSON.stringify({ password: "", token: "dev", nested: { api_key: "synthetic-api-key" } }),
+    ]);
+    // Checked first: an empty registered secret would make events() loop forever.
+    expect(safety.redact("development")).toBe("development");
+    expect(
+      await collect(safety.events(emit({ type: "text", text: "development synthetic-api-key" }))),
+    ).toEqual([{ type: "text", text: "development [REDACTED]" }]);
+  });
+
   it("redacts fragmented text across interleaved progress and tool events", async () => {
     const safety = new AgentOutputSafety([githubSecret]);
     const events = await collect(
