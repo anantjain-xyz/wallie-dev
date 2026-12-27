@@ -1,11 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod/v4";
 
 import { compiledFactoryDefinitionSchema } from "@/lib/factory-definitions/schema";
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
-import type { Database } from "@/lib/supabase/database.types";
 
 import { seedFactoryAnalytics } from "./factory-analytics";
 
@@ -26,11 +24,7 @@ export async function seedBenchmarkResults(
   },
 ) {
   const fixture = await seedFactoryAnalytics(baseURL);
-  const admin = createClient<Database>(
-    z.url().parse(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    z.string().min(1).parse(process.env.SUPABASE_SECRET_KEY),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const { admin } = fixture;
   let storagePath: string | undefined;
   async function cleanup() {
     await fixture.cleanup();

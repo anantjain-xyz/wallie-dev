@@ -3,84 +3,28 @@ import { describe, expect, it } from "vitest";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import { probeSandboxCapabilities } from "@/lib/sandbox-capabilities/probe";
 
-type CapturedOutput = {
-  exitCode?: number;
-  stderr?: string;
-  stdout?: string;
-};
-
-function scriptBaseSuccess(sandbox: FakeSandbox) {
-  sandbox.scriptExec(
-    (call) => call.args.join(" ").includes("git --version"),
-    [{ data: "git version 2.45.0\n", stream: "stdout" }],
-  );
-  sandbox.scriptExec(
-    (call) => call.args.join(" ").includes("node --version"),
-    [{ data: "v22.0.0\n", stream: "stdout" }],
-  );
-  sandbox.scriptExec(
-    (call) => call.args.join(" ").includes("for pm in"),
-    [{ data: "npm 10.0.0\n", stream: "stdout" }],
-  );
-  sandbox.scriptExec(
-    (call) => call.args.join(" ").includes("claude --version"),
-    [{ data: "1.0.0\n", stream: "stdout" }],
-  );
-}
-
-function scriptCodexBaseSuccess(sandbox: FakeSandbox) {
-  sandbox.scriptExec(
-    (call) => call.args.join(" ").includes("git --version"),
-    [{ data: "git version 2.45.0\n", stream: "stdout" }],
-  );
-  sandbox.scriptExec(
-    (call) => call.args.join(" ").includes("node --version"),
-    [{ data: "v22.0.0\n", stream: "stdout" }],
-  );
-  sandbox.scriptExec(
-    (call) => call.args.join(" ").includes("for pm in"),
-    [{ data: "npm 10.0.0\n", stream: "stdout" }],
-  );
-  sandbox.scriptExec(
-    (call) => call.args.join(" ").includes("codex --version"),
-    [{ data: "codex-cli 0.132.0\n", stream: "stdout" }],
-  );
-}
-
-function scriptCapturedOutput(sandbox: FakeSandbox, matcher: string, output: CapturedOutput) {
+/** Makes the command whose script contains `matcher` print `stdout`. */
+function scriptOutput(sandbox: FakeSandbox, matcher: string, stdout: string) {
   sandbox.scriptExec(
     (call) => call.args.join(" ").includes(matcher),
-    (call) => {
-      const script = call.args[1] ?? "";
-      const stdoutPath = script.match(/^stdout_path='([^']+)'$/m)?.[1];
-      const stderrPath = script.match(/^stderr_path='([^']+)'$/m)?.[1];
-      if (!stdoutPath || !stderrPath) {
-        throw new Error("Capability probe capture paths were not found.");
-      }
-      sandbox.files.set(stdoutPath, { data: Buffer.from(output.stdout ?? "", "utf8") });
-      sandbox.files.set(stderrPath, { data: Buffer.from(output.stderr ?? "", "utf8") });
-      return [];
-    },
-    { exitCode: output.exitCode ?? 0 },
+    [{ data: stdout, stream: "stdout" }],
   );
+}
+
+function scriptBaseSuccess(sandbox: FakeSandbox, agentCommand = "claude --version") {
+  scriptOutput(sandbox, "git --version", "git version 2.45.0\n");
+  scriptOutput(sandbox, "node --version", "v22.0.0\n");
+  scriptOutput(sandbox, "for pm in", "npm 10.0.0\n");
+  scriptOutput(sandbox, agentCommand, "1.0.0\n");
 }
 
 describe("probeSandboxCapabilities", () => {
   it("reports a fully screenshot-capable sandbox", async () => {
     const sandbox = new FakeSandbox();
     scriptBaseSuccess(sandbox);
-    sandbox.scriptExec(
-      (call) => call.args.join(" ").includes("require.resolve('playwright')"),
-      [{ data: "1.56.0\n", stream: "stdout" }],
-    );
-    sandbox.scriptExec(
-      (call) => call.args.join(" ").includes("npx playwright install chromium"),
-      [{ data: "chromium ready\n", stream: "stdout" }],
-    );
-    sandbox.scriptExec(
-      (call) => call.args.join(" ").includes("Wallie screenshot smoke"),
-      [{ data: "screenshot ok\n", stream: "stdout" }],
-    );
+    scriptOutput(sandbox, "require.resolve('playwright')", "1.56.0\n");
+    scriptOutput(sandbox, "npx playwright install chromium", "chromium ready\n");
+    scriptOutput(sandbox, "Wallie screenshot smoke", "screenshot ok\n");
 
     const report = await probeSandboxCapabilities({
       agentProvider: "claude-code",
@@ -121,7 +65,7 @@ describe("probeSandboxCapabilities", () => {
 
   it("reports Codex external-sandbox command configuration without a model call", async () => {
     const sandbox = new FakeSandbox();
-    scriptCodexBaseSuccess(sandbox);
+    scriptBaseSuccess(sandbox, "codex --version");
 
     const report = await probeSandboxCapabilities({
       agentProvider: "codex",
@@ -137,16 +81,13 @@ describe("probeSandboxCapabilities", () => {
     expect(sandbox.calls.every((call) => !call.args.join(" ").includes("codex 'exec'"))).toBe(true);
   });
 
-  it("allows screenshot smoke success without output", async () => {
+  it("allows the Chromium install and the screenshot smoke to succeed without output", async () => {
     const sandbox = new FakeSandbox();
     scriptBaseSuccess(sandbox);
-    sandbox.scriptExec(
-      (call) => call.args.join(" ").includes("require.resolve('playwright')"),
-      [{ data: "1.56.0\n", stream: "stdout" }],
-    );
+    scriptOutput(sandbox, "require.resolve('playwright')", "1.56.0\n");
     sandbox.scriptExec(
       (call) => call.args.join(" ").includes("npx playwright install chromium"),
-      [{ data: "chromium ready\n", stream: "stdout" }],
+      [],
     );
     sandbox.scriptExec((call) => call.args.join(" ").includes("Wallie screenshot smoke"), []);
 
@@ -155,44 +96,18 @@ describe("probeSandboxCapabilities", () => {
       sandbox,
     });
 
-    expect(report.screenshotSmoke.ok).toBe(true);
-    expect(report.screenshotSmoke.detail).toBe("Playwright screenshot smoke passed.");
-  });
-
-  it("uses captured files when sandbox command output is lost", async () => {
-    const sandbox = new FakeSandbox();
-    scriptCapturedOutput(sandbox, "git --version", { stdout: "git version 2.45.0\n" });
-    scriptCapturedOutput(sandbox, "node --version", { stdout: "v22.0.0\n" });
-    scriptCapturedOutput(sandbox, "for pm in", { stdout: "npm 10.0.0\n" });
-    scriptCapturedOutput(sandbox, "claude --version", { stdout: "1.0.0\n" });
-    scriptCapturedOutput(sandbox, "require.resolve('playwright')", { stdout: "1.56.0\n" });
-    scriptCapturedOutput(sandbox, "npx playwright install chromium", {});
-    scriptCapturedOutput(sandbox, "Wallie screenshot smoke", {});
-
-    const report = await probeSandboxCapabilities({
-      agentProvider: "claude-code",
-      sandbox,
-    });
-
-    expect(report.git.detail).toBe("git version 2.45.0");
-    expect(report.node.detail).toBe("v22.0.0");
-    expect(report.packageManager.detail).toBe("npm 10.0.0");
-    expect(report.agentCli.ok).toBe(true);
-    expect(report.playwrightPackage.ok).toBe(true);
     expect(report.chromium).toEqual({
       detail: "Chromium install completed successfully.",
       ok: true,
     });
     expect(report.screenshotSmoke.ok).toBe(true);
+    expect(report.screenshotSmoke.detail).toBe("Playwright screenshot smoke passed.");
   });
 
   it("normalizes expected Chromium fallback build warnings", async () => {
     const sandbox = new FakeSandbox();
     scriptBaseSuccess(sandbox);
-    sandbox.scriptExec(
-      (call) => call.args.join(" ").includes("require.resolve('playwright')"),
-      [{ data: "1.60.0\n", stream: "stdout" }],
-    );
+    scriptOutput(sandbox, "require.resolve('playwright')", "1.60.0\n");
     sandbox.scriptExec(
       (call) => call.args.join(" ").includes("npx playwright install chromium"),
       [
@@ -243,18 +158,9 @@ describe("probeSandboxCapabilities", () => {
       [{ data: "missing\n", stream: "stderr" }],
       { exitCode: 1 },
     );
-    sandbox.scriptExec(
-      (call) => call.args.join(" ").includes("npm install --prefix"),
-      [{ data: "1.56.0\n", stream: "stdout" }],
-    );
-    sandbox.scriptExec(
-      (call) => call.args.join(" ").includes("/node_modules/.bin/playwright' install chromium"),
-      [{ data: "chromium ready\n", stream: "stdout" }],
-    );
-    sandbox.scriptExec(
-      (call) => call.args.join(" ").includes("Wallie screenshot smoke"),
-      [{ data: "screenshot ok\n", stream: "stdout" }],
-    );
+    scriptOutput(sandbox, "npm install --prefix", "1.56.0\n");
+    scriptOutput(sandbox, "/node_modules/.bin/playwright' install chromium", "chromium ready\n");
+    scriptOutput(sandbox, "Wallie screenshot smoke", "screenshot ok\n");
 
     const report = await probeSandboxCapabilities({
       agentProvider: "claude-code",

@@ -39,20 +39,14 @@ test("onboarding navigation saves once without a follow-up route refresh", async
         response.request().method() === "PATCH" &&
         new URL(response.url()).pathname === onboardingEndpoint,
     );
-    const mutationStartedAt = Date.now();
     await page
       .getByRole("navigation", { name: "Setup steps" })
       .getByRole("button", { name: "Pipeline Not finished", exact: true })
       .click();
     await expect(page.getByRole("heading", { name: "Review pipeline" })).toBeVisible();
     expect((await mutation).ok()).toBe(true);
-    const mutationLatencyMs = Date.now() - mutationStartedAt;
     await expect.poll(() => mutationRequests.length).toBe(1);
     await page.waitForTimeout(500);
-
-    console.log(
-      `onboarding PATCH latency: ${mutationLatencyMs}ms; follow-up RSC requests: ${refreshRequests.length}`,
-    );
 
     expect(mutationRequests, "one onboarding interaction must issue one PATCH").toHaveLength(1);
     expect(refreshRequests, "the PATCH must not trigger a same-route RSC refresh").toHaveLength(0);

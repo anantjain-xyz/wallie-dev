@@ -8,6 +8,8 @@ import { compileWorkflowGraph } from "@/lib/factory-definitions/workflow-compile
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
 import type { Database } from "@/lib/supabase/database.types";
 
+import { row } from "./local-stack";
+
 type Admin = SupabaseClient<Database>;
 type Scope = { workspaceId: string; factoryId: string };
 export const acceptanceCriterion = "Invite only workspace administrators in the first wave.";
@@ -15,13 +17,6 @@ export const literalAcceptanceCriterion = "Use the literal &copy; marker in the 
 export const childTask = "Implement the approved rollout.";
 export const childTitle = "Implement the scoped invite rollout";
 const evidenceRef = "required:session/prompt";
-
-async function row<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  if (data === null) throw new Error("Triage fixture row is missing.");
-  return data;
-}
 
 export async function seedTriageAuthority(
   admin: Admin,

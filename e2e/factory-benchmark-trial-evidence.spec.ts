@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { benchmarkComparisonSchema } from "@/lib/factory-benchmarks/comparison-contracts";
 import { checked, seedBenchmarkResults } from "./helpers/factory-benchmark-results";
 import { signInViaMagicLink } from "./helpers/auth";
 import { switchThemeOnPhone } from "./helpers/theme";
+import { capture } from "./helpers/capture";
 
 const mediaBucket = "session-validation-evidence";
 const inputHtml = '<main data-testid="invoice"><h1>Invoice pending</h1></main>';
@@ -32,20 +33,6 @@ function fixtureCommit(html: string, parent?: string) {
     tree,
     commit: gitObjectHash("commit", Buffer.from(`${headers.join("\n")}\n\nInvoice fixture\n`)),
   };
-}
-
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    window.scrollTo({ top: 0, behavior: "instant" });
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
-  await info.attach(name, { path, contentType: "image/png" });
 }
 
 test("refreshing an active benchmark trial updates its transcript and status", async ({
@@ -371,23 +358,7 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
       page.getByText("An exact output diff was not retained for this trial.", { exact: true }),
     ).toBeVisible();
 
-    const member = checked(
-      await admin
-        .from("workspace_members")
-        .select("id")
-        .eq("workspace_id", workspaceId)
-        .eq("user_id", fixture.viewerId)
-        .single(),
-    );
-    checked(
-      await admin.rpc("grant_factory_membership", {
-        p_workspace_id: workspaceId,
-        p_factory_id: factoryId,
-        p_actor_user_id: ownerId,
-        p_member_id: member.id,
-        p_role: "manager",
-      }),
-    );
+    const viewerMemberId = await fixture.grantViewerManager();
     const viewer = await browser.newContext({ baseURL: fixture.app });
     try {
       const managerPage = await viewer.newPage();
@@ -405,7 +376,7 @@ test("a benchmark trial shares exact private evidence and rechecks access at del
           p_workspace_id: workspaceId,
           p_factory_id: factoryId,
           p_actor_user_id: ownerId,
-          p_member_id: member.id,
+          p_member_id: viewerMemberId,
           p_reason: "Disposable benchmark browser proof",
         }),
       );

@@ -8,20 +8,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { signInViaMagicLink } from "./helpers/auth";
 import { selectDropdownOption } from "./helpers/select";
 import { switchThemeOnPhone } from "./helpers/theme";
-
-async function checked<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  return data as NonNullable<T>;
-}
-
-function localOrigin(value: string | undefined) {
-  const url = new URL(value ?? "");
-  if (url.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(url.hostname)) {
-    throw new Error("Event subscription qualification requires a disposable loopback stack.");
-  }
-  return url.origin;
-}
+import { checked, loopbackUrl } from "./helpers/local-stack";
 
 // Keep credentials out of browser traces and automatic failure screenshots.
 test.use({ screenshot: "off", trace: "off" });
@@ -32,8 +19,8 @@ test("Governance manages receiver metadata and shows the signing secret only onc
 }, testInfo) => {
   test.skip(process.env.WALLIE_EVENT_SUBSCRIPTIONS_E2E !== "1", "Requires a disposable stack.");
   test.setTimeout(90_000);
-  const app = localOrigin(baseURL);
-  const api = localOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const api = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key) throw new Error("Set the disposable Supabase service credential.");
   const admin = createClient<Database>(api, key, {
@@ -169,7 +156,6 @@ test("Governance manages receiver metadata and shows the signing secret only onc
 
     const governance = `/w/${workspace.slug}/governance?factory=${factory.id}#event-subscriptions`;
     await signInViaMagicLink(page, governance, { baseURL: app, email });
-    await page.goto(governance);
     const events = page.locator("#event-subscriptions");
     await expect(events.getByRole("heading", { name: "Event subscriptions" })).toBeVisible();
     await events.getByLabel("Name", { exact: true }).fill("Release reporting");

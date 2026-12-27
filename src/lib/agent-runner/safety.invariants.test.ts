@@ -1,7 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import type { ChatGptCodexCredential, CodexCredential } from "@/lib/codex/contracts";
 import { FakeSandbox, type FakeExecCall } from "@/lib/sandbox/fake";
 
 import { ClaudeCodeRunner } from "./claude-code";
@@ -9,6 +8,7 @@ import { CodexRunner } from "./codex";
 import { CursorRunner } from "./cursor";
 import { OpenCodeRunner } from "./opencode";
 import { PiRunner } from "./pi";
+import { codexCredential, codexCredentialOptions, sandboxAt } from "./runner-launch.fixtures";
 import { withRunnerCredentials } from "./scoped-credentials";
 import { isOpenCodeCatalogRefresh } from "./test-helpers";
 import type { AgentEvent, AgentRunner } from "./types";
@@ -17,34 +17,16 @@ const key = "synthetic-provider-credential";
 const providers = ["claude-code", "codex", "cursor", "opencode", "pi"] as const;
 type Provider = (typeof providers)[number];
 
-const chatGptAuth: ChatGptCodexCredential = {
-  type: "chatgpt_auth_json",
-  secret: JSON.stringify({ tokens: { access_token: key } }),
-  userId: "user",
-  expiresAt: null,
-  authCacheLastRefresh: null,
-  credentialGeneration: "generation",
-  credentialVersion: 1,
-  reconnectReason: null,
-  reconnectRequired: false,
-};
-const codexCredentials: CodexCredential[] = [
-  { type: "platform_api_key", expiresAt: null, secret: key },
-  { type: "codex_access_token", expiresAt: null, secret: key },
-  chatGptAuth,
+const codexCredentials = [
+  codexCredential("platform_api_key", key),
+  codexCredential("codex_access_token", key),
+  codexCredential("chatgpt_auth_json", JSON.stringify({ tokens: { access_token: key } })),
 ];
 
-function runnerFor(provider: Provider, codexCredential = codexCredentials[0]!): AgentRunner {
+function runnerFor(provider: Provider, credential = codexCredentials[0]!): AgentRunner {
   switch (provider) {
     case "codex":
-      return new CodexRunner({
-        loadCredential: async () => codexCredential,
-        chatGptAuthStore: {
-          loadChatGptAuth: async () => chatGptAuth,
-          markChatGptAuthReconnectRequired: async () => undefined,
-          persistChatGptAuthJson: async () => true,
-        },
-      });
+      return new CodexRunner(codexCredentialOptions(credential, true));
     case "claude-code":
       return new ClaudeCodeRunner({ loadCredential: async () => ({ secret: key }) });
     case "cursor":
@@ -74,12 +56,6 @@ const isAgentLaunch = (call: FakeExecCall) =>
   !call.args.some((arg) => arg.startsWith("mkdir -p ") && !arg.includes("codex ")) &&
   !isOpenCodeCatalogRefresh(call);
 
-class CheckoutSandbox extends FakeSandbox {
-  constructor(override readonly repoPath: string) {
-    super();
-  }
-}
-
 /** Paths of the directories a command creates, whether run directly or through a shell. */
 function createdDirectories({ cmd, args }: FakeExecCall): string[] {
   if (cmd === "mkdir") return [args.at(-1) ?? ""];
@@ -107,11 +83,11 @@ describe("runner files", () => {
         fc.constantFrom(...codexCredentials),
         fc.boolean(),
         fc.string(),
-        async (repoPath, codexCredential, scoped, prompt) => {
+        async (repoPath, personalCredential, scoped, prompt) => {
           for (const provider of providers) {
-            const sandbox = new CheckoutSandbox(repoPath);
+            const sandbox = sandboxAt(repoPath);
             // A scoped factory run accepts only a platform API key for Codex.
-            const credential = scoped ? codexCredentials[0] : codexCredential;
+            const credential = scoped ? codexCredentials[0] : personalCredential;
             const { error } = await collect(
               runnerFor(provider, credential).start({
                 sandbox,

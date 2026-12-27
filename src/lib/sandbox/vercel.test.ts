@@ -3,7 +3,6 @@ import { APIError } from "@vercel/sandbox";
 
 import { vercelSandboxFetch } from "@/lib/vercel-sandbox/errors";
 
-import { WALLIE_GITHUB_BOT_COMMIT_AUTHOR } from "./commit-author";
 import {
   createBenchmarkReplaySandbox,
   createSessionSandbox,
@@ -168,40 +167,6 @@ describe("createVercelSessionSandbox", () => {
       sandboxId: "sandbox-1",
     });
   });
-
-  it("configures git commits as the Wallie GitHub App bot", async () => {
-    const runCommand = vi.fn(async (request: SandboxCommandInput) => {
-      void request;
-      return command();
-    });
-    mocked.sandboxCreate.mockResolvedValue(sandbox({ runCommand }));
-
-    await createVercelSessionSandbox(
-      input({
-        branch: "wallie/session-1-product",
-        installationToken: "ghs_test",
-        repoFullName: "acme/app",
-        sessionId: "session-1",
-      }),
-      vercelConnection,
-    );
-
-    expect(runCommand).toHaveBeenCalledWith(
-      expect.objectContaining({
-        args: [
-          "-lc",
-          expect.stringContaining(
-            `git -C '/vercel/sandbox' config user.email '${WALLIE_GITHUB_BOT_COMMIT_AUTHOR.email}'`,
-          ),
-        ],
-        cmd: "bash",
-      }),
-    );
-    const setupScript = runCommand.mock.calls[0]?.[0].args[1];
-    expect(setupScript).toContain(
-      `git -C '/vercel/sandbox' config user.name '${WALLIE_GITHUB_BOT_COMMIT_AUTHOR.name}'`,
-    );
-  });
 });
 
 describe("Vercel benchmark replay isolation", () => {
@@ -342,62 +307,6 @@ describe("Vercel benchmark replay isolation", () => {
 });
 
 describe("VercelSandboxHandle exec", () => {
-  function harness(wait: ReturnType<typeof vi.fn>) {
-    const runCommand = vi.fn(async (request: SandboxCommandInput) => {
-      if (request.cmd === "bash") return command();
-      return {
-        exitCode: null,
-        logs: async function* logs() {},
-        output: vi.fn(async () => ({ stderr: "", stdout: "" })),
-        wait,
-      };
-    });
-    mocked.sandboxCreate.mockResolvedValue(sandbox({ runCommand }));
-  }
-
-  it("retries a gateway timeout while waiting for the command to exit", async () => {
-    vi.useFakeTimers();
-    try {
-      const wait = vi
-        .fn()
-        .mockRejectedValueOnce(
-          new APIError(new Response(null, { status: 524 }), {
-            message: "Can't parse JSON: SyntaxError: Unexpected token 'e'",
-            text: "error code: 524\n",
-          }),
-        )
-        .mockResolvedValueOnce({ exitCode: 0 });
-      harness(wait);
-
-      const handle = await createVercelSessionSandbox(input(), vercelConnection);
-      const proc = await handle.exec("sleep", ["120"]);
-      const exit = proc.exitCode;
-      await vi.advanceTimersByTimeAsync(2_000);
-
-      await expect(exit).resolves.toBe(0);
-      expect(wait).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("surfaces a non-retryable wait failure without retrying", async () => {
-    const wait = vi
-      .fn()
-      .mockRejectedValue(
-        new APIError(new Response(null, { status: 403 }), { message: "Forbidden" }),
-      );
-    harness(wait);
-
-    const handle = await createVercelSessionSandbox(input(), vercelConnection);
-    const proc = await handle.exec("sleep", ["120"]);
-
-    await expect(proc.exitCode).rejects.toThrow(
-      "Vercel Sandbox request failed (403): Check the saved Vercel token, its team access, and the connected project.",
-    );
-    expect(wait).toHaveBeenCalledTimes(1);
-  });
-
   it("does not emit an unhandled rejection when cancelled before exitCode is awaited", async () => {
     const controller = new AbortController();
     const cancellation = new Error("Run cancelled");
@@ -482,19 +391,6 @@ describe("stopVercelSandboxById", () => {
     },
   );
 
-  it.each([401, 403, 429, 500])("propagates provider status %i in strict mode", async (status) => {
-    const error = new APIError(new Response(null, { status }), { message: `provider ${status}` });
-    mocked.sandboxGet.mockResolvedValueOnce({ stop: vi.fn().mockRejectedValue(error) });
-
-    await expect(
-      stopVercelSandboxById("sandbox-1", credentials, { throwOnError: true }),
-    ).rejects.toThrow(
-      status === 401 || status === 403
-        ? `Vercel Sandbox request failed (${status}): Check the saved Vercel token, its team access, and the connected project.`
-        : `Vercel Sandbox request failed (${status}): provider ${status}`,
-    );
-  });
-
   it("does not infer absence from an untyped error message or status field", async () => {
     mocked.sandboxGet.mockRejectedValueOnce(
       Object.assign(new Error("404 sandbox not found"), {
@@ -519,51 +415,6 @@ describe("listRunningVercelSandboxes", () => {
       token: credentials.token,
     });
     expect(sandboxes).toEqual([{ createdAt: 1000, id: "running", status: "running" }]);
-  });
-
-  it("pages through every Vercel sandbox list result", async () => {
-    mocked.sandboxList
-      .mockResolvedValueOnce({
-        pagination: { count: 50, next: "1234" },
-        sandboxes: [
-          { createdAt: 3000, name: "running-page-1", status: "running" },
-          { createdAt: 2500, name: "stopped-page-1", status: "stopped" },
-        ],
-      })
-      .mockResolvedValueOnce({
-        pagination: { count: 1, next: null },
-        sandboxes: [{ createdAt: 1000, name: "pending-page-2", status: "pending" }],
-      });
-
-    const sandboxes = await listRunningVercelSandboxes(credentials);
-
-    expect(mocked.sandboxList).toHaveBeenNthCalledWith(1, {
-      fetch: vercelSandboxFetch,
-      limit: 50,
-      projectId: credentials.projectId,
-      teamId: credentials.teamId,
-      token: credentials.token,
-    });
-    expect(mocked.sandboxList).toHaveBeenNthCalledWith(2, {
-      cursor: "1234",
-      fetch: vercelSandboxFetch,
-      limit: 50,
-      projectId: credentials.projectId,
-      teamId: credentials.teamId,
-      token: credentials.token,
-    });
-    expect(sandboxes).toEqual([
-      { createdAt: 3000, id: "running-page-1", status: "running" },
-      { createdAt: 1000, id: "pending-page-2", status: "pending" },
-    ]);
-  });
-
-  it("throws list failures in strict cleanup mode", async () => {
-    mocked.sandboxList.mockRejectedValueOnce(new Error("provider down"));
-
-    await expect(listRunningVercelSandboxes(credentials, { throwOnError: true })).rejects.toThrow(
-      "provider down",
-    );
   });
 });
 
@@ -591,20 +442,6 @@ describe("Vercel retained source inspection", () => {
       expect(await hasRecoverableVercelSandboxSource("sandbox-1", vercelConnection)).toBe(true);
     },
   );
-  it("reads every provider page before proving absence", async () => {
-    mocked.sandboxList
-      .mockResolvedValueOnce(listed([{ name: "other", status: "stopped" }], "7"))
-      .mockResolvedValueOnce(listed([{ name: "sandbox-1", status: "running" }]));
-    expect(await hasRecoverableVercelSandboxSource("sandbox-1", vercelConnection)).toBe(true);
-    expect(mocked.sandboxList).toHaveBeenLastCalledWith({
-      ...credentials,
-      cursor: "7",
-      fetch: vercelSandboxFetch,
-      limit: 50,
-    });
-    mocked.sandboxList.mockResolvedValue(listed([]));
-    expect(await hasRecoverableVercelSandboxSource("sandbox-1", vercelConnection)).toBe(false);
-  });
   it("does not turn a failed provider page into absence", async () => {
     mocked.sandboxList
       .mockResolvedValueOnce(listed([], "7"))

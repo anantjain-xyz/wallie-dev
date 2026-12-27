@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,14 +9,13 @@ import { expect, it, vi } from "vitest";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 
 import { captureSourceCheckpoint, readSourceBase } from "./source-checkpoint";
+import { git } from "../../../test/support/isolated-git";
 import { restoreAndPushSource } from "../../../test/support/source-delivery-git";
 
 it("pushes durable source after sandbox loss and safely retries an existing exact head", async () => {
   const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
   const root = mkdtempSync(join(tmpdir(), "wallie-source-remote-"));
   const remote = join(root, "remote.git");
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   try {
     const baseSha = await readSourceBase(sandbox);
     git("clone", "--bare", sandbox.repoPath, remote);
@@ -98,8 +97,6 @@ async function deliveryFixture(branch = "wallie/attempt-recovery") {
   const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
   const root = mkdtempSync(join(tmpdir(), "wallie-source-recovery-"));
   const remote = join(root, "remote.git");
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const repoGit = (...args: string[]) => git("-C", sandbox.repoPath, ...args);
   const baseSha = await readSourceBase(sandbox);
   git("clone", "--bare", sandbox.repoPath, remote);
@@ -304,8 +301,6 @@ it("restores merge history whose bundle requires more than the shallow base comm
   const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
   const root = mkdtempSync(join(tmpdir(), "wallie-source-merge-"));
   const remote = join(root, "remote.git");
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const repoGit = (...args: string[]) => git("-C", sandbox.repoPath, ...args);
   const change = (name: string) => {
     writeFileSync(join(sandbox.repoPath, name), name);

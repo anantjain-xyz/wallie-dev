@@ -469,7 +469,7 @@ How to read this: [README](README.md).
 - Fix: [`bdb3cc2f`](https://github.com/anantjain-xyz/wallie-dev/commit/bdb3cc2f0a03fc534c843682309202f394a3d19c) ([#49](https://github.com/anantjain-xyz/wallie-dev/pull/49))
 - Invariant: For every combination of NODE_ENV with a supported, empty or missing VERCEL_ENV and WALLIE_DEPLOY_ENV, the deployment environment is the explicit setting, else the one Vercel reports, and NODE_ENV decides only when neither is set.
 - Root cause: env-detection-by-node-env
-- Test: `src/env/deploy.removed-code.invariants.test.ts`, “deployment environment > is the explicit setting, else what the platform reports, whatever NODE_ENV says, and is read from NODE_ENV only off the platform”
+- Test: `src/env/deploy.invariants.test.ts`, “deployment environment > is production for every NODE_ENV=production host that neither setting names otherwise, and an unknown WALLIE_DEPLOY_ENV is refused”
   - With the bug back: `AssertionError: {"VERCEL_ENV":"production"}: expected 'development' to be 'production' // Object.is equality`
 - Note: c3e53b0f (#298) removed the password form and isLocalDev; getDeploymentEnvironment in the same file is the successor every dev-only page uses.
 

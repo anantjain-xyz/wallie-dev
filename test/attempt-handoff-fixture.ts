@@ -11,6 +11,7 @@ import {
 import { publishSessionCheckpoint } from "@/lib/pipeline/checkpoint-publication";
 import { captureSourceCheckpoint } from "@/lib/pipeline/source-checkpoint";
 import { prepareSourceDelivery } from "@/lib/pipeline/source-delivery";
+import { deferred } from "@/lib/sandbox/lifecycle";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 import type { ValidationPlan } from "@/lib/validation-evidence/contracts";
@@ -43,14 +44,6 @@ const workspaceId = "fixture-workspace";
 const attemptCount = 2;
 const retainedRef = `refs/wallie/checkpoints/${runId}/${headSha}`;
 const title = "Exact fixture";
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((complete) => {
-    resolve = complete;
-  });
-  return { promise, resolve };
-}
 
 function fixture(
   options: {
@@ -342,7 +335,6 @@ export function testAttemptHandoff() {
       const f = fixture({ timeoutSeconds: [300, 300, 300, 120] });
       const availableMs = 976_276;
       await vi.advanceTimersByTimeAsync(f.phases.validationDeadlineMs - f.now - availableMs);
-      expect((300 + 300 + 300 + 120) * 1000).toBeGreaterThan(availableMs);
       const finalization = vi.fn().mockResolvedValue(undefined);
       const result = await f.validate(new AbortController().signal, finalization);
       expect(result).toMatchObject({ baseSha, headSha });

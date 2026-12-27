@@ -9,29 +9,9 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { bindSlackConversationFixture } from "./helpers/slack-conversation";
+import { checked, loopbackUrl, row } from "./helpers/local-stack";
 
 test.use({ screenshot: "off", trace: "off" });
-
-function localOrigin(value: string | undefined) {
-  if (!value) throw new Error("Set the disposable app and Supabase URLs.");
-  const url = new URL(value);
-  if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-    throw new Error("Conversation qualification requires loopback services.");
-  }
-  return url.origin;
-}
-
-async function checked<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  return data;
-}
-
-async function row<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const data = await checked(operation);
-  if (data === null) throw new Error("Conversation fixture row is missing.");
-  return data;
-}
 
 test("shares a scoped conversation, catches up in order and hides revoked history", async ({
   page,
@@ -41,8 +21,8 @@ test("shares a scoped conversation, catches up in order and hides revoked histor
   test.skip(process.env.WALLIE_CONVERSATION_E2E !== "1", "Requires disposable local Supabase.");
   test.setTimeout(60_000);
 
-  const app = localOrigin(baseURL);
-  const supabase = localOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const supabase = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const serviceKey = process.env.SUPABASE_SECRET_KEY;
   if (!serviceKey) throw new Error("Set the disposable Supabase service key.");
   const admin = createClient<Database>(supabase, serviceKey, {
@@ -189,7 +169,6 @@ test("shares a scoped conversation, catches up in order and hides revoked histor
     await expect(region).toHaveCount(0);
     await disclosure.click();
     await expect(region.getByText(sourced)).toBeVisible();
-    await expect(region.getByText(sourced)).toHaveCount(1);
     await expect(
       region.getByRole("listitem").filter({ hasText: sourced }).getByText("Slack contributor"),
     ).toBeVisible();

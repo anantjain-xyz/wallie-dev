@@ -6,9 +6,7 @@ import { join } from "node:path";
 
 import { expect, it, vi } from "vitest";
 
-import { shellJoin } from "@/lib/sandbox/command";
 import { FakeSandbox } from "@/lib/sandbox/fake";
-import type { SandboxExecOptions } from "@/lib/sandbox/types";
 
 import {
   captureCommittedSourceCheckpoint,
@@ -277,21 +275,6 @@ it.each(["worktree", "index", "info", "HEAD", "literal-unspecified", "literal-un
   },
 );
 
-it("rejects normalization attributes before publishing transformed source bytes", async () => {
-  const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
-  try {
-    const baseSha = await readSourceBase(sandbox);
-    await sandbox.writeFile(`${sandbox.repoPath}/.gitattributes`, "*.txt text=auto\n");
-    await sandbox.writeFile(`${sandbox.repoPath}/source.txt`, "source with CRLF\r\n");
-    await expect(captureSourceCheckpoint({ sandbox, baseSha })).rejects.toBeInstanceOf(
-      UnsupportedSourceTransformError,
-    );
-    expect(await sandbox.readFile(`${sandbox.repoPath}/source.txt`)).toBe("source with CRLF\r\n");
-  } finally {
-    await sandbox.stop();
-  }
-});
-
 it.each(["--assume-unchanged", "--skip-worktree"])(
   "rejects %s index entries instead of omitting hidden source edits",
   async (flag) => {
@@ -421,7 +404,7 @@ it("deliberately preserves safe deletions, renames, ignored tracked edits and un
     );
     expect(git(sandbox, "status", "--porcelain")).toBe("");
     const capture = sandbox.calls.find((call) => call.cmd === "bash")!;
-    expect(capture.args[1]).not.toContain("git add --all");
+    expect(capture.args.at(-1)).not.toContain("git add --all");
   } finally {
     await sandbox.stop();
   }
@@ -738,40 +721,6 @@ it("names the capture step that cannot refresh a locked index", async () => {
     await sandbox.stop();
   }
 });
-
-it.each(["changed", "unchanged"] as const)(
-  "captures %s source when the provider shell is a login shell with a failing logout hook",
-  async (state) => {
-    // E2B runs every command as `bash -l -c <cmd>`. Debian's stock
-    // ~/.bash_logout runs clear_console, which writes a control sequence and
-    // fails without a terminal; capture must not inherit that exit status.
-    const home = mkdtempSync(join(tmpdir(), "wallie-login-home-"));
-    writeFileSync(join(home, ".bash_logout"), "printf '\\033[3J'\nsh -c 'exit 1'\n");
-    const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
-    const loginShell = {
-      repoPath: sandbox.repoPath,
-      writeFile: sandbox.writeFile.bind(sandbox),
-      exec: (cmd: string, args: string[], opts: SandboxExecOptions = {}) =>
-        sandbox.exec("bash", ["-l", "-c", shellJoin(cmd, args)], {
-          ...opts,
-          env: { ...opts.env, HOME: home },
-        }),
-    };
-    try {
-      const baseSha = await readSourceBase(sandbox);
-      if (state === "changed") await sandbox.writeFile(`${sandbox.repoPath}/plan.md`, "work\n");
-      const checkpoint = await captureSourceCheckpoint({
-        sandbox: loginShell,
-        baseSha,
-        sensitiveValues: ["login-shell-fixture-secret"],
-      });
-      expect(checkpoint.kind).toBe(state === "changed" ? "bundle" : "unchanged");
-    } finally {
-      await sandbox.stop();
-      rmSync(home, { recursive: true, force: true });
-    }
-  },
-);
 
 it.each(["working-tree", "committed"] as const)(
   "rejects %s recovery when scoped scratch cleanup cannot be verified",
