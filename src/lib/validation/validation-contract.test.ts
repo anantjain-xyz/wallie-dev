@@ -163,11 +163,11 @@ describe("validation contract verifier", () => {
 
   it("gates the required database-tests check on every pgTAP shard and the database checks", () => {
     const { jobs } = readLiveWorkflow("test.yml");
-    expect(jobs["database-test-shard"].strategy.matrix.shard).toEqual([1, 2, 3, 4, 5]);
+    expect(jobs["database-test-shard"].strategy.matrix.shard).toEqual([1, 2]);
     expect(
       jobs["database-test-shard"].steps.some(
         (step: { run?: string }) =>
-          step.run === "pnpm check:db-tests --shard ${{ matrix.shard }}/5",
+          step.run === "pnpm check:db-tests --shard ${{ matrix.shard }}/2 --lanes 4",
       ),
     ).toBe(true);
     expect(jobs["database-tests"]).toMatchObject({
@@ -193,17 +193,14 @@ describe("validation contract verifier", () => {
       "tolerating shard failure",
       (jobs) => (jobs["database-test-shard"]["continue-on-error"] = true),
     ],
-    [
-      "dropping a shard",
-      (jobs) => (jobs["database-test-shard"].strategy.matrix.shard = [1, 2, 3, 4]),
-    ],
+    ["dropping a shard", (jobs) => (jobs["database-test-shard"].strategy.matrix.shard = [1])],
     [
       "running the whole suite in one shard",
       (jobs) => {
         const step = jobs["database-test-shard"].steps.find((candidate: { run?: string }) =>
           candidate.run?.startsWith("pnpm check:db-tests"),
         );
-        step.run = "pnpm check:db-tests --shard 1/5";
+        step.run = "pnpm check:db-tests --shard 1/2 --lanes 4";
       },
     ],
   ])("rejects a database test gate bypass by %s", (_description, mutate) => {

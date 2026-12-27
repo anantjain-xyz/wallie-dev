@@ -81,7 +81,7 @@ const concurrency = {
 };
 
 const unitTestShardCount = 5;
-const databaseTestShardCount = 5;
+const databaseTestShardCount = 2;
 
 const setupSteps = [
   {
@@ -344,7 +344,7 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
             { name: "Verify native Cloudflare worker", run: "pnpm check:cloudflare" },
           ],
         },
-        // pgTAP shards, each with its own isolated local Supabase.
+        // pgTAP shards, each with its own isolated local Supabase and four copies of its database.
         "database-test-shard": {
           name: `database-test-shard (\${{ matrix.shard }}/${databaseTestShardCount})`,
           "runs-on": "ubuntu-latest",
@@ -360,7 +360,7 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
             ...databaseSetupSteps,
             {
               name: "Run database regression test shard",
-              run: `pnpm check:db-tests --shard \${{ matrix.shard }}/${databaseTestShardCount}`,
+              run: `pnpm check:db-tests --shard \${{ matrix.shard }}/${databaseTestShardCount} --lanes 4`,
             },
             ...databaseTeardownSteps,
           ],
