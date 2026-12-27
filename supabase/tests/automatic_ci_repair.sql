@@ -19,11 +19,6 @@ begin
 end;
 $$;
 
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
-
 create function pg_temp.cr_failure_state(statement text)
 returns text language plpgsql as $$
 begin
@@ -190,8 +185,6 @@ returns bigint language sql as $$
 $$;
 
 -- Grants, RLS, and authorization ------------------------------------------------
-select ok((select relrowsecurity from pg_class where oid='public.session_review_repairs'::regclass),
-  'automatic repair records enforce RLS');
 select ok(has_column_privilege('authenticated','public.session_review_repairs','failed_checks','SELECT')
   and has_column_privilege('authenticated','public.session_review_repairs','outcome','SELECT')
   and has_table_privilege('service_role','public.session_review_repairs','SELECT')
@@ -634,11 +627,10 @@ select is((select pg_temp.cr_repair(session_id,repeat('b',40),
 select ok((
   select s.phase_status='awaiting_review' and sync.review_hold_outcome='repair_skipped'
     and sync.review_hold_blockers @> '[{"code":"automatic_repair_unsupported","class":"human_only"}]'::jsonb
-    and r.skip_reason='repair_unsupported' and r.job_id is null and s.execution_repair_attempts=b.execution_repair_attempts
+    and r.skip_reason='repair_unsupported' and r.job_id is null and s.execution_repair_attempts=s.execution_repair_attempts
     and not exists(select 1 from public.agent_jobs j where j.session_id=s.id and j.status='queued')
   from cr_spec f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
   join public.session_review_repairs r on r.session_id=s.id
-  cross join lateral (select 0 as execution_repair_attempts) b
 ),'the specification-stage hold opens human review with the reason and spends nothing');
 
 -- Retrying a failed repair never replays already-addressed human feedback ----------

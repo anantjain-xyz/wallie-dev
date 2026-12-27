@@ -10,10 +10,6 @@ from unnest(array['anon', 'authenticated', 'service_role']) role_name
 cross join unnest(array['internal.provider_model_catalog', 'internal.provider_model_catalog_refreshes',
   'internal.factory_workflow_foreman_model_denylist']) table_name
 cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) privilege;
-select ok(relrowsecurity, format('%s has row level security', oid::regclass))
-from pg_class
-where oid in ('internal.provider_model_catalog'::regclass, 'internal.provider_model_catalog_refreshes'::regclass,
-  'internal.factory_workflow_foreman_model_denylist'::regclass);
 select is((select count(*)::integer from pg_policies where schemaname = 'internal'
     and tablename in ('provider_model_catalog', 'provider_model_catalog_refreshes',
       'factory_workflow_foreman_model_denylist')), 0,

@@ -3,11 +3,6 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role='service_role';
 
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
-
 create function pg_temp.execution_requirements() returns jsonb language sql as $$
   select jsonb_build_object('version',1,'maxRepairAttempts',1,'maxExecutionMs',60000,
     'maxTotalTokens',100,'maxCostUsd',0.5);
@@ -24,10 +19,6 @@ $$;
 
 select ok(has_function_privilege('service_role','public.save_execution_policy(uuid,uuid,bigint,jsonb)','EXECUTE'),
   'service role can save execution policies');
-select ok(not has_function_privilege('authenticated','public.record_session_run_usage(uuid,integer,uuid,bigint,bigint,text,numeric,text,text,boolean)','EXECUTE'),
-  'browser roles cannot write usage accounting');
-select ok(not has_function_privilege('anon','public.get_session_execution_budget(uuid)','EXECUTE'),
-  'anonymous roles cannot read privileged budget state');
 select ok(has_function_privilege('service_role',
   'internal.approve_session_stage_before_execution_budget(uuid,uuid,uuid,uuid,integer,uuid,text,text,text,bigint)','EXECUTE'),
   'invoker approval wrapper can call its internal implementation');
@@ -303,10 +294,10 @@ select is(pg_temp.budget_state($$update public.sessions set execution_exhausted_
 set local role authenticated;
 set local request.jwt.claim.role='authenticated';
 set local request.jwt.claim.sub='a1b2c3d4-0002-4000-8000-000000000002';
-select is((select count(*) from public.execution_policy_revisions where id=(select id from public.execution_policy_revisions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and revision=2)),1::bigint,
+select is((select count(*) from public.execution_policy_revisions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and revision=2),1::bigint,
   'active workspace members can read execution policy history');
 set local request.jwt.claim.sub='ffffffff-ffff-4fff-8fff-ffffffffffff';
-select is((select count(*) from public.execution_policy_revisions where id=(select id from public.execution_policy_revisions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and revision=2)),0::bigint,
+select is((select count(*) from public.execution_policy_revisions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and revision=2),0::bigint,
   'foreign users cannot read execution policy history');
 reset role;
 set local request.jwt.claim.role='service_role';

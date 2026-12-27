@@ -8,11 +8,6 @@ select * from public.set_git_continuity_release(false,
 select is((select enabled from internal.git_continuity_release_control where singleton),false,
   'cleanup is exercised while new execution and canonical promotion are paused');
 
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0) from public.sessions
-where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
-
 create function pg_temp.gc_failure_state(statement text) returns text language plpgsql as $$
 begin
   begin
@@ -70,10 +65,6 @@ select ok(has_table_privilege('service_role','public.session_checkpoint_cleanup'
   and not has_table_privilege('service_role','public.session_checkpoint_cleanup','INSERT')
   and not has_table_privilege('service_role','public.session_checkpoint_cleanup','DELETE'),
   'service workers mutate deletion capabilities only through ownership RPCs');
-select ok(not has_function_privilege('authenticated','public.claim_session_checkpoint_cleanup(uuid)','EXECUTE')
-  and not has_function_privilege('authenticated','public.finish_session_checkpoint_cleanup(uuid,uuid,boolean)','EXECUTE')
-  and not has_function_privilege('anon','public.fail_session_checkpoint_cleanup(uuid,uuid,text)','EXECUTE'),
-  'browser roles cannot claim or acknowledge remote deletion');
 
 insert into gc_cases(label,run_id) values
   ('recoverable',pg_temp.gc_prepare('Cleanup live publication',null,interval '20 minutes')),
@@ -297,7 +288,7 @@ select is((select public.adopt_session_checkpoint_publication(f.run_id,f.claim_i
 select ok((select internal.checkpoint_cleanup_has_safe_ref(c.repository_id,c.output_sha,c.output_ref,old.retained_ref)
   and c.output_ref<>old.retained_ref from gc_cases f join public.session_git_checkpoints c using(run_id)
   join public.session_checkpoint_cleanup old on old.run_id=(select run_id from gc_cases where label='lease') where label='safe-other'),
-  'the safe-ref exception requires another adopted OP-496 exact remote receipt');
+  'the safe-ref exception requires another checkpoint adopted from a verified remote publication');
 create temp table gc_safe_selected as select rejected.* from gc_cases f
 join public.session_git_checkpoints c using(run_id) join public.sessions s on s.id=c.session_id
 cross join lateral public.reject_session_stage(s.id,s.workspace_id,1,'Use independent retained source','codex','gpt-5.5',

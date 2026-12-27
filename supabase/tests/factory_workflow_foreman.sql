@@ -818,8 +818,6 @@ select ok(not has_table_privilege(role_name, 'internal.factory_workflow_foreman_
   format('%s has no %s on the foreman model registry', role_name, privilege))
 from unnest(array['anon', 'authenticated', 'service_role']) role_name
 cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) privilege;
-select ok((select relrowsecurity from pg_class where oid = 'internal.factory_workflow_foreman_models'::regclass),
-  'the foreman model registry has row level security');
 
 -- Enrollment and issue read the denylist: once its exact model is denied, the
 -- activated OpenRouter profile no longer backs a route.

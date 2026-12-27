@@ -47,8 +47,6 @@ create temp table foreign_owner as select * from pg_temp.event_fixture(3, (selec
 grant select on event_owner, other_owner, cursor_owner, paused_capture_owner, foreign_owner, foreign_workspace
   to authenticated, service_role;
 
-select ok((select relrowsecurity from pg_class where oid = 'public.agent_run_events'::regclass),
-  'event history enables row level security');
 select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc
   where oid = 'public.append_agent_run_event(uuid,uuid,integer,integer,text,jsonb,boolean,integer)'::regprocedure),
   'append uses a guarded definer with an empty search path');

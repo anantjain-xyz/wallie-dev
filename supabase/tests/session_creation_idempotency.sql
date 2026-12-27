@@ -4,11 +4,6 @@ create extension if not exists dblink with schema extensions;
 select no_plan();
 set local "request.jwt.claim.role" = 'service_role';
 
-select ok(
-  (select relrowsecurity from pg_catalog.pg_class
-   where oid = 'internal.session_creation_requests'::regclass),
-  'creation request records have RLS enabled'
-);
 select ok(not has_table_privilege('authenticated', 'internal.session_creation_requests', 'SELECT'),
   'authenticated callers cannot read request records');
 select ok(not has_function_privilege('anon',

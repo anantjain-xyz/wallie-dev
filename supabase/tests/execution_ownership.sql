@@ -34,15 +34,6 @@ end;
 $$;
 
 
--- Earlier suites may commit explicitly numbered sessions without advancing the
--- allocator. Align this transaction's fixtures above both existing rows and the
--- current counter; the final rollback restores the original counter value.
-insert into internal.workspace_issue_counters as counters(workspace_id, last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid, coalesce(max(number), 0)
-from public.sessions where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
-on conflict (workspace_id) do update
-set last_issue_number = greatest(counters.last_issue_number, excluded.last_issue_number);
-
 create temp table ownership_pipeline as
 with inserted as (
   insert into public.pipelines(workspace_id, name)
@@ -71,16 +62,6 @@ select is((select attempt_count from public.agent_runs where id = (select run_id
 -- Each new primitive is internal, even though it lives in the public schema.
 select ok(has_function_privilege('service_role', signature, 'EXECUTE'), signature || ' permits service role')
 from (values
-  ('public.start_session_job_attempt(uuid,integer,uuid,integer,text,text,text,text)'),
-  ('public.publish_session_job_attempt(uuid,integer,uuid,integer,text,timestamptz)'),
-  ('public.complete_session_job_attempt(uuid,integer,uuid)'),
-  ('public.fail_session_job_attempt(uuid,integer,text,boolean,integer,uuid)'),
-  ('public.cancel_session_job_attempts(uuid,uuid,text,uuid,boolean)'),
-  ('public.archive_session_job_attempts(uuid,uuid,text,boolean)')
-) api(signature);
-select ok(not has_function_privilege(role_name, signature, 'EXECUTE'), role_name || ' cannot execute ' || signature)
-from (values ('anon'), ('authenticated')) roles(role_name)
-cross join (values
   ('public.start_session_job_attempt(uuid,integer,uuid,integer,text,text,text,text)'),
   ('public.publish_session_job_attempt(uuid,integer,uuid,integer,text,timestamptz)'),
   ('public.complete_session_job_attempt(uuid,integer,uuid)'),

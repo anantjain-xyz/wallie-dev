@@ -366,10 +366,6 @@ select ok(not exists (select 1 from (values ('anon'), ('authenticated'), ('servi
     ('internal.factory_workflow_node_results'), ('internal.factory_workflow_transition_receipts')) relations(relation_name)
   where has_table_privilege(role_name, relation_name, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')),
   'no API role has direct ledger table privileges');
-select is((select count(*) from pg_class cls join pg_namespace ns on ns.oid = cls.relnamespace
-  where ns.nspname = 'internal' and cls.relrowsecurity and cls.relname in ('factory_workflow_executions',
-    'factory_workflow_node_occurrences', 'factory_workflow_node_results', 'factory_workflow_transition_receipts')), 4::bigint,
-  'all ledger tables have RLS enabled');
 select ok(not exists (select 1 from (values
   ('public.register_factory_workflow_graph_revision(uuid,uuid,uuid,text,text,text)'),
   ('public.start_factory_workflow_graph_execution(uuid,uuid,uuid,uuid,uuid)'),

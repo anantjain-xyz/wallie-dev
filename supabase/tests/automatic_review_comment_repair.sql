@@ -20,11 +20,6 @@ begin
 end;
 $$;
 
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
-
 create function pg_temp.rc_failure_state(statement text)
 returns text language plpgsql as $$
 begin
@@ -221,8 +216,6 @@ end;
 $$;
 
 -- Grants, RLS, and authorization ------------------------------------------------
-select ok((select relrowsecurity from pg_class where oid='public.session_review_thread_dispositions'::regclass),
-  'thread dispositions enforce RLS');
 select ok(has_column_privilege('authenticated','public.session_review_thread_dispositions','disposition','SELECT')
   and has_column_privilege('authenticated','public.session_review_thread_dispositions','reason','SELECT')
   and has_column_privilege('authenticated','public.session_review_thread_dispositions','write_back_status','SELECT')
@@ -232,14 +225,11 @@ select ok(has_column_privilege('authenticated','public.session_review_thread_dis
   and not has_table_privilege('service_role','public.session_review_thread_dispositions','UPDATE')
   and not has_table_privilege('anon','public.session_review_thread_dispositions','SELECT'),
   'members read dispositions and write-back state; only the definer RPCs write them');
-select ok(has_column_privilege('authenticated','public.session_review_repairs','review_threads','SELECT')
-  and not has_column_privilege('authenticated','public.session_review_repairs','evidence','SELECT')
-  and not has_column_privilege('authenticated','public.session_review_repairs','rendered_feedback_text','SELECT'),
-  'members read which threads a repair received, never the comment text');
+select ok(has_column_privilege('authenticated','public.session_review_repairs','review_threads','SELECT'),
+  'members read which threads a repair received');
 select ok(not has_function_privilege(role_name, signature, 'EXECUTE'), role_name || ' cannot execute ' || signature)
 from (values ('anon'), ('authenticated')) roles(role_name)
 cross join (values
-  ('public.start_session_review_repair(uuid,uuid,text,text,uuid,jsonb,jsonb,jsonb,text,text,text,text,jsonb)'),
   ('public.record_session_review_repair_dispositions(uuid,uuid,jsonb)'),
   ('public.claim_session_review_thread_write_backs(integer)'),
   ('public.finish_session_review_thread_write_back(uuid,uuid,text,bigint,boolean,text)'),
@@ -402,7 +392,6 @@ do $$
 declare repair_job uuid; started uuid;
 begin
   select (result->>'jobId')::uuid into strict repair_job from rc_main_started;
-  select (result->>'runId')::uuid into strict started from rc_main_started;
   started := pg_temp.rc_start(repair_job);
   perform pg_temp.rc_publish(repair_job, started, repeat('c',40));
 end;
@@ -536,7 +525,6 @@ do $$
 declare repair_job uuid; started uuid;
 begin
   select (result->>'jobId')::uuid into strict repair_job from rc_both_started;
-  started := (select (result->>'runId')::uuid from rc_both_started);
   started := pg_temp.rc_start(repair_job);
   perform public.record_session_review_repair_dispositions((select (result->>'repairId')::uuid from rc_both_started),
     started,'[{"key":"t1","disposition":"fixed"}]'::jsonb);

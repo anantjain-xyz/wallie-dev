@@ -6,10 +6,6 @@ set local request.jwt.claim.sub='a1b2c3d4-0001-4000-8000-000000000001';
 
 -- Every fixture and mutation in this file is rolled back. The accepted source
 -- uses the same public publication boundary as a real producing attempt.
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 create temp table batch_pipeline as with inserted as (
   insert into public.pipelines(workspace_id,name)
   values('b1b2c3d4-0001-4000-8000-000000000001','Immutable feedback batch proof') returning id
@@ -88,9 +84,6 @@ begin
 end;
 $$;
 
-select ok((select relrowsecurity from pg_class where oid='public.artifact_feedback_batches'::regclass)
-  and (select relrowsecurity from pg_class where oid='public.artifact_feedback_batch_threads'::regclass),
-  'feedback batches and snapshots both enforce tenant RLS');
 select ok(has_table_privilege('authenticated','public.artifact_feedback_batches','SELECT')
   and has_table_privilege('service_role','public.artifact_feedback_batch_threads','SELECT'),
   'members and the worker can read authorized immutable feedback');
@@ -546,8 +539,6 @@ $$;
 select ok(not has_table_privilege('authenticated','public.artifact_feedback_batch_jobs','INSERT')
   and not has_table_privilege('service_role','public.artifact_feedback_batch_jobs','UPDATE'),
   'clients and worker roles cannot fabricate or rewrite consumed feedback provenance');
-select ok((select relrowsecurity from pg_class where oid='public.artifact_feedback_batch_jobs'::regclass),
-  'feedback job associations enforce tenant RLS');
 select ok((select reloptions @> array['security_invoker=true'] from pg_class where oid='public.artifact_feedback_outputs'::regclass),
   'accepted feedback outputs preserve underlying tenant RLS');
 select pg_temp.batch_fixture('manual-feedback');

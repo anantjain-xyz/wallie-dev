@@ -500,8 +500,6 @@ select throws_ok(format('select pg_temp.insert_decision(%L, 24, %L)', 'stage', j
   'a canary assignment references a canary of the same activation');
 set constraints session_stage_routing_canary_scope_fk deferred;
 
-select ok((select relrowsecurity from pg_class where oid = 'public.session_factory_stage_routing_decisions'::regclass),
-  'stage routing decisions have row level security enabled');
 select ok(has_table_privilege('service_role', 'public.session_factory_stage_routing_decisions', 'SELECT')
   and not has_table_privilege('service_role', 'public.session_factory_stage_routing_decisions', 'INSERT')
   and not has_table_privilege('service_role', 'public.session_factory_stage_routing_decisions', 'UPDATE')

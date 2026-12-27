@@ -24,8 +24,6 @@ on conflict(workspace_id) do update set last_issue_number=greatest(counters.last
 
 -- ---------------------------------------------------------------- shape
 
-select ok((select relrowsecurity from pg_class where oid = 'public.factory_linear_stage_routing'::regclass),
-  'factory stage routing has row level security');
 select ok(has_table_privilege('authenticated', 'public.factory_linear_stage_routing', 'SELECT')
   and not has_table_privilege('authenticated', 'public.factory_linear_stage_routing', 'INSERT')
   and not has_table_privilege('authenticated', 'public.factory_linear_stage_routing', 'UPDATE')

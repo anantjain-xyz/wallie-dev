@@ -20,11 +20,6 @@ begin
 end;
 $$;
 
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
-
 -- The seeded default factory lands through a Linear `land` stage; these
 -- fixtures use manual merge unless a test sets the landing stage again.
 update public.factory_linear_stage_routing set land_stage_slug=null, land_stage_id=null

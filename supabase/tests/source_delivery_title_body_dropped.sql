@@ -2,10 +2,6 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local "request.jwt.claim.role"='service_role';
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0) from public.sessions
-where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 
 -- Source preparation has only the eight-argument signature.
 select has_function('internal','prepare_session_source_delivery',

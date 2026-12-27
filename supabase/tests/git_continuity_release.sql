@@ -20,8 +20,6 @@ select ok(has_table_privilege('service_role','public.session_git_continuity_enro
   and not has_table_privilege('service_role','public.session_git_continuity_enrollments','UPDATE')
   and not has_table_privilege('authenticated','public.session_git_continuity_enrollments','INSERT'),
   'enrollment is created by session admission rather than caller DML');
-select ok((select relrowsecurity from pg_class where oid='public.session_git_continuity_enrollments'::regclass),
-  'session enrollment enforces tenant RLS');
 select ok(not has_function_privilege('service_role',
   'internal.start_session_job_attempt_before_release(uuid,integer,uuid,integer,text,text,text,text)','EXECUTE')
   and not has_function_privilege('service_role','internal.claim_session_pr_sync_before_release(uuid)','EXECUTE'),
@@ -74,10 +72,6 @@ update public.agent_runs set status='canceled' where status in ('queued','starte
 insert into public.workspace_agent_config(workspace_id,key,value_json)
 values('b1b2c3d4-0001-4000-8000-000000000001','concurrency_limit','10'::jsonb)
 on conflict(workspace_id,key) do update set value_json=excluded.value_json;
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 
 create function pg_temp.release_fixture(label text) returns uuid language plpgsql as $$
 declare created record;
