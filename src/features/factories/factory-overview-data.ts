@@ -26,7 +26,6 @@ export type FactoryOverviewBlockedWorkflow = {
 
 export type FactoryOverviewPublishedRelease = {
   activationNumber: number;
-  digest: string;
   repositoryName: string | null;
   sandboxProvider: string;
   agentProvider: AgentProvider;
@@ -221,7 +220,6 @@ export async function loadFactoryOverviewData(
         kind: "published",
         release: {
           activationNumber: activation.activation_number,
-          digest: revision.canonical_digest,
           repositoryName: repoResult.error ? null : (repoResult.data?.full_name ?? null),
           sandboxProvider: verified.sandboxProvider,
           agentProvider: verified.agent.provider,

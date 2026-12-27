@@ -7,7 +7,6 @@ import {
 
 /**
  * Where each effective-credentials readout sends people to fix what it shows.
- * Kept in one place so the targets can move with the Settings restructure.
  */
 export const effectiveCredentialsLinks = {
   /** Settings → Provider access, opened on one provider. */

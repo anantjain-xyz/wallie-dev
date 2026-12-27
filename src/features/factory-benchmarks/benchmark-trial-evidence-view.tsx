@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { formatCount, formatDurationMs } from "@/components/insights/format";
+import { formatCount, formatDurationMs, plural } from "@/components/insights/format";
 import { FactList } from "@/components/insights/lists";
 import { StatTile, StatTiles } from "@/components/insights/stat-tiles";
 import { Verdict, type VerdictTone } from "@/components/insights/verdict";
@@ -655,8 +655,4 @@ export function BenchmarkTrialEvidenceView({
       </div>
     </PageContainer>
   );
-}
-
-function plural(count: number, one: string, many = `${one}s`) {
-  return `${formatCount(count)} ${count === 1 ? one : many}`;
 }

@@ -1,7 +1,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { formatCount, formatDurationMs, formatUsd, toMeasure } from "@/components/insights/format";
+import {
+  formatCount,
+  formatDurationMs,
+  formatUsd,
+  toMeasure,
+  plural,
+} from "@/components/insights/format";
 import { Legend } from "@/components/insights/legend";
 import { FactList } from "@/components/insights/lists";
 import { SegmentBar } from "@/components/insights/marks";
@@ -247,10 +253,6 @@ export function BenchmarkComparisonTrials({
       </div>
     </ContentSection>
   );
-}
-
-function plural(count: number, one: string, many = `${one}s`) {
-  return `${formatCount(count)} ${count === 1 ? one : many}`;
 }
 
 /** The left half of "Run details and exports": what was frozen and what it cost. */

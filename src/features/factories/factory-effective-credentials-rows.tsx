@@ -70,30 +70,28 @@ export function EffectiveCredentialsRows({
                 credentials.map(({ provider }) => provider),
               )}
             </span>
-            {credentials.map(({ provider, credential }) =>
-              credential ? (
-                <StatusWithLink
-                  chip={credentialChip(mode, credential, provider)}
-                  key={provider}
-                  link={credentialLink(mode, credential, provider, {
-                    providerAccess: (selected) =>
-                      effectiveCredentialsLinks.providerAccess(workspaceSlug, selected),
-                    serviceCredentials: manager
-                      ? effectiveCredentialsLinks.serviceCredentials(
-                          workspaceSlug,
-                          factoryId,
-                          manager.revisionId,
-                        )
-                      : undefined,
-                  })}
-                  prefix={
-                    mode === "member" && credentials.length > 1
-                      ? agentProviderLabel(provider)
-                      : undefined
-                  }
-                />
-              ) : null,
-            )}
+            {credentials.map(({ provider, credential }) => (
+              <StatusWithLink
+                chip={credentialChip(mode, credential, provider)}
+                key={provider}
+                link={credentialLink(mode, credential, provider, {
+                  providerAccess: (selected) =>
+                    effectiveCredentialsLinks.providerAccess(workspaceSlug, selected),
+                  serviceCredentials: manager
+                    ? effectiveCredentialsLinks.serviceCredentials(
+                        workspaceSlug,
+                        factoryId,
+                        manager.revisionId,
+                      )
+                    : undefined,
+                })}
+                prefix={
+                  mode === "member" && credentials.length > 1
+                    ? agentProviderLabel(provider)
+                    : undefined
+                }
+              />
+            ))}
           </span>
         }
       />
