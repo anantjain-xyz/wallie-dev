@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import type { z } from "zod";
 
 import {
   modelRoutingPolicySchema,
@@ -32,7 +33,7 @@ const constraints: ModelRoutingPolicy["rules"][number]["constraints"] = {
   minConfidenceBps: null,
 };
 
-type Rule = ModelRoutingPolicy["rules"][number];
+type PolicyInput = z.input<typeof modelRoutingPolicySchema>;
 const maintenance = { id: taskClassId, slug: "maintenance", name: "Maintenance" };
 
 /** A saved policy with one maintenance rule; everything it doesn't cover escalates. */
@@ -41,9 +42,9 @@ function policyJson({
   taskClasses = [maintenance],
   onUnmatched = { kind: "escalate" },
 }: {
-  rule?: Partial<Rule>;
-  taskClasses?: ModelRoutingPolicy["taskClasses"];
-  onUnmatched?: ModelRoutingPolicy["onUnmatched"];
+  rule?: Partial<PolicyInput["rules"][number]>;
+  taskClasses?: PolicyInput["taskClasses"];
+  onUnmatched?: PolicyInput["onUnmatched"];
 } = {}) {
   return JSON.stringify(
     modelRoutingPolicySchema.parse({
