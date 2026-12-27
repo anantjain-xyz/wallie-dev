@@ -306,7 +306,7 @@ before anything is queued, whatever `run_type` the earlier run stored. The way
 on is a new session. Disconnecting a repository clears it from the unpinned
 sessions that recorded it, so they are refused in the same way.
 
-Migration `20261228002100` recorded a repository for older sessions that had
+Migration `20261228004000` recorded a repository for older sessions that had
 found one through their Git lineage, latest pull request, primary profile or
 onboarding selection.
 
