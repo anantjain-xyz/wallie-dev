@@ -85,7 +85,7 @@ How to read this: [README](README.md).
 - Fix: [`237783e2`](https://github.com/anantjain-xyz/wallie-dev/commit/237783e2a9a7e3a2b7cabda8b2ba06ebcffb90fb) ([#66](https://github.com/anantjain-xyz/wallie-dev/pull/66))
 - Invariant: For every request body, sign-in state, stored credential or load failure and provider verdict, the Test key route answers either a 2xx with a verification the page can read or a failure status with a non-empty error.
 - Root cause: response-contract-mismatch
-- Test: `src/app/api/provider-access/verify/route.answers.invariants.test.ts`, “Test key > answers every request with a verdict the page can read, or with a failure status and a message, never with neither”
+- Test: `src/app/api/provider-access/verify/route.test.ts`, “Test key > answers every request with a verdict the page can read, or with a failure status and a message, never with neither”
   - With the bug back: `Counterexample: ["{\"provider\":\"openai\"}",{"secret":"stored","type":"platform_api_key"},true,"verified"]`
 - Note: agent-config/verify was removed in ed3ef48a0 (#133); provider-access/verify replaced it for provider keys and signals failure by HTTP status.
 
