@@ -6,6 +6,7 @@ import { isProductionDeploy } from "@/env/deploy";
 import { GitHubLinkExistingForm } from "@/features/github/github-link-existing-form";
 import {
   githubInstallationChoices,
+  githubInstallationPreview,
   linkableGitHubInstallations,
   verificationData,
   workspaceSecret,
@@ -165,7 +166,6 @@ export default async function SettingsPreviewPage({
     workspace: {
       ...onboarding.workspace,
       id: workspaceId,
-      avatarPath: null,
       avatarUrl: null,
       deletionRequested: state === "deleting",
     },
@@ -186,14 +186,9 @@ export default async function SettingsPreviewPage({
     ],
   };
   data.github.installation = {
-    appId: 123,
-    id: "installation-preview",
-    installationId: 123,
+    ...githubInstallationPreview,
     installationUrl: "https://github.com/settings/installations",
-    permissions: {},
-    suspended: false,
     targetName: "acme",
-    targetType: "Organization",
     updatedAt: "2026-05-16T18:00:00.000Z",
   };
   if (state === "github-link-existing" || state === "github-link-choose") {
@@ -236,7 +231,7 @@ export default async function SettingsPreviewPage({
     // setup counts Linear as connected, as onboarding's Verify step does.
     data.workspaceSecrets = [
       ...data.workspaceSecrets,
-      workspaceSecret("LINEAR_API_KEY", { valuePreview: "lin_api_...a1b2", workspaceId }),
+      workspaceSecret("LINEAR_API_KEY", { valuePreview: "lin_api_...a1b2" }),
     ];
     data.setupHealth.linearKey = {
       configured: true,

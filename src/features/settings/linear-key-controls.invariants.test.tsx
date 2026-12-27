@@ -20,13 +20,10 @@ afterEach(() => {
 });
 
 const secret = {
-  createdAt: "2026-12-01T00:00:00.000Z",
-  createdByMemberId: null,
   id: "secret",
   key: "LINEAR_API_KEY",
   updatedAt: "2026-12-01T00:00:00.000Z",
   valuePreview: "lin_…1234",
-  workspaceId: "workspace",
 };
 const outcomes = {
   success: (receipt: object) => Response.json(receipt),

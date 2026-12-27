@@ -9,7 +9,6 @@ export const allowedSessionAttachmentMimeTypes = ["image/jpeg", "image/png", "im
 export type SessionAttachmentMimeType = (typeof allowedSessionAttachmentMimeTypes)[number];
 
 export type WorkspaceAvatarUploadResponse = {
-  avatarPath: string;
   avatarUrl: string;
 };
 

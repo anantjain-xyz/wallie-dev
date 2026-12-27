@@ -59,9 +59,9 @@ for (const width of [1440, 390]) {
     });
     const posts: { key: string; value: string }[] = [];
     await page.route("**/api/secrets", (route) => {
-      const { key, value, workspaceId } = route.request().postDataJSON();
+      const { key, value } = route.request().postDataJSON();
       posts.push({ key, value });
-      return route.fulfill({ json: { secret: workspaceSecret(key, { workspaceId }) } });
+      return route.fulfill({ json: { secret: workspaceSecret(key) } });
     });
 
     await page.goto(settingsPath, { waitUntil: "networkidle" });

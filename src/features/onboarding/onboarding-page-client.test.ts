@@ -302,7 +302,6 @@ describe("reduceOnboardingMutationData", () => {
       setupHealth: {},
       step: "pipeline",
       updatedAt: "2026-05-16T18:01:00.000Z",
-      validationErrors: [],
     });
 
     expect(next.onboarding).toMatchObject({
@@ -353,9 +352,7 @@ describe("reduceOnboardingMutationData", () => {
       },
       error: "Latest progress was restored; retry your action.",
       kind: "onboarding-conflict",
-      retryable: true,
       step: "linear",
-      validationErrors: [],
     });
 
     expect(next.onboarding.selectedGithubRepositoryId).toBe("repo-a");
@@ -1219,13 +1216,10 @@ describe("OnboardingPageClient", () => {
   it("shows an existing Linear key with Test and Replace, and lets Continue through", () => {
     const data = onboardingData({
       linearSecret: {
-        createdAt: "2026-05-16T18:00:00.000Z",
-        createdByMemberId: "member-1",
         id: "secret-1",
         key: "LINEAR_API_KEY",
         updatedAt: "2026-05-16T18:00:00.000Z",
         valuePreview: "••••1234",
-        workspaceId: "workspace-1",
       },
       onboarding: {
         completedAt: null,

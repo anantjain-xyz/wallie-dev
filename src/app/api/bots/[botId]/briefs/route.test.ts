@@ -110,7 +110,6 @@ describe("bot briefs route: PUT", () => {
     await expect(response.json()).resolves.toEqual({
       enabled: true,
       revision: 3,
-      canceledTurns: 0,
     });
   });
 

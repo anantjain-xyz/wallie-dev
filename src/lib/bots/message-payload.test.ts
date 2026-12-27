@@ -232,7 +232,6 @@ describe("bot action cards", () => {
       action: "approve",
       sentence,
       requestId: "b0730000-0000-4000-8000-0000000000c1",
-      resolutionRequestId: "b0730000-0000-4000-8000-0000000000c2",
       expiresAt: "2026-12-20T10:00:00.123456+00:00",
       session: {
         id: "b0730000-0000-4000-8000-0000000000c3",
@@ -620,7 +619,6 @@ describe("bot text cards", () => {
       action: "create_session",
       sentence: "Start a new session in Platform.",
       requestId: "b0730000-0000-4000-8000-0000000000e1",
-      resolutionRequestId: "b0730000-0000-4000-8000-0000000000e2",
       expiresAt: "2026-12-20T10:00:00.123456+00:00",
       workspace: { id: "b0730000-0000-4000-8000-0000000000c4", slug: "acme" },
       factory: {

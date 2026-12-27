@@ -22,7 +22,6 @@ const usage: BotUsageSummary = {
   windows: [
     {
       window: "24h",
-      since: "2026-12-19T10:00:00.000Z",
       turns: { finished: 3, succeeded: 2, failed: 1, canceled: 0 },
       modelCalls: 3,
       inputTokens: { sum: 1200, recordedCalls: 2, notRecordedCalls: 1 },
@@ -31,7 +30,6 @@ const usage: BotUsageSummary = {
     },
     {
       window: "7d",
-      since: "2026-12-13T10:00:00.000Z",
       turns: { finished: 0, succeeded: 0, failed: 0, canceled: 0 },
       modelCalls: 0,
       inputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 0 },
@@ -50,7 +48,6 @@ const axis = (sum: number | null, recordedCalls: number, notRecordedCalls: numbe
 });
 const spend: BotMemberSpend = {
   asOf: "2026-12-20T10:00:00.000Z",
-  since: "2026-12-19T10:00:00.000Z",
   limits: { dailyLimitUsd: 5, dailyModelCalls: 2000, defaultDailyModelCalls: 2000 },
   bots: 2,
   modelCalls: 40,

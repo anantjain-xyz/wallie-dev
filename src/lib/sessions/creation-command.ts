@@ -7,6 +7,7 @@ import {
   normalizeCreateSessionPayload,
 } from "@/features/sessions/create";
 import type { WallieSessionRepository } from "@/features/wallie/types";
+import { errorCode } from "@/lib/error-code";
 import { factoryWritableRepositoryIds } from "@/lib/factory-definitions/repository-bindings";
 import { loadActiveFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
 import {
@@ -80,18 +81,6 @@ function getErrorMessage(error: unknown, fallback: string) {
     return error.message;
   }
   return fallback;
-}
-
-function getErrorCode(error: unknown) {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    typeof error.code === "string"
-  ) {
-    return error.code;
-  }
-  return null;
 }
 
 function creationFailure(
@@ -666,7 +655,7 @@ export async function createSessionCommand({
 
     return { ok: true, session: result };
   } catch (error) {
-    switch (getErrorCode(error)) {
+    switch (errorCode(error)) {
       case "P0011":
         return creationFailure(
           "conflict",
@@ -719,6 +708,8 @@ export async function createSessionCommand({
           "One or more session images expired or changed. Remove them and upload again.",
           "session_attachments_changed",
         );
+      default:
+        break;
     }
 
     if (error instanceof WallieActionError) {
@@ -732,7 +723,7 @@ export async function createSessionCommand({
 }
 
 function creationRequestFailure(error: unknown) {
-  switch (getErrorCode(error)) {
+  switch (errorCode(error)) {
     case "42501":
       return factoryAccessDenied();
     case "P0003":

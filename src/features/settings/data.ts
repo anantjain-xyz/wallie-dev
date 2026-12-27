@@ -71,7 +71,6 @@ export type SettingsPageData = {
   sandboxSettings: WorkspaceOnboardingData["sandboxSettings"];
   setupHealth: WorkspaceOnboardingData["setupHealth"];
   workspace: {
-    avatarPath: string | null;
     avatarUrl: string | null;
     /** An accepted deletion is still being cleaned up. */
     deletionRequested?: boolean;
@@ -321,7 +320,6 @@ export async function loadSettingsPageData(
 
     const canManage = currentMember.role === "owner" || currentMember.role === "admin";
     const workspaceSummary = {
-      avatarPath: workspace.avatar_path,
       avatarUrl: getWorkspaceAvatarUrl(workspace.avatar_path),
       deletionRequested: workspace.deletion_requested_at !== null,
       id: workspace.id,

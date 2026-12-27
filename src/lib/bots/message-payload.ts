@@ -204,8 +204,6 @@ export type BotSessionCard = {
   sentence: string;
   /** Command idempotency key for routes that take one (session cancel). */
   requestId: string;
-  /** Keys the card's single `card_resolved` notice. */
-  resolutionRequestId: string;
   /** After this the card only offers to open the session. */
   expiresAt: string;
   session: {
@@ -231,7 +229,6 @@ export type BotNewSessionCard = {
   sentence: string;
   /** The session-creation request id: a second Confirm returns the same session. */
   requestId: string;
-  resolutionRequestId: string;
   expiresAt: string;
   workspace: { id: string; slug: string };
   factory: { id: string; slug: string; name: string; isDefault: boolean };
@@ -374,7 +371,6 @@ function cardText(action: BotSessionCardAction, value: unknown): string | null |
 function parseNewSessionCard(raw: Record<string, unknown>, sentence: string | null): BotCard {
   const unknown: BotCard = { kind: "unknown", sentence };
   const requestId = uuidSchema.parse(raw.request_id);
-  const resolutionRequestId = uuidSchema.parse(raw.resolution_request_id);
   const expiresAt = timestampSchema.parse(raw.expires_at);
   const workspace = looseObject.parse(raw.workspace);
   const factory = looseObject.parse(raw.factory);
@@ -403,7 +399,7 @@ function parseNewSessionCard(raw: Record<string, unknown>, sentence: string | nu
     raw.action !== "create_session" ||
     !sentence ||
     !requestId ||
-    !resolutionRequestId ||
+    !uuidSchema.parse(raw.resolution_request_id) ||
     !expiresAt ||
     !workspaceId ||
     !workspaceSlug ||
@@ -421,7 +417,6 @@ function parseNewSessionCard(raw: Record<string, unknown>, sentence: string | nu
     action: "create_session",
     sentence,
     requestId,
-    resolutionRequestId,
     expiresAt,
     workspace: { id: workspaceId, slug: workspaceSlug },
     factory: {
@@ -446,7 +441,6 @@ export function parseBotCard(payload: unknown, bodyMd?: string | null): BotCard 
     typeof raw.action === "string" && SESSION_ACTIONS.has(raw.action) ? raw.action : null;
   const session = looseObject.parse(raw.session);
   const requestId = uuidSchema.parse(raw.request_id);
-  const resolutionRequestId = uuidSchema.parse(raw.resolution_request_id);
   const expiresAt = timestampSchema.parse(raw.expires_at);
   const sessionId = uuidSchema.parse(session.id);
   const workspaceId = uuidSchema.parse(session.workspace_id);
@@ -457,7 +451,7 @@ export function parseBotCard(payload: unknown, bodyMd?: string | null): BotCard 
     !action ||
     !sentence ||
     !requestId ||
-    !resolutionRequestId ||
+    !uuidSchema.parse(raw.resolution_request_id) ||
     !expiresAt ||
     !sessionId ||
     !workspaceId ||
@@ -476,7 +470,6 @@ export function parseBotCard(payload: unknown, bodyMd?: string | null): BotCard 
     action: typedAction,
     sentence,
     requestId,
-    resolutionRequestId,
     expiresAt,
     session: {
       id: sessionId,

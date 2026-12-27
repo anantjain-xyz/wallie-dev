@@ -91,10 +91,7 @@ export async function PUT(request: Request, context: RouteContext) {
       case "duplicate_stage_id": {
         const ids = result.duplicate_stage_ids ?? [];
         return NextResponse.json(
-          {
-            duplicateStageIds: ids,
-            error: `Duplicate stage IDs: ${ids.join(", ")}`,
-          },
+          { error: `Duplicate stage IDs: ${ids.join(", ")}` },
           { status: 400 },
         );
       }

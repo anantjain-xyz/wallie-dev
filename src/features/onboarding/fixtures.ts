@@ -27,6 +27,19 @@ export const configuredPipeline = {
   ],
 };
 
+/** A connected organization installation. */
+export const githubInstallationPreview = {
+  appId: 123,
+  id: "installation-preview",
+  installationId: 123,
+  installationUrl: "https://github.com/settings/installations/123",
+  permissions: {},
+  suspended: false,
+  targetName: "northwind",
+  targetType: "Organization",
+  updatedAt: "2026-09-06T19:15:00.000Z",
+};
+
 /** Installations the fixture user already uses in other workspaces, for the "Link it" picker. */
 export const linkableGitHubInstallations: LinkableGitHubInstallation[] = [
   {
@@ -113,13 +126,10 @@ export function workspaceSecret(
   overrides: Partial<WorkspaceOnboardingData["workspaceSecrets"][number]> = {},
 ) {
   return {
-    createdAt: "2026-05-16T18:00:00.000Z",
-    createdByMemberId: "member-1",
     id: `secret-${key.toLowerCase()}`,
     key,
     updatedAt: "2026-05-16T18:00:00.000Z",
     valuePreview: "...value",
-    workspaceId: "workspace-1",
     ...overrides,
   } satisfies WorkspaceOnboardingData["workspaceSecrets"][number];
 }

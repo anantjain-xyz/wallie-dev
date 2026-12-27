@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { factoryEventDispatchRelayEnvSchema } from "@/env/cloudflare";
 import { drainFactoryEventDeliveries } from "@/lib/factory-event-subscriptions/dispatch";
+import { readBoundedRequestBytes } from "@/lib/http/bounded-json-body";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -12,21 +13,9 @@ function relayResponse(status: number) {
 }
 
 async function hasEmptyBody(request: Request) {
-  const length = request.headers.get("Content-Length");
-  if ((length !== null && length !== "0") || request.headers.has("Transfer-Encoding")) {
-    return false;
-  }
-  if (!request.body) return true;
-
+  if (request.headers.has("Transfer-Encoding")) return false;
   // Next's Node adapter can provide an empty stream even for a bodyless POST.
-  const reader = request.body.getReader();
-  try {
-    return (await reader.read()).done;
-  } catch {
-    return false;
-  } finally {
-    void reader.cancel().catch(() => undefined);
-  }
+  return !request.body || (await readBoundedRequestBytes(request, 0)).ok;
 }
 
 export async function POST(request: Request) {

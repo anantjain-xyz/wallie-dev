@@ -1,9 +1,10 @@
+import { notFound } from "next/navigation";
+
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { loadFactoryOverviewData } from "@/features/factories/factory-overview-data";
 import { FactoryOverviewView } from "@/features/factories/factory-overview-view";
 import { FactorySelector } from "@/features/factories/factory-selector";
-import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import {
   isWorkspaceOperator,
   loadAuthenticatedWorkspaceContext,
@@ -30,16 +31,8 @@ async function FactoryOverviewPage({
     loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
   const requestedId = typeof query.factory === "string" ? query.factory.toLowerCase() : null;
-  const factory = factories.find(({ id, status }) => status === "active" && id === requestedId);
-  if (!factory) {
-    return (
-      <FactoryUnavailable
-        actions={<FactorySelector factories={factories} selectedValue="unavailable" />}
-        title="Overview"
-        workspaceSlug={workspaceSlug}
-      />
-    );
-  }
+  const factory = factories.find(({ id }) => id === requestedId);
+  if (!factory) notFound();
 
   const canManageDefinition = isWorkspaceOperator(currentMember);
   const data = await loadFactoryOverviewData(supabase, {

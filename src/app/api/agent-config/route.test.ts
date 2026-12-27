@@ -13,7 +13,7 @@ vi.mock("@/lib/workspaces/access", () => ({
   requireWorkspaceAccessById: mocked.requireWorkspaceAccessById,
 }));
 
-import { PATCH, POST } from "./route";
+import { POST } from "./route";
 import * as agentConfigRoute from "./route";
 
 const WORKSPACE_ID = "00000000-0000-0000-0000-000000000001";
@@ -23,8 +23,8 @@ beforeEach(() => {
 });
 
 describe("agent-config route method surface", () => {
-  it("exposes only mutation handlers", () => {
-    expect(Object.keys(agentConfigRoute).sort()).toEqual(["PATCH", "POST"]);
+  it("exposes only POST", () => {
+    expect(Object.keys(agentConfigRoute).sort()).toEqual(["POST"]);
   });
 });
 
@@ -269,115 +269,5 @@ describe("POST /api/agent-config — value validation", () => {
     );
 
     expect(response.status).toBe(403);
-  });
-});
-
-describe("PATCH /api/agent-config — recommended defaults", () => {
-  it("applies only missing defaults and preserves existing values", async () => {
-    grantAccess();
-    const upsert = vi.fn().mockResolvedValue({ error: null });
-    mocked.createSupabaseAdminClient.mockReturnValue({
-      from: (table: string) => {
-        if (table !== "workspace_agent_config") throw new Error(`unexpected table ${table}`);
-        return {
-          select: () => ({
-            eq: vi.fn().mockResolvedValue({
-              data: [{ key: "agent_provider" }, { key: "agent_model" }],
-              error: null,
-            }),
-          }),
-          upsert,
-        };
-      },
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/agent-config", {
-        body: JSON.stringify({ workspaceId: WORKSPACE_ID }),
-        headers: { "content-type": "application/json" },
-        method: "PATCH",
-      }),
-    );
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      applied: [
-        { key: "concurrency_limit", value: 2 },
-        { key: "stall_timeout_ms", value: 900000 },
-        { key: "max_retries", value: 3 },
-        { key: "agent_effort", value: "xhigh" },
-      ],
-      skippedKeys: [],
-    });
-    expect(upsert).toHaveBeenCalledWith(
-      [
-        { key: "concurrency_limit", value_json: 2, workspace_id: WORKSPACE_ID },
-        { key: "stall_timeout_ms", value_json: 900000, workspace_id: WORKSPACE_ID },
-        { key: "max_retries", value_json: 3, workspace_id: WORKSPACE_ID },
-        { key: "agent_effort", value_json: "xhigh", workspace_id: WORKSPACE_ID },
-      ],
-      { onConflict: "workspace_id,key" },
-    );
-  });
-
-  it("skips missing defaults with user-edited drafts", async () => {
-    grantAccess();
-    const upsert = vi.fn().mockResolvedValue({ error: null });
-    mocked.createSupabaseAdminClient.mockReturnValue({
-      from: () => ({
-        select: () => ({
-          eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-        }),
-        upsert,
-      }),
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/agent-config", {
-        body: JSON.stringify({ skipKeys: ["agent_model"], workspaceId: WORKSPACE_ID }),
-        headers: { "content-type": "application/json" },
-        method: "PATCH",
-      }),
-    );
-
-    expect(response.status).toBe(200);
-    const payload = (await response.json()) as { applied: Array<{ key: string }> };
-    expect(payload.applied.map((entry) => entry.key)).toEqual([
-      "concurrency_limit",
-      "stall_timeout_ms",
-      "max_retries",
-      "agent_provider",
-      "agent_effort",
-    ]);
-    expect(upsert).not.toHaveBeenCalledWith(
-      expect.arrayContaining([expect.objectContaining({ key: "agent_model" })]),
-      expect.anything(),
-    );
-  });
-
-  it("writes the legacy Codex fallback for a workspace with no provider row", async () => {
-    grantAccess();
-    const upsert = vi.fn().mockResolvedValue({ error: null });
-    mocked.createSupabaseAdminClient.mockReturnValue({
-      from: () => ({
-        select: () => ({
-          eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-        }),
-        upsert,
-      }),
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/agent-config", {
-        body: JSON.stringify({ workspaceId: WORKSPACE_ID }),
-        headers: { "content-type": "application/json" },
-        method: "PATCH",
-      }),
-    );
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      applied: expect.arrayContaining([{ key: "agent_provider", value: "codex" }]),
-    });
   });
 });

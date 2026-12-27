@@ -23,7 +23,6 @@ const axis = (sum: number | null, recordedCalls: number, notRecordedCalls: numbe
 });
 const window = (name: BotUsageWindow["window"]): BotUsageWindow => ({
   window: name,
-  since: "2026-12-19T10:00:00.000Z",
   turns: { finished: 0, succeeded: 0, failed: 0, canceled: 0 },
   modelCalls: 0,
   inputTokens: axis(null, 0, 0),
@@ -41,7 +40,6 @@ const payload = (instructions: string, revision: number): BotSettingsPayload => 
   },
   spend: {
     asOf: "2026-12-20T10:00:00.000Z",
-    since: "2026-12-19T10:00:00.000Z",
     limits: { dailyLimitUsd: null, dailyModelCalls: 2000, defaultDailyModelCalls: 2000 },
     bots: 0,
     modelCalls: 0,

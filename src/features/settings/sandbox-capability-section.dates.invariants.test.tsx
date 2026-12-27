@@ -152,13 +152,10 @@ describe("saved dates in settings", () => {
         <LinearKeyControls
           canManage
           linearSecret={{
-            createdAt: value,
-            createdByMemberId: null,
             id: "secret",
             key: "LINEAR_API_KEY",
             updatedAt: value,
             valuePreview: "lin_…abcd",
-            workspaceId: "workspace",
           }}
           workspaceId="workspace"
         />

@@ -18,13 +18,10 @@ export const upsertWorkspaceSecretSchema = z.object({
 });
 
 export type WorkspaceSecretPreview = {
-  createdAt: string;
-  createdByMemberId: string | null;
   id: string;
   key: string;
   updatedAt: string;
   valuePreview: string | null;
-  workspaceId: string;
 };
 
 export type UpsertWorkspaceSecretResponse = {

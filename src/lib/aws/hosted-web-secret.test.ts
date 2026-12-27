@@ -1,6 +1,7 @@
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isEncryptionKey } from "@/env/encryption-key";
 
@@ -8,9 +9,10 @@ import { isEncryptionKey } from "@/env/encryption-key";
 const script = fileURLToPath(
   new URL("../../../scripts/populate-aws-hosted-web-secret.mjs", import.meta.url),
 );
-const { hostedConfig, hostedPutRequest, populateHostedWebSecret } = await import(
+const { awsCommand, hostedConfig, hostedPutRequest, populateHostedWebSecret } = await import(
   new URL(`file://${script}`).href
 );
+afterEach(() => vi.unstubAllEnvs());
 const versionId = "a".repeat(32);
 const origin = "https://production.supabase.co";
 const existingOrigin = origin;
@@ -170,5 +172,115 @@ describe("hosted Supabase web-only secret write", () => {
       }),
     ).rejects.toThrow();
     expect(calls.filter((item) => item.action === "put-secret-value")).toHaveLength(1);
+  });
+
+  type Fixture = ReturnType<typeof fixture>;
+  const readOnlyAws = (state: Fixture) =>
+    vi.fn((_config: unknown, service: string, action: string) => {
+      if (service === "sts")
+        return { Account: "111614490109", Arn: "arn:aws:iam::111614490109:user/wallie-local" };
+      if (action === "describe-secret") return state.description;
+      if (action === "get-resource-policy") return state.policy;
+      if (action === "list-secret-version-ids") return state.versions;
+      throw new Error("synthetic write failure");
+    });
+
+  it.each<[string, (state: Fixture) => void]>([
+    ["a foreign tag", (state) => (state.description.Tags[0].Value = "other")],
+    ["a custom KMS key", (state) => Object.assign(state.description, { KmsKeyId: "custom-key" })],
+    ["a resource policy", (state) => Object.assign(state.policy, { ResourcePolicy: "{}" })],
+    ["an unread version page", (state) => Object.assign(state.versions, { NextToken: "more" })],
+  ])("stops before prompting when the metadata has %s", async (_name, change) => {
+    const state = structuredClone(fixture());
+    change(state);
+    const prompt = vi.fn();
+    const call = readOnlyAws(state);
+    await expect(
+      populateHostedWebSecret(hostedConfig(versionId, origin, existingOrigin), {
+        call,
+        prompt,
+        report: vi.fn(),
+      }),
+    ).rejects.toThrow("reviewed contract");
+    expect(call).toHaveBeenCalledTimes(4);
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("never retries or reports an ambiguous write", async () => {
+    const report = vi.fn();
+    const call = readOnlyAws(fixture());
+    await expect(
+      populateHostedWebSecret(hostedConfig(versionId, origin, existingOrigin), {
+        call,
+        prompt: async () => ({
+          supabaseSecretKey: "sb_secret_hosted-project",
+          wallieEncryptionKey: "A".repeat(64),
+        }),
+        report,
+      }),
+    ).rejects.toThrow("synthetic write failure");
+    expect(call.mock.calls.filter(([, , action]) => action === "put-secret-value")).toHaveLength(1);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("rejects a tampered config before any AWS request", async () => {
+    const config = hostedConfig(versionId, origin, existingOrigin);
+    config.secrets.web.arn = arn.replace("/web/", "/worker/");
+    const call = vi.fn();
+    await expect(
+      populateHostedWebSecret(config, { call, prompt: vi.fn(), report: vi.fn() }),
+    ).rejects.toThrow();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("passes values only via stdin, with no values in process arguments or child environment", () => {
+    const ambient = {
+      SUPABASE_SECRET_KEY: "ambient-prod-key",
+      WALLIE_ENCRYPTION_KEY: "f".repeat(64),
+      AWS_ENDPOINT_URL: "https://global-redirect.example",
+      AWS_ENDPOINT_URL_SECRETS_MANAGER: "https://secret-redirect.example",
+      AWS_CONFIG_FILE: "/tmp/attacker-config",
+      AWS_SHARED_CREDENTIALS_FILE: "/tmp/attacker-credentials",
+      AWS_ACCESS_KEY_ID: "ambient-credential",
+      HTTPS_PROXY: "https://proxy-redirect.example",
+    };
+    for (const [name, value] of Object.entries(ambient)) vi.stubEnv(name, value);
+    const input = "synthetic-secret-value";
+    const args = ["secretsmanager", "put-secret-value", "--secret-string", "file:///dev/stdin"];
+    type Spawn = (
+      name: string,
+      args: string[],
+      options: { env: NodeJS.ProcessEnv; input: string },
+    ) => { status: number; stderr: string; stdout: string };
+    const spawn = vi.fn<Spawn>(() => ({
+      status: 0,
+      stderr: "",
+      stdout: JSON.stringify({ VersionId: versionId }),
+    }));
+    expect(awsCommand(args, input, spawn)).toEqual({ VersionId: versionId });
+    expect(spawn).toHaveBeenCalledOnce();
+    const [name, childArgs, options] = spawn.mock.calls[0];
+    expect(name).toBe("aws");
+    expect(childArgs).toEqual(args);
+    expect(options.input).toBe(input);
+    expect(options.env.AWS_PROFILE).toBe("wallie-staging");
+    expect(options.env.AWS_IGNORE_CONFIGURED_ENDPOINT_URLS).toBe("true");
+    for (const key of Object.keys(ambient)) expect(options.env[key]).toBeUndefined();
+
+    const failed = () => awsCommand([], input, () => ({ status: 1, stderr: input, stdout: "" }));
+    expect(failed).toThrow("reviewed contract");
+    expect(failed).not.toThrow(input);
+  });
+
+  it("rejects piped input and secret-bearing flags without echoing their text", () => {
+    const result = spawnSync(process.execPath, [script, "--secret-string", "must-not-print-me"], {
+      input: "must-not-print-me",
+      encoding: "utf8",
+      timeout: 5_000,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("Stopped");
+    expect(result.stderr).not.toContain("must-not-print-me");
   });
 });
