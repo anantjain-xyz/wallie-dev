@@ -705,7 +705,9 @@ it.each([
         p_provider: "github",
       });
       expect(rpc).toHaveBeenCalledWith("claim_linear_issue_discovery", {});
-      expect(reconcileLinearLinkedOutcomes).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(reconcileLinearLinkedOutcomes).toHaveBeenCalledExactlyOnceWith(admin, {
+        budgetMs: 10_000,
+      });
       if (linearOutcomesFailure) {
         expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
           task: "Linear linked outcomes",
