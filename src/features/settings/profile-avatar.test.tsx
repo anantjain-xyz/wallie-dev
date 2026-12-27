@@ -84,6 +84,7 @@ describe("ProfileAvatar", () => {
     `${origin}/`,
     "https://storage.example.com:8443",
     "http://127.0.0.1:54321",
+    "http://[::1]:54321",
     `${origin}/base`,
   ])("only sends the optimizer what its allowlist accepts for %s", (supabaseUrl) => {
     // Built the way storage-js builds a public URL.

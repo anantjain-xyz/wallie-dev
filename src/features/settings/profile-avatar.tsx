@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useState } from "react";
 
+import { buildImageOptimizerConfig } from "@/lib/storage/image-optimizer-config";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { cn } from "@/lib/utils";
 
@@ -10,10 +11,11 @@ const uploadPath = "/storage/v1/object/public/profile-avatars/";
 
 /**
  * Whether the URL is a photo uploaded to this installation: `<user id>/<object id>.<extension>` in
- * the public bucket. Only these may go to the image optimizer (`buildImageOptimizerConfig`), and
- * `next dev` throws on any other remote URL.
+ * the public bucket. Only these may go to the image optimizer, and `next dev` throws on any other
+ * remote URL. Some valid Supabase URLs, such as an IPv6 address, get no optimizer allowlist at all.
  */
 function isUploadedPhoto(url: string, supabaseUrl: string) {
+  if (!buildImageOptimizerConfig(supabaseUrl).remotePatterns?.length) return false;
   const prefix = new URL(uploadPath, supabaseUrl).href;
   return url.startsWith(prefix) && /^[\w-]+\/[\w-]+\.\w+$/.test(url.slice(prefix.length));
 }
