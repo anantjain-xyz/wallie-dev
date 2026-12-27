@@ -25,7 +25,6 @@ import { VALIDATION_EVIDENCE_BUCKET, type ValidationPlan } from "./contracts";
 import { pinValidationPlan } from "./plan";
 import { visualProofPath } from "./visual-proof-assets";
 
-export { VALIDATION_EVIDENCE_BUCKET } from "./contracts";
 type CapturedEvidence = Awaited<ReturnType<typeof captureValidationEvidence>>;
 type AdminClient = SupabaseClient<Database>;
 
@@ -341,7 +340,21 @@ export function admitValidationPlan(input: {
 }
 
 function logValidationIncomplete(runId: string, diagnostic?: ValidationIncompleteDiagnostic): void {
-  console.warn("Validation handoff incomplete.", { runId, ...(diagnostic ?? {}) });
+  console.warn("Validation handoff incomplete.", { runId, ...diagnostic });
+}
+
+function unexpectedValidationFailure(
+  runId: string,
+  stage: ValidationIncompleteDiagnostic["stage"],
+  error: unknown,
+): AttemptHandoffError {
+  const errorName = safeDiagnosticErrorName(error);
+  const diagnostic: ValidationIncompleteDiagnostic =
+    error instanceof ValidationDiagnosticError
+      ? error.diagnostic
+      : { stage, failure: "unexpected", ...(errorName ? { errorName } : {}) };
+  logValidationIncomplete(runId, diagnostic);
+  return new AttemptHandoffError("validation_incomplete", diagnostic);
 }
 
 export async function validateCheckpoint(input: {
@@ -511,17 +524,7 @@ export async function validateCheckpoint(input: {
         }
         throw error;
       }
-      const errorName = safeDiagnosticErrorName(error);
-      const diagnostic: ValidationIncompleteDiagnostic =
-        error instanceof ValidationDiagnosticError
-          ? error.diagnostic
-          : {
-              stage: validationStage,
-              failure: "unexpected",
-              ...(errorName ? { errorName } : {}),
-            };
-      logValidationIncomplete(input.runId, diagnostic);
-      throw new AttemptHandoffError("validation_incomplete", diagnostic);
+      throw unexpectedValidationFailure(input.runId, validationStage, error);
     }
     input.signal?.throwIfAborted();
     // No receipt is a nonpassing result. Agent markdown cannot replace it.
@@ -589,17 +592,7 @@ export async function validateCheckpoint(input: {
       input.signal?.throwIfAborted();
       if (handoff) {
         if (error instanceof AttemptHandoffError) throw error;
-        const errorName = safeDiagnosticErrorName(error);
-        const diagnostic: ValidationIncompleteDiagnostic =
-          error instanceof ValidationDiagnosticError
-            ? error.diagnostic
-            : {
-                stage: "persist",
-                failure: "unexpected",
-                ...(errorName ? { errorName } : {}),
-              };
-        logValidationIncomplete(input.runId, diagnostic);
-        throw new AttemptHandoffError("validation_incomplete", diagnostic);
+        throw unexpectedValidationFailure(input.runId, "persist", error);
       }
       // Evidence outages must not discard durable source work. Readiness needs
       // an immutable receipt and therefore cannot pass when this write is absent.

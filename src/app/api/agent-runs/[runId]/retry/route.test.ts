@@ -135,7 +135,6 @@ describe("POST /api/agent-runs/:runId/retry rate limiting", () => {
       code: "active_job",
       created: false,
       jobId: "job-existing",
-      processScheduled: false,
       run: null,
     });
     expect(mocked.loadAttemptOrdinalForRun).not.toHaveBeenCalled();
@@ -154,7 +153,6 @@ describe("POST /api/agent-runs/:runId/retry rate limiting", () => {
     await expect(response.json()).resolves.toMatchObject({
       code: "active_run",
       created: false,
-      processScheduled: false,
       run: { id: "run-existing" },
     });
   });

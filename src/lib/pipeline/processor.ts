@@ -60,10 +60,8 @@ import {
 import { inferWallieRunMode } from "@/features/wallie/utils";
 import type { PipelineStage } from "@/features/sessions/types";
 import { mintSandboxRepositoryToken } from "@/features/github/sandbox-token";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   createAgentRunner,
-  DEFAULT_AGENT_EFFORT,
   DEFAULT_OPENCODE_MODEL,
   DEFAULT_PI_MODEL,
   loadWorkspaceAgentConfig,
@@ -94,6 +92,7 @@ import {
   normalizeAgentProviderName,
   OPENCODE_ZEN_PROVIDER_ID,
   parseOpenCodeModelId,
+  RECOMMENDED_AGENT_EFFORT,
   type AgentEffort,
 } from "@/lib/agent-config/contracts";
 import { loadPinnedSessionJobGitInput, pinSessionJobGitInput } from "@/lib/wallie/service";
@@ -229,7 +228,7 @@ class FactoryExecutionProfileUnavailableError extends Error {
 }
 
 export async function processPipelineJob(input: {
-  admin?: AdminClient;
+  admin: AdminClient;
   job: Tables<"agent_jobs">;
   captureOrderedEvents?: boolean;
   deadlineAt?: string;
@@ -238,7 +237,7 @@ export async function processPipelineJob(input: {
   browserRuntime?: BrowserScreenshotRuntime;
   browserVideoRuntime?: BrowserVideoRuntime;
 }): Promise<ProcessPipelineJobResult> {
-  const admin = input.admin ?? createSupabaseAdminClient();
+  const { admin } = input;
   throwIfAborted(input.signal);
   // Carry the claim's identity through every await, including failure handling.
   const job = { ...input.job };
@@ -412,10 +411,7 @@ async function runStage(input: {
     void stopSandbox();
   };
   attemptSignal?.addEventListener("abort", onAbort, { once: true });
-  let github: {
-    installationId: number;
-    repo: { default_branch: string | null; full_name: string; id: string };
-  } | null = null;
+  let github: GitHubContext | null = null;
   const branch = buildStageBranchName(session.id, stage.slug, {
     jobId: job.id,
     attemptCount: job.attempt_count,
@@ -763,7 +759,7 @@ async function runStage(input: {
             Math.min(MAX_WORKER_JOB_TIMEOUT_MS, Date.parse(executionDeadlineAt) - Date.now()),
           )
         : DEFAULT_WORKER_JOB_TIMEOUT_MS,
-      ownerId: runId ?? undefined,
+      ownerId: runId,
       repoFullName: github.repo.full_name,
       signal,
       sessionId: session.id,
@@ -1014,6 +1010,15 @@ async function runStage(input: {
           ]
         : []),
     ];
+    const ciRepairEvidence =
+      feedbackInput?.ciRepair && attemptFeedback !== null
+        ? untrustedPromptValue(
+            feedbackInput.ciRepair.reviewThreadKeys?.length
+              ? "review.automatedRepairEvidence"
+              : "ci.failureEvidence",
+            attemptFeedback,
+          )
+        : undefined;
     const prompt = renderStagePrompt(
       {
         promptTemplateMd: trustedPromptValue("stage.promptTemplate", stage.promptTemplateMd),
@@ -1025,14 +1030,7 @@ async function runStage(input: {
         attemptFeedback:
           attemptFeedback === null
             ? null
-            : feedbackInput?.ciRepair
-              ? untrustedPromptValue(
-                  feedbackInput.ciRepair.reviewThreadKeys?.length
-                    ? "review.automatedRepairEvidence"
-                    : "ci.failureEvidence",
-                  attemptFeedback,
-                )
-              : untrustedPromptValue("attempt.feedback", attemptFeedback),
+            : (ciRepairEvidence ?? untrustedPromptValue("attempt.feedback", attemptFeedback)),
         attemptNumber: session.rejection_count + 1,
         repoName: untrustedPromptValue(
           "repo.name",
@@ -1072,18 +1070,13 @@ async function runStage(input: {
           ? untrustedPromptValue("retry.previousFailure", previousFailure)
           : undefined,
         ciRepair:
-          feedbackInput?.ciRepair && attemptFeedback !== null
+          feedbackInput?.ciRepair && ciRepairEvidence
             ? {
                 instructions: ciRepairInstructions({
                   ...feedbackInput.ciRepair,
                   ...(dispositionReport ? { dispositionsPath: dispositionReport.path } : {}),
                 }),
-                evidence: untrustedPromptValue(
-                  feedbackInput.ciRepair.reviewThreadKeys?.length
-                    ? "review.automatedRepairEvidence"
-                    : "ci.failureEvidence",
-                  attemptFeedback,
-                ),
+                evidence: ciRepairEvidence,
               }
             : undefined,
         workflowRepair:
@@ -1176,7 +1169,7 @@ async function runStage(input: {
     const effort = profile
       ? (profile.effort ?? undefined)
       : agentProviderSupportsEffort(provider)
-        ? (config.effort ?? DEFAULT_AGENT_EFFORT)
+        ? (config.effort ?? RECOMMENDED_AGENT_EFFORT)
         : undefined;
     if (
       !(await pinSessionAttemptManifest({
@@ -1221,7 +1214,7 @@ async function runStage(input: {
       runEvents.addSensitiveValue(value);
     }
     let agentSandbox = sandbox;
-    if (sandbox && workspaceEnvironment.entries.length) {
+    if (workspaceEnvironment.entries.length) {
       runEnvironment = new StagedRunEnvironment(sandbox, workspaceEnvironment);
       agentSandbox = withRunEnvironment(sandbox, await runEnvironment.stage(agentSignal));
     }
@@ -1414,8 +1407,8 @@ async function runStage(input: {
       // the session's attempt and wall-time limits and reactive usage checks.
       maxTokens: remainingTokenBudget(executionBudget),
       prompt,
-      runId: runId ?? undefined,
-      sandbox: agentSandbox ?? undefined,
+      runId: ownedRunId,
+      sandbox: agentSandbox,
       ...(scopedBindingId ? { scopedCredential: true } : {}),
       ...(mcpManifest
         ? {
@@ -2069,8 +2062,6 @@ async function publishArtifact(input: {
   return "published";
 }
 
-// --- Approval + rejection handlers ---
-
 function getErrorMessage(error: unknown, fallback: string) {
   if (isVercelSandboxApiError(error)) return formatVercelSandboxError(error);
   if (error instanceof Error) {
@@ -2100,8 +2091,6 @@ function isSandboxConnectionSetupError(error: unknown): boolean {
       error.name === "SandboxCapabilityCheckStaleError")
   );
 }
-
-// --- Data access helpers ---
 
 async function loadSessionById(admin: AdminClient, id: string): Promise<SessionRow | null> {
   const { data, error } = await admin.from("sessions").select("*").eq("id", id).maybeSingle();
@@ -2342,33 +2331,20 @@ async function persistRunMessage(
 
 async function persistRunFailureDiagnostic(
   admin: AdminClient,
-  input: { error: unknown; runId: string; workspaceId: string },
+  input: { error: string; runId: string; workspaceId: string },
 ): Promise<void> {
-  const failureText =
-    typeof input.error === "string"
-      ? input.error
-      : getErrorMessage(input.error, "Stage generation failed");
   const message = sanitizeRunFailureDiagnostic(
-    failureText,
-    failureText.startsWith("Vercel Sandbox request failed")
+    input.error,
+    input.error.startsWith("Vercel Sandbox request failed")
       ? VERCEL_SANDBOX_FAILURE_DIAGNOSTIC_MAX_LENGTH
       : RUN_FAILURE_DIAGNOSTIC_MAX_LENGTH,
   );
 
   try {
-    const { error } = await admin.from("agent_run_messages").insert({
-      agent_run_id: input.runId,
+    await persistRunMessage(admin, input.runId, input.workspaceId, {
       kind: "worker_error",
-      message_md: `**Error:** ${message}`,
-      workspace_id: input.workspaceId,
+      messageMd: `**Error:** ${message}`,
     });
-
-    if (error) {
-      console.error("Failed to persist run failure diagnostic", {
-        error: getErrorMessage(error, "Unknown diagnostic persistence error"),
-        runId: input.runId,
-      });
-    }
   } catch (error) {
     console.error("Failed to persist run failure diagnostic", {
       error: getErrorMessage(error, "Unknown diagnostic persistence error"),

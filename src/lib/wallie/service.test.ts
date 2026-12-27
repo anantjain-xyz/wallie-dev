@@ -187,7 +187,6 @@ beforeEach(() => {
       e2b: null,
       vercel: {
         connectionRevision: "revision-1",
-        lastValidatedAt: baseTimestamp,
         lastValidationError: null,
         projectId: "prj_123",
         projectName: "wallie-sandboxes",
@@ -1200,7 +1199,6 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
         e2b: {
           apiKeyPreview: "e2b_...1234",
           connectionRevision: "revision-e2b",
-          lastValidatedAt: baseTimestamp,
           lastValidationError: null,
           status: "connected",
           updatedAt: baseTimestamp,
@@ -1307,7 +1305,6 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
         e2b: {
           apiKeyPreview: "e2b_...1234",
           connectionRevision: "revision-e2b",
-          lastValidatedAt: baseTimestamp,
           lastValidationError: null,
           status: "connected",
           updatedAt: baseTimestamp,
@@ -1352,7 +1349,6 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
           apiKeyPreview: "daytona_…1234",
           apiUrl: "https://retired-daytona.example/api",
           connectionRevision: "revision-daytona",
-          lastValidatedAt: baseTimestamp,
           lastValidationError: "Daytona API URL is not allowed by this Wallie deployment.",
           status: "error",
           target: null,

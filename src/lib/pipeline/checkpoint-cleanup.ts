@@ -71,7 +71,7 @@ export async function cleanRetainedCheckpoint(admin: Admin, cleanup: Cleanup, si
 /** Candidate cleanup remains available while execution and PR admission are paused. */
 export async function drainCheckpointCleanup(
   admin: Admin,
-  options: { limit?: number; timeoutMs?: number; runId?: string } = {},
+  options: { limit?: number; timeoutMs?: number } = {},
 ) {
   const result = { retired: 0, failed: 0 };
   for (let index = 0; index < (options.limit ?? 2); index++) {
@@ -86,9 +86,7 @@ export async function drainCheckpointCleanup(
     try {
       const work = (async () => {
         const { data: claim, error } = await admin
-          .rpc("claim_session_checkpoint_cleanup", {
-            ...(options.runId ? { p_run_id: options.runId } : {}),
-          })
+          .rpc("claim_session_checkpoint_cleanup")
           .abortSignal(controller.signal);
         controller.signal.throwIfAborted();
         if (error) throw new Error("Checkpoint cleanup claim failed.", { cause: error });

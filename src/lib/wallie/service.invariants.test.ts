@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadWorkspaceAgentConfig } from "@/lib/agent-runner";
 import {
   AGENT_PROVIDERS,
-  RECOMMENDED_AGENT_MODELS,
+  getRecommendedAgentModel,
   UNSET_AGENT_PROVIDER_FALLBACK,
   type AgentProvider,
 } from "@/lib/agent-config/contracts";
@@ -95,7 +95,7 @@ describe("queued run invariants", () => {
 
           expect(
             calls.map((args) => [args.p_agent_model_provider, args.p_agent_model_name]),
-          ).toEqual([[provider.canonical, model ?? RECOMMENDED_AGENT_MODELS[provider.canonical]]]);
+          ).toEqual([[provider.canonical, model ?? getRecommendedAgentModel(provider.canonical)]]);
           const started = await loadWorkspaceAgentConfig(admin, "workspace");
           expect(calls[0]).toMatchObject({
             p_agent_model_provider: started.provider,
@@ -216,7 +216,6 @@ describe("cancelWallieRun invariants", () => {
 
           const result = await cancelWallieRun({
             admin,
-            requestedByMemberId: "member",
             runId: requested.id,
             workspace: { id: "workspace", name: "Acme", slug: "acme" },
           });

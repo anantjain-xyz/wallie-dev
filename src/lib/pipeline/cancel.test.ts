@@ -233,7 +233,7 @@ describe("cancelSessionWork", () => {
     finishStop.resolve();
     await pending;
     expect(phase).toBe("in_progress");
-    expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1");
+    expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1", {});
     expect(calls.filter((call) => call.op === "select")).toHaveLength(1);
     expect(calls.filter((call) => call.table === "sessions")).toEqual([]);
   });
@@ -245,7 +245,7 @@ describe("cancelSessionWork", () => {
     });
     const result = await cancelSessionWork(admin as never, input);
     expect(result.canceledRunIds).toEqual(["run-1"]);
-    expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1");
+    expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1", {});
     expect(calls.some((call) => call.table === "agent_run_messages")).toBe(false);
   });
 
@@ -256,7 +256,7 @@ describe("cancelSessionWork", () => {
     });
     sandboxMocks.stopSandboxById.mockResolvedValueOnce(false);
     const result = await cancelSessionWork(admin as never, input);
-    expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1");
+    expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1", {});
     expect(result.stoppedSandboxIds).toEqual([]);
   });
 
@@ -281,15 +281,6 @@ describe("cancelSessionWork", () => {
     });
     expect(calls).toEqual([]);
     expect(sandboxMocks.stopSandboxById).not.toHaveBeenCalled();
-  });
-
-  it("leaves phase handling with the caller when requested", async () => {
-    const { admin, rpc } = buildAdmin();
-    await cancelSessionWork(admin as never, { ...input, parkPhaseStatus: false });
-    expect(rpc).toHaveBeenCalledWith(
-      "cancel_session_job_attempts",
-      expect.objectContaining({ p_park_phase_status: false }),
-    );
   });
 
   it("does not stop unreturned runs or rows from another workspace", async () => {
@@ -319,7 +310,7 @@ describe("cancelSessionWork", () => {
       calls.filter((call) => call.table === "agent_runs").map((call) => call.filters["in.id"]),
     ).toEqual([["run-1"], ["run-1"]]);
     expect(result.stoppedSandboxIds).toEqual(["sb-1"]);
-    expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1");
+    expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1", {});
   });
 
   it("reports committed cancellation after bounded metadata failures and leaves runs for the reaper", async () => {

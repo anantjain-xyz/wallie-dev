@@ -8,16 +8,9 @@ import type { Database } from "@/lib/supabase/database.types";
 type AdminClient = SupabaseClient<Database>;
 
 export type SessionExecutionBudget = {
-  elapsedMs: number;
   exhaustionCode: string | null;
-  maxCostUsd: number | null;
-  maxExecutionMs: number | null;
-  maxRepairAttempts: number | null;
   maxTotalTokens: number | null;
-  policyRevision: number | null;
   remainingExecutionMs: number | null;
-  repairAttemptsUsed: number;
-  totalCostUsd: number;
   totalTokens: number;
 };
 
@@ -43,17 +36,10 @@ export async function loadSessionExecutionBudget(
   const row = data?.[0];
   if (!row) return null;
   return {
-    elapsedMs: Number(row.elapsed_ms),
     exhaustionCode: row.exhaustion_code,
-    maxCostUsd: row.max_cost_usd === null ? null : Number(row.max_cost_usd),
-    maxExecutionMs: row.max_execution_ms === null ? null : Number(row.max_execution_ms),
-    maxRepairAttempts: row.max_repair_attempts,
     maxTotalTokens: row.max_total_tokens === null ? null : Number(row.max_total_tokens),
-    policyRevision: row.policy_revision === null ? null : Number(row.policy_revision),
     remainingExecutionMs:
       row.remaining_execution_ms === null ? null : Number(row.remaining_execution_ms),
-    repairAttemptsUsed: row.repair_attempts_used,
-    totalCostUsd: Number(row.total_cost_usd),
     totalTokens: Number(row.total_tokens),
   };
 }

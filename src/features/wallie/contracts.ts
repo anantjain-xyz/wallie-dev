@@ -37,7 +37,6 @@ export type AgentRunActionResponse = {
   code?: "active_run" | "active_job";
   created: boolean;
   jobId: string | null;
-  processScheduled: boolean;
   run: WallieRun | null;
 };
 

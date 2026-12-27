@@ -273,8 +273,6 @@ export type ReviewReadyHoldOutcome =
   | {
       /** Start an automatic repair run instead of releasing to the human. */
       decision: "repair";
-      /** The primary reason: the first of `reasons` in table order. */
-      reason: ReviewReadyRepairReason;
       /**
        * Every opted-in reason with blockers on this head. One repair run
        * carries all of them, so failed CI and reviewer comments on the same
@@ -282,8 +280,6 @@ export type ReviewReadyHoldOutcome =
        */
       reasons: ReviewReadyRepairReason[];
       blockers: ClassifiedReviewReadyBlocker[];
-      /** The subset of `blockers` the repair addresses. */
-      repairBlockers: ClassifiedReviewReadyBlocker[];
     };
 
 /** Which automatic repairs the session's pipeline has opted into. */
@@ -335,13 +331,7 @@ export function decideReviewReadyHold(
       repair[reason] === true &&
       blockers.some((blocker) => reviewReadyBlockerRepair(blocker.code) === reason),
   );
-  if (reasons.length) {
-    const repairBlockers = blockers.filter((blocker) => {
-      const reason = reviewReadyBlockerRepair(blocker.code);
-      return reason !== null && reasons.includes(reason);
-    });
-    return { decision: "repair", reason: reasons[0], reasons, blockers, repairBlockers };
-  }
+  if (reasons.length) return { decision: "repair", reasons, blockers };
   return { decision: "not_waiting", blockers };
 }
 

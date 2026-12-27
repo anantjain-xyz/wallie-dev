@@ -48,9 +48,6 @@ export const REVIEW_REPAIR_START_OUTCOMES = [
 
 const startResultSchema = z.object({
   outcome: z.enum(REVIEW_REPAIR_START_OUTCOMES),
-  repairId: z.string().uuid().nullish(),
-  jobId: z.string().uuid().nullish(),
-  runId: z.string().uuid().nullish(),
 });
 /**
  * The RPC's outcomes, plus `not_applicable`: the consumed observation carries
@@ -59,7 +56,7 @@ const startResultSchema = z.object({
  */
 export type ReviewRepairStartResult =
   | z.infer<typeof startResultSchema>
-  | { outcome: "not_applicable"; repairId?: never; jobId?: never; runId?: never };
+  | { outcome: "not_applicable" };
 
 /** What the hold reconciler needs from automatic repair; injected so both runtimes share it. */
 export type ReviewRepairDriver = {
@@ -131,7 +128,7 @@ export function boundReviewThreadWatermarks(
 
 /**
  * The rendered prompt evidence, and which thread comments it carries. CI-only
- * keeps the step-3 rendering; with threads, each part gets its own share so
+ * renders just the failed checks; with threads, each part gets its own share so
  * the whole stays under the RPC's 40,000-character cap. Nothing cuts the text
  * after this: it is stored and given to the agent as is.
  */
@@ -155,7 +152,6 @@ export function combineReviewRepairEvidence(input: {
   headSha: string;
   ci: CiFailureEvidence | null;
   reviewComments: ReviewCommentEvidence | null;
-  now?: () => Date;
 }): ReviewRepairEvidence {
   if (!input.reviewComments) return input.ci!;
   if (!input.ci)
@@ -163,7 +159,7 @@ export function combineReviewRepairEvidence(input: {
       version: 1,
       reason: "review_comments",
       headSha: input.headSha,
-      collectedAt: (input.now?.() ?? new Date()).toISOString(),
+      collectedAt: new Date().toISOString(),
       reviewComments: input.reviewComments,
     };
   const budget = Math.min(
@@ -216,7 +212,6 @@ type Dependencies = {
   collectReviewComments: typeof collectReviewCommentEvidence;
   resolveRunConfig: typeof resolveQueuedRunConfig;
   wake: () => Promise<void>;
-  environment?: Record<string, string | undefined>;
 };
 
 /**
@@ -321,8 +316,6 @@ export function createReviewRepairDriver(
         .maybeSingle();
       if (sessionError || !session) throw new Error("The held session is unavailable.");
 
-      // One repair per head: an already-fenced head skips GitHub entirely and
-      // lets the RPC record the release.
       const { data: fenced, error: fenceError } = await admin
         .from("session_review_repairs")
         .select("id")
@@ -331,8 +324,8 @@ export function createReviewRepairDriver(
         .maybeSingle();
       if (fenceError) throw new Error("Automatic repair history is unavailable.");
 
-      // A fenced head, or a specification stage the RPC refuses to repair,
-      // skips GitHub entirely and lets the RPC record the release.
+      // A fenced head (one repair per head), or a specification stage the RPC
+      // refuses to repair, skips GitHub and lets the RPC record the release.
       const skipCode = fenced
         ? "already_attempted"
         : session.specification_stage_id === session.current_stage_id
@@ -427,7 +420,6 @@ export function createReviewRepairDriver(
         installationId: installation.installation_id,
         repositoryNumericId: epoch.github_repository_id,
         signal,
-        environment: deps.environment,
       });
       const [ci, reviewComments] = await Promise.all([
         failedChecks.length

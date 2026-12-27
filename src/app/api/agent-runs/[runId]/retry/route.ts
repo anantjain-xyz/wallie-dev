@@ -61,7 +61,6 @@ export async function POST(request: Request, { params }: RetryAgentRunRouteProps
       wake: wakeWorkerAfterResponse,
       workspace: access.context.workspace,
     });
-    const processScheduled = result.created && result.jobId !== null;
     const attemptCount = result.run
       ? await loadAttemptOrdinalForRun(result.run.session_id, result.run.id).catch(() => 1)
       : undefined;
@@ -70,7 +69,6 @@ export async function POST(request: Request, { params }: RetryAgentRunRouteProps
       attemptCount,
       created: result.created,
       jobId: result.jobId,
-      processScheduled,
       run: result.run,
     });
 

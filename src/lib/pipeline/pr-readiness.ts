@@ -18,9 +18,7 @@ import {
 import {
   readRetainedRunValidationEvidence,
   storedEvidenceRecordsSchema,
-  type StoredEvidenceRecord,
 } from "@/lib/validation-evidence/read-run-evidence";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Database, Json, Tables } from "@/lib/supabase/database.types";
 import type { PrReadinessStatus } from "@/lib/pipeline/types";
 import {
@@ -31,7 +29,6 @@ import {
   type ClassifiedReviewReadyBlocker,
   prioritizeReviewReadyBlockers,
   reviewReadyBlockerIsEvaluated,
-  type ReviewReadyBlockerClass,
   type ReviewReadyEvaluation,
 } from "@/lib/pipeline/review-ready";
 
@@ -203,21 +200,13 @@ export type PrReadinessEvaluatorInput = {
   policyRevisionId: string;
   reviewRevision: number;
   evidence: {
-    commitSha: string;
     validationTreeSha: string;
-    records: StoredEvidenceRecord[];
+    records: ValidationEvidenceRecord[];
     accessibleAssetKeys: ReadonlySet<string>;
     visualProofs: RetainedVisualProofs;
   } | null;
   browserEvidence?: BrowserVerificationEvidence | null;
   blockingFeedbackCount: number;
-};
-
-const EVIDENCE_BLOCKER_CODE: Record<string, string> = {
-  missing: "evidence_missing",
-  stale: "evidence_stale",
-  failed: "evidence_failed",
-  unavailable: "evidence_unavailable",
 };
 
 const MAX_BLOCKERS = 64;
@@ -237,10 +226,7 @@ function combineState(
   if (prState === "merged") return "merged";
   if (prState === "closed") return "closed";
   const collapsed = collapseOutcomes(Object.values(dimensions));
-  if (collapsed === "passed") return "ready";
-  if (collapsed === "blocked") return "blocked";
-  if (collapsed === "checking") return "checking";
-  return "unknown";
+  return collapsed === "passed" ? "ready" : collapsed;
 }
 
 type EvaluationCore = {
@@ -442,12 +428,7 @@ export function evaluateReviewReadiness(input: PrReadinessEvaluatorInput): Revie
         code: `${ALL_CHECKS_BLOCKER[item.kind]}_pending`,
         requirement: item.name,
       });
-    everyCheck =
-      allChecks.outcome === "blocked"
-        ? "blocked"
-        : allChecks.outcome === "checking"
-          ? "checking"
-          : "passed";
+    everyCheck = allChecks.outcome;
   }
 
   // A dimension that is not passing but has no specific explanation keeps its
@@ -484,13 +465,7 @@ export function evaluateReviewReadiness(input: PrReadinessEvaluatorInput): Revie
   // predecessor epoch's merged/closed PR says nothing about its successor.
   const terminal = dimensions.identity === "passed" ? github.pr.state : "open";
   const state: ReviewReadyEvaluation["state"] =
-    terminal === "merged"
-      ? "merged"
-      : terminal === "closed"
-        ? "closed"
-        : outcome === "passed"
-          ? "review_ready"
-          : outcome;
+    terminal !== "open" ? terminal : outcome === "passed" ? "review_ready" : outcome;
   if (state === "review_ready") return { state, blockers: [] };
   return {
     state,
@@ -590,7 +565,6 @@ function evaluateCore(input: PrReadinessEvaluatorInput): EvaluationCore | null {
   const checks = github.checks;
   if (checks !== "passed") add("github_checks_not_passed");
 
-  // GitHub review requirements.
   const reviews = github.reviews;
   if (reviews !== "passed") add("github_reviews_not_passed");
 
@@ -626,7 +600,7 @@ function evaluateCore(input: PrReadinessEvaluatorInput): EvaluationCore | null {
     for (const result of results) {
       if (result.status !== "passed")
         evidenceBlockers.push({
-          code: EVIDENCE_BLOCKER_CODE[result.status] ?? "evidence_unavailable",
+          code: `evidence_${result.status}`,
           requirement: result.key,
         });
     }
@@ -663,8 +637,6 @@ function evaluateCore(input: PrReadinessEvaluatorInput): EvaluationCore | null {
   };
 }
 
-// --- Loading + recording (service) ---
-
 type SessionPolicyRow = {
   pipeline_id: string;
   workspace_id: string;
@@ -687,9 +659,7 @@ type LoadedPrReadinessInput = {
   session: { archived_at: string | null };
   observationRow: {
     id: string;
-    source: string;
     payload: Json;
-    observed_at: string;
   } | null;
   observationDetail: GitHubObservationDetailPayload | null;
   refreshQueue: {
@@ -703,12 +673,9 @@ type LoadedPrReadinessInput = {
     pr_url: string | null;
   } | null;
   repository: {
-    id: string;
     full_name: string;
     html_url: string;
-    repo_id: number;
     is_archived: boolean;
-    github_installation_id: string;
   } | null;
   installation: { id: string; suspended: boolean } | null;
   evidenceRow: {
@@ -942,7 +909,7 @@ async function loadEvaluatorInput(
   const repository =
     repositoryRow && repositoryRow.workspace_id === policy.workspace_id
       ? {
-          archived: repositoryRow.is_archived ?? false,
+          archived: repositoryRow.is_archived,
           installationSuspended: installationRow ? installationRow.suspended : true,
         }
       : null;
@@ -995,49 +962,13 @@ async function loadEvaluatorInput(
       blockingFeedbackCount: blockingResult.count ?? 0,
     },
     session: { archived_at: session.archived_at ?? null },
-    observationRow: githubObservation
-      ? {
-          id: githubObservation.id,
-          source: githubObservation.source,
-          payload: githubObservation.payload,
-          observed_at: githubObservation.observed_at,
-        }
-      : null,
+    observationRow: githubObservation,
     observationDetail: githubDetailPayload?.success ? githubDetailPayload.data : null,
-    refreshQueue: queueResult.data
-      ? {
-          status: queueResult.data.status ?? null,
-          last_error_code: queueResult.data.last_error_code ?? null,
-          updated_at: queueResult.data.updated_at ?? null,
-        }
-      : null,
-    epoch: epochResult.data
-      ? {
-          id: epochResult.data.id,
-          pr_number: epochResult.data.pr_number ?? null,
-          pr_url: epochResult.data.pr_url ?? null,
-        }
-      : null,
-    repository: repositoryRow
-      ? {
-          id: repositoryRow.id,
-          full_name: repositoryRow.full_name,
-          html_url: repositoryRow.html_url,
-          repo_id: repositoryRow.repo_id,
-          is_archived: repositoryRow.is_archived ?? false,
-          github_installation_id: repositoryRow.github_installation_id,
-        }
-      : null,
+    refreshQueue: queueResult.data,
+    epoch: epochResult.data,
+    repository: repositoryRow,
     installation: installationRow,
-    evidenceRow: evidenceRow
-      ? {
-          run_id: evidenceRow.run_id,
-          commit_sha: evidenceRow.commit_sha,
-          validation_tree_sha: evidenceRow.validation_tree_sha,
-          records: evidenceRow.records,
-          created_at: evidenceRow.created_at,
-        }
-      : null,
+    evidenceRow,
     evidenceAssets,
     accessibleAssetKeys,
     visualProofs,
@@ -1216,7 +1147,7 @@ export type PrReadinessDetails = {
       key: string;
       status: "passed" | "missing" | "stale" | "failed" | "unavailable";
     }>;
-    records: StoredEvidenceRecord[];
+    records: ValidationEvidenceRecord[];
     assets: PrReadinessEvidenceAssetDetail[];
   } | null;
   artifactBlockingCount: number;
@@ -1315,12 +1246,7 @@ export function presentReviewHold(
     releasedAt: row.review_hold_released_at,
     outcome,
     blockers: blockers.success
-      ? blockers.data.map((blocker) => ({
-          code: blocker.code,
-          ...(blocker.requirement ? { requirement: blocker.requirement } : {}),
-          class: blocker.class as ReviewReadyBlockerClass,
-          resolved: false,
-        }))
+      ? blockers.data.map((blocker) => ({ ...blocker, resolved: false }))
       : [],
   };
 }
@@ -1536,10 +1462,7 @@ export async function loadSessionPrReadinessDetails(
     requirements,
     policyRevisionId: loaded.policy.policy_revision_id,
     finalStage,
-    approvalGated:
-      finalStage &&
-      requirements.deliveryMode === "code" &&
-      requirements.requireArtifactApprovalForDelivery,
+    approvalGated: finalStage && requirements.requireArtifactApprovalForDelivery,
     evaluation,
     observationStale,
     pr,
@@ -1670,19 +1593,13 @@ async function shouldRecordFreshDecision(admin: AdminClient, sessionId: string):
  * completed history cannot starve active sessions either.
  */
 export async function reconcilePrReadiness(
-  admin: AdminClient | undefined,
-  options: {
-    workspaceId?: string;
-    limit?: number;
-    input?: Record<string, string | undefined>;
-  } = {},
+  admin: AdminClient,
 ): Promise<{ evaluated: number; recorded: number; failed: number }> {
-  const client = admin ?? createSupabaseAdminClient(options.input);
-  const limit = Math.min(Math.max(options.limit ?? 10, 1), 20);
+  const limit = 10;
   const result = { evaluated: 0, recorded: 0, failed: 0 };
   // Scan a multiple of the evaluation budget so consumed rows can be skipped
   // without shrinking the actual batch of fresh decisions below the limit.
-  const { data: queueRows, error } = await client
+  const { data: queueRows, error } = await admin
     .from("session_pr_refresh_queue")
     .select(
       "session_id, workspace_id, status, last_observation_id, session:sessions!inner(archived_at)",
@@ -1695,15 +1612,11 @@ export async function reconcilePrReadiness(
   if (error) throw new Error("PR refresh queue is unavailable.");
   for (const row of queueRows ?? []) {
     if (result.evaluated >= limit) break;
-    if (options.workspaceId && row.workspace_id !== options.workspaceId) continue;
-    if (!row.last_observation_id) continue;
     try {
       // Only fresh, unconsumed work is evaluated; a skipped row never
       // occupies the batch.
-      if (!(await shouldRecordFreshDecision(client, row.session_id))) continue;
-      const outcome = await evaluateSessionPrReadiness(client, row.session_id, {
-        record: true,
-      });
+      if (!(await shouldRecordFreshDecision(admin, row.session_id))) continue;
+      const outcome = await evaluateSessionPrReadiness(admin, row.session_id);
       result.evaluated++;
       if (outcome?.recorded) result.recorded++;
     } catch {

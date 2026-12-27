@@ -299,7 +299,7 @@ describe("drainAutoApprovedPlanStages", () => {
       ],
     ]);
 
-    await expect(drainAutoApprovedPlanStages(admin as never, { limit: 1 })).resolves.toEqual({
+    await expect(drainAutoApprovedPlanStages(admin as never)).resolves.toEqual({
       approved: 1,
       refused: 0,
       retry: 0,

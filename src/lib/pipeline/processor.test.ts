@@ -187,12 +187,6 @@ vi.mock("@/lib/pipeline/session-attachments", () => ({
 
 vi.mock("@/lib/agent-runner", () => ({
   createAgentRunner: mocked.createAgentRunner,
-  DEFAULT_AGENT_EFFORT: "xhigh",
-  DEFAULT_AGENT_RUNNER_CONFIG: {
-    effort: "xhigh",
-    provider: "codex",
-    model: "gpt-5.5",
-  },
   loadWorkspaceAgentConfig: mocked.loadWorkspaceAgentConfig,
 }));
 
@@ -1230,13 +1224,9 @@ function buildAdminMock(opts: MockOptions) {
 
 // ---- agent-runner mock --------------------------------------------------
 
-function makeRunner(
-  events: AgentEvent[],
-  opts: { provider?: AgentProvider; requiresSandbox?: boolean } = {},
-): AgentRunner {
+function makeRunner(events: AgentEvent[], opts: { provider?: AgentProvider } = {}): AgentRunner {
   return {
     provider: opts.provider ?? "claude-code",
-    requiresSandbox: opts.requiresSandbox ?? true,
     start: vi.fn(async function* () {
       for (const event of events) yield event;
     }),
@@ -6749,7 +6739,6 @@ describe("processPipelineJob (generic stage runner)", () => {
       });
       const runner: AgentRunner = {
         provider: "codex",
-        requiresSandbox: true,
         start: vi.fn((startInput) => {
           started();
           return {
@@ -7616,7 +7605,6 @@ describe("processPipelineJob (generic stage runner)", () => {
     Object.defineProperty(response, "url", {
       value: "https://vercel.com/api/v2/sandboxes/sessions/ses_1/cmd?wait=true",
     });
-    Object.defineProperty(response, "method", { value: "GET" });
     mocked.createSessionSandbox.mockRejectedValueOnce(
       new APIError(response, {
         message:
@@ -7634,7 +7622,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       (message) => message.kind === "worker_error",
     )?.message_md;
     expect(diagnostic).toContain(
-      "Vercel Sandbox request failed (502 GET https://vercel.com/api/v2/sandboxes/sessions/ses_1/cmd?wait=true)",
+      "Vercel Sandbox request failed (502 https://vercel.com/api/v2/sandboxes/sessions/ses_1/cmd?wait=true)",
     );
     expect(diagnostic).toContain("body: 1x [REDACTED]");
     expect(diagnostic).toContain("b".repeat(1_500));

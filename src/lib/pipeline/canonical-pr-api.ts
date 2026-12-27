@@ -101,7 +101,6 @@ function isBranchName(value: string) {
     !/[\x00-\x20\x7f~^:?*\[\\]/.test(value) &&
     !value.includes("..") &&
     !value.includes("@{") &&
-    !value.includes("//") &&
     !value.endsWith(".") &&
     value.split("/").every((part) => part && !part.startsWith(".") && !part.endsWith(".lock"))
   );

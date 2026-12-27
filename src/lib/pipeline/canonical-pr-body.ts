@@ -400,8 +400,7 @@ export function neutralizeEvidenceLinks(markdown: string): string {
   for (const line of lines) {
     if (fence) {
       output.push(line);
-      const escaped = fence.character === "`" ? "`" : "~";
-      const closing = new RegExp(`^\\s{0,3}${escaped}{${fence.length},}\\s*$`);
+      const closing = new RegExp(`^\\s{0,3}${fence.character}{${fence.length},}\\s*$`);
       if (closing.test(line)) fence = null;
       continue;
     }

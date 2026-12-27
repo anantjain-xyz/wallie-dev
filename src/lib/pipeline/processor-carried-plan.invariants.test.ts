@@ -22,7 +22,6 @@ vi.mock("@/lib/agent-runner", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/agent-runner")>()),
   createAgentRunner: (): AgentRunner => ({
     provider: "claude-code",
-    requiresSandbox: true,
     // The prompt is all this test needs, so the attempt ends when the agent would start.
     start: ({ prompt }) => {
       edge.prompts.push(prompt);

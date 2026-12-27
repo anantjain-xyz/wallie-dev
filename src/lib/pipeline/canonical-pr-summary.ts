@@ -34,8 +34,8 @@ function validationSummary(records: Json): ValidationSummary[] {
 
 /**
  * Load the exact accepted-checkpoint context for the managed PR block. Any
- * unavailable read falls back to the minimal legacy body rather than blocking
- * Git promotion or PR identity checks.
+ * unavailable read returns null: a new PR then waits for a retry, and an
+ * existing PR keeps its current body.
  */
 export async function loadCanonicalPrBodyInput(
   admin: Admin,
@@ -82,7 +82,7 @@ export async function loadCanonicalPrBodyInput(
         .maybeSingle(),
       admin
         .from("session_validation_evidence")
-        .select("records, commit_sha")
+        .select("records")
         .eq("run_id", operation.checkpoint_run_id)
         .eq("session_id", operation.session_id)
         .eq("workspace_id", operation.workspace_id)
@@ -99,7 +99,7 @@ export async function loadCanonicalPrBodyInput(
         .limit(10),
       admin
         .from("session_browser_verification_assets")
-        .select("id, content_type, evidence_key")
+        .select("id, content_type")
         .eq("run_id", operation.checkpoint_run_id)
         .eq("session_id", operation.session_id)
         .eq("workspace_id", operation.workspace_id)
@@ -121,20 +121,16 @@ export async function loadCanonicalPrBodyInput(
     ) {
       return null;
     }
-    const artifactId = artifactResult.data?.artifact_id ?? null;
-    let artifact: { artifact_json: Json; stage_slug: string } | null = null;
-    if (artifactId) {
-      const { data, error } = await admin
-        .from("session_artifacts")
-        .select("artifact_json, stage_slug")
-        .eq("id", artifactId)
-        .eq("session_id", operation.session_id)
-        .eq("workspace_id", operation.workspace_id)
-        .abortSignal(signal)
-        .maybeSingle();
-      if (error || !data) return null;
-      artifact = data;
-    }
+    const artifactId = artifactResult.data.artifact_id;
+    const { data: artifact, error } = await admin
+      .from("session_artifacts")
+      .select("artifact_json, stage_slug")
+      .eq("id", artifactId)
+      .eq("session_id", operation.session_id)
+      .eq("workspace_id", operation.workspace_id)
+      .abortSignal(signal)
+      .maybeSingle();
+    if (error || !artifact) return null;
     signal.throwIfAborted();
     const evidence = evidenceResult.data;
     const visualProofs: VisualProofLink[] = (proofs.data ?? []).map((proof) => ({
@@ -156,15 +152,12 @@ export async function loadCanonicalPrBodyInput(
       sessionNumber: sessionResult.data.number,
       sessionTitle: sessionResult.data.title,
       artifactId,
-      stageSlug: artifact?.stage_slug ?? null,
+      stageSlug: artifact.stage_slug,
       stageName: runResult.data?.stage_name ?? null,
       runId: operation.checkpoint_run_id,
-      commitSha:
-        evidence?.commit_sha === operation.desired_sha
-          ? evidence.commit_sha
-          : operation.desired_sha,
+      commitSha: operation.desired_sha,
       stageOutput:
-        typeof artifact?.artifact_json === "string"
+        typeof artifact.artifact_json === "string"
           ? neutralizeEvidenceLinks(artifact.artifact_json)
           : null,
       validation: validationSummary(evidence?.records ?? []),

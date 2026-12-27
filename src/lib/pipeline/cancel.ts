@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AgentJobStatus, AgentRunStatus } from "@/lib/pipeline/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { stopSandboxById } from "@/lib/sandbox";
-import type { SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
+import { isSandboxProvider, type SandboxConnection } from "@/lib/sandbox/types";
 import { loadWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import { hasSandboxCleanupReceipt } from "@/lib/sandbox-connections/cleanup-receipts";
 import { redactedLogError } from "@/lib/worker/log-error";
@@ -45,8 +45,6 @@ export type RunSandboxRef = {
   sandbox_id: string | null;
   sandbox_connection_revision?: string | null;
   sandbox_provider: string | null;
-  sandbox_vercel_project_id: string | null;
-  sandbox_vercel_team_id: string | null;
   workspace_id: string;
 };
 
@@ -76,9 +74,7 @@ export async function stopRunSandbox(
   }
 
   if (run.sandbox_provider === "fake") {
-    return options.throwOnError
-      ? await stopSandboxById(run.sandbox_id, options)
-      : await stopSandboxById(run.sandbox_id);
+    return await stopSandboxById(run.sandbox_id, options);
   }
 
   if (
@@ -141,10 +137,6 @@ async function resolveRunSandboxConnection(
   return connection;
 }
 
-function isSandboxProvider(value: string | null): value is SandboxProvider {
-  return value === "vercel" || value === "e2b" || value === "daytona";
-}
-
 export type SessionWorkReceipt =
   Database["public"]["Functions"]["cancel_session_job_attempts"]["Returns"][number];
 
@@ -160,7 +152,6 @@ export async function cancelSessionWork(
   admin: AdminClient,
   input: {
     expectedRunId?: string;
-    parkPhaseStatus?: boolean;
     reason: string;
     sessionId: string;
     workspaceId: string;
@@ -168,7 +159,7 @@ export async function cancelSessionWork(
 ): Promise<CancelSessionWorkResult> {
   const { data, error } = await admin.rpc("cancel_session_job_attempts", {
     ...(input.expectedRunId ? { p_expected_run_id: input.expectedRunId } : {}),
-    p_park_phase_status: input.parkPhaseStatus ?? true,
+    p_park_phase_status: true,
     p_reason: input.reason,
     p_session_id: input.sessionId,
     p_workspace_id: input.workspaceId,
@@ -222,7 +213,7 @@ export async function cleanupSessionWorkReceipt(
     return result;
   }
 
-  for (const run of runs ?? []) {
+  for (const run of runs) {
     if (run.sandbox_id) {
       try {
         const stopped = await stopRunSandbox(
@@ -271,7 +262,7 @@ async function loadReceiptRuns(admin: AdminClient, workspaceId: string, runIds: 
         const { data, error } = await admin
           .from("agent_runs")
           .select(
-            "id, status, workspace_id, sandbox_id, sandbox_provider, sandbox_connection_revision, sandbox_vercel_team_id, sandbox_vercel_project_id",
+            "id, status, workspace_id, sandbox_id, sandbox_provider, sandbox_connection_revision",
           )
           .eq("workspace_id", workspaceId)
           .in("id", runIds.slice(offset, offset + 100));
@@ -319,8 +310,6 @@ async function loadTerminalWorkspaceRunIds(admin: AdminClient, workspaceId: stri
   return runIds;
 }
 
-export type CancelWorkspaceWorkResult = CancelSessionWorkResult;
-
 /**
  * Cancel each session before workspace deletion or provider teardown. Commit
  * every available receipt before waiting on providers, and park generations in
@@ -332,8 +321,8 @@ export type CancelWorkspaceWorkResult = CancelSessionWorkResult;
 export async function cancelWorkspaceWork(
   admin: AdminClient,
   input: { reason: string; workspaceId: string },
-): Promise<CancelWorkspaceWorkResult> {
-  const result: CancelWorkspaceWorkResult = {
+): Promise<CancelSessionWorkResult> {
+  const result: CancelSessionWorkResult = {
     canceledJobIds: [],
     canceledRunIds: [],
     stoppedSandboxIds: [],

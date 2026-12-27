@@ -32,7 +32,6 @@ vi.mock("@/lib/agent-runner", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/agent-runner")>()),
   createAgentRunner: () => ({
     provider: "claude-code",
-    requiresSandbox: true,
     start: providers.start,
   }),
 }));

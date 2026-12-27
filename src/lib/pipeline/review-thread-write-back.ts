@@ -68,8 +68,6 @@ type Dependencies = {
   readThread: typeof readReviewThreadState;
   reply: typeof replyToReviewThread;
   resolve: typeof resolveReviewThread;
-  environment?: Record<string, string | undefined>;
-  fetch?: typeof fetch;
   now?: () => number;
 };
 
@@ -97,15 +95,13 @@ function errorCode(error: unknown): string {
 
 export async function drainReviewThreadWriteBacks(
   admin: AdminClient,
-  options: { limit?: number; signal?: AbortSignal } & Partial<Dependencies> = {},
+  options: Partial<Dependencies> = {},
 ): Promise<ReviewThreadWriteBackResult> {
   const deps: Dependencies = {
     mintToken: options.mintToken ?? mintReviewThreadWriteToken,
     readThread: options.readThread ?? readReviewThreadState,
     reply: options.reply ?? replyToReviewThread,
     resolve: options.resolve ?? resolveReviewThread,
-    environment: options.environment,
-    fetch: options.fetch,
   };
   const result: ReviewThreadWriteBackResult = {
     claimed: 0,
@@ -120,7 +116,7 @@ export async function drainReviewThreadWriteBacks(
   // so no other drain can claim it while this one may still post.
   const startBy = now() + CLAIM_LEASE_MS - WRITE_BACK_TIMEOUT_MS - LEASE_MARGIN_MS;
   const { data, error } = await admin.rpc("claim_session_review_thread_write_backs", {
-    p_limit: Math.min(Math.max(options.limit ?? 10, 1), 50),
+    p_limit: 10,
   });
   if (error) throw new Error("Review thread write-backs are unavailable.");
   const claims = Array.isArray(data) ? data : [];
@@ -147,10 +143,7 @@ export async function drainReviewThreadWriteBacks(
       await finish(admin, claim.id, claim.claimToken, { outcome: "released" });
       continue;
     }
-    const signal = AbortSignal.any([
-      ...(options.signal ? [options.signal] : []),
-      AbortSignal.timeout(WRITE_BACK_TIMEOUT_MS),
-    ]);
+    const signal = AbortSignal.timeout(WRITE_BACK_TIMEOUT_MS);
     const settled = await writeBack(claim, signal).catch((cause): Finish => {
       const code = errorCode(cause);
       return FINAL_FAILURES.has(code)
@@ -178,7 +171,6 @@ export async function drainReviewThreadWriteBacks(
           installationId: claim.installationId,
           repositoryNumericId: claim.githubRepositoryId,
           signal,
-          environment: deps.environment,
         })
         .then((minted) => ({ token: minted.token, appSlug: minted.appSlug ?? null }));
       credentials.set(key, pending);
@@ -192,7 +184,7 @@ export async function drainReviewThreadWriteBacks(
       return { outcome: "failed", errorCode: "github_installation_unavailable" };
     if (claim.repositoryArchived) return { outcome: "skipped", errorCode: "repository_archived" };
     const { token, appSlug } = await credential(claim, signal);
-    const client = { token, signal, fetch: deps.fetch };
+    const client = { token, signal };
     const state = await deps.readThread({
       ...client,
       threadId: claim.threadId,

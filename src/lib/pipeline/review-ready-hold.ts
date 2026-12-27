@@ -211,10 +211,10 @@ async function attemptRepair(
  */
 export async function reconcileReviewReadyHolds(
   admin: AdminClient,
-  options: { limit?: number; repair?: ReviewRepairDriver; now?: () => Date } = {},
+  options: { repair?: ReviewRepairDriver; now?: () => Date } = {},
 ): Promise<ReviewReadyHoldReconcileResult> {
   const now = options.now ?? (() => new Date());
-  const limit = Math.min(Math.max(options.limit ?? 10, 1), 25);
+  const limit = 10;
   const result: ReviewReadyHoldReconcileResult = {
     evaluated: 0,
     held: 0,

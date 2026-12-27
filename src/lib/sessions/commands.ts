@@ -8,7 +8,7 @@ import {
   resolveSessionPhaseState,
 } from "@/features/sessions/phase-state.server";
 import type { SessionPhaseMutationResult } from "@/features/sessions/mutation-contracts";
-import { cancelSessionWork, cleanupSessionWorkReceipt } from "@/lib/pipeline/cancel";
+import { cleanupSessionWorkReceipt } from "@/lib/pipeline/cancel";
 import type { Database } from "@/lib/supabase/database.types";
 
 type SessionClient = SupabaseClient<Database>;
@@ -47,15 +47,11 @@ type CancelSessionInput = {
   admin: SessionClient;
   sessionId: string;
   workspaceId: string;
-} & ({ command: CancellationIdentity; reason?: never } | { command?: never; reason: string });
+  command: CancellationIdentity;
+};
 
 export async function cancelSessionCommand(input: CancelSessionInput) {
   const { admin, command, sessionId, workspaceId } = input;
-  if (!command) {
-    const result = await cancelSessionWork(admin, { reason: input.reason, sessionId, workspaceId });
-    return { ...result, replayed: false };
-  }
-
   const digest = createHash("sha256")
     .update(JSON.stringify([sessionId.toLowerCase(), command.expectedRunId.toLowerCase()]))
     .digest("hex");

@@ -33,7 +33,7 @@ describe("execution budget accounting contract", () => {
     expect(admin.rpc).toHaveBeenCalledWith("get_session_execution_budget", {
       p_session_id: "session-1",
     });
-    expect(budget).toMatchObject({ policyRevision: 7, maxTotalTokens: 1_000, totalTokens: 250 });
+    expect(budget).toMatchObject({ maxTotalTokens: 1_000, totalTokens: 250 });
     expect(remainingTokenBudget(budget)).toBe(750);
   });
 

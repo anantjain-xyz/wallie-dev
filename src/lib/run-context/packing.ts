@@ -127,17 +127,15 @@ export function packRunContext(input: {
     return { memoryId, revisionId, status: "selected", approvalId, ...fingerprint };
   });
 
-  const messages = [...conversation.messages]
-    .sort((left, right) => left.sequence - right.sequence)
-    .map((message) => {
-      const { sequence, body } = message;
-      const fingerprint = fingerprintRunContextInput(body);
-      if (!reserve(fingerprint.utf8Bytes)) {
-        return { sequence, reason: "context_budget" as const };
-      }
-      conversationMessages.push(message);
-      return { sequence, ...fingerprint };
-    });
+  const messages = conversation.messages.map((message) => {
+    const { sequence, body } = message;
+    const fingerprint = fingerprintRunContextInput(body);
+    if (!reserve(fingerprint.utf8Bytes)) {
+      return { sequence, reason: "context_budget" as const };
+    }
+    conversationMessages.push(message);
+    return { sequence, ...fingerprint };
+  });
 
   const manifest = runContextManifestSchema.parse({
     ...(memoryReceipts ? { version: 2, memories: memoryReceipts } : { version: 1 }),

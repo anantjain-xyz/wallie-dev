@@ -1,7 +1,8 @@
 import "server-only";
 
 import type { SandboxHandle } from "@/lib/sandbox/types";
-import { extensionForContentType, sessionAttachmentBucket } from "@/lib/storage/session-attachment";
+import { extensionForContentType } from "@/lib/storage/image-upload";
+import { sessionAttachmentBucket } from "@/lib/storage/session-attachment";
 import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
