@@ -15,10 +15,10 @@ import { readAllRows, sortByFullName } from "@/lib/supabase/read-all-rows";
 
 type AdminClient = SupabaseClient<Database>;
 
-const installationSelect =
-  "id, app_id, installation_id, installation_url, permissions, suspended, target_name, target_type, updated_at";
-const repositorySelect =
-  "id, repo_id, name, full_name, html_url, private, description, default_programming_language, default_branch, is_archived";
+export const installationSelect =
+  "id, installation_id, installation_url, suspended, target_name, target_type, updated_at";
+export const repositorySelect =
+  "id, name, full_name, html_url, private, description, default_programming_language, default_branch, is_archived";
 const onboardingSelect =
   "github_repository_id, status, setup_branch_name, setup_pr_number, setup_pr_url, installed_skill_version, installed_skill_hash, conflict_report, last_error, updated_at";
 const profileSelect =
@@ -26,18 +26,16 @@ const profileSelect =
 
 type InstallationRow = Pick<
   Tables<"github_installations">,
-  | "app_id"
   | "id"
   | "installation_id"
   | "installation_url"
-  | "permissions"
   | "suspended"
   | "target_name"
   | "target_type"
   | "updated_at"
 >;
 
-type RepositoryRow = Pick<
+export type RepositoryRow = Pick<
   Tables<"github_repositories">,
   | "default_branch"
   | "default_programming_language"
@@ -48,7 +46,6 @@ type RepositoryRow = Pick<
   | "is_archived"
   | "name"
   | "private"
-  | "repo_id"
 >;
 
 type OnboardingRow = {
@@ -73,18 +70,16 @@ export type WorkspaceGitHubData = {
   installation: GitHubInstallationSummary | null;
   missingAppKeys: string[];
   missingWebhookKeys: string[];
-  // Temporary compatibility: repository profiles are still sourced from the legacy is_primary row.
+  /** The workspace's `is_primary` repository profile. */
   primaryProfile: RepositoryProfileState | null;
   repositories: WorkspaceGitHubRepository[];
 };
 
-function mapInstallation(row: InstallationRow): GitHubInstallationSummary {
+export function mapInstallation(row: InstallationRow): GitHubInstallationSummary {
   return {
-    appId: row.app_id,
     id: row.id,
     installationId: row.installation_id,
     installationUrl: row.installation_url,
-    permissions: (row.permissions ?? {}) as Record<string, unknown>,
     suspended: row.suspended,
     targetName: row.target_name,
     targetType: row.target_type,
@@ -92,7 +87,7 @@ function mapInstallation(row: InstallationRow): GitHubInstallationSummary {
   };
 }
 
-function mapRepository(row: RepositoryRow): GitHubRepositorySummary {
+export function mapRepository(row: RepositoryRow): GitHubRepositorySummary {
   return {
     defaultBranch: row.default_branch,
     defaultProgrammingLanguage: row.default_programming_language,
@@ -103,7 +98,6 @@ function mapRepository(row: RepositoryRow): GitHubRepositorySummary {
     isArchived: row.is_archived,
     isPrivate: row.private,
     name: row.name,
-    repoId: row.repo_id,
   };
 }
 

@@ -6,11 +6,13 @@ import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 
 import {
   CiEvidenceError,
+  type CiEvidenceErrorCode,
   errorFromStatus,
   readBounded,
   sanitizeCiText,
 } from "./ci-failure-evidence";
 import { fullDatabaseIdSchema } from "./graphql-ids";
+import { isSelf } from "./review-comment-evidence";
 
 /**
  * Trusted GitHub writes for automated-review repair: a reply on a review
@@ -30,17 +32,7 @@ export const REVIEW_REPLY_REASON_MAX_CHARS = 500;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 15_000;
 
-export type ReviewWriteErrorCode =
-  | "github_rate_limited"
-  | "github_access_denied"
-  | "github_permission_missing"
-  | "github_not_found"
-  | "github_unavailable"
-  | "github_invalid_response"
-  | "github_request_aborted"
-  | "github_redirect_rejected"
-  | "github_actions_permission_missing"
-  | "github_pagination_limit";
+export type ReviewWriteErrorCode = CiEvidenceErrorCode | "github_permission_missing";
 
 export class ReviewWriteError extends Error {
   constructor(readonly code: ReviewWriteErrorCode) {
@@ -148,12 +140,6 @@ export type ReviewThreadState = {
    */
   reviewerCommentIds: number[];
 };
-
-/** Wallie's own comments: its App's Bot account (GraphQL omits the `[bot]` suffix). */
-function isSelf(author: { __typename: string; login: string } | null, appSlug: string | null) {
-  if (!appSlug || author?.__typename !== "Bot") return false;
-  return author.login.toLowerCase().replace(/\[bot\]$/, "") === appSlug.toLowerCase();
-}
 
 type Client = {
   token: string;

@@ -182,9 +182,8 @@ it("collects exact scoped current evidence without exposing a readiness decision
   expect(result).toMatchObject({
     headSha: head,
     baseSha: base,
-    state: "open",
-    draft: false,
     payload: {
+      pr: { state: "open", draft: false },
       githubAccess: "available",
       checks: "passed",
       reviews: "passed",
@@ -1020,7 +1019,7 @@ it.each([
     "/rules/branches/main",
     Response.json({ private: "private-app-token provider details" }, { status }),
   );
-  await expect(collect()).rejects.toMatchObject({ code, status });
+  await expect(collect()).rejects.toMatchObject({ code });
 });
 
 it("recognizes a rate-limited 403 from headers", async () => {
@@ -1029,7 +1028,7 @@ it("recognizes a rate-limited 403 from headers", async () => {
     "/rules/branches/main",
     new Response(null, { status: 403, headers: { "x-ratelimit-remaining": "0" } }),
   );
-  await expect(collect()).rejects.toMatchObject({ code: "github_rate_limited", status: 403 });
+  await expect(collect()).rejects.toMatchObject({ code: "github_rate_limited" });
 });
 
 it("fails before requests when required App permission is missing", async () => {
@@ -1045,7 +1044,7 @@ it("never follows provider redirect URLs with the installation token", async () 
     "/rules/branches/main",
     new Response(null, { status: 302, headers: { location: "https://evil.example/token" } }),
   );
-  await expect(collect()).rejects.toMatchObject({ code: "github_unavailable", status: 302 });
+  await expect(collect()).rejects.toMatchObject({ code: "github_unavailable" });
 });
 
 it("bounds REST pagination and constructs all page URLs itself", async () => {

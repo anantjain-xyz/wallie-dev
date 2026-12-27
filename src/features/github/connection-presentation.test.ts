@@ -5,11 +5,9 @@ import { githubReturnFeedback } from "@/features/github/connection-presentation"
 import type { WorkspaceGitHubData } from "@/features/github/data";
 
 const installation: NonNullable<WorkspaceGitHubData["installation"]> = {
-  appId: 123,
   id: "installation-1",
   installationId: 71,
   installationUrl: "https://github.com/settings/installations/71",
-  permissions: {},
   suspended: false,
   targetName: "acme",
   targetType: "Organization",

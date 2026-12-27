@@ -60,7 +60,6 @@ function repository(id: string, profileState: RepositoryProfileState | null) {
       updatedAt: null,
     },
     profile: profileState,
-    repoId: 100,
   } satisfies WorkspaceGitHubRepository;
 }
 
@@ -152,11 +151,9 @@ describe("GitHubConnectionPanel", () => {
     } satisfies WorkspaceGitHubRepository;
     const github = {
       installation: {
-        appId: 123,
         id: "installation-1",
         installationId: 456,
         installationUrl: "https://github.com/settings/installations/456",
-        permissions: {},
         suspended: false,
         targetName: "acme",
         targetType: "Organization",
@@ -194,11 +191,9 @@ describe("GitHubConnectionPanel", () => {
         disconnectForm: React.createElement("form", { "data-disconnect": "slot" }),
         github: {
           installation: {
-            appId: 123,
             id: "installation-1",
             installationId: 456,
             installationUrl: "https://github.com/settings/installations/456",
-            permissions: {},
             suspended: false,
             targetName: "acme",
             targetType: "Organization",
@@ -244,11 +239,9 @@ describe("GitHubConnectionPanel", () => {
           github: {
             ...github,
             installation: {
-              appId: 123,
               id: "installation-1",
               installationId: 456,
               installationUrl: "https://github.com/settings/installations/456",
-              permissions: {},
               suspended: false,
               targetName: "acme",
               targetType: "Organization",

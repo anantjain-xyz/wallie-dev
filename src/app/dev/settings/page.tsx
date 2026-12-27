@@ -10,7 +10,7 @@ import {
   verificationData,
   workspaceSecret,
 } from "@/features/onboarding/fixtures";
-import type { SettingsPageData } from "@/features/settings/data";
+import type { SettingsPageData, WorkspaceUsageData } from "@/features/settings/data";
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
 import {
   DangerActionsIsland,
@@ -28,6 +28,7 @@ import { WorkspaceAreaFrame } from "@/features/settings/workspace-area-page";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
 import { WorkspaceMemberSettings } from "@/features/settings/workspace-member-settings";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
+import type { WorkspaceInvitation } from "@/lib/workspace-invitations/contracts";
 
 import { WorkspaceBotModelFixture, WorkspaceBotModelFixtures } from "./bot-model-fixtures";
 import { BotSpendFixtures } from "./bot-spend-fixtures";
@@ -142,6 +143,34 @@ export default async function SettingsPreviewPage({
   ] as const;
   const currentMember =
     workspaceMembers.find((member) => member.role === memberRole) ?? workspaceMembers[0];
+  let usage: WorkspaceUsageData = {
+    totalCostUsd: 12.5,
+    totalInputTokens: 24000,
+    totalOutputTokens: 8000,
+    totalRuns: 12,
+    tokensUnavailable: false,
+    costUnavailable: false,
+    hasEstimatedTokens: false,
+    hasEstimatedCost: false,
+  };
+  let workspaceInvitations: WorkspaceInvitation[] = [
+    {
+      acceptedAt: null,
+      acceptedByMemberId: null,
+      createdAt: "2026-05-16T18:00:00.000Z",
+      email: "jordan@example.test",
+      expiresAt: "2099-05-16T18:00:00.000Z",
+      fullName: "Jordan Lee",
+      id: "44444444-4444-4444-8444-444444444444",
+      invitedByMemberId: onboarding.currentMember.id,
+      lastSentAt: null,
+      revokedAt: null,
+      role: "member",
+      status: "pending",
+      updatedAt: "2026-05-16T18:00:00.000Z",
+      workspaceId,
+    },
+  ];
   const data: SettingsPageData = {
     ...onboarding,
     pipeline: onboarding.pipeline && {
@@ -151,17 +180,6 @@ export default async function SettingsPreviewPage({
     },
     canManage,
     currentMember: { id: currentMember.id, role: currentMember.role },
-    latestSandboxCapabilityCheck: null,
-    usage: {
-      totalCostUsd: 12.5,
-      totalInputTokens: 24000,
-      totalOutputTokens: 8000,
-      totalRuns: 12,
-      tokensUnavailable: false,
-      costUnavailable: false,
-      hasEstimatedTokens: false,
-      hasEstimatedCost: false,
-    },
     workspace: {
       ...onboarding.workspace,
       id: workspaceId,
@@ -170,31 +188,11 @@ export default async function SettingsPreviewPage({
       deletionRequested: state === "deleting",
     },
     workspaceMembers: [...workspaceMembers],
-    workspaceInvitations: [
-      {
-        acceptedAt: null,
-        acceptedByMemberId: null,
-        createdAt: "2026-05-16T18:00:00.000Z",
-        email: "jordan@example.test",
-        expiresAt: "2099-05-16T18:00:00.000Z",
-        fullName: "Jordan Lee",
-        id: "44444444-4444-4444-8444-444444444444",
-        invitedByMemberId: onboarding.currentMember.id,
-        lastSentAt: null,
-        revokedAt: null,
-        role: "member",
-        status: "pending",
-        updatedAt: "2026-05-16T18:00:00.000Z",
-        workspaceId,
-      },
-    ],
   };
   data.github.installation = {
-    appId: 123,
     id: "installation-preview",
     installationId: 123,
     installationUrl: "https://github.com/settings/installations",
-    permissions: {},
     suspended: false,
     targetName: "acme",
     targetType: "Organization",
@@ -218,9 +216,9 @@ export default async function SettingsPreviewPage({
   if (state === "empty") {
     data.github.repositories = [];
     data.github.primaryProfile = null;
-    data.workspaceInvitations = [];
-    data.usage = {
-      ...data.usage,
+    workspaceInvitations = [];
+    usage = {
+      ...usage,
       totalCostUsd: 0,
       totalInputTokens: 0,
       totalOutputTokens: 0,
@@ -254,7 +252,7 @@ export default async function SettingsPreviewPage({
     data.onboarding = { ...data.onboarding, skippedSteps: [] };
   }
   if (state === "missing-usage") {
-    data.usage = {
+    usage = {
       totalCostUsd: null,
       totalInputTokens: null,
       totalOutputTokens: null,
@@ -295,7 +293,7 @@ export default async function SettingsPreviewPage({
     members: (
       <WorkspaceMemberSettings
         initialData={data}
-        invitations={Promise.resolve({ asOf: 0, invitations: data.workspaceInvitations })}
+        invitations={Promise.resolve({ asOf: 0, invitations: workspaceInvitations })}
         setup={setupData}
       />
     ),
@@ -357,7 +355,7 @@ export default async function SettingsPreviewPage({
             // `?page=usage&botSpend=1`: Bot spending in each state, over fixture data.
             <BotSpendFixtures />
           ) : selectedPage === "usage" ? (
-            <WorkspaceUsageSections initialData={data} usage={Promise.resolve(data.usage)} />
+            <WorkspaceUsageSections initialData={data} usage={Promise.resolve(usage)} />
           ) : selectedPage === "integrations" ? (
             <WorkspaceIntegrationsSections
               defaultFactory={Promise.resolve(defaultFactory)}

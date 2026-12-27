@@ -88,11 +88,9 @@ export default async function OnboardingPreview({
     });
     if (state === "github-unsynced") {
       data.github.installation = {
-        appId: 123,
         id: "installation-preview",
         installationId: 123,
         installationUrl: "https://github.com/settings/installations",
-        permissions: {},
         suspended: false,
         targetName: "northwind",
         targetType: "Organization",
@@ -240,11 +238,9 @@ export default async function OnboardingPreview({
       data.setupHealth.githubInstallation = missingGitHubInstallation;
     } else {
       data.github.installation = {
-        appId: 123,
         id: "installation-preview",
         installationId: 123,
         installationUrl: "https://github.com/settings/installations/123",
-        permissions: {},
         suspended: false,
         targetName: "northwind",
         targetType: "Organization",
@@ -448,11 +444,9 @@ function repositoryChecklistData(state: RepositoryChecklistState) {
     },
   });
   data.github.installation = {
-    appId: 123,
     id: "installation-preview",
     installationId: 123,
     installationUrl: "https://github.com/settings/installations/123",
-    permissions: {},
     suspended: false,
     targetName: "northwind",
     targetType: "Organization",

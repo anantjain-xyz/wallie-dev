@@ -24,11 +24,9 @@ afterEach(() => {
 
 function installation(suspended: boolean) {
   return {
-    appId: 1,
     id: "installation-1",
     installationId: 2,
     installationUrl: "https://github.com/settings/installations/2",
-    permissions: {},
     suspended,
     targetName: "acme",
     targetType: "Organization",

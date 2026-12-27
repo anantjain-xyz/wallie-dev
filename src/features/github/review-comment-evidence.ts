@@ -28,7 +28,6 @@ import { fullDatabaseIdSchema } from "./graphql-ids";
  */
 
 export const REVIEW_COMMENT_EVIDENCE_LIMITS = {
-  maxCommentsPerThread: 20,
   /**
    * The newest comments read per thread, besides the root. A long thread's
    * newest comments are the ones that reopen it, so the repair always gets
@@ -198,7 +197,10 @@ export function fitReviewCommentEvidence(evidence: ReviewCommentEvidence): Revie
 }
 
 /** Wallie's own comments: its App's Bot account (GraphQL omits the `[bot]` suffix). */
-function isSelf(author: z.infer<typeof commentSchema>["author"], appSlug: string | null) {
+export function isSelf(
+  author: { __typename: string; login: string } | null,
+  appSlug: string | null,
+) {
   if (!appSlug || author?.__typename !== "Bot") return false;
   return author.login.toLowerCase().replace(/\[bot\]$/, "") === appSlug.toLowerCase();
 }
