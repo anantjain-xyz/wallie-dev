@@ -35,6 +35,7 @@ export function SessionStageStatus({
   sessionId,
   stageId,
   stageName,
+  waitingForChecks = false,
 }: {
   /** Quote the reviewer's latest feedback when changes were requested. */
   feedback?: { initialNow: string; refreshKey: string; stageSlug: string };
@@ -42,16 +43,20 @@ export function SessionStageStatus({
   sessionId: string;
   stageId: string;
   stageName: string;
+  /** Review is held: the pull request is already open and its checks are still running. */
+  waitingForChecks?: boolean;
 }) {
   const { snapshot, unavailable } = usePublishedExecution(sessionId);
   const run = snapshot?.run?.stageId === stageId ? snapshot.run : null;
-  const label =
-    unavailable && phaseStatus === "in_progress"
+  const label = waitingForChecks
+    ? "Waiting on CI checks"
+    : unavailable && phaseStatus === "in_progress"
       ? "Run status unavailable"
       : executionStateLabel(phaseStatus, snapshot, stageId);
   const working = Boolean(run?.isActive && !snapshot?.stalled);
-  const description =
-    label === "Publishing pull request…"
+  const description = waitingForChecks
+    ? "No action needed. The pull request is open, and review opens when its checks finish."
+    : label === "Publishing pull request…"
       ? "Code checkpoint saved. Wallie is pushing the branch and creating the pull request."
       : working
         ? run?.status === "queued"

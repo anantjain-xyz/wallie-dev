@@ -12,6 +12,7 @@ it.each([
   ["Run status unavailable", "concerned"],
   ["Queued", "idle"],
   ["Waiting for a run", "idle"],
+  ["Waiting on CI checks", "idle"],
   ["Loading run status…", "idle"],
 ] as const)("gives Wallie a mood for %s", (label, mood) => {
   expect(stageStatusMood(label)).toBe(mood);

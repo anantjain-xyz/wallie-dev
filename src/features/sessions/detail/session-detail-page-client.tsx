@@ -659,6 +659,10 @@ function SessionDetailContent({
       : undefined,
   );
   const verification = reviewEvidence.value;
+  const waitingForChecks =
+    publishingPullRequest &&
+    verification?.requirements.deliveryMode === "code" &&
+    verification.reviewHold?.status === "held";
   const verificationState = verification?.approvalGated
     ? verification.refresh.status === "pending" || verification.refresh.status === "claimed"
       ? "checking"
@@ -2007,6 +2011,7 @@ function SessionDetailContent({
                 sessionId={session.id}
                 stageId={session.currentStageId}
                 stageName={currentStageName}
+                waitingForChecks={waitingForChecks}
               />
             ) : undefined
           }
