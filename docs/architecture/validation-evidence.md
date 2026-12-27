@@ -53,7 +53,8 @@ Wallie records command execution independently of the agent's final markdown.
 An agent saying that tests passed is a claim for a reviewer to read; it never
 becomes observed execution evidence. The harness owns the command identity,
 process exit status, execution timestamps, commit and validation tree, and the
-private report manifest. PR readiness is evaluated separately in OP-508.
+private report manifest. [Delivery policy](delivery-policy.md#readiness-evaluation-and-the-delivery-gate)
+covers PR readiness, which is evaluated separately.
 
 ## Run validation plans
 
@@ -336,16 +337,12 @@ a passing receipt for a policy requirement. If the plan or required evidence
 fails, eligible source can be retained privately for Retry without becoming
 an accepted checkpoint.
 
-### Migration from the committed manifest
+### Obsolete committed manifest
 
-- Apply the run-plan database migration before deploying the updated worker.
 - `.wallie/validation-evidence.json` is obsolete. The worker never reads it, even
   if it is still tracked. Remove any previously tracked copy once and keep
   `.wallie/` ignored; agents must not update it for individual sessions.
-- Existing evidence remains readable. Workers already running during deployment
-  can still finish their receipts. New workers require a saved run plan before
-  execution; receipts for a run with a plan must match its commands and reports.
-- Required evidence names and exact-commit readiness checks are unchanged.
+- Receipts for a run with a plan must match its commands and reports.
 
 ## Private, bounded assets
 
@@ -370,8 +367,6 @@ effort; it is not a claim that arbitrary content is free of every possible
 secret. It runs synchronously in the worker, so its patterns take linear time on
 any text; `capture.invariants.test.ts` holds them to that.
 
-Only the trusted browser path can produce screenshot evidence. Command uploads
-are bounded text reports. A command-authored screenshot remains unavailable.
 An unavailable required asset blocks its evidence.
 
 Active workspace members can read metadata through
@@ -410,15 +405,15 @@ Final Markdown can reference retained reports with an evidence identity:
 [Command log](wallie-evidence:unit-tests/log)
 ```
 
-- Identities use `<command key>/<report key>` from the committed configuration. Command logs use `<command key>/log`.
+- Identities use `<command key>/<report key>` from the run's validation plan. Command logs use `<command key>/log`.
 - The harness runs commands after the agent finishes. Each command generates or copies its report into its fresh `WALLIE_EVIDENCE_DIR`.
 - Rendering resolves identities through the displayed artifact's immutable checkpoint, its producing run, and a receipt for that exact output commit. It never selects the latest run or matches files by name.
 - Resolved links download private, integrity-checked assets through the authenticated session API. The download repeats the artifact association and workspace membership checks.
 - Missing identities, legacy sandbox paths such as `/vercel/sandbox/docs/evidence/comments-toggle-pr-description.md`, and mismatched checkpoints display **Evidence unavailable: not retained after the run** beside the link text. Existing artifact Markdown remains immutable.
 - External URLs, relative repository links, anchors, and safe document links retain their existing behavior. Agent-controlled images remain explicit links and never load automatically.
 
-These Markdown links resolve the bounded command text reports. Trusted screenshot
-downloads use the browser evidence records and the authenticated image route.
+These Markdown links resolve the command text reports and the command-captured
+visual proofs. Trusted browser screenshot downloads use the browser evidence records and the authenticated image route.
 
 ## Run artifact catalog
 
@@ -450,8 +445,7 @@ worker storage.
 | `integrity_mismatch`    | The recorded manifest or content failed verification.         |
 | `unavailable`           | A temporary read or transport failure prevented verification. |
 
-Apply the artifact catalog migration before deploying its readers. Authorized
-requests use workspace membership and row-level security. Existing evidence
+Authorized requests use workspace membership and row-level security. Existing evidence
 links and the run download both verify private object size and SHA-256. PR
 readiness checks only the required reports from the exact accepted receipt,
 including their bytes, before counting them as accessible.

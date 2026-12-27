@@ -103,8 +103,7 @@ setting (Workspace → Integrations → Run concurrency, stored in
 `workspace_agent_config`) that the job claim applies to every job in the
 workspace. The compiler still accepts and validates the field (1–20) and
 preserves it when present, so older revisions keep their digests and can be
-republished or rolled back; nothing reads it. Settings drafts no longer write
-it, and the structured editor no longer offers it.
+republished or rolled back; nothing reads it.
 
 The compiler validates each override with the same model and effort rules as
 the definition agent. It drops an override that matches the definition agent's

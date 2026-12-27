@@ -39,7 +39,8 @@ extra JVM options.
 
 A model can pass because it no longer reaches the states an invariant guards.
 `SessionLifecycleMustFail.cfg` sets `ClearGateOnStart = FALSE`, which replays
-the race that migration `20261219140000_clear_review_gate_on_attempt_start` closed. TLC
+the race that `start_session_job_attempt` closes by calling
+`internal.clear_session_pending_review`. TLC
 must find a `NoReviewWhileGenerating` counterexample. The check fails if TLC
 passes, reports a different violation, or exits with any other error.
 

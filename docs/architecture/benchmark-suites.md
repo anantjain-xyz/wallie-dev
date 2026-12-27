@@ -35,7 +35,7 @@ retained inputs and current access to their contents.
 
 ## Capture a historical run
 
-- A factory manager opens **Add to benchmark** on a finished run. The preview
+- A factory manager opens **Add to suite** on a finished run. The preview
   reads the original request, effective checkout, and exact definition and
   context receipts. The rendered prompt receipt records its digest.
 - Capture checks the historical Git reference and current access to recorded
@@ -205,9 +205,9 @@ Factory managers use `GET` and `POST` at
 `GET` returns the schedule state, trial counts, known spend, outstanding
 reserves, and counts of attempts with unavailable spend.
 
-Freezing doesn't admit any trials. On a comparison for an active factory,
-open **Schedule API details** to get the scoped endpoint and, for a qualified
-comparison, its exact frozen inference connection revision. Use a signed-in
+Freezing doesn't admit any trials. **Start trials** on a qualified comparison
+sends `configure` for you. A recorded-fixture comparison can only be scheduled
+through the API. Use a signed-in
 factory manager session and start with `GET`. If no schedule is configured,
 review the frozen pins and an approved budget before sending `POST` with
 `Content-Type: application/json`. A successful `configure` activates the
@@ -230,8 +230,7 @@ The recorded runner exercises the frozen matrix through the isolated fixture
 path. The matrix describes the planned factory revision, model, harness, and
 runtime. Each execution records its actual runner revision and worker runtime.
 
-To run a qualified OpenAI comparison, configure `openai-responses-v1` with its
-pinned inference connection; for OpenRouter candidates, configure
+To run a qualified OpenAI comparison, configure `openai-responses-v1`; for OpenRouter candidates, configure
 `openrouter-chat-v1`. Each needs its pinned inference connection, a positive execution reserve, and a blocked
 replay policy. The pinned connection must belong to the runner's provider. See [qualified live replay](./qualified-benchmark-replay.md).
 
@@ -289,7 +288,7 @@ admission, held reserves, and unavailable costs.
 
 ## Inspect and export a comparison
 
-Open **Frozen comparisons** on the selected suite revision. The comparison
+Open a comparison under **Results** on the selected suite revision. The comparison
 links back to that revision and lists the frozen candidate configurations and
 scorer revisions. Factory managers can read and export comparisons from active
 and archived factories they can still manage.
@@ -306,7 +305,7 @@ and archived factories they can still manage.
   attempts with unavailable cost. The available amount is a subtotal when
   a trial has unknown charges.
 
-Use **Create result export** to preserve the comparison at the captured time. The
+Use **Create snapshot** to preserve the comparison at the captured time. The
 JSON manifest includes all frozen trial IDs in order, the scorer revisions,
 the totals, and directories for the numbered trial and candidate parts.
 Download each part and verify its byte count and SHA-256 against the manifest.
@@ -353,14 +352,12 @@ Each provider in the inference registry declares where the observed model
 comes from (`response.model`, `modelVersion`, or `model+fingerprint`) and
 whether its model IDs are `pinned` or `provider-unpinned`. OpenAI is
 `response.model` and `pinned`: every request must report the requested
-snapshot, exactly as before, and pinned candidates carry no identity fields.
+snapshot, and pinned candidates carry no identity fields.
 OpenRouter is `response.model` and `provider-unpinned`, with no fingerprint.
-OpenRouter may serve one model ID from several upstream hosts; Wallie neither
-pins nor records the host, so OpenRouter results measure the model under the
-routing OpenRouter applies to the benchmark key. Routing preferences saved on
-the OpenRouter account or key still apply, so give the benchmark key and the
-key production sessions use the same settings. A host change is not an
-identity change; a change of the reported `model` is.
+Wallie neither pins nor records the upstream host OpenRouter picks. A host
+change is not an identity change; a change of the reported `model` is. See
+[OpenRouter candidates](./qualified-benchmark-replay.md#openrouter-candidates)
+for the routing settings to match before reading a result.
 
 A provider-unpinned model ID names a model the provider can change without a
 new ID. Requests through such a provider may report a different model. Each
@@ -447,7 +444,7 @@ comparison still renders. A "Cost unavailable" cell, a verdict
 that ranks nothing for lack of cost, and a routing draft rejected for missing
 cost each link to that section. Cost cells label each mean **Measured** or
 **Priced**, and priced cells add "Tokens measured in each trial × the price
-entered on {date}". The routing draft evidence panel in Factory definition
+entered on {date}". The routing draft evidence panel in **Runtime & Releases**
 labels a version 2 receipt's cost as priced.
 
 | Request                                                                   | Parameters and result                                                                                                                                          |
@@ -475,15 +472,8 @@ The live OpenAI and OpenRouter relays record provider token coverage but no
 provider dollar cost, including OpenRouter's reported `cost`. Without a pinned price, the cost and recommendation
 for those candidates stay unavailable.
 
-### Rollout
-
-Apply the priced-cost migration and deploy the app together. The frontier
-response changed shape (policy revision `measured-or-priced-usd-v2`) and its
-contract is strict on both sides, so while the database and the app run
-different versions the Benchmarks frontier view shows its error state. Nothing
-is written in that window. Once a routing draft based on priced cost has been
-saved (a version 2 receipt), do not roll the app back past this change: earlier
-versions cannot read that receipt.
+Do not roll the app back past version 2 receipts once a routing draft based on
+priced cost has been saved: earlier builds cannot read that receipt.
 
 ## Inspect trial evidence
 

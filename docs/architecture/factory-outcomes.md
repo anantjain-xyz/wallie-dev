@@ -58,8 +58,7 @@ Replaying a batch is safe. A null cursor means that the bounded scan is complete
   closed. The review call to action appears only when the viewer has reviews in
   their own Inbox.
 - These rules are revision 2 of `workflow_flow`. The migration that introduced
-  them marked every projected session for a rebuild. The TLA+ session lifecycle
-  model is unaffected: it models session, job, and run RPCs, not analytics.
+  them marked every projected session for a rebuild.
 - Request-to-merge uses the first proven merge for each request in the cohort.
   Request-to-deployment uses the first eligible deployment in the selected
   environment. Their distributions count measured samples separately from
@@ -75,7 +74,7 @@ Replaying a batch is safe. A null cursor means that the bounded scan is complete
   corrections are reflected on the next read.
 
 In [Analytics](#reading-analytics), open a metric’s evidence to inspect the
-selected cohort. Reporting health shows the latest successful snapshot,
+selected cohort. **Data health** shows the latest successful snapshot,
 pending work and its age, and the status of any rebuild.
 
 | Factory manager action | Effect                                                                                         |

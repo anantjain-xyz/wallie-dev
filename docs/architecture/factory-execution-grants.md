@@ -20,30 +20,30 @@ Set `executionGrant` in the factory definition JSON to the grant's `id` and `ver
 
 `session_factory_admission_inputs` records the invoking actor, credential owner, budget payer, grant version, and policy revision as separate fields. Historical admissions preserve the evidence they originally recorded. Each queued attempt checks the exact grant version and the invoker's current factory access. Expiry, revocation, and changes to that grant block new attempts on the old version.
 
-Grant-backed attempts stop before sandbox provisioning or personal credential lookup until scoped service credentials can be resolved. Human approvals continue to require an authenticated, authorized human.
+A grant-backed attempt runs with its bound service credential. It stops before sandbox provisioning when that binding is missing, and never falls back to a personal credential. Human approvals continue to require an authenticated, authorized human.
 
-## Governance
+## Factory access
 
-Open **Governance** and choose a factory you manage to create a service
+Open **Factory → Access** and choose a factory you manage to create a service
 principal, approve an execution grant, or revoke an existing version. The
 change appears in the factory audit history with its actor and exact resource.
 
 Credential history shows the bound principal, agent, provider, grant, and
 revocation state. Workspace owners and admins manage saved credentials through
-the shared Factory Definition controls. Open the selected factory’s active
-definition to inspect current admission readiness.
+**Factory → Runtime & Releases → Service credentials**. Open the selected
+factory’s active definition there to inspect current admission readiness.
 
 ## Machine tokens
 
 A grant can explicitly approve machine commands for reading sessions, creating sessions, sending follow-ups, answering clarifications, or canceling session work. New and existing grants start with an empty command allowlist unless a manager approves one.
 
-Open the grant in **Governance** to create, list, or revoke machine tokens. A token selects one or more of the grant’s approved commands. It belongs to the same workspace, factory, and service principal and stops working when the exact grant version expires, changes, or is revoked. The optional token expiry can shorten that window. Only the issue response contains the credential. The token list records the public ID, lifecycle, approved commands, and most recent successful command. Issuance and revocation appear in factory audit history.
+Open the grant in **Factory → Access** to create, list, or revoke machine tokens. A token selects one or more of the grant’s approved commands. It belongs to the same workspace, factory, and service principal and stops working when the exact grant version expires, changes, or is revoked. The optional token expiry can shorten that window. Only the issue response contains the credential. The token list records the public ID, lifecycle, approved commands, and most recent successful command. Issuance and revocation appear in factory audit history.
 
 Machine tokens use the shared [command admission](#programmable-command-admission) boundary. Apply the exact grant’s resource restrictions to the operation.
 
 ## OAuth clients
 
-In **Governance**, register a client with its exact callback URIs, allowed
+In **Workspace → OAuth clients**, register a client with its exact callback URIs, allowed
 commands, and one approved execution grant per factory. The operator selects
 which factories the client can request. Each authorization records the
 consenting human and the selected factories and scopes. Each displayed factory
@@ -54,7 +54,7 @@ contributes the requested commands its approved grant covers.
 | Authorize  | `/oauth/authorize` checks the registered callback and S256 challenge. The consent decision uses the signed-in browser session and the selected factories’ current grants. |
 | Exchange   | `POST /oauth/token` accepts the authorization code, verifier, client ID, and exact callback. It consumes the code once.                                                   |
 | Refresh    | Submit the current refresh token to `/oauth/token`. A successful rotation replaces it. Reuse of an authenticated spent token revokes the connection and its credentials.  |
-| Disconnect | Disconnect your own connection in **Settings → My connected apps**. Operators revoke registrations in **Governance → OAuth clients**.                                     |
+| Disconnect | Disconnect your own connection in **Settings → My connected apps**. Operators revoke registrations in **Workspace → OAuth clients**.                                      |
 
 OAuth access tokens use the same command admission boundary. It checks the
 connection, command scope, current human factory access, and exact grant

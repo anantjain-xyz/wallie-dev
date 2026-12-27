@@ -1,6 +1,6 @@
 # Model routing policies
 
-Use the Model routing controls or JSON mode in Factory Definition to configure an optional `modelRouting` policy. The policy is part of the factory definition’s canonical digest. Publishing a draft creates an immutable revision. Shadow routing records the recommended configuration while production execution uses the factory’s admitted profile.
+Use the Model routing controls or JSON mode in **Factory → Runtime & Releases** to configure an optional `modelRouting` policy. The policy is part of the factory definition’s canonical digest. Publishing a draft creates an immutable revision. Shadow routing records the recommended configuration while production execution uses the factory’s admitted profile.
 
 | Field           | Contract                                                                                                                                                                                                              |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -58,15 +58,13 @@ The database can store routing decisions per stage. Only a version 2 policy writ
   - Approval stamps the next stage's runtime. Rejection and enqueue stamp the runtime of the stage they queue.
   - In stage scope, provider and MCP credential resolution check the run against its stage's effective runtime. In session scope, provider credential resolution uses the routed execution, but MCP credential resolution still compares the run with the definition's own runtime for that stage. A session-scoped routed run whose provider or model differs from that runtime is refused (`42501`).
 
-  In session scope these paths return the same results and errors as before.
-
-- The inspection and analytics readers also use the run's stage in stage scope. In session scope they return the same results as before.
+- The inspection and analytics readers also use the run's stage in stage scope.
   - Run Inspector shows the decision of the attempt's stage, through the manifest's `routing_decision_stage_id`, and adds the stage's `id` and `slug`. It shows an override only when the override belongs to that stage. A run on a stage without a decision shows no routing receipt, like an unrouted run.
   - Failure cohorts take the task class and routed execution from the run's stage decision. An unclassified stage-scoped run is grouped by its own stage, not the session's first stage.
   - Improvement grants cite the routing rule of the stage an attempt ran under.
   - Canary reports take membership and arm from the session's canary-eligible stage decision and count only that stage's runs. A session whose only assignments are ineligible counts as outside the class. A stage-scoped session is overridden only when its override belongs to the canary stage. Membership still requires the admission to fall in the report window, and completeness still waits for the whole session to close.
 
-The app and workers request the routed execution of the stage they act on. The worker loads it for the job's stage before it starts the attempt, and the enqueue, retry and review paths load it for the stage the queued run targets. When that stage has no routed execution, its own runtime applies, then the definition agent. Readiness checks skip a stage runtime only for stages that have their own routed execution. The app passes the stage as a new argument, which a database without this change rejects. Deploy the database change before the app and workers.
+The app and workers request the routed execution of the stage they act on. The worker loads it for the job's stage before it starts the attempt, and the enqueue, retry and review paths load it for the stage the queued run targets. When that stage has no routed execution, its own runtime applies, then the definition agent. Readiness checks skip a stage runtime only for stages that have their own routed execution.
 
 ### Stage-matched evidence
 
@@ -105,11 +103,9 @@ The reviewed lifecycle accepts version 2 policies. Each target is checked agains
 - The benchmark frontier counts the cohort from the stage's own trials when a stage slug is given. Without a slug its output is unchanged.
 - A routed execution needs a benchmark candidate key with at least one visible character.
 
-The TypeScript contract, the compiler and the UI accept version 2 as well; see [Choosing session or stage scope](#choosing-session-or-stage-scope).
-
 ## Choosing session or stage scope
 
-In Factory Definition, **Routing decisions** sets the policy version:
+In **Factory → Runtime & Releases**, **Routing decisions** sets the policy version:
 
 - **One decision per session, from its first stage** (version 1). Admission matches the first selected stage's slug to a task class, and the decision applies to every stage of the session. Use it when one model should run the whole session.
 - **One decision per stage, from each stage's slug** (version 2). Admission resolves every selected stage on its own: the Plan stage is routed by the rule for class `plan`, the Build stage by the rule for class `build`. Each task class picks one of the definition's stages; a class whose slug names no stage is an authoring error, and the message lists the available stage slugs. Unmatched stages always escalate, so the policy has no unmatched fallback.
@@ -125,11 +121,9 @@ A canary under version 2 targets the rule of one stage. Its share and its compar
 
 An application build from before version 2 cannot read a version 2 definition, or a definition of either version with a task class slug longer than 60 characters, including the revision that a session admitted under it is pinned to. Before rolling the app or workers back to such a build, restore a version 1 activation without such a slug so that new sessions stop pinning a revision the older build cannot read. Then let every session pinned to such a revision finish, or cancel it: the older build cannot load those sessions.
 
-Under session scope, MCP credential resolution still compares a routed run with the definition's own runtime, so a routed run whose model differs from it is refused (`42501`).
-
 ## Preview and inspect
 
-- Edit routing rules in Factory Definition and save the draft. Preview a task class slug against that saved draft, or under version 2 one of its stages. A change to the draft or active definition requires a fresh preview.
+- Edit routing rules in **Runtime & Releases** and save the draft. Preview a task class slug against that saved draft, or under version 2 one of its stages. A change to the draft or active definition requires a fresh preview.
 - Preview and admission share the same resolver. Preview uses the manager’s authority and the draft’s writer repository. An admitted session uses its own authority and writer repository.
 - Run Inspector reads the exact attempt’s routing receipt and original policy label. Factory managers can follow the retained benchmark evidence for the exact selected configuration.
 
@@ -153,8 +147,6 @@ A later save, in the editor or from another finding, keeps a rule's receipt only
 
 Every reader uses the receipt of the rule in question: the activation dialog lists each rule's evidence, a canary can target the class of any rule with a receipt, and Run Inspector shows the receipt of the rule that routed the attempt's stage.
 
-Apply the migration that keys receipts by rule before deploying the application build that reads them, and keep “Draft routing change” requests off the older build once it is applied. The newer build's request lookup needs the new column. On the older build, retrying a request whose receipt a later draft has since carried forward is refused, because the request id then matches the original and its copy; no draft or receipt changes.
-
 ## Reviewed activation
 
 - Use **Activate reviewed routing** on a saved draft with frozen benchmark evidence and a passing configuration test. Activation checks the expected head, requalifies every retained receipt (one per rule), and requalifies the exact targets against current factory authority. Rollback to a reviewed activation requalifies the same receipts.
@@ -171,10 +163,10 @@ Apply the migration that keys receipts by rule before deploying the application 
 
 ## Qualification drift and rollback
 
-- A reviewed route is qualified against its exact model, harness, worker runtime, sandbox connection, toolchain, benchmark suite, and scorer revision. Factory Definition shows which candidate or reviewed canary baseline needs a new comparison. Activation rechecks the evidence against current qualification and authority.
+- A reviewed route is qualified against its exact model, harness, worker runtime, sandbox connection, toolchain, benchmark suite, and scorer revision. **Runtime & Releases** shows which candidate or reviewed canary baseline needs a new comparison. Activation rechecks the evidence against current qualification and authority.
 - The worker evaluates supported canary metrics independently. Version 1 alerts on a pass-rate drop of at least 10 percentage points, or an increase of at least 25% in mean spend or attempt wall time per closed session. Each metric requires the canary's minimum support in both arms and comparable evidence with verified execution. Wallie retains the first breach for each metric with its sample counts, threshold, report, and the benchmark receipt of the canary class's rule.
 - Open a degradation alert to review the retained evidence and the exact baseline activation. An operator can restore a compatible prior activation after a passing smoke test for the current head. Rollback appends an activation for new admissions and retains the original decisions, cohorts, and comparisons.
-- Factory Definition requires a different revision for rollback. This guard also applies when multiple legacy activations share a revision.
+- **Runtime & Releases** requires a different revision for rollback. This guard also applies when multiple legacy activations share a revision.
 
 ## Rollout criteria
 

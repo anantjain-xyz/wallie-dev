@@ -42,20 +42,11 @@ A user-triggered privileged route must:
 3. Require the role appropriate for the operation.
 4. Only then create or call an admin-backed service.
 5. Scope every user-derived admin query to the already-authorized workspace.
-   The manager maintenance reaper currently violates this rule, as called out
-   below.
 6. Repeat identity, workspace, version, or state predicates inside the final
    transactional RPC when the mutation must be atomic.
 
 Return not-found for cross-workspace resource probes where revealing existence
 would cross the tenant boundary.
-
-The manager-triggered maintenance path is a current exception to this pattern.
-It scopes stall detection and Linear reconciliation to the authorized
-workspace, but invokes sandbox reaping without a workspace filter. The reaper
-can therefore inspect and stop eligible Wallie-known resources for other
-workspaces. Do not treat workspace-manager authorization on that endpoint as a
-tenant-scoped reaper boundary.
 
 The worker is different: it is an infrastructure principal and uses the admin
 client directly across pipelines and stages, sessions, jobs, runs, messages,
@@ -235,23 +226,19 @@ frequently edited function such as `claim_next_agent_job` only to add a guard.
 
 `session_source_deliveries` is the durable source record of every attempt
 (bundle, fallback, source identity) and is referenced by checkpoint publication
-and Git lineage. It no longer drives pull requests, which are owned by
-`session_pr_sync`. The legacy per-attempt PR queue has been retired, along with its stub RPCs,
-queue columns and delivered-ref guard. A changed source must keep its digest and
-either its checkpoint object or its fallback bytes
+and Git lineage. `session_pr_sync` owns pull requests. A changed source must
+keep its digest and either its checkpoint object or its fallback bytes
 (`session_source_deliveries_check`). Source records are written only by
 `prepare_run_source_and_checkpoint_publication`, which calls
 `internal.prepare_session_source_delivery`; source preparation is not exposed
-through the Data API. The unused `title` and `body` columns, which only the
-retired queue read, have been dropped, and so has
-`prepare_session_source_and_checkpoint_publication`, the RPC that took them.
+through the Data API.
 
 Service-role RPCs such as atomic session creation or job claim do not replace
 route authorization. They own atomicity after a trusted caller has established
 who may request the operation.
 
 For these flows, the supported service-role surface is deliberately narrow:
-`claim_next_agent_job(integer)` owns worker scheduling and workspace-capacity
+`claim_next_agent_job(boolean, integer, text)` owns worker scheduling and workspace-capacity
 enforcement, while `create_session_with_first_job(...)` allocates the workspace
 session number in the same transaction that creates the session, first job, and
 first run.
@@ -279,14 +266,9 @@ Dropping an old overload and creating a new one in one migration is acceptable
 only when no deployed caller still requires the old signature and grants are
 reapplied explicitly.
 
-Sandbox connection mutations follow that rule for the retired Vercel lock:
-`workspace_sandbox_connection_mutations` plus
-`begin_sandbox_connection_mutation(workspace_id, provider)` is the only
-mutation-lock mechanism. The dual-lock compatibility window with
-`workspace_vercel_sandbox_connection_mutations` /
-`begin_vercel_sandbox_connection_mutation` ended after the legacy endpoint was
-retired; deploy application code that no longer calls the legacy RPC before
-applying the schema drop so no old instance races the removal.
+Sandbox connection mutations take one lock:
+`begin_sandbox_connection_mutation(workspace_id, provider)` on
+`workspace_sandbox_connection_mutations`.
 
 ## Squashing the migration chain
 
@@ -408,11 +390,5 @@ substitute for applying the migration or exercising Postgres identities.
 - Some privileged paths use the admin client for reads that an already
   authenticated RLS client could perform.
 - A temporary loose Supabase client remains in production call paths.
-- Manager-triggered maintenance scopes stall and Linear work to one workspace
-  but runs sandbox reaping globally.
-- Definer function grants are inventoried in CI, but table grants and RLS
-  policies have no equivalent applied-schema inventory.
-- Most migration tests inspect source text; the transactional session-creation
-  pgTAP suite is the main current database-executed authorization model.
 
 Treat these as migration targets. Do not copy them into new code as precedent.

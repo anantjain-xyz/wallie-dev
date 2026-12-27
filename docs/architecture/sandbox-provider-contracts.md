@@ -17,6 +17,10 @@ Every production provider implements:
   an agent; source delivery records its resource reservation and connection revision.
 - `listRunning`: discover live Wallie-owned resources within the provider's
   supported scope.
+- `hasRecoverableSource`: read-only check; `false` proves the sandbox no longer
+  retains its source filesystem.
+- `findAcquisition`: find sandboxes created for a reserved operation ID, for
+  cleanup when no provider ID was recorded.
 - `stopById`: idempotently request cleanup of a known resource.
 - `validate`: check connection credentials without starting a session job, and say
   whether a failure means the provider refused them (`rejected`).
@@ -136,9 +140,10 @@ After the provider allocates a resource:
 
 On an ordinary ownership-callback or later setup failure, the provider must stop
 the sandbox before propagating the error. A process death after provider
-allocation but before the callback records the ID is different: Wallie has no
-durable identifier for discovery, so the reaper cannot recover that resource.
-It relies on provider TTL or operator cleanup.
+allocation but before the callback records the ID is different: the reaper
+matches recorded provider IDs, so it cannot recover that resource. Provider TTL
+bounds it, and maintenance looks it up by its reserved operation ID after
+`recovery_after`.
 
 ## Connections and revisions
 
@@ -157,10 +162,7 @@ It relies on provider TTL or operator cleanup.
   `workspace_sandbox_connection_mutations` lock exclusively. Concurrent
   mutations for the same workspace/provider are mutually exclusive; active
   jobs, runs, capability checks, and Codex device-auth flows also block unsafe
-  connection changes. The legacy Vercel-only lock table and
-  `begin_vercel_sandbox_connection_mutation` RPC were removed after the
-  provider-neutral API became the sole caller (deploy app instances that no
-  longer call the legacy RPC before applying that schema drop).
+  connection changes.
 - Saving rotated credentials normally cleans up owned sandboxes from the
   previous revision first. If a stored Daytona custom endpoint no longer passes
   the current allowlist or URL policy, the cleanup loader returns no usable
@@ -183,10 +185,10 @@ It relies on provider TTL or operator cleanup.
   selected.
 
 **Vercel target discovery.** In onboarding or Workspace → Integrations → Sandbox, paste the
-Vercel token and choose **Find teams**, then select a named team and project.
-Lookup only lists targets accessible to that token; it does not save or replace
+Vercel token. Wallie looks up its teams automatically; select a named team and
+project. Lookup only lists targets accessible to that token; it does not save or replace
 the connection. If a restricted token can access the target but cannot list
-teams or projects, use **Enter IDs manually**. Copy the
+teams or projects, use **Enter IDs instead**. Copy the
 [Team ID](https://vercel.com/docs/accounts#find-your-team-id) from Team Settings →
 General and the
 [Project ID](https://vercel.com/docs/project-configuration/general-settings#project-id)
@@ -308,10 +310,10 @@ A provider change is incomplete until it covers:
 
 ## Known implementation gaps
 
-- Only the driver loader is centrally exhaustive. Provider switches are
-  duplicated across storage, readiness, UI, auth, and cleanup.
-- Provider discovery and cleanup result types do not distinguish confirmed stop
-  from best-effort attempted stop.
+- `SANDBOX_PROVIDER_CONTRACTS` (`src/lib/sandbox/provider-contract.ts`) is
+  exhaustive over providers, but provider switches remain in connection
+  storage and routes, readiness and UI. A new driver that compiles can still
+  miss one.
 - Sandboxes allocated before their provider ID is recorded cannot be discovered
   by the reaper and depend on provider TTL or operator cleanup.
 - Policy-rejected stored Daytona endpoints cause rotation to skip cleanup of the
@@ -319,11 +321,7 @@ A provider change is incomplete until it covers:
   endpoint.
 - Successful capability checks have no wall-clock freshness policy.
 - Native Cloudflare deployment bundles and tests the complete provider graph;
-  live qualification of all twelve combinations remains a release gate.
-
-These gaps motivate a future canonical provider registry. Until it exists, use
-the checklist above as the review contract and do not infer completeness from a
-new driver compiling.
+  live qualification of every agent and sandbox combination remains a release gate.
 
 ## Proof
 
