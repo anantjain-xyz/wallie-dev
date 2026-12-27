@@ -748,7 +748,7 @@ it.each([
       expect(vi.mocked(sweepStalledRuns).mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(cleanupExpiredSessionAttachments).mock.invocationCallOrder[0],
       );
-      expect(drainRunExports).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(drainRunExports).toHaveBeenCalledExactlyOnceWith(admin, { sliceMs: 20_000 });
       expect(rpc.mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(drainRunExports).mock.invocationCallOrder[0],
       );
