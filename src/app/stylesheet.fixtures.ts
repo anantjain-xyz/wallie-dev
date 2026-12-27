@@ -527,10 +527,10 @@ function product(lists: string[][]): string[] {
   );
 }
 
-/** Every JSX element in the shipped files. */
-export function jsxSites(): JsxSite[] {
+/** Every JSX element in the shipped files, or in the given ones. */
+export function jsxSites(paths = sourceFiles(/\.tsx$/)): JsxSite[] {
   const sites: JsxSite[] = [];
-  for (const path of sourceFiles(/\.tsx$/)) {
+  for (const path of paths) {
     const text = readFileSync(path, "utf8");
     const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const constants = new Map<string, ts.Expression>();
