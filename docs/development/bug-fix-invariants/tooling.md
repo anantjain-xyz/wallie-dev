@@ -174,9 +174,9 @@ How to read this: [README](README.md).
 ### 3e2dc560-1: Email links land on the app root without sign-in parameters
 
 - Fix: [`3e2dc560`](https://github.com/anantjain-xyz/wallie-dev/commit/3e2dc56058d842a2ab43547bc0815f3130be48ff) ([#181](https://github.com/anantjain-xyz/wallie-dev/pull/181))
-- Invariant: For every return path outside /w/ or invitation token and every emailed token hash, each link and each printed address in the magic-link and invitation emails opens /auth/confirm on the app origin, which verifies that hash with the right type and redirects to the requested page.
+- Invariant: For every return path outside /w/ or invitation token and every emailed token hash, each link and each printed address in the magic-link, sign-up confirmation and invitation emails opens /auth/confirm on the app origin, which verifies that hash with the right type and redirects to the requested page.
 - Root cause: callback-parameters-lost
-- Test: `src/lib/verification/auth-email-links.invariants.test.ts`, “auth email links > signs in from every link and printed address of the magic-link email with the emailed token hash and returns to the requested page”
+- Test: `src/lib/verification/auth-email-links.invariants.test.ts`, “auth email links > signs in from every link and printed address of the %s email with the emailed token hash and returns to the requested page”
   - With the bug back: `Counterexample: ["/0","00a00a000aa00a0a0a00aa00a000aa0aaa00aaa0a0aaa0a0aaa0a000"]`
 - Test: `src/lib/verification/auth-email-links.invariants.test.ts`, “auth email links > accepts every link and printed address of the invitation email with the emailed token hash and opens that invitation”
   - With the bug back: `Counterexample: ["--aaa---aa--a-a-aa--a-aa---a-------a-a----a","0a00aaa0aaa0a0aa0aaaaa0aa0000aa0000aaa0aa00a00aa0a000a00"]`

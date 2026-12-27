@@ -72,28 +72,42 @@ describe("auth email links", () => {
   afterAll(() => vi.unstubAllEnvs());
 
   // Fix: 3e2dc560 (#181)
-  it("signs in from every link and printed address of the magic-link email with the emailed token hash and returns to the requested page", async () => {
-    const template = read("supabase/templates/auth/magic_link.html");
-    await fc.assert(
-      fc.asyncProperty(nextPath, token, async (next, tokenHash) => {
-        mocked.signInWithOtp.mockReset().mockResolvedValue({ error: null });
-        const body = new FormData();
-        body.set("email", "member@example.test");
-        body.set("next", next);
-        await POST(new NextRequest(`${origin}/auth/email`, { body, method: "POST" }));
-        const { emailRedirectTo } = mocked.signInWithOtp.mock.calls[0][0].options;
-        const urls = links(template, emailRedirectTo, tokenHash, "magiclink");
-        expect(urls.length).toBeGreaterThan(0);
-        for (const href of urls) {
-          expect(await follow(href)).toEqual({
-            location: `${origin}${next}`,
-            verified: [[{ token_hash: tokenHash, type: "email" }]],
-          });
-        }
-      }),
-      { numRuns: 40 },
-    );
-  });
+  // Supabase Auth sends confirmation.html instead to a new address while email confirmations are on.
+  it.each([
+    ["magic-link", "magic_link", "magiclink"],
+    ["confirmation", "confirmation", "signup"],
+  ])(
+    "signs in from every link and printed address of the %s email with the emailed token hash and returns to the requested page",
+    async (_, file, verifyType) => {
+      const template = read(`supabase/templates/auth/${file}.html`);
+      await fc.assert(
+        fc.asyncProperty(nextPath, token, async (next, tokenHash) => {
+          mocked.signInWithOtp.mockReset().mockResolvedValue({ error: null });
+          const body = new FormData();
+          body.set("email", "member@example.test");
+          body.set("next", next);
+          await POST(new NextRequest(`${origin}/auth/email`, { body, method: "POST" }));
+          const { emailRedirectTo } = mocked.signInWithOtp.mock.calls[0][0].options;
+          const urls = links(template, emailRedirectTo, tokenHash, verifyType);
+          expect(urls.length).toBeGreaterThan(0);
+          for (const href of urls) {
+            expect(await follow(href)).toEqual({
+              location: `${origin}${next}`,
+              verified: [[{ token_hash: tokenHash, type: "email" }]],
+            });
+          }
+        }),
+        { numRuns: 40 },
+      );
+    },
+  );
+
+  it.each(["magic_link", "confirmation"])(
+    "shows the code that the sign-in screen asks for in the %s email",
+    (name) => {
+      expect(read(`supabase/templates/auth/${name}.html`)).toMatch(/>\s*\{\{ \.Token \}\}\s*</);
+    },
+  );
 
   // Fix: 3e2dc560 (#181)
   it("accepts every link and printed address of the invitation email with the emailed token hash and opens that invitation", async () => {
