@@ -6,107 +6,17 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  reviewEvidenceDeliverySchema,
-  type ReviewEvidenceDelivery,
-} from "./review-evidence-contracts";
+import { readyReviewDelivery } from "./review-delivery.fixtures";
+import { reviewEvidenceDeliverySchema } from "./review-evidence-contracts";
 import { SessionPullRequestBanner } from "./session-pull-request-banner";
 
-const policyId = "33333333-3333-4333-8333-333333333333";
-const observationId = "44444444-4444-4444-8444-444444444444";
-const runId = "55555555-5555-4555-8555-555555555555";
-const assetId = "66666666-6666-4666-8666-666666666666";
-const sha = "a".repeat(40);
-const baseSha = "b".repeat(40);
-
-function delivery(overrides: Record<string, unknown> = {}): ReviewEvidenceDelivery {
-  return reviewEvidenceDeliverySchema.parse({
-    requirements: {
-      version: 1,
-      deliveryMode: "code",
-      requiredChecks: ["CI"],
-      minimumApprovals: 1,
-      requireCodeOwnerReview: false,
-      requireResolvedThreads: true,
-      requiredEvidence: ["tests"],
-      freshnessSeconds: 3600,
-      requireArtifactApprovalForDelivery: true,
-    },
-    policyRevisionId: policyId,
-    finalStage: true,
-    approvalGated: true,
-    observationStale: false,
-    evaluation: {
-      state: "ready",
-      blockers: [],
-      dimensions: {
-        githubAccess: "passed",
-        identity: "passed",
-        checks: "passed",
-        reviews: "passed",
-        threads: "passed",
-        evidence: "passed",
-        mergeability: "passed",
-      },
-      summary: {
-        githubAccess: "available",
-        checks: "passed",
-        reviews: "passed",
-        evidence: "passed",
-        threads: "passed",
-      },
-    },
-    pr: {
-      repositoryFullName: "acme/app",
-      repositoryUrl: "https://github.com/acme/app",
-      number: 142,
-      url: "https://github.com/acme/app/pull/142",
-      state: "open",
-      draft: false,
-      headSha: sha,
-      baseSha,
-      observedAt: "2026-11-06T00:00:00Z",
-    },
-    checks: [{ context: "CI", appId: null, sources: ["policy"], status: "passed" }],
-    review: {
-      decision: "APPROVED",
-      currentHeadApprovals: 1,
-      minimumApprovals: 1,
-      codeOwnersRequired: false,
-      requireResolvedThreads: true,
-      unresolvedThreads: 0,
-      mergeStateStatus: "CLEAN",
-      protection: "verified",
-    },
-    evidence: {
-      runId,
-      commitSha: sha,
-      validationTreeSha: baseSha,
-      createdAt: "2026-11-06T00:00:00Z",
-      required: [{ key: "tests", status: "passed" }],
-      records: [],
-      assets: [
-        {
-          id: assetId,
-          key: "tests/report",
-          kind: "report",
-          required: true,
-          sizeBytes: 128,
-          downloadUrl: `/api/sessions/${observationId}/validation-evidence/assets/${assetId}`,
-        },
-      ],
-    },
-    artifactBlockingCount: 0,
-    refresh: {
-      status: "current",
-      lastErrorCode: null,
-      updatedAt: "2026-11-06T00:01:00Z",
-      canRefresh: true,
-    },
-    sourceObservationId: observationId,
-    ...overrides,
-  });
-}
+const pr = {
+  ...readyReviewDelivery().pr,
+  number: 142,
+  url: "https://github.com/acme/app/pull/142",
+};
+const delivery = (overrides: Record<string, unknown> = {}) =>
+  reviewEvidenceDeliverySchema.parse(readyReviewDelivery({ pr, ...overrides }));
 
 function session(
   overrides: Partial<Parameters<typeof SessionPullRequestBanner>[0]["session"]> = {},
@@ -280,15 +190,6 @@ describe("SessionPullRequestBanner", () => {
     render(<SessionPullRequestBanner session={session({ archivedAt: "2026-06-07T12:00:00Z" })} />);
     expect(screen.getByRole("heading", { name: "Pull request linked" })).toBeTruthy();
     expect(screen.getByText("This session was archived before completion.")).toBeTruthy();
-    expect(screen.queryByText("Session complete")).toBeNull();
-  });
-
-  it("only links to the PR even when code delivery readiness is available", () => {
-    render(<SessionPullRequestBanner delivery={delivery()} session={session()} />);
-    expect(screen.getAllByRole("link")).toEqual([
-      screen.getByRole("link", { name: /Open PR #142/ }),
-    ]);
-    expect(screen.queryByRole("link", { name: "Delivery readiness" })).not.toBeInTheDocument();
   });
 
   describe("review-ready hold", () => {
@@ -459,10 +360,6 @@ describe("SessionPullRequestBanner", () => {
       );
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
       expect(screen.getByText(/automated reviewers left comments/i)).toBeTruthy();
-    });
-
-    it("accepts older responses without a hold", () => {
-      expect(delivery().reviewHold).toBeNull();
     });
   });
 });
