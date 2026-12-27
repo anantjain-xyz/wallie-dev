@@ -95,10 +95,18 @@ it.each([
 it.each([
   [new GitHubAccessError(), "missing"],
   [new GitHubResourceBoundsError(), "unsupported"],
-  [new Error("Connection reset"), "unavailable"],
 ] as const)("classifies comparison transport failures", async (error, status) => {
   vi.mocked(createGitHubResourceReader).mockRejectedValue(error);
   await expect(readFactoryJudgeCodeDiff(source, new AbortController().signal)).resolves.toEqual({
     status,
+  });
+});
+
+it("keeps the cause of an unavailable comparison for its caller", async () => {
+  const cause = new Error("Connection reset");
+  vi.mocked(createGitHubResourceReader).mockRejectedValue(cause);
+  await expect(readFactoryJudgeCodeDiff(source, new AbortController().signal)).resolves.toEqual({
+    status: "unavailable",
+    cause,
   });
 });

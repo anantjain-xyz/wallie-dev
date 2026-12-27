@@ -1,11 +1,15 @@
 import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { isFactoryDefinitionText } from "@/lib/factory-definitions/text";
-import { createGitHubResourceReader } from "@/lib/factory-context/github-source";
+import {
+  createGitHubResourceReader,
+  GitHubTransientError,
+} from "@/lib/factory-context/github-source";
 import { readFactoryJudgeCodeDiff } from "@/lib/factory-evaluations/exact-diff";
 import {
   trustedPromptValue,
@@ -14,7 +18,9 @@ import {
 } from "@/lib/pipeline/prompt-safety";
 import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
 import type { Database } from "@/lib/supabase/database.types";
+import { isTransientDatabaseError } from "@/lib/supabase/transient-error";
 import { evaluateExactRunValidationEvidence } from "@/lib/validation-evidence/read-run-evidence";
+import { redactedLogError } from "@/lib/worker/log-error";
 
 import { createOpenAiReadOnlyInference } from "./foreman-openai";
 import { createOpenRouterReadOnlyInference } from "./foreman-openrouter";
@@ -117,6 +123,8 @@ const instructions = trustedPromptValue(
 
 const metadataDeadline = 5_000;
 const maximumReviewMs = 90_000;
+/** Waits before re-reading the source after a transient failure, within the review deadline. */
+const sourceRetryDelaysMs = [2_000, 10_000];
 const maximumGitMetadataBytes = 256 * 1024;
 const maximumReviewDiffBytes = 30 * 1024;
 
@@ -131,6 +139,16 @@ function permitArgs(permit: ReviewPermit, key: string) {
     p_review_run_id: permit.reviewRunId,
     p_permit: key,
   };
+}
+
+/** Source drift, a refusal or a missing row fails every read, so only these are retried. */
+function isTransientSourceError(error: unknown): boolean {
+  if (error instanceof GitHubTransientError) return true;
+  // A read's own shorter deadline; the review deadline is checked before this.
+  if (error instanceof DOMException && error.name === "TimeoutError") return true;
+  if (error instanceof Error) return isTransientSourceError(error.cause);
+  // PostgREST errors are plain objects.
+  return typeof error === "object" && error !== null && isTransientDatabaseError(error);
 }
 
 async function readReviewSource(
@@ -168,7 +186,9 @@ async function readReviewSource(
     repository.error ||
     repository.data.full_name.toLowerCase() !== permit.repositoryFullName.toLowerCase()
   ) {
-    throw new Error("The exact review repository or checkpoint is unavailable.");
+    throw new Error("The exact review repository or checkpoint is unavailable.", {
+      cause: checkpoint.error ?? repository.error ?? undefined,
+    });
   }
   const installation = await admin
     .from("github_installations")
@@ -178,7 +198,8 @@ async function readReviewSource(
     .eq("suspended", false)
     .abortSignal(signal)
     .single();
-  if (installation.error) throw new Error("The exact review installation is unavailable.");
+  if (installation.error)
+    throw new Error("The exact review installation is unavailable.", { cause: installation.error });
   const github = {
     installationId: installation.data.installation_id,
     repositoryId: repository.data.repo_id,
@@ -226,7 +247,8 @@ async function readReviewSource(
     evidence.some(({ status }) => status !== "passed")
   ) {
     throw new Error(
-      "The complete exact review diff and required retained evidence are unavailable.",
+      `The complete exact review diff (${diff.status}) and required retained evidence (${evidence.map(({ key, status }) => `${key}: ${status}`).join(", ")}) are unavailable.`,
+      { cause: diff.status === "unavailable" ? diff.cause : undefined },
     );
   }
   return { diff: diff.text, evidence };
@@ -253,8 +275,14 @@ async function executeReview(admin: Admin, permit: ReviewPermit, key: string, si
   const args = permitArgs(permit, key);
   const fail = async (
     reason: "source_unavailable" | "provider_unavailable" | "budget_exhausted" | "invalid_report",
+    cause?: unknown,
   ) => {
     signal.throwIfAborted();
+    if (cause !== undefined)
+      console.warn(`[exact-review] failed: ${reason}`, {
+        reviewId: permit.reviewId,
+        error: redactedLogError(cause),
+      });
     const result = await admin
       .rpc("fail_factory_workflow_exact_review", {
         ...args,
@@ -277,19 +305,31 @@ async function executeReview(admin: Admin, permit: ReviewPermit, key: string, si
     return;
   }
 
-  let source;
-  try {
-    if (
-      profile.data.priorReview &&
-      (profile.data.priorReview.checkpointRunId === permit.checkpointRunId ||
-        profile.data.priorReview.commitSha !== profile.data.inputSha)
-    ) {
-      throw new Error("The prior review belongs to another repair input.");
-    }
-    source = await readReviewSource(admin, permit, profile.data, signal);
-  } catch {
-    await fail("source_unavailable");
+  if (
+    profile.data.priorReview &&
+    (profile.data.priorReview.checkpointRunId === permit.checkpointRunId ||
+      profile.data.priorReview.commitSha !== profile.data.inputSha)
+  ) {
+    await fail("source_unavailable", "The prior review belongs to another repair input.");
     return;
+  }
+  let source;
+  for (let attempt = 0; !source; attempt++) {
+    try {
+      source = await readReviewSource(admin, permit, profile.data, signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      const wait = sourceRetryDelaysMs[attempt];
+      if (wait === undefined || !isTransientSourceError(error)) {
+        await fail("source_unavailable", error);
+        return;
+      }
+      console.warn("[exact-review] will read the source again", {
+        reviewId: permit.reviewId,
+        error: redactedLogError(error),
+      });
+      await delay(wait, undefined, { signal });
+    }
   }
 
   const active = await admin
@@ -298,7 +338,7 @@ async function executeReview(admin: Admin, permit: ReviewPermit, key: string, si
   if (active.error) throw new Error("The exact review permit could not be verified.");
   signal.throwIfAborted();
   if (active.data !== true) {
-    await fail("source_unavailable");
+    await fail("source_unavailable", "The exact review permit is no longer active.");
     return;
   }
   const maxOutputTokens = Math.min(4096, permit.reservedTokens);
@@ -394,7 +434,8 @@ async function executeReview(admin: Admin, permit: ReviewPermit, key: string, si
     return;
   }
   if (stored.error) throw new Error("The exact review report could not be recorded.");
-  if (stored.data === null) await fail("source_unavailable");
+  if (stored.data === null)
+    await fail("source_unavailable", "The review source changed before the report was recorded.");
 }
 
 /** Claim at most one permit. An interrupted call is settled by native expiry. */
