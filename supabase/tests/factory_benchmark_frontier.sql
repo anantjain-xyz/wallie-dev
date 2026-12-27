@@ -4,7 +4,6 @@ select no_plan();
 set local request.jwt.claim.role = 'service_role';
 
 \ir fixtures/factory_benchmark_frontier.psql
-\ir fixtures/stage_routing_lifecycle_legacy.psql
 
 create function pg_temp.freeze_frontier(p_slot integer,p_definitions integer[],p_repetitions integer,
   p_scored boolean default true,p_policy_revision_id uuid default null)
@@ -29,9 +28,8 @@ create function pg_temp.configure_frontier(p_slot integer,p_cap integer) returns
 $$;
 create function pg_temp.read_frontier(p_slot integer default 80,p_limit integer default 50,p_after text default null,
   p_floor integer default 8000,p_minimum integer default 2) returns jsonb language sql as $$
-  select pg_temp.stage_routing_parity('read frontier', format(
-    'select public.read_factory_benchmark_frontier(%L,%L,%L,%L,null,%L,%s,%s,%s)',
-    workspace_id,factory_id,pg_temp.live_id(p_slot),owner_id,p_after,p_limit,p_floor,p_minimum))
+  select public.read_factory_benchmark_frontier(workspace_id,factory_id,pg_temp.live_id(p_slot),owner_id,null,
+    p_after,p_limit,p_floor,p_minimum)
   from live_scope;
 $$;
 create function pg_temp.frontier_result(p_order integer,p_slot integer default 80) returns jsonb language sql as $$
@@ -42,9 +40,12 @@ $$;
 select is(pg_temp.freeze_frontier(80,array[101,102,103,104,105],5)->>'expectedTrialCount','25','the shared task and five repetitions freeze exactly');
 select is(pg_temp.freeze_frontier(82,array[101,102],2,false)->>'expectedTrialCount','4','an unscored frozen comparison is retained');
 select is(pg_temp.read_frontier(82)#>>'{recommendation,reason}','no_scorer','an unscored comparison cannot recommend');
-select throws_ok($$select pg_temp.read_frontier(p_floor => 10001)$$,'22023',null,'the exact floor bounds are enforced in SQL');
-select throws_ok($$select pg_temp.read_frontier(p_minimum => 1)$$,'22023',null,'the minimum resolved policy cannot drop below two');
-select throws_ok($$select pg_temp.read_frontier(p_after => repeat('a',64))$$,'22023',null,'a cursor must resolve within the requested matrix');
+select throws_ok($$select pg_temp.read_frontier(p_floor => 10001)$$,'22023','Invalid benchmark frontier policy or page.',
+  'the exact floor bounds are enforced in SQL');
+select throws_ok($$select pg_temp.read_frontier(p_minimum => 1)$$,'22023','Invalid benchmark frontier policy or page.',
+  'the minimum resolved policy cannot drop below two');
+select throws_ok($$select pg_temp.read_frontier(p_after => repeat('a',64))$$,'22023','Invalid benchmark frontier cursor.',
+  'a cursor must resolve within the requested matrix');
 select throws_ok($$select public.read_factory_benchmark_frontier(workspace_id,factory_id,pg_temp.live_id(80),pg_temp.live_id(975))
   from live_scope$$,'42501',null,'the frontier shares current factory manager access');
 select throws_ok($$select public.read_factory_benchmark_frontier(workspace_id,factory_id,pg_temp.live_id(80),owner_id,pg_temp.live_id(975))
@@ -540,12 +541,11 @@ from public.sandbox_capability_checks capability cross join review_candidate rev
 join public.factory_definition_drafts draft on draft.id=review.draft_id where capability.id=pg_temp.live_id(51);
 create function pg_temp.activate_reviewed_routing(p_expected bigint, p_actor uuid default pg_temp.live_id(1))
 returns jsonb language sql as $$
-  select pg_temp.stage_routing_parity('activate reviewed routing', format(
-    'select public.activate_reviewed_factory_routing(%L,%L,%L,%s,%L,array[''vercel''],array[''agentCli''])',
-    scope.workspace_id,scope.factory_id,p_actor,p_expected,review.draft_id), array['activationId','revisionId','createdAt'])
+  select public.activate_reviewed_factory_routing(scope.workspace_id,scope.factory_id,p_actor,p_expected,review.draft_id,
+    array['vercel'],array['agentCli'])
   from live_scope scope cross join review_candidate review
 $$;
-select throws_ok($$select pg_temp.activate_reviewed_routing(3,pg_temp.live_id(2))$$, '42501', null,
+select throws_ok($$select pg_temp.activate_reviewed_routing(3,pg_temp.live_id(2))$$, '42501', 'Active workspace manager required.',
   'a factory viewer cannot activate the reviewed proposal');
 select throws_ok($$select pg_temp.activate_reviewed_routing(3)$$, 'PT422',
   'A current passing smoke test is required for the exact factory candidate.',
@@ -557,11 +557,12 @@ select draft.workspace_id,draft.factory_id,'draft',draft.id,draft.canonical_dige
 from public.factory_definition_drafts draft join review_candidate review on review.draft_id=draft.id;
 create temp table reviewed_activation as select pg_temp.activate_reviewed_routing(3) as result;
 select ok((select result->>'activationNumber' = '4' and result->>'previousActivationNumber' = '3'
-  and result->>'previousRevisionId' = pg_temp.live_id(300)::text and result->>'createdAt' is not null from reviewed_activation),
+  and result->>'previousRevisionId' = pg_temp.live_id(300)::text and result->>'createdAt' is not null
+  and result->>'draftId' = review.draft_id::text from reviewed_activation cross join review_candidate review),
   'reviewed activation appends the exact candidate and previous head');
 select is((select benchmark_evidence_draft_id from public.factory_routing_activations where workspace_id=pg_temp.live_id(11)),
   (select draft_id from review_proposal),'activation pins the original immutable proposal underneath the edited draft');
-select throws_ok($$select pg_temp.activate_reviewed_routing(3)$$, 'PT409', null,
+select throws_ok($$select pg_temp.activate_reviewed_routing(3)$$, 'PT409', 'The active definition changed. Reload the factory before retrying.',
   'a competing writer with the same expected head cannot activate');
 
 create function pg_temp.create_reviewed_override(p_request integer, p_reason text,
@@ -645,8 +646,6 @@ select throws_ok($$select pg_temp.create_reviewed_override(322,'Missing credenti
   'an unavailable reviewed route escalates without granting a baseline or override execution');
 insert into public.user_codex_credentials(user_id,credential_type,encrypted_credential)
 values (pg_temp.live_id(1),'platform_api_key','synthetic-routing-key');
-
--- Worker enforcement assertions
 
 update public.agent_jobs set created_at = '-infinity'
 where id=(select job_id from reviewed_active_run);
@@ -751,10 +750,8 @@ $$;
 create function pg_temp.activate_routing_canary(
   p_expected bigint, p_draft_id uuid, p_class uuid default pg_temp.live_id(201), p_bps integer default 5000
 ) returns jsonb language sql as $$
-  select pg_temp.stage_routing_parity('activate routing canary', format(
-    'select public.activate_factory_routing_canary(%L,%L,%L,%s,%L,array[''vercel''],array[''agentCli''],%L,%s)',
-    scope.workspace_id,scope.factory_id,scope.owner_id,p_expected,p_draft_id,p_class,p_bps),
-    array['activationId','revisionId','createdAt']) from live_scope scope
+  select public.activate_factory_routing_canary(scope.workspace_id,scope.factory_id,scope.owner_id,p_expected,p_draft_id,
+    array['vercel'],array['agentCli'],p_class,p_bps) from live_scope scope
 $$;
 create temp table incompatible_canary_draft as
 select pg_temp.save_frontier_routing_edit(draft_id,'{agent,concurrencyLimit}','3',4,draft_id) as draft_id from canary_review_draft;
@@ -767,9 +764,11 @@ set draft_id=pg_temp.save_frontier_routing_edit(incompatible.draft_id,'{agent,co
 from incompatible_canary_draft incompatible;
 select pg_temp.seed_canary_activation_checks(draft_id,4) from canary_review_draft;
 select throws_ok($$select pg_temp.activate_routing_canary(4,draft_id,p_bps=>10000) from canary_review_draft$$,
-  '22023',null,'a canary cannot silently start with every task assigned to the candidate');
+  '22023','Select a task class and a candidate enrollment between 1 and 9999 basis points.',
+  'a canary cannot silently start with every task assigned to the candidate');
 select throws_ok($$select pg_temp.activate_routing_canary(4,draft_id,pg_temp.live_id(299)) from canary_review_draft$$,
-  'PT422',null,'canary designation requires the reviewed benchmark rule for the admitted task class');
+  'PT422','Select the workflow’s first task class with exact reviewed benchmark evidence.',
+  'canary designation requires the reviewed benchmark rule for the admitted task class');
 create temp table routing_canary_rollout as
 select pg_temp.activate_routing_canary(4,draft_id) as result from canary_review_draft;
 select ok((select canary.activation_number=5 and canary.baseline_activation_number=4 and canary.candidate_bps=5000
@@ -777,7 +776,7 @@ select ok((select canary.activation_number=5 and canary.baseline_activation_numb
   and canary.baseline_revision_id=(result->>'previousRevisionId')::uuid
   from public.factory_routing_canaries canary cross join routing_canary_rollout),
   'one reviewed designation pins the exact baseline, candidate, class allocation and support');
-select throws_ok($$select pg_temp.activate_routing_canary(4,draft_id) from canary_review_draft$$,'PT409',null,
+select throws_ok($$select pg_temp.activate_routing_canary(4,draft_id) from canary_review_draft$$,'PT409','The active definition changed. Reload the factory before retrying.',
   'another writer using the old expected head cannot replace the canary');
 
 -- Select exact participant IDs for both arms to avoid a probabilistic test.
@@ -889,7 +888,7 @@ create temp table later_canary_draft as
 select pg_temp.save_frontier_routing_edit(draft_id,'{modelRouting,taskClasses,0,name}','"Later canary"',5,null) as draft_id
 from canary_review_draft;
 select pg_temp.seed_canary_activation_checks(draft_id,5) from later_canary_draft;
-select throws_ok($$select pg_temp.activate_routing_canary(5,draft_id) from later_canary_draft$$,'PT422',null,
+select throws_ok($$select pg_temp.activate_routing_canary(5,draft_id) from later_canary_draft$$,'PT422','The previous activation already contains a canary and cannot be used as a single baseline.',
   'an already split prior activation cannot silently become a single baseline');
 select is(pg_temp.submit_canary_task(),(select session_id from canary_admitted_session),
   'a rejected later canary does not change a committed cohort');
@@ -921,8 +920,6 @@ select throws_ok($$select pg_temp.use_shadow_canary_control()$$,'PT422',
   'a shadow control must retain the actual base personal credential authority');
 insert into public.user_codex_credentials(user_id,credential_type,encrypted_credential)
 values (pg_temp.live_id(1),'platform_api_key','synthetic-routing-key');
-
--- Observed canary outcome assertions
 
 create temp table canary_observed_attempts as
 select assigned.session_id, assigned.arm, fixture.*, scope.workspace_id,
@@ -1183,22 +1180,21 @@ set local request.jwt.claim.role='service_role';
 create function pg_temp.restore_prior_routing(
   p_expected bigint,p_target bigint,p_revision uuid,p_actor uuid default pg_temp.live_id(1)
 ) returns public.factory_definition_activations language sql as $$
-  select jsonb_populate_record(null::public.factory_definition_activations,
-    pg_temp.stage_routing_parity('restore prior routing', format(
-      'select to_jsonb(public.rollback_factory_routing_activation(%L,%L,%L,%s,%s,%L,array[''vercel''],array[''agentCli'']))',
-      scope.workspace_id,scope.factory_id,p_actor,p_expected,p_target,p_revision), array['id','created_at']))
+  select public.rollback_factory_routing_activation(scope.workspace_id,scope.factory_id,p_actor,p_expected,p_target,
+    p_revision,array['vercel'],array['agentCli'])
   from live_scope scope
 $$;
 select throws_ok($$select public.rollback_factory_definition(scope.workspace_id,scope.factory_id,scope.owner_id,5,
   (prior.result->>'revisionId')::uuid,array['vercel'],array['agentCli'])
   from live_scope scope cross join reviewed_activation prior$$,'PT422',
   'Select the exact prior activation to roll back reviewed routing.','legacy rollback cannot silently restore reviewed routing in shadow mode');
-select throws_ok($$select pg_temp.restore_prior_routing(4,3,pg_temp.live_id(300))$$,'PT409',null,
+select throws_ok($$select pg_temp.restore_prior_routing(4,3,pg_temp.live_id(300))$$,'PT409','The active definition changed. Reload the factory before retrying.',
   'routing rollback honors the expected active head');
 select throws_ok($$select pg_temp.restore_prior_routing(5,3,(result->>'revisionId')::uuid) from reviewed_activation$$,
   'P0002','The exact prior factory activation is unavailable.','a revision cannot be substituted for a different earlier activation');
 select throws_ok($$select pg_temp.restore_prior_routing(5,4,(result->>'revisionId')::uuid,pg_temp.live_id(2))
-  from reviewed_activation$$,'42501',null,'a factory reader cannot restore a routing activation');
+  from reviewed_activation$$,'42501','Active workspace manager required.',
+  'a factory reader cannot restore a routing activation');
 delete from public.user_codex_credentials where user_id=pg_temp.live_id(1);
 select throws_ok($$select pg_temp.restore_prior_routing(5,4,(result->>'revisionId')::uuid) from reviewed_activation$$,
   'PT422','The prior reviewed routing target is unavailable (credential_unavailable)',
@@ -1526,14 +1522,5 @@ select is((select count(*) from public.factory_definition_drafts where workspace
   (select count(*) from public.factory_routing_draft_evidence where workspace_id = pg_temp.live_id(11)),
   0::bigint,'workspace teardown removes both the derived draft and its retained proposal');
 
--- Version 1 parity: every wrapped frontier read, activation, canary and
--- rollback above returned the same result or error with the bodies before the
--- stage routing lifecycle change.
-select is(mismatches, '[]'::jsonb, 'version 1 parity of the stage routing lifecycle bodies') from pg_temp.stage_routing_parity_report();
-select ok(calls >= 20, 'the version 1 parity covers the frontier, activation, canary and rollback calls')
-from pg_temp.stage_routing_parity_report();
-select is((select array_agg(distinct call order by call) from stage_routing_parity_calls),
-  array['activate reviewed routing','activate routing canary','read frontier','restore prior routing'],
-  'the version 1 parity wraps every replaced lifecycle entry point this suite calls');
 select * from finish();
 rollback;

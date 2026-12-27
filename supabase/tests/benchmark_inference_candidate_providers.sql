@@ -4,8 +4,8 @@ select no_plan();
 set local request.jwt.claim.role = 'service_role';
 
 -- Every benchmark pin site selects the inference provider of the candidate it
--- pins, from the candidate's canonical model key. With only `openai`
--- registered each lookup returns what the qualified runner returned. A second
+-- pins, from the candidate's canonical model key. An `openai/`
+-- key returns the qualified runner, whatever else is registered. A second
 -- provider, visible only inside this transaction, runs its candidates on its
 -- own runner and connection, and never borrows another provider's key.
 create function pg_temp.live_id(slot integer) returns uuid language sql immutable as $$
@@ -14,7 +14,6 @@ $$;
 
 \ir fixtures/benchmark_replay.psql
 
--- With only openai registered, each candidate lookup equals the qualified runner.
 select is_empty(
   $$select model_key from (values ('openai/gpt-4.1-2025-04-14'), ('openai/gpt-5-mini-2025-08-07'), ('openai/x'))
       input(model_key)

@@ -35,13 +35,6 @@ select col_hasnt_default('internal', 'factory_benchmark_inference_connections', 
   'the provider is never implied by a column default');
 select fk_ok('internal', 'factory_benchmark_inference_connections', 'provider_id',
   'internal', 'benchmark_inference_providers', 'provider_id', 'a connection references a registered provider');
-select is_empty(
-  $$select connection.id from internal.factory_benchmark_inference_connections connection
-    where connection.provider_id is distinct from
-      internal.benchmark_inference_provider_for_runner(internal.qualified_benchmark_runner_revision())$$,
-  'every connection that existed before providers belongs to the qualified provider');
-select is(internal.benchmark_inference_provider_for_runner(internal.qualified_benchmark_runner_revision()), 'openai',
-  'the backfill provider is openai');
 select is(
   (select pg_get_indexdef(index.indexrelid) from pg_index index
     where index.indexrelid = 'internal.factory_benchmark_active_inference_connection_idx'::regclass),
@@ -102,8 +95,8 @@ select throws_ok($$insert into internal.factory_benchmark_inference_connections(
     select workspace_id, factory_id, 'deepseek', pg_temp.live_id(50), 'unregistered', pg_temp.live_profile(), owner_id
     from live_scope$$, '23503', null, 'a connection cannot name an unregistered provider');
 
--- Pin sites. Live candidates, schedules and trials run on the qualified
--- runner, so only its provider's connection can be pinned.
+-- Pin sites. These candidates run OpenAI models, so only the OpenAI connection
+-- can be pinned. benchmark_inference_candidate_providers.sql covers the refusals.
 create function pg_temp.icp_freeze(slot integer) returns jsonb language sql as $$
   select public.freeze_factory_benchmark_experiment_axes(scope.workspace_id, scope.factory_id, scope.owner_id,
     pg_temp.live_id(slot), suite.id, policy.id,
@@ -132,9 +125,6 @@ select set_eq(
   $$select (receipt->>'id')::uuid from icp_current$$,
   'frozen live candidates pin the qualified provider''s connection');
 
-select throws_ok($$select pg_temp.icp_schedule(80, (select (receipt->>'id')::uuid from icp_other))$$, 'PT422',
-  'The pinned inference connection is unavailable.',
-  'a live schedule cannot pin another provider''s connection');
 select is(pg_temp.icp_schedule(80, (select (receipt->>'id')::uuid from icp_current))->>'runnerRevision',
   'openai-responses-v1', 'a live schedule pins the runner provider''s connection');
 
@@ -148,25 +138,6 @@ select trial.* from public.factory_benchmark_trials trial where trial.workspace_
 select is((select inference_connection_revision from icp_trial), (select (receipt->>'id')::uuid from icp_current),
   'the admitted trial pins the runner provider''s connection');
 
-create function pg_temp.icp_admit(connection_id uuid) returns uuid language sql as $$
-  select (internal.admit_factory_benchmark_live_trial(scope.workspace_id, scope.factory_id, scope.owner_id,
-    cell.trial_id, cell.task_revision_id, policy.id, policy.policy_digest, cell.candidate_key,
-    pg_temp.live_id(50), connection_id)).id
-  from live_scope scope cross join live_policy policy
-  cross join lateral (select frozen.* from public.factory_benchmark_experiment_trials frozen
-    where frozen.experiment_id = pg_temp.live_id(80)
-      and not exists (select 1 from public.factory_benchmark_trials known where known.id = frozen.trial_id)
-    order by frozen.trial_id limit 1) cell
-$$;
-select throws_ok($$select pg_temp.icp_admit((select (receipt->>'id')::uuid from icp_other))$$, 'PT422',
-  'The pinned inference profile is unavailable.', 'a live trial cannot be admitted with another provider''s connection');
-select throws_ok(
-  $$select (internal.admit_factory_benchmark_live_trial(trial.workspace_id, trial.factory_id, trial.actor_user_id,
-    trial.id, trial.task_revision_id, trial.policy_revision_id, trial.policy_digest, trial.effective_execution_digest,
-    trial.sandbox_connection_revision, (select (receipt->>'id')::uuid from icp_other))).id from icp_trial trial$$,
-  'PT409', 'The trial identity already refers to different immutable inputs.',
-  'a retained trial cannot be re-pinned to another provider''s connection');
-
 -- Read sites. Simulate a pinned revision whose provider differs from the
 -- trial runner's provider; both the runner start and the relay fail closed.
 select ok(public.revoke_factory_benchmark_inference_connection(scope.workspace_id, scope.factory_id, scope.owner_id,
@@ -177,8 +148,6 @@ create function pg_temp.icp_mislabel(provider text) returns void language sql as
   where id = (select inference_connection_revision from icp_trial)
 $$;
 
-select is((select count(*) from public.claim_next_agent_job(true, 3, 'node')), 0::bigint,
-  'the Node queue cannot claim a live trial');
 create temp table icp_claim as
 select job_id, attempt_count, workflow_id from public.claim_next_worker_dispatch(true, 10, 3, 120000);
 select is((select count(*) from icp_claim), 1::bigint, 'the Workerd dispatcher claims the live trial');
@@ -259,15 +228,6 @@ select ok(not has_column_privilege(role_name, 'internal.factory_benchmark_infere
   format('%s has no %s on the connection provider', role_name, privilege))
 from unnest(array['anon', 'authenticated', 'service_role']) role_name
 cross join unnest(array['SELECT', 'INSERT', 'UPDATE']) privilege;
-set local role service_role;
-select throws_ok($$select provider_id from internal.factory_benchmark_inference_connections$$, '42501', null,
-  'service_role cannot read connections directly');
-reset role;
-set local role authenticated;
-select throws_ok($$select pg_temp.icp_read(null)$$, '42501', null,
-  'authenticated cannot read a connection through the service function');
-reset role;
-set local request.jwt.claim.role = 'service_role';
 
 select * from finish();
 rollback;

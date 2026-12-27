@@ -162,13 +162,11 @@ create temp table candidate as select qualification, digest from (values (51), (
 cross join lateral (select null::text as digest) unknown;
 do $$
 begin
-  begin
-    perform public.freeze_factory_benchmark_experiment_axes(scope.workspace_id, scope.factory_id, scope.owner_id, pg_temp.live_id(80), suite.id, policy.id,
-      (select jsonb_agg(jsonb_build_object('definitionRevisionId', pg_temp.live_id(43), 'qualificationId', pg_temp.live_id(qualification), 'workerRuntime', 'workerd')) from candidate),
-      1, 1, 60000) from live_scope scope cross join live_suite suite cross join live_policy policy;
-    update candidate set digest = frozen.toolchain_digest from public.factory_benchmark_experiment_candidates frozen
-    where frozen.experiment_id = pg_temp.live_id(80) and frozen.qualification_id = pg_temp.live_id(qualification);
-  end;
+  perform public.freeze_factory_benchmark_experiment_axes(scope.workspace_id, scope.factory_id, scope.owner_id, pg_temp.live_id(80), suite.id, policy.id,
+    (select jsonb_agg(jsonb_build_object('definitionRevisionId', pg_temp.live_id(43), 'qualificationId', pg_temp.live_id(qualification), 'workerRuntime', 'workerd')) from candidate),
+    1, 1, 60000) from live_scope scope cross join live_suite suite cross join live_policy policy;
+  update candidate set digest = frozen.toolchain_digest from public.factory_benchmark_experiment_candidates frozen
+  where frozen.experiment_id = pg_temp.live_id(80) and frozen.qualification_id = pg_temp.live_id(qualification);
 end;
 $$;
 create temp table freeze_case as

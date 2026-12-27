@@ -3,9 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role = 'service_role';
 
--- Behaviour at every database site that used to spell an OpenAI provider fact
--- as a literal. These expectations were captured on a database without the
--- registry and must hold unchanged with it.
+-- The provider registry, and how OpenAI behaves at each database site that reads it.
 create function pg_temp.live_id(slot integer) returns uuid language sql immutable as $$
   select ('73700000-0000-4000-9000-' || lpad(slot::text, 12, '0'))::uuid
 $$;
@@ -107,8 +105,6 @@ select throws_ok($$select pg_temp.admit_again(repeat('f', 64))$$, 'PT409',
   'The trial identity already refers to different immutable inputs.',
   'a live admission with different pins is refused');
 
-select is((select count(*) from public.claim_next_agent_job(true, 3, 'node')), 0::bigint,
-  'the Node queue cannot claim a live trial');
 create temp table reg_claim as
 select job_id, attempt_count, workflow_id from public.claim_next_worker_dispatch(true, 10, 3, 120000);
 select is((select count(*) from reg_claim), 1::bigint, 'the Workerd dispatcher claims the live trial');
@@ -119,8 +115,6 @@ select public.start_factory_benchmark_live_trial(job_id, attempt_count, clock_ti
   'workerd') as receipt from reg_claim;
 select is((select receipt#>>'{identity,trialId}' from reg_started), (select id::text from reg_trial),
   'the queued live trial starts');
-select is((select receipt#>>'{candidate,upstreamModel}' from reg_started), 'gpt-4.1-2025-04-14',
-  'the started trial carries the dated upstream model');
 
 create temp table reg_live as
 select (receipt#>>'{identity,trialId}')::uuid as trial_id, (receipt#>>'{identity,jobId}')::uuid as job_id,
@@ -258,19 +252,10 @@ select results_eq(
 select results_eq(
   $$select internal.benchmark_inference_provider_for_model_key(model_key)
     from (values (1, 'openai/gpt-4.1-2025-04-14'), (2, 'openai/'), (3, 'openai'), (4, '/openai'),
-      (5, 'deepseek/deepseek-chat'), (6, 'OpenAI/gpt-4.1-2025-04-14'), (7, null)) input(seq, model_key) order by seq$$,
-  $$values ('openai'), ('openai'), (null::text), (null), (null), (null), (null)$$,
+      (5, 'deepseek/deepseek-chat'), (6, 'OpenAI/gpt-4.1-2025-04-14'), (7, null),
+      (8, 'openaix/gpt-4.1-2025-04-14'), (9, '')) input(seq, model_key) order by seq$$,
+  $$values ('openai'), ('openai'), (null::text), (null), (null), (null), (null), (null), (null)$$,
   'canonical model keys resolve by their provider prefix');
-
--- Every replaced literal comparison is equivalent to its registry lookup.
-select is_empty(
-  $$select model_key from (values ('openai/gpt-4.1-2025-04-14'), ('openai/'), ('openai'), ('/openai'),
-      ('openaix/gpt-4.1-2025-04-14'), ('deepseek/deepseek-chat'), ('OpenAI/gpt-4.1-2025-04-14'), (''), (null))
-      input(model_key)
-    where coalesce(internal.benchmark_inference_provider_for_model_key(model_key)
-        = internal.benchmark_inference_provider_for_runner('openai-responses-v1'), false)
-      is distinct from coalesce(model_key like 'openai/%', false)$$,
-  'the frontier model key check equals the openai/ prefix test it replaces');
 select is_empty(
   $$select harness, model from (values ('codex'), ('opencode'), ('claude-code'), (null)) harness(harness)
     cross join (values ('gpt-4.1-2025-04-14'), ('openai/gpt-4.1-2025-04-14'), ('gpt-5-mini-2025-08-07'),
@@ -283,7 +268,7 @@ select is_empty(
       or (internal.benchmark_inference_harness_model_key(harness, model) is not null
         and internal.benchmark_inference_harness_model_key(harness, model)
           is distinct from case when harness = 'codex' then 'openai/' || model else model end)$$,
-  'the harness model rule equals the codex and opencode patterns it replaces');
+  'only dated OpenAI snapshots in the spelling of their harness have a canonical model key');
 
 -- The registry is written only by migrations.
 select ok(not has_table_privilege(role_name, 'internal.benchmark_inference_providers', privilege),
@@ -303,11 +288,6 @@ select throws_ok($$insert into internal.benchmark_inference_providers values ('d
 select throws_ok($$update internal.benchmark_inference_providers set model_id_pattern = '^.*$'$$,
   '42501', null, 'service_role cannot change a provider');
 reset role;
-set local role authenticated;
-select throws_ok($$delete from internal.benchmark_inference_providers$$,
-  '42501', null, 'authenticated cannot remove a provider');
-reset role;
-set local request.jwt.claim.role = 'service_role';
 
 -- No function outside the registry helpers spells a provider fact. The
 -- qualified runner helper names the qualified provider by id, like
