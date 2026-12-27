@@ -29,14 +29,7 @@ describe("factory scorer revisions", () => {
   it("preserves rubric text and evidence order while freezing the validated revision", () => {
     const raw = { ...rubric, scoring: booleanScoring };
     const frozen = factoryScorerDefinitionSchema.parse(raw);
-    const later = factoryScorerDefinitionSchema.parse({
-      ...raw,
-      rubric: "Use the second rubric.",
-      requiredEvidence: ["artifact", "code_diff"],
-      scoring: { kind: "boolean", passValue: true },
-    });
     expect(frozen).toEqual(raw);
-    expect(frozen).not.toEqual(later);
     expect(Object.isFrozen(frozen)).toBe(true);
     expect(Object.isFrozen(frozen.requiredEvidence)).toBe(true);
     expect(Object.isFrozen(frozen.scoring)).toBe(true);

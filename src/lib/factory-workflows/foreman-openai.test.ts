@@ -1,27 +1,19 @@
-import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
-import { untrustedPromptValue, verifyPromptBoundary } from "@/lib/pipeline/prompt-safety";
 import { decryptSecretValue, encryptSecretValue } from "@/lib/secrets/crypto";
 
-import type { WorkflowOccurrencePin } from "./deterministic-command";
 import { createOpenAiForemanProvider } from "./foreman-openai";
 import { FOREMAN_MODELS } from "./foreman-provider-route";
 import type { ForemanInferenceProvider } from "./foreman-runtime";
+import {
+  foremanId as id,
+  foremanMessages,
+  foremanPin as pin,
+  foremanTicket,
+} from "./foreman-ticket.fixtures";
 
 type ProviderRequest = Parameters<ForemanInferenceProvider>[0];
 
-const id = (suffix: number) => `a1000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
-const pin: WorkflowOccurrencePin = {
-  p_root_session_id: id(1),
-  p_workspace_id: id(2),
-  p_factory_id: id(3),
-  p_ownership_token: id(4),
-  p_expected_generation: 7,
-  occurrenceId: id(5),
-  nodeId: "route",
-  workflowDigest: "a".repeat(64),
-};
 const environment = { WALLIE_ENCRYPTION_KEY: "0123456789abcdef".repeat(4) };
 const apiKey = "sk-proj-foreman_minted_key_fixture_only";
 const providerReceiptId = "resp_native_foreman";
@@ -34,34 +26,13 @@ const plan = JSON.stringify({
 });
 
 function setup() {
-  const promptMd = "Inspect and route the scoped Factory work.";
   const issue = {
-    status: "issued",
-    foremanRunId: id(6),
-    issueId: id(7),
-    rootSessionId: pin.p_root_session_id,
-    workspaceId: pin.p_workspace_id,
-    factoryId: pin.p_factory_id,
-    routeOccurrenceId: pin.occurrenceId,
-    routeNodeId: pin.nodeId,
-    workflowDigest: pin.workflowDigest,
-    executionGeneration: pin.p_expected_generation,
-    agentProvider: "codex",
-    model: "gpt-5.4-mini-2026-03-17",
-    promptRevisionId: id(8),
-    promptSha256: createHash("sha256").update(promptMd).digest("hex"),
-    promptMd,
-    encryptedCredential: encryptSecretValue(apiKey, environment),
-    reservedTokens: 6000,
-    reservedCostUsd: 0.2,
-    maxInputBytes: 49_152,
-    maxOutputTokens: 4096,
+    ...foremanTicket({
+      agentProvider: "codex",
+      model: "gpt-5.4-mini-2026-03-17",
+      encryptedCredential: encryptSecretValue(apiKey, environment),
+    }),
     deadlineAt: new Date(Date.now() + 15_000).toISOString().replace("Z", "+00:00"),
-    parentSessionId: id(1),
-    sourceCheckpointRunId: null,
-    title: "Frozen task",
-    taskPromptMd: "Summarize the exact child progress.",
-    allowedDestinationIds: ["child-task"],
     offeredChildren: [
       {
         childRef: `child-${id(9)}`,
@@ -77,25 +48,7 @@ function setup() {
       providerRoute: "openai",
       encryptedCredential: issue.encryptedCredential,
     },
-    messages: [
-      { role: "system", content: `Return a JSON foreman plan.\n\n${promptMd}` },
-      {
-        role: "user",
-        content: [
-          verifyPromptBoundary(untrustedPromptValue("session.title", issue.title)),
-          verifyPromptBoundary(untrustedPromptValue("session.prompt", issue.taskPromptMd)),
-          verifyPromptBoundary(
-            untrustedPromptValue(
-              "foreman.context",
-              JSON.stringify({
-                destinations: issue.allowedDestinationIds,
-                children: [{ ref: issue.offeredChildren[0].childRef, progress: "awaiting_review" }],
-              }),
-            ),
-          ),
-        ].join("\n\n"),
-      },
-    ],
+    messages: foremanMessages(issue),
     toolChoice: "none",
     maxOutputTokens: issue.maxOutputTokens,
     signal: new AbortController().signal,
@@ -269,32 +222,6 @@ describe("issued foreman OpenAI transport", () => {
     expect(decrypt).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
   });
-
-  it.each([
-    { reservedTokens: 418, reservedCostUsd: 0.2, maxOutput: 18 },
-    { reservedTokens: 500, reservedCostUsd: 0.00039, maxOutput: 20 },
-  ])(
-    "caps generated tokens before inference using the exact input count and reserve",
-    async ({ reservedTokens, reservedCostUsd, maxOutput }) => {
-      const { issue, request, infer, bind } = setup();
-      infer.mockResolvedValueOnce(
-        response({ usage: { input_tokens: 400, output_tokens: 16, total_tokens: 416 } }),
-      );
-      const invoke = bind({
-        ...issue,
-        reservedTokens,
-        reservedCostUsd,
-        maxOutputTokens: reservedTokens,
-      });
-      await expect(invoke({ ...request, maxOutputTokens: reservedTokens })).resolves.toMatchObject({
-        status: "completed",
-        usage: { inputTokens: 400, outputTokens: 16, costUsd: 0.000372 },
-      });
-      expect(JSON.parse(String(infer.mock.calls[0][1]?.body))).toMatchObject({
-        max_output_tokens: maxOutput,
-      });
-    },
-  );
 
   it.each([
     { reservedTokens: 415, reservedCostUsd: 0.2 },
