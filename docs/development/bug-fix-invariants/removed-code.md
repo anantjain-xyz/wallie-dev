@@ -460,9 +460,7 @@ How to read this: [README](README.md).
 - Fix: [`ae4acf3a`](https://github.com/anantjain-xyz/wallie-dev/commit/ae4acf3a68701fa8c656a1e96077f6c2b4d1bdf1) ([#416](https://github.com/anantjain-xyz/wallie-dev/pull/416))
 - Invariant: For every setup state in which Linear has no key and was skipped, the Linear row is labelled optional, reads as skipped in a neutral tone in the onboarding checks and as skipped in the Settings checks, no other onboarding row differs from what it shows with Linear connected, and no agent requirement mentions Linear.
 - Root cause: optional-shown-as-required
-- Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “Linear in the setup checks > never warns about or waits for a Linear that was skipped, in the setup checks and the agent requirements”
-  - With the bug back: `Counterexample: [{"agentConfig":{"agent_model":"gpt-5.6-sol","agent_provider":"codex"},"canManage":true,"currentMember":{"id":"member-1","role":"owner"},"github":{"installation":null,"missingAppKeys":[],"missingWebhookK…`
-- Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “Linear in the setup checks > never warns in the Settings checks about a Linear that was skipped”
+- Test: `src/features/onboarding/setup-check-rows.invariants.test.tsx`, “Linear in the setup checks > never warns about or waits for a Linear that was skipped, in the setup checks, the Settings checks and the agent requirements”
   - With the bug back: `Counterexample: [{"agentConfig":{"agent_model":"gpt-5.6-sol","agent_provider":"codex"},"canManage":true,"currentMember":{"id":"member-1","role":"owner"},"github":{"installation":null,"missingAppKeys":[],"missingWebhookK…`
 - Note: fad7b389 (#872) removed the setup overview (setupHealthItems); the setup check table and the Settings readiness table succeed it.
 

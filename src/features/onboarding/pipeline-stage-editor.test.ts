@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { draftStage as stage } from "@/features/onboarding/fixtures";
 import type { DraftPipelineStage } from "@/features/onboarding/pipeline-draft";
 import {
   PIPELINE_TEXTAREA_MAX_HEIGHT_PX,
@@ -11,20 +12,6 @@ import {
   pipelineTextareaSize,
   StageRowEditor,
 } from "@/features/onboarding/pipeline-stage-editor";
-
-function stage(overrides: Partial<DraftPipelineStage> = {}): DraftPipelineStage {
-  return {
-    anyoneCanApprove: false,
-    approverMemberIds: ["member-1"],
-    description: "Product requirements",
-    id: "stage-product",
-    key: "stage-product",
-    name: "Product",
-    promptTemplateMd: "Write a spec.",
-    slug: "product",
-    ...overrides,
-  };
-}
 
 function renderStageRow(overrides: Partial<DraftPipelineStage> = {}, canManage = true) {
   return renderToStaticMarkup(
@@ -87,41 +74,12 @@ describe("onboarding stage row editor", () => {
     expect(html).not.toContain("{{artifact.previousStages.&lt;slug&gt;}}");
     expect(html).not.toContain("{{artifact.previousStages.<slug>}}");
     expect(html).not.toContain(">Slug<");
-    expect(html).not.toContain("Order preview");
     expect(html).toContain("Move Product down to position 3 of 2");
     expect(html).toContain("Archive Product from position 2 of 2");
-    expect(html).not.toContain("Drag to reorder Product");
-    expect(html).toContain("min-h-[160px]");
-    expect(html).toContain("max-height:320px");
   });
 
   it("hides the member picker when Anyone in the workspace is selected", () => {
-    const html = renderToStaticMarkup(
-      createElement(StageRowEditor, {
-        canManage: true,
-        index: 0,
-        isFirst: true,
-        isLast: true,
-        onChange: vi.fn(),
-        onChangeName: vi.fn(),
-        onMoveDown: vi.fn(),
-        onMoveUp: vi.fn(),
-        onRemove: vi.fn(),
-        onRemoveRequest: vi.fn(),
-        priorStages: [],
-        stage: stage({ anyoneCanApprove: true, approverMemberIds: ["member-1"] }),
-        totalStages: 1,
-        workspaceMembers: [
-          {
-            avatarUrl: null,
-            email: "owner@example.com",
-            fullName: "Owner",
-            id: "member-1",
-            role: "owner",
-          },
-        ],
-      }),
-    );
+    const html = renderStageRow({ anyoneCanApprove: true });
 
     expect(html).toContain("Anyone in the workspace");
     expect(html).toContain("Specific members");

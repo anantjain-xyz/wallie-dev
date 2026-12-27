@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   configuredPipeline,
+  githubInstallationPreview,
   onboardingData,
   profile,
   repository,
@@ -24,16 +25,6 @@ import {
   type VerifyStepPending,
 } from "@/features/onboarding/steps/action-states";
 
-const installation = {
-  id: "installation-1",
-  installationId: 456,
-  installationUrl: "https://github.com/settings/installations/456",
-  suspended: false,
-  targetName: "acme",
-  targetType: "Organization",
-  updatedAt: "2026-05-16T18:00:00.000Z",
-};
-
 function reason(state: { continueBlockedReason: string | null }) {
   return state.continueBlockedReason;
 }
@@ -45,13 +36,13 @@ describe("githubStepActionState", () => {
     );
 
     const suspended = onboardingData();
-    suspended.github.installation = { ...installation, suspended: true };
+    suspended.github.installation = { ...githubInstallationPreview, suspended: true };
     expect(reason(githubStepActionState(suspended))).toBe(
       "Restore the GitHub App installation to continue.",
     );
 
     const archivedOnly = onboardingData();
-    archivedOnly.github.installation = installation;
+    archivedOnly.github.installation = githubInstallationPreview;
     archivedOnly.github.repositories = [repository("old", { isArchived: true })];
     expect(reason(githubStepActionState(archivedOnly))).toBe(
       "Give the GitHub App access to a repository to continue.",
@@ -76,7 +67,7 @@ describe("repositoryStepActionState", () => {
     expect(reason(repositoryStepActionState(noGitHub))).toBe("Connect GitHub to continue.");
 
     const noRepositories = repositoryData();
-    noRepositories.github.installation = installation;
+    noRepositories.github.installation = githubInstallationPreview;
     noRepositories.github.repositories = [];
     expect(reason(repositoryStepActionState(noRepositories))).toBe(
       "Give the GitHub App access to a repository to continue.",

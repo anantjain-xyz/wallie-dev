@@ -83,7 +83,7 @@ const tonesOf = (rows: SetupCheckTableRow[]) =>
 
 describe("Linear in the setup checks", () => {
   // Fix: ae4acf3a (#416)
-  it("never warns about or waits for a Linear that was skipped, in the setup checks and the agent requirements", () => {
+  it("never warns about or waits for a Linear that was skipped, in the setup checks, the Settings checks and the agent requirements", () => {
     fc.assert(
       fc.property(setup, (state) => {
         const without = withLinearKey(skippingLinear(state), false);
@@ -91,6 +91,8 @@ describe("Linear in the setup checks", () => {
         expect([row.status, row.action]).toEqual(["skipped", null]);
         expect(row.label).toMatch(/optional/i);
         expect(["neutral", "subdued"]).toContain(tonesOf([row])[0]);
+        const { item, status } = settingsStatus(without, "linear");
+        expect([item.passed, status]).toEqual([true, "skipped"]);
         // Everything else reads as it would with Linear connected.
         const others = (data: Data) =>
           buildSetupCheckRows(data).filter(({ id }) => id !== "linear");
@@ -102,17 +104,6 @@ describe("Linear in the setup checks", () => {
   });
 
   // Fix: ae4acf3a (#416)
-  it("never warns in the Settings checks about a Linear that was skipped", () => {
-    fc.assert(
-      fc.property(setup, (state) => {
-        const without = withLinearKey(skippingLinear(state), false);
-        const { item, status } = settingsStatus(without, "linear");
-        expect([item.passed, status]).toEqual([true, "skipped"]);
-      }),
-      { numRuns: 60 },
-    );
-  });
-
   // Fix: 12218569 (#211)
   it("is never shown as done or saved without a Linear key, whatever steps were completed", () => {
     fc.assert(

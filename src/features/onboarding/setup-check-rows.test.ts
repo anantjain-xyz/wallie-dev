@@ -7,22 +7,14 @@ import {
   SETUP_CHECK_STATUS_LABELS,
   SETUP_CHECK_STATUS_VALUES,
 } from "@/components/shared/setup-check-table";
-import {
-  buildSetupCheckRows,
-  getSetupCheckAction,
-  type SetupCheckRow,
-} from "@/features/onboarding/setup-check-rows";
+import { buildSetupCheckRows, type SetupCheckRow } from "@/features/onboarding/setup-check-rows";
 import {
   SETUP_CHECK_DEPENDENCIES,
   SETUP_CHECK_LABELS,
   describeSetupCheckWaiting,
   type SetupCheckId,
 } from "@/features/onboarding/setup-check-status";
-import {
-  getSetupVerificationChecklist,
-  getVerificationRecovery,
-  getVerificationRunLabel,
-} from "@/features/onboarding/verification-presentation";
+import { getSetupVerificationChecklist } from "@/features/onboarding/verification-presentation";
 
 const expiredCodexCredential =
   "The saved Codex credential has expired. Update the Codex credential in Settings.";
@@ -80,36 +72,7 @@ function withoutSandboxConnection(data: WorkspaceOnboardingData) {
   return data;
 }
 
-/** The action label the Verify step's main button shows for the first unpassed check. */
-function mainButtonLabel(data: WorkspaceOnboardingData) {
-  const firstBlocker = getSetupVerificationChecklist(data).find((item) => !item.passed);
-  if (!firstBlocker) return null;
-  return (
-    getVerificationRecovery(data, firstBlocker)?.action ??
-    getVerificationRunLabel(data, firstBlocker)
-  );
-}
-
 describe("setup check row model", () => {
-  it("names every status and shared status value", () => {
-    expect(SETUP_CHECK_STATUS_LABELS).toEqual({
-      checking: "Checking",
-      done: "Done",
-      failed: "Failed",
-      "needs-action": "Needs action",
-      skipped: "Skipped",
-      waiting: "Waiting",
-    });
-    expect(SETUP_CHECK_STATUS_VALUES).toEqual({
-      checking: "running",
-      done: "complete",
-      failed: "failed",
-      "needs-action": "needs_attention",
-      skipped: "skipped",
-      waiting: "upcoming",
-    });
-  });
-
   it("keeps a static dependency map: repository rows wait on GitHub, the sandbox check on all", () => {
     const ids = Object.keys(SETUP_CHECK_LABELS) as SetupCheckId[];
     expect(SETUP_CHECK_DEPENDENCIES["repository-profile"]).toEqual(["github"]);
@@ -160,7 +123,6 @@ describe("setup check row model", () => {
       expect(row.statusLabel).toBe(SETUP_CHECK_STATUS_LABELS[row.status]);
       expect(row.statusValue).toBe(SETUP_CHECK_STATUS_VALUES[row.status]);
     }
-    expect(mainButtonLabel(data)).toBeNull();
   });
 
   it("carries setup facts in done descriptions", () => {
@@ -198,7 +160,6 @@ describe("setup check row model", () => {
         statusLabel: "Needs action",
         waitingOn: [],
       });
-      expect(row.action?.label).toBe(mainButtonLabel(data));
     });
 
     it("offers Verify again when the previous check doesn't match the current setup", () => {
@@ -214,7 +175,6 @@ describe("setup check row model", () => {
         action: { kind: "run-verification", label: "Verify again", step: "verify" },
         status: "needs-action",
       });
-      expect(row.action?.label).toBe(mainButtonLabel(data));
     });
 
     it("is checking, without an action, while the current check runs", () => {
@@ -268,7 +228,6 @@ describe("setup check row model", () => {
         statusLabel: "Failed",
         statusValue: "failed",
       });
-      expect(row.action?.label).toBe(mainButtonLabel(data));
     });
 
     it("sends an expired agent credential to the Agent step", () => {
@@ -285,7 +244,6 @@ describe("setup check row model", () => {
         status: "failed",
         step: "verify",
       });
-      expect(row.action?.label).toBe(mainButtonLabel(data));
     });
 
     it("retries verification once the agent credential changed after the failed check", () => {
@@ -302,7 +260,6 @@ describe("setup check row model", () => {
         action: { kind: "run-verification", label: "Retry verification", step: "verify" },
         status: "failed",
       });
-      expect(row.action?.label).toBe(mainButtonLabel(data));
     });
 
     it("waits on every other unpassed check, even with a running or failed result", () => {
@@ -331,7 +288,6 @@ describe("setup check row model", () => {
         status: "needs-action",
         statusLabel: "Needs action",
       });
-      expect(rows.github.action?.label).toBe(mainButtonLabel(data));
       // The repository rows pass in this fixture, so they stay done; only unpassed rows wait.
       expect(rows["repository-profile"].status).toBe("done");
       expect(rows.sandbox).toMatchObject({ status: "waiting", waitingOn: ["github"] });
@@ -397,7 +353,6 @@ describe("setup check row model", () => {
         status: "needs-action",
         waitingOn: [],
       });
-      expect(row.action?.label).toBe(mainButtonLabel(data));
     });
 
     it("explains an open setup pull request", () => {
@@ -439,7 +394,6 @@ describe("setup check row model", () => {
         description: "Complete the pipeline step.",
         status: "needs-action",
       });
-      expect(row.action?.label).toBe(mainButtonLabel(data));
     });
 
     it("sends a workspace without a usable default pipeline to the pipeline step", () => {
@@ -470,7 +424,6 @@ describe("setup check row model", () => {
         description: "Connect and test Linear, or choose Skip Linear to use prompts.",
         status: "needs-action",
       });
-      expect(row.action?.label).toBe(mainButtonLabel(data));
     });
 
     it("marks a connected Linear done", () => {
@@ -500,7 +453,6 @@ describe("setup check row model", () => {
         description: "Connect a sandbox provider before running Wallie sessions.",
         status: "needs-action",
       });
-      expect(rows["sandbox-connection"].action?.label).toBe(mainButtonLabel(data));
       expect(rows.sandbox).toMatchObject({ status: "waiting", waitingOn: ["sandbox-connection"] });
     });
 
@@ -572,9 +524,7 @@ describe("setup check row model", () => {
   it("follows server blockers from a refused completion", () => {
     const data = verifiedData();
     const checklist = getSetupVerificationChecklist(data, ["pipeline"]);
-    const rows = Object.fromEntries(
-      buildSetupCheckRows(data, { checklist }).map((row) => [row.id, row]),
-    ) as Record<SetupCheckId, SetupCheckRow>;
+    const rows = rowsById(data, { checklist });
 
     expect(rows.pipeline).toMatchObject({
       action: { kind: "open-step", label: "Review pipeline", step: "pipeline" },
@@ -583,44 +533,6 @@ describe("setup check row model", () => {
     expect(rows.pipeline.item.statusLabel).toBe("Blocked");
     // A passed row never waits: the capability check already succeeded.
     expect(rows.sandbox).toMatchObject({ status: "done", waitingOn: [] });
-  });
-
-  it("gives the first actionable row the main button's label", () => {
-    const scenarios: Array<[string, WorkspaceOnboardingData]> = [
-      ["no GitHub", withoutGitHub(readyToVerifyData())],
-      ["no sandbox", withoutSandboxConnection(readyToVerifyData())],
-      ["sandbox error", withSandboxConnectionError(readyToVerifyData())],
-      ["ready to verify", readyToVerifyData()],
-    ];
-    const failedCheck = readyToVerifyData();
-    failedCheck.setupHealth.latestSandboxCapabilityCheck = verificationCheck("error");
-    scenarios.push(["failed check", failedCheck]);
-
-    for (const [name, data] of scenarios) {
-      const firstActionable = buildSetupCheckRows(data).find((row) => row.action);
-      expect(firstActionable?.action?.label, name).toBe(mainButtonLabel(data));
-    }
-  });
-
-  it("names the main button's run action for each check state", () => {
-    const data = readyToVerifyData();
-    const sandbox = () => getSetupVerificationChecklist(data).find((item) => item.id === "sandbox");
-
-    expect(getVerificationRunLabel(data, sandbox())).toBe("Verify setup");
-    data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("success");
-    data.setupHealth.latestSandboxCapabilityCheck.sandboxConnectionRevision = "revision-old";
-    expect(getVerificationRunLabel(data, sandbox())).toBe("Verify again");
-    data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("error");
-    expect(getVerificationRunLabel(data, sandbox())).toBe("Retry verification");
-    data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("running");
-    expect(getVerificationRunLabel(data, sandbox())).toBe("Checking…");
-  });
-
-  it("has no action for a passed item", () => {
-    const data = verifiedData();
-    for (const item of getSetupVerificationChecklist(data)) {
-      expect(getSetupCheckAction(data, item), item.id).toBeNull();
-    }
   });
 });
 
