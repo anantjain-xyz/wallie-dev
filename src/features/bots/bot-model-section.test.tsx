@@ -5,8 +5,8 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { botModelCatalog } from "@/features/settings/model-catalog.fixtures";
 import { primeProviderModelCatalogFixture } from "@/features/settings/model-catalog-picker";
-import type { ProviderModelCatalogEntry } from "@/lib/agent-config/provider-model-catalog";
 
 import {
   botModelCatalogId,
@@ -19,34 +19,9 @@ import { BotModelSection } from "./bot-model-section";
 const botId = "b0770000-0000-4000-8000-000000000701";
 const fetchMock = vi.fn<typeof fetch>();
 
-const entry = (
-  id: string,
-  overrides: Partial<ProviderModelCatalogEntry> = {},
-): ProviderModelCatalogEntry => ({
-  id: `openrouter/${id}`,
-  name: id,
-  contextLength: 200_000,
-  inputPerMillion: 3,
-  outputPerMillion: 15,
-  foremanCapable: true,
-  toolCalling: true,
-  delisted: false,
-  ...overrides,
-});
-const catalog = [
-  entry("anthropic/claude-opus-5.5", {
-    name: "Anthropic: Claude Opus 5.5",
-    inputPerMillion: 5,
-    outputPerMillion: 25,
-  }),
-  entry("openai/gpt-6.2-sol", { name: "OpenAI: GPT-6.2 Sol" }),
-  entry("acme/chat-only", { toolCalling: false }),
-  entry("acme/retired", { delisted: true }),
-];
-
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
-  primeProviderModelCatalogFixture(catalog);
+  primeProviderModelCatalogFixture(botModelCatalog);
 });
 afterEach(() => {
   cleanup();
@@ -274,7 +249,7 @@ describe("bot model contracts", () => {
   });
 
   it("warns about a saved model only when the catalog can tell", () => {
-    const ready = { status: "ready", models: catalog } as const;
+    const ready = { status: "ready", models: botModelCatalog } as const;
     expect(botModelWarning(ready, null)).toBeNull();
     expect(botModelWarning(ready, "openai/gpt-6.2-sol")).toBeNull();
     expect(botModelWarning(ready, "acme/chat-only")).toMatch(/no longer supports tool calling/u);

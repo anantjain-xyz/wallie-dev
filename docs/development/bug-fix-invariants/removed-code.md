@@ -712,7 +712,7 @@ How to read this: [README](README.md).
 - Fix: [`f789017e`](https://github.com/anantjain-xyz/wallie-dev/commit/f789017e6d17e9ff1ee4fa1675b7bab9bd94db51) ([#871](https://github.com/anantjain-xyz/wallie-dev/pull/871))
 - Invariant: For every sequence of settings changes in two workspaces whose islands share one document, neither Verify setup island ever shows a change made for the other workspace.
 - Root cause: missing-tenant-scope
-- Test: `src/features/settings/islands/setup-usage-islands.invariants.test.tsx`, “Verify setup island > never shows a settings change of another workspace in the same document”
+- Test: `src/features/settings/islands/setup-usage-islands.invariants.test.tsx`, “Verify setup island > shows every settings change of its workspace once and in order, made before or after it mounted”
   - With the bug back: `Counterexample: [[{"do":"mount","side":"a"},{"do":"change","side":"b"},{"do":"mount","side":"a"},{"do":"mount","side":"b"}]]`
 - Note: The sandbox event was removed by 97823440 (#939); its successor, the settings data event, carries the workspace id.
 
