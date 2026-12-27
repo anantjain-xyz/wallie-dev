@@ -375,7 +375,12 @@ for (const viewport of viewports) {
         await expect(
           page.getByRole("status").filter({ hasText: "Verification failed" }),
         ).toContainText("Agent CLI didn’t pass.");
-        await page.getByText("Last check details", { exact: true }).click();
+        // While the page streams in, React can briefly keep a hidden second copy of this text. A
+        // role query skips hidden content.
+        await page
+          .getByRole("region", { name: "Verify setup" })
+          .getByText("Last check details", { exact: true })
+          .click();
         await expect(
           page
             .getByRole("list", { name: "Capability results" })

@@ -126,6 +126,13 @@ describe("scoped application shell", () => {
   beforeEach(() => {
     router.path = "/w/tandem/sessions";
     router.query = new URLSearchParams("factory=mobile");
+    // The header warms the New session dialog when idle. A slow first load would otherwise finish
+    // in a later test and add a request there. shell-header.launch.invariants.test.tsx covers it.
+    vi.stubGlobal(
+      "requestIdleCallback",
+      vi.fn(() => 1),
+    );
+    vi.stubGlobal("cancelIdleCallback", vi.fn());
     vi.stubGlobal(
       "ResizeObserver",
       class {
