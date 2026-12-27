@@ -18,9 +18,16 @@ import {
   type DbTestShard,
   measureDbTestDurations,
   parseDbTestShard,
+  partitionDbTests,
   selectDbTestShard,
 } from "../src/lib/verification/db-test-shards";
 import { instrumentPgTapFile } from "../src/lib/verification/invariant-oracle";
+import {
+  createDatabaseLanes,
+  databaseLaneLog,
+  MAX_DATABASE_LANES,
+  removeDatabaseLanes,
+} from "./db-test-lanes";
 
 const exec = promisify(execFile);
 
@@ -34,7 +41,7 @@ const SHARD_TIMEOUT_MS = 300_000;
 // `\ir` fixtures, is copied beside the generated files unchanged.
 const TEST_EXTENSIONS = new Set([".pg", ".sql"]);
 // Recorded seconds per pgTAP file, keyed by path under supabase/tests. Only
-// balances `--shard`; refresh with a full `pnpm check:db-tests --record-timings`.
+// balances `--shard` and `--lanes`; refresh with a full `pnpm check:db-tests --record-timings`.
 const TIMINGS_PATH = fileURLToPath(new URL("./db-test-timings.json", import.meta.url));
 
 function listFiles(path: string): string[] {
@@ -79,10 +86,8 @@ function selectTests(
  * that mirrors supabase/tests, so `\ir fixtures/...` still resolves. Running
  * the directory mounts it whole, whichever Supabase CLI build runs pg_prove.
  */
-function writeOracleSuite(workdir: string, tests: readonly string[]): string {
+function writeOracleSuite(workdir: string, oracleRoot: string, tests: readonly string[]) {
   const testsRoot = join(workdir, "supabase", "tests");
-  const oracleRoot = join(workdir, ".wallie", "db-test-oracle");
-  rmSync(oracleRoot, { recursive: true, force: true });
   mkdirSync(oracleRoot, { recursive: true });
   for (const file of listFiles(testsRoot)) {
     if (TEST_EXTENSIONS.has(extname(file))) continue;
@@ -101,7 +106,6 @@ function writeOracleSuite(workdir: string, tests: readonly string[]): string {
       },
     );
   }
-  return oracleRoot;
 }
 
 /**
@@ -138,12 +142,22 @@ function takeOption(args: string[], name: string, hasValue: boolean): string | u
   return value;
 }
 
+function parseLanes(value: string | undefined): number {
+  if (value === undefined) return 1;
+  if (!/^[1-9]$/.test(value) || Number(value) > MAX_DATABASE_LANES)
+    throw new UsageError(`Invalid --lanes "${value}". Use 1 to ${MAX_DATABASE_LANES}.`);
+  return Number(value);
+}
+
 /** Test-only admission: never enable a remote or production database. */
 async function main() {
   const files = process.argv.slice(2);
   const workdirOption = takeOption(files, "--workdir", true);
   const shardOption = takeOption(files, "--shard", true);
   const recordTimingsOption = takeOption(files, "--record-timings", false) !== undefined;
+  const lanes = parseLanes(takeOption(files, "--lanes", true));
+  if (recordTimingsOption && lanes > 1)
+    throw new UsageError("Record timings without --lanes: lanes compete for the CPU.");
   const workdir = workdirOption === undefined ? process.cwd() : resolve(workdirOption);
   let shard: DbTestShard | undefined;
   try {
@@ -188,43 +202,100 @@ async function main() {
     if (enableError || !data?.[0]) throw new Error("Local test admission could not be enabled.");
   }
   let exitCode = 0;
-  let oracleRoot: string | undefined;
+  let written = false;
+  const oracleRoot = join(workdir, ".wallie", "db-test-oracle");
   const timeout = shard ? SHARD_TIMEOUT_MS : SUITE_TIMEOUT_MS;
-  try {
-    oracleRoot = writeOracleSuite(workdir, tests);
-    console.log(`Running pgTAP files with the runtime invariant oracle from ${oracleRoot}`);
+
+  /** Runs the pgTAP files under `directory`; reports a failure as an exit code. */
+  async function runSuite(directory: string, target: readonly string[], stream: boolean) {
     const startedAt = Date.now();
     const lines: { at: number; text: string }[] = [];
     let partial = "";
-    const child = exec("supabase", ["test", "db", "--local", "--workdir", workdir, oracleRoot], {
+    let output = "";
+    const child = exec("supabase", ["test", "db", ...target, "--workdir", workdir, directory], {
       env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: "1" },
       maxBuffer: 32 * 1024 * 1024,
       timeout,
     });
     child.child.stdout?.on("data", (chunk: Buffer) => {
-      process.stdout.write(chunk);
+      if (stream) process.stdout.write(chunk);
+      else output += chunk.toString("utf8");
       const pieces = (partial + chunk.toString("utf8")).split("\n");
       partial = pieces.pop() ?? "";
       const at = Date.now();
       for (const text of pieces) lines.push({ at, text });
     });
-    child.child.stderr?.pipe(process.stderr);
-    await child;
-    if (recordTimingsOption) {
-      recordTimings(testsRoot, measureDbTestDurations(lines, startedAt, oracleRoot));
+    if (stream) child.child.stderr?.pipe(process.stderr);
+    else child.child.stderr?.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
+    let code = 0;
+    try {
+      await child;
+    } catch (error) {
+      const failure = error as { code?: unknown; killed?: boolean };
+      if (failure.killed) {
+        console.error(
+          `Database tests were stopped after ${timeout / 60_000} minutes without finishing.`,
+        );
+      }
+      code = typeof failure.code === "number" ? failure.code : 1;
+    }
+    return { code, lines, output, startedAt };
+  }
+
+  try {
+    rmSync(oracleRoot, { recursive: true, force: true });
+    if (lanes === 1) {
+      writeOracleSuite(workdir, oracleRoot, tests);
+      written = true;
+      console.log(`Running pgTAP files with the runtime invariant oracle from ${oracleRoot}`);
+      const run = await runSuite(oracleRoot, ["--local"], true);
+      exitCode = run.code;
+      if (recordTimingsOption && exitCode === 0) {
+        recordTimings(testsRoot, measureDbTestDurations(run.lines, run.startedAt, oracleRoot));
+      }
+    } else {
+      const byKey = new Map(tests.map((file) => [suiteKey(testsRoot, file), file]));
+      if (byKey.size !== tests.length) throw new Error("Two selected pgTAP files share a name.");
+      const weights = JSON.parse(readFileSync(TIMINGS_PATH, "utf8")) as Record<string, number>;
+      const groups = partitionDbTests([...byKey.keys()], weights, lanes).filter(
+        (group) => group.length > 0,
+      );
+      const directories = groups.map((group, index) => {
+        const directory = join(oracleRoot, `lane-${index + 1}`);
+        writeOracleSuite(
+          workdir,
+          directory,
+          group.map((key) => byKey.get(key)!),
+        );
+        return directory;
+      });
+      const urls = await createDatabaseLanes(db, groups.length);
+      written = true;
+      console.log(`Running ${tests.length} pgTAP files in ${groups.length} isolated databases.`);
+      const runs = await Promise.all(
+        directories.map(async (directory, index) => {
+          const run = await runSuite(directory, ["--db-url", urls[index]!], false);
+          // Whole lanes, one after the other: interleaved TAP output is unreadable.
+          const seconds = Math.round((Date.now() - run.startedAt) / 1000);
+          console.log(
+            `Lane ${index + 1}/${groups.length} finished in ${seconds}s with exit code ${run.code}.\n${run.output}`,
+          );
+          if (run.code !== 0) {
+            const log = await databaseLaneLog(index).catch(() => "It is unavailable.");
+            console.error(`Database log of lane ${index + 1}/${groups.length}:\n${log}`);
+          }
+          return run;
+        }),
+      );
+      exitCode = runs.find((run) => run.code !== 0)?.code ?? 0;
     }
   } catch (error) {
     // Generation errors name the pgTAP file and the oracle rule it breaks.
-    if (!oracleRoot) console.error(error instanceof Error ? error.message : String(error));
-    const failure = error as { code?: unknown; killed?: boolean };
-    if (failure.killed) {
-      console.error(
-        `Database tests were stopped after ${timeout / 60_000} minutes without finishing.`,
-      );
-    }
-    exitCode = typeof failure.code === "number" ? failure.code : 1;
+    if (!written) console.error(error instanceof Error ? error.message : String(error));
+    exitCode = 1;
   } finally {
-    if (oracleRoot) rmSync(oracleRoot, { recursive: true, force: true });
+    rmSync(oracleRoot, { recursive: true, force: true });
+    if (lanes > 1) await removeDatabaseLanes();
     if (!initial.enabled) {
       // Gate regression tests deliberately advance the revision. This isolated
       // project requires exclusive test use; still CAS the final restoration.

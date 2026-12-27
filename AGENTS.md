@@ -38,7 +38,7 @@ pnpm worker                     # background worker daemon (required for jobs to
 supabase start                  # local Postgres/Auth/Realtime/Storage via Docker
 supabase db reset               # re-apply migrations + seed
 # These need a running local stack (`supabase start`, Docker):
-pnpm check:db-tests             # pgTAP suite; pass supabase/tests/<name>.sql files to narrow it, or --shard n/5 for one CI shard
+pnpm check:db-tests             # pgTAP suite; pass supabase/tests/<name>.sql files to narrow it, --shard n/2 for one CI shard, or --lanes 4 to run in parallel
 pnpm check:continuity           # checkpoint continuity + worker recovery proof
 pnpm db:types                   # regenerate src/lib/supabase/database.types.ts
 pnpm db:types:check             # fail on generated-type drift without rewriting
@@ -46,7 +46,7 @@ pnpm db:snapshot --out <file>   # deterministic catalog snapshot (schema, grants
 pnpm db:squash <commit>         # regenerate the baseline from the local database (see docs/architecture/database-and-rls.md)
 ```
 
-Required PR checks on `main` are `lint-and-format` (`check:fast`, split over two parallel jobs), `test` (Vitest), `cloudflare-worker` (`check:cloudflare`), `route-budgets` (production build + route ceilings), and `database-tests` (aggregates the five pgTAP `database-test-shard` jobs and `database-checks` — type drift, TLA+ fence, continuity — each on its own disposable local Supabase). Other environment-dependent verification still requires its local service or credentials; see `docs/development/verification.md`.
+Required PR checks on `main` are `lint-and-format` (`check:fast`, split over two parallel jobs), `test` (Vitest), `cloudflare-worker` (`check:cloudflare`), `route-budgets` (production build + route ceilings), and `database-tests` (aggregates the two pgTAP `database-test-shard` jobs and `database-checks` — type drift, TLA+ fence, continuity — each on its own disposable local Supabase). Other environment-dependent verification still requires its local service or credentials; see `docs/development/verification.md`.
 
 Every PR is reviewed automatically by Codex or Greptile, whichever is turned on for the repository when the PR opens. A reviewer's approval counts only for the commit it reviewed, and it is not an owner review: a PR that touches a path in `.github/CODEOWNERS` (route ceilings, the privileged admin allowlist and its boundary config, trusted prompt sources) also needs the repository owner's explicit approval. The `land-pr` skill has the details for each reviewer, including how to confirm which commit an approval covers.
 

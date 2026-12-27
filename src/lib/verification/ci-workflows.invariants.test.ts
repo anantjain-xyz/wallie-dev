@@ -374,9 +374,10 @@ describe("required CI gates", () => {
       const job = jobNamed("test.yml", need);
       expect(job.if).toBeUndefined();
       for (const step of playJob(job, new Set()).ran) {
-        const count = /^pnpm check:db-tests --shard \$\{\{ matrix\.shard \}\}\/(\d+)$/.exec(
-          step.run?.trim() ?? "",
-        )?.[1];
+        const count =
+          /^pnpm check:db-tests --shard \$\{\{ matrix\.shard \}\}\/(\d+)(?: --lanes [1-8])?$/.exec(
+            step.run?.trim() ?? "",
+          )?.[1];
         if (count === undefined) continue;
         for (const index of job.strategy?.matrix?.shard ?? []) {
           for (const file of selectDbTestShard(files, weights, { index, count: Number(count) })) {
