@@ -125,8 +125,6 @@ export interface AgentRunnerStartInput {
   onSensitiveValue?: (value: string) => void;
   /** Register a reader for credentials the active CLI may refresh before it exits. */
   onCheckpointSensitiveValues?: (read: (signal: AbortSignal) => Promise<readonly string[]>) => void;
-  /** Max output tokens for the agent (optional, provider-specific). */
-  maxTokens?: number;
   /** Optional deadline signal used by bounded route handlers. */
   signal?: AbortSignal;
 }
