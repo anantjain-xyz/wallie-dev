@@ -24,7 +24,7 @@ Pause leaves a retired stage in progress so that resume can restart it. Three ca
 - Canceling a paused workflow also rejects the stages that the pause retired.
 - Pause rejects and archives a running repository validation session. Resume admits a new session for the same repository base.
 
-Pause and cancel leave an open review open, because no job is active then. No new job can start for a member of a stopped workflow, so requesting changes, or approving a stage that has a next stage, is refused as a whole: nothing is saved. The refusal is `PT409` with the detail `workflow_paused` or `workflow_canceled`, and `POST /api/sessions/:sessionId/phase-action` returns that detail as `reason`. After a resume the same decision goes through.
+Pause and cancel leave an open review open, because no job is active then. A member of a stopped workflow cannot get a new job, so a decision that queues one (requesting changes, or approving a stage that has a next stage) is refused and saves nothing. The refusal is `PT409` with the detail `workflow_paused` or `workflow_canceled`, and `POST /api/sessions/:sessionId/phase-action` returns that detail as `reason`. After a resume the same decision goes through.
 
 An interrupted foreman keeps its original issue and measured usage. After resume rotates ownership, the current owner can resolve an undecided occurrence through the scoped route command.
 
