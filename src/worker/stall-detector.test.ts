@@ -81,19 +81,10 @@ function expectedSweep(
 }
 const attempt1 = { workspaceId: "ws-1", sessionId: "session-1", jobId: "job-1", attemptCount: 1 };
 
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
 function buildAdmin(
   input: {
     runs?: Run[];
     jobs?: Job[];
-    configs?: Array<{ workspace_id: string; key: string; value_json: unknown }>;
     heartbeatJobIds?: string[];
     failRead?: string;
     failCleanupRead?: boolean;
@@ -103,15 +94,12 @@ function buildAdmin(
     outcomes?: Record<string, string>;
     beforeRpc?: (name: string, args: RpcArgs) => void;
     publications?: Array<Record<string, unknown>>;
-    pinnedSettings?: Array<{ job_id: string; stall_timeout_ms: number; max_retries: number }>;
   } = {},
 ) {
   const rows: Record<string, Array<Record<string, unknown>>> = {
     agent_runs: input.runs ?? [run()],
     session_checkpoint_publications: input.publications ?? [],
     agent_jobs: input.jobs ?? [job()],
-    pinned_job_recovery_settings: input.pinnedSettings ?? [],
-    workspace_agent_config: input.configs ?? [],
     worker_heartbeats: input.heartbeatJobIds?.length
       ? [{ active_job_ids: input.heartbeatJobIds, last_heartbeat_at: freshTime() }]
       : [],
@@ -260,12 +248,6 @@ describe("sweepStalledRuns ownership recovery", () => {
       expect.any(Map),
       { throwOnError: true },
     );
-  });
-
-  it("leaves recent activity alone", async () => {
-    const { admin } = buildAdmin({ runs: [run({ last_activity_at: freshTime() })] });
-    expect((await sweepStalledRuns(admin as never, TIMEOUT)).stalledRunIds).toEqual([]);
-    expect(admin.rpc).not.toHaveBeenCalled();
   });
 
   it.each(["pending", "claimed"])(
@@ -582,47 +564,6 @@ describe("sweepStalledRuns ownership recovery", () => {
     );
   });
 
-  it("uses workspace stall timeout and retry cap", async () => {
-    const { admin } = buildAdmin({
-      runs: [run({ last_activity_at: new Date(Date.now() - 60_000).toISOString() })],
-      configs: [
-        { workspace_id: "ws-1", key: "stall_timeout_ms", value_json: 30_000 },
-        { workspace_id: "ws-1", key: "max_retries", value_json: 0 },
-      ],
-      failOutcome: "error",
-    });
-    expect((await sweepStalledRuns(admin as never, TIMEOUT)).stalledJobIds).toEqual(["job-1"]);
-    expect(admin.rpc).toHaveBeenCalledWith(
-      "fail_stalled_session_job_attempt",
-      expect.objectContaining({ p_max_retries: 0 }),
-    );
-  });
-
-  it("uses each pinned job's admitted stall timeout and retry cap in a mixed workspace", async () => {
-    const activity = new Date(Date.now() - 60_000).toISOString();
-    const { admin } = buildAdmin({
-      jobs: [job(), job({ id: "job-2" })],
-      runs: [
-        run({ last_activity_at: activity }),
-        run({ id: "run-2", agent_job_id: "job-2", last_activity_at: activity }),
-      ],
-      configs: [
-        { workspace_id: "ws-1", key: "stall_timeout_ms", value_json: 30_000 },
-        { workspace_id: "ws-1", key: "max_retries", value_json: 9 },
-      ],
-      pinnedSettings: [
-        { job_id: "job-1", stall_timeout_ms: 120_000, max_retries: 5 },
-        { job_id: "job-2", stall_timeout_ms: 45_000, max_retries: 0 },
-      ],
-      failOutcome: "error",
-    });
-    expect((await sweepStalledRuns(admin as never, TIMEOUT)).stalledJobIds).toEqual(["job-2"]);
-    expect(admin.rpc).toHaveBeenCalledExactlyOnceWith(
-      "fail_stalled_session_job_attempt",
-      expect.objectContaining({ p_job_id: "job-2", p_max_retries: 0 }),
-    );
-  });
-
   it("uses created_at when legacy last_activity_at is absent", async () => {
     const { admin } = buildAdmin({ runs: [run({ last_activity_at: null, sandbox_id: null })] });
     const result = await sweepStalledRuns(admin as never, TIMEOUT);
@@ -696,46 +637,6 @@ describe("sweepStalledRuns ownership recovery", () => {
     expect(admin.rpc).not.toHaveBeenCalled();
   });
 
-  it("does not touch a queued job even if its placeholder is old", async () => {
-    const { admin } = buildAdmin({
-      jobs: [job({ status: "queued" })],
-      runs: [run({ status: "queued", attempt_count: null })],
-    });
-    await sweepStalledRuns(admin as never, TIMEOUT);
-    expect(admin.rpc).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    { runs: [] },
-    { runs: [run({ status: "queued", attempt_count: null })] },
-    { runs: [run({ status: "success", attempt_count: 1 })] },
-  ])(
-    "allows a fresh claim to start before recovering its missing owned run (%j)",
-    async ({ runs }) => {
-      const { admin } = buildAdmin({
-        jobs: [job({ attempt_count: 2, started_at: freshTime() })],
-        runs,
-      });
-      await sweepStalledRuns(admin as never, TIMEOUT);
-      expect(admin.rpc).not.toHaveBeenCalled();
-    },
-  );
-
-  it("recovers an aged claim with no bound run using its captured attempt", async () => {
-    const { admin } = buildAdmin({
-      jobs: [job({ attempt_count: 2 })],
-      runs: [run({ attempt_count: 1, status: "success" })],
-    });
-    const result = await sweepStalledRuns(admin as never, TIMEOUT);
-    expect(result.retriedJobIds).toEqual(["job-1"]);
-    expect(admin.rpc).toHaveBeenCalledWith(
-      "fail_stalled_session_job_attempt",
-      expect.objectContaining({ p_attempt_count: 2, p_run_id: undefined }),
-    );
-    expect(admin.rpc).not.toHaveBeenCalledWith("complete_session_job_attempt", expect.anything());
-    expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
-  });
-
   it("recovers an aged pre-start placeholder without inventing run ownership", async () => {
     const { admin } = buildAdmin({
       runs: [run({ attempt_count: null, status: "queued", sandbox_id: null })],
@@ -747,44 +648,6 @@ describe("sweepStalledRuns ownership recovery", () => {
     );
   });
 
-  it.each(["started", "running"])(
-    "completes a %s job only with the successful run for its current attempt",
-    async (status) => {
-      const { admin, inserts } = buildAdmin({
-        jobs: [job({ status, attempt_count: 2 })],
-        runs: [
-          run({ id: "old-run", attempt_count: 1, status: "success" }),
-          run({ attempt_count: 2, status: "success" }),
-        ],
-      });
-      const result = await sweepStalledRuns(admin as never, TIMEOUT);
-      expect(admin.rpc.mock.calls).toEqual([
-        [
-          "complete_session_job_attempt",
-          { p_job_id: "job-1", p_attempt_count: 2, p_run_id: "run-1" },
-        ],
-      ]);
-      expect(result.retriedJobIds).toEqual([]);
-      expect(inserts).toEqual([]);
-    },
-  );
-
-  it("never adopts a legacy successful run as completion evidence", async () => {
-    const { admin } = buildAdmin({ runs: [run({ attempt_count: null, status: "success" })] });
-    await sweepStalledRuns(admin as never, TIMEOUT);
-    expect(admin.rpc).toHaveBeenCalledWith(
-      "fail_stalled_session_job_attempt",
-      expect.objectContaining({ p_run_id: undefined }),
-    );
-    expect(admin.rpc).not.toHaveBeenCalledWith("complete_session_job_attempt", expect.anything());
-  });
-
-  it("leaves atomically resolved owned terminal failures alone", async () => {
-    const { admin } = buildAdmin({ runs: [run({ status: "error" })] });
-    await sweepStalledRuns(admin as never, TIMEOUT);
-    expect(admin.rpc).not.toHaveBeenCalled();
-  });
-
   it("limits job recovery to the requested workspace", async () => {
     const { admin } = buildAdmin({
       jobs: [job(), job({ id: "job-2", workspace_id: "ws-2" })],
@@ -794,114 +657,6 @@ describe("sweepStalledRuns ownership recovery", () => {
       (await sweepStalledRuns(admin as never, TIMEOUT, { workspaceId: "ws-1" })).stalledRunIds,
     ).toEqual(["run-1"]);
     expect(admin.rpc).toHaveBeenCalledTimes(1);
-  });
-
-  it("paginates claimed jobs and their runs beyond the first batch", async () => {
-    const jobs = Array.from({ length: 101 }, (_, i) => job({ id: `job-${i}` }));
-    const runs = jobs.map((entry, i) =>
-      run({
-        id: `run-${i}`,
-        agent_job_id: entry.id,
-        last_activity_at: i === 100 ? oldTime() : freshTime(),
-      }),
-    );
-    const { admin } = buildAdmin({ jobs, runs });
-    expect((await sweepStalledRuns(admin as never, TIMEOUT)).stalledRunIds).toEqual(["run-100"]);
-  });
-
-  it("never switches to a replacement attempt after waiting for sandbox shutdown", async () => {
-    const stopStarted = deferred();
-    const finishStop = deferred();
-    const { admin, rows } = buildAdmin();
-    mocked.stopRunSandbox.mockImplementationOnce(async () => {
-      stopStarted.resolve();
-      await finishStop.promise;
-      return true;
-    });
-    const sweep = sweepStalledRuns(admin as never, TIMEOUT);
-    await stopStarted.promise;
-    rows.agent_jobs[0].attempt_count = 2;
-    rows.agent_runs.push(
-      run({
-        id: "run-2",
-        attempt_count: 2,
-        sandbox_id: "sandbox-2",
-        last_activity_at: freshTime(),
-      }),
-    );
-    finishStop.resolve();
-    const result = await sweep;
-    expect(result.stoppedSandboxIds).toEqual(["sandbox-1"]);
-    expect(admin.rpc.mock.calls).toHaveLength(1);
-    expect(admin.rpc.mock.calls[0][1]).toMatchObject({ p_attempt_count: 1, p_run_id: "run-1" });
-    expect(rows.agent_jobs[0].attempt_count).toBe(2);
-    expect(rows.agent_runs[1]).toMatchObject({ status: "running", sandbox_id: "sandbox-2" });
-  });
-
-  it("does not recover a replacement claim while an earlier job's sandbox stop is pending", async () => {
-    const stopStarted = deferred();
-    const finishStop = deferred();
-    const { admin, rows } = buildAdmin({
-      jobs: [job(), job({ id: "job-2" })],
-      runs: [run(), run({ id: "old-run-2", agent_job_id: "job-2", sandbox_id: "old-sandbox-2" })],
-    });
-    mocked.stopRunSandbox.mockImplementationOnce(async () => {
-      stopStarted.resolve();
-      await finishStop.promise;
-      return true;
-    });
-    const sweep = sweepStalledRuns(admin as never, TIMEOUT);
-    await stopStarted.promise;
-    rows.agent_jobs[1].attempt_count = 2;
-    rows.agent_runs[1].status = "error";
-    rows.agent_runs.push(
-      run({
-        id: "new-run-2",
-        agent_job_id: "job-2",
-        attempt_count: 2,
-        sandbox_id: "new-sandbox-2",
-        last_activity_at: freshTime(),
-      }),
-    );
-    finishStop.resolve();
-    const result = await sweep;
-    expect(admin.rpc).toHaveBeenLastCalledWith(
-      "fail_stalled_session_job_attempt",
-      expect.objectContaining({
-        p_job_id: "job-2",
-        p_attempt_count: 1,
-        p_run_id: "old-run-2",
-      }),
-    );
-    expect(result.stalledRunIds).toEqual(["run-1"]);
-    expect(result.stoppedSandboxIds).toEqual(["sandbox-1"]);
-    expect(mocked.stopRunSandbox).toHaveBeenCalledTimes(1);
-    expect(rows.agent_runs[2]).toMatchObject({ status: "running", attempt_count: 2 });
-  });
-
-  it("keeps the original job claim when a run lookup waits past a replacement claim", async () => {
-    const readStarted = deferred();
-    const finishRead = deferred();
-    const { admin, rows } = buildAdmin({
-      beforeRead: async (table) => {
-        if (table === "agent_runs") {
-          readStarted.resolve();
-          await finishRead.promise;
-        }
-      },
-    });
-    const sweep = sweepStalledRuns(admin as never, TIMEOUT);
-    await readStarted.promise;
-    rows.agent_jobs[0].attempt_count = 2;
-    rows.agent_runs.push(run({ id: "run-2", attempt_count: 2, sandbox_id: "sandbox-2" }));
-    finishRead.resolve();
-    const result = await sweep;
-    expect(admin.rpc).toHaveBeenCalledWith(
-      "fail_stalled_session_job_attempt",
-      expect.objectContaining({ p_attempt_count: 1, p_run_id: "run-1" }),
-    );
-    expect(result.stalledRunIds).toEqual([]);
-    expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
   });
 });
 

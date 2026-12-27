@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const loop = vi.hoisted(() => ({ claimNextJob: vi.fn(), runClaimedJob: vi.fn() }));
 vi.mock("./loop", () => loop);
 
-import type { WorkerConfig } from "./config";
+import { testWorkerConfig } from "./config.fixtures";
 import { deregisterWorker, sendHeartbeat } from "./heartbeat";
 import { createWorkerLifecycle } from "./lifecycle";
 import { createScheduler } from "./scheduler";
@@ -92,18 +92,7 @@ describe("timer task tracker", () => {
   });
 });
 
-const config: WorkerConfig = {
-  jobTimeoutMs: 1_800_000,
-  defaultConcurrencyLimit: 2,
-  defaultStallTimeoutMs: 900_000,
-  heartbeatIntervalMs: 10_000,
-  maxConcurrentJobs: 10,
-  pollIntervalMs: 2_000,
-  reconcileIntervalMs: 60_000,
-  sandboxReapIntervalMs: 60_000,
-  stallSweepIntervalMs: 30_000,
-  workerId: "worker-1",
-};
+const config = testWorkerConfig;
 
 /** A worker_heartbeats table whose updates land `latencyMs` after they are sent. */
 function heartbeatTable(log: string[], latencies: number[]) {
