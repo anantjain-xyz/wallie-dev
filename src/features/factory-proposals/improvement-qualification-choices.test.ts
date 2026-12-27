@@ -71,9 +71,21 @@ function scopeWith(suites: Suite[]) {
             const embedded = "factory_benchmark_suite_revisions";
             expect(searchParams.get(`${embedded}.order`)).toBe("revision_number.desc");
             const limit = Number(searchParams.get(`${embedded}.limit`));
-            return Response.json(
-              revisions.map((all) => ({ [embedded]: [...all].reverse().slice(0, limit) })),
-            );
+            const [column, direction] = searchParams.get("order")!.split(/[.,]/);
+            const after = searchParams.get("id")?.replace(/^gt\./, "");
+            const rows = revisions
+              .map((all) => ({
+                id: all[0]!.suite_id,
+                created_at: all[0]!.created_at,
+                [embedded]: [...all].reverse().slice(0, limit),
+              }))
+              .filter(({ id }) => !after || id > after)
+              .sort((a, b) => {
+                const [x, y] = column === "id" ? [a.id, b.id] : [a.created_at, b.created_at];
+                return (x < y ? -1 : x > y ? 1 : 0) * (direction === "desc" ? -1 : 1);
+              });
+            // PostgREST never returns more than 1,000 rows, whatever the limit.
+            return Response.json(rows.slice(0, Math.min(Number(searchParams.get("limit")), 1000)));
           }
           case "factory_benchmark_replay_policy_revisions":
             return Response.json([{ id: "policy", revision_number: 1 }]);
@@ -152,6 +164,12 @@ it("finds a held-out suite behind hundreds of revisions of another suite", async
     "busy-r250",
     "holdout-0-r1",
   ]);
+});
+
+it("finds a held-out suite created before a thousand targeted suites", async () => {
+  const names = await offered([...suitesOf("regression", 1_000), ...suitesOf("holdout", 1, 2_000)]);
+  expect(names).toHaveLength(12);
+  expect(names.at(-1)).toBe("holdout-0-r1");
 });
 
 it("uses the purpose of a suite's newest revision", async () => {

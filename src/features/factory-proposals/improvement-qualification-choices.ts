@@ -5,17 +5,24 @@ import { z } from "zod";
 import { readBenchmarkInferenceConnections } from "@/lib/factory-benchmarks/inference-connections";
 import { benchmarkInferenceProviderForModelKey } from "@/lib/factory-benchmarks/inference-providers";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import type { Tables } from "@/lib/supabase/database.types";
+import { readAllRows } from "@/lib/supabase/read-all-rows";
 
 import type { loadImprovementScope } from "./improvement-scope";
 import type { QualificationChoices } from "./improvement-run-qualification";
 
 type Scope = NonNullable<Awaited<ReturnType<typeof loadImprovementScope>>>;
+type SuiteRow = {
+  id: string;
+  factory_benchmark_suite_revisions: Pick<
+    Tables<"factory_benchmark_suite_revisions">,
+    "id" | "name" | "purpose" | "revision_number" | "created_at"
+  >[];
+};
 type Definition = { revisionId: string; digest: string };
 
 /** Suites offered in the form; each costs one profile read, so keep it bounded. */
 const MAX_SUITES = 12;
-/** Suites considered for the form: one small row each, up to the API's row ceiling. */
-const MAX_SUITE_ROWS = 1000;
 
 const inferenceSchema = z.object({ id: z.string().uuid() }).nullable();
 
@@ -32,6 +39,27 @@ export function missingInferenceConnectionReason(
 export type QualificationChoicesResult =
   | { kind: "ready"; choices: QualificationChoices }
   | { kind: "blocked"; reason: string };
+
+/** Every suite of the factory with its newest revision. */
+function readSuites(scope: Scope) {
+  return readAllRows<SuiteRow>((limit, after) => {
+    const page = scope.supabase
+      .from("factory_benchmark_suites")
+      .select(
+        "id, factory_benchmark_suite_revisions(id, name, purpose, revision_number, created_at)",
+      )
+      .eq("workspace_id", scope.workspaceId)
+      .eq("factory_id", scope.factoryId)
+      .order("id", { ascending: true })
+      .order("revision_number", {
+        referencedTable: "factory_benchmark_suite_revisions",
+        ascending: false,
+      })
+      .limit(1, { referencedTable: "factory_benchmark_suite_revisions" })
+      .limit(limit);
+    return after ? page.gt("id", after.id) : page;
+  });
+}
 
 /**
  * The exact pins a qualification run needs: suites, a live replay policy, a
@@ -50,18 +78,10 @@ export async function loadQualificationChoices(
       scope,
       AbortSignal.timeout(10_000),
     ),
-    scope.supabase
-      .from("factory_benchmark_suites")
-      .select("factory_benchmark_suite_revisions(id, name, purpose, revision_number, created_at)")
-      .eq("workspace_id", scope.workspaceId)
-      .eq("factory_id", scope.factoryId)
-      .order("created_at", { ascending: false })
-      .order("revision_number", {
-        referencedTable: "factory_benchmark_suite_revisions",
-        ascending: false,
-      })
-      .limit(1, { referencedTable: "factory_benchmark_suite_revisions" })
-      .limit(MAX_SUITE_ROWS),
+    readSuites(scope).then(
+      (data) => ({ data, error: null }),
+      (error: unknown) => ({ data: null, error }),
+    ),
     scope.supabase
       .from("factory_benchmark_replay_policy_revisions")
       .select("id, revision_number")
