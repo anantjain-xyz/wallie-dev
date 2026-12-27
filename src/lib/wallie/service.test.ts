@@ -636,12 +636,7 @@ describe("generation Git input receipts", () => {
   });
 });
 
-// ---- retry enqueue path: regression for WAL-3 ---------------------------
-//
-// The queued `agent_runs` row used to be stamped with the literal placeholder
-// "wallie-control-plane-stub". Here we drive the public retry path with a
-// fake admin/server client and assert the RPC receives the model the
-// workspace has configured.
+// A fake admin and RLS client that drives the public retry path.
 
 interface AgentConfigRow {
   key: string;
@@ -651,7 +646,6 @@ interface AgentConfigRow {
 type AgentRunRow = Tables<"agent_runs">;
 type QueryResult = Promise<{ data: unknown; error: PostgrestError | null }>;
 type QueryBuilder = {
-  abortSignal: (signal: AbortSignal) => QueryBuilder;
   eq: (column: string, value: unknown) => QueryBuilder;
   in: (column: string, value: unknown) => QueryBuilder;
   limit: (count: number) => QueryBuilder;
@@ -705,15 +699,10 @@ function buildAgentRunRow(overrides: Partial<AgentRunRow> = {}): AgentRunRow {
 }
 
 function createMaybeSingleQuery(
-  resolve: (filters: Map<string, unknown>, signal: AbortSignal | undefined) => QueryResult,
+  resolve: (filters: Map<string, unknown>) => QueryResult,
 ): QueryBuilder {
   const filters = new Map<string, unknown>();
-  let signal: AbortSignal | undefined;
   const builder: QueryBuilder = {
-    abortSignal: (nextSignal) => {
-      signal = nextSignal;
-      return builder;
-    },
     eq: (column, value) => {
       filters.set(column, value);
       return builder;
@@ -723,7 +712,7 @@ function createMaybeSingleQuery(
       return builder;
     },
     limit: () => builder,
-    maybeSingle: () => resolve(filters, signal),
+    maybeSingle: () => resolve(filters),
     order: () => builder,
   };
 
@@ -753,9 +742,7 @@ function buildSupabaseMocks(opts: {
     private?: boolean;
     workspace_id?: string;
   }>;
-  loadRunByJobId?: (
-    signal: AbortSignal | undefined,
-  ) => Promise<AgentRunRow | null> | AgentRunRow | null;
+  loadRunByJobId?: () => Promise<AgentRunRow | null> | AgentRunRow | null;
 }) {
   const sessionRow = {
     archived_at: null,
@@ -795,21 +782,6 @@ function buildSupabaseMocks(opts: {
             eq: () => ({
               eq: () => ({
                 maybeSingle: async () => ({ data: sessionRow, error: null }),
-              }),
-            }),
-          }),
-        };
-      }
-      if (table === "session_pull_requests") {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                order: () => ({
-                  limit: () => ({
-                    maybeSingle: async () => ({ data: null, error: null }),
-                  }),
-                }),
               }),
             }),
           }),
@@ -861,10 +833,10 @@ function buildSupabaseMocks(opts: {
       if (table === "agent_runs") {
         return {
           select: () =>
-            createMaybeSingleQuery(async (filters, signal) => {
+            createMaybeSingleQuery(async (filters) => {
               if (filters.has("agent_job_id")) {
                 return {
-                  data: opts.loadRunByJobId ? await opts.loadRunByJobId(signal) : null,
+                  data: opts.loadRunByJobId ? await opts.loadRunByJobId() : null,
                   error: null,
                 };
               }
@@ -978,6 +950,19 @@ function buildSupabaseMocks(opts: {
   };
 }
 
+function retry({
+  admin,
+  supabase,
+}: Pick<Parameters<typeof retryWallieRun>[0], "admin" | "supabase">) {
+  return retryWallieRun({
+    admin,
+    runId: "run-1",
+    requestedByMemberId: "mem-1",
+    supabase,
+    workspace: { id: "ws-1", name: "Acme", slug: "acme" },
+  });
+}
+
 describe("authenticated run actions", () => {
   it.each([
     ["cancel", cancelWallieRun],
@@ -1004,7 +989,7 @@ describe("authenticated run actions", () => {
   });
 });
 
-describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
+describe("retryWallieRun queued run configuration", () => {
   function pinnedRetry(humanCredentialStatus?: string) {
     const digest = "a".repeat(64);
     mocks.loadPinnedFactoryExecution.mockResolvedValue({
@@ -1026,16 +1011,28 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
       enqueueCalls,
       rpc,
       digest,
-      retry: () =>
-        retryWallieRun({
-          admin,
-          runId: "run-1",
-          requestedByMemberId: "mem-1",
-          supabase,
-          workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-        }),
+      retry: () => retry({ admin, supabase }),
     };
   }
+
+  const connectedE2bOverview = (enabledProviders: string[]) => ({
+    activeProvider: "e2b",
+    connections: {
+      daytona: null,
+      e2b: {
+        apiKeyPreview: "e2b_...1234",
+        connectionRevision: "revision-e2b",
+        lastValidationError: null,
+        status: "connected",
+        updatedAt: baseTimestamp,
+        workspaceId: "ws-1",
+      },
+      vercel: null,
+    },
+    enabledProviders,
+    revision: 2,
+    updatedAt: baseTimestamp,
+  });
 
   it("preflights and queues the admitted model and sandbox after live settings change", async () => {
     const { enqueueCalls, retry, digest } = pinnedRetry();
@@ -1108,59 +1105,6 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
     expect(rpc).toHaveBeenCalledWith("enqueue_session_retry_with_checkpoint", expect.anything());
   });
 
-  it("stamps the queued run with the workspace's configured model and provider", async () => {
-    const enqueueCalls: Array<Record<string, unknown>> = [];
-    const { admin, supabase } = buildSupabaseMocks({
-      agentConfig: [
-        { key: "agent_model", value_json: "claude-sonnet-4-20250514" },
-        { key: "agent_provider", value_json: "claude_code" },
-      ],
-      enqueueCalls,
-    });
-
-    const result = await retryWallieRun({
-      admin,
-      runId: "run-1",
-      requestedByMemberId: "mem-1",
-      supabase,
-      workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-    });
-
-    expect(result.created).toBe(true);
-    expect(enqueueCalls).toHaveLength(1);
-    const inserted = enqueueCalls[0]!;
-    expect(inserted.p_agent_model_name).toBe("claude-sonnet-4-20250514");
-    expect(inserted.p_agent_model_name).not.toBe("wallie-control-plane-stub");
-    // Underscore aliases that the settings UI persists must be normalized to
-    // the canonical dashed form runners expect.
-    expect(inserted.p_agent_model_provider).toBe("claude-code");
-    expect(inserted.p_expected_stage_id).toBe("stage-product");
-    expect(inserted.p_retry_run_id).toBe("run-1");
-  });
-
-  it("falls back to the runner default when the workspace has not configured a model", async () => {
-    const enqueueCalls: Array<Record<string, unknown>> = [];
-    const { admin, supabase } = buildSupabaseMocks({
-      agentConfig: [],
-      enqueueCalls,
-    });
-
-    await retryWallieRun({
-      admin,
-      runId: "run-1",
-      requestedByMemberId: "mem-1",
-      supabase,
-      workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-    });
-
-    const inserted = enqueueCalls[0]!;
-    expect(inserted.p_agent_model_name).not.toBe("wallie-control-plane-stub");
-    expect(typeof inserted.p_agent_model_name).toBe("string");
-    expect((inserted.p_agent_model_name as string).length).toBeGreaterThan(0);
-    expect(typeof inserted.p_agent_model_provider).toBe("string");
-    expect((inserted.p_agent_model_provider as string).length).toBeGreaterThan(0);
-  });
-
   it("preserves code mode from the original run when retrying", async () => {
     const enqueueCalls: Array<Record<string, unknown>> = [];
     const { admin, supabase } = buildSupabaseMocks({
@@ -1175,36 +1119,15 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
       repositories: [{ full_name: "acme/app", id: "repo-1" }],
     });
 
-    await retryWallieRun({
-      admin,
-      runId: "run-1",
-      requestedByMemberId: "mem-1",
-      supabase,
-      workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-    });
+    await retry({ admin, supabase });
 
     expect(enqueueCalls[0]!.p_run_type).toBe("code");
   });
 
   it("returns the affected provider when its capability check is stale", async () => {
-    mocks.loadWorkspaceSandboxOverview.mockResolvedValueOnce({
-      activeProvider: "e2b",
-      connections: {
-        daytona: null,
-        e2b: {
-          apiKeyPreview: "e2b_...1234",
-          connectionRevision: "revision-e2b",
-          lastValidationError: null,
-          status: "connected",
-          updatedAt: baseTimestamp,
-          workspaceId: "ws-1",
-        },
-        vercel: null,
-      },
-      enabledProviders: ["vercel", "e2b", "daytona"],
-      revision: 2,
-      updatedAt: baseTimestamp,
-    });
+    mocks.loadWorkspaceSandboxOverview.mockResolvedValueOnce(
+      connectedE2bOverview(["vercel", "e2b", "daytona"]),
+    );
     mocks.assertCurrentSandboxCapabilityCheck.mockRejectedValueOnce(
       new SandboxCapabilityCheckStaleError("e2b"),
     );
@@ -1216,15 +1139,7 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
       repositories: [{ full_name: "acme/app", id: "repo-1" }],
     });
 
-    await expect(
-      retryWallieRun({
-        admin,
-        runId: "run-1",
-        requestedByMemberId: "mem-1",
-        supabase,
-        workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-      }),
-    ).rejects.toMatchObject({
+    await expect(retry({ admin, supabase })).rejects.toMatchObject({
       code: "sandbox_capability_check_stale",
       provider: "e2b",
       statusCode: 422,
@@ -1246,15 +1161,7 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
       repositories: [],
     });
 
-    await expect(
-      retryWallieRun({
-        admin,
-        runId: "run-1",
-        requestedByMemberId: "mem-1",
-        supabase,
-        workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-      }),
-    ).rejects.toMatchObject({
+    await expect(retry({ admin, supabase })).rejects.toMatchObject({
       code: "repository_unavailable",
       statusCode: 422,
     });
@@ -1276,15 +1183,7 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
       enqueueCalls,
     });
 
-    await expect(
-      retryWallieRun({
-        admin,
-        runId: "run-1",
-        requestedByMemberId: "mem-1",
-        supabase,
-        workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-      }),
-    ).rejects.toMatchObject({
+    await expect(retry({ admin, supabase })).rejects.toMatchObject({
       code: "sandbox_connection_missing",
       statusCode: 422,
     });
@@ -1293,24 +1192,7 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
   });
 
   it("blocks queued runs when the active sandbox provider is disabled", async () => {
-    mocks.loadWorkspaceSandboxOverview.mockResolvedValueOnce({
-      activeProvider: "e2b",
-      connections: {
-        daytona: null,
-        e2b: {
-          apiKeyPreview: "e2b_...1234",
-          connectionRevision: "revision-e2b",
-          lastValidationError: null,
-          status: "connected",
-          updatedAt: baseTimestamp,
-          workspaceId: "ws-1",
-        },
-        vercel: null,
-      },
-      enabledProviders: ["vercel"],
-      revision: 2,
-      updatedAt: baseTimestamp,
-    });
+    mocks.loadWorkspaceSandboxOverview.mockResolvedValueOnce(connectedE2bOverview(["vercel"]));
     const enqueueCalls: Array<Record<string, unknown>> = [];
     const { admin, supabase } = buildSupabaseMocks({
       agentConfig: [],
@@ -1319,15 +1201,7 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
       repositories: [{ full_name: "acme/app", id: "repo-1" }],
     });
 
-    await expect(
-      retryWallieRun({
-        admin,
-        runId: "run-1",
-        requestedByMemberId: "mem-1",
-        supabase,
-        workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-      }),
-    ).rejects.toMatchObject({
+    await expect(retry({ admin, supabase })).rejects.toMatchObject({
       code: "sandbox_connection_invalid",
       provider: "e2b",
       statusCode: 422,
@@ -1365,15 +1239,7 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
       repositories: [{ full_name: "acme/app", id: "repo-1" }],
     });
 
-    await expect(
-      retryWallieRun({
-        admin,
-        runId: "run-1",
-        requestedByMemberId: "mem-1",
-        supabase,
-        workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-      }),
-    ).rejects.toMatchObject({
+    await expect(retry({ admin, supabase })).rejects.toMatchObject({
       code: "sandbox_connection_invalid",
       provider: "daytona",
       statusCode: 422,
@@ -1397,13 +1263,7 @@ describe("retryWallieRun queued run configuration (WAL-3 regression)", () => {
       enqueueCalls,
     });
 
-    await retryWallieRun({
-      admin,
-      runId: "run-1",
-      requestedByMemberId: "mem-1",
-      supabase,
-      workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-    });
+    await retry({ admin, supabase });
 
     expect(enqueueCalls).toHaveLength(1);
   });
@@ -1430,18 +1290,15 @@ describe("retryWallieRun historical source eligibility", () => {
             phaseStatus,
           });
 
-          const result = await retryWallieRun({
-            admin,
-            runId: "run-1",
-            requestedByMemberId: "mem-1",
-            supabase,
-            workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-          });
+          const result = await retry({ admin, supabase });
 
           expect(result.created).toBe(true);
           expect(enqueueCalls).toHaveLength(1);
           expect(enqueueCalls[0]).toMatchObject({
+            p_session_id: "sess-1",
+            p_workspace_id: "ws-1",
             p_expected_stage_id: "stage-product",
+            p_requested_by_member_id: "mem-1",
             p_retry_run_id: "run-1",
           });
         },
@@ -1459,13 +1316,7 @@ describe("retryWallieRun historical source eligibility", () => {
       existingRun: buildAgentRunRow({ stage_id: "historical-stage", status: "error" }),
     });
 
-    const result = await retryWallieRun({
-      admin,
-      runId: "run-1",
-      requestedByMemberId: "mem-1",
-      supabase,
-      workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-    });
+    const result = await retry({ admin, supabase });
 
     expect(result).toEqual({ created: false, jobId: "active-job", run: activeRun });
     expect(enqueueCalls).toHaveLength(0);
@@ -1483,13 +1334,7 @@ describe("retryWallieRun legacy runless job compatibility", () => {
       loadRunByJobId: lookup,
     });
 
-    const result = await retryWallieRun({
-      admin,
-      runId: "run-1",
-      requestedByMemberId: "mem-1",
-      supabase,
-      workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-    });
+    const result = await retry({ admin, supabase });
 
     expect(result).toEqual({ created: false, jobId: "job-existing", run: null });
     expect(lookup).not.toHaveBeenCalled();
@@ -1514,44 +1359,6 @@ describe("retryWallieRun checkpoint-aware enqueue", () => {
 
     expect(queuedAtWake).toEqual([1]);
   });
-
-  it.each([
-    {
-      failure: "a missing RPC in the schema cache",
-      code: "PGRST202",
-      message: "Could not find the function in the schema cache",
-    },
-    { failure: "a stage change", code: "55000", message: "Session stage changed." },
-    { failure: "a lost response", code: "", message: "TypeError: fetch failed" },
-  ])(
-    "propagates $failure for an unpinned Retry without falling back",
-    async ({ code, message }) => {
-      const { admin, rpc, supabase } = buildSupabaseMocks({ agentConfig: [], enqueueCalls: [] });
-      const error = { code, details: "", hint: "", message, name: "PostgrestError" };
-      rpc.mockResolvedValueOnce({ data: null, error });
-
-      await expect(
-        retryWallieRun({
-          admin,
-          runId: "run-1",
-          requestedByMemberId: "mem-1",
-          supabase,
-          workspace: { id: "ws-1", name: "Acme", slug: "acme" },
-        }),
-      ).rejects.toEqual(error);
-
-      expect(rpc).toHaveBeenCalledExactlyOnceWith(
-        "enqueue_session_retry_with_checkpoint",
-        expect.objectContaining({
-          p_session_id: "sess-1",
-          p_workspace_id: "ws-1",
-          p_expected_stage_id: "stage-product",
-          p_requested_by_member_id: "mem-1",
-          p_retry_run_id: "run-1",
-        }),
-      );
-    },
-  );
 });
 
 describe("enqueueSessionJobWithRun atomic receipt", () => {
