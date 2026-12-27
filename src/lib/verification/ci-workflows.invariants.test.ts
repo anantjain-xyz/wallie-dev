@@ -83,6 +83,8 @@ function runStep(
   const bin = join(options.directory, "bin");
   mkdirSync(bin, { recursive: true });
   for (const [name, body] of Object.entries(options.stubs)) {
+    // An earlier step of the job may still run this stub in the background.
+    if (existsSync(join(bin, name))) continue;
     writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   }
@@ -401,7 +403,30 @@ describe("required CI gates", () => {
   });
 });
 
+/** Matches a direct start and the background start in scripts/ci/start-supabase.sh. */
+const startsSupabase = /\bsupabase start\b|\bstart-supabase\.sh begin\b/;
+
 describe("CI jobs that start Supabase", () => {
+  it("wait for the background start before the first step that could use the database", () => {
+    const background = jobs.filter(({ job }) =>
+      job.steps.some((step) => step.run?.includes("start-supabase.sh begin")),
+    );
+    expect(background.length).toBeGreaterThanOrEqual(3);
+    for (const { file, name, job } of background) {
+      const runs = job.steps.map((step) => step.run ?? "");
+      const begin = runs.indexOf("bash scripts/ci/start-supabase.sh begin");
+      const wait = runs.indexOf("bash scripts/ci/start-supabase.sh wait");
+      const between = runs.slice(begin + 1, wait).filter(Boolean);
+      expect({ file, name, began: begin >= 0, waited: wait > begin }).toEqual({
+        file,
+        name,
+        began: true,
+        waited: true,
+      });
+      expect(between.filter((run) => /\bsupabase\b|db|bench:|check:/.test(run))).toEqual([]);
+    }
+  });
+
   it("reserve every host port in supabase/config.toml before any other step", () => {
     const ports = [
       ...readFileSync(join(root, "supabase/config.toml"), "utf8").matchAll(
@@ -414,7 +439,7 @@ describe("CI jobs that start Supabase", () => {
     expect(ports.length).toBeGreaterThanOrEqual(3);
 
     const starting = jobs.filter(({ job }) =>
-      job.steps.some((step) => /\bsupabase start\b/.test(step.run ?? "")),
+      job.steps.some((step) => startsSupabase.test(step.run ?? "")),
     );
     expect(starting.length).toBeGreaterThanOrEqual(3);
     for (const { file, name, job } of starting) {
@@ -434,11 +459,15 @@ describe("CI steps that explain a failure", () => {
   );
 
   // Fix: aaf96916 (#1138)
-  it("every supabase start fails its step exactly when the start fails, and then prints all captured output", () => {
+  it("every supabase start fails its job exactly when the start fails, and then prints all captured output", () => {
     const starts = jobs.flatMap(({ name, job }) =>
       job.steps
-        .filter((step) => /\bsupabase start\b/.test(step.run ?? ""))
-        .map((step) => ({ name, step })),
+        .filter((step) => startsSupabase.test(step.run ?? ""))
+        .map((step) => ({
+          name,
+          // A background start reports its result in the step that waits for it.
+          steps: [step, ...job.steps.filter(({ run }) => run?.includes("start-supabase.sh wait"))],
+        })),
     );
     expect(starts.length).toBeGreaterThanOrEqual(3);
     fc.assert(
@@ -447,15 +476,18 @@ describe("CI steps that explain a failure", () => {
         logLines,
         logLines,
         fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 255 })),
-        ({ name, step }, stdout, stderr, status) => {
+        ({ name, steps }, stdout, stderr, status) => {
           const run = inDirectory((directory) => {
             writeFileSync(join(directory, "stdout"), `${stdout.join("\n")}\n`);
             writeFileSync(join(directory, "stderr"), `${stderr.join("\n")}\n`);
             const supabase = `cat "$SANDBOX/stdout"; cat "$SANDBOX/stderr" >&2; exit ${status}`;
-            return runStep(step, {
-              directory,
-              stubs: { docker: "exit 0", psql: "exit 0", supabase },
-            });
+            const stubs = { docker: "exit 0", psql: "exit 0", supabase };
+            let result = { status: 0 as number | null, output: "" };
+            for (const step of steps) {
+              result = runStep(step, { directory, stubs });
+              if (result.status !== 0) break;
+            }
+            return result;
           });
           const printed = run.output.split("\n");
           expect({ name, failed: run.status !== 0 }).toEqual({ name, failed: status !== 0 });

@@ -270,7 +270,9 @@ each run `pnpm check:db-tests --shard n/5`; `database-checks` verifies
 fixtures. The required `database-tests` job passes only when all of them
 succeeded. The jobs use no hosted database or production credentials. Studio, the Edge
 runtime, analytics, and the pooler are excluded because the SQL tests do not need
-them. If `supabase start` fails, the step prints its captured output. Failure
+them. `scripts/ci/start-supabase.sh` starts Supabase in the background right after
+the checkout, while Node.js and the dependencies are set up; a later step waits
+for it. If `supabase start` fails, that step prints its captured output. Failure
 diagnostics print local container status and, when the database container
 exists, its logs. No job stops Supabase, because its runner is discarded. The validation contract rejects skipped or
 non-blocking variants of these jobs.

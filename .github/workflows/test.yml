@@ -183,6 +183,15 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b
+        with:
+          version: 2.113.0
+
+      # Supabase needs only the checkout, so it starts while Node.js is set up.
+      - name: Start isolated local Supabase in the background
+        run: bash scripts/ci/start-supabase.sh begin
+
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -197,18 +206,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Set up Supabase CLI
-        uses: supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b
-        with:
-          version: 2.113.0
-
-      - name: Start isolated local Supabase
-        run: |
-          supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {
-            echo "::error::supabase start failed; its output follows."
-            cat "$RUNNER_TEMP/supabase-start.log"
-            exit 1
-          }
+      - name: Wait for isolated local Supabase
+        run: bash scripts/ci/start-supabase.sh wait
 
       - name: Run database regression test shard
         run: pnpm check:db-tests --shard ${{ matrix.shard }}/5
@@ -237,6 +236,15 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b
+        with:
+          version: 2.113.0
+
+      # Supabase needs only the checkout, so it starts while Node.js is set up.
+      - name: Start isolated local Supabase in the background
+        run: bash scripts/ci/start-supabase.sh begin
+
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -251,18 +259,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Set up Supabase CLI
-        uses: supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b
-        with:
-          version: 2.113.0
-
-      - name: Start isolated local Supabase
-        run: |
-          supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {
-            echo "::error::supabase start failed; its output follows."
-            cat "$RUNNER_TEMP/supabase-start.log"
-            exit 1
-          }
+      - name: Wait for isolated local Supabase
+        run: bash scripts/ci/start-supabase.sh wait
 
       # Type drift fails the job at the end, so the continuity checks still run
       # and the regenerated file is uploaded for contributors without Docker.

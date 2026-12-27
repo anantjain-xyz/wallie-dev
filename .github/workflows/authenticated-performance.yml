@@ -41,6 +41,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b
+        with:
+          version: 2.113.0
+
+      # Supabase needs only the checkout, so it starts while Node.js is set up.
+      - name: Start isolated local Supabase in the background
+        run: bash scripts/ci/start-supabase.sh begin
+
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -58,23 +67,15 @@ jobs:
       - name: Test the response gate
         run: node --test scripts/bench/runtime-http.test.mjs
 
-      - name: Set up Supabase CLI
-        uses: supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b
-        with:
-          version: 2.113.0
-
-      - name: Start isolated local Supabase
+      - name: Install the PostgreSQL client
         run: |
           if ! command -v psql >/dev/null; then
             sudo apt-get update
             sudo apt-get install -y postgresql-client
           fi
-          supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {
-            docker ps -a --filter name=supabase_ --format '{{.Names}} {{.Status}}'
-            echo "::error::supabase start failed; its output follows."
-            cat "$RUNNER_TEMP/supabase-start.log"
-            exit 1
-          }
+
+      - name: Wait for isolated local Supabase
+        run: bash scripts/ci/start-supabase.sh wait
 
       # On a pull request lint-and-format and route-budgets type-check the same
       # commit. A manual run has no such jobs, so its build checks types itself.

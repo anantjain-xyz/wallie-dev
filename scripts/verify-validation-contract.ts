@@ -115,22 +115,21 @@ const databaseSetupSteps = [
     name: "Reserve the local Supabase ports",
     run: "sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329",
   },
-  ...setupSteps,
+  setupSteps[0]!,
   {
     name: "Set up Supabase CLI",
     uses: "supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b",
     with: { version: "2.113.0" },
   },
+  // Supabase needs only the checkout, so it starts while Node.js is set up.
   {
-    name: "Start isolated local Supabase",
-    run: [
-      'supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {',
-      '  echo "::error::supabase start failed; its output follows."',
-      '  cat "$RUNNER_TEMP/supabase-start.log"',
-      "  exit 1",
-      "}",
-      "",
-    ].join("\n"),
+    name: "Start isolated local Supabase in the background",
+    run: "bash scripts/ci/start-supabase.sh begin",
+  },
+  ...setupSteps.slice(1),
+  {
+    name: "Wait for isolated local Supabase",
+    run: "bash scripts/ci/start-supabase.sh wait",
   },
 ];
 
