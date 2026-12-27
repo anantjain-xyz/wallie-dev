@@ -3525,9 +3525,12 @@
   animation: wallie-list-arrival var(--motion-duration-slow) var(--motion-ease-out);
 }
 
-/* Row Wallie glyph: the eyes read back and forth while a session runs. */
+/*
+ * Row Wallie glyph: the eyes read back and forth while a session runs. Three stops per pass, because
+ * an eased pass repaints every running row on every frame for as long as the list is open.
+ */
 .ui-wallie-glyph-scan {
-  animation: wallie-glyph-scan calc(var(--motion-duration-slow) * 6) var(--motion-ease-out) infinite
+  animation: wallie-glyph-scan calc(var(--motion-duration-slow) * 6) steps(3, jump-none) infinite
     alternate;
 }
 
