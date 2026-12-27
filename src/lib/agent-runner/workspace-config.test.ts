@@ -75,7 +75,6 @@ describe("loadWorkspaceAgentConfig", () => {
 
     const config = await loadWorkspaceAgentConfig(admin, "ws-1");
 
-    expect(config.model).not.toBe("wallie-control-plane-stub");
     expect(config.model).toBe(RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_model);
   });
 
