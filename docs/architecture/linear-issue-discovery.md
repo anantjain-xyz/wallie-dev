@@ -100,6 +100,10 @@ Use `GET` to load the current policy and mapping revisions. A `PUT` includes
 Set `statusMapping` to null to disable automatic transitions. A mapping pins
 the exact Linear `teamId`, `fromStateId`, and `toStateId`.
 
+Disabling the resource mapping stops comments and transitions and keeps this
+policy, and `GET` still returns it. Enabling the mapping resumes both without
+another save. Notices queued before the mapping changed are not sent.
+
 An automatic transition requires final approval, a current configured
 mapping, and the original open Linear state span on the same issue. Wallie
 checks the span before sending. Linear applies the update through its normal

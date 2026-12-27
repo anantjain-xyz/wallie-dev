@@ -197,6 +197,29 @@ from confirmed_revision cross join lateral (
   select jsonb_set(definition_json::jsonb, '{agent,maxRetries}', '2')::text) changed(body);
 
 select ok(pg_temp.issue_rule_enabled(), 'the inventory reports a rule saved under the active definition as enabled');
+
+-- Switching the mapped repository off suspends its label rules. Switching it on resumes them.
+create function pg_temp.switch_repository(p_enabled boolean) returns bigint language sql as $$
+  select mapped.revision from github_request_scope scope
+  join public.factory_connector_resources resource on resource.id = scope.resource_id
+  cross join lateral public.publish_connector_resource_mapping(scope.workspace_id, scope.factory_id, pg_temp.op651_id(1),
+    scope.installation_id, scope.generation, 'repository', '67410034', resource.current_revision, p_enabled) mapped
+$$;
+-- The rule was saved a minute before the repository goes off, so tick -30 falls after that save.
+update internal.github_connector_request_rules rule set configured_at = rule.configured_at - interval '1 minute'
+from github_request_scope scope where rule.resource_id = scope.resource_id;
+select is(pg_temp.switch_repository(false), 2::bigint, 'an admin switches the repository off');
+select ok(not pg_temp.issue_rule_enabled(), 'the inventory reports the rule as off while the repository is off');
+select is(pg_temp.deliver_request(247, 53, -30), null::jsonb, 'a repository that is off starts no work');
+select is(pg_temp.switch_repository(true), 3::bigint, 'an admin switches the repository on again');
+select ok(pg_temp.issue_rule_enabled(), 'the saved rule resumes with the repository');
+select is(pg_temp.deliver_request(247, 53, -30)->>'status', 'stale',
+  'redelivering a label from before the repository was switched on starts no work');
+update github_request_epoch set configured_second = (select date_trunc('second', max(rule.configured_at))
+  from internal.github_connector_request_rules rule join github_request_scope scope using (resource_id));
+select is(pg_temp.deliver_request(248, 15, 45)->>'status', 'linked',
+  'a new label is accepted without saving the rule again');
+
 select pg_temp.activate_revision(pg_temp.op651_id(900));
 select is(pg_temp.deliver_request(251, 51, 50)->>'status', 'denied',
   'a rule cannot act for a definition nobody confirmed');
@@ -220,6 +243,10 @@ select ok(not pg_temp.issue_rule_enabled(), 'an expired execution grant also tur
 
 select is(pg_temp.configure_request('issue', 3, false), 4::bigint, 'a manager can disable the existing request rule');
 select is(pg_temp.deliver_request(235, 35, 20), null::jsonb, 'a disabled rule cannot accept new activity');
+select pg_temp.switch_repository(false);
+select pg_temp.switch_repository(true);
+select is(pg_temp.deliver_request(249, 35, 60), null::jsonb,
+  'switching the repository off and on does not resume a stopped rule');
 select is((select count(*) from public.sessions where workspace_id = pg_temp.op651_id(11)), 2::bigint,
   'all issue and PR deliveries created only their two authorized sessions');
 update public.workspaces set deletion_requested_at = clock_timestamp() where id = pg_temp.op651_id(11);

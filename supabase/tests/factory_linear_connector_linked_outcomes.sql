@@ -294,5 +294,41 @@ select ok(exists (select 1 from second_linear_outcome claim cross join lateral p
   where claim.operation = 'reply' and target.may_send and target.issue_id = pg_temp.op651_id(104)),
   'the second outcome is sent to the same issue');
 
+-- Switching the mapped team off suspends its write rules. Switching it on resumes them.
+create function pg_temp.switch_linear_team(p_enabled boolean) returns void language sql as $$
+  update linear_outcome_scope scope set mapping_revision = (select mapped.revision
+    from public.publish_connector_resource_mapping(scope.workspace_id, scope.factory_id, pg_temp.op651_id(1),
+      scope.installation_id, scope.generation, 'team', pg_temp.op651_id(53)::text, scope.mapping_revision, p_enabled) mapped)
+$$;
+create temp table saved_linear_writes as select pg_temp.read_linear_write_config() - 'mappingRevision' as config;
+select ok(config @> '{"revision":3,"commentsEnabled":true}'::jsonb and config->'statusMapping' <> 'null'::jsonb,
+  'comments and the status change are saved before the switch') from saved_linear_writes;
+select pg_temp.switch_linear_team(false);
+select is(pg_temp.read_linear_write_config() - 'mappingRevision', config,
+  'the settings still show the saved write rules while the team is off') from saved_linear_writes;
+select internal.queue_linear_connector_notice(session, 'linear:while-off', 'outcome', 'Nothing is queued while off.')
+from public.sessions session where session.id = pg_temp.linear_outcome_session(104);
+select is((select count(*) from pg_temp.linear_notices(104, 'outcome') where logical_key = 'linear:while-off'), 0::bigint,
+  'a team that is off queues no Linear notice');
+select pg_temp.switch_linear_team(true);
+select is(pg_temp.read_linear_write_config(), config || jsonb_build_object('mappingRevision', 3),
+  'switching the team on keeps the saved write rules') from saved_linear_writes;
+select is(pg_temp.admit_linear_outcomes(4, jsonb_build_array(pg_temp.linear_outcome_issue(105, 'original-span-105'))), 1,
+  'discovery resumes after the team is switched on');
+select is((select count(*) from pg_temp.linear_notices(105, 'progress')), 1::bigint,
+  'comments resume with discovery, without saving the write rules again');
+update public.sessions set phase_status = 'approved', archived_at = clock_timestamp()
+where id = pg_temp.linear_outcome_session(105);
+select is((select count(*) from pg_temp.linear_notices(105, 'linear_status')), 1::bigint,
+  'the status change after final approval resumes too');
+select public.settle_connector_outbound_delivery(delivery_id, lease_id, 'rejected') from second_linear_outcome;
+select pg_temp.focus_linear_notice(105, 'linear:approved-status');
+create temp table resumed_linear_status as select * from public.claim_connector_outbound_delivery('linear');
+select public.confirm_connector_outbound_authority(delivery_id, lease_id) from resumed_linear_status;
+select ok(exists (select 1 from resumed_linear_status claim cross join lateral public.resolve_linear_connector_delivery(
+  claim.delivery_id, claim.lease_id, claim.credential_ref, claim.credential_material_revision) target
+  where claim.operation = 'linear_status' and target.may_send and target.issue_id = pg_temp.op651_id(105)),
+  'the resumed status change is authorized under the new mapping revision');
+
 select * from finish();
 rollback;
