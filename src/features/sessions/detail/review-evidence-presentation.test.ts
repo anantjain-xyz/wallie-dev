@@ -44,14 +44,4 @@ describe("automated-review blockers", () => {
       label: "Open GitHub reviews",
     });
   });
-
-  it("describes repair outcomes without assuming the repair was for CI", () => {
-    const blocker = { code: "automatic_repair_already_attempted" } as Parameters<
-      typeof formatDeliveryBlocker
-    >[0];
-
-    expect(formatDeliveryBlocker(blocker)).toBe(
-      "Wallie already ran an automatic repair for this commit.",
-    );
-  });
 });

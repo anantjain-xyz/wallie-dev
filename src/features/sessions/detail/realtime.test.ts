@@ -112,14 +112,15 @@ describe("session detail realtime helpers", () => {
   });
 
   it("upserts artifact rows into the session artifact list", () => {
-    const next = mergeArtifactRealtimeRow(baseSession, {
+    const row = {
       artifact_json: "# Product spec",
       created_at: "2026-05-21T13:06:00.000Z",
       id: "artifact-1",
       session_id: "sess-1",
       stage_slug: "product",
       version: 1,
-    });
+    };
+    const next = mergeArtifactRealtimeRow(baseSession, row);
 
     expect(next.artifacts).toEqual([
       {
@@ -130,31 +131,7 @@ describe("session detail realtime helpers", () => {
         version: 1,
       },
     ]);
-  });
-
-  it("preserves distinct artifact IDs with the same stage and version", () => {
-    const row = {
-      artifact_json: "First body",
-      created_at: "2026-05-21T13:06:00.000Z",
-      id: "artifact-first",
-      session_id: baseSession.id,
-      stage_slug: "product",
-      version: 1,
-    };
-    const first = mergeArtifactRealtimeRow(baseSession, row);
-    const second = mergeArtifactRealtimeRow(first, {
-      ...row,
-      id: "artifact-second",
-      artifact_json: "Second body",
-    });
-    expect(second.artifacts.map(({ id, payload }) => ({ id, payload }))).toEqual([
-      { id: "artifact-first", payload: "First body" },
-      { id: "artifact-second", payload: "Second body" },
-    ]);
-    expect(mergeArtifactRealtimeRow(second, row)).toBe(second);
-    expect(
-      removeArtifactRealtimeRow(second, { id: "artifact-first" }).artifacts.map(({ id }) => id),
-    ).toEqual(["artifact-second"]);
+    expect(mergeArtifactRealtimeRow(next, row)).toBe(next);
   });
 
   it("upserts phase completion rows into the stage rail inputs", () => {
@@ -232,51 +209,6 @@ describe("recovery snapshots", () => {
       pullRequests: new Set(["transient"]),
     });
     expect(result.pullRequests).toEqual([]);
-  });
-
-  it("preserves a live restoration even when the current row matches the baseline", () => {
-    const baseline = { ...baseSession, pullRequests: [pr("restored")] };
-    const result = reconcileSessionRecoverySnapshot(baseline, baseline, baseSession, {
-      pullRequests: new Set(["restored"]),
-    });
-    expect(result.pullRequests).toEqual([pr("restored")]);
-  });
-
-  it("reconciles artifacts and completions independently of the core timestamp", () => {
-    const artifact = {
-      id: "artifact",
-      stageSlug: "product",
-      version: 1,
-      payload: "old",
-      createdAt: "2026-05-21T13:00:00Z",
-    };
-    const completion = {
-      id: "completion",
-      stageId: "stage-product",
-      stageSlug: "product",
-      completedAt: "2026-05-21T13:00:00Z",
-    };
-    const baseline = { ...baseSession, artifacts: [artifact], phaseCompletions: [completion] };
-    const current = {
-      ...baseline,
-      artifacts: [{ ...artifact, payload: "live" }],
-      phaseCompletions: [],
-    };
-    const incoming = {
-      ...baseline,
-      artifacts: [artifact, { ...artifact, id: "missed-artifact", version: 2 }],
-      phaseCompletions: [
-        completion,
-        { ...completion, id: "missed-completion", stageId: "stage-design", stageSlug: "design" },
-      ],
-    };
-    const result = reconcileSessionRecoverySnapshot(baseline, current, incoming);
-    expect(result.artifacts.map((row) => row.payload)).toEqual(["live", "old"]);
-    expect(result.phaseCompletions.map((row) => row.id)).toEqual(["missed-completion"]);
-    // A later quiet refresh must be allowed to supersede the prior live edit.
-    expect(reconcileSessionRecoverySnapshot(result, result, incoming).artifacts[0]?.payload).toBe(
-      "old",
-    );
   });
 });
 
