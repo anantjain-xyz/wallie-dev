@@ -16,7 +16,6 @@ import type { ImprovementWorkbench } from "@/lib/factory-proposals/workbench";
 import {
   modelRoutingPolicySchema,
   type ModelRoutingConfiguration,
-  type ModelRoutingPolicy,
 } from "@/lib/model-routing/contracts";
 import { utcDateTime } from "@/lib/utc-format";
 

@@ -77,7 +77,6 @@ it("adds older revisions to the list from inside it and keeps a deep-linked revi
     </OverlayProvider>,
   );
   const picker = screen.getByRole("combobox", { name: /Factory revision/ });
-  // The control is already named "Factory revision", so options drop the prefix.
   expect(picker.textContent).toContain("Activation 3 · Historical");
 
   await user.click(picker);
