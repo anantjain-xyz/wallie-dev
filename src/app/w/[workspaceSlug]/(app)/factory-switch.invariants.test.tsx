@@ -173,8 +173,6 @@ describe("switching factory", () => {
     const scoring = fc.record({
       beforeCohortAt: optional(fc.constant("2026-05-02T00:00:00Z")),
       beforeCohortPolicy: optional(uuid),
-      beforeRevisionAt: optional(fc.constant("2026-05-02T00:00:00Z")),
-      beforeRevisionPolicy: optional(uuid),
       beforeRunFinishedAt: optional(fc.constant("2026-05-02T00:00:00Z")),
       beforeScoreRun: optional(uuid),
       cohort: optional(uuid),

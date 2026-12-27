@@ -41,7 +41,7 @@ const passed: CandidateSmokeTest = {
 
 const baseProps = {
   target,
-  purpose: "publish",
+  purpose: "rollback",
   activationNumber: 2,
   tests: [],
   eligibility: {
@@ -196,9 +196,7 @@ it("suppresses positive readiness when the current eligibility cannot be verifie
     eligibility: { ...baseProps.eligibility, eligible: true, reason: null },
   };
   const { rerender } = render(<CandidateTestPanel {...props} />);
-  expect(
-    screen.getByText("Test passed for this saved draft. You can review publication."),
-  ).toBeVisible();
+  expect(screen.getByText("Test passed for this rollback.")).toBeVisible();
 
   rerender(
     <CandidateTestPanel
@@ -207,16 +205,12 @@ it("suppresses positive readiness when the current eligibility cannot be verifie
       disableReason="Save changes before testing."
     />,
   );
-  expect(
-    screen.queryByText("Test passed for this saved draft. You can review publication."),
-  ).toBeNull();
+  expect(screen.queryByText("Test passed for this rollback.")).toBeNull();
   expect(screen.getByRole("button", { name: "Run configuration test" })).toBeDisabled();
   expect(screen.getByText("Save changes before testing.")).toBeVisible();
 
   rerender(<CandidateTestPanel {...props} error="Could not refresh test eligibility." />);
-  expect(
-    screen.queryByText("Test passed for this saved draft. You can review publication."),
-  ).toBeNull();
+  expect(screen.queryByText("Test passed for this rollback.")).toBeNull();
   expect(screen.getByText("Couldn’t check whether this test qualifies.")).toBeVisible();
 });
 

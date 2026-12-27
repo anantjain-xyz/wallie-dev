@@ -11,11 +11,10 @@ export const projectionStatuses = {
 } satisfies Record<ProjectionHealth["status"], { label: string; value: StatusValue }>;
 
 const projectionRebuildLabels = {
-  idle: "No rebuild requested",
   queued: "Queued",
   building: "Rebuilding",
   completed: "Completed",
-} satisfies Record<ProjectionHealth["rebuild"]["state"], string>;
+} satisfies Record<Exclude<ProjectionHealth["rebuild"]["state"], "idle">, string>;
 
 /**
  * The rebuild as a fact: "Last rebuild" "8 Dec, 17:14 UTC" once one has

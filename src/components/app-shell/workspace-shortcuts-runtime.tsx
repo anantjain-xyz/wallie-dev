@@ -15,7 +15,6 @@ import {
   isShortcutEnabled,
   normalizeShortcutKey,
   shouldIgnoreShortcutEvent,
-  shortcutAriaKeyShortcuts,
   WorkspaceShortcutMatcher,
   type RegisteredShortcut,
 } from "@/components/app-shell/workspace-shortcuts";
@@ -28,7 +27,6 @@ function shortcutSignature(shortcuts: readonly RegisteredShortcut[]) {
       shortcut.label,
       shortcut.keys,
       shortcut.sequence,
-      shortcut.ariaKeyShortcuts,
       shortcut.enabled !== false,
     ]),
   );
@@ -101,7 +99,6 @@ function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] 
   ): RegisteredShortcut => {
     const sequence = keys.map((key) => key.toLowerCase());
     return {
-      ariaKeyShortcuts: shortcutAriaKeyShortcuts(sequence),
       id,
       keys,
       label,
@@ -112,7 +109,6 @@ function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] 
   };
   const shortcuts: RegisteredShortcut[] = [
     {
-      ariaKeyShortcuts: "c",
       enabled: !source.createDisabledReason,
       id: "new-session",
       keys: ["C"],
@@ -140,7 +136,6 @@ function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] 
     const next = activeIndex >= 0 ? source.tabs[activeIndex + 1] : undefined;
     shortcuts.push(
       {
-        ariaKeyShortcuts: "[",
         enabled: Boolean(previous),
         id: "previous-tab",
         keys: ["["],
@@ -150,7 +145,6 @@ function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] 
         sequence: ["["],
       },
       {
-        ariaKeyShortcuts: "]",
         enabled: Boolean(next),
         id: "next-tab",
         keys: ["]"],
@@ -168,13 +162,11 @@ export function WorkspaceShortcutsRuntime({
   enabled,
   onEnabledChange,
   pathname,
-  shellShortcuts,
   store,
 }: {
   enabled: boolean;
   onEnabledChange: (enabled: boolean) => void;
   pathname?: string;
-  shellShortcuts?: ShellShortcutSource;
   store: WorkspaceShortcutsStore;
 }) {
   const [shortcuts, setShortcuts] = useState<readonly RegisteredShortcut[]>([]);
@@ -189,7 +181,7 @@ export function WorkspaceShortcutsRuntime({
   }>({ built: [], source: undefined });
 
   const resolveShortcuts = useCallback(() => {
-    const activeShell = shellShortcuts ?? store.shell;
+    const activeShell = store.shell;
     if (shellCacheRef.current.source !== activeShell) {
       shellCacheRef.current = {
         built: activeShell ? buildShellShortcuts(activeShell) : [],
@@ -200,7 +192,7 @@ export function WorkspaceShortcutsRuntime({
     return shellCacheRef.current.built.length > 0
       ? [...registered, ...shellCacheRef.current.built]
       : registered;
-  }, [shellShortcuts, store]);
+  }, [store]);
 
   const handleDialogOpenChange = useCallback(
     (open: boolean) => {

@@ -1,4 +1,4 @@
-import type { CSSProperties, HTMLAttributes } from "react";
+import type { HTMLAttributes } from "react";
 
 import type { PipelinePhaseStatus } from "@/lib/pipeline/types";
 import type { Enums } from "@/lib/supabase/database.types";
@@ -33,18 +33,8 @@ export type StatusTone =
   | "neutral"
   | "subdued";
 
-type StatusIcon =
-  | "attention"
-  | "progress"
-  | "success"
-  | "warning"
-  | "danger"
-  | "neutral"
-  | "subdued";
-
 export type StatusDefinition = {
   description: string;
-  icon: StatusIcon;
   label: string;
   tone: StatusTone;
 };
@@ -52,97 +42,81 @@ export type StatusDefinition = {
 export const STATUS_DEFINITIONS = {
   awaiting_review: {
     description: "Needs review before the session can continue.",
-    icon: "attention",
     label: "Awaiting review",
     tone: "attention",
   },
   in_progress: {
     description: "Work is queued or in progress.",
-    icon: "progress",
     label: "In progress",
     tone: "progress",
   },
   running: {
     description: "Work is in progress.",
-    icon: "progress",
     label: "Running",
     tone: "progress",
   },
   approved: {
     description: "The stage artifact was approved.",
-    icon: "success",
     label: "Approved",
     tone: "success",
   },
   complete: {
     description: "Work completed successfully.",
-    icon: "success",
     label: "Complete",
     tone: "success",
   },
   rejected: {
     description: "Changes were requested before this work can continue.",
-    icon: "warning",
     label: "Changes requested",
     tone: "warning",
   },
   failed: {
     description: "Work stopped because of an error.",
-    icon: "danger",
     label: "Failed",
     tone: "danger",
   },
   queued: {
     description: "Work is queued and has not started.",
-    icon: "neutral",
     label: "Queued",
     tone: "neutral",
   },
   upcoming: {
     description: "This stage has not started yet.",
-    icon: "neutral",
     label: "Upcoming",
     tone: "neutral",
   },
   canceled: {
     description: "Work was canceled.",
-    icon: "subdued",
     label: "Canceled",
     tone: "subdued",
   },
   archived: {
     description: "This item is archived.",
-    icon: "subdued",
     label: "Archived",
     tone: "subdued",
   },
   skipped: {
     description: "This step was skipped.",
-    icon: "subdued",
     label: "Skipped",
     tone: "subdued",
   },
   healthy: {
     description: "Configuration is healthy.",
-    icon: "success",
     label: "Healthy",
     tone: "success",
   },
   needs_attention: {
     description: "Configuration needs attention.",
-    icon: "warning",
     label: "Needs attention",
     tone: "warning",
   },
   blocked: {
     description: "Configuration is blocked.",
-    icon: "danger",
     label: "Blocked",
     tone: "danger",
   },
   not_started: {
     description: "Configuration has not started.",
-    icon: "neutral",
     label: "Not started",
     tone: "neutral",
   },
@@ -150,7 +124,6 @@ export const STATUS_DEFINITIONS = {
 
 const UNKNOWN_STATUS_DEFINITION: StatusDefinition = {
   description: "Wallie couldn’t identify this status.",
-  icon: "neutral",
   label: "Status unavailable",
   tone: "neutral",
 };
@@ -210,8 +183,6 @@ export type StatusProps = Omit<HTMLAttributes<HTMLSpanElement>, "children"> & {
   description?: string;
   /** Overrides display copy without changing the status's semantic tone or icon. */
   label?: string;
-  /** Optional determinate progress from 0 to 100. */
-  progress?: number;
   /** Compile-time status grammar. Invalid runtime values still fail safely. */
   value: StatusValue;
   /** Draw running and needs-review states as a tiny still Wallie, for session rows. */
@@ -223,7 +194,6 @@ export function Status({
   compact = false,
   description,
   label,
-  progress,
   value,
   wallie = false,
   ...props
@@ -236,10 +206,6 @@ export function Status({
       : label === undefined
         ? `${visibleLabel}. ${definition.description}`
         : visibleLabel;
-  const normalizedProgress =
-    typeof progress === "number" && Number.isFinite(progress)
-      ? Math.min(100, Math.max(0, progress))
-      : null;
 
   return (
     <span
@@ -254,27 +220,12 @@ export function Status({
       data-tone={definition.tone}
       {...props}
     >
-      {wallie && (definition.icon === "progress" || definition.icon === "attention") ? (
-        <WallieGlyph working={definition.icon === "progress"} />
+      {wallie && (definition.tone === "progress" || definition.tone === "attention") ? (
+        <WallieGlyph working={definition.tone === "progress"} />
       ) : (
-        <StatusGlyph icon={definition.icon} />
+        <StatusGlyph icon={definition.tone} />
       )}
       <span className="min-w-0 whitespace-nowrap">{visibleLabel}</span>
-      {normalizedProgress === null ? null : (
-        <span
-          aria-label={`${visibleLabel} progress`}
-          aria-valuemax={100}
-          aria-valuemin={0}
-          aria-valuenow={normalizedProgress}
-          className="ui-status-progress h-1.5 w-12 overflow-hidden rounded-full bg-current/15"
-          role="progressbar"
-        >
-          <span
-            className="ui-status-progress-value block h-full rounded-full bg-current"
-            style={{ "--status-progress": `${normalizedProgress}%` } as CSSProperties}
-          />
-        </span>
-      )}
     </span>
   );
 }
@@ -298,7 +249,7 @@ function WallieGlyph({ working }: { working: boolean }) {
   );
 }
 
-function StatusGlyph({ icon }: { icon: StatusIcon }) {
+function StatusGlyph({ icon }: { icon: StatusTone }) {
   const className = cn(
     "ui-status-icon h-3.5 w-3.5 shrink-0",
     icon === "progress" && "animate-spin motion-reduce:animate-none",

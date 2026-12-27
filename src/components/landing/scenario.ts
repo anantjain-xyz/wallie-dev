@@ -1,6 +1,5 @@
-// The one example the landing tour tells. Configure, Run, Improve, the final
-// call to action and the hero drawing all read these strings, so the chapters
-// describe the same factory, issue and review.
+// The one example the landing tour tells. Configure, Run and Improve read these strings, so the
+// chapters describe the same factory, issue and review. The hero drawing has the issue baked in.
 export const scenario = {
   factory: {
     name: "Acme web app",

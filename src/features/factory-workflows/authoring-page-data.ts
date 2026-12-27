@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
-export { loadWorkflowEditorChoices } from "@/lib/factory-workflows/reference-catalog";
 
 const factoryIdSchema = z.string().uuid().toLowerCase();
 

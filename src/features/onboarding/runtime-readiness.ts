@@ -13,7 +13,6 @@ import {
 } from "@/lib/agent-config/contracts";
 import { isMissingOrEmptyAgentProvider } from "@/lib/agent-config/drafts";
 import { canSkipOnboardingStep } from "@/features/onboarding/flow";
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { sandboxCheckCredentialExpired } from "@/features/onboarding/check-presentation";
 import { sandboxConnectionDetail } from "@/features/onboarding/sandbox-connection-health";
 import type {
@@ -21,6 +20,7 @@ import type {
   WorkspaceOnboardingState,
   WorkspaceOnboardingStep,
 } from "@/lib/onboarding/contracts";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 export type AgentConfigMap = Partial<Record<AgentConfigKey, unknown>>;
 

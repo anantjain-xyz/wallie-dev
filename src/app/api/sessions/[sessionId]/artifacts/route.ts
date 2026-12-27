@@ -6,6 +6,7 @@ import {
   renderMarkdownToHtml,
 } from "@/components/shared/markdown-content.server";
 import { loadPinnedFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadArtifactEvidenceLinks } from "@/lib/validation-evidence/artifact-links";
@@ -36,15 +37,12 @@ const artifactQuerySchema = z
     },
   );
 
+const providerLabels: Record<string, string> = AGENT_PROVIDER_LABELS;
+
 function formatAuthorLabel(provider: string | null | undefined, model: string | null | undefined) {
-  if (!provider && !model) return "Agent";
-  if (provider === "claude-code") return model ? `Claude Code (${model})` : "Claude Code";
-  if (provider === "codex") return model ? `Codex (${model})` : "Codex";
-  if (provider === "cursor") return model ? `Cursor (${model})` : "Cursor";
-  if (provider === "opencode") return model ? `OpenCode (${model})` : "OpenCode";
-  if (provider === "pi") return model ? `Pi (${model})` : "Pi";
-  if (provider && model) return `${provider} (${model})`;
-  return provider ?? model ?? "Agent";
+  if (!provider) return model || "Agent";
+  const name = providerLabels[provider] ?? provider;
+  return model ? `${name} (${model})` : name;
 }
 
 /**

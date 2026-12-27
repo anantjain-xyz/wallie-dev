@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useId, type ComponentProps, type ReactNode, type Ref } from "react";
 
 import type {
+  DrawerSections,
   NavigationGroup,
-  RailSections,
 } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
 import { SidebarResizeHandle } from "@/components/app-shell/sidebar-resize-handle-lazy";
@@ -151,7 +151,7 @@ function RailPages({
 }
 
 type RailNavLinksProps = WorkspaceNavLinksProps & {
-  rail: RailSections;
+  rail: DrawerSections;
   /** The workspace whose unarchived sessions are listed under Sessions; none without it. */
   sessions?: SessionSidebarWorkspace;
 };

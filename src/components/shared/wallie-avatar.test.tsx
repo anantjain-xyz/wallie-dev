@@ -216,14 +216,9 @@ describe("Wallie at rest", () => {
 });
 
 describe("WallieAvatar", () => {
-  it("is decorative unless it has a label", () => {
-    const { container, rerender } = render(<WallieAvatar />);
-    const wrapper = container.firstElementChild!;
-    expect(wrapper.getAttribute("aria-hidden")).toBe("true");
-    rerender(<WallieAvatar label="Triage bot" />);
-    expect(wrapper.getAttribute("role")).toBe("img");
-    expect(wrapper.getAttribute("aria-label")).toBe("Triage bot");
-    expect(wrapper.hasAttribute("aria-hidden")).toBe(false);
+  it("is decorative", () => {
+    const { container } = render(<WallieAvatar />);
+    expect(container.firstElementChild!.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("follows the pointer with its eyes", () => {

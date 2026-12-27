@@ -2,7 +2,6 @@ import type { z } from "zod";
 
 import type {
   WorkflowDelegationPolicy,
-  WorkflowGraphDefinition,
   WorkflowRoutePolicy,
   workflowGraphSchema,
 } from "@/lib/factory-definitions/workflow-schema";
@@ -32,20 +31,8 @@ export type WorkflowGraphDraft = Omit<
 };
 export type WorkflowNodeDraft = WorkflowGraphDraft["nodes"][number];
 export type WorkflowEdgeDraft = WorkflowGraphDraft["edges"][number];
-export type WorkflowEditorChoices = {
-  prompts: { id: string; label: string }[];
-  approvers: { id: string; label: string }[];
-  profiles: {
-    id: string;
-    digest: string;
-    label: string;
-    foremanBlocker?: string;
-  }[];
-  grant: WorkflowGraphDefinition["grants"][number] | null;
-  grantRepository?: string;
-  nextCursors?: WorkflowEditorCatalog["nextCursors"];
-  writers: { repositoryId: string; id: string; version: number; label: string }[];
-};
+export type WorkflowEditorChoices = Omit<WorkflowEditorCatalog, "nextCursors"> &
+  Partial<Pick<WorkflowEditorCatalog, "nextCursors">>;
 
 export const nodeLabels = {
   agent: "Agent",

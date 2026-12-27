@@ -6,16 +6,16 @@ import { useMemo } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  useOptionalWorkspaceShortcuts,
   useRegisterShortcuts,
   useWorkspaceShellShortcuts,
-  useWorkspaceShortcuts,
   WorkspaceShortcutsProvider,
 } from "@/components/app-shell/workspace-shortcuts-context";
 import { OVERLAY_ROOT_ID } from "@/components/ui/portal-root";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 
 function Toggle() {
-  const { enabled, setEnabled } = useWorkspaceShortcuts();
+  const { enabled, setEnabled } = useOptionalWorkspaceShortcuts()!;
   return (
     <button onClick={() => setEnabled(!enabled)} type="button">
       {enabled ? "enabled" : "disabled"}
@@ -23,11 +23,22 @@ function Toggle() {
   );
 }
 
-function Harness({ onInbox, onNewSession }: { onInbox: () => void; onNewSession: () => void }) {
+type HarnessCallbacks = { onInbox: () => void; onNewSession: () => void };
+
+function Harness(props: HarnessCallbacks) {
+  return (
+    <WorkspaceShortcutsProvider>
+      <HarnessShortcuts {...props} />
+      <input aria-label="Prompt" data-testid="prompt" />
+      <Toggle />
+    </WorkspaceShortcutsProvider>
+  );
+}
+
+function HarnessShortcuts({ onInbox, onNewSession }: HarnessCallbacks) {
   const shortcuts = useMemo<RegisteredShortcut[]>(
     () => [
       {
-        ariaKeyShortcuts: "c",
         id: "new-session",
         keys: ["C"],
         label: "New session",
@@ -47,20 +58,15 @@ function Harness({ onInbox, onNewSession }: { onInbox: () => void; onNewSession:
     [onInbox, onNewSession],
   );
 
-  return (
-    <WorkspaceShortcutsProvider shortcuts={shortcuts}>
-      <input aria-label="Prompt" data-testid="prompt" />
-      <Toggle />
-    </WorkspaceShortcutsProvider>
-  );
+  useRegisterShortcuts("harness", shortcuts);
+  return null;
 }
 
 function PageShortcutHarness({ onPage }: { onPage: () => void }) {
-  const { setPageShortcutsSuspended } = useWorkspaceShortcuts();
+  const { setPageShortcutsSuspended } = useOptionalWorkspaceShortcuts()!;
   const shortcuts = useMemo<RegisteredShortcut[]>(
     () => [
       {
-        ariaKeyShortcuts: "[",
         id: "page-shortcut",
         keys: ["["],
         label: "Page action",

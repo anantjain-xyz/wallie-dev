@@ -11,14 +11,7 @@ import {
   type Measure,
   type ValueFormat,
 } from "./format";
-import {
-  changeSentiment,
-  markColor,
-  Meter,
-  type Better,
-  type MarkTone,
-  type MeterProps,
-} from "./marks";
+import { changeSentiment, Meter, type Better, type MeterProps } from "./marks";
 
 /* ----------------------------------------------------------------- delta */
 
@@ -34,8 +27,6 @@ export type DeltaProps = {
   /** Names the comparison: "vs previous 30 days (37)". Required by the design rules. */
   versus?: ReactNode;
   className?: string;
-  /** Extra classes for the comparison text. */
-  versusClassName?: string;
 };
 
 const arrows: Record<DeltaDirection, string> = { down: "↓", flat: "→", up: "↑" };
@@ -51,14 +42,7 @@ const sentimentWords: Record<DeltaSentiment, string> = {
 };
 
 /** A change: arrow, magnitude, whether it is good, and what it compares against. */
-export function Delta({
-  className,
-  direction,
-  sentiment = "neutral",
-  text,
-  versus,
-  versusClassName,
-}: DeltaProps) {
+export function Delta({ className, direction, sentiment = "neutral", text, versus }: DeltaProps) {
   return (
     <span className={cn("inline-flex flex-wrap items-baseline gap-x-2", className)}>
       <span
@@ -77,7 +61,7 @@ export function Delta({
         <span className="sr-only">{sentimentWords[sentiment]}</span>
       </span>
       {/* Keeps the comparison a separate word in accessible names. */}{" "}
-      {versus ? <span className={cn("text-xs text-muted", versusClassName)}>{versus}</span> : null}
+      {versus ? <span className="text-xs text-muted">{versus}</span> : null}
     </span>
   );
 }
@@ -114,74 +98,6 @@ export function compareMeasures(
   return { direction, sentiment, text };
 }
 
-/* ------------------------------------------------------------- sparkline */
-
-export type SparklineProps = {
-  values: readonly Measure[];
-  /** Colour of the end dot. The line itself stays muted. */
-  tone?: MarkTone;
-  width?: number;
-  height?: number;
-  /** Start the scale at zero (default). `false` fits the scale to the values. */
-  zeroBased?: boolean;
-  /** Give it a name only when no nearby number says the same thing. */
-  label?: string;
-  className?: string;
-};
-
-/** A small trend line with its latest point marked. Decorative unless `label` is set. */
-export function Sparkline({
-  className,
-  height = 24,
-  label,
-  tone = "accent",
-  values,
-  width = 96,
-  zeroBased = true,
-}: SparklineProps) {
-  const available = values.filter(isAvailable);
-  if (available.length < 2) return null;
-  // Zero-based means the domain includes zero at either end, so an all-negative
-  // series sits below a zero top instead of stretching to the full height.
-  const max = zeroBased ? Math.max(0, ...available) : Math.max(...available);
-  const min = zeroBased ? Math.min(0, ...available) : Math.min(...available);
-  const x = (index: number) => 3 + ((width - 6) * index) / Math.max(1, values.length - 1);
-  const y = (value: number) => height - 3 - ((height - 6) * (value - min)) / (max - min || 1);
-  let d = "";
-  let pen = false;
-  let last = -1;
-  values.forEach((value, index) => {
-    if (!isAvailable(value)) {
-      pen = false;
-      return;
-    }
-    d += `${pen ? "L" : "M"}${x(index).toFixed(1)} ${y(value).toFixed(1)}`;
-    pen = true;
-    last = index;
-  });
-  return (
-    <svg
-      aria-hidden={label ? undefined : true}
-      aria-label={label}
-      className={cn("inline-block align-middle", className)}
-      height={height}
-      role={label ? "img" : undefined}
-      viewBox={`0 0 ${width} ${height}`}
-      width={width}
-    >
-      <path
-        d={d}
-        fill="none"
-        stroke="var(--viz-muted)"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.5"
-      />
-      <circle cx={x(last)} cy={y(values[last] as number)} fill={markColor(tone)} r="2.5" />
-    </svg>
-  );
-}
-
 /* ------------------------------------------------------------- stat tile */
 
 export type StatTileProps = {
@@ -204,11 +120,9 @@ export type StatTileProps = {
   delta?: DeltaProps;
   /** One or two short muted lines. */
   note?: ReactNode;
-  spark?: SparklineProps;
   meter?: MeterProps;
   /** Makes the whole tile a link to the section or evidence behind it. */
   href?: string;
-  className?: string;
 };
 
 const statusDots = { bad: "bg-viz-bad", good: "bg-viz-good", warn: "bg-viz-warn" } as const;
@@ -220,7 +134,6 @@ function TileBody({
   label,
   meter,
   note,
-  spark,
   status,
   unavailableLabel,
   unit,
@@ -271,16 +184,9 @@ function TileBody({
         </span>
       )}
       {/* Spaces keep label, value, delta and note separate words in accessible names. */}{" "}
-      {delta ? (
-        <Delta
-          {...delta}
-          // Phones state a shared comparison once, above the tiles (StatTiles `comparison`).
-          versusClassName={cn("max-sm:group-data-[comparison]/tiles:hidden", delta.versusClassName)}
-        />
-      ) : null}{" "}
+      {delta ? <Delta {...delta} /> : null}{" "}
       {note ? <span className="text-xs leading-4 text-muted">{note}</span> : null}{" "}
       {meter ? <Meter {...meter} className={cn("mt-1.5", meter.className)} /> : null}
-      {spark ? <Sparkline {...spark} className={cn("mt-1.5", spark.className)} /> : null}
     </>
   );
 }
@@ -294,7 +200,6 @@ export function StatTile(props: StatTileProps) {
         "min-w-0 shadow-[-1px_0_0_var(--border),0_1px_0_var(--border)]",
         // The headline number spans both phone columns.
         props.hero && "max-sm:col-span-2",
-        props.className,
       )}
     >
       {props.href ? (
@@ -325,38 +230,22 @@ export function StatTile(props: StatTileProps) {
 export function StatTiles({
   children,
   className,
-  comparison,
   label,
 }: {
   children: ReactNode;
   className?: string;
-  /**
-   * The comparison every tile's delta shares: "vs previous 21 days". Phones
-   * state it once above the tiles and drop each delta's `versus` text.
-   */
-  comparison?: ReactNode;
   /** Names the group: "Outcomes, this period". */
   label?: string;
 }) {
-  const list = (
+  return (
     <ul
       aria-label={label}
       className={cn(
-        "group/tiles grid grid-cols-2 overflow-hidden sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]",
+        "grid grid-cols-2 overflow-hidden sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]",
         className,
       )}
-      data-comparison={comparison ? "" : undefined}
     >
       {children}
     </ul>
-  );
-  if (!comparison) return list;
-  return (
-    <>
-      <p className="border-b border-border px-3.5 py-2 text-xs text-muted sm:hidden">
-        {comparison}
-      </p>
-      {list}
-    </>
   );
 }

@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
 import type { WorkflowGraphDefinition } from "@/lib/factory-definitions/workflow-schema";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 
 import {
@@ -169,12 +170,7 @@ async function loadProfileChoices(
         !definition.modelRouting
           ? { promptRevisionId, canRunForeman: foremanBlocker === null }
           : undefined;
-      const provider =
-        definition.agent.provider === "codex"
-          ? "Codex"
-          : definition.agent.provider === "claude-code"
-            ? "Claude Code"
-            : definition.agent.provider;
+      const provider = AGENT_PROVIDER_LABELS[definition.agent.provider];
       const name = (promptRevisionId && promptLabels.get(promptRevisionId)) || "Execution profile";
       const date = activation?.created_at ?? row.created_at;
       return {

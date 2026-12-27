@@ -1,5 +1,3 @@
-import { formatRelativeTimestamp } from "@/components/shared/time-format";
-
 /**
  * One set of formatters for Insights numbers, durations, money and UTC dates.
  *
@@ -16,26 +14,12 @@ export type Measure = number | null | undefined;
  * Value formats shared by charts, tiles and tables.
  * - `int`: whole count, grouped ("1,234")
  * - `num`: up to one decimal ("12.5")
- * - `compact`: three significant digits with K/M ("2.05M")
- * - `pct` / `pct1`: a 0..1 ratio as "86%" / "86.1%"
- * - `pts`: a ratio difference as percentage points ("2.8 pts")
- * - `dur` / `durPrecise`: seconds as "1d 4h" / "54m 43s"
+ * - `pct`: a 0..1 ratio as "86%"
+ * - `dur`: seconds as "1d 4h"
  * - `usd`: dollars ("$0.31", "$148.20")
  * - `tok`: token count ("212K", "2.05M")
- * - `score`: two decimals ("0.86")
  */
-export type ValueFormat =
-  | "compact"
-  | "dur"
-  | "durPrecise"
-  | "int"
-  | "num"
-  | "pct"
-  | "pct1"
-  | "pts"
-  | "score"
-  | "tok"
-  | "usd";
+export type ValueFormat = "dur" | "int" | "num" | "pct" | "tok" | "usd";
 
 export function isAvailable(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -115,6 +99,13 @@ export function formatPoints(delta: Measure, { digits = 1 }: { digits?: number }
     return `${text} ${text === "1" ? "pt" : "pts"}`;
   });
 }
+
+/** Dollars with cents and up to six decimals, for exact budgets and spend. */
+export const usdPreciseFormat = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 6,
+});
 
 export type UsdPrecision = "auto" | "cents" | "compact";
 
@@ -196,11 +187,6 @@ export function formatDurationMs(ms: Measure, options: { style?: DurationStyle }
   return formatDuration(isAvailable(ms) ? ms / 1000 : null, options);
 }
 
-export function formatScore(value: Measure, { digits = 2 }: { digits?: number } = {}): string {
-  if (!isAvailable(value)) return UNAVAILABLE;
-  return signed(value, (v) => v.toFixed(digits));
-}
-
 /** Formats a value for display in a cell, tile, tooltip or table twin. */
 export function formatValue(value: Measure, format: ValueFormat = "num"): string {
   switch (format) {
@@ -208,23 +194,14 @@ export function formatValue(value: Measure, format: ValueFormat = "num"): string
       return formatCount(value);
     case "num":
       return formatNumber(value);
-    case "compact":
     case "tok":
       return formatCompact(value);
     case "pct":
       return formatPercent(value);
-    case "pct1":
-      return formatPercent(value, { digits: 1 });
-    case "pts":
-      return formatPoints(value);
     case "dur":
       return formatDuration(value);
-    case "durPrecise":
-      return formatDuration(value, { style: "precise" });
     case "usd":
       return formatUsd(value);
-    case "score":
-      return formatScore(value);
   }
 }
 
@@ -236,10 +213,6 @@ export function formatTick(value: number, format: ValueFormat = "num"): string {
       return Math.abs(value) >= 10_000 ? formatCompact(value) : formatNumber(value);
     case "usd":
       return formatUsd(value, { precision: "compact" });
-    case "durPrecise":
-      return formatDuration(value);
-    case "pct1":
-      return formatPercent(value);
     default:
       return formatValue(value, format);
   }
@@ -292,24 +265,15 @@ export function formatUtcDateTime(
 }
 
 /**
- * A reporting window: "2 Nov to 1 Dec 2026, UTC". With `endExclusive` (the
- * Analytics `to` parameter), the last day shown is the day before `to`.
+ * A reporting window: "2 Nov to 1 Dec 2026, UTC". `to` is exclusive, like the
+ * Analytics parameter, so the last day shown is the day before it.
  * The first year is printed only when the window crosses a year.
  */
-export function formatUtcRange(
-  from: DateInput,
-  to: DateInput,
-  { endExclusive = false }: { endExclusive?: boolean } = {},
-): string {
+export function formatUtcRange(from: DateInput, to: DateInput): string {
   const start = toDate(from);
   const rawEnd = toDate(to);
   if (!start || !rawEnd) return UNAVAILABLE;
-  const end = endExclusive ? new Date(rawEnd.getTime() - 86_400_000) : rawEnd;
+  const end = new Date(rawEnd.getTime() - 86_400_000);
   const sameYear = start.getUTCFullYear() === end.getUTCFullYear();
   return `${sameYear ? formatUtcDay(start) : formatUtcDate(start)} to ${formatUtcDate(end)}, UTC`;
-}
-
-/** "3m ago"; reuses the app-wide relative formatter. */
-export function formatRelativeAge(value: string, now: number | string): string {
-  return formatRelativeTimestamp(value, now);
 }

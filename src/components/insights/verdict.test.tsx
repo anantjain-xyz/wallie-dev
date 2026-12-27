@@ -50,9 +50,4 @@ describe("Verdict", () => {
     expect(glyph).toHaveClass("text-accent");
     expect(screen.getByRole("region")).toHaveAccessibleName("5 proposals need your decision.");
   });
-
-  it("can sit one heading level lower", () => {
-    render(<Verdict headingLevel={3} headline="Nothing failed." tone="good" />);
-    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("Nothing failed.");
-  });
 });

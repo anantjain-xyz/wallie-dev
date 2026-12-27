@@ -1,17 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { ComponentProps } from "react";
 
 import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-navigation-guard";
-import { FactorySelector } from "@/features/factories/factory-selector";
+import {
+  FactorySelector,
+  type FactorySelectorSelection,
+} from "@/features/factories/factory-selector";
 
-export type ConnectorsFactorySelection = Pick<
-  ComponentProps<typeof FactorySelector>,
-  "factories" | "resetParams" | "selectedValue"
->;
-
-/** Switching factories asks first while the page's stage routing has unsaved edits. */
 function guardSwitch(navigate: () => void) {
   runWorkspaceGuardedNavigation(navigate);
 }
@@ -21,7 +17,7 @@ function guardSwitch(navigate: () => void) {
  * navigation guard, which the stage routing section registers while it holds
  * unsaved edits.
  */
-export function ConnectorsFactorySwitch(props: ConnectorsFactorySelection) {
+export function ConnectorsFactorySwitch(props: FactorySelectorSelection) {
   return (
     <div className="min-w-0">
       <FactorySelector {...props} onManage={guardSwitch} onSwitch={guardSwitch} />

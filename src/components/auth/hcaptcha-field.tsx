@@ -62,12 +62,8 @@ function HCaptchaOnLoadRegistrar({
 }) {
   useEffect(() => {
     const handleOnLoad = () => {
-      if (window.hcaptcha) {
-        readyApis.add(window.hcaptcha);
-        onReady();
-      } else {
-        onError();
-      }
+      if (window.hcaptcha) onReady();
+      else onError();
     };
     ensureGlobalHCaptchaOnLoad();
     onLoadListeners.add(handleOnLoad);

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useHistoryLeaveGuard } from "@/components/app-shell/history-traversal-guard";
+import { useUnloadWarning } from "@/components/app-shell/use-unload-warning";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
@@ -237,15 +238,7 @@ export function OnboardingPageClient({
     headingRef.current?.focus({ preventScroll: true });
   }, [onboarding.currentStep]);
 
-  useEffect(() => {
-    if (!dirtyStep && !savingStep) return;
-    function beforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", beforeUnload);
-    return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, [dirtyStep, savingStep]);
+  useUnloadWarning(Boolean(dirtyStep || savingStep));
 
   function requestLeave(action: () => void, returnFocus?: HTMLElement) {
     if (navigationDisabled || saveInFlightRef.current || leaveAction) return;

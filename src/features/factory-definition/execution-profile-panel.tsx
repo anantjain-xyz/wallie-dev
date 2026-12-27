@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react";
 
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { ExecutionProfileFields } from "@/components/shared/execution-profile-fields";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
-import { DefinitionPanel } from "@/features/factory-definition/definition-sections";
+import { SectionPanel } from "@/components/ui/page-sections";
 import { effectiveCredentialsLinks } from "@/features/factories/effective-credentials-links";
 import {
   agentProviderLabel,
@@ -31,6 +30,7 @@ import {
   type FactoryEditorExecutionProfileResponse,
   type ProfileReadiness,
 } from "@/lib/factory-definitions/execution-profile-contracts";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 import { stageRuntimeNames } from "./stage-runtime";
 
@@ -51,12 +51,12 @@ export function FactoryExecutionProfilePanel({
   capabilityAnchorId?: string;
   workspaceSlug: string;
   target: Pick<FactoryEditorDocument, "id" | "kind" | "digest"> & {
-    bundle?: { stages: readonly { id: string; name: string }[] };
+    bundle: { stages: readonly { id: string; name: string }[] };
   };
   refresh: number;
 }) {
   const { id, kind, digest } = target;
-  const stages = target.bundle?.stages ?? [];
+  const stages = target.bundle.stages;
   const [result, setResult] = useState<{ key: string; data: Result } | null>(null);
   const query = `${api}/execution-profile?${kind}Id=${id}`;
   const key = `${query}:${digest}:${refresh}`;
@@ -77,7 +77,7 @@ export function FactoryExecutionProfilePanel({
   const current = result?.key === key ? result.data : null;
   const links = { capabilityAnchorId, workspaceSlug };
   return (
-    <DefinitionPanel
+    <SectionPanel
       anchorId={anchorId}
       readOnly
       title={
@@ -115,7 +115,7 @@ export function FactoryExecutionProfilePanel({
           </p>
         )}
       </div>
-    </DefinitionPanel>
+    </SectionPanel>
   );
 }
 

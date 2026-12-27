@@ -15,7 +15,6 @@ import {
   agentListQuery,
   agentPinPath,
   agentPromptPath,
-  agentRevisionRunsPath,
 } from "@/features/factory-agents/agent-navigation";
 import { loadAgentDetail, loadAgentPageScope } from "@/features/factory-agents/agent-pages-data";
 import { AgentPill } from "@/features/factory-agents/agent-pill";
@@ -28,6 +27,7 @@ import {
   workspaceAgentsPath,
   workspaceFactoryDefinitionPath,
   workspaceGovernancePath,
+  workspaceRunsPath,
   workspaceWorkflowsPath,
 } from "@/lib/routes";
 
@@ -79,7 +79,6 @@ export default async function AgentDetailPage({
   const {
     agent,
     bindings,
-    hasPublishedDefinition,
     releaseNumber,
     usesFactoryDefault,
     publishedPrompt,
@@ -112,7 +111,11 @@ export default async function AgentDetailPage({
       : null;
   const runsHref =
     selected && factory.status === "active"
-      ? agentRevisionRunsPath(workspaceSlug, factory.id, agent.id, selected.id)
+      ? workspaceRunsPath(workspaceSlug, {
+          ...factoryQuery,
+          agentId: agent.id,
+          agentPromptRevisionId: selected.id,
+        })
       : null;
   // The release pins this agent when it has bindings for it (explicitly or as the factory default).
   const inRelease = bindings
@@ -122,7 +125,7 @@ export default async function AgentDetailPage({
       }
     : null;
   const release: AgentReleaseState = {
-    releaseNumber: hasPublishedDefinition ? releaseNumber : null,
+    releaseNumber,
     inRelease,
     pinHref: latest ? pinHref(latest.id) : null,
     canPin: canEditDefinition,

@@ -1,7 +1,7 @@
 "use client";
 
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
 const OverlayContainerContext = createContext<HTMLElement | null>(null);
 const AnnouncementContainerContext = createContext<HTMLElement | null>(null);
@@ -42,14 +42,6 @@ export function useAnnouncementContainer() {
 export function PortalRootProvider({ children }: { children: ReactNode }) {
   const [overlayContainer, setOverlayContainer] = useState<HTMLDivElement | null>(null);
   const [announcementContainer, setAnnouncementContainer] = useState<HTMLDivElement | null>(null);
-  const setOverlayRoot = useCallback(
-    (node: HTMLDivElement | null) => setOverlayContainer(node),
-    [],
-  );
-  const setAnnouncementRoot = useCallback(
-    (node: HTMLDivElement | null) => setAnnouncementContainer(node),
-    [],
-  );
 
   return (
     <AnnouncementContainerContext value={announcementContainer}>
@@ -58,8 +50,12 @@ export function PortalRootProvider({ children }: { children: ReactNode }) {
         <TooltipPrimitive.Provider delayDuration={TOOLTIP_DELAY_MS} skipDelayDuration={300}>
           {children}
         </TooltipPrimitive.Provider>
-        <div data-wallie-announcement-root="" id={ANNOUNCEMENT_ROOT_ID} ref={setAnnouncementRoot}>
-          <div data-wallie-overlay-root="" id={OVERLAY_ROOT_ID} ref={setOverlayRoot} />
+        <div
+          data-wallie-announcement-root=""
+          id={ANNOUNCEMENT_ROOT_ID}
+          ref={setAnnouncementContainer}
+        >
+          <div data-wallie-overlay-root="" id={OVERLAY_ROOT_ID} ref={setOverlayContainer} />
         </div>
       </OverlayContainerContext>
     </AnnouncementContainerContext>

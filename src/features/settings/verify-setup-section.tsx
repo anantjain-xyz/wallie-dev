@@ -30,6 +30,7 @@ import { Section, settingsSubheadingClass } from "@/features/settings/settings-u
 import { normalizeAgentProviderName } from "@/lib/agent-config/contracts";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 import { personalSettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
+import { SANDBOX_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 type VerifySetupSectionProps = {
   data: SettingsPageData;
@@ -58,8 +59,6 @@ const stepLabel: Record<Exclude<WorkspaceOnboardingStep, "pipeline" | "verify">,
 
 /** The checklist item about the viewer's own credentials, which Settings → Provider access checks. */
 const PERSONAL_CHECK_ID = "provider-credentials";
-
-const sandboxLabel = { daytona: "Daytona", e2b: "E2B", vercel: "Vercel Sandbox" } as const;
 
 type ReadinessRow = SetupCheckTableBaseRow & {
   item: VerifyChecklistItem;
@@ -194,7 +193,7 @@ export function VerifySetupSection({
             </h3>
             <p className="mt-1 text-xs leading-5 text-muted">
               {definition && snapshot
-                ? `${defaultFactoryName ?? "Default factory"} · ${factoryRepository ?? "Factory repository unavailable"} · ${sandboxLabel[snapshot.sandboxProvider]}. This check does not update workspace readiness.`
+                ? `${defaultFactoryName ?? "Default factory"} · ${factoryRepository ?? "Factory repository unavailable"} · ${SANDBOX_PROVIDER_LABELS[snapshot.sandboxProvider]}. This check does not update workspace readiness.`
                 : !loading && !unavailable
                   ? data.canManage
                     ? "Run the check against the selected repository to update workspace readiness."

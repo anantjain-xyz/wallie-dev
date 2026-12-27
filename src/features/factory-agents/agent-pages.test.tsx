@@ -84,7 +84,6 @@ const bindings = {
 const detail = {
   agent,
   bindings,
-  hasPublishedDefinition: true,
   releaseNumber: 4,
   publishedPrompt,
   latest,
@@ -108,7 +107,6 @@ beforeEach(() => {
         pinnedRevisionNumber: 1,
       },
     ],
-    implementationAgentId: agent.id,
     nextAfterId: agent.id,
     releaseNumber: 4,
     usesFactoryDefault: false,
@@ -357,7 +355,7 @@ it("distinguishes the legacy default from an agent outside an existing published
     ...detail,
     bindings: null,
     publishedPrompt: null,
-    hasPublishedDefinition: false,
+    releaseNumber: null,
   });
   const legacy = render(await readDetail());
   expect(screen.getByText("No release has been published yet.")).toBeVisible();

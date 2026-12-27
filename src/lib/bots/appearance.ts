@@ -2,6 +2,7 @@
  * A bot's profile (docs/architecture/bots.md, "Several bots"): what it is for
  * (its job), the mascot variant it is drawn as (its look) and its colour.
  * Looks and colours are keys, not pictures or hex values: the UI maps them.
+ * They are stored with each bot, so never rename one.
  * `internal.bot_profile_limits()` holds the same lists and numbers, and
  * supabase/tests/bot_profile.sql pins both. Client-safe.
  */

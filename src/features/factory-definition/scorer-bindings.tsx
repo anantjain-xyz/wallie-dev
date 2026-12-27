@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { DefinitionPanel } from "@/features/factory-definition/definition-sections";
+import { SectionPanel } from "@/components/ui/page-sections";
 import type { FactoryEditorContent } from "@/lib/factory-definitions/editor-contracts";
 import type { NamedReference } from "@/lib/factory-definitions/named-reference-contracts";
 import { FACTORY_DEFINITION_SCORERS_SCHEMA_VERSION } from "@/lib/factory-definitions/schema";
@@ -33,7 +33,7 @@ export function FactoryScorerBindings({
   if (!rows.some(({ ids }) => ids.length > 0)) return null;
   const labels = new Map(options.map(({ id, label }) => [id, label]));
   return (
-    <DefinitionPanel anchorId="scorer-bindings" readOnly title="Scorer bindings">
+    <SectionPanel anchorId="scorer-bindings" readOnly title="Scorer bindings">
       <dl className="ui-sheet divide-y divide-border">
         {rows.map(({ label, ids }) => (
           <div className="space-y-1.5 p-4" key={label}>
@@ -62,6 +62,6 @@ export function FactoryScorerBindings({
           </div>
         ))}
       </dl>
-    </DefinitionPanel>
+    </SectionPanel>
   );
 }

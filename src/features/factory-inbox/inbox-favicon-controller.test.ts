@@ -46,7 +46,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const controller of controllers) controller.dispose();
+  for (const controller of controllers) controller.clear();
   controllers = [];
   document.head.innerHTML = "";
 });
@@ -297,7 +297,7 @@ describe("Inbox document title syncing", () => {
     expect(managed()).toHaveAttribute("href", "data:image/png;base64,0");
   });
 
-  it("restores the original title on clear and dispose, including Strict Mode reuse", async () => {
+  it("restores the original title on clear, including Strict Mode reuse", async () => {
     document.title = DEFAULT_TITLE;
     const controller = makeController();
 
@@ -307,7 +307,7 @@ describe("Inbox document title syncing", () => {
 
     await controller.show("4");
     expect(document.title).toBe("Wallie (4) — Self-improving software factory");
-    controller.dispose();
+    controller.clear();
     expect(document.title).toBe(DEFAULT_TITLE);
   });
 
@@ -352,13 +352,13 @@ describe("Inbox document title syncing", () => {
     expect(document.title).toBe("Wallie (1) — Self-improving software factory");
   });
 
-  it("does not overwrite a newer route title when disposed", async () => {
+  it("does not overwrite a newer route title when cleared", async () => {
     document.title = DEFAULT_TITLE;
     const controller = makeController();
     await controller.show("2");
     document.title = "Sign in · Wallie";
 
-    controller.dispose();
+    controller.clear();
     expect(document.title).toBe("Sign in · Wallie");
   });
 });

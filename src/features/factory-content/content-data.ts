@@ -85,10 +85,7 @@ async function loadPublishedContext({ supabase, workspaceId, factory }: Governan
   };
 }
 
-type FactoryMemory = Pick<
-  Tables<"factory_memories">,
-  "id" | "forgotten_at" | "current_revision_id" | "pending_revision_id"
->;
+type FactoryMemory = MemoryIdentity & Pick<Tables<"factory_memories">, "forgotten_at">;
 
 export type MemoryEligibility =
   | "eligible"
@@ -100,12 +97,7 @@ export type MemoryEligibility =
   | "expired"
   | "note-unavailable";
 
-export type ProposalAvailability =
-  | "available"
-  | "unavailable"
-  | "archived"
-  | "access-required"
-  | "error";
+export type ProposalAvailability = "available" | "unavailable" | "access-required" | "error";
 
 export async function loadContextPage(
   scope: GovernanceScope,
@@ -515,13 +507,7 @@ async function loadMemoryRowFacts(scope: GovernanceScope, rows: MemoryListRow[])
       decision: row.forgotten_at
         ? null
         : row.pending_revision_id
-          ? decision(
-              decisions.find(
-                ({ revision_id, action }) =>
-                  revision_id === row.pending_revision_id &&
-                  (action === "proposed" || action === "corrected"),
-              ),
-            )
+          ? decision(decisions.find(({ revision_id }) => revision_id === row.pending_revision_id))
           : row.current_approval_id
             ? decision(decisions.find(({ id }) => id === row.current_approval_id))
             : decision(rejected.find(({ memory_id }) => memory_id === row.id)),
@@ -599,16 +585,13 @@ async function loadMemoryList(
     /** Whether new sessions read the note; null when that couldn't be checked. */
     read: readIds ? readIds.has(memory.id) : null,
   });
-  const proposalAvailability: ProposalAvailability =
-    factory.status === "archived"
-      ? "archived"
-      : proposal?.error
-        ? proposal.error.code === "42501"
-          ? "access-required"
-          : "error"
-        : proposal?.data === true
-          ? "available"
-          : "unavailable";
+  const proposalAvailability: ProposalAvailability = proposal?.error
+    ? proposal.error.code === "42501"
+      ? "access-required"
+      : "error"
+    : proposal?.data === true
+      ? "available"
+      : "unavailable";
   return {
     queue: queue.data.map(decorate),
     /** Every note awaiting review, or null when the total is unknown. */

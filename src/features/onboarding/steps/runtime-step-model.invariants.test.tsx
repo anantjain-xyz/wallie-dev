@@ -6,7 +6,6 @@ import fc from "fast-check";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { onboardingData } from "@/features/onboarding/fixtures";
@@ -15,6 +14,7 @@ import RuntimeStep from "@/features/onboarding/steps/runtime-step";
 import type { OnboardingDataUpdate, OnboardingStepProps } from "@/features/onboarding/steps/types";
 import { AGENT_PROVIDERS } from "@/lib/agent-config/contracts";
 import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommendations";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {

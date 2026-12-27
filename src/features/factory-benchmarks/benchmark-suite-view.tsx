@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { formatRelativeAge, formatUtcDate } from "@/components/insights/format";
+import { formatUtcDate } from "@/components/insights/format";
 import { FactList } from "@/components/insights/lists";
 import { RankedBars } from "@/components/insights/marks";
 import { StatTile, StatTiles } from "@/components/insights/stat-tiles";
 import type { VerdictProps } from "@/components/insights/verdict";
+import { formatRelativeTimestamp } from "@/components/shared/time-format";
 import { ButtonLink } from "@/components/ui/button";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
@@ -234,7 +235,7 @@ export function SuiteTaskSummary({
           label="Newest source run"
           note={
             stats.newestSource
-              ? `${formatRelativeAge(stats.newestSource, now)}${
+              ? `${formatRelativeTimestamp(stats.newestSource, now)}${
                   stats.oldestSource && stats.oldestSource !== stats.newestSource
                     ? ` · oldest ${formatUtcDate(stats.oldestSource)}`
                     : ""

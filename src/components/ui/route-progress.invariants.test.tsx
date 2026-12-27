@@ -4,7 +4,11 @@ import { act, cleanup, render } from "@testing-library/react";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { hasUsableRouteContent, RouteProgressProvider, useRouteProgress } from "./route-progress";
+import {
+  hasUsableRouteContent,
+  RouteProgressProvider,
+  useOptionalRouteProgress,
+} from "./route-progress";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -55,7 +59,7 @@ describe("route progress invariants", () => {
         cleanup();
         const navigation: { start?: (href?: string) => void } = {};
         function Capture() {
-          navigation.start = useRouteProgress().startNavigation;
+          navigation.start = useOptionalRouteProgress().startNavigation;
           return null;
         }
         const page = (skeleton: boolean) => (

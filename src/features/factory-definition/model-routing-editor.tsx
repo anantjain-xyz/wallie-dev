@@ -448,7 +448,7 @@ export function ModelRoutingEditor({
             label="Routing decisions"
             onValueChange={(next) => {
               const version = next === "2" ? 2 : 1;
-              if (version === (value.version ?? 1)) return;
+              if (version === value.version) return;
               // A per-stage policy always escalates a stage without a rule.
               update(version === 2 ? { version, onUnmatched: { kind: "escalate" } } : { version });
             }}

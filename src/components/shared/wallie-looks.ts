@@ -1,3 +1,5 @@
+import type { BotColor, BotLook } from "@/lib/bots/appearance";
+
 import type { WallieMood } from "./wallie-rig";
 
 /** Every mood, in the order the fixture gallery shows them. The record keeps the list complete. */
@@ -12,26 +14,6 @@ export const WALLIE_MOODS = Object.keys({
   sleeping: 1,
 } satisfies Record<WallieMood, 1>) as WallieMood[];
 
-/**
- * Looks and colours a bot can wear. The keys are stored with each bot and validated by the
- * backend, so add new ones here and there together; never rename one.
- */
-
-export const WALLIE_LOOKS = ["classic", "scout", "boxy", "dot", "sparky", "visor"] as const;
-export type WallieLook = (typeof WALLIE_LOOKS)[number];
-
-export const WALLIE_COLORS = [
-  "indigo",
-  "orange",
-  "teal",
-  "amber",
-  "pink",
-  "green",
-  "sky",
-  "slate",
-] as const;
-export type WallieColor = (typeof WALLIE_COLORS)[number];
-
 export type WallieLookShape = {
   antenna: "ball" | "twin" | "ring" | "bolt" | "none";
   ears: "bar" | "round" | "none";
@@ -42,7 +24,7 @@ export type WallieLookShape = {
 };
 
 /** Every look is the same rig; only the antenna, ears, head corners and eye proportions change. */
-export const WALLIE_LOOK_SHAPES: Record<WallieLook, WallieLookShape> = {
+export const WALLIE_LOOK_SHAPES: Record<BotLook, WallieLookShape> = {
   classic: { antenna: "ball", ears: "bar", radius: 42, eyeScale: [1, 1] },
   scout: { antenna: "twin", ears: "round", radius: 42, eyeScale: [1.1, 0.9] },
   boxy: { antenna: "ball", ears: "bar", radius: 16, eyeScale: [1.22, 0.72] },
@@ -55,7 +37,7 @@ export const WALLIE_LOOK_SHAPES: Record<WallieLook, WallieLookShape> = {
  * CSS colour for each key. Indigo is the app accent, so the default bot looks like Wallie.
  * The others are custom properties in `globals.css` with lighter dark-theme values.
  */
-export const WALLIE_COLOR_VALUES: Record<WallieColor, string> = {
+export const WALLIE_COLOR_VALUES: Record<BotColor, string> = {
   indigo: "var(--accent)",
   orange: "var(--wallie-orange)",
   teal: "var(--wallie-teal)",

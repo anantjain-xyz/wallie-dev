@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 
 import { Spinner } from "@/components/shared/spinner";
-import { cn } from "@/lib/utils";
 
 export type ActionStatus = "idle" | "pending" | "success" | "error";
 
@@ -23,18 +22,16 @@ export const idleActionFeedback: ActionFeedback = {
  * spinner is supplementary and may stop moving under reduced motion.
  */
 export function ActionButtonLabel({
-  className,
   idle,
   pending,
   pendingLabel,
 }: {
-  className?: string;
   idle: ReactNode;
   pending: boolean;
   pendingLabel: ReactNode;
 }) {
   return (
-    <span className={cn("grid items-center", className)} data-action-label>
+    <span className="grid items-center" data-action-label>
       <span
         aria-hidden="true"
         className="invisible col-start-1 row-start-1 inline-flex items-center justify-center gap-1.5"

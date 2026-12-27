@@ -682,7 +682,6 @@ export function ScorerForm({
         />
         {values.scale === "boolean" ? (
           <SelectField
-            key="passValue"
             label="Passing value"
             labelClassName="type-label text-foreground"
             name="passValue"
@@ -696,7 +695,6 @@ export function ScorerForm({
         ) : (
           <>
             <SelectField
-              key="direction"
               label="Better score"
               labelClassName="type-label text-foreground"
               name="direction"

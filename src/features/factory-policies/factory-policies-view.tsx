@@ -7,10 +7,8 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState, PinnedStatus } from "@/components/ui/page-sections";
 import { PinnedBar } from "@/components/ui/page-sections-client";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
-import {
-  FactoryDefinitionSwitch,
-  type FactoryDefinitionSelection,
-} from "@/features/factory-definition/factory-definition-switch";
+import type { FactorySelectorSelection } from "@/features/factories/factory-selector";
+import { FactoryDefinitionSwitch } from "@/features/factory-definition/factory-definition-switch";
 import { useFactoryPageLeaveGuard } from "@/features/factories/use-factory-page-leave-guard";
 import { FactoryRunRetentionControls } from "@/features/factory-retention/factory-run-retention-controls";
 import { DeliveryPolicySection } from "@/features/settings/delivery-policy-section";
@@ -25,7 +23,7 @@ import { factorySettingsPath, workspaceFactoryDefinitionPath } from "@/lib/route
 type FactoryPoliciesViewProps = {
   factoryId: string;
   factoryName: string;
-  factorySelection: FactoryDefinitionSelection;
+  factorySelection: FactorySelectorSelection;
   isDefaultFactory: boolean;
   workspaceId: string;
   workspaceSlug: string;

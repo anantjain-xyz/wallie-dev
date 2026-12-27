@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { SegmentedControl } from "@/components/insights/filter-bar";
+import { usdPreciseFormat } from "@/components/insights/format";
 import { Legend } from "@/components/insights/legend";
 import { SegmentBar } from "@/components/insights/marks";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -39,6 +40,7 @@ import {
 import { workspaceBenchmarkComparisonPath } from "@/lib/routes";
 
 import { plannedTrials, planStartBlocker, plural } from "./benchmark-insights";
+import { benchmarkHarnessNames, benchmarkRuntimeNames } from "./benchmark-trial-labels";
 
 type Selection = {
   definitionRevisionId: string;
@@ -66,20 +68,7 @@ type Axis = {
   options: Option[];
 };
 
-const harnessLabels: Record<string, string> = {
-  codex: "Codex",
-  "claude-code": "Claude Code",
-  cursor: "Cursor",
-  opencode: "OpenCode",
-};
-
-const runtimeLabels: Record<string, string> = { node: "Node.js", workerd: "Cloudflare Workers" };
 const comparisonDraftSchema = freezeBenchmarkAxesRequestSchema.omit({ experimentId: true });
-const evaluationBudgetFormat = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 6,
-});
 
 function scorerRevisionLabel({ scorerName, revisionNumber }: ScorerRevision) {
   return benchmarkScorerLabel(scorerName, revisionNumber);
@@ -137,7 +126,7 @@ function resolveSelection(options: BenchmarkAxisCatalog, selection: Selection) {
       selected?.unavailableReason ??
       "The selected toolchain changed or is unavailable. Select an exact toolchain again.";
   } else if (!profiles.length) {
-    reason = `${runtimeLabels[selection.workerRuntime]} has no qualified ${harnessLabels[selection.harness]} toolchain for this model and factory revision.`;
+    reason = `${benchmarkRuntimeNames[selection.workerRuntime]} has no qualified ${benchmarkHarnessNames[selection.harness]} toolchain for this model and factory revision.`;
   } else if (!available.length) {
     reason = profiles.flatMap(({ unavailableReason }) => unavailableReason ?? []).join(" ");
   }
@@ -576,12 +565,12 @@ export function BenchmarkComparisonForm({
     {
       name: "harness",
       label: "Harness",
-      options: axisOptions(Object.keys(harnessLabels), harnessLabels),
+      options: axisOptions(Object.keys(benchmarkHarnessNames), benchmarkHarnessNames),
     },
     {
       name: "workerRuntime",
       label: "Worker runtime",
-      options: axisOptions(Object.keys(runtimeLabels), runtimeLabels),
+      options: axisOptions(Object.keys(benchmarkRuntimeNames), benchmarkRuntimeNames),
     },
     {
       name: "definitionRevisionId",
@@ -996,10 +985,7 @@ export function BenchmarkComparisonForm({
               </p>
               {receipt.evaluation ? (
                 <div className="type-secondary space-y-1 pt-1">
-                  <p>
-                    Scoring budget{" "}
-                    {evaluationBudgetFormat.format(receipt.evaluation.budgetLimitUsd)}
-                  </p>
+                  <p>Scoring budget {usdPreciseFormat.format(receipt.evaluation.budgetLimitUsd)}</p>
                   <ul aria-label="Scorers in this plan" className="list-disc pl-4">
                     {receipt.evaluation.scorerRevisionIds.map((id) => {
                       const scorer = options.scorerRevisions.find((revision) => revision.id === id);

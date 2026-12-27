@@ -14,15 +14,10 @@ import { Section, settingsSubheadingClass } from "@/features/settings/settings-u
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 import { factoryCommandLabels } from "@/lib/factory-machine-tokens/contracts";
 import { personalSettingsPath } from "@/lib/routes";
-
-const formatter = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeStyle: "medium",
-  timeZone: "UTC",
-});
+import { utcDateTimeSeconds } from "@/lib/utc-format";
 
 function timeLabel(value: string) {
-  return `${formatter.format(new Date(value))} UTC`;
+  return `${utcDateTimeSeconds.format(new Date(value))} UTC`;
 }
 
 function scopeLabels(scopes: PersonalOAuthGrant["scopes"]) {

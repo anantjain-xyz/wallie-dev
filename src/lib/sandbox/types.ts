@@ -88,6 +88,20 @@ export function isSandboxProvider(value: string | null): value is SandboxProvide
 }
 export type SandboxImplementation = SandboxProvider | "fake";
 
+export const AGENT_PROVIDER_LABELS = {
+  codex: "Codex",
+  "claude-code": "Claude Code",
+  cursor: "Cursor",
+  opencode: "OpenCode",
+  pi: "Pi",
+} as const satisfies Record<AgentProvider, string>;
+
+export const SANDBOX_PROVIDER_LABELS = {
+  vercel: "Vercel Sandbox",
+  e2b: "E2B",
+  daytona: "Daytona",
+} as const satisfies Record<SandboxProvider, string>;
+
 export type VercelSandboxCredentials = {
   projectId: string;
   teamId: string;

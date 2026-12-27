@@ -68,7 +68,7 @@ export function WorkspaceFactoryPicker({
 
   const content =
     !canPick || !choices.length || onlyChoice ? (
-      <Tooltip content={`Factory: ${label}`} disabled={!label}>
+      <Tooltip content={`Factory: ${label}`}>
         <span className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-content px-1.5 py-1 text-[13px] font-medium text-muted sm:px-2 md:h-8 md:min-h-8">
           {readOnlyIcon}
           <span className="sr-only">Factory: </span>

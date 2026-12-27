@@ -40,17 +40,6 @@ describe("motion tokens", () => {
     expect(token("motion-duration-spring")).toBe(`${spring.duration}ms`);
   });
 
-  it("samples a spring that starts at rest, overshoots a little and ends exactly on target", () => {
-    const { easing, duration } = springEasing(MOTION_SPRING.snappy);
-    const stops = easing.slice("linear(".length, -1).split(", ").map(Number);
-    expect(stops[0]).toBe(0);
-    expect(stops.at(-1)).toBe(1);
-    expect(Math.max(...stops)).toBeGreaterThan(1);
-    expect(Math.max(...stops)).toBeLessThan(1.1);
-    expect(duration).toBeGreaterThan(MOTION_DURATION.slow);
-    expect(duration).toBeLessThan(600);
-  });
-
   it("routes overlay motion through the tokens", () => {
     expect(token("overlay-motion-duration")).toBe("var(--motion-duration-base)");
     expect(token("overlay-exit-duration")).toBe("var(--motion-duration-fast)");

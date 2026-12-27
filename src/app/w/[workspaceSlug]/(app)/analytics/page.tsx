@@ -56,8 +56,6 @@ const ANALYTICS_FACTORY_RESET_PARAMS = [
   "evaluationStatus",
   "beforeRunFinishedAt",
   "beforeScoreRun",
-  "beforeRevisionAt",
-  "beforeRevisionPolicy",
   "beforeCohortAt",
   "beforeCohortPolicy",
   "routingCanary",

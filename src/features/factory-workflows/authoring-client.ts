@@ -99,7 +99,6 @@ export async function reconcileWorkflowAuthoringCommand(
   if (result.action !== command.action) throw new Error("Unexpected workflow receipt.");
   const snapshot = await loadWorkflowAuthoringSnapshot(endpoint, result.receipt.draftId);
   if (
-    result.action !== command.action ||
     snapshot.workflowId !== workflowId ||
     snapshot.selectedDraftId !== result.receipt.draftId ||
     snapshot.selectedDraftDigest !== result.receipt.digest

@@ -32,7 +32,7 @@ export function AnalyticsReportingFilters({
   query: AnalyticsQuery;
   environments?: string[] | null;
   scorerFields: Record<string, string | undefined>;
-  errors?: AnalyticsFilterErrors;
+  errors: AnalyticsFilterErrors;
   dates?: { from: string; to: string };
 }) {
   const router = useRouter();
@@ -46,7 +46,7 @@ export function AnalyticsReportingFilters({
   const environmentControl = analyticsEnvironmentControl(environments ?? null, environment);
   const missingEnvironment = environmentControl.missing;
   // A rejected environment keeps the control, so the error has something to fix.
-  const showEnvironment = environmentControl.visible || Boolean(errors?.environment);
+  const showEnvironment = environmentControl.visible || Boolean(errors.environment);
   const clearEnvironment = analyticsFieldsHref(action, {
     ...applyAnalyticsFields({ environment: undefined }, core, evidence, scorerFields),
     ...dates,
@@ -95,8 +95,8 @@ export function AnalyticsReportingFilters({
           <label className="type-label flex min-w-0 flex-col gap-1.5">
             First day (UTC)
             <input
-              aria-describedby={errors?.range ? "analytics-range-error" : undefined}
-              aria-invalid={Boolean(errors?.range)}
+              aria-describedby={errors.range ? "analytics-range-error" : undefined}
+              aria-invalid={Boolean(errors.range)}
               autoComplete="off"
               className="ui-input"
               defaultValue={dates?.from ?? core.from}
@@ -109,8 +109,8 @@ export function AnalyticsReportingFilters({
           <label className="type-label flex min-w-0 flex-col gap-1.5">
             End date (UTC, not included)
             <input
-              aria-describedby={errors?.range ? "analytics-range-error" : undefined}
-              aria-invalid={Boolean(errors?.range)}
+              aria-describedby={errors.range ? "analytics-range-error" : undefined}
+              aria-invalid={Boolean(errors.range)}
               autoComplete="off"
               className="ui-input"
               defaultValue={dates?.to ?? core.to}
@@ -121,8 +121,8 @@ export function AnalyticsReportingFilters({
             />
           </label>
           <SelectField
-            aria-describedby={errors?.dimension ? "analytics-dimension-error" : undefined}
-            aria-invalid={errors?.dimension ? true : undefined}
+            aria-describedby={errors.dimension ? "analytics-dimension-error" : undefined}
+            aria-invalid={errors.dimension ? true : undefined}
             className="min-w-44 max-w-full"
             defaultValue={query.dimension}
             key={query.dimension}
@@ -134,13 +134,13 @@ export function AnalyticsReportingFilters({
           {showEnvironment ? (
             <SelectField
               aria-describedby={
-                errors?.environment
+                errors.environment
                   ? "analytics-environment-error"
                   : missingEnvironment
                     ? "analytics-environment-missing"
                     : undefined
               }
-              aria-invalid={errors?.environment ? true : undefined}
+              aria-invalid={errors.environment ? true : undefined}
               className="min-w-44 max-w-full"
               defaultValue={environment}
               emptyOption={{ label: "All", value: "" }}
@@ -153,8 +153,8 @@ export function AnalyticsReportingFilters({
             />
           ) : null}
           <SelectField
-            aria-describedby={errors?.compare ? "analytics-compare-error" : undefined}
-            aria-invalid={errors?.compare ? true : undefined}
+            aria-describedby={errors.compare ? "analytics-compare-error" : undefined}
+            aria-invalid={errors.compare ? true : undefined}
             className="min-w-44 max-w-full"
             defaultValue={defaultCompare}
             key={String(Boolean(query.comparison))}
@@ -197,22 +197,20 @@ export function AnalyticsReportingFilters({
             </button>
           </p>
         )}
-        {errors && (
-          <div className="type-secondary space-y-1" role="alert">
-            {errors.range && <p id="analytics-range-error">{errors.range}</p>}
-            {errors.compare && <p id="analytics-compare-error">{errors.compare}</p>}
-            {errors.dimension && <p id="analytics-dimension-error">{errors.dimension}</p>}
-            {errors.environment && <p id="analytics-environment-error">{errors.environment}</p>}
-            {errors.other && <p>{errors.other}</p>}
-            <Link
-              className="text-accent underline underline-offset-4"
-              href={analyticsFieldsHref(action, { factory: factoryId })}
-              prefetch={false}
-            >
-              Reset reporting filters
-            </Link>
-          </div>
-        )}
+        <div className="type-secondary space-y-1" role="alert">
+          {errors.range && <p id="analytics-range-error">{errors.range}</p>}
+          {errors.compare && <p id="analytics-compare-error">{errors.compare}</p>}
+          {errors.dimension && <p id="analytics-dimension-error">{errors.dimension}</p>}
+          {errors.environment && <p id="analytics-environment-error">{errors.environment}</p>}
+          {errors.other && <p>{errors.other}</p>}
+          <Link
+            className="text-accent underline underline-offset-4"
+            href={analyticsFieldsHref(action, { factory: factoryId })}
+            prefetch={false}
+          >
+            Reset reporting filters
+          </Link>
+        </div>
       </form>
     </section>
   );

@@ -129,7 +129,7 @@ function revisionOption(
   const first = row.factory_definition_activations[0]?.activation_number;
   return {
     id: row.id,
-    label: first == null ? "Historical revision" : `Factory revision · Activation ${first}`,
+    label: first == null ? "Historical revision" : `Activation ${first}`,
     detail: `${revisionDate.format(new Date(row.created_at))} · ${row.id === active ? "Active" : "Historical"} · ${row.canonical_digest.slice(0, 10)}`,
   };
 }

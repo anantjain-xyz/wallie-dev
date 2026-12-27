@@ -12,8 +12,13 @@ import type { loadAnalyticsEvidence, loadAnalyticsPeriods } from "./analytics-da
 import { AnalyticsCost } from "./analytics-cost";
 import type { AnalyticsExportFilters } from "./analytics-export-contracts";
 import { AnalyticsExportMenu } from "./analytics-export-controls";
-import { AnalyticsFilterBar, type AnalyticsPreset } from "./analytics-filter-bar";
-import { DEFAULT_ANALYTICS_DAYS, DEFAULT_ANALYTICS_PRESET } from "./analytics-filter-model";
+import { AnalyticsFilterBar } from "./analytics-filter-bar";
+import {
+  type AnalyticsPreset,
+  DAY_MS,
+  DEFAULT_ANALYTICS_DAYS,
+  DEFAULT_ANALYTICS_PRESET,
+} from "./analytics-filter-model";
 import { type AnalyticsLabels, throughputLabel } from "./analytics-labels";
 import { analyticsNextSteps, flowOf, periodDays, type Periods } from "./analytics-model";
 import {
@@ -35,7 +40,6 @@ import { type AnalyticsHref, analyticsCohortHref } from "./analytics-view-shared
 type PeriodsRead = ReturnType<typeof loadAnalyticsPeriods>;
 type Fields = Record<string, string | undefined>;
 
-const DAY_MS = 86_400_000;
 const PRESET_DAYS = [7, 30, 90] as const;
 
 export const ANALYTICS_DESCRIPTION =
@@ -84,7 +88,7 @@ export function analyticsPresets(
       href: fieldsHref(changes),
       days,
       changes,
-      rangeLabel: formatUtcRange(from, to, { endExclusive: true }),
+      rangeLabel: formatUtcRange(from, to),
     };
   });
   const explicit = search.from !== undefined || search.to !== undefined;
@@ -286,7 +290,7 @@ export function AnalyticsView({
     scorer: scorerFields,
     presets,
     preset,
-    rangeLabel: formatUtcRange(query.from, query.to, { endExclusive: true }),
+    rangeLabel: formatUtcRange(query.from, query.to),
     days,
     comparing: Boolean(query.comparison),
   };
@@ -372,7 +376,6 @@ export function AnalyticsView({
               <AnalyticsQuality
                 {...sectionBase}
                 factoryId={factory.id}
-                labels={EMPTY_LABELS}
                 periods={periods}
                 scorer={scorerPanel(scorer)}
                 workspaceSlug={workspaceSlug}
@@ -391,16 +394,12 @@ export function AnalyticsView({
           </Suspense>
           <Suspense fallback={<SectionFallback collapsed title="Where the time goes" />}>
             <Await read={reads.periodsRead}>
-              {(periods) => (
-                <AnalyticsSpeed {...sectionBase} labels={EMPTY_LABELS} periods={periods} />
-              )}
+              {(periods) => <AnalyticsSpeed {...sectionBase} periods={periods} />}
             </Await>
           </Suspense>
           <Suspense fallback={<SectionFallback collapsed title="What it costs" />}>
             <Await read={reads.periodsRead}>
-              {(periods) => (
-                <AnalyticsCost {...sectionBase} labels={EMPTY_LABELS} periods={periods} />
-              )}
+              {(periods) => <AnalyticsCost {...sectionBase} periods={periods} />}
             </Await>
           </Suspense>
           {reads.dataHealth}
@@ -409,8 +408,6 @@ export function AnalyticsView({
     </PageContainer>
   );
 }
-
-const EMPTY_LABELS: AnalyticsLabels = { buckets: new Map(), runStages: new Map() };
 
 /** Renders its children once a read settles; each use sits in its own Suspense boundary. */
 async function Await<T>({

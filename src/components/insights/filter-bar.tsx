@@ -186,7 +186,6 @@ export type FilterChipProps = {
   className?: string;
   /** How many rows the chip would show. Omitted when unavailable, never shown as 0 for unknown. */
   count?: Measure;
-  disabled?: boolean;
   /** Render as a link (server pages). */
   href?: string;
   /** Toggle handler when rendered as a button (client filter components). */
@@ -204,7 +203,6 @@ export function FilterChip({
   children,
   className,
   count,
-  disabled,
   href,
   onClick,
   pressed,
@@ -223,7 +221,7 @@ export function FilterChip({
       ) : null}
     </>
   );
-  if (href !== undefined && !disabled) {
+  if (href !== undefined) {
     return (
       <Link
         aria-current={pressed ? "true" : undefined}
@@ -236,13 +234,7 @@ export function FilterChip({
     );
   }
   return (
-    <button
-      aria-pressed={pressed}
-      className={classes}
-      disabled={disabled}
-      onClick={onClick}
-      type="button"
-    >
+    <button aria-pressed={pressed} className={classes} onClick={onClick} type="button">
       {content}
     </button>
   );

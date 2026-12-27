@@ -13,7 +13,13 @@ import {
 } from "@/lib/connectors/diagnostics-contracts";
 import { workspacePersonalSlackPath } from "@/lib/routes";
 
-import { CatalogStatus, ResourceIdDetails, useConnectorCatalog } from "./catalog";
+import {
+  CatalogStatus,
+  connectionStatusLabel,
+  providerLabel,
+  ResourceIdDetails,
+  useConnectorCatalog,
+} from "./catalog";
 import { readConnectorResponse } from "./request";
 import { SlackConnectorAccess, slackWorkspaceOption, useSlackConnectorSetup } from "./slack-access";
 
@@ -49,7 +55,6 @@ export type ConnectorInstallation = ConnectorInventory["installations"][number];
 export type ConnectorResource = ConnectorInventory["resources"][number];
 export type ConnectorProvider = ConnectorResource["provider"];
 
-const providerLabel = { github: "GitHub", linear: "Linear", slack: "Slack" };
 const providerOptions = Object.entries(providerLabel).map(([value, label]) => ({ label, value }));
 const kindLabel = {
   repository: "Repository",
@@ -78,12 +83,6 @@ const mappingPurpose: Record<ConnectorProvider, (factory: string) => string> = {
   slack: (factory) => `Map a Slack channel to start sessions in ${factory} from its threads.`,
 };
 
-export const connectionStatusLabel: Record<ConnectorResource["connectionStatus"], string> = {
-  connected: "Connected",
-  disconnected: "Disconnected",
-  credential_unavailable: "Access unavailable",
-};
-
 export function resourceLabel(resource: ConnectorResource) {
   return (
     resource.label?.trim() ||
@@ -93,13 +92,11 @@ export function resourceLabel(resource: ConnectorResource) {
 
 /** A factory manager's connector mappings. Other members see the page's read-only note instead. */
 export function ConnectorResources({
-  archived = false,
   factoryId,
   factoryName,
   workspaceId,
   workspaceSlug,
 }: {
-  archived?: boolean;
   factoryId: string;
   factoryName?: string;
   workspaceId: string;
@@ -169,7 +166,6 @@ export function ConnectorResources({
         </div>
       ) : inventory ? (
         <ProviderResources
-          archived={archived}
           factoryEndpoint={factoryEndpoint}
           factoryName={factoryName}
           inventory={inventory}
@@ -193,7 +189,6 @@ export function ConnectorResources({
 }
 
 function ProviderResources({
-  archived,
   factoryEndpoint,
   factoryName,
   inventory,
@@ -203,7 +198,6 @@ function ProviderResources({
   slackResult,
   workspaceSlug,
 }: {
-  archived: boolean;
   factoryEndpoint: string;
   factoryName?: string;
   inventory: ConnectorInventory;
@@ -275,7 +269,6 @@ function ProviderResources({
         {provider === "slack" && installations.length > 1 ? (
           <SelectField
             className="max-w-xs"
-            fallbackLabel="Choose a workspace"
             label="Slack workspace"
             onValueChange={(installationId) => {
               if (installationId === installation?.id) return;
@@ -361,11 +354,7 @@ function ProviderResources({
           </div>
         ) : null}
         {!inventory.canConfigure ? (
-          <p className="text-sm text-muted">
-            {archived
-              ? "Connector setup is read-only for archived factories."
-              : "Workspace admins can change connector setup."}
-          </p>
+          <p className="text-sm text-muted">Workspace admins can change connector setup.</p>
         ) : null}
       </div>
       <div className="col-span-full min-w-0 space-y-5 border-t border-border pt-4 [&>*+*]:border-t [&>*+*]:border-border [&>*+*]:pt-4">

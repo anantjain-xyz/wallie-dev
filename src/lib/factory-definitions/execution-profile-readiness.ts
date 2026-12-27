@@ -10,6 +10,7 @@ import {
   loadE2BSandboxConnectionPreview,
 } from "@/lib/sandbox-connections/server";
 import { providerLabel } from "@/lib/sandbox/provider-contract";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { loadVercelSandboxConnectionPreview } from "@/lib/vercel-sandbox/server";
 
@@ -29,14 +30,6 @@ const serviceCredentialReasons = {
   binding_revoked: "Publish a definition with an active service credential binding.",
   grant_unavailable: "Review the factory execution grant and its credential binding.",
 } as const;
-
-const providerNames: Record<FactoryExecutionProfile["provider"], string> = {
-  codex: "Codex",
-  "claude-code": "Claude Code",
-  cursor: "Cursor",
-  opencode: "OpenCode",
-  pi: "Pi",
-};
 
 function serviceUnavailable(
   code: keyof typeof serviceCredentialReasons,
@@ -116,7 +109,7 @@ export async function checkFactoryProfileCredentialReadiness({
     provider === "opencode" ? parseOpenCodeModelId(model)?.providerId : undefined;
   const credentialName = openCodeProvider
     ? `${openCodeProvider === OPENCODE_ZEN_PROVIDER_ID ? "OpenCode Zen" : `OpenCode ${openCodeProvider}`} API key`
-    : `${providerNames[provider]} credential`;
+    : `${AGENT_PROVIDER_LABELS[provider]} credential`;
   const reconnect = data === "expired" || data === "reconnect_required";
   return {
     status: "unavailable",

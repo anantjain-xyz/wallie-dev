@@ -33,7 +33,6 @@ function mockScope(read: (table: string, search: URLSearchParams) => Response) {
     workspaceSlug: "atlas",
     factory: { id: factoryId, name: "Atlas", status: "active" as const, isDefault: true },
     actorUserId,
-    actorMemberId: actorId,
     isOperator: true,
     supabase,
   };

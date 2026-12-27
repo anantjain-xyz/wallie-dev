@@ -144,7 +144,7 @@ export function AgentPromptForm({
       (!create || destination.searchParams.get("new") === "1"),
   });
 
-  const review = useApiAction<unknown>({
+  const review = useApiAction<z.output<typeof latestSchema>>({
     async call() {
       try {
         return Response.json(await fetchFactoryEditor(`${endpoint}?limit=1`, latestSchema));
@@ -155,8 +155,7 @@ export function AgentPromptForm({
     errorText: "Could not load the latest revision. Your draft is still here; try again.",
     setFlashMessage: setMessage,
     onSuccess(payload) {
-      const result = latestSchema.safeParse(payload);
-      const latestRow = result.data?.revisions[0];
+      const latestRow = payload.revisions[0];
       if (
         form.kind !== "revise" ||
         latestRow?.agent_id !== form.agentId ||
@@ -482,7 +481,7 @@ export function AgentPromptForm({
 
   const canSave =
     !busy && !unconfirmed && !conflict && !needsReview && prompt !== (latest?.prompt ?? "");
-  const unsaved = Boolean(draft) && prompt !== (latest?.prompt ?? "");
+  const unsaved = prompt !== (latest?.prompt ?? "");
   const latestRevision = latest?.revision ?? form.revision;
   const pinnedRevision = release?.inRelease?.revision ?? null;
   const latestRevisionHref = latestRevision === form.revision ? latestHref : null;

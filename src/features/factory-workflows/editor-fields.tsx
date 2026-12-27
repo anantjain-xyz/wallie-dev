@@ -211,7 +211,7 @@ export function WorkflowOptions({
   options: readonly Option[];
   empty?: string;
   disabled?: boolean;
-  reference?: { hasMore?: boolean; detail?: string };
+  reference?: { hasMore?: boolean };
   unavailable?: string;
   change: (value: string) => void;
 }) {
@@ -455,14 +455,12 @@ function ToggleField({
   path,
   label,
   diagnostics,
-  description,
 }: FieldProps & {
   value: boolean;
   change: (value: boolean) => void;
 }) {
   const id = workflowFieldId(path);
   const issues = fieldIssues(id, diagnostics);
-  const descriptionId = description ? `${id}-description` : undefined;
   const errorId = issues.length ? `${id}-error` : undefined;
   return (
     <div className="grid min-w-0 content-start gap-1.5">
@@ -471,18 +469,13 @@ function ToggleField({
           className="size-4 shrink-0 accent-accent"
           id={id}
           aria-invalid={issues.length ? true : undefined}
-          aria-describedby={[descriptionId, errorId].filter(Boolean).join(" ") || undefined}
+          aria-describedby={errorId}
           type="checkbox"
           checked={value}
           onChange={(event) => change(event.currentTarget.checked)}
         />
         <span className="min-w-0 wrap-anywhere">{label}</span>
       </label>
-      {description ? (
-        <p className="type-secondary text-muted" id={descriptionId}>
-          {description}
-        </p>
-      ) : null}
       {errorId ? (
         <div className="text-sm text-danger" id={errorId}>
           {issues.map((message) => (
@@ -582,7 +575,7 @@ function ProfilePicker({
             ? profiles
             : profiles.filter(({ id }) => id !== value.definitionRevisionId)
         }
-        reference={{ hasMore: !!choices.nextCursors?.profiles, detail: value?.definitionDigest }}
+        reference={{ hasMore: !!choices.nextCursors?.profiles }}
         empty="No execution profile"
         change={(id) => {
           const profile = choices.profiles.find((candidate) => candidate.id === id);
@@ -943,7 +936,6 @@ function JoinRepositoryFields({
               )}
               reference={{
                 hasMore: !!choices.nextCursors?.writers,
-                detail: `Grant version ${row.writerGrant.version}`,
               }}
               description="Choose an active writer for the exact repository and grant version."
               value={row.writerGrant.id}
@@ -1146,7 +1138,7 @@ export function NodeFields({
             diagnostics={diagnostics}
             disabled={!!assignment}
             options={grantOptions}
-            reference={chosenGrant ? { detail: `Grant version ${chosenGrant.version}` } : undefined}
+            reference={chosenGrant ? {} : undefined}
             value={assignment?.writerGrant.id ?? node.grantId ?? ""}
             empty={
               assignment
@@ -1289,7 +1281,7 @@ const delegationLimits = [
   ["maxCostUsdPerAttempt", "Spend per attempt (USD)", 0.01],
 ] as const;
 
-const groupTitle = "text-sm font-semibold text-foreground";
+export const groupTitle = "text-sm font-semibold text-foreground";
 const limitGrid = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
 
 /** Access & limits: the execution grant, workflow limits and delegation limits, each under a rule. */

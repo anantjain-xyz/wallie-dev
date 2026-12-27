@@ -46,7 +46,6 @@ export async function loadGovernanceScope(
     workspaceId: workspace.id,
     workspaceSlug: workspace.slug,
     actorUserId: user.id,
-    actorMemberId: currentMember.id,
     isOperator: isWorkspaceOperator(currentMember),
   };
 }

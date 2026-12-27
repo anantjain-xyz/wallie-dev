@@ -30,7 +30,6 @@ import {
 import {
   BenchmarkComparisonRunDetails,
   BenchmarkComparisonTrials,
-  replayPolicyNames,
 } from "@/features/factory-benchmarks/benchmark-comparison-results";
 import {
   BenchmarkScheduleHandoffNote,
@@ -66,7 +65,10 @@ import {
   benchmarkComparisonQuerySchema,
   benchmarkNumberInputSchema,
 } from "@/lib/factory-benchmarks/comparison-contracts";
-import { benchmarkScorerLabel } from "@/lib/factory-benchmarks/comparison-labels";
+import {
+  benchmarkReplayPolicyLabels,
+  benchmarkScorerLabel,
+} from "@/lib/factory-benchmarks/comparison-labels";
 import { benchmarkFrontierQuerySchema } from "@/lib/factory-benchmarks/frontier-contracts";
 import { loadBenchmarkDefinitionChoices } from "@/lib/factory-benchmarks/experiment-axes";
 import {
@@ -497,7 +499,7 @@ export default async function BenchmarkComparisonPage({
               comparison={comparison}
               policyLabel={
                 policy.data
-                  ? `Revision ${policy.data.revision_number} · ${replayPolicyNames[policy.data.profile] ?? policy.data.profile}`
+                  ? `Revision ${policy.data.revision_number} · ${benchmarkReplayPolicyLabels[policy.data.profile]}`
                   : "Replay policy revision unavailable"
               }
               scheduleNote={mode === "progress" ? null : scheduleNote}

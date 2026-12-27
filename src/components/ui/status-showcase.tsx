@@ -100,14 +100,6 @@ export function StatusShowcase({
         >
           <StatusFixtureSection compact={false} title="Default" />
           <StatusFixtureSection compact title="Compact" />
-          <section className="ui-sheet p-5">
-            <h2 className="text-base font-semibold">Determinate progress</h2>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <Status progress={0} value="queued" />
-              <Status progress={45} value="running" />
-              <Status progress={100} value="complete" />
-            </div>
-          </section>
         </div>
       </div>
     </main>

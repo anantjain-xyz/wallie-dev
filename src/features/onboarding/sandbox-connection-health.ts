@@ -1,8 +1,7 @@
 import type { OnboardingSetupHealth } from "@/lib/onboarding/contracts";
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
-import type { SandboxProvider } from "@/lib/sandbox/types";
+import { SANDBOX_PROVIDER_LABELS, type SandboxProvider } from "@/lib/sandbox/types";
 
-const providerLabels = { daytona: "Daytona", e2b: "E2B", vercel: "Vercel Sandbox" };
 const providerOrder: SandboxProvider[] = ["vercel", "e2b", "daytona"];
 
 type SandboxConnectionHealth = OnboardingSetupHealth["sandboxConnection"];
@@ -12,7 +11,7 @@ export function deriveActiveSandboxConnectionHealth(
 ): SandboxConnectionHealth {
   const provider = settings.activeProvider;
   const connection = settings.connections[provider];
-  const providerLabel = providerLabels[provider];
+  const providerLabel = SANDBOX_PROVIDER_LABELS[provider];
   const enabled = settings.enabledProviders.includes(provider);
   const { daytona, e2b, vercel } = settings.connections;
   const displayName =
@@ -47,7 +46,7 @@ export function deriveActiveSandboxConnectionHealth(
 function otherConnectedProviderLabels(connection: SandboxConnectionHealth) {
   return connection.connectedProviders
     .filter((provider) => provider !== connection.provider)
-    .map((provider) => providerLabels[provider]);
+    .map((provider) => SANDBOX_PROVIDER_LABELS[provider]);
 }
 
 function joinLabels(labels: string[], conjunction: "and" | "or") {

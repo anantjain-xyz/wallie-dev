@@ -13,12 +13,8 @@ import {
   benchmarkComparisonExportReceiptSchema,
   type BenchmarkComparisonExportReceipt,
 } from "@/lib/factory-benchmarks/comparison-contracts";
+import { utcDateTime } from "@/lib/utc-format";
 
-const dateTime = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
 const count = new Intl.NumberFormat("en-US");
 
 function ExportParts({
@@ -79,7 +75,7 @@ function ExportEntry({
   const remaining = Date.parse(receipt.expiresAt) - Date.parse(initialNow);
   const expired = timedOut || remaining <= 0;
   const href = `${endpoint}/${encodeURIComponent(receipt.exportId)}`;
-  const capturedAt = dateTime.format(new Date(receipt.capturedAt));
+  const capturedAt = utcDateTime.format(new Date(receipt.capturedAt));
   useEffect(() => {
     if (expired) return;
     clientDeadline.current = performance.now() + remaining;
@@ -104,7 +100,7 @@ function ExportEntry({
             {count.format(receipt.trialCount)} {receipt.trialCount === 1 ? "trial" : "trials"} ·{" "}
             {expired ? "Expired" : "Expires"}{" "}
             <time dateTime={receipt.expiresAt}>
-              {dateTime.format(new Date(receipt.expiresAt))} UTC
+              {utcDateTime.format(new Date(receipt.expiresAt))} UTC
             </time>
           </p>
         </div>

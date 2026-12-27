@@ -9,7 +9,7 @@ import {
   hasUsableRouteContent,
   RouteProgressNoticeSlot,
   RouteProgressProvider,
-  useRouteProgress,
+  useOptionalRouteProgress,
 } from "@/components/ui/route-progress";
 
 afterEach(() => {
@@ -28,7 +28,7 @@ describe("shared action feedback", () => {
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
     window.history.replaceState({}, "", "/current");
     function Trigger() {
-      const { startNavigation } = useRouteProgress();
+      const { startNavigation } = useOptionalRouteProgress();
       return <button onClick={() => startNavigation("/slow")}>Navigate</button>;
     }
     render(
@@ -54,7 +54,7 @@ describe("shared action feedback", () => {
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
     window.history.replaceState({}, "", "/current");
     function Trigger() {
-      const { startNavigation } = useRouteProgress();
+      const { startNavigation } = useOptionalRouteProgress();
       return <button onClick={() => startNavigation("/slow?factory=all")}>Navigate</button>;
     }
     render(
@@ -143,7 +143,7 @@ describe("shared action feedback", () => {
     window.history.replaceState({}, "", "/current");
 
     function NavigationTrigger() {
-      const { startNavigation } = useRouteProgress();
+      const { startNavigation } = useOptionalRouteProgress();
       return (
         <button onClick={() => startNavigation("/next")} type="button">
           Navigate
@@ -190,7 +190,7 @@ describe("shared action feedback", () => {
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
     window.history.replaceState({ entry: "before" }, "", "/current");
     function Trigger() {
-      const { startNavigation } = useRouteProgress();
+      const { startNavigation } = useOptionalRouteProgress();
       return <button onClick={() => startNavigation("/")}>Home</button>;
     }
     render(
@@ -231,7 +231,7 @@ describe("shared action feedback", () => {
     window.history.replaceState({}, "", "/current");
 
     function NavigationTrigger() {
-      const { startNavigation } = useRouteProgress();
+      const { startNavigation } = useOptionalRouteProgress();
       return (
         <>
           <button onClick={() => startNavigation("/next")} type="button">

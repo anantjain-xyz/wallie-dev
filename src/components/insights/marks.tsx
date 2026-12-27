@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 
 import {
   formatCount,
+  formatPercent,
   formatValue,
   isAvailable,
   UNAVAILABLE,
@@ -194,56 +195,6 @@ export function SegmentBar({
   );
 }
 
-/* ------------------------------------------------------------ step track */
-
-export type StepTrackState = "current" | "done" | "failed" | "upcoming";
-
-const stepColors: Record<StepTrackState, string> = {
-  current: "var(--viz-1)",
-  done: "var(--viz-good)",
-  failed: "var(--viz-bad)",
-  upcoming: "var(--control-muted)",
-};
-
-const stepWords: Record<StepTrackState, string> = {
-  current: "current",
-  done: "done",
-  failed: "failed",
-  upcoming: "not reached",
-};
-
-/** A compact row of equal steps for a table cell, e.g. "4 of 5 · Adoption". */
-export function StepTrack({
-  caption,
-  className,
-  label = "Progress",
-  steps,
-}: {
-  caption?: ReactNode;
-  className?: string;
-  label?: string;
-  steps: readonly { label: string; state: StepTrackState }[];
-}) {
-  return (
-    <div className={cn("min-w-0 space-y-1", className)}>
-      <div
-        aria-label={`${label}: ${steps.map((step) => `${step.label} ${stepWords[step.state]}`).join(", ")}`}
-        className="flex h-1.5 w-[120px] max-w-full gap-0.5"
-        role="img"
-      >
-        {steps.map((step, index) => (
-          <span
-            className="flex-1 rounded-content"
-            key={index}
-            style={{ background: stepColors[step.state] }}
-          />
-        ))}
-      </div>
-      {caption ? <p className="type-label font-normal text-muted">{caption}</p> : null}
-    </div>
-  );
-}
-
 /* ----------------------------------------------------------- ranked bars */
 
 export type RankedBarRow = {
@@ -257,8 +208,6 @@ export type RankedBarRow = {
   value: Measure;
   /** Previous-period value, drawn as a tick on the bar. */
   previous?: Measure;
-  /** Share of the whole, as a 0..1 ratio, printed small after the value. */
-  share?: Measure;
   /** Small muted text after the value: "of 58 · 19%", "13 not merged yet". */
   note?: ReactNode;
   tone?: MarkTone | SeriesColor;
@@ -273,7 +222,6 @@ export type RankedBarsProps = {
   format?: ValueFormat;
   /** Scale maximum. Default: the largest value or previous value. */
   max?: number;
-  tone?: MarkTone | SeriesColor;
   /** Show the header row. Headers are always present for screen readers. */
   showHeader?: boolean;
   nameHeader?: string;
@@ -301,7 +249,6 @@ export function RankedBars({
   nameHeader = "Name",
   rows,
   showHeader = false,
-  tone = "accent",
   valueHeader = "Value",
 }: RankedBarsProps) {
   const scaleMax =
@@ -342,7 +289,7 @@ export function RankedBars({
       <tbody>
         {rows.map((row, index) => {
           const available = isAvailable(row.value);
-          const color = markColor(row.tone ?? tone);
+          const color = markColor(row.tone);
           return (
             <tr key={row.key ?? index}>
               <th className="max-w-64 py-1 pr-3 text-left align-middle font-normal" scope="row">
@@ -376,16 +323,11 @@ export function RankedBars({
                   ) : null}
                 </span>
               </td>
-              {/* Phones may wrap the share and note under the value instead of widening the row. */}
+              {/* Phones may wrap the note under the value instead of widening the row. */}
               <td className="whitespace-nowrap py-1 text-right align-middle tabular-nums max-sm:whitespace-normal">
                 <span className={cn("font-semibold", !available && "font-normal text-muted")}>
                   {formatValue(row.value, format)}
                 </span>
-                {isAvailable(row.share) ? (
-                  <small className="ml-1 whitespace-nowrap text-xs font-normal text-muted">
-                    {formatValue(row.share, "pct")}
-                  </small>
-                ) : null}
                 {row.note ? (
                   <small className="ml-1.5 whitespace-nowrap text-xs font-normal text-muted">
                     {row.note}
@@ -436,7 +378,6 @@ export type DumbbellProps = {
   max?: number;
   better: Better;
   format?: ValueFormat;
-  className?: string;
 };
 
 /**
@@ -447,13 +388,12 @@ export function Dumbbell({
   after,
   before,
   better,
-  className,
   format = "pct",
   label,
   max = 1,
   min = 0,
 }: DumbbellProps) {
-  if (!isAvailable(before) || !isAvailable(after)) return <Unavailable className={className} />;
+  if (!isAvailable(before) || !isAvailable(after)) return <Unavailable />;
   const sentiment = changeSentiment(before, after, better);
   const color =
     sentiment === "good"
@@ -468,7 +408,7 @@ export function Dumbbell({
   return (
     <span
       aria-label={`${label}: ${formatValue(before, format)} to ${formatValue(after, format)}, ${word}`}
-      className={cn("relative block h-3 min-w-[120px]", className)}
+      className="relative block h-3 min-w-[120px]"
       role="img"
     >
       <span className="absolute inset-x-0 top-[5.5px] h-px bg-viz-grid" />
@@ -502,37 +442,31 @@ export type RangeMarkProps = {
   low: Measure;
   high: Measure;
   min?: number;
-  max?: number;
   /** A floor or target drawn as a dashed tick. */
   reference?: number;
-  format?: ValueFormat;
   tone?: MarkTone;
-  className?: string;
 };
 
 /** A value with its spread (lowest to highest repeat) and an optional floor tick. */
 export function RangeMark({
-  className,
-  format = "pct",
   high,
   label,
   low,
-  max = 1,
   min = 0,
   reference,
   tone = "accent",
   value,
 }: RangeMarkProps) {
-  if (!isAvailable(value)) return <Unavailable className={className} />;
-  const at = (v: number) => clamp01((v - min) / (max - min || 1));
+  if (!isAvailable(value)) return <Unavailable />;
+  const at = (v: number) => clamp01((v - min) / (1 - min || 1));
   const color = markColor(tone);
   const hasRange = isAvailable(low) && isAvailable(high);
   return (
     <span
-      aria-label={`${label}: ${formatValue(value, format)}${
-        hasRange ? `, range ${formatValue(low, format)} to ${formatValue(high, format)}` : ""
-      }${reference !== undefined ? `, reference ${formatValue(reference, format)}` : ""}`}
-      className={cn("relative block h-3.5 min-w-[120px]", className)}
+      aria-label={`${label}: ${formatPercent(value)}${
+        hasRange ? `, range ${formatPercent(low)} to ${formatPercent(high)}` : ""
+      }${reference !== undefined ? `, reference ${formatPercent(reference)}` : ""}`}
+      className="relative block h-3.5 min-w-[120px]"
       role="img"
     >
       <span className="absolute inset-x-0 top-[6.5px] h-px bg-viz-grid" />
@@ -557,112 +491,5 @@ export function RangeMark({
         style={{ background: color, left: pct(at(value)) }}
       />
     </span>
-  );
-}
-
-/* ------------------------------------------------------------ heat strip */
-
-export type HeatCell = { label: string; value: Measure };
-
-/** Level 0 (nothing) to 5 (the maximum) on the sequential ramp. */
-export function heatLevel(value: number, max: number): number {
-  if (value <= 0 || max <= 0) return 0;
-  return Math.min(5, Math.max(1, Math.ceil((value / max) * 5)));
-}
-
-export type HeatStripProps = {
-  /** Names the series: "Failed runs per day, last 14 days". */
-  label: string;
-  cells: readonly HeatCell[];
-  /** Ramp maximum; default the largest value. */
-  max?: number;
-  format?: ValueFormat;
-  /** `sm`: 8px squares for a table cell. `md`: squares that fill `columns`. `fill`: one row stretched to its container. */
-  size?: "fill" | "md" | "sm";
-  /** Columns per row for `md` (7 for a week, 14 for two weeks). */
-  columns?: number;
-  className?: string;
-};
-
-/** Density over time on the sequential ramp; unavailable cells are outlined, not empty. */
-export function HeatStrip({
-  cells,
-  className,
-  columns,
-  format = "int",
-  label,
-  max,
-  size = "sm",
-}: HeatStripProps) {
-  const values = cells.map((cell) => cell.value).filter(isAvailable);
-  // The spoken peak is the highest observed cell; `max` only sets the colour ramp.
-  const peak = Math.max(0, ...values);
-  const top = max ?? peak;
-  const peakIndex = cells.findIndex(
-    (cell) => isAvailable(cell.value) && cell.value === peak && peak > 0,
-  );
-  const missing = cells.length - values.length;
-  const summary = [
-    `${cells.length} cells`,
-    peakIndex >= 0
-      ? `highest ${formatValue(peak, format)} on ${cells[peakIndex]!.label}`
-      : "none above zero",
-    ...(missing > 0 ? [`${missing} unavailable`] : []),
-  ].join(", ");
-  return (
-    <>
-      <div
-        aria-label={`${label}: ${summary}`}
-        className={cn(
-          size === "sm" && "inline-flex gap-0.5",
-          size === "md" && "grid gap-0.5",
-          size === "fill" && "flex h-4 gap-0.5",
-          className,
-        )}
-        role="img"
-        style={
-          size === "md"
-            ? ({ gridTemplateColumns: `repeat(${columns ?? 7}, minmax(0, 1fr))` } as CSSProperties)
-            : undefined
-        }
-      >
-        {cells.map((cell, index) => {
-          const available = isAvailable(cell.value);
-          const level = available ? heatLevel(cell.value as number, top) : 0;
-          return (
-            <Tooltip content={`${cell.label}: ${formatValue(cell.value, format)}`} key={index}>
-              <i
-                className={cn(
-                  "block rounded-[3px]",
-                  size === "sm" && "h-2 w-2",
-                  size === "md" && "aspect-square max-h-[22px]",
-                  size === "fill" && "flex-1",
-                  !available && "border border-dashed border-border-strong",
-                )}
-                style={{
-                  background: !available
-                    ? "transparent"
-                    : level === 0
-                      ? "var(--control-muted)"
-                      : `var(--viz-seq-${level})`,
-                }}
-              />
-            </Tooltip>
-          );
-        })}
-      </div>
-      {cells.length > 0 ? (
-        // The image is named by its summary; each reading the tooltips show is
-        // listed here too. sr-only is absolutely positioned, so it takes no grid
-        // or flex slot next to the strip.
-        <ul aria-label={`${label}, each value`} className="sr-only">
-          {cells.map((cell, index) => (
-            <li key={index}>
-              {cell.label}: {formatValue(cell.value, format)}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </>
   );
 }

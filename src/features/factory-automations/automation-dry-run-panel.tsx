@@ -16,6 +16,7 @@ import {
 } from "@/lib/factory-automations/dry-run-contracts";
 
 import {
+  automationPullRequestActionLabel,
   automationPullRequestActionOptions,
   automationStatuses,
   automationTriggerLabels,
@@ -118,10 +119,7 @@ function Eligibility({
           "Unknown trigger"
         );
       case "action":
-        return (
-          automationPullRequestActionOptions.find((option) => option.value === value)?.label ??
-          value
-        );
+        return automationPullRequestActionLabel(value);
       case "repositoryId":
         return (
           repositories.find(({ id }) => id === value)?.name ??

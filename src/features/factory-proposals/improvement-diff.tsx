@@ -2,7 +2,10 @@ import "server-only";
 
 import { isDeepStrictEqual } from "node:util";
 
-import { FactorySemanticDiffComparison } from "@/features/factory-definition/semantic-diff";
+import {
+  FactorySemanticDiffComparison,
+  routingConstraintsLabel,
+} from "@/features/factory-definition/semantic-diff";
 import type {
   FactoryDiffValue,
   FactoryFieldDifference,
@@ -13,8 +16,8 @@ import type { ImprovementWorkbench } from "@/lib/factory-proposals/workbench";
 import {
   modelRoutingPolicySchema,
   type ModelRoutingConfiguration,
-  type ModelRoutingPolicy,
 } from "@/lib/model-routing/contracts";
+import { utcDateTime } from "@/lib/utc-format";
 
 import type { loadImprovementScope } from "./improvement-scope";
 
@@ -24,12 +27,6 @@ const scorerField = "Scorers";
 const routingField = "Model routing policy";
 const stageField = "Previous stage references";
 const exactFields = new Set([promptField, skillField, scorerField, routingField, stageField]);
-const savedDate = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
-
 function readIds(value: FactoryDiffValue) {
   const values = Array.isArray(value) ? value : [value];
   return values.flatMap((entry) => {
@@ -45,24 +42,6 @@ function routingPolicy(value: FactoryDiffValue) {
   } catch {
     return null;
   }
-}
-
-function routingConstraintsLabel({
-  qualityFloorBps,
-  minResolvedTrials,
-  maxMeanCostUsd,
-  maxLatencyMs,
-  minConfidenceBps,
-}: ModelRoutingPolicy["rules"][number]["constraints"]) {
-  return [
-    `quality ≥ ${qualityFloorBps / 100}%`,
-    `trials ≥ ${minResolvedTrials}`,
-    maxMeanCostUsd === null ? null : `mean cost ≤ $${maxMeanCostUsd}`,
-    maxLatencyMs === null ? null : `p95 latency ≤ ${maxLatencyMs} ms`,
-    minConfidenceBps === null ? null : `confidence ≥ ${minConfidenceBps / 100}%`,
-  ]
-    .filter(Boolean)
-    .join(", ");
 }
 
 function distinctLabels(ids: readonly string[], labelFor: (id: string) => string) {
@@ -258,14 +237,14 @@ export async function ImprovementDiff({
   const routingDefinitionLabels = distinctLabels(routingDefinitionIds, (id) => {
     const target = definitionsById.get(id);
     return target
-      ? `Definition revision saved ${savedDate.format(new Date(target.created_at))} UTC`
+      ? `Definition revision saved ${utcDateTime.format(new Date(target.created_at))} UTC`
       : "Definition revision unavailable";
   });
   const routingExperimentLabels = distinctLabels(routingExperimentIds, (id) => {
     const experiment = experimentsById.get(id);
     if (!experiment) return "Benchmark unavailable";
     const suite = experiment.factory_benchmark_suite_revisions;
-    const timestamp = `${savedDate.format(new Date(experiment.created_at))} UTC`;
+    const timestamp = `${utcDateTime.format(new Date(experiment.created_at))} UTC`;
     return suite
       ? `Benchmark: ${suite.name} v${suite.revision_number} (${timestamp})`
       : `Benchmark run ${timestamp}`;
@@ -273,7 +252,7 @@ export async function ImprovementDiff({
   const routingQualificationLabels = distinctLabels(routingQualificationIds, (id) => {
     const check = qualificationsById.get(id);
     return check
-      ? `Qualification checked ${savedDate.format(new Date(check.checked_at))} UTC`
+      ? `Qualification checked ${utcDateTime.format(new Date(check.checked_at))} UTC`
       : "Qualification unavailable";
   });
   const routingScorerLabels = distinctLabels(
@@ -301,15 +280,12 @@ export async function ImprovementDiff({
       configuration.modelKey,
       configuration.harness,
       configuration.workerRuntime === "node" ? "Node.js" : "Cloudflare Workers",
-      routingAgentLabels.get(configuration.agentId) ?? "Agent name unavailable",
-      routingDefinitionLabels.get(configuration.definitionRevisionId) ??
-        "Definition revision unavailable",
-      routingExperimentLabels.get(configuration.experimentId) ?? "Benchmark unavailable",
-      routingQualificationLabels.get(configuration.qualificationId) ?? "Qualification unavailable",
+      routingAgentLabels.get(configuration.agentId),
+      routingDefinitionLabels.get(configuration.definitionRevisionId),
+      routingExperimentLabels.get(configuration.experimentId),
+      routingQualificationLabels.get(configuration.qualificationId),
       ...(configuration.scorerRevisionId
-        ? [
-            `Scorer: ${routingScorerLabels.get(configuration.scorerRevisionId) ?? "Scorer unavailable"}`,
-          ]
+        ? [`Scorer: ${routingScorerLabels.get(configuration.scorerRevisionId)}`]
         : []),
     ].join(" · ");
   }

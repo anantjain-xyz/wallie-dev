@@ -2,10 +2,10 @@ import Link from "next/link";
 import { z } from "zod";
 
 import { ButtonLink } from "@/components/ui/button";
+import { CopyableValue } from "@/components/ui/copyable-value";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { auditDetailSchema } from "./governance-audit-detail";
-import { CopyGovernanceId } from "./governance-fields";
 import { grantName, principalName, repositoryName, toolName } from "./governance-names";
 import type {
   GovernanceData,
@@ -168,13 +168,11 @@ export function governanceAuditEventLabel(action: string) {
 function AuditEventCard({
   data,
   event,
-  focused,
   scope,
   titleUsesEvent,
 }: {
   data: GovernanceData;
   event: FactoryAuditEvent;
-  focused: boolean;
   scope: GovernanceScope;
   titleUsesEvent: boolean;
 }) {
@@ -202,21 +200,7 @@ function AuditEventCard({
     <article className="min-w-0 space-y-2 px-4 py-3 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold text-foreground">
-          {focused ? (
-            titleUsesEvent ? (
-              "Recorded event"
-            ) : (
-              label
-            )
-          ) : (
-            <GovernanceResourceLink
-              {...linkProps}
-              source={{ kind: "event", id: event.id }}
-              variant="title"
-            >
-              {label}
-            </GovernanceResourceLink>
-          )}
+          {titleUsesEvent ? "Recorded event" : label}
         </h3>
         <span className="type-label text-muted">
           <GovernanceTime value={event.created_at} />
@@ -256,7 +240,7 @@ function AuditEventCard({
         <MetadataItem
           label="Resource"
           value={
-            resource && resource.kind !== "event" && resource.kind !== "actor" ? (
+            resource ? (
               <GovernanceResourceLink {...linkProps} source={resource}>
                 {resourceLabel}
               </GovernanceResourceLink>
@@ -278,121 +262,112 @@ function AuditEventCard({
             value={<span className="[overflow-wrap:anywhere]">{detail.revocation_reason}</span>}
           />
         )}
-        {focused && (
-          <>
-            {scopes && (
-              <MetadataItem
-                label="Recorded command scopes"
-                value={scopes.map((scope) => factoryCommandLabels[scope]).join(", ") || "None"}
-              />
-            )}
-            {detail?.id &&
-              (event.action === "machine_token.issued" ||
-                event.action === "machine_token.revoked") && (
-                <MetadataItem
-                  label="Token ID"
-                  value={<CopyGovernanceId label="Token ID" value={detail.id} />}
-                />
-              )}
-            {principalId && (
-              <MetadataItem
-                label="Service principal"
-                value={
-                  <GovernanceResourceLink
-                    {...linkProps}
-                    source={{ kind: "principal", id: principalId }}
-                  >
-                    {historicalName(principalName(data, principalId), "service principal")}
-                  </GovernanceResourceLink>
-                }
-              />
-            )}
-            {grantId && (
-              <MetadataItem
-                label="Execution grant"
-                value={
-                  <GovernanceResourceLink {...linkProps} source={{ kind: "grant", id: grantId }}>
-                    {grantLabel}
-                  </GovernanceResourceLink>
-                }
-              />
-            )}
-            {agentId && (
-              <MetadataItem
-                label="Agent"
-                value={
-                  <Link
-                    className="font-medium underline underline-offset-4"
-                    href={workspaceAgentDetailPath(workspaceSlug, agentId, { factory: factory.id })}
-                  >
-                    {historicalName(agent, "agent")}
-                  </Link>
-                }
-              />
-            )}
-            {detail?.revisionId && (
-              <MetadataItem
-                label="Recorded tool revision"
-                value={historicalName(toolName(data, detail.revisionId), "tool revision")}
-              />
-            )}
-            {detail?.budget_payer_member_id && (
-              <MetadataItem
-                label="Recorded budget payer"
-                value={
-                  <GovernanceResourceLink
-                    {...linkProps}
-                    source={{ kind: "actor", id: detail.budget_payer_member_id }}
-                  >
-                    {historicalName(
-                      data.memberOptions.find(({ id }) => id === detail.budget_payer_member_id)
-                        ?.label,
-                      "budget payer",
-                    )}
-                  </GovernanceResourceLink>
-                }
-              />
-            )}
-            {detail?.github_repository_id && (
-              <MetadataItem
-                label="Recorded writable repository"
-                value={historicalName(
-                  repositoryName(data, detail.github_repository_id),
-                  "repository",
+        {scopes && (
+          <MetadataItem
+            label="Recorded command scopes"
+            value={scopes.map((scope) => factoryCommandLabels[scope]).join(", ") || "None"}
+          />
+        )}
+        {detail?.id &&
+          (event.action === "machine_token.issued" || event.action === "machine_token.revoked") && (
+            <MetadataItem
+              label="Token ID"
+              value={<CopyableValue label="Token ID" value={detail.id} />}
+            />
+          )}
+        {principalId && (
+          <MetadataItem
+            label="Service principal"
+            value={
+              <GovernanceResourceLink
+                {...linkProps}
+                source={{ kind: "principal", id: principalId }}
+              >
+                {historicalName(principalName(data, principalId), "service principal")}
+              </GovernanceResourceLink>
+            }
+          />
+        )}
+        {grantId && (
+          <MetadataItem
+            label="Execution grant"
+            value={
+              <GovernanceResourceLink {...linkProps} source={{ kind: "grant", id: grantId }}>
+                {grantLabel}
+              </GovernanceResourceLink>
+            }
+          />
+        )}
+        {agentId && (
+          <MetadataItem
+            label="Agent"
+            value={
+              <Link
+                className="font-medium underline underline-offset-4"
+                href={workspaceAgentDetailPath(workspaceSlug, agentId, { factory: factory.id })}
+              >
+                {historicalName(agent, "agent")}
+              </Link>
+            }
+          />
+        )}
+        {detail?.revisionId && (
+          <MetadataItem
+            label="Recorded tool revision"
+            value={historicalName(toolName(data, detail.revisionId), "tool revision")}
+          />
+        )}
+        {detail?.budget_payer_member_id && (
+          <MetadataItem
+            label="Recorded budget payer"
+            value={
+              <GovernanceResourceLink
+                {...linkProps}
+                source={{ kind: "actor", id: detail.budget_payer_member_id }}
+              >
+                {historicalName(
+                  data.memberOptions.find(({ id }) => id === detail.budget_payer_member_id)?.label,
+                  "budget payer",
                 )}
-              />
-            )}
-            {detail?.read_context_repository_ids?.length ? (
-              <MetadataItem
-                label="Recorded read-only repositories"
-                value={detail.read_context_repository_ids
-                  .map((id) => historicalName(repositoryName(data, id), "repository"))
-                  .join(", ")}
-              />
-            ) : null}
-            {detail?.tool_ids?.length ? (
-              <MetadataItem
-                label="Recorded tool operations"
-                value={detail.tool_ids
-                  .map((id) => historicalName(toolName(data, id), "tool operation"))
-                  .join(", ")}
-              />
-            ) : null}
-            {detail?.execution_policy_revision_id && (
-              <MetadataItem
-                label="Recorded policy revision"
-                value={
-                  policy ? `Revision ${policy.revision}` : "Historical policy revision unavailable"
-                }
-              />
-            )}
-            {detail?.expires_at && (
-              <MetadataItem
-                label="Recorded expiry"
-                value={<GovernanceTime value={detail.expires_at} />}
-              />
-            )}
-          </>
+              </GovernanceResourceLink>
+            }
+          />
+        )}
+        {detail?.github_repository_id && (
+          <MetadataItem
+            label="Recorded writable repository"
+            value={historicalName(repositoryName(data, detail.github_repository_id), "repository")}
+          />
+        )}
+        {detail?.read_context_repository_ids?.length ? (
+          <MetadataItem
+            label="Recorded read-only repositories"
+            value={detail.read_context_repository_ids
+              .map((id) => historicalName(repositoryName(data, id), "repository"))
+              .join(", ")}
+          />
+        ) : null}
+        {detail?.tool_ids?.length ? (
+          <MetadataItem
+            label="Recorded tool operations"
+            value={detail.tool_ids
+              .map((id) => historicalName(toolName(data, id), "tool operation"))
+              .join(", ")}
+          />
+        ) : null}
+        {detail?.execution_policy_revision_id && (
+          <MetadataItem
+            label="Recorded policy revision"
+            value={
+              policy ? `Revision ${policy.revision}` : "Historical policy revision unavailable"
+            }
+          />
+        )}
+        {detail?.expires_at && (
+          <MetadataItem
+            label="Recorded expiry"
+            value={<GovernanceTime value={detail.expires_at} />}
+          />
         )}
       </MetadataList>
     </article>
@@ -447,7 +422,6 @@ export function GovernanceAudit({
                 <AuditEventCard
                   data={data}
                   event={event}
-                  focused
                   scope={scope}
                   titleUsesEvent={titleUsesEvent}
                 />

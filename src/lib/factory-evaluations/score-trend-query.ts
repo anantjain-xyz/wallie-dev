@@ -19,8 +19,6 @@ const format = z.object({
   scoreSnapshot: scoreSnapshotSchema.optional(),
   beforeRunFinishedAt: timestamp.optional(),
   beforeScoreRun: id.optional(),
-  beforeRevisionAt: timestamp.optional(),
-  beforeRevisionPolicy: id.optional(),
   beforeCohortAt: timestamp.optional(),
   beforeCohortPolicy: id.optional(),
 });
@@ -38,7 +36,6 @@ export function parseScorerTrendQuery(
   if ((from === undefined) !== (to === undefined)) return null;
   if (
     (filters.beforeRunFinishedAt === undefined) !== (filters.beforeScoreRun === undefined) ||
-    (filters.beforeRevisionAt === undefined) !== (filters.beforeRevisionPolicy === undefined) ||
     (filters.beforeCohortAt === undefined) !== (filters.beforeCohortPolicy === undefined)
   )
     return null;

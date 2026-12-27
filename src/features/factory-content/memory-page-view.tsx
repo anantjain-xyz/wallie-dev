@@ -738,9 +738,7 @@ export function MemoryPageView({
               />
             ) : (
               <div className="ui-sheet type-secondary space-y-3 p-4 text-muted sm:p-5">
-                {list.proposalAvailability === "archived" ? (
-                  <p>Proposals can’t be imported into an archived factory.</p>
-                ) : list.proposalAvailability === "error" ? (
+                {list.proposalAvailability === "error" ? (
                   <>
                     <p>Couldn’t check this proposal.</p>
                     <RetryMemoryProposal />

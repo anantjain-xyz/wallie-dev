@@ -142,10 +142,9 @@ describe("SelectField with a long list", () => {
     scrollToRow(2_000);
     expect(list().querySelector('[aria-posinset="2005"]')).not.toBeNull();
 
-    const groups = [{ label: "Archived", options: [{ label: "Old", value: "old" }] }];
-    rerender(field({ groups, options: repositories(150) }));
+    rerender(field({ options: repositories(150), wrap: true }));
     expect(document.activeElement).toBe(option);
-    expect(mounted()).toHaveLength(151);
+    expect(mounted()).toHaveLength(150);
 
     rerender(field({ options: repositories(150) }));
     expect(document.activeElement).toBe(option);
@@ -184,14 +183,6 @@ describe("SelectField with a long list", () => {
   it.each([
     ["short", { options: repositories(100) }, 100],
     ["wrapping", { options: repositories(150), wrap: true }, 150],
-    [
-      "grouped",
-      {
-        groups: [{ label: "Archived", options: [{ label: "Old", value: "old" }] }],
-        options: repositories(150),
-      },
-      151,
-    ],
   ])("mounts every option of a %s list", (_, props, count) => {
     render(<SelectField label="Repository" {...props} />);
     fireEvent.click(trigger());

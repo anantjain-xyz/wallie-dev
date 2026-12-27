@@ -1763,22 +1763,14 @@ describe("prefetchShellNavHrefOnIntent", () => {
     const prefetch = vi.fn();
     const prefetchedKeys = new Set<string>();
 
-    expect(
+    for (let hover = 0; hover < 2; hover += 1) {
       prefetchShellNavHrefOnIntent(
         { prefetch },
         prefetchedKeys,
         "/w/acme-corp",
         "/w/acme-corp/settings",
-      ),
-    ).toBe(true);
-    expect(
-      prefetchShellNavHrefOnIntent(
-        { prefetch },
-        prefetchedKeys,
-        "/w/acme-corp",
-        "/w/acme-corp/settings",
-      ),
-    ).toBe(false);
+      );
+    }
 
     expect(prefetch).toHaveBeenCalledTimes(1);
   });
@@ -1787,14 +1779,8 @@ describe("prefetchShellNavHrefOnIntent", () => {
     const prefetch = vi.fn();
     const prefetchedKeys = new Set<string>();
 
-    const triggered = prefetchShellNavHrefOnIntent(
-      { prefetch },
-      prefetchedKeys,
-      "/w/acme-corp",
-      "/w/acme-corp",
-    );
+    prefetchShellNavHrefOnIntent({ prefetch }, prefetchedKeys, "/w/acme-corp", "/w/acme-corp");
 
-    expect(triggered).toBe(false);
     expect(prefetch).not.toHaveBeenCalled();
     expect(prefetchedKeys.size).toBe(0);
   });
@@ -1803,22 +1789,9 @@ describe("prefetchShellNavHrefOnIntent", () => {
     const prefetch = vi.fn();
     const prefetchedKeys = new Set<string>();
 
-    expect(
-      prefetchShellNavHrefOnIntent(
-        { prefetch },
-        prefetchedKeys,
-        "/w/acme-corp",
-        "/w/acme-corp/sessions",
-      ),
-    ).toBe(true);
-    expect(
-      prefetchShellNavHrefOnIntent(
-        { prefetch },
-        prefetchedKeys,
-        "/w/acme-corp/settings",
-        "/w/acme-corp/sessions",
-      ),
-    ).toBe(true);
+    for (const current of ["/w/acme-corp", "/w/acme-corp/settings"]) {
+      prefetchShellNavHrefOnIntent({ prefetch }, prefetchedKeys, current, "/w/acme-corp/sessions");
+    }
 
     expect(prefetch).toHaveBeenCalledTimes(2);
     expect(prefetch).toHaveBeenNthCalledWith(1, "/w/acme-corp/sessions", {

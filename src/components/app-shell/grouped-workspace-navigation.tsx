@@ -98,9 +98,6 @@ export type NavigationGroup = {
 /** Pages under each destination that has them, for the compact navigation drawer. */
 export type DrawerSections = Partial<Record<WorkspaceDestination, NavigationGroup[]>>;
 
-/** The destinations whose pages the desktop rail lists while you are inside them. */
-export type RailSections = DrawerSections;
-
 export function getGroupedWorkspaceNavigation({
   canManageDefinition,
   factories,
@@ -204,7 +201,7 @@ export function getGroupedWorkspaceNavigation({
   const groups = (destination && drawer[destination]) ?? [];
   const tabs = groups.flatMap((group) => group.items);
 
-  const rail: RailSections = Object.fromEntries(
+  const rail: DrawerSections = Object.fromEntries(
     RAIL_GROUPS.flatMap((id) => (drawer[id]?.length ? [[id, drawer[id]]] : [])),
   );
 

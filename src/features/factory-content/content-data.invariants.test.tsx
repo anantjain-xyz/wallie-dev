@@ -156,7 +156,6 @@ function database(tables: Record<string, Row[]>, deletionRequestedAt: string | n
 
 function scopeOf(all: Note[], deletionRequestedAt: string | null = null) {
   return {
-    actorMemberId: id(6),
     actorUserId: id(7),
     factory: { id: factoryId, isDefault: true, name: "Atlas", status: "active" as const },
     isOperator: true,

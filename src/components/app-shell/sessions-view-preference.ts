@@ -30,8 +30,6 @@ function readRawSessionsView(): string | null {
 }
 
 export function readSessionsViewPreference(): SessionsViewPreference | null {
-  if (typeof window === "undefined") return null;
-
   const storedValue = readRawSessionsView();
   if (failedWrite && storedValue === failedWrite.storedValue) {
     return failedWrite.view;
@@ -41,8 +39,6 @@ export function readSessionsViewPreference(): SessionsViewPreference | null {
 }
 
 export function writeSessionsViewPreference(view: SessionsViewPreference): void {
-  if (typeof window === "undefined") return;
-
   const storedValue = readRawSessionsView();
 
   try {

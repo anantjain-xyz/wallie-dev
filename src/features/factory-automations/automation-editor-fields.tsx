@@ -148,17 +148,7 @@ function ScheduleFields({
   );
 }
 
-function LineField({
-  name,
-  label,
-  initial,
-  required,
-}: {
-  name: string;
-  label: string;
-  initial?: string[];
-  required?: boolean;
-}) {
+function LineField({ name, label, initial }: { name: string; label: string; initial?: string[] }) {
   return (
     <label className="block min-w-0 space-y-1.5">
       <span className="ui-label">{label}</span>
@@ -167,12 +157,9 @@ function LineField({
         name={name}
         rows={2}
         maxLength={3900}
-        required={required}
         defaultValue={initial?.join("\n")}
       />
-      <span className="block text-xs text-muted">
-        {required ? "One per line." : "One per line. Leave blank for any."}
-      </span>
+      <span className="block text-xs text-muted">One per line. Leave blank for any.</span>
     </label>
   );
 }

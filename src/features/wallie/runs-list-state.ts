@@ -7,8 +7,8 @@ import {
   type RunCatalogQuery,
 } from "@/features/wallie/run-catalog-contracts";
 import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
-import type { AgentProvider } from "@/lib/agent-config/contracts";
 import { workspaceRunDetailPath, workspaceRunsPath } from "@/lib/routes";
+import { AGENT_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 const factoryScope = z.union([z.literal("all"), z.string().uuid()]);
 
@@ -227,10 +227,4 @@ export function orderRunsInFlight(runs: readonly WorkspaceRunCatalogItem[], now:
   return [...runs].sort((a, b) => rank(a) - rank(b) || time(a) - time(b));
 }
 
-export const RUN_PROVIDER_LABELS: Record<string, string> = {
-  codex: "Codex",
-  "claude-code": "Claude Code",
-  cursor: "Cursor",
-  opencode: "OpenCode",
-  pi: "Pi",
-} satisfies Record<AgentProvider, string>;
+export const RUN_PROVIDER_LABELS: Record<string, string> = AGENT_PROVIDER_LABELS;

@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 
 import { DisclosureHashReveal } from "./analytics-disclosure-reveal";
 
-import type { AnalyticsLabels } from "./analytics-labels";
 import type { Periods } from "./analytics-model";
 import type { AnalyticsQuery } from "./analytics-query";
 import type { AnalyticsHref } from "./analytics-view-shared";
@@ -21,41 +20,22 @@ import type { AnalyticsHref } from "./analytics-view-shared";
  * value | change rows, and the "How these numbers are measured" note.
  */
 
-export const linkClass =
+const linkClass =
   "rounded-content text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent hover:decoration-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
-export function TextLink({
-  children,
-  className,
-  href,
-}: {
-  children: ReactNode;
-  className?: string;
-  href: string;
-}) {
+export function TextLink({ children, href }: { children: ReactNode; href: string }) {
   return (
-    <Link className={cn(linkClass, className)} href={href} prefetch={false}>
+    <Link className={linkClass} href={href} prefetch={false}>
       {children}
     </Link>
   );
 }
 
 /** A link styled as a secondary button, for the one action a sheet note offers. */
-export function NoteButtonLink({
-  children,
-  className,
-  href,
-}: {
-  children: ReactNode;
-  className?: string;
-  href: string;
-}) {
+export function NoteButtonLink({ children, href }: { children: ReactNode; href: string }) {
   return (
     <ButtonLink
-      className={cn(
-        "ui-button inline-flex h-8 items-center bg-transparent px-3 text-[13px] whitespace-nowrap hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-        className,
-      )}
+      className="ui-button inline-flex h-8 items-center bg-transparent px-3 text-[13px] whitespace-nowrap hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       href={href}
       prefetch={false}
     >
@@ -96,7 +76,6 @@ export function Panel({
   aside,
   caption,
   children,
-  className,
   href,
   id,
   title,
@@ -104,14 +83,13 @@ export function Panel({
   aside?: ReactNode;
   caption?: ReactNode;
   children: ReactNode;
-  className?: string;
   /** Makes the title a link to the evidence behind the block. */
   href?: string;
   id?: string;
   title: string;
 }) {
   return (
-    <section aria-label={title} className={cn("min-w-0 space-y-3 p-4 sm:p-5", className)} id={id}>
+    <section aria-label={title} className="min-w-0 space-y-3 p-4 sm:p-5" id={id}>
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-foreground">
@@ -244,5 +222,4 @@ export type AnalyticsSectionProps = {
   fieldsHref: (
     changes: Partial<Record<"compare" | "dimension" | "environment" | "from" | "to", string>>,
   ) => string;
-  labels: AnalyticsLabels;
 };

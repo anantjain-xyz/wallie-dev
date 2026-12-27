@@ -151,10 +151,7 @@ export function CandidateTestPanel({
   else if (pending === "start") readiness = "Requesting a configuration test…";
   else if (running) readiness = "Wait for the configuration test to finish.";
   else if (eligibility?.eligible) {
-    readiness =
-      purpose === "publish"
-        ? "Test passed for this saved draft. You can review publication."
-        : "Test passed for this rollback.";
+    readiness = "Test passed for this rollback.";
   } else if (eligibility?.reason) readiness = eligibility.reason;
 
   let status: { value: StatusValue; label: string } = {
@@ -223,8 +220,7 @@ export function CandidateTestPanel({
       {mutable && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="type-secondary basis-full text-muted" id={testEffectId}>
-            Checks {target.kind === "draft" ? "this saved draft" : "this revision"} in a utility
-            sandbox. It doesn’t start a session.
+            Checks this revision in a utility sandbox. It doesn’t start a session.
           </p>
           <Button
             aria-describedby={`${testEffectId} ${eligibilityId}`}

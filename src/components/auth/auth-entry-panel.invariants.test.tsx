@@ -22,8 +22,6 @@ const knownCodes = [
   "captcha_failed",
   "email_code_failed",
   "email_sign_in_failed",
-  "invalid_provider",
-  "oauth_sign_in_failed",
 ];
 const inheritedKeys = Object.getOwnPropertyNames(Object.prototype);
 const errorCode = fc.oneof(

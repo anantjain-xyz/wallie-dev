@@ -23,7 +23,7 @@ export function adjacentListIndex(current: number, count: number, direction: 1 |
 
 /** Moves focus to the next or previous row target inside `container`. */
 function moveListFocus(container: HTMLElement | null, direction: 1 | -1) {
-  if (!container) return false;
+  if (!container) return;
   // Rows without a focus target (for example a title being edited) are skipped.
   const rows = Array.from(container.querySelectorAll<HTMLElement>(ROW_SELECTOR)).filter(
     (row) => row.querySelector(TARGET_SELECTOR) !== null,
@@ -33,13 +33,12 @@ function moveListFocus(container: HTMLElement | null, direction: 1 | -1) {
     active instanceof Element && container.contains(active) ? active.closest(ROW_SELECTOR) : null;
   const current = currentRow ? rows.indexOf(currentRow as HTMLElement) : -1;
   const nextIndex = adjacentListIndex(current, rows.length, direction);
-  if (nextIndex === null) return false;
+  if (nextIndex === null) return;
   const row = rows[nextIndex];
   const target = row?.querySelector<HTMLElement>(TARGET_SELECTOR);
-  if (!row || !target) return false;
+  if (!row || !target) return;
   target.focus({ preventScroll: true });
   row.scrollIntoView?.({ block: "nearest" });
-  return true;
 }
 
 /**
@@ -61,7 +60,6 @@ export function useListKeyboardNavigation({
   const shortcuts = useMemo<RegisteredShortcut[]>(
     () => [
       {
-        ariaKeyShortcuts: "j",
         id: `${sourceId}-next`,
         keys: ["J"],
         label: next,
@@ -72,7 +70,6 @@ export function useListKeyboardNavigation({
         sequence: ["j"],
       },
       {
-        ariaKeyShortcuts: "k",
         id: `${sourceId}-previous`,
         keys: ["K"],
         label: previous,

@@ -124,7 +124,9 @@ it("shows assigned arms, support, retry-inclusive usage and links to exact revis
   );
   const region = within(screen.getByRole("region", { name: "Routing change under test" }));
   openAllMeasures();
-  expect(region.getByText("invoice-delivery · 12.75% candidate share target")).toBeVisible();
+  expect(
+    region.getByText(/sends 12\.75% of invoice-delivery sessions to the candidate routing/),
+  ).toBeVisible();
   expect(
     region.getByText("Needs at least 5 sessions per group. 4 sessions outside this task class."),
   ).toBeVisible();

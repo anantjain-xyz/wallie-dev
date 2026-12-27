@@ -5,13 +5,13 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { TimeDisplay } from "@/components/shared/time-display";
 import {
   formatLocalizedTimestamp,
   formatRelativeTimestamp,
   formatUtcTimestamp,
   nextRelativeUpdateDelay,
-  TimeDisplay,
-} from "@/components/shared/time-display";
+} from "@/components/shared/time-format";
 
 const timestamp = "2026-03-08T09:30:00.000Z";
 const initialNow = "2026-03-08T09:35:30.000Z";

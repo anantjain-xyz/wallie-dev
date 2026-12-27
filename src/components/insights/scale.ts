@@ -1,7 +1,6 @@
 import {
   formatNumber,
   formatPercent,
-  formatPoints,
   formatTick,
   formatUsd,
   isAvailable,
@@ -105,7 +104,7 @@ export function valueAxis(
   if (fixedMax !== undefined) {
     max = fixedMax;
     intervals = fixedIntervals ?? intervalsFor(max - min, format);
-  } else if (format === "dur" || format === "durPrecise") {
+  } else if (format === "dur") {
     const step = DURATION_STEPS.find(([limit]) => dataMax - min <= limit);
     if (step) {
       max = min + step[0];
@@ -119,7 +118,7 @@ export function valueAxis(
   } else {
     const range = niceCeil(dataMax - min);
     max = min + range;
-    if ((format === "pct" || format === "pct1") && max > 1 && dataMax <= 1) max = 1;
+    if (format === "pct" && max > 1 && dataMax <= 1) max = 1;
     intervals = fixedIntervals ?? intervalsFor(max - min, format);
   }
   if (max <= min) max = min + 1;
@@ -172,13 +171,9 @@ function exactAt(ticks: number[], decimals: number): boolean {
 function preciseTick(value: number, format: ValueFormat, digits: number): string {
   switch (format) {
     case "pct":
-    case "pct1":
       return formatPercent(value, { digits });
-    case "pts":
-      return formatPoints(value, { digits });
     case "int":
     case "num":
-    case "score":
       return formatNumber(value, { digits });
     case "usd":
       // Money already prints two decimals, so extra precision starts at the third.
@@ -309,7 +304,6 @@ export function pct(fraction: number): string {
   return `${Math.round(fraction * 10_000) / 100}%`;
 }
 
-/** Clamps a fraction into 0..1. */
 export function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }

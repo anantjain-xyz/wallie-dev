@@ -21,6 +21,7 @@ import type {
   SandboxCapabilityCheckResponse,
   SandboxCapabilityCheckState,
 } from "@/lib/sandbox-capabilities/contracts";
+import { SANDBOX_PROVIDER_LABELS } from "@/lib/sandbox/types";
 
 import { verifyStepActionState, type VerifyStepPending } from "./action-states";
 import type { OnboardingStepProps } from "./types";
@@ -40,12 +41,7 @@ export function updateSandboxCapabilityCheckInData(
 
 const verificationFormId = "onboarding-verification";
 
-const sandboxNames = {
-  daytona: "Daytona",
-  e2b: "E2B",
-  fake: "Local test sandbox",
-  vercel: "Vercel Sandbox",
-};
+const sandboxNames = { ...SANDBOX_PROVIDER_LABELS, fake: "Local test sandbox" };
 
 export default function VerifyStep({
   data,

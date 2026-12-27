@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/tooltip";
 
 import { formatUtcDateTime, formatUtcDay, formatUtcTime, toDate, type DateInput } from "./format";
-import { HeatStrip, type HeatCell } from "./marks";
 import { clamp01, pct } from "./scale";
 
 export type TimelineTone = "accent" | "bad" | "good" | "idle" | "warn";
@@ -34,8 +33,6 @@ export type TimelineLane = {
   sublabel?: ReactNode;
   href?: string;
   spans?: readonly TimelineSpan[];
-  /** Instead of spans: density per bucket ("Events per 5 min"). */
-  heat?: readonly HeatCell[];
   /** Right-hand text: duration, "not reached", "Queued 3m". */
   value?: ReactNode;
 };
@@ -178,7 +175,6 @@ export function placeAxisLabels(
  * with a value. Times are UTC; say so in the section or caption.
  */
 export function Timeline({
-  className,
   end,
   label,
   lanes,
@@ -186,7 +182,6 @@ export function Timeline({
   start,
   ticks,
 }: {
-  className?: string;
   start: DateInput;
   end: DateInput;
   /** Names the timeline for screen readers: "Timeline of this attempt". */
@@ -222,7 +217,7 @@ export function Timeline({
   const guides = axis.filter((tick) => tick.position > 0 && tick.position < 1);
 
   return (
-    <div aria-label={label} className={cn("min-w-0", className)} role="group">
+    <div aria-label={label} className="min-w-0" role="group">
       {/* The extra 1.25rem covers the parent sheet's insets when reserving 44% for the ruler. */}
       <ul className="grid grid-cols-[minmax(0,max-content)_minmax(120px,1fr)_max-content] items-center gap-x-3 gap-y-1.5 text-[13px] leading-5 md:grid-cols-[minmax(0,max-content)_minmax(max(120px,calc(44%_+_1.25rem)),1fr)_max-content]">
         <li aria-hidden="true" className="col-span-3 grid grid-cols-subgrid pb-1.5">
@@ -293,61 +288,54 @@ export function Timeline({
                   <span className="block truncate text-xs text-muted">{lane.sublabel}</span>
                 ) : null}
               </span>
-              {lane.heat ? (
-                <HeatStrip
-                  cells={lane.heat}
-                  label={typeof lane.label === "string" ? lane.label : "Density"}
-                  size="fill"
-                />
-              ) : (
-                <span className="@container relative block h-4 rounded-content bg-control-muted">
-                  {guides.map((tick) => (
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "pointer-events-none absolute inset-y-0 w-px",
-                        tick.minor ? "bg-viz-axis/50" : "bg-foreground/20",
-                        tick.hideClass,
-                      )}
-                      key={`${tick.position}-${tick.row}`}
-                      style={{ left: pct(tick.position) }}
-                    />
-                  ))}
-                  {(lane.spans ?? []).map((span, index) => {
-                    // In-flight runs pass `end: null` from the database; treat it like a missing end.
-                    const open = span.end === undefined || span.end === null;
-                    const startMs = toDate(span.start)?.getTime() ?? null;
-                    const endMs = open ? to : (toDate(span.end)?.getTime() ?? null);
-                    if (startMs === null || endMs === null) return null;
-                    const visibleFrom = Math.max(startMs, from);
-                    const visibleTo = Math.min(endMs, to);
-                    // Clip to the window, and drop spans wholly outside it instead of
-                    // drawing a 3px sliver at the edge. An instant inside the window stays.
-                    if (visibleTo < visibleFrom || (visibleTo === visibleFrom && endMs > startMs)) {
-                      return null;
-                    }
-                    const left = (visibleFrom - from) / (to - from);
-                    const right = (visibleTo - from) / (to - from);
-                    const title = `${span.label}: ${formatUtcTime(span.start, { seconds: true })} to ${
-                      open ? "now" : formatUtcTime(span.end, { seconds: true })
-                    } UTC`;
-                    return (
-                      <Tooltip content={title} key={index}>
-                        <i
-                          className="absolute inset-y-0 z-[1] min-w-[3px] rounded-content"
-                          style={{
-                            background: toneFill[span.tone ?? "accent"],
-                            left: pct(left),
-                            width: pct(right - left),
-                          }}
-                        >
-                          <span className="sr-only">{title}</span>
-                        </i>
-                      </Tooltip>
-                    );
-                  })}
-                </span>
-              )}
+              <span className="@container relative block h-4 rounded-content bg-control-muted">
+                {guides.map((tick) => (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute inset-y-0 w-px",
+                      tick.minor ? "bg-viz-axis/50" : "bg-foreground/20",
+                      tick.hideClass,
+                    )}
+                    key={`${tick.position}-${tick.row}`}
+                    style={{ left: pct(tick.position) }}
+                  />
+                ))}
+                {(lane.spans ?? []).map((span, index) => {
+                  // In-flight runs pass `end: null` from the database; treat it like a missing end.
+                  const open = span.end === undefined || span.end === null;
+                  const startMs = toDate(span.start)?.getTime() ?? null;
+                  const endMs = open ? to : (toDate(span.end)?.getTime() ?? null);
+                  if (startMs === null || endMs === null) return null;
+                  const visibleFrom = Math.max(startMs, from);
+                  const visibleTo = Math.min(endMs, to);
+                  // Clip to the window, and drop spans wholly outside it instead of
+                  // drawing a 3px sliver at the edge. An instant inside the window stays.
+                  if (visibleTo < visibleFrom || (visibleTo === visibleFrom && endMs > startMs)) {
+                    return null;
+                  }
+                  const left = (visibleFrom - from) / (to - from);
+                  const right = (visibleTo - from) / (to - from);
+                  const title = `${span.label}: ${formatUtcTime(span.start, { seconds: true })} to ${
+                    open ? "now" : formatUtcTime(span.end, { seconds: true })
+                  } UTC`;
+                  return (
+                    <Tooltip content={title} key={index}>
+                      <i
+                        className="absolute inset-y-0 z-[1] min-w-[3px] rounded-content"
+                        style={{
+                          background: toneFill[span.tone ?? "accent"],
+                          left: pct(left),
+                          width: pct(right - left),
+                        }}
+                      >
+                        <span className="sr-only">{title}</span>
+                      </i>
+                    </Tooltip>
+                  );
+                })}
+              </span>
+
               <span className="whitespace-nowrap text-right tabular-nums text-muted">
                 {lane.value}
               </span>
