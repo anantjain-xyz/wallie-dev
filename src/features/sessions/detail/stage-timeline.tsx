@@ -27,10 +27,6 @@ export type StageTimelineEntry = {
   status: StageTimelineStatus;
 };
 
-function stageIndex(pipeline: SessionReviewPipeline, stageId: string): number {
-  return pipeline.stages.findIndex((stage) => stage.id === stageId);
-}
-
 export function buildStageTimeline(
   session: SessionReviewSession,
   options?: {
@@ -49,7 +45,9 @@ export function buildStageTimeline(
       .filter((completion) => !completion.stageId && completion.completedAt)
       .map((completion) => completion.stageSlug),
   );
-  const currentIdx = stageIndex(session.pipeline, session.currentStageId);
+  const currentIdx = session.pipeline.stages.findIndex(
+    (stage) => stage.id === session.currentStageId,
+  );
   const failedStageSlug = options?.failedStageSlug ?? null;
 
   return session.pipeline.stages.map((stage, idx) => {

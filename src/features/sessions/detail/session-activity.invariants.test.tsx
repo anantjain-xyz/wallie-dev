@@ -16,12 +16,10 @@ afterEach(() => {
 
 const repository = {
   defaultBranch: "main",
-  defaultProgrammingLanguage: null,
   fullName: "acme/app",
   htmlUrl: "https://github.com/acme/app",
   id: "repository",
   isArchived: false,
-  isPrivate: false,
 };
 
 describe("SessionActivity", () => {

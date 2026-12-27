@@ -122,8 +122,7 @@ type CachedArtifactBody = Omit<SessionArtifactBody, "sanitizedHtml"> & {
   sanitizedHtml?: string | null;
 };
 
-const VIEW_TABS = ["rendered", "raw"] as const;
-export { ARTIFACT_ID_PARAM, ARTIFACT_STAGE_PARAM, ARTIFACT_VERSION_PARAM };
+const TOOLBAR_TABS = ["rendered", "raw", "versions"] as const;
 
 function stageCacheKey(sessionId: string, stageSlug: string) {
   return `${sessionId}:${stageSlug}`;
@@ -192,12 +191,9 @@ function replaceClientSearchUrl(pathname: string, params: URLSearchParams) {
 }
 
 function currentSearchParams() {
-  // Prefer the live location so writes after replaceState stay consistent —
-  // Next's useSearchParams does not update on history.replaceState.
-  if (typeof window !== "undefined") {
-    return new URLSearchParams(window.location.search);
-  }
-  return new URLSearchParams();
+  // Read the live location: Next's useSearchParams does not update on
+  // history.replaceState.
+  return new URLSearchParams(window.location.search);
 }
 
 function applyPendingRejectionMarker(
@@ -232,11 +228,27 @@ function setPendingAuthorRefreshState(
 
 function formatPayload(payload: unknown): string {
   if (typeof payload === "string") return payload;
-  try {
-    return JSON.stringify(payload, null, 2);
-  } catch {
-    return String(payload);
-  }
+  return JSON.stringify(payload, null, 2);
+}
+
+async function fetchArtifactBody(
+  sessionId: string,
+  stageSlug: string,
+  selector: string,
+  signal: AbortSignal,
+  failureMessage: string,
+) {
+  const response = await fetch(
+    `/api/sessions/${sessionId}/artifacts?stage=${encodeURIComponent(stageSlug)}&${selector}`,
+    { signal },
+  );
+  const payload = (await response.json().catch(() => null)) as {
+    artifact?: unknown;
+    error?: string;
+  } | null;
+  if (!response.ok) throw new Error(payload?.error ?? failureMessage);
+  if (!isArtifactBody(payload?.artifact)) throw new Error("Artifact response was invalid.");
+  return payload.artifact;
 }
 
 export function ArtifactPanel(props: ArtifactPanelProps) {
@@ -436,14 +448,6 @@ function ArtifactPanelStage({
   const latestBodyController = useRef<AbortController | null>(null);
   const selectedBodyController = useRef<AbortController | null>(null);
   const tabRefs = useRef(new Map<ArtifactTab, HTMLButtonElement>());
-  const latestArtifactKey = latestArtifact
-    ? artifactBodyCacheKey(
-        sessionId,
-        latestArtifact.stageSlug,
-        latestArtifact.version,
-        latestArtifact.id,
-      )
-    : null;
   const latestVersion = loadLatest
     ? (latestArtifact?.version ??
       latestBody?.version ??
@@ -500,11 +504,7 @@ function ArtifactPanelStage({
       displayedBody.stageSlug === stageSlug)
       ? displayedBody
       : null;
-  const tabs: Exclude<ArtifactTab, "compare">[] = [...VIEW_TABS, "versions"];
-  const activeTab =
-    selectedTab && (selectedTab === "compare" || tabs.includes(selectedTab))
-      ? selectedTab
-      : "rendered";
+  const activeTab = selectedTab ?? "rendered";
   const toolbarTab = activeTab === "compare" ? "versions" : activeTab;
 
   useLayoutEffect(() => {
@@ -888,22 +888,16 @@ function ArtifactPanelStage({
         ? `version=${body.version}`
         : "latest=true";
 
-    void fetch(
-      `/api/sessions/${sessionId}/artifacts?stage=${encodeURIComponent(stageSlug)}&${selector}`,
-      { signal: controller.signal },
+    void fetchArtifactBody(
+      sessionId,
+      stageSlug,
+      selector,
+      controller.signal,
+      "Could not load the artifact.",
     )
-      .then(async (response) => {
-        const payload = (await response.json().catch(() => null)) as {
-          artifact?: unknown;
-          error?: string;
-        } | null;
-        if (!response.ok) throw new Error(payload?.error ?? "Could not load the artifact.");
-        if (!isArtifactBody(payload?.artifact)) throw new Error("Artifact response was invalid.");
-        if (requestedArtifactId && payload.artifact.id !== requestedArtifactId)
-          throw new Error("Artifact response did not match the requested artifact.");
-        return payload.artifact;
-      })
       .then((artifact) => {
+        if (requestedArtifactId && artifact.id !== requestedArtifactId)
+          throw new Error("Artifact response did not match the requested artifact.");
         if (controller.signal.aborted) return;
         const key = artifactBodyCacheKey(
           sessionId,
@@ -933,7 +927,6 @@ function ArtifactPanelStage({
     exactArtifact,
     initialFormattedArtifactKey,
     latestArtifact,
-    latestArtifactKey,
     latestRetry,
     loadLatest,
     bodyCache,
@@ -1091,27 +1084,23 @@ function ArtifactPanelStage({
       setSelectedBodyError(null);
     });
 
-    void fetch(
-      `/api/sessions/${sessionId}/artifacts?stage=${encodeURIComponent(stageSlug)}&${selectedArtifactId ? `artifactId=${encodeURIComponent(selectedArtifactId)}` : `version=${viewingVersion}`}`,
-      { signal: controller.signal },
+    void fetchArtifactBody(
+      sessionId,
+      stageSlug,
+      selectedArtifactId
+        ? `artifactId=${encodeURIComponent(selectedArtifactId)}`
+        : `version=${viewingVersion}`,
+      controller.signal,
+      "Could not load this version.",
     )
-      .then(async (response) => {
-        const payload = (await response.json().catch(() => null)) as {
-          artifact?: unknown;
-          error?: string;
-        } | null;
-        if (!response.ok) throw new Error(payload?.error ?? "Could not load this version.");
-        if (!isArtifactBody(payload?.artifact)) throw new Error("Artifact response was invalid.");
+      .then((artifact) => {
         if (
-          (selectedArtifactId && payload.artifact.id !== selectedArtifactId) ||
+          (selectedArtifactId && artifact.id !== selectedArtifactId) ||
           (exactArtifact &&
-            (payload.artifact.version !== exactArtifact.artifactVersion ||
-              payload.artifact.stageSlug !== stageSlug))
+            (artifact.version !== exactArtifact.artifactVersion ||
+              artifact.stageSlug !== stageSlug))
         )
           throw new Error("Artifact response did not match the requested artifact.");
-        return payload.artifact;
-      })
-      .then((artifact) => {
         if (controller.signal.aborted) return;
         bodyCache.set(key, artifact);
         setSelectedBody(artifact);
@@ -1176,13 +1165,13 @@ function ArtifactPanelStage({
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const currentIndex = tabs.indexOf(toolbarTab);
+    const currentIndex = TOOLBAR_TABS.indexOf(toolbarTab);
     let nextIndex = currentIndex;
-    if (event.key === "ArrowRight") nextIndex = Math.min(tabs.length - 1, currentIndex + 1);
+    if (event.key === "ArrowRight") nextIndex = Math.min(TOOLBAR_TABS.length - 1, currentIndex + 1);
     if (event.key === "ArrowLeft") nextIndex = Math.max(0, currentIndex - 1);
     if (event.key === "Home") nextIndex = 0;
-    if (event.key === "End") nextIndex = tabs.length - 1;
-    const nextTab = tabs[nextIndex] ?? "rendered";
+    if (event.key === "End") nextIndex = TOOLBAR_TABS.length - 1;
+    const nextTab = TOOLBAR_TABS[nextIndex] ?? "rendered";
     // Commit first: a phone-hidden tab becomes visible once selected, so it can take focus.
     flushSync(() => selectTab(nextTab));
     tabRefs.current.get(nextTab)?.focus();
@@ -1221,17 +1210,6 @@ function ArtifactPanelStage({
     displayedArtifactVersion,
   ]);
 
-  // Clear any stale outline while the rendered body is loading or a different
-  // tab/artifact is selected; ArtifactBodyView reports the new headings once
-  // the rendered DOM is available.
-  const visibleBodyIsMarkdown = visibleBody ? typeof visibleBody.payload === "string" : false;
-  useLayoutEffect(() => {
-    if (!onHeadingsChange) return;
-    if (activeTab !== "rendered" || !visibleBody || !visibleBodyIsMarkdown) {
-      onHeadingsChange([]);
-    }
-  }, [activeTab, onHeadingsChange, visibleBody, visibleBodyIsMarkdown]);
-
   const bodyMotionRef = useChangeMotion<HTMLDivElement>(
     `${sessionId}:${visibleBody?.stageSlug ?? stageSlug}:${activeTab}:${bodyHasContent ? visibleBody.version : "loading"}`,
   );
@@ -1256,25 +1234,8 @@ function ArtifactPanelStage({
   };
   const hasComments = visibleBody?.id && typeof visibleBody.payload === "string";
   // Below `sm` these secondary controls leave the toolbar row for an overflow menu.
-  const showRawInMenu = tabs.includes("raw") && toolbarTab !== "raw";
+  const showRawInMenu = toolbarTab !== "raw";
   const showEvidenceInMenu = activeTab !== "versions" && Boolean(visibleBody?.id);
-  const revisionReview =
-    activeTab === "compare" ? (
-      visibleBody?.id ? (
-        <RevisionReviewPanel
-          key={visibleBody.id}
-          sessionId={sessionId}
-          artifactId={visibleBody.id}
-          version={visibleBody.version}
-          stageSlug={stageSlug}
-          source={visibleBody.payload}
-        />
-      ) : bodyError ? (
-        <FailureHint message={bodyError} onRetry={retryBody} retryLabel={retryBodyLabel} />
-      ) : (
-        <ProgressHint text="Loading artifact identity for comparison." />
-      )
-    ) : null;
 
   return (
     <div>
@@ -1295,7 +1256,7 @@ function ArtifactPanelStage({
           role="tablist"
         >
           <GlassLens value={toolbarTab} />
-          {tabs.map((tab) => (
+          {TOOLBAR_TABS.map((tab) => (
             <TabButton
               key={tab}
               active={toolbarTab === tab}
@@ -1444,8 +1405,21 @@ function ArtifactPanelStage({
           id={`artifact-${toolbarTab}-panel`}
           role="tabpanel"
         >
-          <div id={activeTab === "compare" ? "artifact-compare-panel" : undefined}>
-            {revisionReview}
+          <div id="artifact-compare-panel">
+            {visibleBody?.id ? (
+              <RevisionReviewPanel
+                key={visibleBody.id}
+                sessionId={sessionId}
+                artifactId={visibleBody.id}
+                version={visibleBody.version}
+                stageSlug={stageSlug}
+                source={visibleBody.payload}
+              />
+            ) : bodyError ? (
+              <FailureHint message={bodyError} onRetry={retryBody} retryLabel={retryBodyLabel} />
+            ) : (
+              <ProgressHint text="Loading artifact identity for comparison." />
+            )}
           </div>
         </div>
       ) : (
@@ -1626,12 +1600,9 @@ function ArtifactBodyView({
   const [copyPending, setCopyPending] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mounted = useRef(false);
   const headingsContainerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    mounted.current = true;
     return () => {
-      mounted.current = false;
       if (copyTimer.current) clearTimeout(copyTimer.current);
     };
   }, []);
@@ -1646,10 +1617,7 @@ function ArtifactBodyView({
       return;
     }
     const container = headingsContainerRef.current;
-    if (!container) {
-      onHeadingsChange([]);
-      return;
-    }
+    if (!container) return;
     const nextId = createHeadingIdFactory();
     const headings: MarkdownHeading[] = [];
     const elements = container.querySelectorAll<HTMLElement>(
@@ -1657,7 +1625,6 @@ function ArtifactBodyView({
     );
     for (const element of elements) {
       const level = Number(element.tagName.slice(1));
-      if (level < 1 || level > 4) continue;
       const text = (element.textContent ?? "").replace(/\s+/gu, " ").trim();
       if (!text) continue;
       const id = element.id || nextId(text);
@@ -1685,17 +1652,15 @@ function ArtifactBodyView({
     setCopyPending(true);
     try {
       await navigator.clipboard.writeText(formatted);
-      if (mounted.current) {
-        setCopiedKey(key);
-        if (copyTimer.current) clearTimeout(copyTimer.current);
-        copyTimer.current = setTimeout(() => setCopiedKey(null), 1800);
-      }
+      setCopiedKey(key);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopiedKey(null), 1800);
       onCopyResult("success");
     } catch {
-      if (mounted.current) setCopiedKey(null);
+      setCopiedKey(null);
       onCopyResult("failure");
     } finally {
-      if (mounted.current) setCopyPending(false);
+      setCopyPending(false);
     }
   }
 
