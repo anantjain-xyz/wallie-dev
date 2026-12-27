@@ -97,7 +97,15 @@ export function SelectOptionWindow({
       aria-hidden="true"
       key={`skipped:${start}`}
       ref={start === 0 ? startRef : undefined}
-      style={{ height: `calc(var(${ROW_HEIGHT_PROPERTY}, 2.25rem) * ${end - start})` }}
+      style={{
+        height: `calc(var(${ROW_HEIGHT_PROPERTY}, 2.25rem) * ${end - start})`,
+        // After a long jump only this block is on screen; the browser must not scroll along with
+        // it when the rows take its place.
+        overflowAnchor: "none",
+        // The reduced-motion rule gives every element a short transition, which would draw one
+        // frame with the old height.
+        transitionProperty: "none",
+      }}
     />
   );
   let next = mounted[0] ?? 0;
