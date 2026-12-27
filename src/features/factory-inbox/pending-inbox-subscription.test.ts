@@ -256,7 +256,7 @@ describe("pending Inbox subscription", () => {
 
   it("tears down realtime and timers on stop", async () => {
     const fetchCounts = vi.fn(async () => zero);
-    const { subscription } = setup(fetchCounts);
+    setup(fetchCounts);
     await settle();
     const control = latestControl();
 

@@ -497,7 +497,6 @@ function imageDraft(
   return {
     clientId: `fixture-image-${String(n)}`,
     fileName,
-    sizeBytes: image.sizeBytes,
     previewUrl,
     status,
     ...(status === "ready" ? { image } : {}),

@@ -116,7 +116,7 @@ export function RunInspector({
   benchmarkCapture?: ReactNode;
   evaluations?: ReactNode;
   transcript: ReactNode;
-  transcriptCoverage?: RunTranscriptCoverage | null;
+  transcriptCoverage?: RunTranscriptCoverage;
   workflowInspection?: WorkflowInspectionHeader;
   returnTo?: { href: string; label: string };
   newerRunHref?: string;
@@ -671,7 +671,7 @@ type UsageTile = { label: string; note?: ReactNode; value: string | null };
 /** The four numbers this attempt used, shared by the desktop tiles and the phone strip. */
 function usageTiles(
   run: WorkspaceRunCatalogItem,
-  coverage: RunTranscriptCoverage | null,
+  coverage: RunTranscriptCoverage,
   now: string,
 ): UsageTile[] {
   const active = isRunActive(run.status);
@@ -820,7 +820,7 @@ function budgetSummary(budget: RunInspectorBudget) {
   return budget.exhaustionCode ? "A limit was reached" : "Session limits";
 }
 
-function transcriptSummary(run: WorkspaceRunCatalogItem, coverage: RunTranscriptCoverage | null) {
+function transcriptSummary(run: WorkspaceRunCatalogItem, coverage: RunTranscriptCoverage) {
   const { transcript } = run;
   const capture = transcript.expiredAt
     ? "Expired"

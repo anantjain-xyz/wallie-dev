@@ -200,7 +200,7 @@ export function useRepositorySetupActions({
   onChange: (repositoryId: string, onboarding: RepositoryOnboardingState) => void;
   onConfirmedReady?: () => void;
   onPendingChange?: (pending: boolean) => void;
-  setMessage?: (message: FlashMessage | null) => void;
+  setMessage: (message: FlashMessage | null) => void;
   workspaceId: string;
 }) {
   const startOnboarding = useApiAction<RepositoryOnboardingResponse, [repositoryId: string]>({

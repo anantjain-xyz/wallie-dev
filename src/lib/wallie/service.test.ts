@@ -430,10 +430,7 @@ describe("wallie service helpers", () => {
         vercelSandboxConnection: {
           connected: true,
           lastValidationError: null,
-          projectId: "prj_123",
-          projectName: "wallie-sandboxes",
           status: "connected",
-          teamId: "team_123",
         },
       }),
     ).toThrow(/archived repository/i);

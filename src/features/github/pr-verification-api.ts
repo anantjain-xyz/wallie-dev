@@ -23,9 +23,6 @@ type RequiredCheck = { context: string; appId: number | null; source: string };
 export type GitHubPrVerificationSnapshot = {
   headSha: string;
   baseSha: string;
-  state: "open" | "closed" | "merged";
-  draft: boolean;
-  updatedAt: string;
   payload: { [key: string]: Json };
 };
 

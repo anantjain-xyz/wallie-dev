@@ -423,6 +423,8 @@ export async function loadRunInspectorBudget({
   };
 }
 
+export type RunTranscriptCoverage = ReturnType<typeof runTranscriptCoverage>;
+
 /** Tool counts come from the capture-end record, which closes a finished transcript. */
 export function runTranscriptCoverage(page: Pick<RunTranscriptPage, "entries"> | null) {
   return page?.entries.findLast((entry) => entry.kind === "capture_end")?.payload.coverage ?? null;

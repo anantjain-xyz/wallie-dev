@@ -8,7 +8,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { AgentConfigSection } from "@/features/settings/agent-config-section";
 
-const checkedAt = new Date().toISOString();
 const initialAgentConfig = {
   agent_effort: "xhigh",
   agent_model: "gpt-5.5",
