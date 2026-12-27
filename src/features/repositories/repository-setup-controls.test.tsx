@@ -43,7 +43,6 @@ function repository(
       ...onboardingOverride,
     },
     profile: null,
-    repoId: 100,
     ...rest,
   };
 }

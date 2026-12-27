@@ -57,14 +57,6 @@ function sandboxHealth(overrides: Partial<SandboxHealth> = {}): SandboxHealth {
   return { ...verificationData().setupHealth.sandboxConnection, ...overrides };
 }
 
-/** What a row shows: its own label and tone, or the two-state default. */
-function shownStatus(item: { passed: boolean; statusLabel?: string; statusTone?: string }) {
-  return [
-    item.statusLabel ?? (item.passed ? "Ready" : "Blocked"),
-    item.statusTone ?? (item.passed ? "success" : "warning"),
-  ];
-}
-
 describe("agent credential readiness", () => {
   const instant = fc.option(
     fc.constantFrom("2026-05-16T18:00:00.000Z", "2020-01-01T00:00:00.000Z"),
@@ -131,12 +123,12 @@ describe("agent credential readiness", () => {
 
 describe("sandbox capability check item", () => {
   const states = [
-    { check: null, label: "Not started", row: "needs-action", tone: "neutral" },
-    { check: "running", label: "Running", row: "checking", tone: "accent" },
-    { check: "success", label: "Ready", row: "done", tone: "success" },
-    { check: "error", label: "Failed", row: "failed", tone: "danger" },
+    { check: null, label: "Not started", row: "needs-action" },
+    { check: "running", label: "Running", row: "checking" },
+    { check: "success", label: "Ready", row: "done" },
+    { check: "error", label: "Failed", row: "failed" },
     // A check that passed on an earlier connection.
-    { check: "stale", label: "Stale", row: "needs-action", tone: "warning" },
+    { check: "stale", label: "Stale", row: "needs-action" },
   ] as const;
   const checkIn = (state: (typeof states)[number]["check"]) =>
     state === "stale"
@@ -150,7 +142,7 @@ describe("sandbox capability check item", () => {
   };
 
   // Fix: 99c42313 (#153)
-  it("gives every check state its own label, tone and row status, and says Blocked only without a sandbox connection", () => {
+  it("gives every check state its own label and row status, and says Blocked only without a sandbox connection", () => {
     for (const mode of ["onboarding", "settings"] as const) {
       for (const state of states) {
         for (const connected of bools) {
@@ -168,12 +160,8 @@ describe("sandbox capability check item", () => {
             });
             const sandbox = item("sandbox");
             const input = `${mode}, ${state.check}, connected ${connected}, repository ${hasRepository}`;
-            expect(shownStatus(sandbox), input).toEqual(
-              !connected
-                ? ["Blocked", "warning"]
-                : hasRepository
-                  ? [state.label, state.tone]
-                  : ["Unavailable", "neutral"],
+            expect(sandbox.statusLabel, input).toBe(
+              !connected ? "Blocked" : hasRepository ? state.label : "Unavailable",
             );
             if (connected && hasRepository) {
               expect(setupCheckStatus(sandbox, context, []), input).toBe(state.row);
@@ -309,41 +297,6 @@ describe("sandbox check evidence", () => {
 });
 
 describe("setup step items", () => {
-  const tracked = ["pipeline", "linear", "runtime"] as const;
-
-  // Fix: 12218569 (#211)
-  it("labels every unfinished step Not finished in neutral, never Blocked, however ready its setup is", () => {
-    const outcomes = ["completed", "skipped", "unfinished"] as const;
-    for (const pipeline of outcomes) {
-      for (const linear of outcomes) {
-        for (const runtime of outcomes) {
-          for (const configured of bools) {
-            const state = { linear, pipeline, runtime };
-            const { setupHealth } = verificationData();
-            const { item } = checklist({
-              completed: tracked.filter((step) => state[step] === "completed"),
-              health: {
-                agentConfig: { ...setupHealth.agentConfig, configured },
-                defaultPipeline: { ...setupHealth.defaultPipeline, configured },
-                linearKey: { ...setupHealth.linearKey, configured },
-              },
-              skipped: tracked.filter((step) => state[step] === "skipped"),
-            });
-            for (const id of tracked) {
-              // The pipeline step can't be skipped.
-              const done =
-                state[id] === "completed" || (state[id] === "skipped" && id !== "pipeline");
-              expect(
-                shownStatus(item(id)),
-                `${id} of ${JSON.stringify(state)}, ready ${configured}`,
-              ).toEqual(done ? ["Done", "success"] : ["Not finished", "neutral"]);
-            }
-          }
-        }
-      }
-    }
-  });
-
   // Fix: e54f5b5c (#1271)
   it("passes Linear in Settings exactly when a key is saved or the step was skipped, and shows it done only with a key in both checklists", () => {
     for (const configured of bools) {

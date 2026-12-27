@@ -4,7 +4,7 @@ import { ButtonAnchor } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { GitHubConnectionPanel } from "@/features/github/github-connection-panel";
 import type { WorkspaceGitHubData } from "@/features/github/data";
-import { applyGitHubSetupHealth } from "@/features/onboarding/github-setup-health";
+import { applyGitHubSetupHealth } from "@/features/onboarding/repository-health";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { githubSetupBlocker } from "@/features/onboarding/verification-presentation";
 

@@ -39,7 +39,6 @@ const validStage: fc.Arbitrary<DraftPipelineStage> = fc
     ...stage,
     id: saved ? key : null,
     key: saved ? key : `new-${key}`,
-    slugManual: saved,
   }));
 const validDraft = fc.record({
   name: filled(80),

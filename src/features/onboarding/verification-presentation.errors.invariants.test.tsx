@@ -94,11 +94,9 @@ function renderRepositoryStep(withCommands: boolean) {
   ];
   Object.assign(data.setupHealth, buildRepositorySetupHealth(data.github, "repo-a"));
   data.github.installation = {
-    appId: 1,
     id: "installation-1",
     installationId: 1,
     installationUrl: "https://github.com/settings/installations/1",
-    permissions: {},
     suspended: false,
     targetName: "acme",
     targetType: "Organization",

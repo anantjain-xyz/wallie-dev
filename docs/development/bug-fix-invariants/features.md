@@ -219,15 +219,6 @@ How to read this: [README](README.md).
 - Test: `src/features/sessions/sidebar/session-sidebar-subscription.invariants.test.ts`, “holds every session exactly once after any order of live updates and page loads while all are shown”
   - With the bug back: `Counterexample: [31,0,[]]`
 
-### 12218569-2: Unfinished onboarding steps are labelled Blocked
-
-- Fix: [`12218569`](https://github.com/anantjain-xyz/wallie-dev/commit/12218569950ae249acd25a53112c9ed2b275e5e9) ([#211](https://github.com/anantjain-xyz/wallie-dev/pull/211))
-- Invariant: For every state of the pipeline, Linear and runtime steps and every readiness of their setup, buildVerifyChecklist in onboarding mode labels an unfinished step "Not finished" in the neutral tone and never "Blocked".
-- Root cause: negation-conflates-states
-- Test: `src/features/onboarding/runtime-readiness.invariants.test.ts`, “setup step items > labels every unfinished step Not finished in neutral, never Blocked, however ready its setup is”
-  - With the bug back: `AssertionError: runtime of {"linear":"completed","pipeline":"completed","runtime":"unfinished"}, ready false: expected [ 'Blocked', 'warning' ] to deeply equal [ 'Not finished', 'neutral' ]`
-- Note: The invariant covers buildVerifyChecklist. getSetupVerificationChecklist later overrides an item on purpose when the server refused to finish setup or no pipeline exists.
-
 ### 14bdb171-1: "Review execution grants" link opens the top of the Access page
 
 - Fix: [`14bdb171`](https://github.com/anantjain-xyz/wallie-dev/commit/14bdb1717d7ac551725dcb01355cfdd273c7717f) ([#976](https://github.com/anantjain-xyz/wallie-dev/pull/976))
@@ -2641,7 +2632,7 @@ How to read this: [README](README.md).
 - Fix: [`99c42313`](https://github.com/anantjain-xyz/wallie-dev/commit/99c42313b72bf7bee40b1badbc1c6d30d042beaf) ([#153](https://github.com/anantjain-xyz/wallie-dev/pull/153))
 - Invariant: For every checklist mode, check state, connection and repository, the sandbox check item shows Blocked exactly without a sandbox connection, Unavailable with a connection but no repository, and otherwise the label and tone of its check state; and with both, the setup-check row status differs for never run, running, passed and failed.
 - Root cause: enum-not-exhaustive
-- Test: `src/features/onboarding/runtime-readiness.invariants.test.ts`, “sandbox capability check item > gives every check state its own label, tone and row status, and says Blocked only without a sandbox connection”
+- Test: `src/features/onboarding/runtime-readiness.invariants.test.ts`, “sandbox capability check item > gives every check state its own label and row status, and says Blocked only without a sandbox connection”
   - With the bug back: `AssertionError: onboarding, null, connected true, repository false: expected [ 'Blocked', 'warning' ] to deeply equal [ 'Unavailable', 'neutral' ]`
 - Note: Two proofs: the checklist item, and the row status that both tables now show.
 

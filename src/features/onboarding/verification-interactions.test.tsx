@@ -472,11 +472,9 @@ describe("onboarding verification", () => {
       data.onboarding.status = "completed";
       data.onboarding.selectedGithubRepositoryId = null;
       data.github.installation = {
-        appId: 123,
         id: "installation-1",
         installationId: 123,
         installationUrl: "https://github.com/settings/installations/123",
-        permissions: {},
         suspended: false,
         targetName: "wallie",
         targetType: "Organization",

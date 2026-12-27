@@ -17,11 +17,9 @@ const onSelectStep = vi.fn();
 const onMessage = vi.fn<(message: FlashMessage | null) => void>();
 
 const installation: GitHubInstallationSummary = {
-  appId: 1,
   id: "installation-row",
   installationId: 42,
   installationUrl: "https://github.com/organizations/acme/settings/installations/42",
-  permissions: {},
   suspended: false,
   targetName: "acme",
   targetType: "Organization",

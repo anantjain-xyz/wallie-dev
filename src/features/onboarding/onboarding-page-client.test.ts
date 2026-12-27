@@ -81,7 +81,6 @@ vi.mock("@/features/onboarding/steps/active-step", async () => {
 import {
   applySavedPipelineToData,
   OnboardingPageClient,
-  scrollOnboardingSetupToTop,
 } from "@/features/onboarding/onboarding-page-client";
 
 import {
@@ -215,11 +214,9 @@ function stepMapButton(html: string, label: string) {
 
 function connectedInstallation() {
   return {
-    appId: 123,
     id: "installation-1",
     installationId: 456,
     installationUrl: "https://github.com/settings/installations/456",
-    permissions: {},
     suspended: false,
     targetName: "acme",
     targetType: "Organization",
@@ -318,7 +315,7 @@ describe("reduceOnboardingMutationData", () => {
     });
     expect(next.pipeline).toBe(current.pipeline);
     expect(next.workspaceSecrets).toBe(current.workspaceSecrets);
-    expect(next.setupHealth).toBe(current.setupHealth);
+    expect(next.setupHealth).toEqual(current.setupHealth);
   });
 
   it("restores authoritative repository health for conflicts on any action", () => {
@@ -1417,7 +1414,6 @@ describe("OnboardingPageClient", () => {
       blockedReason: "Connect a sandbox to continue.",
       disabled: true,
     });
-    expect(blockedHtml).toContain('data-sandbox-connection-href="#sandbox"');
     expect(blockedHtml).toContain(">Connect Codex</h3>");
     // The footer explains the block; the step's checks table offers the way to fix it,
     // so no warning above the step repeats it.
@@ -1784,14 +1780,6 @@ describe("OnboardingPageClient", () => {
     expect(nextData.onboarding.currentStep).toBe("runtime");
     expect(nextData.onboarding.completedSteps).toEqual(["github", "repository", "pipeline"]);
     expect(nextData.setupHealth.latestSandboxCapabilityCheck?.id).toBe("check-2");
-  });
-
-  it("scrolls onboarding setup transitions back to the top", () => {
-    const scrollTo = vi.fn();
-
-    scrollOnboardingSetupToTop({ scrollTo });
-
-    expect(scrollTo).toHaveBeenCalledWith({ behavior: "auto", left: 0, top: 0 });
   });
 });
 

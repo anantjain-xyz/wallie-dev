@@ -27,8 +27,6 @@ export type OnboardingStepActionState = {
    * the step. A step that saves here owns its draft, so the discard prompt is skipped.
    */
   onBeforeContinue?: () => Promise<boolean>;
-  /** False hides Skip on a step that setup otherwise lets people skip. */
-  skippable?: boolean;
   skipLabel?: string;
 };
 
@@ -87,7 +85,7 @@ export type StepFooterState =
     }
   | {
       back: StepFooterButton | null;
-      continue: StepFooterContinue | null;
+      continue: StepFooterContinue;
       kind: "steps";
       skip: (StepFooterButton & { label: string }) | null;
     };
@@ -158,14 +156,13 @@ export function resolveStepFooterState({
   const back = canGoBack
     ? { disabled: navigationDisabled, pending: savingAction === "back" }
     : null;
-  const skip =
-    canSkipOnboardingStep(activeStep) && state?.skippable !== false
-      ? {
-          disabled: navigationDisabled,
-          label: state?.skipLabel ?? SKIP_LABEL,
-          pending: savingAction === "skip",
-        }
-      : null;
+  const skip = canSkipOnboardingStep(activeStep)
+    ? {
+        disabled: navigationDisabled,
+        label: state?.skipLabel ?? SKIP_LABEL,
+        pending: savingAction === "skip",
+      }
+    : null;
 
   return {
     back,

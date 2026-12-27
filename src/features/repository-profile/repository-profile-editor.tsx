@@ -8,7 +8,6 @@ import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import { MAX_ENV_KEY_SUGGESTIONS } from "@/lib/repo-inference/limits";
 
-type EditableProfile = RepositoryProfileState;
 type ProfileHintKind = "framework" | "language" | "package";
 
 export function RepositorySwitchDialog({
@@ -185,10 +184,10 @@ export function RepositoryProfileEditor({
   isSaving: boolean;
   /** Shows Cancel, for an editor opened over saved values. */
   onCancel?: () => void;
-  onChange: (profile: EditableProfile, dirty?: boolean) => void;
+  onChange: (profile: RepositoryProfileState, dirty?: boolean) => void;
   onInfer: () => void;
   onSave: () => void;
-  profile: EditableProfile;
+  profile: RepositoryProfileState;
   /** Secondary while another action on the page is the next step. */
   saveEmphasis?: "primary" | "secondary";
   saveLabel?: string;
@@ -196,7 +195,10 @@ export function RepositoryProfileEditor({
   const actionsDisabled = isAnalyzing || isSaving;
   const [confirmAnalyze, setConfirmAnalyze] = useState(false);
 
-  function update<K extends keyof EditableProfile>(key: K, value: EditableProfile[K]) {
+  function update<K extends keyof RepositoryProfileState>(
+    key: K,
+    value: RepositoryProfileState[K],
+  ) {
     onChange({ ...profile, [key]: value, inferenceConfidence: "manual" }, true);
   }
 

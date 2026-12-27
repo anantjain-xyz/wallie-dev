@@ -49,6 +49,13 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [{"agentConfig":{"agent_model":"gpt-5.6-sol","agent_provider":"codex"},"canManage":true,"currentMember":{"id":"member-1","role":"owner"},"github":{"installation":null,"missingAppKeys":[],"missingWebhookK…`
 - Note: fad7b389 (#872) removed the health panel and its routing badge; Linear readiness now comes only from linearConnected.
 
+### 12218569-2: Unfinished onboarding steps are labelled Blocked
+
+- Fix: [`12218569`](https://github.com/anantjain-xyz/wallie-dev/commit/12218569950ae249acd25a53112c9ed2b275e5e9) ([#211](https://github.com/anantjain-xyz/wallie-dev/pull/211))
+- Root cause: negation-conflates-states
+- Outcome: **no-test**
+- Reason: The setup check tables name their own statuses, so the "Not finished" and "Done" labels of the checklist never reached the screen and were removed. No step is labelled "Blocked" any more.
+
 ### 124d6430-1: OAuth state cookie Secure flag tied to NODE_ENV
 
 - Fix: [`124d6430`](https://github.com/anantjain-xyz/wallie-dev/commit/124d64304bcdee40705c4463a1589a29fc45ad0a) ([#46](https://github.com/anantjain-xyz/wallie-dev/pull/46))

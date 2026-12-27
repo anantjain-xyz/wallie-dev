@@ -44,3 +44,26 @@ export function buildRepositorySetupHealth(
     },
   };
 }
+
+/**
+ * Applies a changed GitHub connection (install, refresh) to the setup health that
+ * onboarding's step gates and Verify setup read.
+ */
+export function applyGitHubSetupHealth(
+  health: OnboardingSetupHealth,
+  github: WorkspaceGitHubData,
+  selectedGithubRepositoryId: string | null,
+): OnboardingSetupHealth {
+  return {
+    ...health,
+    githubInstallation: {
+      connected: Boolean(github.installation && !github.installation.suspended),
+      installationId: github.installation?.installationId ?? null,
+      status: github.installation ? "present" : "missing",
+      suspended: github.installation?.suspended ?? null,
+      targetName: github.installation?.targetName ?? null,
+      updatedAt: github.installation?.updatedAt ?? null,
+    },
+    ...buildRepositorySetupHealth(github, selectedGithubRepositoryId),
+  };
+}

@@ -23,19 +23,20 @@ import {
 } from "@/features/pipeline/editor-primitives";
 
 export const PIPELINE_TEXTAREA_MIN_HEIGHT_PX = 160;
-export const PIPELINE_TEXTAREA_MAX_HEIGHT_PX = 640;
-/** Onboarding caps prompt textareas lower; longer text scrolls inside. */
-export const PIPELINE_COMPACT_TEXTAREA_MAX_HEIGHT_PX = 320;
+/** Longer text scrolls inside. */
+export const PIPELINE_TEXTAREA_MAX_HEIGHT_PX = 320;
 
-export function pipelineTextareaSize(
-  scrollHeight: number,
-  minHeight = PIPELINE_TEXTAREA_MIN_HEIGHT_PX,
-  maxHeight = PIPELINE_TEXTAREA_MAX_HEIGHT_PX,
-): { height: number; overflowY: "auto" | "hidden" } {
-  const height = Math.min(Math.max(scrollHeight, minHeight), maxHeight);
+export function pipelineTextareaSize(scrollHeight: number): {
+  height: number;
+  overflowY: "auto" | "hidden";
+} {
+  const height = Math.min(
+    Math.max(scrollHeight, PIPELINE_TEXTAREA_MIN_HEIGHT_PX),
+    PIPELINE_TEXTAREA_MAX_HEIGHT_PX,
+  );
   return {
     height,
-    overflowY: scrollHeight > maxHeight ? "auto" : "hidden",
+    overflowY: scrollHeight > PIPELINE_TEXTAREA_MAX_HEIGHT_PX ? "auto" : "hidden",
   };
 }
 
@@ -85,10 +86,9 @@ export function PipelineValidationSummary({
 
 function AutoSizeTextarea({
   className,
-  maxHeight = PIPELINE_TEXTAREA_MAX_HEIGHT_PX,
   value,
   ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { maxHeight?: number; value: string }) {
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
@@ -98,11 +98,7 @@ function AutoSizeTextarea({
     function syncSize() {
       if (!el) return;
       el.style.height = "auto";
-      const { height, overflowY } = pipelineTextareaSize(
-        el.scrollHeight,
-        PIPELINE_TEXTAREA_MIN_HEIGHT_PX,
-        maxHeight,
-      );
+      const { height, overflowY } = pipelineTextareaSize(el.scrollHeight);
       el.style.height = `${height}px`;
       el.style.overflowY = overflowY;
     }
@@ -116,15 +112,15 @@ function AutoSizeTextarea({
       details?.removeEventListener("toggle", syncSize);
       window.removeEventListener("resize", syncSize);
     };
-  }, [maxHeight, value]);
+  }, [value]);
 
   return (
     <textarea
       {...props}
-      className={`min-h-[160px] max-h-[640px] resize-none ${className ?? ""}`}
+      className={`min-h-[160px] resize-none ${className ?? ""}`}
       ref={ref}
       style={{
-        maxHeight,
+        maxHeight: PIPELINE_TEXTAREA_MAX_HEIGHT_PX,
         minHeight: PIPELINE_TEXTAREA_MIN_HEIGHT_PX,
       }}
       value={value}
@@ -153,7 +149,6 @@ export function OperatingRulesField({
         className="ui-textarea font-mono text-xs"
         disabled={!canManage}
         id={fieldId}
-        maxHeight={PIPELINE_COMPACT_TEXTAREA_MAX_HEIGHT_PX}
         maxLength={20000}
         onChange={(event) => onChange(event.target.value)}
         placeholder="Shared rules prepended to every stage prompt. Use {{session.title}} etc."
@@ -256,7 +251,6 @@ export function StageRowEditor({
         className={`ui-textarea font-mono text-xs ${errors.prompt ? "border-danger" : ""}`}
         disabled={!canManage}
         id={`${fieldPrefix}-prompt`}
-        maxHeight={PIPELINE_COMPACT_TEXTAREA_MAX_HEIGHT_PX}
         maxLength={20000}
         onChange={(event) => onChange({ promptTemplateMd: event.target.value })}
         placeholder="The prompt to run for this stage. Use {{session.title}} etc."
@@ -343,7 +337,6 @@ export function StageRowEditor({
             <PipelineTextField
               description="A short explanation shown in the pipeline rail."
               disabled={!canManage}
-              error={errors.description}
               id={`${fieldPrefix}-description`}
               label="Description"
               maxLength={500}
@@ -392,24 +385,22 @@ export function StageRowEditor({
                 </label>
               </div>
               {!stage.anyoneCanApprove ? (
-                <>
-                  <MultiSelectField
-                    description={
-                      unnamedMembers.length > 0
-                        ? "Members need a name or email before they can be added as approvers. Review unnamed members in workspace settings."
-                        : "Choose who can approve this stage before the session advances."
-                    }
-                    disabled={!canManage}
-                    emptyMessage="No human members are available."
-                    error={errors.approvers}
-                    id={`${fieldPrefix}-approvers`}
-                    label="Approvers"
-                    onValuesChange={(approverMemberIds) => onChange({ approverMemberIds })}
-                    options={approverOptions}
-                    summary={approverPreview}
-                    values={stage.approverMemberIds}
-                  />
-                </>
+                <MultiSelectField
+                  description={
+                    unnamedMembers.length > 0
+                      ? "Members need a name or email before they can be added as approvers. Review unnamed members in workspace settings."
+                      : "Choose who can approve this stage before the session advances."
+                  }
+                  disabled={!canManage}
+                  emptyMessage="No human members are available."
+                  error={errors.approvers}
+                  id={`${fieldPrefix}-approvers`}
+                  label="Approvers"
+                  onValuesChange={(approverMemberIds) => onChange({ approverMemberIds })}
+                  options={approverOptions}
+                  summary={approverPreview}
+                  values={stage.approverMemberIds}
+                />
               ) : null}
             </fieldset>
           </div>
