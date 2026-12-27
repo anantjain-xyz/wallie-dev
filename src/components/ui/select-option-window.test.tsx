@@ -97,6 +97,9 @@ describe("SelectField with a long list", () => {
       expect(positions.length).toBeLessThanOrEqual(80);
       expect(rowsOfHeight()).toBe(3_000);
       expect(document.activeElement).toBe(option);
+      // Reduced motion gives every element a transition; a block must not animate its height.
+      for (const block of list().querySelectorAll<HTMLElement>(":scope > [aria-hidden]"))
+        expect(block.style.transitionProperty).toBe("none");
     }
   });
 
