@@ -22,15 +22,6 @@ export type BenchmarkInferenceUsagePaths = {
 };
 
 /**
- * Where a response reports the model the provider served: its `model` field,
- * its `modelVersion` field, or its `model` together with `system_fingerprint`.
- */
-export type BenchmarkInferenceObservedModelSource =
-  | "response.model"
-  | "modelVersion"
-  | "model+fingerprint";
-
-/**
  * `pinned`: every response must report exactly the requested model id.
  * `provider-unpinned`: the provider publishes only moving names. Each request
  * records the identity the provider reports, and a candidate's trials are
@@ -66,8 +57,12 @@ type BenchmarkInferenceProviderFacts = {
    * its pinned ids only; for a provider-unpinned one, the names it serves.
    */
   readonly modelIdPattern: RegExp;
-  /** Where the relay reads the model the provider actually served. */
-  readonly observedModelSource: BenchmarkInferenceObservedModelSource;
+  /**
+   * Where the relay reads the model the provider actually served. The database
+   * registry also defines `modelVersion` and `model+fingerprint`; a provider
+   * that needs one needs a reader in `inference-identity.ts` first.
+   */
+  readonly observedModelSource: "response.model";
   /** Whether the provider's model ids pin what it serves. */
   readonly modelPinning: BenchmarkInferenceModelPinning;
   readonly usage: BenchmarkInferenceUsagePaths;
