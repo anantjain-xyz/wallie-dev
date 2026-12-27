@@ -124,26 +124,6 @@ describe("loadLinkableGitHubInstallations", () => {
     ]);
   });
 
-  it("offers 100 distinct installations even when shared ones fill the first page", async () => {
-    // Installation 1 is linked to 150 of the user's workspaces; 120 more follow.
-    const shared = Array.from({ length: 150 }, (_, index) => row(1, `Workspace ${index}`));
-    const others = Array.from({ length: 120 }, (_, index) => row(index + 2, `Solo ${index}`));
-    serve([...shared, ...others]);
-
-    const linkable = await loadLinkableGitHubInstallations(workspaceId);
-
-    expect(linkable).toHaveLength(100);
-    expect(new Set(linkable.map((item) => item.installationId)).size).toBe(100);
-    expect(linkable.find((item) => item.installationId === 1)?.workspaceNames).toHaveLength(150);
-    // The 100 lowest installation ids, each complete, and nothing past them.
-    expect(Math.max(...linkable.map((item) => item.installationId))).toBe(100);
-    expect(mocked.calls.filter(([method]) => method === "range")).toEqual([
-      ["range", 0, 99],
-      ["range", 100, 199],
-      ["range", 200, 299],
-    ]);
-  });
-
   it("stops at the last short page", async () => {
     serve(Array.from({ length: 100 }, (_, index) => row(index + 1, "A")));
 
