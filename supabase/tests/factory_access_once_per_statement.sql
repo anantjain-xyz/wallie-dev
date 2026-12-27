@@ -3,8 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claims = '{"role":"service_role"}';
 
--- The SELECT policies on sessions, agent_runs, github_repositories and
--- workspace_repository_profiles read the caller's factories from
+-- The SELECT policies on sessions, agent_runs, github_repositories,
+-- workspace_repository_profiles and factory_definition_revisions read the caller's factories from
 -- internal.current_user_factory_ids() once per statement. These tests hold them to the
 -- per-row helpers they replaced: internal.can_access_factory and internal.can_access_session.
 
@@ -113,6 +113,18 @@ insert into public.workspace_repository_profiles(id, workspace_id, github_reposi
 values (pg_temp.tid(12, 6), pg_temp.tid(1, 2), pg_temp.tid(11, 1), false);
 alter table public.workspace_repository_profiles enable trigger user;
 
+-- One published definition per factory. Only its owner matters here, so it names nothing.
+create function pg_temp.add_revisions(category integer, factory integer, rows integer) returns void language sql as $$
+  insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json,
+    canonical_digest, created_by)
+  select pg_temp.tid(category, case when rows = 1 then factory else n end), workspace_id, id, 1, '{}',
+    encode(sha256(convert_to('{}', 'UTF8')), 'hex'), pg_temp.tid(0, 1)
+  from fixture_factories cross join generate_series(1, rows) n where slot = factory;
+$$;
+set local session_replication_role = replica;
+select pg_temp.add_revisions(15, slot, 1) from fixture_factories;
+set local session_replication_role = origin;
+
 update public.workspace_members set is_active = false where id in (pg_temp.tid(3, 8), pg_temp.tid(3, 9));
 update public.factories set status = 'archived', archived_at = now(), archived_by = pg_temp.tid(3, 1)
 where id = pg_temp.tid(2, 3);
@@ -130,7 +142,7 @@ alter table public.factory_members enable trigger user;
 -- Every row the caller reads through the policies, compared with every row the per-row
 -- helpers admit for the same claims. Both cover the whole tables, not only the fixture.
 create type pg_temp.access as (fixture_sessions text, session_ids uuid[], run_ids uuid[], factory_ids uuid[],
-  repository_ids uuid[], profile_ids uuid[]);
+  repository_ids uuid[], profile_ids uuid[], revision_ids uuid[]);
 create function pg_temp.fixture_slots(ids uuid[], category integer default 6) returns text language sql immutable as $$
   select coalesce(string_agg(slot::text, ' ' order by slot), '')
   from generate_series(1, 15) slot where pg_temp.tid(category, slot) = any (ids);
@@ -145,6 +157,7 @@ begin
   result.factory_ids := array(select unnest(internal.current_user_factory_ids()) order by 1);
   result.repository_ids := array(select id from public.github_repositories order by id);
   result.profile_ids := array(select id from public.workspace_repository_profiles order by id);
+  result.revision_ids := array(select id from public.factory_definition_revisions order by id);
   reset role;
   result.fixture_sessions := pg_temp.fixture_slots(result.session_ids);
   return result;
@@ -165,6 +178,8 @@ begin
     join public.github_repositories repository
       on repository.id = profile.github_repository_id and repository.workspace_id = profile.workspace_id
     where internal.can_access_factory(repository.workspace_id, repository.factory_id) order by profile.id);
+  result.revision_ids := array(select id from public.factory_definition_revisions
+    where internal.can_access_factory(workspace_id, factory_id) order by id);
   result.fixture_sessions := pg_temp.fixture_slots(result.session_ids);
   return result;
 end;
@@ -211,6 +226,12 @@ from observed order by slot;
 select is((by_policy).profile_ids, (by_row).profile_ids,
   label || ' reads the profiles of the repositories can_access_factory admits')
 from observed order by slot;
+select is(pg_temp.fixture_slots((by_policy).revision_ids, 15), expected,
+  label || ' reads exactly the expected definition revisions')
+from observed order by slot;
+select is((by_policy).revision_ids, (by_row).revision_ids,
+  label || ' reads the definition revisions can_access_factory admits')
+from observed order by slot;
 
 set local role anon;
 select throws_ok('select id from public.sessions', '42501', null, 'anonymous callers cannot read sessions');
@@ -219,10 +240,12 @@ select throws_ok('select id from public.github_repositories', '42501', null,
   'anonymous callers cannot read repositories');
 select throws_ok('select id from public.workspace_repository_profiles', '42501', null,
   'anonymous callers cannot read repository profiles');
+select throws_ok('select id from public.factory_definition_revisions', '42501', null,
+  'anonymous callers cannot read definition revisions');
 reset role;
 
 -- Access is resolved once per statement ---------------------------------------------------
--- Add 500 sessions with a run each and 500 repositories with a profile each, then count helper calls: they must not grow with rows.
+-- Add 500 sessions with a run each and 500 repositories with a profile each and 500 definition revisions, then count helper calls: they must not grow with rows.
 insert into public.sessions(id, workspace_id, factory_id, number, title, prompt_md, pipeline_id, current_stage_id)
 select pg_temp.tid(8, n), workspace_id, id, 99108000 + n, 'Factory access bulk ' || n, 'Bulk',
   pg_temp.tid(4, 1), pg_temp.tid(5, 1)
@@ -240,6 +263,9 @@ from fixture_factories cross join generate_series(1, 500) n where slot = 1;
 insert into public.workspace_repository_profiles(id, workspace_id, github_repository_id, is_primary)
 select pg_temp.tid(14, n), workspace_id, pg_temp.tid(13, n), false
 from fixture_factories cross join generate_series(1, 500) n where slot = 1;
+set local session_replication_role = replica;
+select pg_temp.add_revisions(16, 1, 500);
+set local session_replication_role = origin;
 
 set local track_functions = 'all';
 create function pg_temp.helper_calls() returns table(per_row bigint, per_statement bigint) language sql volatile as $$
@@ -265,6 +291,7 @@ select pg_temp.count_calls('sessions');
 select pg_temp.count_calls('agent_runs');
 select pg_temp.count_calls('github_repositories');
 select pg_temp.count_calls('workspace_repository_profiles');
+select pg_temp.count_calls('factory_definition_revisions');
 
 select is(rows_read, case relation when 'agent_runs' then 502 else 501 end::bigint,
   'a member counts every visible row of ' || relation) from call_counts order by relation;
@@ -272,7 +299,7 @@ select is(per_row, 0::bigint, 'reading ' || relation || ' calls no per-row acces
 from call_counts order by relation;
 -- agent_runs reads sessions inside its policy, and profiles read repositories inside theirs, so
 -- each of the two policies resolves the set once.
-select is(per_statement, case when relation in ('sessions', 'github_repositories') then 1 else 2 end::bigint,
+select is(per_statement, case when relation in ('sessions', 'github_repositories', 'factory_definition_revisions') then 1 else 2 end::bigint,
   'reading ' || relation || ' resolves the caller''s factories once per policy, not per row')
 from call_counts order by relation;
 
