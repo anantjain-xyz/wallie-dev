@@ -84,10 +84,6 @@ export function writeSessionListPreferences(
   workspaceSlug: string,
   preferences: SessionListFilterPreferences,
 ): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-
   try {
     const value = encodeURIComponent(
       JSON.stringify({

@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 
 import { prDiffResponseSchema, type PrDiff } from "./review-evidence-contracts";
 
-export function usePrDiff(sessionId: string | undefined) {
+export function usePrDiff(sessionId: string) {
   const [state, setState] = useState<{
     value: PrDiff | null;
     error: string | null;
@@ -13,7 +13,6 @@ export function usePrDiff(sessionId: string | undefined) {
   const sequence = useRef(0);
 
   const load = useCallback(async () => {
-    if (!sessionId) return null;
     const request = ++sequence.current;
     setState((current) => ({ ...current, error: null, loading: true }));
     try {
@@ -22,9 +21,8 @@ export function usePrDiff(sessionId: string | undefined) {
       });
       const parsed = prDiffResponseSchema.safeParse(await response.json());
       if (!response.ok || !parsed.success) throw new Error("Pull request diff unavailable.");
-      if (request !== sequence.current) return null;
+      if (request !== sequence.current) return;
       setState({ value: parsed.data.diff, error: null, loading: false });
-      return parsed.data.diff;
     } catch {
       if (request === sequence.current)
         setState((current) => ({
@@ -32,7 +30,6 @@ export function usePrDiff(sessionId: string | undefined) {
           error: "Couldn’t load GitHub code changes.",
           loading: false,
         }));
-      return null;
     }
   }, [sessionId]);
 

@@ -15,11 +15,12 @@ const factoryScope = z.union([z.literal("all"), z.string().uuid()]);
 export type RunsListSearchParams = Record<string, string | string[] | undefined>;
 
 export function parseRunsListQuery(searchParams: RunsListSearchParams) {
-  return runCatalogQuerySchema.safeParse(
-    Object.fromEntries(
-      Object.entries(searchParams).filter(([, value]) => value !== undefined && value !== ""),
-    ),
+  const query = Object.fromEntries(
+    Object.entries(searchParams).filter(([, value]) => value !== undefined && value !== ""),
   );
+  // No run is saved as `started`, so the filter has no option for it; old links show Running.
+  if (query.status === "started") query.status = "running";
+  return runCatalogQuerySchema.safeParse(query);
 }
 
 export function runsListPageHref(
@@ -170,7 +171,7 @@ export function runDurationLabel(run: WorkspaceRunCatalogItem, now: string) {
 
 /** A runs-list status line for the pill: the derived states keep their product labels. */
 export function runStatusLabel(run: WorkspaceRunCatalogItem) {
-  return run.interrupted ? "Interrupted" : run.status === "started" ? "Starting" : undefined;
+  return run.interrupted ? "Interrupted" : undefined;
 }
 
 /** Active, but no activity saved for longer than the workspace stall limit ("No recent activity"). */
@@ -187,7 +188,6 @@ export function runQuietMs(run: WorkspaceRunCatalogItem, now: string) {
 
 export type RunsInFlightCounts = {
   running: number;
-  starting: number;
   queued: number;
   quiet: number;
   /** Running runs whose activity could not be read, so they can be neither quiet nor cleared. */
@@ -203,7 +203,6 @@ export function summarizeRunsInFlight(
 ): RunsInFlightCounts {
   return {
     running: runs.filter((run) => isRunActive(run.status)).length,
-    starting: runs.filter((run) => run.status === "started").length,
     queued: runs.filter((run) => run.status === "queued").length,
     quiet: runs.filter(runIsQuiet).length,
     unassessed: runs.filter(

@@ -212,7 +212,7 @@ sessions/                                                       <- create a sess
 sessions/[sessionId]/                                           <- title/state, archive/cancel, artifacts, runs
 sessions/[sessionId]/phase-action/                              <- in-app approve / reject
 sessions/[sessionId]/review-capabilities/                       <- current reviewer authorization/failure state
-agent-config/                                                   <- workspace_agent_config mutations (POST/PATCH; RSC reads)
+agent-config/                                                   <- workspace_agent_config mutations (POST; RSC reads)
 codex/connection/                                               <- Codex device-auth flow + token/key save (OpenAI key checked live)
 claude-code/connection/                                         <- Anthropic API key save, checked live with Anthropic
 cursor/connection/ + cursor/models/                             <- Cursor sign-in + model discovery

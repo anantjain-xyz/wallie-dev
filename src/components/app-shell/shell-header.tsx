@@ -813,7 +813,6 @@ export function ShellHeader({
           returnTo={returnTo}
           userId={viewerId}
           workspaceId={workspace.id}
-          workspaceSlug={workspace.slug}
           workflowLaunchActivationId={workflowLaunchActivationId}
         />
       ) : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type Ref } from "react";
+import { useCallback, useMemo, useState, type RefObject } from "react";
 
 import { XIcon } from "@/components/shared/icons/x-icon";
 import {
@@ -16,15 +16,6 @@ import {
 } from "@/components/ui/filter-controls";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { cn } from "@/lib/utils";
-
-function assignInputRef(ref: Ref<HTMLInputElement>, node: HTMLInputElement | null) {
-  if (typeof ref === "function") {
-    return ref(node);
-  }
-  if (ref) {
-    (ref as { current: HTMLInputElement | null }).current = node;
-  }
-}
 
 export function useSessionsSearchDraft(appliedQuery: string) {
   const [search, setSearch] = useState({
@@ -75,7 +66,7 @@ export function SessionsSearchForm({
   description: string;
   draft: string;
   inputId: string;
-  inputRef: Ref<HTMLInputElement>;
+  inputRef: RefObject<HTMLInputElement | null>;
   maxLength?: number;
   onClear: () => void;
   onDraftChange: (value: string) => void;
@@ -85,29 +76,14 @@ export function SessionsSearchForm({
   showClear: boolean;
 }) {
   const [focused, setFocused] = useState(false);
-  const localInputRef = useRef<HTMLInputElement | null>(null);
   const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
   const value = draft.trim();
   const disabled = pending || value === appliedQuery.trim();
   const showHint = shortcutsEnabled && !focused && draft.length === 0;
   const buttonClass = cn("ui-button shrink-0 px-2.5 md:px-3", FILTER_CONTROL_CLASS);
-  const setInputRef = useCallback(
-    (node: HTMLInputElement | null) => {
-      localInputRef.current = node;
-      const cleanup = assignInputRef(inputRef, node);
-      if (typeof cleanup === "function") {
-        return () => {
-          localInputRef.current = null;
-          cleanup();
-        };
-      }
-      return undefined;
-    },
-    [inputRef],
-  );
   const focusSearch = useCallback(() => {
-    localInputRef.current?.focus();
-  }, []);
+    inputRef.current?.focus();
+  }, [inputRef]);
   const searchShortcuts = useMemo<RegisteredShortcut[]>(
     () => [
       {
@@ -150,7 +126,7 @@ export function SessionsSearchForm({
           onChange={(event) => onDraftChange(event.target.value)}
           onFocus={() => setFocused(true)}
           placeholder={placeholder}
-          ref={setInputRef}
+          ref={inputRef}
           trailing={
             showHint ? (
               <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">

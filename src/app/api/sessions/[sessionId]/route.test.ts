@@ -161,7 +161,7 @@ describe("PATCH /api/sessions/[sessionId]", () => {
     expect(supabase.updateCalls).toHaveLength(0);
   });
 
-  it("records auth, lookup, authorization, and mutation timing spans", async () => {
+  it("records auth, lookup, and mutation timing spans", async () => {
     vi.stubEnv("WALLIE_TIMING_LOGS", "1");
     const timingLog = vi.spyOn(console, "info").mockImplementation(() => undefined);
 
@@ -174,7 +174,6 @@ describe("PATCH /api/sessions/[sessionId]", () => {
         segments: expect.arrayContaining([
           expect.objectContaining({ name: "auth" }),
           expect.objectContaining({ name: "lookup" }),
-          expect.objectContaining({ name: "authorization" }),
           expect.objectContaining({ name: "mutation" }),
         ]),
       }),

@@ -80,7 +80,6 @@ describe("New session dialog", () => {
                 open
                 userId="user-1"
                 workspaceId="workspace-1"
-                workspaceSlug="acme"
               />
             </OverlayProvider>,
           );

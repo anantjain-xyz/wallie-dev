@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { SessionListPageData } from "@/features/sessions/list/data";
 import { SessionsPage } from "@/features/sessions/list/sessions-page";
-import type { SessionSummary, SessionListItem } from "@/features/sessions/types";
+import type { SessionListItem } from "@/features/sessions/types";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -18,31 +18,22 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-function makeSession(index: number): SessionSummary & SessionListItem {
+function makeSession(index: number): SessionListItem {
   const padded = String(index).padStart(3, "0");
   return {
     archivedAt: null,
     latestRunStatus: null,
-    createdAt: "2026-06-07T10:00:00.000Z",
-    currentArtifactVersion: 1,
-    currentStageId: "stage-1",
     currentStageName: "Plan",
-    currentStagePosition: 0,
-    currentStageSlug: "plan",
     id: `11111111-1111-4111-8111-111111111${padded}`,
     linearIssueId: null,
     linearIssueUrl: null,
     number: index,
     phaseStatus: "awaiting_review",
     pipelineId: "pipeline-1",
-    promptMd: `Prompt ${index}`,
-    pullRequestCount: 0,
     pullRequests: [],
-    rejectionCount: 0,
     repositoryFullName: null,
     title: `Session ${index}`,
     updatedAt: `2026-06-07T11:${String(index % 60).padStart(2, "0")}:00.000Z`,
-    workspaceId: "22222222-2222-4222-8222-222222222222",
   };
 }
 
@@ -50,14 +41,12 @@ function makeData(count: number): SessionListPageData {
   const sessions = Array.from({ length: count }, (_, index) => makeSession(index + 1));
   return {
     hasAnySession: count > 0,
-    hasMore: false,
     nextCursor: null,
     onboarding: null,
     queryState: { cursor: null, query: "", scope: "active", sort: "updated", stageSlug: null },
     scopeFacets: { active: count, all: count, archived: 0 },
     sessions,
     stageFacets: count > 0 ? [{ count, name: "Plan", position: 0, slug: "plan" }] : [],
-    totalCount: count,
     workspace: {
       id: "22222222-2222-4222-8222-222222222222",
       name: "Acme",
@@ -132,7 +121,6 @@ describe("Sessions ledger server render", () => {
         createElement(SessionsPage, {
           initialData: {
             ...makeData(2),
-            hasMore: true,
             nextCursor: "cursor-token",
           },
         }),
@@ -150,7 +138,6 @@ describe("Sessions ledger server render", () => {
         createElement(SessionsPage, {
           initialData: {
             ...makeData(2),
-            hasMore: true,
             nextCursor: "cursor-token",
             queryState: {
               cursor: null,
@@ -188,15 +175,10 @@ describe("Sessions ledger server render", () => {
     data.sessions[0].repositoryFullName = "acme/very-long-repository-name";
     data.sessions[0].pullRequests = [
       {
-        branchName: "feat/one",
         id: "pr-1",
-        isDraft: false,
         pullRequestNumber: 12,
-        pullRequestState: "open",
         pullRequestUrl: "https://github.com/acme/repo/pull/12",
         repositoryFullName: "acme/repo",
-        repositoryHtmlUrl: "https://github.com/acme/repo",
-        updatedAt: "2026-06-07T11:00:00.000Z",
       },
     ];
     data.sessions[1].phaseStatus = "in_progress";

@@ -4,8 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OPEN_REVIEW_COMMENTS_EVENT } from "@/features/sessions/review/open-comments";
-
 import type { BlockingReviewTarget } from "./blocking-review-target";
 import { reviewEvidenceDeliverySchema } from "./review-evidence-contracts";
 import { SessionReviewEvidenceView } from "./session-review-evidence";
@@ -86,9 +84,6 @@ describe("delivery readiness on the session page", () => {
 
   // Fix: 524638b3 (#599)
   it("opens the blocking request the server named, on its own artifact and version, whichever thread is selected on the page", async () => {
-    /** The artifact on screen would answer the page-wide event with its own comments. */
-    const ambientComments = vi.fn();
-    window.addEventListener(OPEN_REVIEW_COMMENTS_EVENT, ambientComments);
     await fc.assert(
       fc.asyncProperty(
         // Later targets arrive with a refresh while the panel is already mounted.
@@ -97,7 +92,6 @@ describe("delivery readiness on the session page", () => {
         fc.nat({ max: 1 }),
         async (targets, selected, button) => {
           cleanup();
-          ambientComments.mockClear();
           const page = new URLSearchParams(
             selected
               ? { artifactId: selected.artifactId, reviewThread: selected.threadId }
@@ -147,7 +141,6 @@ describe("delivery readiness on the session page", () => {
             const buttons = screen.getAllByRole("button", { name: "Open blocking request" });
             expect(buttons).toHaveLength(2);
             fireEvent.click(buttons[button]);
-            expect(ambientComments).not.toHaveBeenCalled();
             await waitFor(() => {
               const panel = within(screen.getByRole("region", { name: "Blocking request" }));
               const link = panel.getByRole("link", { name: "Thread link" });
@@ -165,7 +158,6 @@ describe("delivery readiness on the session page", () => {
       // Each miss waits a second, so shrinking would hide the failure behind a test timeout.
       { numRuns: 15, endOnFailure: true },
     );
-    window.removeEventListener(OPEN_REVIEW_COMMENTS_EVENT, ambientComments);
   });
 
   // Fix: 81823bcc (#1118)

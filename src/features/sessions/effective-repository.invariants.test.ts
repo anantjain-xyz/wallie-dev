@@ -32,8 +32,6 @@ function database(state: RepositoryState) {
     github_installation_id: "installation",
     full_name: "acme/app",
     html_url: "https://github.test/acme/app",
-    private: true,
-    default_programming_language: null,
     default_branch: "main",
     is_archived: state.archived,
   };
@@ -84,14 +82,12 @@ describe("resolveEffectiveSessionRepository", () => {
           archived: resolved.repository?.isArchived,
           found: resolved.repository?.id,
           pinned: resolved.repositoryId,
-          source: resolved.source,
         },
         JSON.stringify(state),
       ).toEqual({
         archived: usable ? state.archived : undefined,
         found: usable ? "repository" : undefined,
         pinned: "repository",
-        source: "job_git_input",
       });
     }
   });

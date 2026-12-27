@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { ReviewContext, loadReviewArtifact } from "./http";
+import { toPage } from "./repository";
 import { mapRevisionAnchor } from "./revision-anchor.server";
 import type { AnchorMapping } from "./revision";
 import type { ReviewCursor } from "./types";
@@ -30,7 +31,7 @@ export async function listCarriedReviewThreads(
     );
   const { data, error } = await rowsQuery;
   if (error) throw error;
-  const items = (data ?? []).slice(0, page.pageSize);
+  const { items, nextCursor } = toPage(data ?? [], page.pageSize);
   const sourceIds = [...new Set([artifact.id, ...items.map((thread) => thread.artifact_id)])];
   const { data: sources, error: sourceError } = await context.supabase
     .from("session_artifacts")
@@ -50,13 +51,5 @@ export async function listCarriedReviewThreads(
         ? mapRevisionAnchor(source, target, thread.anchor)
         : { status: "outdated", reason: "Original Markdown source is unavailable." };
   }
-  const last = items.at(-1);
-  return {
-    items,
-    mappings,
-    nextCursor:
-      data && data.length > page.pageSize && last
-        ? { createdAt: last.created_at, id: last.id }
-        : null,
-  };
+  return { items, mappings, nextCursor };
 }

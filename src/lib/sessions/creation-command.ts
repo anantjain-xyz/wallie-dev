@@ -7,6 +7,7 @@ import {
   normalizeCreateSessionPayload,
 } from "@/features/sessions/create";
 import type { WallieSessionRepository } from "@/features/wallie/types";
+import { errorCode } from "@/lib/error-code";
 import { factoryWritableRepositoryIds } from "@/lib/factory-definitions/repository-bindings";
 import { loadActiveFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
 import {
@@ -64,8 +65,7 @@ type SessionCreationCommandResult =
   | { ok: true; session: CreateSessionWithFirstJobResult }
   | { ok: false; failure: SessionCreationFailure };
 
-const repositoryPreflightSelect =
-  "id, full_name, html_url, private, default_programming_language, default_branch, is_archived";
+const repositoryPreflightSelect = "id, full_name, html_url, default_branch, is_archived";
 
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof Error) {
@@ -80,18 +80,6 @@ function getErrorMessage(error: unknown, fallback: string) {
     return error.message;
   }
   return fallback;
-}
-
-function getErrorCode(error: unknown) {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    typeof error.code === "string"
-  ) {
-    return error.code;
-  }
-  return null;
 }
 
 function creationFailure(
@@ -120,21 +108,17 @@ function factoryAccessDenied() {
 
 function mapWallieSessionRepository(row: {
   default_branch: string | null;
-  default_programming_language: string | null;
   full_name: string;
   html_url: string;
   id: string;
   is_archived: boolean;
-  private: boolean;
 }): WallieSessionRepository {
   return {
     defaultBranch: row.default_branch,
-    defaultProgrammingLanguage: row.default_programming_language,
     fullName: row.full_name,
     htmlUrl: row.html_url,
     id: row.id,
     isArchived: row.is_archived,
-    isPrivate: row.private,
   };
 }
 
@@ -666,7 +650,7 @@ export async function createSessionCommand({
 
     return { ok: true, session: result };
   } catch (error) {
-    switch (getErrorCode(error)) {
+    switch (errorCode(error)) {
       case "P0011":
         return creationFailure(
           "conflict",
@@ -734,7 +718,7 @@ export async function createSessionCommand({
 }
 
 function creationRequestFailure(error: unknown) {
-  switch (getErrorCode(error)) {
+  switch (errorCode(error)) {
     case "42501":
       return factoryAccessDenied();
     case "P0003":

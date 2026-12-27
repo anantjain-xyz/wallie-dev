@@ -274,32 +274,26 @@ function defaultAriaLabel(kind: string, title: string, categories: readonly stri
 
 /* ---------------------------------------------------------------- column */
 
-export type ColumnChartProps = CategoryProps & {
-  /** Stack the series in each column (parts of one total). Default: grouped. */
-  stacked?: boolean;
-};
+/** One series, or several `stacked` in each column as the parts of one total. */
+export type ColumnChartProps = Omit<CategoryProps, "series"> &
+  (
+    | { series: readonly ChartSeries[]; stacked: true }
+    | { series: readonly [ChartSeries]; stacked?: false }
+  );
 
 /**
- * Columns per category: one series, grouped series, or `stacked` parts of a
- * total. Values must be zero or more. Bars cap at 24px wide.
+ * Columns per category: one series, or `stacked` parts of a total. Values must
+ * be zero or more. Bars cap at 24px wide.
  */
 export function ColumnChart(props: ColumnChartProps) {
   const { categories, format = "int", series, stacked = false } = props;
   const height = plotHeight(props.height);
   const count = Math.max(1, categories.length);
   const totals = categories.map((_, index) =>
-    stacked
-      ? series.reduce(
-          (sum, item) =>
-            sum + (isAvailable(item.values[index]) ? (item.values[index] as number) : 0),
-          0,
-        )
-      : Math.max(
-          0,
-          ...series.map((item) =>
-            isAvailable(item.values[index]) ? (item.values[index] as number) : 0,
-          ),
-        ),
+    series.reduce(
+      (sum, item) => sum + (isAvailable(item.values[index]) ? (item.values[index] as number) : 0),
+      0,
+    ),
   );
   const axis = valueAxis([...totals, props.reference?.value ?? 0], {
     format,
@@ -307,28 +301,17 @@ export function ColumnChart(props: ColumnChartProps) {
   const band = 100 / count;
   const center = (index: number) => (index + 0.5) / count;
   const y = (value: number) => height * (1 - clamp01(axisFraction(axis, value)));
-  const seriesCount = Math.max(1, series.length);
-  const groupPx = stacked ? 24 : 24 * seriesCount + 2 * (seriesCount - 1);
-  const groupPct = band * (stacked ? 0.6 : 0.7);
-  const group = `min(${groupPx}px, ${groupPct.toFixed(3)}%)`;
-  const gaps = seriesCount - 1;
-  // A fixed 2px gap goes negative once a group is narrower than its gaps (many
-  // categories on a narrow chart), and CSS then clamps every bar to zero width.
-  // Cap the gaps at a fifth of the group so bars always keep some width.
-  const gap = gaps > 0 ? `min(2px, ${group} * ${(0.2 / gaps).toFixed(4)})` : "0px";
-  const barWidth = stacked ? group : `((${group} - ${gaps} * ${gap}) / ${seriesCount})`;
+  const barPct = band * (stacked ? 0.6 : 0.7);
+  const barWidth = `min(24px, ${barPct.toFixed(3)}%)`;
 
-  function barStyle(index: number, slot: number): CSSProperties {
-    const left = stacked
-      ? `calc(${(center(index) * 100).toFixed(3)}% - ${group} / 2)`
-      : `calc(${(center(index) * 100).toFixed(3)}% - ${group} / 2 + ${slot} * (${barWidth} + ${gap}))`;
-    return { width: `calc(${barWidth})`, x: left } as CSSProperties;
+  function barStyle(index: number): CSSProperties {
+    const left = `calc(${(center(index) * 100).toFixed(3)}% - ${barWidth} / 2)`;
+    return { width: barWidth, x: left } as CSSProperties;
   }
   // Attribute fallback for renderers without CSS geometry: the same bar without the 24px cap.
-  function barAttrs(index: number, slot: number) {
-    const width = stacked ? groupPct : groupPct / seriesCount;
-    const left = center(index) * 100 - groupPct / 2 + slot * width;
-    return { width: `${width.toFixed(3)}%`, x: `${left.toFixed(3)}%` };
+  function barAttrs(index: number) {
+    const left = center(index) * 100 - barPct / 2;
+    return { width: `${barPct.toFixed(3)}%`, x: `${left.toFixed(3)}%` };
   }
 
   const chart = (
@@ -363,34 +346,33 @@ export function ColumnChart(props: ColumnChartProps) {
             >
               {live.map(({ slot, value }) => {
                 const color = seriesColor(series[slot]!.color, slot);
-                const bottom = stacked ? stackedTop : 0;
+                const bottom = stackedTop;
                 const top = bottom + value;
-                if (stacked) stackedTop = top;
+                stackedTop = top;
                 const y1 = y(top);
-                const gap = stacked && bottom > 0 ? 2 : 0;
+                const gap = bottom > 0 ? 2 : 0;
                 const barHeight = Math.max(0, y(bottom) - y1 - gap);
                 if (barHeight <= 0) return null;
-                const rounded = !stacked || slot === topSlot;
-                const radius = rounded ? Math.min(3, barHeight / 2) : 0;
+                const radius = slot === topSlot ? Math.min(3, barHeight / 2) : 0;
                 return (
                   <g key={slot}>
                     <rect
-                      {...barAttrs(index, stacked ? 0 : slot)}
+                      {...barAttrs(index)}
                       className="ui-viz-bar"
                       fill={color}
                       height={barHeight}
                       rx={radius}
-                      style={barStyle(index, stacked ? 0 : slot)}
+                      style={barStyle(index)}
                       y={y1}
                     />
                     {radius > 0 ? (
                       // Squares off the bottom corners so only the top is rounded.
                       <rect
-                        {...barAttrs(index, stacked ? 0 : slot)}
+                        {...barAttrs(index)}
                         className="ui-viz-bar"
                         fill={color}
                         height={radius}
-                        style={barStyle(index, stacked ? 0 : slot)}
+                        style={barStyle(index)}
                         y={y1 + barHeight - radius}
                       />
                     ) : null}

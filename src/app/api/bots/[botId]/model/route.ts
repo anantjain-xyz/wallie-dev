@@ -2,13 +2,15 @@ import { z } from "zod";
 
 import {
   BOT_MODEL_ERROR_STATUS,
-  BOT_MODEL_ID_MAX_LENGTH,
-  BOT_MODEL_ID_PATTERN,
   type BotModelErrorCode,
   type BotModelPayload,
   type BotModelSaved,
 } from "@/features/bots/bot-model-contracts";
-import { workspaceBotModelSchema } from "@/lib/bots/workspace-model-contracts";
+import {
+  botModelPutSchema,
+  storedBotModelSchema,
+  workspaceBotModelSchema,
+} from "@/lib/bots/workspace-model-contracts";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -21,15 +23,10 @@ type Params = { params: Promise<{ botId: string }> };
 const headers = { "Cache-Control": "private, no-store" };
 const paramsSchema = z.object({ botId: z.string().uuid() });
 const MAX_BODY_BYTES = 1024;
-const putSchema = z
-  .object({
-    // Any string reaches the model check below, so a malformed id is `invalid_model`.
-    model: z.string().nullable(),
-    expectedRevision: z.number().int().min(0).max(2_147_483_647),
-  })
-  .strict();
-const storedModel = z.string().max(BOT_MODEL_ID_MAX_LENGTH).regex(BOT_MODEL_ID_PATTERN).nullable();
-const botSchema = z.object({ model: storedModel, model_revision: z.number().int().nonnegative() });
+const botSchema = z.object({
+  model: storedBotModelSchema,
+  model_revision: z.number().int().nonnegative(),
+});
 const botReadSchema = botSchema.extend({ workspace_id: z.string().uuid() });
 
 /** `set_bot_model` SQLSTATEs. A bot the viewer does not own reads as missing. */
@@ -120,9 +117,9 @@ export async function PUT(request: Request, { params }: Params): Promise<Respons
   if (!ids.success) return failure("not_found");
   const raw = await readBoundedJsonBody(request, MAX_BODY_BYTES);
   if (!raw.ok) return failure("invalid_request");
-  const input = putSchema.safeParse(raw.body);
+  const input = botModelPutSchema.safeParse(raw.body);
   if (!input.success) return failure("invalid_request");
-  if (!storedModel.safeParse(input.data.model).success) return failure("invalid_model");
+  if (!storedBotModelSchema.safeParse(input.data.model).success) return failure("invalid_model");
   const authorized = await authorize();
   if (!authorized.ok) return authorized.response;
 

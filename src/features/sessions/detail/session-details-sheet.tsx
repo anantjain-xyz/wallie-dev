@@ -5,16 +5,17 @@ import type { ReactNode, RefObject } from "react";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { linearIssueLabel } from "@/features/sessions/components/session-connections";
-import type { SessionReviewSession } from "@/features/sessions/detail/data";
-
-import type { SessionInspectorRepository } from "./session-inspector";
+import type {
+  SessionReviewRepository,
+  SessionReviewSession,
+} from "@/features/sessions/detail/data";
 
 export type SessionDetailsSheetProps = {
   creatorDisplayName: string | null;
   initialNow: string;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  repository: SessionInspectorRepository | null;
+  repository: SessionReviewRepository | null;
   /** Focused when the sheet closes, so focus returns to the control that opened it. */
   restoreFocusRef: RefObject<HTMLElement | null>;
   session: Pick<

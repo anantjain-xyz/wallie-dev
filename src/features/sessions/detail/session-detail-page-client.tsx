@@ -40,12 +40,7 @@ import {
   unarchiveSessionFromClient,
   updateSessionTitleFromClient,
 } from "@/features/sessions/client";
-import {
-  ARTIFACT_ID_PARAM,
-  ARTIFACT_STAGE_PARAM,
-  ARTIFACT_VERSION_PARAM,
-  ArtifactPanel,
-} from "@/features/sessions/detail/artifact-panel";
+import { ArtifactPanel } from "@/features/sessions/detail/artifact-panel";
 import type {
   SessionReviewData,
   SessionReviewRepository,
@@ -95,6 +90,7 @@ import type {
   SessionMutationErrorResponse,
   SessionMutationStage,
   ExhaustedFeedbackReceipt,
+  FeedbackReceipt,
   SessionPhaseMutationResult,
 } from "@/features/sessions/mutation-contracts";
 import {
@@ -133,7 +129,13 @@ import {
 } from "@/lib/supabase/deferred-browser";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { withoutSessionPrefetchParam } from "@/lib/performance/session-prefetch";
-import { workspaceSessionDetailPath, workspaceSessionsPath } from "@/lib/routes";
+import {
+  ARTIFACT_ID_PARAM,
+  ARTIFACT_STAGE_PARAM,
+  ARTIFACT_VERSION_PARAM,
+  workspaceSessionDetailPath,
+  workspaceSessionsPath,
+} from "@/lib/routes";
 import type { ExactSessionReviewTarget } from "@/lib/sessions/review-link";
 import type { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 import { finishInteraction, startInteraction } from "@/lib/telemetry/interaction-rum";
@@ -150,13 +152,6 @@ const SessionDetailsSheet = dynamic(() =>
 const SessionStageStatus = dynamic(() =>
   import("./session-stage-status").then(({ SessionStageStatus }) => SessionStageStatus),
 );
-
-type FeedbackReceipt = {
-  feedbackBatchId: string;
-  revisionJobId: string;
-  revisionRunId: string;
-  revisionGeneration: string;
-};
 
 type AcceptedFeedbackReceipt = (FeedbackReceipt | ExhaustedFeedbackReceipt) & {
   reconciliationRequired: true;
@@ -246,6 +241,14 @@ function isCurrentArchiveVersion(
   version: ArchiveUndoVersion,
 ) {
   return session.archivedAt === version.archivedAt;
+}
+
+function emptyChangeSet() {
+  return {
+    artifacts: new Set<string>(),
+    phaseCompletions: new Set<string>(),
+    pullRequests: new Set<string>(),
+  };
 }
 
 function stageIndex(pipeline: SessionReviewSession["pipeline"], stageSlug: string): number {
@@ -490,17 +493,9 @@ function SessionDetailContent({
   const capabilitiesEffectSkipRef = useRef(true);
   const appliedSnapshotRef = useRef(initialData.session);
   const refreshBaselineRef = useRef<SessionReviewSession | null>(null);
-  const refreshChangesRef = useRef({
-    artifacts: new Set<string>(),
-    phaseCompletions: new Set<string>(),
-    pullRequests: new Set<string>(),
-  });
+  const refreshChangesRef = useRef(emptyChangeSet());
   const recoveryBaselineRef = useRef<SessionReviewSession | null>(null);
-  const recoveryChangesRef = useRef({
-    artifacts: new Set<string>(),
-    phaseCompletions: new Set<string>(),
-    pullRequests: new Set<string>(),
-  });
+  const recoveryChangesRef = useRef(emptyChangeSet());
   const refreshInFlightRef = useRef(false);
   const [refreshPending, startRefresh] = useTransition();
   const [postMutationRefreshRequested, setPostMutationRefreshRequested] = useState(false);
@@ -511,11 +506,7 @@ function SessionDetailContent({
     if (refreshInFlightRef.current || actionPending) return;
     refreshInFlightRef.current = true;
     refreshBaselineRef.current = latestSessionRef.current;
-    refreshChangesRef.current = {
-      artifacts: new Set(),
-      phaseCompletions: new Set(),
-      pullRequests: new Set(),
-    };
+    refreshChangesRef.current = emptyChangeSet();
     startRefresh(() => router.refresh());
   }, [actionPending, router]);
   useEffect(() => {
@@ -942,11 +933,7 @@ function SessionDetailContent({
     if (appliedSnapshotRef.current === initialData.session) return;
     const baseline = refreshBaselineRef.current ?? appliedSnapshotRef.current;
     const changes = refreshChangesRef.current;
-    refreshChangesRef.current = {
-      artifacts: new Set(),
-      phaseCompletions: new Set(),
-      pullRequests: new Set(),
-    };
+    refreshChangesRef.current = emptyChangeSet();
     refreshBaselineRef.current = null;
     appliedSnapshotRef.current = initialData.session;
     const current = latestSessionRef.current;
@@ -986,18 +973,12 @@ function SessionDetailContent({
     // Recompute when the current stage or phase status changes (Realtime / local).
     if (capabilitiesEffectSkipRef.current) {
       capabilitiesEffectSkipRef.current = false;
-      return () => {
-        cancelled = true;
-        controller.abort();
-      };
+      return undefined;
     }
 
     // Wait out in-flight phase actions so we don't race the mutation request.
     if (phaseActionPending !== null) {
-      return () => {
-        cancelled = true;
-        controller.abort();
-      };
+      return undefined;
     }
 
     const phaseStatusAtFetch = session.phaseStatus;
@@ -1096,25 +1077,11 @@ function SessionDetailContent({
     );
   });
 
-  const handleArtifactRealtimeUpdate = useEffectEvent((row: Tables<"session_artifacts">) => {
-    setSession((currentSession) => mergeArtifactRealtimeRow(currentSession, row));
-  });
-
-  const handleCompletionRealtimeUpdate = useEffectEvent(
-    (row: Tables<"session_phase_completions">) => {
-      setSession((currentSession) => mergeCompletionRealtimeRow(currentSession, row));
-    },
-  );
-
   const catchUpSession = useEffectEvent(async (signal: AbortSignal) => {
     if (actionPending || refreshInFlightRef.current) throw new RecoveryDeferredError();
     const baseline = latestSessionRef.current;
     recoveryBaselineRef.current = baseline;
-    const changes = {
-      artifacts: new Set<string>(),
-      phaseCompletions: new Set<string>(),
-      pullRequests: new Set<string>(),
-    };
+    const changes = emptyChangeSet();
     recoveryChangesRef.current = changes;
     // Recovery only runs after a realtime gap, so its parser (and the schema
     // library behind it) loads on demand instead of with the page.
@@ -1227,7 +1194,7 @@ function SessionDetailContent({
 
                   const row = payload.new as Tables<"session_artifacts">;
                   trackRecoveryChange("artifacts", row.id, `${row.stage_slug}:${row.version}`);
-                  handleArtifactRealtimeUpdate(payload.new as Tables<"session_artifacts">);
+                  setSession((current) => mergeArtifactRealtimeRow(current, row));
                 },
               )
               .on(
@@ -1254,9 +1221,7 @@ function SessionDetailContent({
 
                   const row = payload.new as Tables<"session_phase_completions">;
                   trackRecoveryChange("phaseCompletions", row.id, row.stage_id ?? row.stage_slug);
-                  handleCompletionRealtimeUpdate(
-                    payload.new as Tables<"session_phase_completions">,
-                  );
+                  setSession((current) => mergeCompletionRealtimeRow(current, row));
                 },
               )
               .on(
@@ -1370,21 +1335,12 @@ function SessionDetailContent({
     const reviewStillCurrent =
       artifact.artifactId === reviewArtifact?.artifactId &&
       artifact.stageId === reviewArtifact.stageId &&
-      artifact.version === reviewArtifact.version &&
-      (!latestArtifact?.id || latestArtifact.id === artifact.artifactId);
+      artifact.version === reviewArtifact.version;
     if (!reviewStillCurrent || session.phaseStatus !== "awaiting_review" || session.archivedAt)
       return "rejected";
     setPendingPhaseAction({
       action,
-      rejectedArtifact:
-        action === "reject" &&
-        reviewStillCurrent &&
-        session.phaseStatus === "awaiting_review" &&
-        selectedStageIsCurrent &&
-        !session.archivedAt &&
-        !exactReadOnly
-          ? artifact
-          : null,
+      rejectedArtifact: action === "reject" ? artifact : null,
     });
     setPhaseActionError(null);
     setApprovalHandoff(null);
@@ -1825,29 +1781,27 @@ function SessionDetailContent({
     </div>
   ) : (
     <div className="flex flex-col items-end gap-1">
-      <div className="flex items-center gap-2">
-        <Tooltip content="Archive session">
-          <button
-            ref={archiveFocusRef}
-            type="button"
-            className="ui-icon-button"
-            aria-label="Archive session"
-            aria-busy={archivePending === "archive" || undefined}
-            disabled={archivePending !== null || phaseActionPending !== null || stopPending}
-            onClick={() => {
-              setArchiveError(null);
-              if (archiveStopsWork) setArchiveDialogOpen(true);
-              else void handleArchive(false);
-            }}
-          >
-            {archivePending === "archive" ? (
-              <Spinner className="h-3.5 w-3.5" />
-            ) : (
-              <ArchiveIcon className="h-3.5 w-3.5" />
-            )}
-          </button>
-        </Tooltip>
-      </div>
+      <Tooltip content="Archive session">
+        <button
+          ref={archiveFocusRef}
+          type="button"
+          className="ui-icon-button"
+          aria-label="Archive session"
+          aria-busy={archivePending === "archive" || undefined}
+          disabled={archivePending !== null || phaseActionPending !== null || stopPending}
+          onClick={() => {
+            setArchiveError(null);
+            if (archiveStopsWork) setArchiveDialogOpen(true);
+            else void handleArchive(false);
+          }}
+        >
+          {archivePending === "archive" ? (
+            <Spinner className="h-3.5 w-3.5" />
+          ) : (
+            <ArchiveIcon className="h-3.5 w-3.5" />
+          )}
+        </button>
+      </Tooltip>
       {archiveError ? <span className="text-xs text-danger">{archiveError}</span> : null}
     </div>
   );
@@ -2028,7 +1982,7 @@ function SessionDetailContent({
             selectedStageSlug={selectedStageSlug}
             timeline={stageTimeline}
           />
-          <SessionContextLink className="max-sm:hidden" />
+          <SessionContextLink />
         </div>
         <SessionStageWorkspace
           stageName={selectedStageName}
@@ -2223,13 +2177,10 @@ function SessionDetailsControl(
   );
 }
 
-function SessionContextLink({ className }: { className?: string }) {
+function SessionContextLink() {
   return (
     <a
-      className={cn(
-        "inline-flex min-h-11 shrink-0 items-center rounded-content text-xs font-medium text-muted hover:text-foreground hover:underline focus-visible:outline-accent",
-        className,
-      )}
+      className="inline-flex min-h-11 shrink-0 items-center rounded-content text-xs font-medium text-muted hover:text-foreground hover:underline focus-visible:outline-accent max-sm:hidden"
       href={`#${SESSION_CONTEXT_ID}`}
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -2271,10 +2222,6 @@ function EditableSessionTitle({
   useEffect(() => {
     if (!isEditing) return;
     editInputRef.current?.focus();
-  }, [isEditing]);
-
-  useEffect(() => {
-    if (!isEditing) return;
     editInputRef.current?.select();
   }, [isEditing]);
 
@@ -2337,36 +2284,34 @@ function EditableSessionTitle({
       <div className="flex flex-col gap-2">
         {/* Keep a stable heading name for assistive tech while the visible title is an input. */}
         <h1 className="sr-only">{title}</h1>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <input
-            ref={editInputRef}
-            aria-label={`Session #${sessionNumber} title`}
-            aria-describedby={error ? `session-${sessionNumber}-title-error` : undefined}
-            className="ui-input h-11 min-w-0 w-full px-3 py-1.5 text-[20px] font-semibold sm:text-[22px]"
-            disabled={isSaving}
-            value={draftTitle}
-            onBlur={() => {
-              if (skipNextBlurSaveRef.current) {
-                skipNextBlurSaveRef.current = false;
-                return;
-              }
-              void saveTitle();
-            }}
-            onChange={(event) => {
-              setDraftTitle(event.target.value);
-              if (error) setError(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                event.currentTarget.blur();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                cancelEditing();
-              }
-            }}
-          />
-        </div>
+        <input
+          ref={editInputRef}
+          aria-label={`Session #${sessionNumber} title`}
+          aria-describedby={error ? `session-${sessionNumber}-title-error` : undefined}
+          className="ui-input h-11 min-w-0 w-full px-3 py-1.5 text-[20px] font-semibold sm:text-[22px]"
+          disabled={isSaving}
+          value={draftTitle}
+          onBlur={() => {
+            if (skipNextBlurSaveRef.current) {
+              skipNextBlurSaveRef.current = false;
+              return;
+            }
+            void saveTitle();
+          }}
+          onChange={(event) => {
+            setDraftTitle(event.target.value);
+            if (error) setError(null);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.currentTarget.blur();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              cancelEditing();
+            }
+          }}
+        />
         {error ? (
           <p
             className="text-xs leading-4 text-danger"

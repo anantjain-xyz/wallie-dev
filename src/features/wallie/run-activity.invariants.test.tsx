@@ -13,8 +13,6 @@ import {
 } from "@/features/wallie/data";
 import { WallieRunCard } from "@/features/wallie/run-activity";
 import type { RunTranscriptPage } from "@/features/wallie/run-transcript-contracts";
-import { runStatusLabel } from "@/features/wallie/runs-list-state";
-import type { WorkspaceRunCatalogItem } from "@/features/wallie/run-catalog";
 import type { WallieRun, WallieRunMessage } from "@/features/wallie/types";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
 
@@ -137,10 +135,9 @@ describe("wallie run card invariants", () => {
   });
 
   // Fix: 047cf51d (#973)
-  it("names every active run status the way the stage rail and the Runs list do", () => {
+  it("names every active run status the way the stage rail does", () => {
     const railLabel: Record<string, string> = {
       Queued: "Queued",
-      Starting: "Starting the run",
       Working: "Run in progress",
       "No recent activity": "No recent activity",
     };
@@ -160,8 +157,6 @@ describe("wallie run card invariants", () => {
             "build",
           );
           expect(`${status}: ${railLabel[label]}`).toBe(`${status}: ${rail}`);
-          const listed = runStatusLabel({ status, interrupted: false } as WorkspaceRunCatalogItem);
-          if (!stalled) expect(label === "Starting").toBe(listed === "Starting");
         }
       }
     }

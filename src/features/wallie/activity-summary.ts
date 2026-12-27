@@ -1,4 +1,3 @@
-import { STATUS_DEFINITIONS, agentRunStatusValue } from "@/components/ui/status";
 import { timestampMs } from "@/components/shared/time-format";
 import type { WallieRun, WallieRunMessage } from "@/features/wallie/types";
 
@@ -82,20 +81,10 @@ export function runStatusLabel(input: { run: WallieRun; stalled: boolean }): str
       return "Failed";
     case "success":
       return "Completed";
-    default:
-      break;
+    case "started":
+    case "running":
+      return "Working";
   }
-
-  // Match the stage rail and the Runs list: a claimed run is "Starting" until the agent runs.
-  if (run.status === "started") {
-    return "Starting";
-  }
-
-  if (run.status === "running") {
-    return "Working";
-  }
-
-  return STATUS_DEFINITIONS[agentRunStatusValue(run.status)].label;
 }
 
 function previewMessage(message: WallieRunMessage) {

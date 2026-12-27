@@ -48,12 +48,7 @@ export default async function WorkflowEditorPage({
     <>
       <WorkspaceResourceScope
         factoryId={factoryId}
-        pathname={
-          workspaceWorkflowDetailPath(workspaceSlug, workflowId, { factory: factoryId }).split(
-            "?",
-            1,
-          )[0]
-        }
+        pathname={workspaceWorkflowDetailPath(workspaceSlug, workflowId)}
         workspaceSlug={workspaceSlug}
       />
       <WorkflowEditor

@@ -73,7 +73,6 @@ import type {
   PipelineDashboardCard,
   PipelineDashboardData,
   PipelineDashboardLanePage,
-  PipelineDashboardPullRequest,
   PipelineStatusFilter,
 } from "@/features/pipeline/types";
 import { PIPELINE_SEARCH_MAX_LENGTH } from "@/features/pipeline/types";
@@ -93,7 +92,7 @@ import {
 } from "@/features/sessions/components/sessions-workbench";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import { RecoveryDeferredError } from "@/features/wallie/realtime-recovery";
-import { type SessionPhaseStatus } from "@/features/sessions/types";
+import type { SessionPhaseStatus, SessionPullRequestLink } from "@/features/sessions/types";
 import { loginPath, workspaceBasePath, workspaceSessionDetailPath } from "@/lib/routes";
 import { subscribeAuthenticatedChannel } from "@/lib/supabase/realtime-subscription";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
@@ -117,21 +116,18 @@ type PendingCardFocus = {
   targetLaneKey: string;
 };
 
-type DashboardCardStatus = SessionDisplayStatus;
 type LanePaginationState = "idle" | "loading" | "blocked";
 type LaneSelection =
   | { key: string; origin: "default"; restored?: never }
   | (BoardBrowseStage & { restored?: true });
-type StatusFilter = PipelineStatusFilter;
 
 const CARD_FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const LANE_MIN_WIDTH_PX = 280;
 const ISOLATED_RENDER_NOW = "1970-01-01T00:00:00.000Z";
 const FILTER_REQUEST_DELAY_MS = 200;
 const PipelineCardActivation = createContext<RefObject<AbortController | null> | null>(null);
 
-const STATUS_FILTER_OPTIONS: { key: StatusFilter; label: string }[] = [
+const STATUS_FILTER_OPTIONS: { key: PipelineStatusFilter; label: string }[] = [
   { key: "all", label: "All statuses" },
   { key: "awaiting_review", label: STATUS_DEFINITIONS.awaiting_review.label },
   { key: "in_progress", label: STATUS_DEFINITIONS.in_progress.label },
@@ -140,7 +136,7 @@ const STATUS_FILTER_OPTIONS: { key: StatusFilter; label: string }[] = [
   { key: "failed", label: STATUS_DEFINITIONS.failed.label },
 ];
 
-const STATUS_SUMMARY_ORDER: DashboardCardStatus[] = [
+const STATUS_SUMMARY_ORDER: SessionDisplayStatus[] = [
   "canceled",
   "awaiting_review",
   "in_progress",
@@ -148,8 +144,6 @@ const STATUS_SUMMARY_ORDER: DashboardCardStatus[] = [
   "rejected",
   "approved",
 ];
-
-export const pipelineDashboardCardStatus = sessionDisplayStatus;
 
 function captureCardFocus(cardId: string, targetLaneKey: string): PendingCardFocus | null {
   const activeElement = document.activeElement;
@@ -241,9 +235,9 @@ async function fetchPipelineLanePage(
 function summarizeLaneStatuses(
   cards: readonly PipelineDashboardCard[],
 ): { count: number; label: string; value: StatusValue }[] {
-  const counts = new Map<DashboardCardStatus, number>();
+  const counts = new Map<SessionDisplayStatus, number>();
   for (const card of cards) {
-    const status = pipelineDashboardCardStatus(card);
+    const status = sessionDisplayStatus(card);
     counts.set(status, (counts.get(status) ?? 0) + 1);
   }
 
@@ -268,11 +262,7 @@ export function formatLaneStateSummary(
 ) {
   const parts = summarizeLaneStatuses(cards).map(({ count, label }) => `${count} ${label}`);
   if (parts.length === 0) {
-    return options?.hasMore
-      ? "More sessions are available."
-      : options?.isPartial
-        ? "No sessions loaded"
-        : "No unarchived sessions";
+    return options?.hasMore ? "More sessions are available." : "No sessions loaded";
   }
   const summary = parts.join(" · ");
   return options?.isPartial ? `Loaded: ${summary}` : summary;
@@ -286,9 +276,7 @@ export function laneReviewCount(
   cards: readonly PipelineDashboardCard[],
   hasMore: boolean,
 ): { accessibleLabel: string; label: string | null } {
-  const count = cards.filter(
-    (card) => pipelineDashboardCardStatus(card) === "awaiting_review",
-  ).length;
+  const count = cards.filter((card) => sessionDisplayStatus(card) === "awaiting_review").length;
   if (count === 0) return { accessibleLabel: "", label: hasMore ? null : "None to review" };
   return {
     accessibleLabel: `, ${count}${hasMore ? " or more" : ""} awaiting review`,
@@ -368,9 +356,9 @@ function PipelinePageContent({
   const [loadingLaneKey, setLoadingLaneKey] = useState<string | null>(null);
   const [laneErrors, setLaneErrors] = useState<Record<string, string>>({});
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialStatus);
+  const [statusFilter, setStatusFilter] = useState<PipelineStatusFilter>(initialStatus);
   const updateFilters = useCallback(
-    (query: string, status: StatusFilter) => {
+    (query: string, status: PipelineStatusFilter) => {
       if (query === searchQuery && status === statusFilter) return;
       setSearchQuery(query);
       setStatusFilter(status);
@@ -785,7 +773,7 @@ function PipelinePageContent({
         return;
       }
 
-      const pullRequests: PipelineDashboardPullRequest[] = (data ?? [])
+      const pullRequests: SessionPullRequestLink[] = (data ?? [])
         .filter(
           (row) =>
             !row.github_repository_id ||
@@ -945,15 +933,11 @@ function PipelinePageContent({
                   if (!isCurrent()) return;
                   if (payload.eventType === "DELETE") {
                     if (filterHrefRef.current) invalidateFilters();
-                    const deletedRun = payload.old as { id?: string; session_id?: string } | null;
+                    const deletedRun = payload.old as { id?: string } | null;
                     if (deletedRun?.id) {
                       liveRunStatuses.current.delete(deletedRun.id);
                       pageChanges.current?.deletedRunIds.add(deletedRun.id);
                     }
-                    const card = deletedRun?.session_id
-                      ? knownPipelineCard(boardRef.current, deletedRun.session_id)
-                      : null;
-                    if (card?.latestRunId === deletedRun?.id) recovery.invalidate();
                     return;
                   }
 
@@ -997,10 +981,7 @@ function PipelinePageContent({
                 (payload) => {
                   if (!isCurrent()) return;
                   if (filterHrefRef.current) invalidateFilters();
-                  const row =
-                    payload.eventType === "DELETE"
-                      ? (payload.old as { session_id?: string } | null)
-                      : (payload.new as { session_id?: string } | null);
+                  const row = payload.new as { session_id?: string } | null;
                   if (row?.session_id)
                     void refreshSessionPullRequests(supabase, row.session_id, isCurrent);
                 },
@@ -1377,7 +1358,6 @@ function PipelinePageContent({
               data-pipeline-board=""
               style={
                 {
-                  "--pipeline-lane-min": `${LANE_MIN_WIDTH_PX}px`,
                   "--pipeline-stage-count": stageCount,
                 } as CSSProperties
               }
@@ -1420,8 +1400,8 @@ const PipelineFilters = memo(function PipelineFilters({
   matchCount: number | undefined;
   pending: boolean;
   searchQuery: string;
-  statusFilter: StatusFilter;
-  updateFilters: (query: string, status: StatusFilter) => void;
+  statusFilter: PipelineStatusFilter;
+  updateFilters: (query: string, status: PipelineStatusFilter) => void;
 }) {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const { search, setSearch } = useSessionsSearchDraft(searchQuery);
@@ -1429,7 +1409,7 @@ const PipelineFilters = memo(function PipelineFilters({
   const showClear = Boolean(search.draft || searchQuery);
   // With Clear search showing, the phone row is too narrow to keep the status control beside it.
   const compactStatus = statusFilter === "all" && !showClear;
-  function clearSearch(status: StatusFilter) {
+  function clearSearch(status: PipelineStatusFilter) {
     setSearch({ ...search, draft: "", submitted: searchQuery ? "" : null });
     updateFilters("", status);
     searchInputRef.current?.focus();
@@ -1525,104 +1505,89 @@ type PipelineLaneProps = {
   workspaceSlug: string;
 };
 
-const PipelineLane = memo(
-  function PipelineLane({
-    context,
-    error,
-    filtersActive,
-    initialNow,
-    isMobileActive,
-    lane,
-    onLoadMore,
-    paginationState,
-    visibleCards,
-    workspaceSlug,
-  }: PipelineLaneProps) {
-    const key = pipelineLaneKey(lane);
-    const headingId = `pipeline-lane-${key}`;
-    const isPartialSummary = lane.cardIds.length < lane.totalCount || Boolean(lane.cursor);
-    const stateSummary = visibleCards.length
-      ? formatLaneStateSummary(visibleCards, { isPartial: isPartialSummary })
-      : null;
-    const emptyCopy = lane.description.trim();
+const PipelineLane = memo(function PipelineLane({
+  context,
+  error,
+  filtersActive,
+  initialNow,
+  isMobileActive,
+  lane,
+  onLoadMore,
+  paginationState,
+  visibleCards,
+  workspaceSlug,
+}: PipelineLaneProps) {
+  const key = pipelineLaneKey(lane);
+  const headingId = `pipeline-lane-${key}`;
+  const isPartialSummary = lane.cardIds.length < lane.totalCount || Boolean(lane.cursor);
+  const stateSummary = visibleCards.length
+    ? formatLaneStateSummary(visibleCards, { isPartial: isPartialSummary })
+    : null;
+  const emptyCopy = lane.description.trim();
 
-    return (
-      <section
-        aria-labelledby={headingId}
-        className={cn(pipelineLayout.lane, isMobileActive ? "flex" : "hidden pipeline-wide:flex")}
-        data-pipeline-lane={key}
-        id={`pipeline-lane-panel-${key}`}
-        role="tabpanel"
-      >
-        <header className={pipelineLayout.laneHeader}>
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="min-w-0 type-section-title [overflow-wrap:anywhere]" id={headingId}>
-              {lane.name}
-            </h2>
-            <span className="text-sm font-medium tabular-nums text-muted">{lane.totalCount}</span>
-          </div>
-          <div className="min-w-0">
-            {context ? (
-              <p className="mt-1 break-words type-annotation font-medium text-muted">{context}</p>
-            ) : null}
-            {stateSummary ? <p className={pipelineLayout.laneSummary}>{stateSummary}</p> : null}
-          </div>
-        </header>
-
-        <div className="divide-y divide-border">
-          {visibleCards.length === 0 ? (
-            <p className="px-3.5 py-4 type-secondary text-muted">
-              {filtersActive && lane.totalCount === 0 ? (
-                <span className="block font-medium text-foreground">
-                  No matching sessions in this stage
-                </span>
-              ) : lane.totalCount === 0 ? (
-                <>
-                  <span className="block font-medium text-foreground">
-                    No sessions in this stage
-                  </span>
-                  {emptyCopy ? <span className="mt-1 block">{emptyCopy}</span> : null}
-                </>
-              ) : (
-                <span className="block font-medium text-foreground">
-                  {formatLaneStateSummary([], { isPartial: true, hasMore: Boolean(lane.cursor) })}
-                </span>
-              )}
-            </p>
-          ) : null}
-
-          <PipelineLaneCards
-            cards={visibleCards}
-            initialNow={initialNow}
-            workspaceSlug={workspaceSlug}
-          />
-
-          <PipelineLanePagination
-            cursor={lane.cursor}
-            error={error}
-            laneKey={key}
-            laneName={lane.name}
-            loadedCount={lane.cardIds.length}
-            onLoadMore={onLoadMore}
-            state={paginationState}
-            totalCount={lane.totalCount}
-          />
+  return (
+    <section
+      aria-labelledby={headingId}
+      className={cn(pipelineLayout.lane, isMobileActive ? "flex" : "hidden pipeline-wide:flex")}
+      data-pipeline-lane={key}
+      id={`pipeline-lane-panel-${key}`}
+      role="tabpanel"
+    >
+      <header className={pipelineLayout.laneHeader}>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="min-w-0 type-section-title [overflow-wrap:anywhere]" id={headingId}>
+            {lane.name}
+          </h2>
+          <span className="text-sm font-medium tabular-nums text-muted">{lane.totalCount}</span>
         </div>
-      </section>
-    );
-  },
-  (previous, next) =>
-    previous.context === next.context &&
-    previous.error === next.error &&
-    previous.filtersActive === next.filtersActive &&
-    previous.initialNow === next.initialNow &&
-    previous.isMobileActive === next.isMobileActive &&
-    previous.lane === next.lane &&
-    previous.onLoadMore === next.onLoadMore &&
-    previous.paginationState === next.paginationState &&
-    previous.visibleCards === next.visibleCards &&
-    previous.workspaceSlug === next.workspaceSlug,
-);
+        <div className="min-w-0">
+          {context ? (
+            <p className="mt-1 break-words type-annotation font-medium text-muted">{context}</p>
+          ) : null}
+          {stateSummary ? <p className={pipelineLayout.laneSummary}>{stateSummary}</p> : null}
+        </div>
+      </header>
+
+      <div className="divide-y divide-border">
+        {visibleCards.length === 0 ? (
+          <p className="px-3.5 py-4 type-secondary text-muted">
+            {filtersActive && lane.totalCount === 0 ? (
+              <span className="block font-medium text-foreground">
+                No matching sessions in this stage
+              </span>
+            ) : lane.totalCount === 0 ? (
+              <>
+                <span className="block font-medium text-foreground">No sessions in this stage</span>
+                {emptyCopy ? <span className="mt-1 block">{emptyCopy}</span> : null}
+              </>
+            ) : (
+              <span className="block font-medium text-foreground">
+                {formatLaneStateSummary([], { hasMore: Boolean(lane.cursor) })}
+              </span>
+            )}
+          </p>
+        ) : null}
+
+        <PipelineLaneCards
+          cards={visibleCards}
+          initialNow={initialNow}
+          workspaceSlug={workspaceSlug}
+        />
+
+        <PipelineLanePagination
+          cursor={lane.cursor}
+          error={error}
+          laneKey={key}
+          laneName={lane.name}
+          loadedCount={lane.cardIds.length}
+          onLoadMore={onLoadMore}
+          state={paginationState}
+          totalCount={lane.totalCount}
+        />
+      </div>
+    </section>
+  );
+});
 
 const PipelineLaneCards = memo(function PipelineLaneCards({
   cards,
@@ -1699,7 +1664,7 @@ const PipelineLanePagination = memo(function PipelineLanePagination({
 });
 
 function pullRequestReferenceLabel(
-  pullRequest: PipelineDashboardPullRequest,
+  pullRequest: SessionPullRequestLink,
   index: number,
   total: number,
 ) {
@@ -1720,7 +1685,7 @@ function CardReferenceLine({
   linearIssueId: string | null;
   linearIssueUrl: string | null;
   number: number;
-  pullRequests: PipelineDashboardPullRequest[];
+  pullRequests: SessionPullRequestLink[];
   rejectionCount: number;
 }) {
   const linkedPullRequests = pullRequests.filter((pullRequest) => pullRequest.pullRequestUrl);
@@ -1804,11 +1769,11 @@ export const PipelineCard = memo(function PipelineCard({
   workspaceSlug: string;
 }) {
   const pullRequests = useMemo(
-    () => JSON.parse(pullRequestsJson) as PipelineDashboardPullRequest[],
+    () => JSON.parse(pullRequestsJson) as SessionPullRequestLink[],
     [pullRequestsJson],
   );
   const sessionHref = workspaceSessionDetailPath(workspaceSlug, number);
-  const displayStatus = pipelineDashboardCardStatus({ latestRunStatus, phaseStatus });
+  const displayStatus = sessionDisplayStatus({ latestRunStatus, phaseStatus });
   const awaitingReview = displayStatus === "awaiting_review";
   const activeCard = useContext(PipelineCardActivation);
   const activation = useRef<AbortController | null>(null);

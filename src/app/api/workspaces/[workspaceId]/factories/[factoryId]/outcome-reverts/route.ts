@@ -24,7 +24,7 @@ function failure(status: number, error: string) {
 }
 
 function rpcFailure(code: string) {
-  const status = code === "PT403" ? 403 : code === "PT404" ? 404 : factoryErrorStatus(code);
+  const status = code === "PT404" ? 404 : factoryErrorStatus(code);
   return failure(status, "Could not record factory revert evidence.");
 }
 

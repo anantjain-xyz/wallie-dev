@@ -1,3 +1,5 @@
+import { readFirstValue } from "@/lib/utils";
+
 /**
  * Why connecting a GitHub App installation to a workspace failed.
  *
@@ -44,15 +46,11 @@ export function githubConnectFailureReason<Fallback extends GitHubConnectFailure
   return error instanceof GitHubConnectError ? error.reason : fallback;
 }
 
-function firstValue(value: string | string[] | null | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 /** Reads a failure reason from a query value; anything off the allowlist is dropped. */
 export function parseGitHubConnectFailureReason(
   value: string | string[] | null | undefined,
 ): GitHubConnectFailureReason | null {
-  const reason = firstValue(value);
+  const reason = readFirstValue(value ?? undefined);
   return GITHUB_CONNECT_FAILURE_REASONS.find((known) => known === reason) ?? null;
 }
 
@@ -60,6 +58,6 @@ export function parseGitHubConnectFailureReason(
 export function parseGitHubConnectedReason(
   value: string | string[] | null | undefined,
 ): GitHubConnectedReason | null {
-  const reason = firstValue(value);
+  const reason = readFirstValue(value ?? undefined);
   return GITHUB_CONNECTED_REASONS.find((known) => known === reason) ?? null;
 }

@@ -67,7 +67,6 @@ export function testCard(
     action,
     sentence: `Proposal to ${action} #12 “Fix the flaky test”.`,
     requestId: "b0730000-0000-4000-8000-0000000000b1",
-    resolutionRequestId: "b0730000-0000-4000-8000-0000000000b2",
     // Far ahead: the view compares expiry with the real clock after mounting.
     expiresAt: "2099-01-01T00:00:00.000Z",
     session: {
@@ -103,7 +102,6 @@ export function testNewSessionCard(overrides: Partial<BotNewSessionCard> = {}): 
     action: "create_session",
     sentence: "Start a new session in Platform: “CSV export”.",
     requestId: "b0730000-0000-4000-8000-0000000000c1",
-    resolutionRequestId: "b0730000-0000-4000-8000-0000000000c2",
     expiresAt: "2099-01-01T00:00:00.000Z",
     workspace: { id: "b0730000-0000-4000-8000-0000000000b4", slug: "acme" },
     factory: {

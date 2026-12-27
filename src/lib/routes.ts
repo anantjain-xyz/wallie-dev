@@ -519,7 +519,7 @@ export function workspaceWorkflowsPath(
 export function workspaceWorkflowDetailPath(
   workspaceSlug: string,
   workflowId: string,
-  query: { factory: string; draft?: string },
+  query?: { factory: string; draft?: string },
 ) {
   return withSearchParams(
     `${workspaceWorkflowsPath(workspaceSlug)}/${encodeURIComponent(workflowId)}`,

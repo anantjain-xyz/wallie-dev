@@ -12,11 +12,7 @@ const PHONE_VIEWPORT_QUERY = "(max-width: 39.99rem)";
  * Read at event time only (never during render), so server and client markup stay identical.
  */
 export function isPhoneViewport() {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia(PHONE_VIEWPORT_QUERY).matches
-  );
+  return typeof window.matchMedia === "function" && window.matchMedia(PHONE_VIEWPORT_QUERY).matches;
 }
 
 export type SessionRowSheetAction = "archive" | "rename" | "unarchive";

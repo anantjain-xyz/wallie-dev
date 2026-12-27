@@ -393,7 +393,6 @@ export function SessionReviewBar({
         if (!response.ok) throw new Error("Couldn’t load inline comments.");
         if (
           !payload ||
-          !("threads" in payload) ||
           !Array.isArray(payload.threads) ||
           !Number.isSafeInteger(payload.reviewRevision) ||
           payload.reviewRevision < 0
@@ -567,7 +566,6 @@ export function SessionReviewBar({
     !drawerOpen &&
     (mode.kind === "archived" ||
       mode.kind === "canceled" ||
-      mode.kind === "unauthorized" ||
       mode.kind === "failed" ||
       mode.kind === "unavailable" ||
       mode.kind === "historical_version")

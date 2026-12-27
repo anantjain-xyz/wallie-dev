@@ -678,12 +678,10 @@ async function validateQueuedRunRequest(input: {
   const repository: WallieSessionRepository | null = repositoryResolution.repository
     ? {
         defaultBranch: repositoryResolution.repository.defaultBranch,
-        defaultProgrammingLanguage: repositoryResolution.repository.defaultProgrammingLanguage,
         fullName: repositoryResolution.repository.fullName,
         htmlUrl: repositoryResolution.repository.htmlUrl,
         id: repositoryResolution.repository.id,
         isArchived: repositoryResolution.repository.isArchived,
-        isPrivate: repositoryResolution.repository.isPrivate,
       }
     : null;
 

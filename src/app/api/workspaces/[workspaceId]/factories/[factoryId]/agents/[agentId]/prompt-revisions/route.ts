@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { errorCode } from "@/lib/error-code";
 import { saveFactoryAgentPromptSchema } from "@/lib/factory-agents/contracts";
 import {
   factoryResponseHeaders as headers,
@@ -57,15 +58,12 @@ export async function POST(request: Request, { params }: RouteContext) {
     });
     return Response.json({ revision }, { status: 201, headers });
   } catch (error) {
-    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+    const code = errorCode(error);
     return Response.json(
       code === "PT409"
         ? { code: "stale_revision", error: "A newer prompt revision was saved." }
         : { error: "Could not save the agent prompt revision." },
-      {
-        status: factoryErrorStatus(typeof code === "string" ? code : undefined),
-        headers,
-      },
+      { status: factoryErrorStatus(code), headers },
     );
   }
 }

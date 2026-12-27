@@ -9,7 +9,6 @@ import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components
 import { BlockedNote, EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import { FactoryAuthoringFocus } from "@/features/factories/factory-authoring-focus";
-import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { ScorerDraftGuard, ScorerDraftLink } from "@/features/factory-scorers/scorer-draft-guard";
 import { scorerFactoryLabel } from "@/features/factory-scorers/scorer-factory-label";
 import { ScorerFactorySelector } from "@/features/factory-scorers/scorer-factory-selector";
@@ -62,31 +61,9 @@ async function ScorersPage({
 }) {
   const [{ workspaceSlug }, query] = await Promise.all([params, searchParams]);
   const scope = await loadScorerPageScope(workspaceSlug, query.factory);
-  if (!scope) {
-    const factories = await loadActiveWorkspaceFactoryOptions(workspaceSlug);
-    return (
-      <PageContainer className="pt-5 sm:pt-10">
-        <PageHeader
-          actions={
-            factories.length ? (
-              <ScorerFactorySelector factories={factories} selectedValue="unavailable" />
-            ) : undefined
-          }
-          title="Scorers"
-        />
-        <section className="ui-sheet space-y-2 p-5">
-          <h2 className="type-section-title">Factory unavailable</h2>
-          <p className="type-secondary text-muted">
-            {factories.length
-              ? "Choose another factory from the Factory menu."
-              : "No factories are available here. Ask a workspace owner or admin for access."}
-          </p>
-        </section>
-      </PageContainer>
-    );
-  }
+  if (!scope) notFound();
 
-  const { factories, factory, canEdit, supabase, workspaceId } = scope;
+  const { factories, factory, canBind, canEdit, supabase, workspaceId } = scope;
   const factoryQuery = { factory: factory.id };
   if (query.revision !== undefined) {
     const revision = uuid.safeParse(query.revision);
@@ -233,7 +210,6 @@ async function ScorersPage({
         scorers.map(({ id }) => id),
       )
     : null;
-  const canPin = scope.canBind && factory.status === "active";
 
   // An invalid page link keeps its recovery message even in an empty factory.
   const paged = !after.success || Boolean(after.data);
@@ -250,11 +226,7 @@ async function ScorersPage({
     </ButtonLink>
   ) : null;
   const description = `Rubrics that grade a sample of finished runs. A scorer grades nothing until a release pins one of its revisions.${
-    canEdit
-      ? ""
-      : factory.status === "archived"
-        ? " · Read only, archived factory"
-        : " · Only factory managers can create scorers"
+    canEdit ? "" : " · Only factory managers can create scorers"
   }`;
 
   const searchForm = (
@@ -416,7 +388,7 @@ async function ScorersPage({
                       ) : undefined
                     }
                     trailing={
-                      release && waiting && canPin ? (
+                      release && waiting && canBind ? (
                         <ButtonLink
                           aria-label={`${pinRevisionLabel(waiting.revision_number, "row")} of ${scorer.name}`}
                           className="ui-button"

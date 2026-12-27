@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { ApprovalReview } from "@/features/sessions/detail/use-approval-review";
 import { evaluateSessionPrReadiness } from "@/lib/pipeline/pr-readiness";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -9,22 +10,6 @@ export type ApprovalSummarySession = {
   id: string;
   workspace_id: string;
   artifact_review_revision: number;
-};
-
-export type ApprovalSummary = {
-  reviewRevision: number;
-  blockingCount: number;
-  blockingTarget?: {
-    threadId: string;
-    artifactId: string;
-    artifactVersion: number;
-    stageSlug: string;
-  } | null;
-  delivery?: {
-    required: boolean;
-    state: "unknown" | "checking" | "blocked" | "ready" | "merged" | "closed";
-    blockers: Array<{ code: string; requirement?: string }>;
-  };
 };
 
 /**
@@ -35,7 +20,7 @@ export async function loadApprovalSummary(
   supabase: SupabaseClient<Database>,
   session: ApprovalSummarySession,
   { includeBlockingTarget }: { includeBlockingTarget: boolean },
-): Promise<ApprovalSummary> {
+): Promise<ApprovalReview> {
   const reviewRevision = session.artifact_review_revision;
   if (!Number.isSafeInteger(reviewRevision) || reviewRevision < 0)
     throw new Error("Review revision cannot be represented safely.");

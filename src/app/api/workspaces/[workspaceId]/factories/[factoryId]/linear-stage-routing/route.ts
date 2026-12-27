@@ -1,3 +1,4 @@
+import { errorCode } from "@/lib/error-code";
 import { factoryLinearStageRoutingUpdateSchema } from "@/lib/linear-routing/contracts";
 import {
   readFactoryLinearStageRouting,
@@ -13,12 +14,6 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 type RouteContext = {
   params: Promise<{ workspaceId: string; factoryId: string }>;
 };
-
-function errorCode(error: unknown) {
-  return error && typeof error === "object" && "code" in error && typeof error.code === "string"
-    ? error.code
-    : undefined;
-}
 
 /** A factory's Linear stage routing, its stage options and the viewer's manage access. */
 export async function GET(_request: Request, { params }: RouteContext) {

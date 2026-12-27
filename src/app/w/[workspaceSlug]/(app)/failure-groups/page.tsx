@@ -1,10 +1,12 @@
+import { notFound } from "next/navigation";
+
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { FactorySelector } from "@/features/factories/factory-selector";
-import type { FactorySelectionOption } from "@/features/factories/factory-selection";
+import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { FailureGroupFilters } from "@/features/factory-failures/failure-group-filters";
 import { loadFailureGroupScope } from "@/features/factory-failures/failure-group-scope";
 import { summarizeFailureGroupList } from "@/features/factory-failures/failure-group-insights";
@@ -32,37 +34,6 @@ const FAILURE_GROUPS_FACTORY_RESET_PARAMS = ["revision"] as const;
 const FAILURE_GROUPS_DESCRIPTION =
   "What keeps going wrong in this factory, how big each problem is, and which one to look at first. A group is every failed run where the same agent failed the same check or scorer on the same task class.";
 
-function UnavailableFactory({ factories }: { factories: FactorySelectionOption[] }) {
-  return (
-    <PageContainer>
-      <PageHeader
-        title="Failure groups"
-        description={FAILURE_GROUPS_DESCRIPTION}
-        actionsRightOnDesktop
-        actions={
-          factories.length ? (
-            <FactorySelector
-              factories={factories}
-              resetParams={FAILURE_GROUPS_FACTORY_RESET_PARAMS}
-              selectedValue="unavailable"
-            />
-          ) : undefined
-        }
-      />
-      <section className="ui-sheet space-y-3 p-5">
-        <h2 className="type-label">
-          {factories.length ? "Factory unavailable" : "No active factories available to you"}
-        </h2>
-        <p className="type-secondary text-muted">
-          {factories.length
-            ? "Choose another factory."
-            : "Ask a workspace admin to check setup or access."}
-        </p>
-      </section>
-    </PageContainer>
-  );
-}
-
 async function FailureGroupsPage({
   params,
   searchParams,
@@ -81,8 +52,7 @@ async function FailureGroupsPage({
     loadFailureGroupScope(workspaceSlug, search.factory),
     loadActiveWorkspaceFactoryOptions(workspaceSlug),
   ]);
-  if (!scope || scope.factory.status !== "active")
-    return <UnavailableFactory factories={factories} />;
+  if (!scope) notFound();
   const factorySelector = (
     <FactorySelector
       factories={factories}
@@ -114,7 +84,20 @@ async function FailureGroupsPage({
     // Every page needs it for the row status; totals use it on the first page only.
     loadPendingProposals(scope.supabase, scope),
   ]);
-  if (!page) return <UnavailableFactory factories={factories} />;
+  if (!page)
+    return (
+      <FactoryUnavailable
+        actions={
+          <FactorySelector
+            factories={factories}
+            resetParams={FAILURE_GROUPS_FACTORY_RESET_PARAMS}
+            selectedValue="unavailable"
+          />
+        }
+        title="Failure groups"
+        workspaceSlug={workspaceSlug}
+      />
+    );
   const [revisions, pinned, agentNames] = await Promise.all([
     listFailureRevisionPage(scope.supabase, scope, active),
     loadFailureRevisionOptions(

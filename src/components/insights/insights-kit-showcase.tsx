@@ -201,10 +201,7 @@ export function InsightsKitShowcase() {
                 categories={weeks}
                 categoryTitle="Week starting"
                 description="Count of merged PRs, by merge date"
-                series={[
-                  { name: "This period", values: [14, 19, 22, 9] },
-                  { color: "muted", name: "Previous 21 days", values: [12, 15, 17, 8] },
-                ]}
+                series={[{ name: "Merged PRs", values: [14, 19, 22, 9] }]}
                 title="Merged PRs per week"
               />
             </div>

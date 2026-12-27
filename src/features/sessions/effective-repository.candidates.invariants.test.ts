@@ -44,7 +44,6 @@ function repository(id: string, fullName: string, scope: Partial<Row> = {}): Row
   return {
     ...own,
     default_branch: "main",
-    default_programming_language: null,
     factory_id: "factory",
     full_name: fullName,
     github_installation_id: "installation",
@@ -52,7 +51,6 @@ function repository(id: string, fullName: string, scope: Partial<Row> = {}): Row
     html_url: `https://github.com/${fullName}`,
     id,
     is_archived: false,
-    private: true,
     ...scope,
   };
 }
@@ -109,17 +107,16 @@ describe("resolveEffectiveSessionRepository", () => {
   it("uses the first repository that exists in the session's workspace and factory among those named by the session, its latest pull request, the primary profile and onboarding, in that order, and none otherwise, whatever other repositories exist", async () => {
     await fc.assert(
       fc.asyncProperty(world, async (state) => {
-        const { repositoryId, repository, source } = await resolveEffectiveSessionRepository({
+        const { repositoryId, repository } = await resolveEffectiveSessionRepository({
           ...request,
           supabase: database(state),
         });
         const first =
           sources[state.candidates.findIndex((kind) => kind === "usable" || kind === "archived")] ??
           null;
-        expect({ loaded: repository?.id ?? null, repositoryId, source }).toEqual({
+        expect({ loaded: repository?.id ?? null, repositoryId }).toEqual({
           loaded: first,
           repositoryId: first,
-          source: first,
         });
       }),
       { numRuns: 300 },

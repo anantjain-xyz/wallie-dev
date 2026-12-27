@@ -84,7 +84,6 @@ describe("run page loader", () => {
           ];
         });
         const page = await loadWallieRunPage({
-          memberIndex: new Map(),
           sessionId: "session",
           supabase: database(runs, messages),
         });

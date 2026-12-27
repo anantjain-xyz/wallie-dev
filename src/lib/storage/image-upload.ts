@@ -59,6 +59,12 @@ export function normalizeImageFileName(fileName: string, contentType: string) {
     .join("");
 }
 
+/** The header that shows an image inline under its original file name. */
+export function inlineContentDisposition(fileName: string) {
+  const asciiFallback = fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  return `inline; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+}
+
 export function hasExpectedImageSignature(bytes: Uint8Array, contentType: UploadableImageMimeType) {
   const ascii = (start: number, end: number) =>
     String.fromCharCode(...Array.from(bytes.subarray(start, end)));

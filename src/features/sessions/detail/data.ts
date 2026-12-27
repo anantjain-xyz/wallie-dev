@@ -1,19 +1,15 @@
 import "server-only";
 
-import {
-  serializeSessionReviewData,
-  type SessionDetailRpcPayload,
-  type SessionAttachmentRpcRow,
-} from "./review-data";
-export { serializeSessionReviewData } from "./review-data";
+import { serializeSessionReviewData, type SessionDetailRpcPayload } from "./review-data";
 
 import { notFound, redirect } from "next/navigation";
 
-import type { SessionConnectionPullRequest } from "@/features/sessions/components/session-connections";
+import type { SessionMutationStage } from "@/features/sessions/mutation-contracts";
 import type {
   SessionArtifactSummary,
   SessionPhaseCompletion,
   SessionPhaseStatus,
+  SessionPullRequestLink,
 } from "@/features/sessions/types";
 import type { WallieSessionRepository } from "@/features/wallie/types";
 import { loadWorkflowInspectionHeader } from "@/lib/factory-workflows/inspection";
@@ -30,31 +26,16 @@ import {
 import { loadSessionReviewCapabilities } from "@/features/sessions/detail/review-capabilities";
 import type { StageExecution } from "./stage-execution";
 
-/**
- * Seeded session #18 was 10,603 bytes at the detail RPC before member and
- * activity data were added to the client boundary. Keep the critical review
- * contract below 4.5 KiB on that seed (a 57% reduction from the RPC alone).
- */
+/** Upper bound for the critical review contract, measured on seeded session #18. */
 export const SESSION_REVIEW_PAYLOAD_TARGET_BYTES = 4_500;
 
-export type SessionReviewStage = {
-  description: string;
-  id: string;
-  name: string;
-  position: number;
-  slug: string;
-};
-
 export type SessionReviewPipeline = {
-  stages: SessionReviewStage[];
+  stages: SessionMutationStage[];
 };
 
 export type SessionPromptAttachment = {
-  contentType: string;
   fileName: string;
   id: string;
-  position: number;
-  sizeBytes: number;
 };
 
 export type SessionReviewSession = {
@@ -75,7 +56,7 @@ export type SessionReviewSession = {
   phaseStatus: SessionPhaseStatus;
   pipeline: SessionReviewPipeline;
   promptMd: string;
-  pullRequests: SessionConnectionPullRequest[];
+  pullRequests: SessionPullRequestLink[];
   specificationStageId?: string | null;
   /** Client-only reconciliation metadata populated by mutation/realtime responses. */
   rejectionCount?: number;
@@ -217,10 +198,7 @@ async function loadSessionDetailPageDataWithTiming(
 
   if (!payload.session || !payload.activity) notFound();
 
-  const review = serializeSessionReviewData(
-    payload,
-    (attachmentData ?? []) as SessionAttachmentRpcRow[],
-  );
+  const review = serializeSessionReviewData(payload, attachmentData ?? []);
   const repository = serializeSessionReviewRepository(payload.activity.repository);
   const [capabilities, erasure, workflowInspection] = await Promise.all([
     timing.segment("review.authorization", () =>

@@ -145,7 +145,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
               : null,
           () => null,
         )
-      : Promise.resolve(null),
+      : null,
   ]);
 
   const setupRequired = shouldShowOnboardingResumeCta(onboarding);

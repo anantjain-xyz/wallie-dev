@@ -246,9 +246,6 @@ export function createBenchmarkInferenceRelayStore(
           p_request_id: requestId,
           p_status: result.status,
           ...(result.observedModel ? { p_observed_model: result.observedModel } : {}),
-          ...(result.observedFingerprint
-            ? { p_observed_fingerprint: result.observedFingerprint }
-            : {}),
           ...(result.inputTokens !== undefined ? { p_input_tokens: result.inputTokens } : {}),
           ...(result.outputTokens !== undefined ? { p_output_tokens: result.outputTokens } : {}),
           ...(result.cachedInputTokens !== undefined

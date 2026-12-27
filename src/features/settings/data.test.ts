@@ -357,7 +357,6 @@ describe("loadSettingsPageData", () => {
         repositories: [],
       },
       workspace: {
-        avatarPath: workspace.avatar_path,
         avatarUrl: "https://cdn.example.com/workspace/avatar.png",
         deletionRequested: false,
         id: workspace.id,
@@ -465,7 +464,6 @@ describe("loadSettingsPageData", () => {
         repositories: [],
       },
       workspace: {
-        avatarPath: workspace.avatar_path,
         avatarUrl: "https://cdn.example.com/workspace/avatar.png",
         deletionRequested: false,
         id: workspace.id,

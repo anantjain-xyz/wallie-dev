@@ -112,7 +112,7 @@ export class CodexRunner implements AgentRunner {
     // The constructor resolves a provider for every isolated replay.
     if (replay && !replayProvider)
       throw new Error("Isolated Codex replay requires a provider that supports Codex.");
-    if (replay && (input.mcp || input.scopedCredential || input.continueSessionId))
+    if (replay && (input.mcp || input.scopedCredential))
       throw new Error("Isolated Codex replay requires a fresh local task.");
 
     const model = this.options.model ?? DEFAULT_CODEX_MODEL;

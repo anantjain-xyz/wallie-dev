@@ -89,7 +89,6 @@ export class CursorRunner implements AgentRunner {
       "--model",
       this.options.model ?? DEFAULT_CURSOR_MODEL,
     ];
-    if (input.continueSessionId) args.push("--resume", input.continueSessionId);
     const command = [
       "set -e",
       `node -e ${shellQuote(cursorEmptyMcpCheck)}`,

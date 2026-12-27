@@ -6,14 +6,14 @@ import { useState } from "react";
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
 import { Button, ButtonAnchor } from "@/components/ui/button";
 import { Status, type StatusValue } from "@/components/ui/status";
-import type { SessionConnectionPullRequest } from "@/features/sessions/components/session-connections";
+import type { SessionPullRequestLink } from "@/features/sessions/types";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
 import { cn } from "@/lib/utils";
 
 import type { ReviewEvidenceDelivery } from "./review-evidence-contracts";
 import { readinessStateLabel } from "./review-evidence-presentation";
 
-type LinkedPullRequest = SessionConnectionPullRequest & { pullRequestUrl: string };
+type LinkedPullRequest = SessionPullRequestLink & { pullRequestUrl: string };
 
 type BannerState = {
   archived: boolean;

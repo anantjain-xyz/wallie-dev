@@ -72,7 +72,6 @@ const themeBootstrapScript = `
 `;
 
 const defaultTitle = `${siteConfig.name} — ${siteConfig.tagline}`;
-const ogImageAlt = `${siteConfig.name} — ${siteConfig.tagline}`;
 
 const sharedMetadata: Metadata = {
   title: {
@@ -103,7 +102,7 @@ const sharedMetadata: Metadata = {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: ogImageAlt,
+        alt: defaultTitle,
       },
     ],
   },

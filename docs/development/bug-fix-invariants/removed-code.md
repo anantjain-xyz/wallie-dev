@@ -570,10 +570,10 @@ How to read this: [README](README.md).
 ### de94f57a-4: Claude Code always stopped after one turn regardless of the workspace setting
 
 - Fix: [`de94f57a`](https://github.com/anantjain-xyz/wallie-dev/commit/de94f57a62116af9bc91e778456c626299a3755e) ([#558](https://github.com/anantjain-xyz/wallie-dev/pull/558))
-- Invariant: For every model, effort, resume id and approved MCP set, the Claude Code command line holds only the flags in the test's supported list, which has no --max-turns, so no launch limits the agent's turns.
+- Invariant: For every model, effort and approved MCP set, the Claude Code command line holds only the flags in the test's supported list, which has no --max-turns, so no launch limits the agent's turns.
 - Root cause: hard-coded-limit
-- Test: `src/lib/agent-runner/claude-code.invariants.test.ts`, “the Claude Code command line > has only supported flags, bypasses permission prompts, resumes by id and carries the API key”
-  - With the bug back: `Counterexample: [{},{"continueSessionId":undefined,"prompt":"","servers":0}]`
+- Test: `src/lib/agent-runner/claude-code.invariants.test.ts`, “the Claude Code command line > has only supported flags, bypasses permission prompts, starts a fresh session and carries the API key”
+  - With the bug back: `Counterexample: [{},{"prompt":"","servers":0}]`
 - Note: The maxTurns option was removed by 0d33b058 (#1131); the committed command-line test covers its successor, the fixed argument list, and fails when a turn limit is added back.
 
 ### dfe28aa0-3: Settings anchor rail captures vertical scroll on mobile

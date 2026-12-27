@@ -56,7 +56,6 @@ function session(
   patch: Partial<SidebarSession> = {},
 ): SidebarSession {
   return {
-    factoryId: "f",
     id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
     number: n,
     phaseStatus: "awaiting_review",

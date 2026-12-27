@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import {
-  normalizeUpdateSessionTitlePayload,
-  updateSessionTitlePayloadSchema,
-} from "@/features/sessions/update-title";
+import { updateSessionTitlePayloadSchema } from "@/features/sessions/update-title";
 import type {
   SessionMutationErrorCode,
   SessionMutationErrorResponse,
@@ -46,7 +43,6 @@ export async function PATCH(request: Request, { params }: Params) {
       );
     }
 
-    const normalized = normalizeUpdateSessionTitlePayload(parsedPayload.data);
     const { supabase, user } = await timing.segment("auth", async () => {
       const authenticatedClient = await createSupabaseServerClient();
       return {
@@ -71,27 +67,22 @@ export async function PATCH(request: Request, { params }: Params) {
       return errorResponse("mutation_failed", sessionError.message, 500);
     }
 
-    const authorized = await timing.segment("authorization", () => Boolean(sessionRow));
-    if (!authorized || !sessionRow) {
+    if (!sessionRow) {
       return errorResponse("not_found", "Session not found", 404);
     }
 
     const { data: updatedRow, error: updateError } = await timing.segment("mutation", () =>
       supabase
         .from("sessions")
-        .update({ title: normalized.title })
+        .update({ title: parsedPayload.data.title })
         .eq("id", sessionRow.id)
         .eq("workspace_id", sessionRow.workspace_id)
         .select("id, title, updated_at")
         .single(),
     );
 
-    if (updateError || !updatedRow) {
-      return errorResponse(
-        "mutation_failed",
-        updateError?.message ?? "Wallie could not update that session title.",
-        500,
-      );
+    if (updateError) {
+      return errorResponse("mutation_failed", updateError.message, 500);
     }
 
     return NextResponse.json<SessionTitleMutationResult>({

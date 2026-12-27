@@ -30,7 +30,6 @@ const usage = {
 };
 const spend = {
   asOf: "2026-12-20T10:00:00.000Z",
-  since: "2026-12-19T10:00:00.000Z",
   limits: { dailyLimitUsd: 5, dailyModelCalls: 2000, defaultDailyModelCalls: 2000 },
   bots: 1,
   modelCalls: 0,

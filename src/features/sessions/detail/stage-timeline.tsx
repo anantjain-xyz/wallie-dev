@@ -13,7 +13,6 @@ export type StageTimelineStatus =
   | "completed"
   | "current"
   | "queued"
-  | "starting"
   | "waiting"
   | "upcoming"
   | "failed"
@@ -26,10 +25,6 @@ export type StageTimelineEntry = {
   stage: SessionReviewPipeline["stages"][number];
   status: StageTimelineStatus;
 };
-
-function stageIndex(pipeline: SessionReviewPipeline, stageId: string): number {
-  return pipeline.stages.findIndex((stage) => stage.id === stageId);
-}
 
 export function buildStageTimeline(
   session: SessionReviewSession,
@@ -49,7 +44,9 @@ export function buildStageTimeline(
       .filter((completion) => !completion.stageId && completion.completedAt)
       .map((completion) => completion.stageSlug),
   );
-  const currentIdx = stageIndex(session.pipeline, session.currentStageId);
+  const currentIdx = session.pipeline.stages.findIndex(
+    (stage) => stage.id === session.currentStageId,
+  );
   const failedStageSlug = options?.failedStageSlug ?? null;
 
   return session.pipeline.stages.map((stage, idx) => {
@@ -73,12 +70,7 @@ export function buildStageTimeline(
           return {
             phaseStatus: session.phaseStatus,
             stage,
-            status:
-              run.status === "queued"
-                ? ("queued" as const)
-                : run.status === "started"
-                  ? ("starting" as const)
-                  : ("current" as const),
+            status: run.status === "queued" ? ("queued" as const) : ("current" as const),
           };
         }
         const terminalIsCurrent =
@@ -149,8 +141,6 @@ export function stageTimelineLabel(entry: StageTimelineEntry): string {
       return "Completed";
     case "queued":
       return "Queued";
-    case "starting":
-      return "Starting";
     case "waiting":
       // Only a rejected current stage without a known rerun is "waiting".
       return "Changes requested";
