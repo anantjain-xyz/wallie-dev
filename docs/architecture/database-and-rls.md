@@ -180,8 +180,9 @@ RLS predicates are evaluated per row, so their shape decides read cost:
 
 - On a table that whole-workspace reads scan or count, compare the row with a
   set resolved once per statement instead of calling a helper with the row's
-  ids. The `sessions`, `agent_runs`, `github_repositories` and
-  `workspace_repository_profiles` SELECT policies use
+  ids. The `sessions`, `agent_runs`, `github_repositories`,
+  `workspace_repository_profiles` and `factory_definition_revisions` SELECT
+  policies use
   `= any ((select internal.current_user_factory_ids())::uuid[])`: the
   uncorrelated `(select …)` becomes an InitPlan, so the helper runs once per
   policy however many rows the statement reads. The helper returns exactly the
