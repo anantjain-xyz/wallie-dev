@@ -9,7 +9,7 @@ import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import type { BotMemoryNotice } from "@/lib/bots/message-payload";
 import { cn } from "@/lib/utils";
 
-import { botNotesErrorCopy } from "./bot-memory-contracts";
+import { botMemoryErrorCopy } from "./bot-memory-contracts";
 import type { BotNoteLocal } from "./bot-thread-state";
 
 /**
@@ -90,7 +90,7 @@ export function BotMemoryNoticeView({
       if (previous === "forgetting") announce(`${botName} forgot: ${memory.note}`);
       if (buttonHadFocusRef.current) statusRef.current?.focus();
     } else if (phase === "failed" && error) {
-      announce(`Couldn’t forget the note. ${botNotesErrorCopy(error)}`);
+      announce(`Couldn’t forget the note. ${botMemoryErrorCopy(error)}`);
     }
   }, [announce, botName, error, isSaved, memory.note, phase]);
 
@@ -149,7 +149,7 @@ export function BotMemoryNoticeView({
           </Button>
           {error ? (
             <p className="text-xs text-foreground" role="alert">
-              Couldn’t forget the note. {botNotesErrorCopy(error)}
+              Couldn’t forget the note. {botMemoryErrorCopy(error)}
             </p>
           ) : null}
         </div>

@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useReducer, useState } from "react";
 
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 
 import {
   botNotesApiPath,
-  botNotesErrorFromResponse,
+  botMemoryErrorFromResponse,
   deleteBotNote,
+  type BotMemoryErrorCode,
   type BotNotesPayload,
 } from "./bot-memory-contracts";
 import { BotMemoryPanel } from "./bot-memory-panel";
+import { useBotDetailsLoad } from "./use-bot-details-load";
 import { botMemoryReducer, initialBotMemoryState } from "./bot-memory-state";
 
 /**
@@ -30,35 +32,14 @@ export function BotMemorySection({
   const [state, dispatch] = useReducer(botMemoryReducer, initialBotMemoryState);
   const [initialNow] = useState(() => new Date().toISOString());
   const { announce } = useOptionalLiveRegion();
-  const loadRef = useRef<AbortController | null>(null);
 
-  async function load() {
-    loadRef.current?.abort();
-    const controller = new AbortController();
-    loadRef.current = controller;
-    dispatch({ type: "load-started" });
-    try {
-      const response = await fetch(botNotesApiPath(botId), {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      const body: unknown = await response.json().catch(() => null);
-      if (controller.signal.aborted) return;
-      if (!response.ok) {
-        dispatch({ type: "load-failed", error: botNotesErrorFromResponse(response.status, body) });
-        return;
-      }
-      dispatch({ type: "loaded", payload: body as BotNotesPayload });
-    } catch {
-      if (!controller.signal.aborted) dispatch({ type: "load-failed", error: "network" });
-    }
-  }
-
-  const loadOnMount = useRef(load);
-  useEffect(() => {
-    void loadOnMount.current();
-    return () => loadRef.current?.abort();
-  }, []);
+  const load = useBotDetailsLoad<BotNotesPayload, BotMemoryErrorCode>({
+    path: botNotesApiPath(botId),
+    errorFromResponse: botMemoryErrorFromResponse,
+    onStarted: () => dispatch({ type: "load-started" }),
+    onLoaded: (payload) => dispatch({ type: "loaded", payload }),
+    onFailed: (error) => dispatch({ type: "load-failed", error }),
+  });
 
   async function remove(noteId: string) {
     if (state.deletes[noteId]?.phase === "deleting") return;
@@ -85,7 +66,7 @@ export function BotMemorySection({
       onAskDelete={(noteId) => dispatch({ type: "delete-asked", noteId })}
       onCancelDelete={(noteId) => dispatch({ type: "delete-cancelled", noteId })}
       onConfirmDelete={(noteId) => void remove(noteId)}
-      onReload={() => void load()}
+      onReload={load}
       state={state}
     />
   );

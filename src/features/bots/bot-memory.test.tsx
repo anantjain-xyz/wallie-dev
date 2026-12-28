@@ -6,7 +6,11 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BotChatView } from "./bot-chat-view";
-import { botNotesErrorFromResponse, botNoteApiPath, botNotesApiPath } from "./bot-memory-contracts";
+import {
+  botMemoryErrorFromResponse,
+  botNoteApiPath,
+  botNotesApiPath,
+} from "./bot-memory-contracts";
 import { BotMemoryPanel } from "./bot-memory-panel";
 import {
   botMemoryReducer,
@@ -373,11 +377,11 @@ describe("memory contracts", () => {
   });
 
   it("reads error codes from the body, then the status", () => {
-    expect(botNotesErrorFromResponse(500, { code: "rate_limited" })).toBe("rate_limited");
-    expect(botNotesErrorFromResponse(500, { code: "network" })).toBe("server");
-    expect(botNotesErrorFromResponse(429, null)).toBe("rate_limited");
-    expect(botNotesErrorFromResponse(404, { code: "elsewhere" })).toBe("not_found");
-    expect(botNotesErrorFromResponse(401, null)).toBe("unauthenticated");
-    expect(botNotesErrorFromResponse(503, null)).toBe("server");
+    expect(botMemoryErrorFromResponse(500, { code: "rate_limited" })).toBe("rate_limited");
+    expect(botMemoryErrorFromResponse(500, { code: "network" })).toBe("server");
+    expect(botMemoryErrorFromResponse(429, null)).toBe("rate_limited");
+    expect(botMemoryErrorFromResponse(404, { code: "elsewhere" })).toBe("not_found");
+    expect(botMemoryErrorFromResponse(401, null)).toBe("unauthenticated");
+    expect(botMemoryErrorFromResponse(503, null)).toBe("server");
   });
 });

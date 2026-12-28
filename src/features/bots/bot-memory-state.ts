@@ -1,15 +1,15 @@
-import type { BotNotesErrorCode, BotNotesPayload, BotNoteView } from "./bot-memory-contracts";
+import type { BotMemoryErrorCode, BotNotesPayload, BotNoteView } from "./bot-memory-contracts";
 
 /** One note's delete control: asking to confirm, deleting, or failed. */
 export type BotNoteDeleteLocal =
   | { phase: "confirming" }
   | { phase: "deleting" }
-  | { phase: "failed"; error: BotNotesErrorCode };
+  | { phase: "failed"; error: BotMemoryErrorCode };
 
 /** The Memory section of the settings dialog. */
 export type BotMemoryState = {
   load: "loading" | "loaded" | "failed";
-  loadError: BotNotesErrorCode | null;
+  loadError: BotMemoryErrorCode | null;
   /** Newest first, as the route answers. */
   notes: BotNoteView[];
   limit: number;
@@ -19,13 +19,13 @@ export type BotMemoryState = {
 export type BotMemoryAction =
   | { type: "load-started" }
   | { type: "loaded"; payload: BotNotesPayload }
-  | { type: "load-failed"; error: BotNotesErrorCode }
+  | { type: "load-failed"; error: BotMemoryErrorCode }
   | { type: "delete-asked"; noteId: string }
   | { type: "delete-cancelled"; noteId: string }
   | { type: "delete-started"; noteId: string }
   /** Gone either way: deleted now, or already forgotten. */
   | { type: "delete-succeeded"; noteId: string }
-  | { type: "delete-failed"; noteId: string; error: BotNotesErrorCode };
+  | { type: "delete-failed"; noteId: string; error: BotMemoryErrorCode };
 
 export const initialBotMemoryState: BotMemoryState = {
   load: "loading",

@@ -7,7 +7,7 @@ import { TimeDisplay } from "@/components/shared/time-display";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-import { botThreadSummaryErrorCopy } from "./bot-summary-contracts";
+import { botMemoryErrorCopy } from "./bot-memory-contracts";
 import type { BotThreadSummaryState } from "./bot-summary-state";
 
 export type BotSummaryPanelProps = {
@@ -76,7 +76,7 @@ export function BotSummaryPanel(props: BotSummaryPanelProps) {
           <p className="text-sm text-foreground" role="alert">
             {state.loadError === "not_found"
               ? `${botName}’s summary isn’t available.`
-              : `Couldn’t load ${botName}’s summary. ${botThreadSummaryErrorCopy(state.loadError ?? "server")}`}
+              : `Couldn’t load ${botName}’s summary. ${botMemoryErrorCopy(state.loadError ?? "server")}`}
           </p>
           {state.loadError === "not_found" ? null : (
             <Button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
@@ -165,7 +165,7 @@ export function BotSummaryPanel(props: BotSummaryPanelProps) {
           </div>
           {state.clear.phase === "failed" ? (
             <p className="text-xs text-foreground" role="alert">
-              Couldn’t clear the summary. {botThreadSummaryErrorCopy(state.clear.error)}
+              Couldn’t clear the summary. {botMemoryErrorCopy(state.clear.error)}
             </p>
           ) : null}
         </div>
