@@ -12,11 +12,6 @@ const factory = {
   status: "active" as const,
   canManage: true,
 };
-/** The live default pipeline, which the published release may no longer match. */
-const livePipeline: Record<string, unknown> = {
-  pipelines: { id: "pipeline" },
-  pipeline_stages: [{ name: "Plan" }, { name: "Build" }],
-};
 
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -34,15 +29,7 @@ vi.mock("@/features/factory-workflows/authoring-page-data", () => ({
     currentMember: { role: "owner" },
     factories: [factory],
     factory,
-    supabase: {
-      from: (table: string) => {
-        const result = Promise.resolve({ data: livePipeline[table], error: null });
-        const query: Record<string, unknown> = { then: result.then.bind(result) };
-        for (const method of ["select", "eq", "is", "order", "maybeSingle"])
-          query[method] = () => query;
-        return query;
-      },
-    },
+    supabase: {},
     workspaceId: "119a0000-0000-4000-8000-000000000002",
   }),
 }));
@@ -100,7 +87,6 @@ describe("Workflows page default workflow", () => {
     });
     const html = await visit();
     expect(html).toContain("Spec → Ship · Each stage waits for approval");
-    expect(html).not.toContain("Plan → Build");
   });
 
   it.each([
@@ -114,8 +100,6 @@ describe("Workflows page default workflow", () => {
     fail();
     const html = await visit();
     expect(html).toContain("Couldn’t load the published stages");
-    expect(html).not.toContain("Plan → Build");
-    expect(html).not.toContain("Stages not configured");
   });
 
   it("claims no stages before the first release", async () => {

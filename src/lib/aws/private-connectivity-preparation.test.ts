@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(
-  new URL("../../../scripts/prepare-aws-private-connectivity.mjs", import.meta.url),
-);
+import { array, runOffline, type Statement } from "./policy-script.fixtures";
+
 const inputs = {
   "account-id": "123456789012",
   region: "us-west-2",
@@ -18,13 +15,6 @@ const inputs = {
 const argsFor = (values: Record<string, string>) =>
   Object.entries(values).flatMap(([key, value]) => [`--${key}`, value]);
 const args = argsFor(inputs);
-const array = (value: string | string[]) => (Array.isArray(value) ? value : [value]);
-type Statement = {
-  Effect: string;
-  Action: string | string[];
-  Resource: string | string[];
-  Condition: Record<string, Record<string, string | string[]>>;
-};
 const arn = `arn:aws:ec2:${inputs.region}:${inputs["account-id"]}:`;
 const vpc = `${arn}vpc/${inputs["vpc-id"]}`;
 const owned = {
@@ -36,13 +26,8 @@ const requested = {
   "aws:RequestTag/Component": "private-connectivity",
 };
 
-function render(parameters = args, env: NodeJS.ProcessEnv = { NODE_ENV: "test", PATH: "" }) {
-  return spawnSync(process.execPath, [script, ...parameters], {
-    encoding: "utf8",
-    timeout: 5000,
-    env,
-  });
-}
+const render = (parameters = args, env?: Record<string, string>) =>
+  runOffline("prepare-aws-private-connectivity.mjs", parameters, env);
 
 function statements() {
   const result = render();
@@ -148,8 +133,6 @@ describe("private connectivity policy preparation", () => {
 
   it("ignores ambient credentials and account configuration", () => {
     const result = render(args, {
-      NODE_ENV: "test",
-      PATH: "",
       AWS_PROFILE: "unrelated",
       AWS_REGION: "cn-north-1",
       AWS_ACCESS_KEY_ID: "must-not-appear",
@@ -294,7 +277,6 @@ describe("private connectivity ownership boundaries", () => {
     expect(group.Resource).toBe(`${arn}security-group/*`);
     expect(group.Condition.StringEquals).toMatchObject(owned);
     expect(group.Condition.ArnEquals).toEqual({ "ec2:Vpc": vpc });
-    expect(array(group.Action)).toContain("ec2:RevokeSecurityGroupEgress");
     const updates = statements().find(
       (s) =>
         array(s.Action).includes("ec2:ModifySecurityGroupRules") &&

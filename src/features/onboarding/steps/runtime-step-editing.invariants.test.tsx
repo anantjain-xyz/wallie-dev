@@ -3,8 +3,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import fc from "fast-check";
 import { useState } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { onboardingData, repository } from "@/features/onboarding/fixtures";
@@ -17,17 +18,7 @@ import {
   getRecommendedAgentModel,
 } from "@/lib/agent-config/contracts";
 
-beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: () => undefined,
-  });
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+setUpOverlayDom();
 
 let footer: OnboardingStepActionState | null = null;
 let answerSave: ((answer: Response | Error) => void) | null = null;

@@ -146,6 +146,7 @@ describe("LinearConnectorPolicies", () => {
             stateIds: [...last.stateIds].sort(),
           });
           expect(sent.labelId ?? null).toBe(last.labelId);
+          expect(screen.getByText("New sessions from Linear issues are off.")).toBeTruthy();
         } finally {
           cleanup();
         }

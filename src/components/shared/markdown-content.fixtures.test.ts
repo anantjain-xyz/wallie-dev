@@ -11,10 +11,6 @@ import {
   ARTIFACT_FIXTURE_PLAIN_TEXT,
 } from "../../../test/fixtures/artifact-fixtures";
 
-function render(markdown: string): string {
-  return renderMarkdownToHtml(markdown);
-}
-
 function renderReader(markdown: string): string {
   return renderToStaticMarkup(
     createElement(MarkdownContent, { html: renderMarkdown(markdown).bodyHtml }),
@@ -23,7 +19,7 @@ function renderReader(markdown: string): string {
 
 describe("MarkdownContent fixtures", () => {
   it("renders every supported Markdown element with document hierarchy", () => {
-    const html = render(ARTIFACT_FIXTURE_FULL_MARKDOWN);
+    const html = renderMarkdownToHtml(ARTIFACT_FIXTURE_FULL_MARKDOWN);
 
     expect(html).toContain('class="artifact-content"');
     expect(html).toContain('class="artifact-heading-1"');
@@ -50,7 +46,7 @@ describe("MarkdownContent fixtures", () => {
   });
 
   it("strips hostile content while preserving readable text", () => {
-    const html = render(ARTIFACT_FIXTURE_HOSTILE);
+    const html = renderMarkdownToHtml(ARTIFACT_FIXTURE_HOSTILE);
     expect(html).not.toContain("<script");
     expect(html).not.toContain("onerror");
     expect(html).not.toContain("javascript:");
@@ -58,14 +54,15 @@ describe("MarkdownContent fixtures", () => {
     expect(html).not.toContain("<img");
     expect(html).toContain("Hello");
     expect(html).toContain('href="https://attacker.example/track.png"');
+    expect(html).toContain("🖼 track");
   });
 
   it("handles empty Markdown without crashing", () => {
-    expect(render(ARTIFACT_FIXTURE_EMPTY)).toContain('class="artifact-content"');
+    expect(renderMarkdownToHtml(ARTIFACT_FIXTURE_EMPTY)).toContain('class="artifact-content"');
   });
 
   it("renders plain text as a paragraph", () => {
-    const html = render(ARTIFACT_FIXTURE_PLAIN_TEXT);
+    const html = renderMarkdownToHtml(ARTIFACT_FIXTURE_PLAIN_TEXT);
     expect(html).toContain("<p");
     expect(html).toContain("Just a plain-text artifact");
   });

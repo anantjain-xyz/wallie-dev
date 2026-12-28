@@ -15,8 +15,7 @@ const erasedAt = "2026-11-19T17:01:00+00:00";
 const url = `/api/sessions/${sessionId}/retained-content`;
 
 function setup(canErase: boolean, fail = false) {
-  const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
-    if (init?.method !== "DELETE") return Response.json({ archivedAt, erasedAt: null, canErase });
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => {
     if (fail) return Response.json({ error: "The archive changed." }, { status: 409 });
     return Response.json({ archivedAt, erasedAt, canErase: false });
   });

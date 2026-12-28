@@ -7,11 +7,9 @@ describe("telemetry route privacy", () => {
     expect(routeTemplateForPath("/w/acme-corp/sessions/42")).toBe(
       "/w/[workspaceSlug]/sessions/[sessionNumber]",
     );
-    const sanitized = sanitizeTelemetryUrl(
-      "https://wallie.dev/w/acme-corp/sessions/42?title=secret#artifact",
-    );
-    expect(sanitized).toBe("https://wallie.dev/w/[workspaceSlug]/sessions/[sessionNumber]");
-    expect(sanitized).not.toMatch(/acme-corp|42|secret|artifact/);
+    expect(
+      sanitizeTelemetryUrl("https://wallie.dev/w/acme-corp/sessions/42?title=secret#artifact"),
+    ).toBe("https://wallie.dev/w/[workspaceSlug]/sessions/[sessionNumber]");
   });
 
   it("keeps the factory connectors page as a template without its factory query", () => {

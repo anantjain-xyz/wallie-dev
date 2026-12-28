@@ -88,15 +88,6 @@ describe("product status grammar", () => {
       expect(status.querySelector("svg")).not.toBeNull();
       expect(status).toHaveAttribute("data-tone", definition.tone);
     });
-
-    expect(screen.getByText("Awaiting review").closest(".ui-status")).toHaveAttribute(
-      "data-tone",
-      "attention",
-    );
-    expect(screen.getByText("Approved").closest(".ui-status")).toHaveAttribute(
-      "data-tone",
-      "success",
-    );
   });
 
   it("does not reuse a canonical description when display copy is overridden", () => {

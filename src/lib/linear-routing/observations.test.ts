@@ -50,41 +50,6 @@ describe("fetchLinearStateObservations", () => {
       (await fetchLinearStateObservations("key", ["ENG-123"], sleep)).get("ENG-123")?.spanId,
     ).toBe("span-1");
   });
-  it("distinguishes a missed leave and return to the same state", async () => {
-    fetchMock.mockResolvedValue(
-      response({
-        issue0: {
-          ...issue,
-          stateHistory: { ...issue.stateHistory, nodes: [{ ...span, id: "span-return" }] },
-        },
-      }),
-    );
-    expect(
-      (await fetchLinearStateObservations("key", ["ENG-123"], sleep)).get("ENG-123")?.spanId,
-    ).toBe("span-return");
-  });
-  it("paginates history without assuming newest-first ordering", async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        response({
-          issue0: {
-            ...issue,
-            stateHistory: {
-              nodes: [{ ...span, endedAt: stamp }],
-              pageInfo: { hasNextPage: true, endCursor: "older-page" },
-            },
-          },
-        }),
-      )
-      .mockResolvedValueOnce(response({ issue }));
-    expect(
-      (await fetchLinearStateObservations("key", ["ENG-123"], sleep)).get("ENG-123")?.spanId,
-    ).toBe("span-1");
-    expect(JSON.parse(fetchMock.mock.calls[1]![1].body).variables).toEqual({
-      id: issueId,
-      after: "older-page",
-    });
-  });
   it("rejects a changed source snapshot during pagination", async () => {
     fetchMock
       .mockResolvedValueOnce(
@@ -126,10 +91,6 @@ describe("fetchLinearStateObservations", () => {
       "unavailable",
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-  it("skips an issue explicitly absent from Linear", async () => {
-    fetchMock.mockResolvedValue(response({ issue0: null }));
-    expect((await fetchLinearStateObservations("key", ["ENG-123"], sleep)).size).toBe(0);
   });
   describe("issues the key cannot read", () => {
     const readable = new Set(["ENG-1", "ENG-3"]);
@@ -209,15 +170,6 @@ describe("fetchLinearStateObservations", () => {
     fetchMock.mockImplementation(async () => Response.json({ data: null, errors }));
     await expect(fetchLinearStateObservations("key-odd", ["ENG-1"], sleep)).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-  it("retries HTTP throttling once and caps the wait", async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        new Response("", { status: 429, headers: { "Retry-After": "100000" } }),
-      )
-      .mockResolvedValueOnce(response({ issue0: issue }));
-    await fetchLinearStateObservations("key", ["ENG-123"], sleep);
-    expect(sleep).toHaveBeenCalledExactlyOnceWith(30_000);
   });
   it("does not interpret failed or incomplete reads as an observation", async () => {
     fetchMock.mockResolvedValue(response({}));

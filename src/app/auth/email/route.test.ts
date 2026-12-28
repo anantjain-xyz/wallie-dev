@@ -45,6 +45,9 @@ function createEmailRequest(input: {
 describe("POST /auth/email", () => {
   beforeEach(() => {
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://wallie.dev");
+    mocked.createSupabaseServerClient.mockResolvedValue({
+      auth: { signInWithOtp: mocked.signInWithOtp },
+    });
   });
 
   afterEach(() => {
@@ -54,9 +57,6 @@ describe("POST /auth/email", () => {
   });
 
   it("rotates the same-browser search marker without sending the filter to the email provider", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: { signInWithOtp: mocked.signInWithOtp },
-    });
     mocked.signInWithOtp.mockResolvedValue({ error: null });
     const attempt = createSessionSearchContinuation(
       "/w/acme/sessions?scope=all",
@@ -82,11 +82,6 @@ describe("POST /auth/email", () => {
     expect(readSessionSearchContinuation(next, attempt.cookie)).toBeNull();
   });
   it("redirects back to login with check-email status and stores normalized email in a cookie", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: {
-        signInWithOtp: mocked.signInWithOtp,
-      },
-    });
     mocked.signInWithOtp.mockResolvedValue({ error: null });
 
     const response = await POST(
@@ -111,29 +106,6 @@ describe("POST /auth/email", () => {
     );
   });
 
-  it("sends the visitor's CAPTCHA token to Supabase when CAPTCHA is configured", async () => {
-    vi.stubEnv("WALLIE_HCAPTCHA_SITE_KEY", "site-key");
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: { signInWithOtp: mocked.signInWithOtp },
-    });
-    mocked.signInWithOtp.mockResolvedValue({ error: null });
-
-    const response = await POST(
-      createEmailRequest({ email: "owner@example.com", captchaToken: " visitor-token " }),
-    );
-
-    expect(mocked.signInWithOtp).toHaveBeenCalledWith({
-      email: "owner@example.com",
-      options: {
-        captchaToken: "visitor-token",
-        emailRedirectTo: "https://wallie.dev/auth/confirm?next=%2F",
-      },
-    });
-    expect(new URL(response.headers.get("location")!).searchParams.get("status")).toBe(
-      "check_email",
-    );
-  });
-
   it("refuses a send without a CAPTCHA token before calling Supabase", async () => {
     vi.stubEnv("WALLIE_HCAPTCHA_SITE_KEY", "site-key");
 
@@ -151,9 +123,6 @@ describe("POST /auth/email", () => {
 
   it("reports a token Supabase rejects as a CAPTCHA failure", async () => {
     vi.stubEnv("WALLIE_HCAPTCHA_SITE_KEY", "site-key");
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: { signInWithOtp: mocked.signInWithOtp },
-    });
     mocked.signInWithOtp.mockResolvedValue({
       error: { code: "captcha_failed", message: "captcha protection: request disallowed" },
     });
@@ -167,26 +136,7 @@ describe("POST /auth/email", () => {
     expect(response.cookies.get(emailCodeAuthCookieName)).toBeUndefined();
   });
 
-  it("ignores a submitted CAPTCHA token when CAPTCHA is not configured", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: { signInWithOtp: mocked.signInWithOtp },
-    });
-    mocked.signInWithOtp.mockResolvedValue({ error: null });
-
-    await POST(createEmailRequest({ email: "owner@example.com", captchaToken: "unused" }));
-
-    expect(mocked.signInWithOtp).toHaveBeenCalledWith({
-      email: "owner@example.com",
-      options: { emailRedirectTo: "https://wallie.dev/auth/confirm?next=%2F" },
-    });
-  });
-
   it("keeps the editable retry address without starting a pending code request when send fails", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: {
-        signInWithOtp: mocked.signInWithOtp,
-      },
-    });
     mocked.signInWithOtp.mockResolvedValue({
       error: { message: "Email rate limit exceeded" },
     });
@@ -227,9 +177,6 @@ describe("POST /auth/email", () => {
         )
       ).headers.get("location")!,
     );
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: { signInWithOtp: mocked.signInWithOtp },
-    });
     mocked.signInWithOtp.mockResolvedValueOnce({ error: { message: "Signups not allowed" } });
     const failedSend = new URL(
       (

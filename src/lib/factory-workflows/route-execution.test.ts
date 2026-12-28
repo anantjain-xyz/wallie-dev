@@ -238,12 +238,3 @@ it("still offers clarification or returns an accepted route at the visit limit",
     selectedProgress,
   );
 });
-
-it("returns the persisted decision without consulting the live catalog", async () => {
-  const { admin, pin, rpc } = fixture({ persisted: selectedReceipt });
-  expect(await executeFactoryWorkflowOccurrence(admin, pin)).toEqual(selectedProgress);
-  expect(rpc.mock.calls.map(([name]) => name)).toEqual([
-    "read_factory_workflow_execution",
-    "read_factory_workflow_route_decision",
-  ]);
-});

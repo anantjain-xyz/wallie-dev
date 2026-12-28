@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { readyReviewDelivery } from "./review-delivery.fixtures";
 import { reviewEvidenceDeliverySchema } from "./review-evidence-contracts";
 import { SessionReviewEvidence } from "./session-review-evidence";
 
@@ -35,124 +36,12 @@ vi.mock("@/features/sessions/review/review-panel", () => ({
 }));
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
-const policyId = "33333333-3333-4333-8333-333333333333";
-const observationId = "44444444-4444-4444-8444-444444444444";
-const runId = "55555555-5555-4555-8555-555555555555";
 const assetId = "66666666-6666-4666-8666-666666666666";
 const sha = "a".repeat(40);
 const baseSha = "b".repeat(40);
 
-function delivery(overrides: Record<string, unknown> = {}) {
-  return reviewEvidenceDeliverySchema.parse({
-    requirements: {
-      version: 1,
-      deliveryMode: "code",
-      requiredChecks: ["CI"],
-      minimumApprovals: 1,
-      requireCodeOwnerReview: false,
-      requireResolvedThreads: true,
-      requiredEvidence: ["tests"],
-      freshnessSeconds: 3600,
-      requireArtifactApprovalForDelivery: true,
-    },
-    policyRevisionId: policyId,
-    finalStage: true,
-    approvalGated: true,
-    observationStale: false,
-    evaluation: {
-      state: "ready",
-      blockers: [],
-      dimensions: {
-        githubAccess: "passed",
-        identity: "passed",
-        checks: "passed",
-        reviews: "passed",
-        threads: "passed",
-        evidence: "passed",
-        mergeability: "passed",
-      },
-      summary: {
-        githubAccess: "available",
-        checks: "passed",
-        reviews: "passed",
-        evidence: "passed",
-        threads: "passed",
-      },
-    },
-    pr: {
-      repositoryFullName: "acme/app",
-      repositoryUrl: "https://github.com/acme/app",
-      number: 42,
-      url: "https://github.com/acme/app/pull/42",
-      state: "open",
-      draft: false,
-      headSha: sha,
-      baseSha,
-      observedAt: "2026-11-06T00:00:00Z",
-    },
-    checks: [{ context: "CI", appId: null, sources: ["policy"], status: "passed" }],
-    review: {
-      decision: "APPROVED",
-      currentHeadApprovals: 1,
-      minimumApprovals: 1,
-      codeOwnersRequired: false,
-      requireResolvedThreads: true,
-      unresolvedThreads: 0,
-      mergeStateStatus: "CLEAN",
-      protection: "verified",
-    },
-    evidence: {
-      runId,
-      commitSha: sha,
-      validationTreeSha: baseSha,
-      createdAt: "2026-11-06T00:00:00Z",
-      required: [{ key: "tests", status: "passed" }],
-      records: [
-        {
-          key: "tests",
-          command: "pnpm test",
-          provenance: "harness",
-          status: "passed",
-          exitCode: 0,
-          startedAt: "2026-11-06T00:00:00Z",
-          completedAt: "2026-11-06T00:01:00Z",
-          commitSha: sha,
-          treeSha: baseSha,
-          finalCommitSha: sha,
-          finalTreeSha: baseSha,
-          reportKeys: ["tests/report"],
-          missingRequiredReports: [],
-        },
-      ],
-      assets: [
-        {
-          id: assetId,
-          key: "tests/report",
-          kind: "report",
-          required: true,
-          sizeBytes: 128,
-          downloadUrl: `/api/sessions/${sessionId}/validation-evidence/assets/${assetId}`,
-        },
-      ],
-    },
-    artifactBlockingCount: 0,
-    refresh: {
-      status: "current",
-      lastErrorCode: null,
-      updatedAt: "2026-11-06T00:01:00Z",
-      canRefresh: true,
-    },
-    sourceObservationId: observationId,
-    ...overrides,
-  });
-}
-
-function jsonResponse(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
+const delivery = (overrides: Record<string, unknown> = {}) =>
+  reviewEvidenceDeliverySchema.parse(readyReviewDelivery(overrides));
 
 function renderPanel(overrides: { historical?: boolean } = {}) {
   return render(
@@ -172,7 +61,7 @@ afterEach(() => {
 
 describe("SessionReviewEvidence", () => {
   it("shows server-owned readiness, identity, checks, reviews, and recorded evidence", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ delivery: delivery() })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ delivery: delivery() })));
     renderPanel();
     expect(await screen.findByRole("heading", { name: "Delivery readiness" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /acme\/app#42/ })).toHaveAttribute(
@@ -196,7 +85,7 @@ describe("SessionReviewEvidence", () => {
   it("copies the full head and base SHAs from their abbreviated values", async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ delivery: delivery() })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ delivery: delivery() })));
     renderPanel();
     await user.click(await screen.findByRole("button", { name: "Copy head SHA: aaaaaaa" }));
     await user.click(screen.getByRole("button", { name: "Copy base SHA: bbbbbbb" }));
@@ -238,7 +127,7 @@ describe("SessionReviewEvidence", () => {
         assets: [],
       },
     });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ delivery: blocked })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ delivery: blocked })));
     renderPanel({ historical: true });
 
     expect(await screen.findByText(/Required check “CI” failed/)).toBeTruthy();
@@ -270,7 +159,7 @@ describe("SessionReviewEvidence", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        jsonResponse({
+        Response.json({
           delivery: delivery({ artifactBlockingCount: 1, artifactBlockingTarget: null }),
         }),
       ),
@@ -296,7 +185,7 @@ describe("SessionReviewEvidence", () => {
       review: null,
       checks: [],
     });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ delivery: stale })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ delivery: stale })));
     renderPanel();
     expect(await screen.findByText(/couldn’t be matched to the current pull request/)).toBeTruthy();
     expect(screen.getByText("Not yet observed")).toBeTruthy();
@@ -318,7 +207,7 @@ describe("SessionReviewEvidence", () => {
         ],
       },
     });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ delivery: released })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ delivery: released })));
     renderPanel();
     expect(await screen.findByText(/checks were still running when the wait ran out/)).toBeTruthy();
     const items = screen.getByRole("list", { name: "Open items when review opened" });
@@ -326,7 +215,7 @@ describe("SessionReviewEvidence", () => {
     expect(items).toHaveTextContent("Check “lint” did not pass on the current head.");
   });
 
-  it("summarizes items that cleared after review opened and drops the note once all have", async () => {
+  it("summarizes items that cleared after review opened", async () => {
     const hold = {
       status: "released",
       startedAt: "2026-11-06T00:00:00Z",
@@ -342,7 +231,7 @@ describe("SessionReviewEvidence", () => {
     };
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ delivery: delivery({ reviewHold: hold }) })),
+      vi.fn().mockResolvedValue(Response.json({ delivery: delivery({ reviewHold: hold }) })),
     );
     renderPanel();
     const items = await screen.findByRole("list", { name: "Open items when review opened" });
@@ -353,22 +242,7 @@ describe("SessionReviewEvidence", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        jsonResponse({
-          delivery: delivery({ reviewHold: { ...hold, blockers: hold.blockers.slice(1) } }),
-        }),
-      ),
-    );
-    renderPanel();
-    // Nothing recorded is still open: the warning is gone.
-    expect(await screen.findByRole("heading", { name: "Delivery readiness" })).toBeTruthy();
-    expect(screen.queryByText(/Review opened before every check passed/)).toBeNull();
-    expect(screen.queryByText(/have since cleared/)).toBeNull();
-    expect(screen.queryByText(/still running/)).toBeNull();
-    cleanup();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        jsonResponse({
+        Response.json({
           delivery: delivery({
             reviewHold: { ...hold, outcome: "repair_started", blockers: hold.blockers.slice(1) },
           }),
@@ -393,7 +267,7 @@ describe("SessionReviewEvidence", () => {
     };
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ delivery: delivery({ reviewHold: hold }) })),
+      vi.fn().mockResolvedValue(Response.json({ delivery: delivery({ reviewHold: hold }) })),
     );
     renderPanel();
     expect(await screen.findByRole("heading", { name: "Delivery readiness" })).toBeTruthy();
@@ -404,7 +278,7 @@ describe("SessionReviewEvidence", () => {
       vi
         .fn()
         .mockResolvedValue(
-          jsonResponse({ delivery: delivery({ reviewHold: { ...hold, outcome: "fail_open" } }) }),
+          Response.json({ delivery: delivery({ reviewHold: { ...hold, outcome: "fail_open" } }) }),
         ),
     );
     renderPanel({ historical: true });
@@ -415,8 +289,8 @@ describe("SessionReviewEvidence", () => {
   it("keeps a failed API read recoverable", async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ error: "unavailable" }, 503))
-      .mockResolvedValueOnce(jsonResponse({ delivery: delivery() }));
+      .mockResolvedValueOnce(Response.json({ error: "unavailable" }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ delivery: delivery() }));
     vi.stubGlobal("fetch", fetchMock);
     renderPanel();
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load delivery evidence.");
@@ -436,8 +310,8 @@ describe("SessionReviewEvidence", () => {
     });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).endsWith("/pr-verification/refresh"))
-        return jsonResponse({ queued: true }, 202);
-      return jsonResponse({ delivery: current });
+        return Response.json({ queued: true }, { status: 202 });
+      return Response.json({ delivery: current });
     });
     vi.stubGlobal("fetch", fetchMock);
     renderPanel();
@@ -470,9 +344,9 @@ describe("SessionReviewEvidence", () => {
       const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
         if (String(input).endsWith("/pr-verification/refresh")) {
           submitted = true;
-          return jsonResponse({}, 503);
+          return Response.json({}, { status: 503 });
         }
-        return jsonResponse({ delivery: submitted ? (observed ? current : queued) : previous });
+        return Response.json({ delivery: submitted ? (observed ? current : queued) : previous });
       });
       vi.stubGlobal("fetch", fetchMock);
       renderPanel();

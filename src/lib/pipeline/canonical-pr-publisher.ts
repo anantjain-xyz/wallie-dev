@@ -49,13 +49,12 @@ export async function publishCanonicalPullRequest(
   if (epoch.pr_state === "closed" || epoch.pr_state === "merged")
     throw new Error("Canonical PR requires an explicit successor.");
   const repository = await resolveSourceDeliveryRepository(admin, epoch, signal);
-  if (
-    repository.repositoryNumericId !== epoch.github_repository_id ||
-    repository.delivery.repository_full_name !== epoch.repository_full_name
-  )
+  if (repository.repositoryNumericId !== epoch.github_repository_id)
     throw new Error("Canonical PR repository identity changed.");
+  // The epoch keeps the name it was created with; GitHub is called by the current one.
+  const repositoryFullName = repository.delivery.repository_full_name;
   const api = createCanonicalPrApi({
-    repositoryFullName: epoch.repository_full_name,
+    repositoryFullName,
     repositoryNumericId: epoch.github_repository_id,
     branchName: epoch.branch_name,
     baseBranch: epoch.base_branch,
@@ -130,7 +129,7 @@ export async function publishCanonicalPullRequest(
           expectedHeadSha: operation.expected_head_sha,
           expectedFenceSha: operation.expected_fence_sha,
           desiredFenceSha: operation.desired_fence_sha,
-          remoteUrl: `https://github.com/${epoch.repository_full_name}.git`,
+          remoteUrl: `https://github.com/${repositoryFullName}.git`,
           token: repository.token,
           signal,
           beforePush: async () => {

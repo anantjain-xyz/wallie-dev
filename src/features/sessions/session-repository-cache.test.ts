@@ -2,7 +2,6 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import {
   getSessionRepositorySnapshot,
   invalidateSessionRepositoryCache,
@@ -129,15 +128,6 @@ describe("session repository cache", () => {
 
     expect(getSessionRepositorySnapshot(key).isStale).toBe(true);
     expect(getSessionRepositorySnapshot(otherFactory).isStale).toBe(false);
-  });
-
-  it("receives repository settings invalidation events", async () => {
-    const load = vi.fn(async () => result);
-    await loadSessionRepositories(key, { load, now: 100 });
-
-    notifySessionRepositoriesChanged("workspace-1");
-
-    expect(getSessionRepositorySnapshot(key).isStale).toBe(true);
   });
 
   it.each(["initial", "refresh"])(

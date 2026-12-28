@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { SessionWalliePanel } from "@/features/wallie/session-wallie-panel";
+import { panelRun, runRow, sessionData } from "@/features/wallie/session-wallie-panel.fixtures";
 import type { WallieRun, WallieSessionData } from "@/features/wallie/types";
 
 vi.mock("@/lib/supabase/deferred-browser", async (importOriginal) => ({
@@ -14,13 +15,7 @@ vi.mock("@/lib/supabase/deferred-browser", async (importOriginal) => ({
 const now = "2026-07-18T13:30:00.000Z";
 const PHASES = ["in_progress", "awaiting_review", "approved", "rejected"] as const;
 const STATUSES = ["queued", "started", "running", "success", "error", "canceled"] as const;
-const repository = {
-  defaultBranch: "main",
-  fullName: "acme/wallie",
-  htmlUrl: "https://github.com/acme/wallie",
-  id: "repository-1",
-  isArchived: false,
-};
+const repository = sessionData([]).repository!;
 const connection = {
   connected: false,
   lastValidationError: null,
@@ -28,41 +23,18 @@ const connection = {
 } as const;
 
 function runOf(status: WallieRun["status"], overrides: Partial<WallieRun> = {}): WallieRun {
-  const isActive = ["queued", "started", "running"].includes(status);
+  const finished = !["queued", "started", "running"].includes(status);
   return {
-    attemptCount: 1,
-    branchName: null,
-    canCancel: isActive,
-    canRetry: status === "error" || status === "canceled",
-    captureAttemptCount: 1,
-    createdAt: "2026-07-18T12:50:00.000Z",
-    finishedAt: isActive ? null : "2026-07-18T13:00:00.000Z",
-    id: "current",
-    isActive,
-    isTerminal: !isActive,
-    lastActivityAt: "2026-07-18T13:29:00.000Z",
-    messages: [],
-    modelName: "gpt-5",
-    modelProvider: "codex",
-    requestedByMember: null,
-    requestedByMemberId: null,
-    runType: "code",
-    sandboxId: null,
-    sandboxProvider: null,
-    startedAt: "2026-07-18T12:55:00.000Z",
-    stageId: "build",
-    stageName: "Build",
-    stageSlug: "build",
-    status,
-    updatedAt: "2026-07-18T13:00:00.000Z",
-    usage: {
-      inputTokens: null,
-      outputTokens: null,
-      totalCostUsd: null,
-      tokenProvenance: "unavailable",
-      costProvenance: "unavailable",
-      finalized: true,
-    },
+    ...panelRun(
+      runRow(1, {
+        created_at: "2026-07-18T12:50:00.000Z",
+        finished_at: finished ? "2026-07-18T13:00:00.000Z" : null,
+        id: "current",
+        last_activity_at: "2026-07-18T13:29:00.000Z",
+        started_at: "2026-07-18T12:55:00.000Z",
+        status,
+      }),
+    ),
     ...overrides,
   };
 }
@@ -79,18 +51,11 @@ function withPanel(
 ) {
   const view = render(
     <SessionWalliePanel
-      initialData={{
-        loadedMessageRunIds: [],
-        mode: "code",
-        nextRunCursor: null,
-        repository,
-        requiresVercelSandbox: false,
-        runs: input.runs,
+      initialData={sessionData(input.runs, {
         stallTimeoutMs: 900_000,
         vercelSandboxConnection: connection,
-        workspaceMembers: [],
         ...input.data,
-      }}
+      })}
       initialNow={now}
       presentation={{
         currentStage: { id: "build", name: "Build", phaseStatus: input.phaseStatus },

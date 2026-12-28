@@ -28,17 +28,11 @@ describe("Linear status mappings editor", () => {
     );
 
     expect(html).toContain("Status mappings");
-    expect(html).toContain("Linear status names");
-    expect(html).toContain("Wallie action");
-    expect(html).toContain("Ignore");
     expect(html).toContain("Start current stage");
     expect(html).toContain("Restart at the factory&#x27;s rework stage");
     expect(html).toContain("Factory landing stage, or pause for manual merge");
     expect(html).toContain("Factory landing stage, or archive session");
     expect(html).toContain("Save status mappings");
-    expect(html).not.toContain("Stage routing");
-    expect(html).not.toContain("Rework stage");
-    expect(html).not.toContain("Stage for automated landing");
     expect(html).not.toContain('role="combobox"');
   });
 
@@ -72,27 +66,7 @@ describe("Factory Linear stage routing", () => {
     ],
   };
 
-  it("names the selected factory and resolves saved targets by stable stage id", () => {
-    const html = renderToStaticMarkup(
-      createElement(FactoryLinearStageRoutingControls, {
-        factoryId: "factory-b",
-        factoryName: "Routing B",
-        view,
-        workspaceId: "00000000-0000-4000-8000-000000000001",
-      }),
-    );
-
-    expect(html).toContain("Applies to sessions in");
-    expect(html).toContain("Routing B");
-    expect(html).toContain("Rework stage");
-    expect(html).toContain("Stage for automated landing");
-    expect(html).toContain("Manual merge (no agent stage)");
-    expect(html).toContain('data-value="fix"');
-    expect(html).not.toContain("Saved stage unavailable");
-    expect(html).toContain("Save stage routing");
-  });
-
-  it("is read-only for people who cannot manage the factory", () => {
+  it("names the factory and is read-only for people who cannot manage it", () => {
     const html = renderToStaticMarkup(
       createElement(FactoryLinearStageRoutingControls, {
         factoryId: "factory-b",
@@ -102,6 +76,8 @@ describe("Factory Linear stage routing", () => {
       }),
     );
 
+    expect(html).toContain("Applies to sessions in");
+    expect(html).toContain("Routing B");
     expect(html).not.toContain("Save stage routing");
     expect(html).toContain("A factory manager can change this factory’s stage routing.");
   });

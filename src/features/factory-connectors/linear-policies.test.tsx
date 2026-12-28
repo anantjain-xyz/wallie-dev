@@ -119,13 +119,18 @@ function fixture({
   return writes;
 }
 
-it("says why intake is off after a release and turns it on again when the rules are saved", async () => {
-  const writes = fixture({ enabled: false });
+async function openPolicies(options?: Parameters<typeof fixture>[0]) {
+  const writes = fixture(options);
   const user = userEvent.setup();
   render(
     <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
   );
   await user.click(screen.getByText("Linear routing and outcomes"));
+  return { user, writes };
+}
+
+it("says why intake is off after a release and turns it on again when the rules are saved", async () => {
+  const { user, writes } = await openPolicies({ enabled: false });
 
   expect(await screen.findByText(/turns off .* when the factory release changes/i)).toBeVisible();
   const intake = screen.getByRole("checkbox", { name: "Start sessions from matching issues" });
@@ -153,12 +158,7 @@ it("says why intake is off after a release and turns it on again when the rules 
 
 // Rules reported off can still be stored on, and going back a release would resume them.
 it("keeps intake off for good with saved filters that could not be verified", async () => {
-  const writes = fixture({ enabled: false, savedState: savedStateId });
-  const user = userEvent.setup();
-  render(
-    <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
-  );
-  await user.click(screen.getByText("Linear routing and outcomes"));
+  const { user, writes } = await openPolicies({ enabled: false, savedState: savedStateId });
   await user.click(await screen.findByRole("button", { name: "Save issue rules" }));
 
   await screen.findByText("New sessions from Linear issues are off.");
@@ -168,12 +168,7 @@ it("keeps intake off for good with saved filters that could not be verified", as
 });
 
 it("keeps an unavailable saved state and retries labels without losing the intake draft", async () => {
-  const writes = fixture({ failLabels: true, savedState: savedStateId });
-  const user = userEvent.setup();
-  render(
-    <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
-  );
-  await user.click(screen.getByText("Linear routing and outcomes"));
+  const { user, writes } = await openPolicies({ failLabels: true, savedState: savedStateId });
 
   const states = await screen.findByRole("button", { name: "Linear statuses 1 selected" });
   await user.click(states);
@@ -236,12 +231,7 @@ it("keeps an unavailable saved state and retries labels without losing the intak
 });
 
 it("clears the label with the keyboard without resetting the workflow-state error", async () => {
-  const writes = fixture({ failLabels: true, savedState: savedStateId });
-  const user = userEvent.setup();
-  render(
-    <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
-  );
-  await user.click(screen.getByText("Linear routing and outcomes"));
+  const { user, writes } = await openPolicies({ failLabels: true, savedState: savedStateId });
   await screen.findByRole("button", { name: "Retry issue labels lookup" });
   const picker = screen.getByRole("combobox", { name: "Issue label (optional)" });
   const states = screen.getByRole("button", { name: "Linear statuses 1 selected" });
@@ -284,45 +274,8 @@ it("clears the label with the keyboard without resetting the workflow-state erro
   ]);
 });
 
-it("keeps the saved intake filters when disabling after changing the label draft", async () => {
-  const writes = fixture();
-  const user = userEvent.setup();
-  render(
-    <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
-  );
-  await user.click(screen.getByText("Linear routing and outcomes"));
-  const picker = await screen.findByRole("combobox", { name: "Issue label (optional)" });
-  await within(picker).findByText("Wallie · Linear workspace label");
-  await user.click(picker);
-  await user.click(screen.getByRole("option", { name: "No label filter" }));
-  expect(picker).toHaveTextContent("No label filter");
-  expect(writes).toEqual([]);
-
-  await user.click(screen.getByRole("checkbox", { name: "Start sessions from matching issues" }));
-  await user.click(screen.getByRole("button", { name: "Turn off issue intake" }));
-  await screen.findByText("New sessions from Linear issues are off.");
-  expect(writes).toEqual([
-    {
-      url: `${endpoint}/linear-discovery/${resource.id}`,
-      command: {
-        enabled: false,
-        expectedRevision: 2,
-        mappingRevision: 4,
-        stateIds: [starting.id],
-        labelId: label.id,
-        serviceActorId: id(10),
-      },
-    },
-  ]);
-});
-
 it("preselects the sole project team and focuses the destination for a duplicate state", async () => {
-  const writes = fixture();
-  const user = userEvent.setup();
-  render(
-    <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
-  );
-  await user.click(screen.getByText("Linear routing and outcomes"));
+  const { user, writes } = await openPolicies();
   await user.click(
     await screen.findByRole("checkbox", { name: "Change issue status after final approval" }),
   );
@@ -398,12 +351,7 @@ it("preselects the sole project team and focuses the destination for a duplicate
 });
 
 it("validates the team on Save and resets the state choices and errors when the team changes", async () => {
-  const writes = fixture({ teams: [team, alternateTeam] });
-  const user = userEvent.setup();
-  render(
-    <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
-  );
-  await user.click(screen.getByText("Linear routing and outcomes"));
+  const { user, writes } = await openPolicies({ teams: [team, alternateTeam] });
   await user.click(
     await screen.findByRole("checkbox", { name: "Change issue status after final approval" }),
   );
@@ -498,12 +446,7 @@ it("validates the team on Save and resets the state choices and errors when the 
 });
 
 it("keeps the unavailable starting ID and clears both errors only when From changes", async () => {
-  const writes = fixture({ savedFromState: savedStateId });
-  const user = userEvent.setup();
-  render(
-    <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
-  );
-  await user.click(screen.getByText("Linear routing and outcomes"));
+  const { user, writes } = await openPolicies({ savedFromState: savedStateId });
 
   const from = await screen.findByRole("combobox", { name: "Only if status is" });
   const to = screen.getByRole("combobox", { name: "Change status to" });
@@ -582,12 +525,10 @@ it("keeps the unavailable starting ID and clears both errors only when From chan
 });
 
 it("keeps an unavailable destination selected and validates it only on Save", async () => {
-  const writes = fixture({ savedFromState: starting.id, savedToState: savedStateId });
-  const user = userEvent.setup();
-  render(
-    <LinearConnectorPolicies factoryEndpoint={endpoint} onChanged={vi.fn()} resource={resource} />,
-  );
-  await user.click(screen.getByText("Linear routing and outcomes"));
+  const { user, writes } = await openPolicies({
+    savedFromState: starting.id,
+    savedToState: savedStateId,
+  });
 
   const to = await screen.findByRole("combobox", { name: "Change status to" });
   const save = screen.getByRole("button", { name: "Save update rules" });

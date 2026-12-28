@@ -262,7 +262,17 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
     expect(supabase.selects).toContain("runs");
   });
 
-  it("maps authors from post-reset runs only when older successful runs remain", async () => {
+  const postResetRun = {
+    created_at: "2026-06-08T09:50:00.000Z",
+    finished_at: "2026-06-08T10:00:05.000Z",
+    model_name: "gpt-5",
+    model_provider: "codex",
+    status: "success",
+  };
+  it.each([
+    { state: "successful", authorLabel: "Codex (gpt-5)", newerRuns: [postResetRun] },
+    { state: "not yet successful", authorLabel: "Agent", newerRuns: [] },
+  ])("never credits older runs when the post-reset run is $state", async (example) => {
     const supabase = buildSupabaseMock({
       artifactRows: [
         {
@@ -287,13 +297,7 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
           model_provider: "codex",
           status: "success",
         },
-        {
-          created_at: "2026-06-08T09:50:00.000Z",
-          finished_at: "2026-06-08T10:00:05.000Z",
-          model_name: "gpt-5",
-          model_provider: "codex",
-          status: "success",
-        },
+        ...example.newerRuns,
       ],
     });
     mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
@@ -304,54 +308,7 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
       artifacts: [
         {
           attempt: 1,
-          authorLabel: "Codex (gpt-5)",
-          changesRequested: false,
-          createdAt: "2026-06-08T10:00:00.000Z",
-          id: "artifact-1",
-          stageSlug: "build",
-          version: 1,
-        },
-      ],
-      latestFeedback: null,
-    });
-  });
-
-  it("returns Agent while the post-reset producing run is not yet marked success", async () => {
-    const supabase = buildSupabaseMock({
-      artifactRows: [
-        {
-          created_at: "2026-06-08T10:00:00.000Z",
-          id: "artifact-1",
-          stage_slug: "build",
-          version: 1,
-        },
-      ],
-      runRows: [
-        {
-          created_at: "2026-06-07T09:50:00.000Z",
-          finished_at: "2026-06-07T10:00:05.000Z",
-          model_name: "opus",
-          model_provider: "claude-code",
-          status: "success",
-        },
-        {
-          created_at: "2026-06-07T10:50:00.000Z",
-          finished_at: "2026-06-07T11:00:05.000Z",
-          model_name: "gpt-4.1",
-          model_provider: "codex",
-          status: "success",
-        },
-      ],
-    });
-    mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
-
-    const result = await GET(request("stage=build"), routeContext());
-    expect(result.status).toBe(200);
-    await expect(result.json()).resolves.toEqual({
-      artifacts: [
-        {
-          attempt: 1,
-          authorLabel: "Agent",
+          authorLabel: example.authorLabel,
           changesRequested: false,
           createdAt: "2026-06-08T10:00:00.000Z",
           id: "artifact-1",
@@ -551,52 +508,6 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
     );
   });
 
-  it.each(["latest=true", "version=1"])(
-    "loads the exact artifact after its selected stage is renamed (%s)",
-    async (selector) => {
-      const artifact = {
-        artifact_json: "# Review this original output",
-        created_at: "2026-06-07T10:00:00.000Z",
-        id: "artifact-before-rename",
-        stage_id: STAGE_ID,
-        stage_slug: "build",
-        version: 1,
-      };
-      const supabase = buildSupabaseMock({
-        artifactRows: [
-          {
-            ...artifact,
-            id: "wrong-stage",
-            stage_id: "another-stage",
-            stage_slug: "implement",
-            version: 2,
-          },
-          artifact,
-        ],
-        stageRow: { id: STAGE_ID, pipeline_id: PIPELINE_ID, slug: "implement" },
-      });
-      mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
-
-      const result = await GET(request(`stage=implement&${selector}`), routeContext());
-      expect(result.status).toBe(200);
-      await expect(result.json()).resolves.toMatchObject({
-        artifact: {
-          id: artifact.id,
-          stageSlug: "implement",
-          version: 1,
-          payload: artifact.artifact_json,
-        },
-      });
-      expect(artifact.stage_slug).toBe("build");
-      expect(supabase.tableFilters).toContainEqual(["session_artifacts", "stage_id", STAGE_ID]);
-      expect(supabase.tableFilters).toContainEqual([
-        "session_selected_stages",
-        "stage.pipeline_id",
-        PIPELINE_ID,
-      ]);
-    },
-  );
-
   it("keeps renamed-stage versions, feedback, and authors bound to the selected stage ID", async () => {
     const supabase = buildSupabaseMock({
       stageRow: { id: STAGE_ID, pipeline_id: PIPELINE_ID, slug: "implement" },
@@ -699,6 +610,7 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
   it.each([
     { current_artifact_id: "cccccccc-3333-4333-8333-333333333333", current_artifact_version: 1 },
     { current_artifact_id: CURRENT_ARTIFACT_ID, current_artifact_version: 2 },
+    { current_artifact_id: null, current_artifact_version: 1 },
   ])(
     "fails closed when the current pointer cannot identify its declared current tuple %#",
     async (pointer) => {
@@ -715,21 +627,6 @@ describe("GET /api/sessions/[sessionId]/artifacts", () => {
       const result = await GET(request("stage=build&latest=true"), routeContext());
       expect(result.status).toBe(409);
       await expect(result.json()).resolves.toMatchObject({ code: "review_artifact_unavailable" });
-    },
-  );
-
-  it.each(legacyDuplicateArtifacts)(
-    "loads the historical body deterministically by artifact ID $id",
-    async (artifact) => {
-      const supabase = buildSupabaseMock({ artifactRows: legacyDuplicateArtifacts });
-      mocked.createSupabaseServerClient.mockResolvedValue(supabase.client);
-      const result = await GET(request(`stage=build&artifactId=${artifact.id}`), routeContext());
-      expect(result.status).toBe(200);
-      await expect(result.json()).resolves.toMatchObject({
-        artifact: { id: artifact.id, payload: artifact.artifact_json },
-      });
-      expect(supabase.tableFilters).toContainEqual(["session_artifacts", "stage_id", STAGE_ID]);
-      expect(supabase.tableFilters).toContainEqual(["session_artifacts", "session_id", SESSION_ID]);
     },
   );
 

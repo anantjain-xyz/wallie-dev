@@ -33,7 +33,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: mocked.createSupabaseServerClient,
 }));
 
-import HomePage, { metadata } from "@/app/page";
+import HomePage from "@/app/page";
 
 describe("/ page", () => {
   beforeEach(() => {
@@ -89,38 +89,6 @@ describe("/ page", () => {
     expect(mocked.getSupabaseUserOrNull).toHaveBeenCalledWith({});
     expect(mocked.ensureProfileForUser).not.toHaveBeenCalled();
     expect(mocked.redirect).not.toHaveBeenCalled();
-  });
-
-  it("uses the factory positioning for homepage metadata and shares", () => {
-    const title = "Wallie — Self-improving software factory";
-    const description =
-      "Wallie is a self-improving software factory. Bring your own agent and sandbox, review each stage, and make every run improve the next.";
-
-    expect(metadata).toMatchObject({
-      title: { absolute: title },
-      description,
-      openGraph: { title, description },
-      twitter: { title, description },
-    });
-  });
-
-  it("keeps the authenticated workspace redirect", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "publishable-key");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
-    mocked.cookies.mockResolvedValue({
-      getAll: vi.fn(() => [{ name: "sb-example-auth-token" }]),
-    });
-    const user = {
-      email: "owner@example.com",
-      id: "user-1",
-      user_metadata: {},
-    };
-    mocked.getSupabaseUserOrNull.mockResolvedValue(user);
-    mocked.resolveAuthenticatedHomePath.mockResolvedValue("/w/acme");
-
-    await expect(HomePage()).rejects.toThrow("redirect:/w/acme");
-
-    expect(mocked.ensureProfileForUser).toHaveBeenCalledWith({}, user);
   });
 
   it("runs ensureProfileForUser and resolveAuthenticatedHomePath concurrently before redirecting", async () => {

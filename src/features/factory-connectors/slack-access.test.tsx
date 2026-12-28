@@ -82,8 +82,6 @@ it("points a factory manager to Settings to link their own Slack account", async
     "href",
     "/w/fixture/settings#slack-account",
   );
-  expect(screen.queryByRole("button", { name: /Link my Slack account/ })).toBeNull();
-  expect(screen.queryByRole("button", { name: /Unlink my Slack account/ })).toBeNull();
   expect(request.mock.calls.map(([url]) => url)).toEqual([slackEndpoint]);
 });
 

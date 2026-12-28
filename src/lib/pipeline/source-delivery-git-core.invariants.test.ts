@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { FakeSandbox } from "@/lib/sandbox/fake";
 
+import { git } from "../../../test/support/isolated-git";
 import { restoreAndPushSource } from "../../../test/support/source-delivery-git";
 import { captureCommittedSourceCheckpoint, type SourceCheckpoint } from "./source-checkpoint";
 import type { GitExecutor } from "./source-delivery-git-core";
@@ -19,8 +20,6 @@ const runId = "5ed4d0b8-0000-4000-8000-000000000001";
 
 const directory = mkdtempSync(join(tmpdir(), "wallie-delivery-invariants-"));
 const remote = join(directory, "remote.git");
-const git = (...args: string[]) =>
-  execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const remoteGit = (...args: string[]) => git("--git-dir", remote, ...args);
 
 /** Commits known to the remote, by name; "head-n" are the checkpoints that can be delivered. */

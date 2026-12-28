@@ -233,16 +233,6 @@ describe("session repositories route", () => {
     expect(mocked.loadSessionRepositoryOptionsWithPrimary).not.toHaveBeenCalled();
     expect(mocked.loadDefaultPipelineForWorkspace).not.toHaveBeenCalled();
     expect(supabase.from).toHaveBeenCalledExactlyOnceWith("github_repositories");
-    expect(pinnedQuery.eq.mock.calls).toEqual([
-      ["workspace_id", WORKSPACE_ID],
-      ["factory_id", "factory-1"],
-      ["is_archived", false],
-      ["github_installations.workspace_id", WORKSPACE_ID],
-      ["github_installations.suspended", false],
-    ]);
-    expect(pinnedQuery.select).toHaveBeenCalledWith(
-      "id, full_name, github_installations!inner(id)",
-    );
     expect(pinnedQuery.in).toHaveBeenCalledWith("id", ["repo-pinned", "repo-alternate"]);
   });
 

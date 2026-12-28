@@ -120,10 +120,7 @@ export function buildStageTimeline(
   });
 }
 
-export function centerStageTimelineSelection(
-  rail: HTMLOListElement,
-  selectedButton: HTMLButtonElement,
-) {
+function centerStageTimelineSelection(rail: HTMLOListElement, selectedButton: HTMLButtonElement) {
   if (rail.scrollWidth <= rail.clientWidth) return;
 
   rail.scrollTo?.({

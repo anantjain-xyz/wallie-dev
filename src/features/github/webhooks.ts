@@ -281,7 +281,7 @@ async function applyPullRequestEventToWorkspace(
     const [, , sessionId, epochId] = branchName.split("/");
     const { data: epoch, error: epochError } = await admin
       .from("session_pr_epochs")
-      .select("base_branch, branch_name, pr_number, github_repository_id, repository_full_name")
+      .select("base_branch, branch_name, pr_number, github_repository_id")
       .eq("id", epochId)
       .eq("session_id", sessionId)
       .eq("workspace_id", installation.workspace_id)
@@ -290,13 +290,9 @@ async function applyPullRequestEventToWorkspace(
       .maybeSingle();
     if (epochError) throw epochError;
     if (!epoch || epoch.pr_number !== payload.pull_request.number) return;
-    if (
-      epoch.github_repository_id !== payload.repository.id ||
-      epoch.repository_full_name.toLowerCase() !== repository.full_name.toLowerCase() ||
-      epoch.branch_name !== branchName
-    )
+    if (epoch.github_repository_id !== payload.repository.id || epoch.branch_name !== branchName)
       throw new Error("GitHub repository no longer matches the canonical pull request epoch.");
-    const [owner, repo, extra] = epoch.repository_full_name.split("/");
+    const [owner, repo, extra] = repository.full_name.split("/");
     if (!owner || !repo || extra) throw new Error("Invalid GitHub repository identity.");
     const { App } = await import("@octokit/app");
     const octokit = await new App(resolveGitHubAppConfig(input)).getInstallationOctokit(
@@ -324,7 +320,7 @@ async function applyPullRequestEventToWorkspace(
       (snapshot.state === "open" && !headRepositoryMatches) ||
       url.origin !== "https://github.com" ||
       url.pathname.toLowerCase() !==
-        `/${epoch.repository_full_name}/pull/${snapshot.number}`.toLowerCase() ||
+        `/${repository.full_name}/pull/${snapshot.number}`.toLowerCase() ||
       url.username ||
       url.password ||
       url.search ||

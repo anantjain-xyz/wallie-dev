@@ -4,7 +4,6 @@ set local wallie.m04_slug = :'workspace_slug';
 set local wallie.m04_workspace = :'workspace_id';
 set local wallie.m04_factory = :'factory_id';
 set local wallie.m04_owner = :'owner_id';
-set local wallie.m04_writer_token = :'writer_token_id';
 set local wallie.m04_writer_grant = :'writer_grant_id';
 set local wallie.m04_witness_grant = :'witness_grant_id';
 set local wallie.m04_session = :'session_id';
@@ -28,11 +27,7 @@ begin
     where (w.id,w.slug,f.id,m.user_id,m.role)=(workspace,tenant,factory,owner_id,'owner')
   ) then raise exception 'Unexpected fixture authority.'; end if;
 
-  if phase='revoke' then
-    perform public.revoke_factory_machine_token(workspace,factory,owner_id,
-      current_setting('wallie.m04_writer_grant')::uuid,current_setting('wallie.m04_writer_token')::uuid);
-    insert into authority_proof values (jsonb_build_object('revoked',true));
-  elsif phase='expire' then
+  if phase='expire' then
     -- Fault injection shortens only the independent observer's clock boundary.
     update public.factory_execution_grants grant_row set expires_at=clock_timestamp()-interval '1 millisecond'
     where (grant_row.workspace_id,grant_row.factory_id,grant_row.id)=(workspace,factory,current_setting('wallie.m04_witness_grant')::uuid)

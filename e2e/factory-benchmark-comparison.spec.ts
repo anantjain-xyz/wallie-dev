@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+import { expect, test, type Locator } from "@playwright/test";
 import { z } from "zod/v4";
 
 import {
@@ -11,32 +10,15 @@ import {
 import { compiledFactoryDefinitionSchema } from "@/lib/factory-definitions/schema";
 import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
 import type { FactoryScorerDefinition } from "@/lib/factory-scorers/contracts";
-import type { Database } from "@/lib/supabase/database.types";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { expectDropdownValue, selectDropdownOption } from "./helpers/select";
 import { switchThemeOnPhone } from "./helpers/theme";
+import { capture } from "./helpers/capture";
+import { checked } from "./helpers/factory-benchmark-results";
 
 const upstreamModel = "openai/gpt-4.1-2025-04-14";
 const nativeCodexModel = "gpt-4.1-2025-04-14";
-
-function checked<T>(result: { data: T | null; error: unknown }): T {
-  if (result.data === null) throw result.error ?? new Error("Missing fixture data.");
-  return result.data;
-}
-
-async function screenshot(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    window.scrollTo({ top: 0, behavior: "instant" });
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
-  await info.attach(name, { path, contentType: "image/png" });
-}
 
 async function selectCandidate(
   card: Locator,
@@ -70,11 +52,7 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
   );
   test.setTimeout(90_000);
   const fixture = await seedFactoryAnalytics(baseURL);
-  const admin = createClient<Database>(
-    z.url().parse(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    z.string().min(1).parse(process.env.SUPABASE_SECRET_KEY),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const { admin } = fixture;
   const scope = {
     p_workspace_id: fixture.workspaceId,
     p_factory_id: fixture.factoryId,
@@ -275,10 +253,9 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
       policy.id,
     );
     await expect(freeze).toBeEnabled();
-    await expect(baseline.getByText("Exact configuration pins", { exact: true })).toHaveCount(0);
     await expect(baseline.getByText(/Codex 0\.88\.0/)).toBeVisible();
     await expect(candidate.getByText(/OpenCode 1\.2\.27/)).toBeVisible();
-    await screenshot(page, info, "01-benchmark-same-model-across-harnesses-desktop-light");
+    await capture(page, info, "01-benchmark-same-model-across-harnesses-desktop-light");
 
     await page.setViewportSize({ width: 390, height: 844 });
     await switchThemeOnPhone(page, "dark");
@@ -300,7 +277,7 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     );
     await expectDropdownValue(runtime, "workerd");
     await expect(freeze).toBeDisabled();
-    await screenshot(page, info, "02-benchmark-unsupported-runtime-mobile-dark");
+    await capture(page, info, "02-benchmark-unsupported-runtime-mobile-dark");
     await selectDropdownOption(runtime, "node");
     await expect(freeze).toBeEnabled();
 
@@ -323,7 +300,7 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
       .eq("workspace_id", fixture.workspaceId);
     if (beforeFreeze.error) throw beforeFreeze.error;
     expect(beforeFreeze.count).toBe(0);
-    await screenshot(page, info, "04-benchmark-revoked-skill-mobile-dark");
+    await capture(page, info, "04-benchmark-revoked-skill-mobile-dark");
 
     await selectDropdownOption(candidateRevision, candidateId);
     const multiAxisNote = form.getByText("Results describe the combined configuration change.");
@@ -466,7 +443,7 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     const budget = form.getByRole("spinbutton", { name: "Scoring budget (USD)" });
     await budget.fill("12.345678");
     await budget.blur();
-    await screenshot(page, info, "05-benchmark-scoring-selection-desktop-light");
+    await capture(page, info, "05-benchmark-scoring-selection-desktop-light");
 
     const { pairs: differentRevisions, receipt, command, endpoint } = await freezeAndRead();
     expect(differentRevisions).toEqual(
@@ -485,7 +462,7 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
         ),
       ),
     );
-    await screenshot(page, info, "03-benchmark-exact-revisions-frozen-desktop-light");
+    await capture(page, info, "03-benchmark-exact-revisions-frozen-desktop-light");
     const frozenPlan = {
       scorerRevisionIds: [earlierScorer.id, auditScorer.id].sort(),
       budgetLimitUsd: 12.345678,
@@ -499,7 +476,7 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     await page.setViewportSize({ width: 390, height: 844 });
     await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await screenshot(page, info, "06-benchmark-frozen-scoring-mobile-dark");
+    await capture(page, info, "06-benchmark-frozen-scoring-mobile-dark");
 
     const [planRow, dimensions] = await Promise.all([
       admin

@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(
-  new URL("../../../scripts/prepare-aws-postgres-image-pull-grant.mjs", import.meta.url),
-);
+import { array, runOffline, type Statement } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const vpc = "vpc-0123456789abcdef0";
@@ -32,28 +29,12 @@ const args = [
   "--expires-at",
   expiresAt,
 ];
-type Statement = {
-  Sid: string;
-  Effect: string;
-  Action: string | string[];
-  Resource: string | string[];
-  Condition: Record<string, Record<string, string | string[]>>;
-};
 type Policy = { Version: string; Statement: Statement[] };
-const actions = (statement: Statement) =>
-  Array.isArray(statement.Action) ? statement.Action : [statement.Action];
+const actions = (statement: Statement) => array(statement.Action);
 const awsArn = (resource: string) => `arn:aws:ec2:${region}:${account}:${resource}`;
 
-function run(
-  parameters: readonly string[] = args,
-  env: NodeJS.ProcessEnv = { NODE_ENV: "test", PATH: "" },
-) {
-  return spawnSync(process.execPath, [script, ...parameters], {
-    encoding: "utf8",
-    timeout: 5_000,
-    env,
-  });
-}
+const run = (parameters: readonly string[] = args, env?: Record<string, string>) =>
+  runOffline("prepare-aws-postgres-image-pull-grant.mjs", parameters, env);
 
 function rendered(parameters: readonly string[] = args) {
   const result = run(parameters);
@@ -139,11 +120,6 @@ describe("temporary PostgreSQL private image-pull network grant", () => {
 
   it("permits endpoint edits only for reviewed IDs and the newly added resources", () => {
     const statements = rendered().Statement.slice(7);
-    expect(statements.map((statement) => statement.Sid)).toEqual([
-      "ModifyThreeReviewedEndpoints",
-      "UseNewPostgresEndpointGroup",
-      "UseDatabaseRouteTable",
-    ]);
     expect(
       statements.every((statement) => actions(statement).join() === "ec2:ModifyVpcEndpoint"),
     ).toBe(true);
@@ -222,8 +198,6 @@ describe("temporary PostgreSQL private image-pull network grant", () => {
 
   it("ignores ambient AWS credentials and profile", () => {
     const result = run(args, {
-      PATH: "",
-      NODE_ENV: "test",
       AWS_PROFILE: "unrelated",
       AWS_REGION: "cn-north-1",
       AWS_ACCESS_KEY_ID: "must-not-appear",

@@ -43,16 +43,16 @@ function parallelGraph() {
   };
 }
 
+const profile = {
+  definitionRevisionId: "c5410000-0000-4000-8000-000000000019",
+  definitionDigest: "a".repeat(64),
+};
 const platformGrant = { id: "c5410000-0000-4000-8000-000000000021", version: 1 };
 const docsRepository = "c5410000-0000-4000-8000-000000000042";
 const platformRepository = "c5410000-0000-4000-8000-000000000041";
 
 function multiRepositoryGraph() {
   const graph = parallelGraph();
-  const profile = {
-    definitionRevisionId: "c5410000-0000-4000-8000-000000000019",
-    definitionDigest: "a".repeat(64),
-  };
   return {
     ...graph,
     grants: [grant, platformGrant],
@@ -102,10 +102,6 @@ const exactReview = {
 
 function exactReviewGraph(review: Partial<typeof exactReview> = {}) {
   const graph = parallelGraph();
-  const profile = {
-    definitionRevisionId: "c5410000-0000-4000-8000-000000000019",
-    definitionDigest: "a".repeat(64),
-  };
   return {
     ...graph,
     nodes: [...graph.nodes, { ...exactReview, ...review }],

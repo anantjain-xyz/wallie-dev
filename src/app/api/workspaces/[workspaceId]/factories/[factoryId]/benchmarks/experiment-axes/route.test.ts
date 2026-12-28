@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { factoryReader } from "@/app/api/workspaces/[workspaceId]/factories/factory-reader.fixtures";
 import type { Database } from "@/lib/supabase/database.types";
 
 const mocks = vi.hoisted(() => ({ access: vi.fn(), admin: vi.fn(), freeze: vi.fn() }));
@@ -44,18 +45,7 @@ const snapshot = {
 };
 
 function configureScope(visible = true) {
-  const supabase = createClient<Database>("http://factory.test", "reader", {
-    auth: { persistSession: false },
-    global: {
-      fetch: async (input) => {
-        const url = new URL(input instanceof Request ? input.url : input);
-        expect(url.pathname).toBe("/rest/v1/factories");
-        expect(url.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
-        expect(url.searchParams.get("id")).toBe(`eq.${factoryId}`);
-        return Response.json(visible ? { id: factoryId } : null);
-      },
-    },
-  });
+  const supabase = factoryReader(workspaceId, factoryId, visible);
   const admin = createClient<Database>("http://factory.test", "writer", {
     auth: { persistSession: false },
   });

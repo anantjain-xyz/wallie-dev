@@ -7,26 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import { workflowGraphSchema } from "@/lib/factory-definitions/workflow-schema";
-import type {
-  WorkflowAuthoringSnapshot,
-  WorkflowEditorCatalog,
-} from "@/lib/factory-workflows/authoring-contracts";
+import type { WorkflowAuthoringSnapshot } from "@/lib/factory-workflows/authoring-contracts";
 
 import { WorkflowEditor } from "./workflow-editor";
+import { digest, emptyCatalog, id, initial } from "./workflow-editor.fixtures";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-const id = (value: number) => `65520000-0000-4000-8000-${String(value).padStart(12, "0")}`;
-const digest = "a".repeat(64);
-const baseDefinition = { activationId: id(1), revisionId: id(2), digest };
 const saved: WorkflowAuthoringSnapshot = {
-  workflowId: id(3),
-  displayName: "Release",
-  baseDefinition,
-  draftBaseDefinition: baseDefinition,
-  activationId: null,
-  draftId: id(4),
-  draftDigest: digest,
+  ...initial,
   graph: workflowGraphSchema.parse({
     schemaVersion: 1,
     kind: "graph",
@@ -53,23 +42,9 @@ const saved: WorkflowAuthoringSnapshot = {
     },
   }),
   recentDrafts: [{ id: id(4), revision: 1 }],
-  publishedDraftId: null,
-  publishedGraphRevisionId: null,
-  selectedDraftId: null,
-  selectedDraftGraph: null,
-  selectedDraftDigest: null,
-  selectedDraftBaseDefinition: null,
-};
-const choices: WorkflowEditorCatalog = {
-  prompts: [],
-  approvers: [],
-  profiles: [],
-  writers: [],
-  grant: { id: id(5), version: 1 },
-  nextCursors: { writers: null, prompts: null, approvers: null, profiles: null },
 };
 
-function openEditor(snapshot = saved, editorChoices = choices) {
+function openEditor(snapshot = saved, editorChoices = emptyCatalog) {
   cleanup();
   window.sessionStorage.clear();
   render(
@@ -222,7 +197,7 @@ describe("leaving the workflow editor", () => {
               draftBaseDefinition: null,
             },
             {
-              ...choices,
+              ...emptyCatalog,
               prompts: [prompt],
               profiles: [profile],
               templateSource: {

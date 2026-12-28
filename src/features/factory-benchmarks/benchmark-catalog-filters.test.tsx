@@ -15,18 +15,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("debounces name edits and navigates with the current purpose and factory", () => {
-  vi.useFakeTimers();
-  const path = "/w/example/benchmarks";
+const path = "/w/example/benchmarks";
+
+type Props = Parameters<typeof BenchmarkCatalogFilters>[0];
+function renderFilters(props: Omit<Props, "clearHref" | "factoryId" | "path">) {
   render(
     <BenchmarkCatalogFilters
       path={path}
       clearHref={path + "?factory=test"}
       factoryId="test"
-      name=""
-      purpose="regression"
+      {...props}
     />,
   );
+}
+
+it("debounces name edits and navigates with the current purpose and factory", () => {
+  vi.useFakeTimers();
+  renderFilters({ name: "", purpose: "regression" });
   const input = screen.getByRole("searchbox", { name: "Suite name" });
   fireEvent.change(input, { target: { value: "Inv" } });
   act(() => vi.advanceTimersByTime(200));
@@ -42,16 +47,7 @@ it("debounces name edits and navigates with the current purpose and factory", ()
 
 it("commits the pending draft with a new purpose and does not submit it twice", () => {
   vi.useFakeTimers();
-  const path = "/w/example/benchmarks";
-  render(
-    <BenchmarkCatalogFilters
-      path={path}
-      clearHref={path + "?factory=test"}
-      factoryId="test"
-      name=""
-      purpose=""
-    />,
-  );
+  renderFilters({ name: "", purpose: "" });
   fireEvent.change(screen.getByRole("searchbox", { name: "Suite name" }), {
     target: { value: "Invoice" },
   });
@@ -69,16 +65,7 @@ it("commits the pending draft with a new purpose and does not submit it twice", 
 
 it("discards an uncommitted search on browser back or forward", () => {
   vi.useFakeTimers();
-  const path = "/w/example/benchmarks";
-  render(
-    <BenchmarkCatalogFilters
-      path={path}
-      clearHref={path + "?factory=test"}
-      factoryId="test"
-      name="Invoice"
-      purpose="regression"
-    />,
-  );
+  renderFilters({ name: "Invoice", purpose: "regression" });
   const input = screen.getByRole<HTMLInputElement>("searchbox", { name: "Suite name" });
   fireEvent.change(input, { target: { value: "New draft" } });
   act(() => window.dispatchEvent(new PopStateEvent("popstate")));
@@ -88,17 +75,11 @@ it("discards an uncommitted search on browser back or forward", () => {
 });
 
 it("keeps every filter control at the filter-row height and offers a clear link", () => {
-  const path = "/w/example/benchmarks";
-  render(
-    <BenchmarkCatalogFilters
-      path={path}
-      clearHref={path + "?factory=test"}
-      factoryId="test"
-      freshness={<p>Trial counts current as of 2 Dec, 14:05 UTC</p>}
-      name="Invoice"
-      purpose="holdout"
-    />,
-  );
+  renderFilters({
+    freshness: <p>Trial counts current as of 2 Dec, 14:05 UTC</p>,
+    name: "Invoice",
+    purpose: "holdout",
+  });
   const row = screen.getByRole("group", { name: "Suite filters" });
   const controls = [
     within(row).getByRole("searchbox", { name: "Suite name" }),

@@ -213,6 +213,61 @@ describe("finished comparison", () => {
     expect(screen.getByText("52 planned · 48 compared · 4 excluded")).toBeVisible();
     expect(screen.getByText("15m")).toBeVisible();
   });
+
+  it("keeps the schedule action and its note while a scorer is still to be chosen", () => {
+    render(
+      <ComparisonVerdict
+        comparison={comparison}
+        frontier={frontier}
+        mode="choose"
+        names={names}
+        routingAvailable
+        scheduleAction={<button type="button">Resume trials</button>}
+        scheduleNote="This comparison is read-only."
+        suiteHref="/suite"
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Resume trials" })).toBeVisible();
+    expect(screen.getByText("This comparison is read-only.")).toBeVisible();
+  });
+
+  it("extends the scale to the lowest repeat so range marks are not clipped", () => {
+    const [first, ...rest] = frontier.items;
+    const widened = {
+      ...frontier,
+      items: [{ ...first, spread: { ...first.spread, minPassRateBps: 2500 } }, ...rest],
+    };
+    render(<QualityCostSection comparison={comparison} frontier={widened} names={names} />);
+    expect(screen.getByRole("columnheader", { name: /^Repeat range, 10%–100%/ })).toBeVisible();
+  });
+
+  it("never drafts a different configuration than the one the verdict recommends", () => {
+    const offPage = {
+      ...frontier,
+      items: frontier.items.filter(({ isRecommended }) => !isRecommended),
+    };
+    renderInPortal(
+      <RouteWorkSection
+        comparison={comparison}
+        definitionHref="/definition"
+        frontier={offPage}
+        names={names}
+        routingDraft={{
+          factoryId: "f",
+          factoryName: "Factory",
+          workspaceId: "w",
+          workspaceSlug: "s",
+        }}
+      />,
+    );
+    expect(
+      screen.getByText(/The recommended configuration is on another page of configurations\./),
+    ).toBeVisible();
+    expect(screen.queryByText("Evidence the rule will carry")).toBeNull();
+    for (const button of screen.getAllByRole("button", { name: /^Draft routing change for / })) {
+      expect(button).not.toHaveTextContent("Draft routing change");
+    }
+  });
 });
 
 describe("comparison still running", () => {
@@ -304,88 +359,8 @@ describe("comparison still running", () => {
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Start trials" })).toBeVisible();
   });
-});
-
-it("asks for a scorer before anything is ranked", () => {
-  const { comparison, frontier, names } = setup();
-  expect(comparisonMode(frontier, comparison, true)).toBe("choose");
-  render(
-    <ComparisonVerdict
-      comparison={comparison}
-      frontier={frontier}
-      mode="choose"
-      names={names}
-      routingAvailable
-      suiteHref="/suite"
-    />,
-  );
-  expect(
-    screen.getByRole("heading", { name: "Choose the scorer for this decision" }),
-  ).toBeVisible();
-  expect(screen.queryByRole("link", { name: "Draft routing change" })).toBeNull();
-});
-
-describe("review fixes", () => {
-  it("keeps the schedule action and its note while a scorer is still to be chosen", () => {
-    const { comparison, frontier, names } = setup();
-    render(
-      <ComparisonVerdict
-        comparison={comparison}
-        frontier={frontier}
-        mode="choose"
-        names={names}
-        routingAvailable
-        scheduleAction={<button type="button">Resume trials</button>}
-        scheduleNote="This comparison is read-only."
-        suiteHref="/suite"
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Resume trials" })).toBeVisible();
-    expect(screen.getByText("This comparison is read-only.")).toBeVisible();
-  });
-
-  it("extends the scale to the lowest repeat so range marks are not clipped", () => {
-    const { comparison, frontier, names } = setup();
-    const [first, ...rest] = frontier.items;
-    const widened = {
-      ...frontier,
-      items: [{ ...first, spread: { ...first.spread, minPassRateBps: 2500 } }, ...rest],
-    };
-    render(<QualityCostSection comparison={comparison} frontier={widened} names={names} />);
-    expect(screen.getByRole("columnheader", { name: /^Repeat range, 10%–100%/ })).toBeVisible();
-  });
-
-  it("never drafts a different configuration than the one the verdict recommends", () => {
-    const { comparison, frontier, names } = setup();
-    const offPage = {
-      ...frontier,
-      items: frontier.items.filter(({ isRecommended }) => !isRecommended),
-    };
-    renderInPortal(
-      <RouteWorkSection
-        comparison={comparison}
-        definitionHref="/definition"
-        frontier={offPage}
-        names={names}
-        routingDraft={{
-          factoryId: "f",
-          factoryName: "Factory",
-          workspaceId: "w",
-          workspaceSlug: "s",
-        }}
-      />,
-    );
-    expect(
-      screen.getByText(/The recommended configuration is on another page of configurations\./),
-    ).toBeVisible();
-    expect(screen.queryByText("Evidence the rule will carry")).toBeNull();
-    for (const button of screen.getAllByRole("button", { name: /^Draft routing change for / })) {
-      expect(button).not.toHaveTextContent("Draft routing change");
-    }
-  });
 
   it("counts active runs as running and labels idle configurations as waiting", () => {
-    const { comparison, frontier, names } = setup(runningSpecs);
     const [first, second, third, fourth] = frontier.items;
     const idle = {
       ...frontier,
@@ -429,7 +404,6 @@ describe("review fixes", () => {
   });
 
   it("still counts running trials when others ended without starting", () => {
-    const { comparison, frontier, names } = setup(runningSpecs);
     const [first, second, third, fourth] = frontier.items;
     // Two of the third configuration's trials were canceled before they began:
     // they are ended but were never started, while two others are running.
@@ -465,7 +439,6 @@ describe("review fixes", () => {
   });
 
   it("offers a refresh while only scoring is left", () => {
-    const { comparison, frontier, names } = setup(runningSpecs);
     const done = {
       ...comparison,
       counts: { ...comparison.counts, pending: 0, running: 0 },
@@ -486,4 +459,23 @@ describe("review fixes", () => {
     expect(screen.getByText("Wait for scoring to finish")).toBeVisible();
     expect(screen.getByRole("button", { name: "Refresh" })).toBeVisible();
   });
+});
+
+it("asks for a scorer before anything is ranked", () => {
+  const { comparison, frontier, names } = setup();
+  expect(comparisonMode(frontier, comparison, true)).toBe("choose");
+  render(
+    <ComparisonVerdict
+      comparison={comparison}
+      frontier={frontier}
+      mode="choose"
+      names={names}
+      routingAvailable
+      suiteHref="/suite"
+    />,
+  );
+  expect(
+    screen.getByRole("heading", { name: "Choose the scorer for this decision" }),
+  ).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Draft routing change" })).toBeNull();
 });

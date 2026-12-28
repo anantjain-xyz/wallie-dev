@@ -175,26 +175,8 @@ describe("CI failure evidence collection", () => {
     }
   });
 
-  it("rejects a log redirect to an unexpected host", async () => {
-    const fetchMock = fakeFetch([
-      [
-        /check-runs\?filter=latest/,
-        () => json({ total_count: 1, check_runs: [failingRun({ output: null })] }),
-      ],
-      [/statuses/, () => json([])],
-      [
-        /actions\/jobs\/11\/logs/,
-        () =>
-          new Response(null, { status: 302, headers: { location: "https://evil.example/log" } }),
-      ],
-    ]);
-    const evidence = await collectCiFailureEvidence({ ...baseInput, fetch: fetchMock });
-    expect(evidence.errors).toEqual(["job_logs:github_redirect_rejected"]);
-    expect(evidence.checks[0].logTail).toBeNull();
-    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("evil.example"))).toBe(false);
-  });
-
   it.each([
+    "https://evil.example/log",
     "https://githubusercontent.com.evil.example/log",
     "https://evil.example/x.githubusercontent.com",
     "https://evil.example/?h=.blob.core.windows.net",
@@ -202,7 +184,7 @@ describe("CI failure evidence collection", () => {
     "http://pipelines.actions.githubusercontent.com/log",
     "https://user:pw@pipelines.actions.githubusercontent.com/log",
     "https://pipelines.actions.githubusercontent.com./log",
-  ])("never follows a log redirect to the lookalike %s", async (location) => {
+  ])("never follows a log redirect to the unexpected host %s", async (location) => {
     const fetchMock = fakeFetch([
       [
         /check-runs\?filter=latest/,
@@ -213,6 +195,7 @@ describe("CI failure evidence collection", () => {
     ]);
     const evidence = await collectCiFailureEvidence({ ...baseInput, fetch: fetchMock });
     expect(evidence.errors).toEqual(["job_logs:github_redirect_rejected"]);
+    expect(evidence.checks[0].logTail).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 

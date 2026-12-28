@@ -290,22 +290,6 @@ describe("pipelineBoardReducer", () => {
     expect(next.cardsById[card(3).id]).toBe(otherCard);
   });
 
-  it("keeps a full visible slice bounded while incrementing its insert summary", () => {
-    const cards = Array.from({ length: 25 }, (_, index) => card(index + 1));
-    const initial = createPipelineBoardState([lane(PLAN_STAGE_ID, "Plan", cards)]);
-    const inserted = card(99, PLAN_STAGE_ID, "awaiting_review");
-    const next = pipelineBoardReducer(initial, { card: inserted, isInsert: true, type: "upsert" });
-
-    expect(next.lanes[0]?.cardIds).toHaveLength(25);
-    expect(next.lanes[0]?.totalCount).toBe(26);
-    expect(next.cardsById[inserted.id]).toBeUndefined();
-    expect(next.offPageCardLaneKeys[inserted.id]).toBe(`${PIPELINE_ID}:${PLAN_STAGE_ID}`);
-
-    const removed = pipelineBoardReducer(next, { cardId: inserted.id, type: "remove" });
-    expect(removed.lanes[0]?.totalCount).toBe(25);
-    expect(removed.offPageCardLaneKeys[inserted.id]).toBeUndefined();
-  });
-
   it("restores lane pagination when a realtime insert follows an exhausted full slice", () => {
     const cards = Array.from({ length: 25 }, (_, index) => card(index + 1));
     const exhaustedLane = { ...lane(PLAN_STAGE_ID, "Plan", cards), cursor: null };
@@ -318,6 +302,7 @@ describe("pipelineBoardReducer", () => {
       encodePipelineDashboardCursor({ pipelineId: PIPELINE_ID, stageId: PLAN_STAGE_ID }),
     );
     expect(next.lanes[0]?.totalCount).toBe(26);
+    expect(next.cardsById[inserted.id]).toBeUndefined();
     expect(next.offPageCardLaneKeys[inserted.id]).toBe(`${PIPELINE_ID}:${PLAN_STAGE_ID}`);
 
     const removed = pipelineBoardReducer(next, { cardId: inserted.id, type: "remove" });

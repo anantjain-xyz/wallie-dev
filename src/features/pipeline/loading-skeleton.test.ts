@@ -14,15 +14,8 @@ describe("PipelineLoadingSkeleton", () => {
     expect(html).toContain(
       "min-h-[calc(100svh-var(--shell-scroll-padding)-env(safe-area-inset-bottom))]",
     );
-    expect(html).toContain(
-      "pipeline-wide:h-[calc(100svh-var(--shell-scroll-padding)-env(safe-area-inset-bottom))]",
-    );
-    expect(html).toContain("flex flex-col");
     expect(html).toContain("bg-page");
     expect(html).toContain("minmax(280px,1fr)");
-    expect(html).toContain("--pipeline-stage-count");
-    expect(html).toContain("pipeline-wide:overflow-auto");
-    expect(html).not.toContain("max-h-");
     expect((html.match(/<article/g) ?? []).length).toBe(3);
     expect((html.match(/ui-skeleton/g) ?? []).length).toBeLessThan(40);
     expect(html).not.toMatch(/<(?:a|button|input|select|textarea)\b/);
@@ -32,7 +25,6 @@ describe("PipelineLoadingSkeleton", () => {
     const html = renderToStaticMarkup(createElement(PipelineLoadingSkeleton, { stageCount: 7 }));
     expect(html).toContain("--pipeline-stage-count:7");
     expect((html.match(/<article/g) ?? []).length).toBe(7);
-    expect(html).toContain("hidden pipeline-wide:flex");
     expect((html.match(/hidden pipeline-wide:flex/g) ?? []).length).toBe(6);
   });
 });

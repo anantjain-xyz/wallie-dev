@@ -4,11 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  pickActiveSettingsSection,
-  SETTINGS_SECTIONS,
-  SettingsNav,
-} from "@/features/settings/settings-nav";
+import { SETTINGS_SECTIONS, SettingsNav } from "@/features/settings/settings-nav";
 import { SettingsOutlineProvider } from "@/features/settings/settings-outline";
 
 const replace = vi.fn();
@@ -75,7 +71,7 @@ function outline() {
 }
 
 describe("SettingsNav outline", () => {
-  it("lists only the personal sections, with no category links", () => {
+  it("lists only the personal sections", () => {
     render(<Nav />);
     expect(outline()).toEqual([
       "#profile",
@@ -85,7 +81,6 @@ describe("SettingsNav outline", () => {
       "#connected-clients",
       "#leave-workspace",
     ]);
-    expect(screen.queryByRole("navigation", { name: "Settings categories" })).toBeNull();
     expect(replace).not.toHaveBeenCalled();
   });
 
@@ -153,14 +148,6 @@ describe("SettingsNav forwards old Settings links", () => {
     );
   });
 
-  it("lets the hash pick the page within an old category", async () => {
-    at("/w/acme/settings?category=workspace#oauth-clients");
-    render(<Nav />);
-    await waitFor(() =>
-      expect(replace).toHaveBeenCalledWith("/w/acme/workspace/access#oauth-clients"),
-    );
-  });
-
   it("falls back to the old category's page", async () => {
     at("/w/acme/settings?category=advanced");
     render(<Nav />);
@@ -197,15 +184,6 @@ describe("SettingsNav forwards old Settings links", () => {
     await waitFor(() =>
       expect(replace).toHaveBeenCalledWith(`/w/acme/factory?factory=${defaultFactory}`),
     );
-  });
-});
-
-describe("pickActiveSettingsSection", () => {
-  it("picks the first in-view section in outline order, or none", () => {
-    const order = ["profile", "provider-access", "slack-account"];
-    expect(pickActiveSettingsSection(order, (id) => id !== "profile")).toBe("provider-access");
-    expect(pickActiveSettingsSection(order, (id) => id === "slack-account")).toBe("slack-account");
-    expect(pickActiveSettingsSection(order, () => false)).toBeNull();
   });
 });
 

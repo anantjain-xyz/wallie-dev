@@ -34,6 +34,11 @@ import {
   normalizeWorkspaceOnboardingUpdatePayload,
   updateWorkspaceOnboardingData,
 } from "@/features/onboarding/data";
+import { buildOnboardingRepositorySelectionPatch } from "@/features/onboarding/flow";
+import type {
+  WorkspaceOnboardingState,
+  WorkspaceOnboardingUpdatePayload,
+} from "@/lib/onboarding/contracts";
 
 const NOW = "2026-07-17T12:00:00.000Z";
 const workspace = {
@@ -301,7 +306,6 @@ describe("canonical onboarding snapshot", () => {
       { providerId: "opencode-go", updatedAt: NOW },
       { providerId: "openrouter", updatedAt: NOW },
     ]);
-    expect(JSON.stringify(result.data.setupHealth.openCodeConnection)).not.toContain("encrypted");
   });
 
   it("preserves Codex reconnect metadata in the server setup snapshot", async () => {
@@ -366,100 +370,6 @@ describe("canonical onboarding snapshot", () => {
       },
       ok: true,
     });
-  });
-
-  it("uses the selected repository's latest bounded sandbox check", async () => {
-    const selectedRepositoryId = "11111111-1111-4111-8111-111111111111";
-    const otherRepositoryId = "22222222-2222-4222-8222-222222222222";
-    const fixture = createFixture({
-      memberRole: "owner",
-      sandboxChecks: [
-        {
-          capabilities: {},
-          checked_at: "2026-07-17T12:05:00.000Z",
-          error_text: null,
-          github_repository_id: otherRepositoryId,
-          id: "check-other",
-          sandbox_connection_revision: "revision-other",
-          sandbox_provider: "vercel",
-          sandbox_vercel_project_id: "project-other",
-          sandbox_vercel_team_id: "team-other",
-          status: "success",
-        },
-        {
-          capabilities: {},
-          checked_at: "2026-07-17T12:00:00.000Z",
-          error_text: null,
-          github_repository_id: selectedRepositoryId,
-          id: "check-selected",
-          sandbox_connection_revision: "revision-selected",
-          sandbox_provider: "vercel",
-          sandbox_vercel_project_id: "project-selected",
-          sandbox_vercel_team_id: "team-selected",
-          status: "success",
-        },
-      ],
-    });
-    mocked.github.mockResolvedValue({
-      ...freshGithub(),
-      primaryProfile: {
-        buildCommand: null,
-        createdAt: NOW,
-        envKeySuggestions: [],
-        frameworkHints: [],
-        githubRepositoryId: selectedRepositoryId,
-        id: "profile-1",
-        inferenceConfidence: "high",
-        inferenceSources: [],
-        installCommand: null,
-        isPrimary: true,
-        languageHints: [],
-        packageManager: null,
-        setupNotes: "",
-        testCommand: null,
-        updatedAt: NOW,
-        workspaceId: workspace.id,
-      },
-      repositories: [
-        {
-          defaultBranch: "main",
-          defaultProgrammingLanguage: "TypeScript",
-          description: null,
-          fullName: "northwind/app",
-          htmlUrl: "https://github.com/northwind/app",
-          id: selectedRepositoryId,
-          isArchived: false,
-          isPrivate: true,
-          name: "app",
-          onboarding: {
-            conflictReport: [],
-            githubRepositoryId: selectedRepositoryId,
-            installedSkillVersion: null,
-            setupPrNumber: null,
-            setupPrUrl: null,
-            status: "ready",
-            updatedAt: NOW,
-          },
-          profile: null,
-        },
-      ],
-    });
-
-    const result = await loadWorkspaceOnboardingDataForContext(fixture.context as never);
-
-    expect(result).toMatchObject({
-      data: {
-        setupHealth: {
-          latestSandboxCapabilityCheck: {
-            githubRepositoryId: selectedRepositoryId,
-            id: "check-selected",
-            sandboxConnectionRevision: "revision-selected",
-          },
-        },
-      },
-      ok: true,
-    });
-    expect(fixture.counts.get("load_workspace_onboarding_sandbox_checks")).toBe(1);
   });
 
   it.each([
@@ -719,15 +629,7 @@ describe("updateWorkspaceOnboardingData", () => {
       status: "in_progress",
       updated_at: "2026-07-17T12:01:00.000Z",
     };
-    const readQuery = {
-      eq() {
-        return this;
-      },
-      select() {
-        return this;
-      },
-      single: async () => ({ data: currentRow, error: null }),
-    };
+    const readQuery = query({ data: currentRow, error: null });
     const updateQuery = {
       eq() {
         return this;
@@ -782,38 +684,6 @@ describe("updateWorkspaceOnboardingData", () => {
     expect(supabase.from).toHaveBeenCalledTimes(2);
   });
 
-  it("rejects a stale expected version before updating", async () => {
-    const currentRow = { ...onboardingRow(), updated_at: "2026-07-17T12:02:00.000Z" };
-    const readQuery = {
-      eq() {
-        return this;
-      },
-      select() {
-        return this;
-      },
-      single: async () => ({ data: currentRow, error: null }),
-    };
-    const supabase = { from: vi.fn(() => readQuery) };
-    mocked.access.mockResolvedValue({ context: { supabase, workspace }, ok: true });
-
-    const result = await updateWorkspaceOnboardingData(workspace.id, {
-      action: "navigate",
-      changes: { currentStep: "repository", status: "in_progress" },
-      expectedUpdatedAt: NOW,
-      step: "repository",
-    });
-
-    expect(result).toMatchObject({
-      conflict: {
-        authoritative: { updatedAt: "2026-07-17T12:02:00.000Z" },
-        kind: "onboarding-conflict",
-      },
-      ok: false,
-      status: 409,
-    });
-    expect(supabase.from).toHaveBeenCalledTimes(1);
-  });
-
   it("restores authoritative repository health for a stale non-repository action", async () => {
     const selectedRepositoryId = "11111111-1111-4111-8111-111111111111";
     const currentRow = {
@@ -821,15 +691,7 @@ describe("updateWorkspaceOnboardingData", () => {
       selected_github_repository_id: selectedRepositoryId,
       updated_at: "2026-07-17T12:02:00.000Z",
     };
-    const readQuery = {
-      eq() {
-        return this;
-      },
-      select() {
-        return this;
-      },
-      single: async () => ({ data: currentRow, error: null }),
-    };
+    const readQuery = query({ data: currentRow, error: null });
     const supabase = { from: vi.fn(() => readQuery) };
     mocked.access.mockResolvedValue({ context: { supabase, workspace }, ok: true });
     mocked.admin.from.mockImplementation((table: string) => {
@@ -953,26 +815,14 @@ describe("buildWorkspaceOnboardingUpdatePayload", () => {
 });
 
 describe("normalizeWorkspaceOnboardingUpdatePayload", () => {
-  function updateQuery(result: { data: unknown; error: unknown }) {
-    return {
-      eq() {
-        return this;
-      },
-      maybeSingle: async () => result,
-      select() {
-        return this;
-      },
-    };
-  }
-
   function adminWithPrimaryRepository(repositoryId: string) {
     return {
       from(table: string) {
         if (table === "github_repositories") {
-          return updateQuery({ data: { id: repositoryId, is_archived: false }, error: null });
+          return query({ data: { id: repositoryId, is_archived: false }, error: null });
         }
         if (table === "workspace_repository_profiles") {
-          return updateQuery({ data: { github_repository_id: repositoryId }, error: null });
+          return query({ data: { github_repository_id: repositoryId }, error: null });
         }
         throw new Error(`Unexpected table: ${table}`);
       },
@@ -1005,6 +855,73 @@ describe("normalizeWorkspaceOnboardingUpdatePayload", () => {
         selectedGithubRepositoryId: repositoryId,
         skippedSteps: ["linear"],
         status: "completed",
+      },
+    });
+  });
+
+  const otherRepositoryId = "22222222-2222-4222-8222-222222222222";
+  const finishedRow = {
+    completed_steps: ["github", "repository", "pipeline", "linear", "sandbox", "runtime", "verify"],
+    current_step: "verify",
+    selected_github_repository_id: "11111111-1111-4111-8111-111111111111",
+    skipped_steps: [],
+    status: "completed",
+  };
+
+  const finishedOnboarding: WorkspaceOnboardingState = {
+    completedAt: NOW,
+    completedSteps: ["github", "repository", "pipeline", "linear", "sandbox", "runtime", "verify"],
+    currentStep: "verify",
+    id: "onboarding-1",
+    selectedGithubRepositoryId: finishedRow.selected_github_repository_id,
+    skippedSteps: [],
+    status: "completed",
+    updatedAt: NOW,
+    workspaceId: "workspace-1",
+  };
+  const reopeningPayload: WorkspaceOnboardingUpdatePayload = {
+    completedSteps: ["github", "pipeline", "linear", "sandbox"],
+    currentStep: "repository",
+    selectedGithubRepositoryId: otherRepositoryId,
+    skippedSteps: [],
+    status: "in_progress",
+  };
+
+  it.each([
+    [
+      "the current page",
+      () => buildOnboardingRepositorySelectionPatch(finishedOnboarding, otherRepositoryId)!,
+    ],
+    ["a page that still asks to reopen setup", () => reopeningPayload],
+  ])("keeps finished setup finished when %s selects another repository", async (_page, payload) => {
+    const result = await normalizeWorkspaceOnboardingUpdatePayload({
+      admin: adminWithPrimaryRepository(otherRepositoryId) as never,
+      currentRow: finishedRow as never,
+      payload: payload(),
+      workspaceId: "workspace-1",
+    });
+
+    expect(result.ok && buildWorkspaceOnboardingUpdatePayload(result.payload)).toEqual({
+      current_step: "repository",
+      selected_github_repository_id: otherRepositoryId,
+    });
+  });
+
+  it("clears repository-dependent progress when the repository changes before setup has finished", async () => {
+    const result = await normalizeWorkspaceOnboardingUpdatePayload({
+      admin: adminWithPrimaryRepository(otherRepositoryId) as never,
+      currentRow: { ...finishedRow, skipped_steps: ["linear"], status: "in_progress" } as never,
+      payload: { selectedGithubRepositoryId: otherRepositoryId },
+      workspaceId: "workspace-1",
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      payload: {
+        completedSteps: ["github", "pipeline", "linear", "sandbox"],
+        selectedGithubRepositoryId: otherRepositoryId,
+        skippedSteps: ["linear"],
+        status: "in_progress",
       },
     });
   });

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
-  from: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
 }));
 
@@ -36,12 +35,6 @@ const revokedInvitation = {
   workspace_id: WORKSPACE_ID,
 };
 
-function routeContext() {
-  return {
-    params: Promise.resolve({ invitationId: INVITATION_ID, workspaceId: WORKSPACE_ID }),
-  };
-}
-
 function mutationQuery(result: unknown) {
   const query = {
     eq: vi.fn(() => query),
@@ -52,29 +45,32 @@ function mutationQuery(result: unknown) {
   return query;
 }
 
+async function revoke(result: unknown) {
+  mocked.requireWorkspaceAccessById.mockResolvedValue({
+    context: {
+      currentMember: { id: "member-1", is_active: true, kind: "human", role: "admin" },
+      workspace: { id: WORKSPACE_ID, name: "Acme", slug: "acme" },
+    },
+    ok: true,
+  });
+  const updateQuery = mutationQuery(result);
+  mocked.createSupabaseAdminClient.mockReturnValue({ from: () => updateQuery });
+  const response = await DELETE(
+    new Request(`http://localhost/api/workspaces/${WORKSPACE_ID}/invitations/${INVITATION_ID}`, {
+      method: "DELETE",
+    }),
+    { params: Promise.resolve({ invitationId: INVITATION_ID, workspaceId: WORKSPACE_ID }) },
+  );
+  return { response, updateQuery };
+}
+
 describe("DELETE /api/workspaces/[workspaceId]/invitations/[invitationId]", () => {
   afterEach(() => {
     vi.clearAllMocks();
   });
 
   it("revokes only a pending invitation in the target workspace", async () => {
-    mocked.requireWorkspaceAccessById.mockResolvedValue({
-      context: {
-        currentMember: { id: "member-1", is_active: true, kind: "human", role: "admin" },
-        workspace: { id: WORKSPACE_ID, name: "Acme", slug: "acme" },
-      },
-      ok: true,
-    });
-    const updateQuery = mutationQuery({ data: revokedInvitation, error: null });
-    mocked.createSupabaseAdminClient.mockReturnValue({ from: mocked.from });
-    mocked.from.mockReturnValue(updateQuery);
-
-    const response = await DELETE(
-      new Request(`http://localhost/api/workspaces/${WORKSPACE_ID}/invitations/${INVITATION_ID}`, {
-        method: "DELETE",
-      }),
-      routeContext(),
-    );
+    const { response, updateQuery } = await revoke({ data: revokedInvitation, error: null });
 
     expect(response.status).toBe(200);
     expect(updateQuery.update).toHaveBeenCalledWith(expect.objectContaining({ status: "revoked" }));
@@ -83,23 +79,7 @@ describe("DELETE /api/workspaces/[workspaceId]/invitations/[invitationId]", () =
   });
 
   it("returns 404 when no pending invitation is updated", async () => {
-    mocked.requireWorkspaceAccessById.mockResolvedValue({
-      context: {
-        currentMember: { id: "member-1", is_active: true, kind: "human", role: "admin" },
-        workspace: { id: WORKSPACE_ID, name: "Acme", slug: "acme" },
-      },
-      ok: true,
-    });
-    const updateQuery = mutationQuery({ data: null, error: null });
-    mocked.createSupabaseAdminClient.mockReturnValue({ from: mocked.from });
-    mocked.from.mockReturnValue(updateQuery);
-
-    const response = await DELETE(
-      new Request(`http://localhost/api/workspaces/${WORKSPACE_ID}/invitations/${INVITATION_ID}`, {
-        method: "DELETE",
-      }),
-      routeContext(),
-    );
+    const { response } = await revoke({ data: null, error: null });
 
     expect(response.status).toBe(404);
   });

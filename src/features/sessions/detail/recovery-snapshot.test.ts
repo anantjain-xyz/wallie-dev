@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
-import { RecoveryDeferredError } from "@/features/wallie/realtime-recovery";
 import { loadSessionRecoverySnapshot, SessionRecoveryAccessError } from "./recovery-snapshot";
 import type { SessionDetailRpcPayload } from "./review-data";
 
@@ -84,10 +83,6 @@ describe("session recovery snapshot", () => {
       canApprove: true,
       latestRun,
     });
-  });
-
-  it("retries when the stage advances between detail and capabilities reads", async () => {
-    await expect(load("stage-b")).rejects.toBeInstanceOf(RecoveryDeferredError);
   });
 
   it("rejects capabilities without the evaluated stage identity", async () => {

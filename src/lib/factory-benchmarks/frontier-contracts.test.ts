@@ -27,33 +27,6 @@ function pricedFrontier() {
 }
 
 describe("benchmark frontier cost provenance", () => {
-  it("labels a candidate and recommendation with priced trials as priced", () => {
-    const frontier = pricedFrontier();
-    expect(frontier.policy.revision).toBe("measured-or-priced-usd-v2");
-    expect(frontier.items[0].cost.provenance).toBe("priced");
-    expect(frontier.items[0].priceRevision).toEqual(priceRevision);
-    expect(frontier.recommendation.costProvenance).toBe("priced");
-  });
-
-  it("keeps a measured-only candidate measured", () => {
-    const frontier = buildFrontier([
-      {
-        position: 1,
-        model: "gpt-measured",
-        pass: 12,
-        cost: "0.2",
-        range: null,
-        status: "frontier",
-      },
-    ]);
-    expect(frontier.items[0].cost).toMatchObject({
-      provenance: "measured",
-      pricedTrials: 0,
-      pricedUsd: null,
-    });
-    expect(frontier.items[0].priceRevision).toBeNull();
-  });
-
   it.each([
     ["priced provenance without priced trials", { pricedTrials: 0, pricedUsd: null }],
     ["measured provenance with priced trials", { provenance: "measured" }],

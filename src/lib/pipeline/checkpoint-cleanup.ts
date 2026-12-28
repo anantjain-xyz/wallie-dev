@@ -29,10 +29,7 @@ export async function cleanRetainedCheckpoint(admin: Admin, cleanup: Cleanup, si
   };
   await assertClaim();
   const repository = await resolveSourceDeliveryRepository(admin, cleanup, signal);
-  if (
-    repository.repositoryNumericId !== cleanup.github_repository_id ||
-    repository.delivery.repository_full_name !== cleanup.repository_full_name
-  )
+  if (repository.repositoryNumericId !== cleanup.github_repository_id)
     throw new Error("Checkpoint retirement repository identity changed.");
   const receipt = await withSourceGitSandbox(
     signal,
@@ -43,7 +40,7 @@ export async function cleanRetainedCheckpoint(admin: Admin, cleanup: Cleanup, si
           runId: cleanup.run_id,
           headSha: cleanup.expected_sha,
           retainedRef: cleanup.retained_ref,
-          remoteUrl: `https://github.com/${cleanup.repository_full_name}.git`,
+          remoteUrl: `https://github.com/${repository.delivery.repository_full_name}.git`,
           token: repository.token,
           signal,
           beforeDelete: assertClaim,

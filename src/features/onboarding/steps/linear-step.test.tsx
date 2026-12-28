@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,18 +10,6 @@ import type { OnboardingStepActionState } from "@/features/onboarding/footer-sta
 import { onboardingData, workspaceSecret } from "@/features/onboarding/fixtures";
 import LinearStep from "@/features/onboarding/steps/linear-step";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
-
-vi.mock("next/link", () => ({
-  default: ({
-    children,
-    href,
-    ...props
-  }: { children: ReactNode; href: string } & AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
-}));
 
 const fetchMock = vi.fn<typeof fetch>();
 const savedKey = workspaceSecret("LINEAR_API_KEY", { valuePreview: "lin_api_…4f2c" });

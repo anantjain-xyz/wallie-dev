@@ -25,6 +25,7 @@ import {
   workspaceFactoryChoices,
 } from "./helpers/select";
 import { switchThemeOnPhone } from "./helpers/theme";
+import { checked, loopbackUrl } from "./helpers/local-stack";
 
 type Admin = SupabaseClient<Database>;
 const provider = "e2b";
@@ -48,32 +49,13 @@ const skillRevisionResponseSchema = z.object({
   }),
 });
 
-function localUrl(value: string | undefined) {
-  if (!value) throw new Error("Set the disposable local app and Supabase URLs.");
-  const url = new URL(value);
-  if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-    throw new Error("Factory browser qualification requires loopback services.");
-  }
-  return url.origin;
-}
-
-async function checked<T>(
-  operation: PromiseLike<{ data: T; error: unknown }>,
-): Promise<NonNullable<T>> {
-  const { data, error } = await operation;
-  if (error) throw error;
-  // PostgREST mutations without a select succeed with no response representation.
-  return data as NonNullable<T>;
-}
-
 async function setupDraftWorkspace(admin: Admin, workspaceId: string, userId: string) {
-  const repoNumber = randomInt(100_000_000, 1_000_000_000);
   const installation = await checked(
     admin
       .from("github_installations")
       .insert({
         workspace_id: workspaceId,
-        installation_id: repoNumber,
+        installation_id: randomInt(100_000_000, 1_000_000_000),
         installation_url: "https://github.com/apps/factory-qualification/installations/1",
         app_id: 1,
         target_type: "Organization",
@@ -91,22 +73,10 @@ async function setupDraftWorkspace(admin: Admin, workspaceId: string, userId: st
       .eq("is_default", true)
       .single(),
   );
-  const repository = await checked(
-    admin
-      .from("github_repositories")
-      .insert({
-        workspace_id: workspaceId,
-        factory_id: factory.id,
-        github_installation_id: installation.id,
-        repo_id: repoNumber,
-        name: "fixture",
-        full_name: "factory-qualification/fixture",
-        private: true,
-        html_url: "https://github.com/factory-qualification/fixture",
-        default_branch: "main",
-      })
-      .select("id")
-      .single(),
+  const repository = await fixtureRepository(
+    admin,
+    { workspaceId, factoryId: factory.id, installationId: installation.id },
+    "fixture",
   );
   const connection = await checked(
     admin
@@ -158,7 +128,6 @@ async function substituteCandidateExecution({
   admin,
   workspaceId,
   factoryId,
-  legacyDefault = false,
   userId,
   connectionRevision,
 }: {
@@ -166,91 +135,87 @@ async function substituteCandidateExecution({
   admin: Admin;
   workspaceId: string;
   factoryId: string;
-  legacyDefault?: boolean;
   userId: string;
   connectionRevision: string;
 }) {
   // Run the real reservation and receipt writes, substituting the hosted provider result.
   // The editor's eligibility, evidence reads, publish, rollback and admission stay real.
   const path = `factories/${factoryId}/definition`;
-  await page.route(
-    `**/api/workspaces/${workspaceId}/${legacyDefault ? `{factory-definition,${path}}` : path}/candidate-tests`,
-    async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
-      const command = candidateSmokeStartSchema.parse(route.request().postDataJSON());
-      const table =
-        command.target.kind === "draft"
-          ? "factory_definition_drafts"
-          : "factory_definition_revisions";
-      const target = await checked(
-        admin
-          .from(table)
-          .select("definition_json,canonical_digest")
-          .eq("workspace_id", workspaceId)
-          .eq("factory_id", factoryId)
-          .eq("id", command.target.id)
-          .single(),
-      );
-      expect(target.canonical_digest).toBe(command.expectedDigest);
-      const definition = compiledFactoryDefinitionSchema.parse(JSON.parse(target.definition_json));
-      await checked(
-        admin.from("sandbox_capability_checks").insert({
-          workspace_id: workspaceId,
-          github_repository_id: definition.repositoryId,
-          sandbox_provider: provider,
-          sandbox_connection_revision: connectionRevision,
-          agent_provider: definition.agent.provider,
-          agent_model: definition.agent.model,
-          factory_definition_digest: command.expectedDigest,
-          status: "success",
-          capabilities: Object.fromEntries(
-            requiredProbes.map((probe) => [probe, { ok: true, detail: null }]),
-          ),
-        }),
-      );
-      const reservation = await checked(
-        admin.rpc("start_factory_definition_smoke_test", {
-          p_workspace_id: workspaceId,
-          p_factory_id: factoryId,
-          p_actor_user_id: userId,
-          p_expected_activation_number: command.expectedActivationNumber,
-          p_target_kind: command.target.kind,
-          p_target_id: command.target.id,
-          p_definition_digest: command.expectedDigest,
-          p_enabled_sandbox_providers: [provider],
-          p_required_probes: requiredProbes,
-        }),
-      );
-      expect(reservation.status, reservation.error_text ?? undefined).toBe("running");
-      expect(
-        await checked(
-          admin.rpc("finish_factory_definition_smoke_test", {
-            p_workspace_id: workspaceId,
-            p_test_id: reservation.id,
-            p_status: "passed",
-            p_evidence: {
-              runtimeProfile: provider,
-              stageCount: definition.stages.length,
-              completedStageCount: definition.stages.length,
-              stages: definition.stages.map(({ id, promptTemplateMd }) => ({
-                stageId: id,
-                promptDigest: createHash("sha256").update(promptTemplateMd).digest("hex"),
-              })),
-            },
-          }),
+  await page.route(`**/api/workspaces/${workspaceId}/${path}/candidate-tests`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const command = candidateSmokeStartSchema.parse(route.request().postDataJSON());
+    const table =
+      command.target.kind === "draft"
+        ? "factory_definition_drafts"
+        : "factory_definition_revisions";
+    const target = await checked(
+      admin
+        .from(table)
+        .select("definition_json,canonical_digest")
+        .eq("workspace_id", workspaceId)
+        .eq("factory_id", factoryId)
+        .eq("id", command.target.id)
+        .single(),
+    );
+    expect(target.canonical_digest).toBe(command.expectedDigest);
+    const definition = compiledFactoryDefinitionSchema.parse(JSON.parse(target.definition_json));
+    await checked(
+      admin.from("sandbox_capability_checks").insert({
+        workspace_id: workspaceId,
+        github_repository_id: definition.repositoryId,
+        sandbox_provider: provider,
+        sandbox_connection_revision: connectionRevision,
+        agent_provider: definition.agent.provider,
+        agent_model: definition.agent.model,
+        factory_definition_digest: command.expectedDigest,
+        status: "success",
+        capabilities: Object.fromEntries(
+          requiredProbes.map((probe) => [probe, { ok: true, detail: null }]),
         ),
-      ).toBe(true);
-      const detail = new URL(`${route.request().url()}/${reservation.id}`);
-      detail.search = new URLSearchParams({
-        targetKind: command.target.kind,
-        targetId: command.target.id,
-        digest: command.expectedDigest,
-      }).toString();
-      const receipt = await page.request.get(detail.href);
-      expect(receipt.ok()).toBe(true);
-      await route.fulfill({ response: receipt, status: 202 });
-    },
-  );
+      }),
+    );
+    const reservation = await checked(
+      admin.rpc("start_factory_definition_smoke_test", {
+        p_workspace_id: workspaceId,
+        p_factory_id: factoryId,
+        p_actor_user_id: userId,
+        p_expected_activation_number: command.expectedActivationNumber,
+        p_target_kind: command.target.kind,
+        p_target_id: command.target.id,
+        p_definition_digest: command.expectedDigest,
+        p_enabled_sandbox_providers: [provider],
+        p_required_probes: requiredProbes,
+      }),
+    );
+    expect(reservation.status, reservation.error_text ?? undefined).toBe("running");
+    expect(
+      await checked(
+        admin.rpc("finish_factory_definition_smoke_test", {
+          p_workspace_id: workspaceId,
+          p_test_id: reservation.id,
+          p_status: "passed",
+          p_evidence: {
+            runtimeProfile: provider,
+            stageCount: definition.stages.length,
+            completedStageCount: definition.stages.length,
+            stages: definition.stages.map(({ id, promptTemplateMd }) => ({
+              stageId: id,
+              promptDigest: createHash("sha256").update(promptTemplateMd).digest("hex"),
+            })),
+          },
+        }),
+      ),
+    ).toBe(true);
+    const detail = new URL(`${route.request().url()}/${reservation.id}`);
+    detail.search = new URLSearchParams({
+      targetKind: command.target.kind,
+      targetId: command.target.id,
+      digest: command.expectedDigest,
+    }).toString();
+    const receipt = await page.request.get(detail.href);
+    expect(receipt.ok()).toBe(true);
+    await route.fulfill({ response: receipt, status: 202 });
+  });
 }
 
 async function fixtureRepository(
@@ -279,6 +244,15 @@ async function fixtureRepository(
       .select("id")
       .single(),
   );
+}
+
+async function publishDraft(page: Page) {
+  await page.getByRole("button", { name: "Review publication" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Publish this draft?" })
+    .getByRole("button", { name: "Publish draft", exact: true })
+    .click();
+  await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
 }
 
 async function registerTool(page: Page, api: string, slug: string) {
@@ -531,12 +505,12 @@ async function recordSkillPromptManifest(
   title: string,
   skillBody: string,
   connectionRevision: string,
-  service?: { bindingId: string; principalId: string },
+  service: { bindingId: string; principalId: string },
 ) {
   const session = await checked(
     admin
       .from("sessions")
-      .select("id,current_stage_id,current_artifact_version,creator_member_id,github_repository_id")
+      .select("id,current_stage_id,current_artifact_version,github_repository_id")
       .eq("workspace_id", workspaceId)
       .eq("title", title)
       .single(),
@@ -620,28 +594,23 @@ async function recordSkillPromptManifest(
           p_predecessors: [],
           p_worker_runtime: "node",
           p_agent_effort: RECOMMENDED_AGENT_EFFORT,
-          ...(!service && session.creator_member_id
-            ? { p_credential_owner_member_id: session.creator_member_id }
-            : {}),
         }),
       ),
     ).toBe(true);
-    if (service) {
-      const receipts = await checked(
-        admin.rpc("resolve_factory_run_credential", {
-          p_workspace_id: workspaceId,
-          p_job_id: job.id,
-          p_run_id: runId,
-          p_attempt_count: 1,
-        }),
-      );
-      expect(
-        receipts.map(({ binding_id, service_principal_id }) => ({
-          bindingId: binding_id,
-          principalId: service_principal_id,
-        })),
-      ).toEqual([service]);
-    }
+    const receipts = await checked(
+      admin.rpc("resolve_factory_run_credential", {
+        p_workspace_id: workspaceId,
+        p_job_id: job.id,
+        p_run_id: runId,
+        p_attempt_count: 1,
+      }),
+    );
+    expect(
+      receipts.map(({ binding_id, service_principal_id }) => ({
+        bindingId: binding_id,
+        principalId: service_principal_id,
+      })),
+    ).toEqual([service]);
     return runId;
   } finally {
     if (!release.enabled) {
@@ -666,8 +635,8 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
     "Requires disposable local Supabase.",
   );
   test.setTimeout(150_000);
-  const app = localUrl(baseURL);
-  const supabase = localUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const supabase = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key) throw new Error("Export the disposable local Supabase service key.");
   const admin = createClient<Database>(supabase, key, {
@@ -880,9 +849,10 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
         p_role: "member",
       }),
     );
-    const initial = factorySettingsResponseSchema.parse(
-      await (await page.request.get(workspaceSettings)).json(),
-    ).snapshot!;
+    const getSettings = async () =>
+      factorySettingsResponseSchema.parse(await (await page.request.get(workspaceSettings)).json())
+        .snapshot!;
+    const initial = await getSettings();
     const staged = await page.request.post(workspaceSettings, {
       data: {
         action: "save",
@@ -897,9 +867,6 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
       },
     });
     expect(staged.ok(), await staged.text()).toBe(true);
-    const getSettings = async () =>
-      factorySettingsResponseSchema.parse(await (await page.request.get(workspaceSettings)).json())
-        .snapshot!;
     await page.goto(`${settings}?category=integrations#delivery-policy`);
     const policy = page.locator("#delivery-policy");
     await policy.getByRole("textbox", { name: /Required GitHub checks/ }).fill("fixture-verify");
@@ -1050,12 +1017,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
       expect(untested.status()).toBe(422);
       await testDraft.click();
       await expect(review).toBeEnabled();
-      await review.click();
-      await page
-        .getByRole("alertdialog", { name: "Publish this draft?" })
-        .getByRole("button", { name: "Publish draft", exact: true })
-        .click();
-      await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
+      await publishDraft(page);
       expect(await liveName()).toBe("Release pipeline");
       expect(
         (
@@ -1123,8 +1085,8 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
     "Requires disposable local Supabase.",
   );
   test.setTimeout(150_000);
-  const app = localUrl(baseURL);
-  const supabase = localUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const supabase = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key || process.env.WALLIE_WORKER_WAKE_URL || process.env.OPENROUTER_API_KEY)
     throw new Error("Use disposable Supabase without external worker wake or title generation.");
@@ -1329,8 +1291,6 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
       await page.goto(`${connectorsScope}#coding-agent`);
       const runtime = page.locator("#runtime");
       const link = runtime.getByRole("link", { name: "Open Default runtime" });
-      // Factory connectors moved to Factory → Connectors; the factory query no longer selects a section here.
-      await expect(page.locator("#connector-resources")).toHaveCount(0);
       await expect(runtime.getByRole("textbox", { name: "Model" })).toBeVisible();
       await expect(runtime.getByRole("combobox", { name: "Sandbox provider" })).toHaveCount(0);
       await expect(link).toHaveAttribute("href", `${definitionPath}#definition-runtime`);
@@ -1504,12 +1464,7 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
       await page.getByRole("button", { name: "Run configuration test" }).click();
       await expect(review).toBeEnabled();
       expect(testStarts).toEqual([`${definitionApi}/candidate-tests`]);
-      await review.click();
-      await page
-        .getByRole("alertdialog", { name: "Publish this draft?" })
-        .getByRole("button", { name: "Publish draft", exact: true })
-        .click();
-      await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
+      await publishDraft(page);
       const publishedState = await getSettings();
       expect(publishedState.activationNumber).toBe(1);
       expect(publishedState.published?.digest).toBe(exactDraft.digest);
@@ -1625,8 +1580,8 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     "Requires a disposable local Supabase stack.",
   );
   test.setTimeout(150_000);
-  const app = localUrl(baseURL);
-  const supabase = localUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const supabase = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
     throw new Error("Export the disposable local Supabase keys.");
@@ -1663,7 +1618,6 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       admin,
       workspaceId: workspace.id,
       factoryId: factory.id,
-      legacyDefault: true,
       userId: user.id,
       connectionRevision,
     });
@@ -1765,12 +1719,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     await expect(publish).toBeDisabled();
     await draftTests.getByRole("button", { name: "Run configuration test" }).click();
     await expect(publish).toBeEnabled();
-    await publish.click();
-    await page
-      .getByRole("alertdialog", { name: "Publish this draft?" })
-      .getByRole("button", { name: "Publish draft", exact: true })
-      .click();
-    await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
+    await publishDraft(page);
     const activation = (number: number) =>
       checked(
         admin
@@ -1943,12 +1892,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     });
     await draftTests.getByRole("button", { name: "Run configuration test" }).click();
     await expect(publish).toBeEnabled();
-    await publish.click();
-    await page
-      .getByRole("alertdialog", { name: "Publish this draft?" })
-      .getByRole("button", { name: "Publish draft", exact: true })
-      .click();
-    await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
+    await publishDraft(page);
     await page.goto(`/w/${workspace.slug}/agents/${siblingAgent.agent_id}?factory=${sibling.id}`);
     await expect(page.locator("#published-bindings")).toContainText("research-tool");
     await expect(page.locator("#published-bindings")).toContainText("research-context");
@@ -2044,12 +1988,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     await expect(draftTests.getByRole("heading", { name: "Test evidence" })).toBeVisible();
     await expect(draftTests.getByText("2 of 2", { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("01-candidate-tested.png"), fullPage: true });
-    await publish.click();
-    await page
-      .getByRole("alertdialog", { name: "Publish this draft?" })
-      .getByRole("button", { name: "Publish draft", exact: true })
-      .click();
-    await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
+    await publishDraft(page);
     const changed = (await activation(2)).revision_id;
     expect(changed).not.toBe(original);
     await expect(effectiveProfile.getByText("Ready", { exact: true })).toHaveCount(1);
@@ -2113,11 +2052,6 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
         },
       });
       expect(denied.status()).toBe(403);
-      if (
-        await readerPage.getByRole("button", { name: "Theme: System", exact: true }).isVisible()
-      ) {
-        await readerPage.getByRole("button", { name: "Theme: System", exact: true }).click();
-      }
       await expect(readerPage.locator("html")).toHaveAttribute("data-theme", "dark");
       expect(
         await readerPage.evaluate(() => document.documentElement.scrollWidth - innerWidth),
@@ -2291,7 +2225,6 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       recordedProfile.getByText(`Service execution grant · Version ${service.grant.version}`),
     ).toBeVisible();
     await expect(recordedProfile.getByText("Recorded service binding · Version 1")).toBeVisible();
-    await expect(recordedProfile.getByText("Technical details", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Pinned MCP manifest" })).toBeVisible();
     await expect(page.getByText("release-evidence · Revision 1", { exact: true })).toBeVisible();
     await expect(page.getByText(toolOperation, { exact: true })).toBeVisible();

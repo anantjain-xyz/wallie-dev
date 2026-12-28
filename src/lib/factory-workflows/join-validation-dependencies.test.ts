@@ -1,73 +1,21 @@
-import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { captureValidationEvidence } from "@/lib/validation-evidence/capture";
 import { prepareJoinValidationDependencies } from "./join-validation-dependencies";
+import { processSandbox, sandboxWithExec } from "./process-sandbox.fixtures";
 
-function sandboxWithExec(repoPath: string, exec: SandboxHandle["exec"]): SandboxHandle {
-  return {
-    id: repoPath,
-    repoPath,
-    exec,
-    async readFile(path) {
-      return readFile(path, "utf8").catch(() => null);
-    },
-    async writeFile(path, data, options) {
-      await writeFile(path, data, options);
-    },
-    async stop() {},
-  };
-}
-
-function localSandbox(repoPath: string, fixtureRoot: string) {
-  return sandboxWithExec(repoPath, async (command, args, options) => {
-    const process = execFile(command, args, {
-      cwd: options?.cwd ?? repoPath,
-      env: {
-        NODE_ENV: "test",
-        PATH: globalThis.process.env.PATH,
-        GIT_CONFIG_NOSYSTEM: "1",
-        GIT_CONFIG_GLOBAL: "/dev/null",
-        npm_config_cache: join(fixtureRoot, "npm-cache"),
-        npm_config_userconfig: join(fixtureRoot, "user.npmrc"),
-        npm_config_globalconfig: join(fixtureRoot, "global.npmrc"),
-        npm_config_offline: "true",
-        npm_config_update_notifier: "false",
-        ...options?.env,
-      },
-      signal: options?.signal,
-    });
-    let stdout = "";
-    let stderr = "";
-    process.stdout?.on("data", (chunk: string) => {
-      stdout += chunk;
-    });
-    process.stderr?.on("data", (chunk: string) => {
-      stderr += chunk;
-    });
-    // The signal may kill the process before it exits normally.
-    process.on("error", () => undefined);
-    const exitCode = new Promise<number>((resolve) => {
-      process.once("close", (code) => resolve(code ?? -1));
-    });
-    return {
-      exitCode,
-      async output() {
-        await exitCode;
-        return { stdout, stderr };
-      },
-      async *logs() {
-        yield* [];
-      },
-      async kill(signal) {
-        process.kill(signal);
-      },
-    };
+const localSandbox = (repoPath: string, fixtureRoot: string) =>
+  processSandbox(repoPath, {
+    PATH: process.env.PATH,
+    npm_config_cache: join(fixtureRoot, "npm-cache"),
+    npm_config_userconfig: join(fixtureRoot, "user.npmrc"),
+    npm_config_globalconfig: join(fixtureRoot, "global.npmrc"),
+    npm_config_offline: "true",
+    npm_config_update_notifier: "false",
   });
-}
 
 async function requiredOutput(sandbox: SandboxHandle, command: string, args: string[]) {
   const process = await sandbox.exec(command, args);

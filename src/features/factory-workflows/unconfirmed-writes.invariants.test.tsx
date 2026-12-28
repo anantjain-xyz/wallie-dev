@@ -8,45 +8,14 @@ import {
   answerUnconfirmed,
   unconfirmedReplies,
 } from "@/features/factory-definition/editor-requests.fixtures";
-import { workflowDraftGraphSchema } from "@/lib/factory-definitions/workflow-schema";
-import {
-  type WorkflowAuthoringCommand,
-  type WorkflowAuthoringSnapshot,
-} from "@/lib/factory-workflows/authoring-contracts";
+import type { WorkflowAuthoringCommand } from "@/lib/factory-workflows/authoring-contracts";
 
 import { CreateWorkflowDialog } from "./create-workflow-form";
 import { WorkflowEditor } from "./workflow-editor";
+import { baseDefinition, digest, emptyCatalog, id, initial } from "./workflow-editor.fixtures";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-
-const id = (n: number) => `65520000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const digest = "a".repeat(64);
-const baseDefinition = { activationId: id(1), digest, revisionId: id(2) };
-const initial: WorkflowAuthoringSnapshot = {
-  activationId: null,
-  baseDefinition,
-  displayName: "Release",
-  draftBaseDefinition: baseDefinition,
-  draftDigest: digest,
-  draftId: id(4),
-  graph: workflowDraftGraphSchema.parse({
-    edges: [],
-    entryNodeId: "build",
-    grants: [],
-    kind: "graph",
-    nodes: [{ agentPromptRevisionId: id(7), id: "build", kind: "agent" }],
-    schemaVersion: 1,
-  }),
-  publishedDraftId: null,
-  publishedGraphRevisionId: null,
-  recentDrafts: [],
-  selectedDraftBaseDefinition: null,
-  selectedDraftDigest: null,
-  selectedDraftGraph: null,
-  selectedDraftId: null,
-  workflowId: id(3),
-};
 
 const press = (name: string) =>
   act(async () => {
@@ -238,14 +207,7 @@ describe("unconfirmed workflow writes", () => {
             <PortalRootProvider>
               <WorkflowEditor
                 canOpenPipeline
-                choices={{
-                  approvers: [],
-                  grant: { id: id(5), version: 1 },
-                  nextCursors: { approvers: null, profiles: null, prompts: null, writers: null },
-                  profiles: [],
-                  prompts: [],
-                  writers: [],
-                }}
+                choices={emptyCatalog}
                 endpoint="/api/workflow"
                 factoryId="factory"
                 initial={initial}

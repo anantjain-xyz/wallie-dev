@@ -3,88 +3,23 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useDictation, DICTATION_WAVEFORM_BAR_COUNT } from "@/features/dictation/use-dictation";
-
-class FakeMediaRecorder {
-  static isTypeSupported = vi.fn(() => true);
-  state: "inactive" | "recording" = "inactive";
-  mimeType: string;
-  ondataavailable: ((event: { data: Blob }) => void) | null = null;
-  onstop: (() => void) | null = null;
-
-  constructor(
-    readonly stream: { getTracks: () => Array<{ stop: () => void }> },
-    options?: MediaRecorderOptions,
-  ) {
-    this.mimeType = options?.mimeType ?? "audio/webm";
-  }
-
-  start() {
-    this.state = "recording";
-  }
-
-  stop() {
-    if (this.state === "inactive") return;
-    this.state = "inactive";
-    this.ondataavailable?.({ data: new Blob(["audio"], { type: this.mimeType }) });
-    this.onstop?.();
-  }
-}
-
-const trackStop = vi.fn();
-const getUserMedia = vi.fn();
-
-function installBrowser() {
-  getUserMedia.mockResolvedValue({ getTracks: () => [{ stop: trackStop }] });
-  Object.defineProperty(navigator, "mediaDevices", {
-    configurable: true,
-    value: { getUserMedia },
-  });
-  vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
-}
+import {
+  getUserMedia,
+  installRecordingBrowser,
+  trackStop,
+} from "@/features/dictation/media-recorder.fixtures";
+import { useDictation } from "@/features/dictation/use-dictation";
 
 describe("useDictation", () => {
-  beforeEach(() => {
-    installBrowser();
-  });
+  beforeEach(installRecordingBrowser);
 
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    trackStop.mockClear();
-    getUserMedia.mockReset();
   });
 
-  it("reports unsupported when MediaRecorder is unavailable", () => {
-    vi.stubGlobal("MediaRecorder", undefined);
-    const { result } = renderHook(() =>
-      useDictation({ onTranscript: vi.fn(), workspaceId: "ws-1" }),
-    );
-    expect(result.current.supported).toBe(false);
-  });
-
-  it("exposes a zeroed waveform that clears after recording stops", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ text: "a note" })));
-    const { result } = renderHook(() =>
-      useDictation({ onTranscript: vi.fn(), workspaceId: "ws-1" }),
-    );
-
-    expect(result.current.levels).toHaveLength(DICTATION_WAVEFORM_BAR_COUNT);
-
-    act(() => {
-      result.current.start();
-    });
-    await waitFor(() => expect(result.current.state).toBe("recording"));
-
-    act(() => {
-      result.current.stop();
-    });
-    await waitFor(() => expect(result.current.state).toBe("idle"));
-    expect(result.current.levels.every((level) => level === 0)).toBe(true);
-  });
-
-  it("drives the waveform from the microphone analyser", async () => {
+  it("drives the waveform from the microphone analyser and clears it after stop", async () => {
     const getByteFrequencyData = vi.fn((target: Uint8Array) => target.fill(200));
     const analyser = {
       connect: vi.fn(),
@@ -113,7 +48,7 @@ describe("useDictation", () => {
       vi.fn(() => 1),
     );
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
-    vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => undefined)));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ text: "a note" })));
 
     const { result } = renderHook(() =>
       useDictation({ onTranscript: vi.fn(), workspaceId: "ws-1" }),
@@ -125,6 +60,12 @@ describe("useDictation", () => {
     await waitFor(() => expect(result.current.state).toBe("recording"));
     await waitFor(() => expect(getByteFrequencyData).toHaveBeenCalled());
     expect(result.current.levels.some((level) => level > 0)).toBe(true);
+
+    act(() => {
+      result.current.stop();
+    });
+    await waitFor(() => expect(result.current.state).toBe("idle"));
+    expect(result.current.levels.every((level) => level === 0)).toBe(true);
   });
 
   it("records, then transcribes on stop", async () => {
@@ -167,27 +108,6 @@ describe("useDictation", () => {
       vi.advanceTimersByTime(2_000);
     });
     expect(result.current.elapsedSeconds).toBe(2);
-  });
-
-  it("cancels without uploading and releases the microphone", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() =>
-      useDictation({ onTranscript: vi.fn(), workspaceId: "ws-1" }),
-    );
-
-    act(() => {
-      result.current.start();
-    });
-    await waitFor(() => expect(result.current.state).toBe("recording"));
-
-    act(() => {
-      result.current.cancel();
-    });
-
-    expect(result.current.state).toBe("idle");
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(trackStop).toHaveBeenCalled();
   });
 
   it("surfaces a microphone permission error", async () => {

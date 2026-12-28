@@ -53,7 +53,7 @@ const issueKey = (session: Session) => `ISSUE-${session.id}`;
 /** Runs one real sweep against filter-honouring tables and a fake Linear, and records effects. */
 async function sweep(world: World) {
   const transitions: string[] = [];
-  const automationPages: { workspace: string; observed: number }[] = [];
+  const automationPages: string[] = [];
   const linearRequests: string[] = [];
   const requestedIssues = new Set<string>();
   const errors: string[] = [];
@@ -116,10 +116,7 @@ async function sweep(world: World) {
         return { data: [{ after_session_id: null, generation: 0 }], error: null };
       }
       if (name === "commit_linear_automation_span_page") {
-        automationPages.push({
-          workspace: String(args.p_workspace_id),
-          observed: (args.p_observations as unknown[]).length,
-        });
+        automationPages.push(String(args.p_workspace_id));
         return { data: [{ after_session_id: null, generation: 1 }], error: null };
       }
       if (name !== "apply_observed_linear_session_transition") throw new Error(name);
@@ -365,7 +362,7 @@ describe("Linear reconciliation sweep invariants", () => {
                   `[reconciler] failed to decrypt Linear API key ${JSON.stringify({ workspaceId: workspaceId(index) })}`,
               ),
             );
-            expect(world.automationPages.map((page) => page.workspace).sort()).toEqual(
+            expect(world.automationPages.sort()).toEqual(
               present.filter((index) => saved[index] !== "undecryptable").map(workspaceId),
             );
           },

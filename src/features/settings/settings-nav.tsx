@@ -34,10 +34,7 @@ export const SETTINGS_SECTIONS: ReadonlyArray<{ id: string; label: string }> = [
  * Scroll-spy choice: the first section, in outline order, that is inside the reading band.
  * `null` when none is, so the caller keeps the current highlight between sections.
  */
-export function pickActiveSettingsSection(
-  order: readonly string[],
-  isInView: (id: string) => boolean,
-) {
+function pickActiveSettingsSection(order: readonly string[], isInView: (id: string) => boolean) {
   return order.find(isInView) ?? null;
 }
 

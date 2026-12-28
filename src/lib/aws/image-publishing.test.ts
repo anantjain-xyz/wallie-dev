@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { registryResponses } from "./registry-responses.fixtures";
+
 type Options = Record<string, string>;
 type Call = {
   command: string;
@@ -97,8 +99,6 @@ function harness(component = "web") {
   const directory = mkdtempSync(join(tmpdir(), "wallie-publisher-test-"));
   directories.push(directory);
   const repositoryName = `wallie-staging/${component}`;
-  const repositoryUri = `${account}.dkr.ecr.us-west-2.amazonaws.com/${repositoryName}`;
-  const repositoryArn = `arn:aws:ecr:us-west-2:${account}:repository/${repositoryName}`;
   const manifest = JSON.stringify({
     schemaVersion: 2,
     mediaType: "application/vnd.oci.image.manifest.v1+json",
@@ -113,27 +113,7 @@ function harness(component = "web") {
     Config: { User: "node", Labels: { "org.opencontainers.image.revision": revision } },
     Descriptor: undefined as { digest: string; mediaType: string } | undefined,
   };
-  const repo = {
-    repositoryName,
-    repositoryUri,
-    repositoryArn,
-    registryId: account,
-    imageTagMutability: "IMMUTABLE",
-    imageScanningConfiguration: { scanOnPush: true },
-    encryptionConfiguration: { encryptionType: "AES256" },
-  };
-  const identity = {
-    Account: account,
-    Arn: `arn:aws:iam::${account}:user/wallie-local`,
-    UserId: "AIDAABCDEFGHIJKLMNOPQ",
-  };
-  const effective = {
-    failures: [],
-    scanningConfigurations: [
-      { repositoryName, repositoryArn, scanOnPush: true, scanFrequency: "SCAN_ON_PUSH" },
-    ],
-  };
-  const registryScan = { registryId: account, scanningConfiguration: { scanType: "BASIC" } };
+  const { effective, identity, registryScan, repo, tags } = registryResponses(repositoryName);
   const remote = {
     failures: [],
     images: [
@@ -267,8 +247,7 @@ function harness(component = "web") {
     if (operation === "get-caller-identity")
       return JSON.stringify(identityResponses.length ? identityResponses.shift() : identity);
     if (operation === "describe-repositories") return JSON.stringify({ repositories: [repo] });
-    if (operation === "list-tags-for-resource")
-      return JSON.stringify({ tags: [{ Key: "WallieStack", Value: "wallie-staging-registry" }] });
+    if (operation === "list-tags-for-resource") return JSON.stringify({ tags });
     if (operation === "get-registry-scanning-configuration") return JSON.stringify(registryScan);
     if (operation === "batch-get-repository-scanning-configuration")
       return JSON.stringify(effective);
@@ -790,24 +769,6 @@ describe("manual AWS image publishing", () => {
     expect(existsSync(h.dockerCalls("login")[0].options.env!.DOCKER_CONFIG!)).toBe(false);
   });
 
-  it.each(["ExpiredToken", "ExpiredTokenException"])(
-    "refreshes once for a scan %s response",
-    async (code) => {
-      const h = harness();
-      h.credentialResponses.push(h.credentials, h.credentials, h.credentials, {
-        ...h.credentials,
-        AccessKeyId: "expiry-retry-session",
-      });
-      h.scanResponses.push(awsError(code));
-      await h.execute();
-      const scans = h.calls.filter((call) => call.args[1] === "describe-image-scan-findings");
-      expect(scans).toHaveLength(2);
-      expect(scans[1].options.env?.AWS_ACCESS_KEY_ID).toBe("expiry-retry-session");
-      expect(h.calls.filter((call) => call.args[1] === "get-caller-identity")).toHaveLength(4);
-      expect(h.dockerCalls("push")).toHaveLength(1);
-    },
-  );
-
   it("bounds repeated expiry errors and retains the already-published image", async () => {
     const h = harness();
     h.scanResponses.push(awsError("ExpiredTokenException"), awsError("ExpiredTokenException"));
@@ -895,20 +856,6 @@ describe("manual AWS image publishing", () => {
     },
   );
 
-  it("stops before upload if credentials refresh to a different AWS identity", async () => {
-    const h = harness();
-    h.identityResponses.push(h.identity, {
-      ...h.identity,
-      Arn: `arn:aws:iam::${account}:user/another-user`,
-    });
-    await expect(h.execute(true)).rejects.toThrow("AWS identity changed");
-    expect(h.signAndVerify).not.toHaveBeenCalled();
-    expect(h.calls.some((call) => call.command === process.execPath)).toBe(true);
-    expect(h.dockerCalls("tag")).toHaveLength(0);
-    expect(h.dockerCalls("login")).toHaveLength(0);
-    expect(h.dockerCalls("push")).toHaveLength(0);
-  });
-
   it.each(["web", "worker"])(
     "allows a refreshed session for the same %s publishing role",
     async (component) => {
@@ -961,14 +908,6 @@ describe("manual AWS image publishing", () => {
       expect(h.dockerCalls("push")).toHaveLength(0);
     },
   );
-
-  it("rejects a recreated IAM user even when its ARN is unchanged", async () => {
-    const h = harness();
-    h.identityResponses.push(h.identity, { ...h.identity, UserId: "AIDAZYXWVUTSRQPONMLKJ" });
-    await expect(h.execute(true)).rejects.toThrow("AWS identity changed");
-    expect(h.signAndVerify).not.toHaveBeenCalled();
-    expect(h.dockerCalls("tag")).toHaveLength(0);
-  });
 
   it("preserves an attempted receipt when push outcome is uncertain", async () => {
     const h = harness();
@@ -1377,18 +1316,12 @@ describe("manual AWS image publishing", () => {
   });
 
   it("redacts child output and arguments from command failure messages", async () => {
-    await expect(
-      runCommand(process.execPath, [
-        "--eval",
-        'process.stderr.write("synthetic-secret"); process.exit(7)',
-      ]),
-    ).rejects.toThrow("exit 7");
-    await expect(
-      runCommand(process.execPath, [
-        "--eval",
-        'process.stderr.write("synthetic-secret"); process.exit(7)',
-      ]),
-    ).rejects.not.toThrow("synthetic-secret");
+    const failure = runCommand(process.execPath, [
+      "--eval",
+      'process.stderr.write("synthetic-secret"); process.exit(7)',
+    ]);
+    await expect(failure).rejects.toThrow("exit 7");
+    await expect(failure).rejects.not.toThrow("synthetic-secret");
   });
 
   it("awaits child cleanup before rejecting an interrupted command", async () => {

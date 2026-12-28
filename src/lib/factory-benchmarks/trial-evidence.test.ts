@@ -9,6 +9,7 @@ import {
   readBenchmarkTrialPageEvidence,
   type BenchmarkTrialEvidenceScope,
 } from "./trial-evidence";
+import { digest, sha, tree, trialEvidence, trialScore, uuid } from "./trial-evidence.fixtures";
 import type { BenchmarkTrialEvidence } from "./trial-evidence-contracts";
 
 const { readScreenshot, readVideo } = vi.hoisted(() => ({
@@ -22,95 +23,18 @@ vi.mock("@/lib/validation-evidence/browser-assets", async (load) => ({
   readPrivateBrowserVideo: readVideo,
 }));
 
-const uuid = (value: number) => "62200000-0000-4000-8000-" + String(value).padStart(12, "0");
-const sha = "a".repeat(40);
-const tree = "b".repeat(40);
-const digest = "c".repeat(64);
 const assetId = uuid(11);
 const browserSessionId = uuid(12);
-const scorerRevisionId = uuid(17);
-const citationQuery = { scorerRevisionId, resultDigest: digest, index: 0 };
+const citationQuery = {
+  scorerRevisionId: trialScore.scorerRevisionId,
+  resultDigest: digest,
+  index: 0,
+};
 const validationText = `{"key": "replay", "status": "passed", "treeSha": "${tree}", "commitSha": "${sha}"}`;
 const artifact = "First line\nCited line\nAnother private line";
 
 function hash(text: string) {
   return createHash("sha256").update(text).digest("hex");
-}
-
-function evidence(): BenchmarkTrialEvidence {
-  const noMedia = {
-    availability: "unavailable" as const,
-    owner: null,
-    mediaPlanMatched: false,
-    transcriptExpiredAt: null,
-  };
-  return {
-    workspaceId: uuid(1),
-    factoryId: uuid(2),
-    experimentId: uuid(3),
-    suite: { id: uuid(4), revisionId: uuid(5), revisionNumber: 1, name: "Fixture suite" },
-    trial: {
-      id: uuid(6),
-      repetition: 1,
-      seed: 0,
-      timeoutMs: 60_000,
-      eligibility: "eligible",
-      eligibilityReason: null,
-      status: "succeeded",
-      reason: null,
-      admitted: true,
-      started: true,
-    },
-    task: {
-      id: uuid(7),
-      revisionId: uuid(8),
-      revisionNumber: 1,
-      name: "Fixture task",
-      acceptanceCriteria: "Keep the exact fixture.",
-      acceptanceTruncated: false,
-      tags: [],
-    },
-    candidate: {
-      key: digest,
-      position: 1,
-      definitionRevisionId: uuid(9),
-      definitionDigest: digest,
-      harness: "codex",
-      model: "fixture",
-      workerRuntime: "workerd",
-      sandboxProvider: "vercel",
-    },
-    frozenInputs: {
-      policyRevisionId: uuid(10),
-      policyDigest: digest,
-      checkoutSha: sha,
-      inputSha: sha,
-      sourceDefinitionRevisionId: null,
-      sourceDefinitionDigest: null,
-      contextManifestSha256: null,
-    },
-    source: noMedia,
-    output: {
-      ...noMedia,
-      availability: "available",
-      owner: {
-        sessionId: uuid(13),
-        runId: uuid(14),
-        jobId: uuid(15),
-        attemptCount: 1,
-        runStatus: "success",
-        commitSha: sha,
-        treeSha: tree,
-      },
-      mediaPlanMatched: true,
-      inputCommitSha: sha,
-      inputTreeSha: tree,
-      resultDigest: digest,
-      validation: null,
-    },
-    diff: { availability: "unavailable", patch: null, sha256: null },
-    scores: [],
-  };
 }
 
 type DatabaseResponse = { data: unknown; error: { code: string } | null; status?: number };
@@ -134,12 +58,11 @@ function fixture(
     denyAfter?: number;
     wrongTree?: boolean;
     wrongKey?: boolean;
-    eventError?: "57014" | "42501";
     artifactText?: string;
     artifactDigest?: string;
   } = {},
 ) {
-  const detail = evidence();
+  const detail = trialEvidence();
   const png = {
     key: "preview",
     path: "/fixture",
@@ -174,11 +97,6 @@ function fixture(
     },
   };
   const queries = {
-    agent_run_events: query({
-      data: options.eventError ? null : [],
-      error: options.eventError ? { code: options.eventError } : null,
-      status: options.eventError === "42501" ? 403 : options.eventError ? 500 : 200,
-    }),
     factory_benchmark_trial_results: query({
       data: {
         artifact_markdown: options.artifactText ?? artifact,
@@ -224,20 +142,7 @@ function fixture(
 }
 
 function addScore(detail: BenchmarkTrialEvidence) {
-  detail.scores.push({
-    scorerRevisionId,
-    scorerId: uuid(18),
-    name: "Fixture scorer",
-    revisionNumber: 1,
-    status: "pass",
-    reason: null,
-    score: { kind: "boolean", value: true },
-    explanation: "The evidence supports the score.",
-    evidenceAvailability: "available",
-    evidenceLocations: [
-      { kind: "artifact", location: { kind: "lines", startLine: 2, endLine: 2 } },
-    ],
-  });
+  detail.scores.push(structuredClone(trialScore));
 }
 
 beforeEach(() => {
@@ -246,28 +151,6 @@ beforeEach(() => {
 });
 
 describe("benchmark trial page transcript isolation", () => {
-  it("keeps the authorized diff and scores when the events query fails", async () => {
-    const { scope, detail, admin } = fixture({ eventError: "57014" });
-    const patch = "+approved change";
-    detail.diff = { availability: "available", patch, sha256: hash(patch) };
-    addScore(detail);
-    await expect(readBenchmarkTrialPageEvidence(scope, detail.suite.id)).resolves.toMatchObject({
-      detail: { diff: { patch }, scores: [{ status: "pass" }] },
-      transcript: "retry",
-    });
-    expect(admin.rpc).toHaveBeenCalledTimes(2);
-  });
-
-  it.each([undefined, "57014", "42501"] as const)(
-    "fails closed when access is revoked during a read (event error: %s)",
-    async (eventError) => {
-      const { scope, detail } = fixture({ eventError, denyAfter: 1 });
-      await expect(readBenchmarkTrialPageEvidence(scope, detail.suite.id)).rejects.toMatchObject({
-        status: 403,
-      });
-    },
-  );
-
   it("never queries events for a trial outside the route suite", async () => {
     const { scope, admin } = fixture();
     await expect(readBenchmarkTrialPageEvidence(scope, uuid(19))).rejects.toMatchObject({

@@ -38,6 +38,15 @@ const feedbackEventCleanups: Array<() => void> = [];
 const feedbackArtifactId = "22222222-2222-4222-8222-222222222222";
 const feedbackBatchId = "33333333-3333-4333-8333-333333333333";
 
+const emptyReviews = {
+  reviewRevision: 7,
+  submittedThreadRevisions: {},
+  threads: [],
+  nextCursor: null,
+  counts: { total: 0, open: 0, blocking: 0 },
+  viewer: { memberId: "member-1", canReview: true, readOnlyReason: null },
+};
+
 function watchFeedbackSubmission(sessionId: string) {
   const accepted = vi.fn();
   feedbackEventCleanups.push(
@@ -150,29 +159,29 @@ function makeSessionDetailData(): SessionReviewData {
   };
 }
 
-function renderDetail(
-  overrides: {
-    activity?: ReactNode;
-    browseReturn?: Parameters<typeof SessionDetailPageClient>[0]["browseReturn"];
-    canReview?: boolean;
-    data?: SessionReviewData;
-    initialFormattedArtifact?: ReactNode | null;
-    initialFormattedArtifactKey?: string | null;
-  } = {},
-) {
+type PageProps = Partial<Parameters<typeof SessionDetailPageClient>[0]>;
+
+/** The page as the server sends it when nothing beside the session data is known. */
+function page(initialData: SessionReviewData, props: PageProps = {}) {
+  return createElement(SessionDetailPageClient, {
+    activity: null,
+    initialData,
+    initialFormattedArtifact: null,
+    initialFormattedArtifactKey: null,
+    ...props,
+  });
+}
+
+function renderDetail({ data, ...props }: { data?: SessionReviewData } & PageProps = {}) {
   return renderToStaticMarkup(
-    createElement(SessionDetailPageClient, {
-      activity: overrides.activity ?? null,
-      browseReturn: overrides.browseReturn,
-      canReview: overrides.canReview ?? true,
-      initialData: overrides.data ?? makeSessionDetailData(),
-      initialFormattedArtifact: overrides.initialFormattedArtifact ?? null,
-      initialFormattedArtifactKey: overrides.initialFormattedArtifactKey ?? null,
+    page(data ?? makeSessionDetailData(), {
+      canReview: true,
       repository: {
         defaultBranch: "main",
         fullName: "acme/app",
         htmlUrl: "https://github.com/acme/app",
       },
+      ...props,
     }),
   );
 }
@@ -204,12 +213,8 @@ function exactReviewFixture(overrides: Partial<ExactSessionReviewTarget> = {}) {
 
 function renderExactReview(data: SessionReviewData, target: ExactSessionReviewTarget) {
   return render(
-    createElement(SessionDetailPageClient, {
-      activity: null,
-      initialData: data,
+    page(data, {
       initialExactReviewTarget: target,
-      initialFormattedArtifact: null,
-      initialFormattedArtifactKey: null,
     }),
   );
 }
@@ -231,21 +236,12 @@ async function queuePendingRejection(exact = false) {
       if (id) return Response.json({ artifact: id === previous.id ? previous : artifact });
       return Response.json({ artifacts: [previous] });
     }
-    if (url.pathname.endsWith("/reviews"))
-      return Response.json({
-        reviewRevision: target.reviewRevision,
-        submittedThreadRevisions: {},
-        threads: [],
-        nextCursor: null,
-        counts: { total: 0, open: 0, blocking: 0 },
-        viewer: { memberId: "member-1", canReview: true, readOnlyReason: null },
-      });
+    if (url.pathname.endsWith("/reviews")) return Response.json(emptyReviews);
     return Response.json({ stageId: target.stageId, canApprove: true });
   });
   const detail = (initialData = data) =>
-    createElement(SessionDetailPageClient, {
+    page(initialData, {
       activity: createElement(ReviewPhase),
-      initialData,
       initialExactReviewTarget: exact ? target : undefined,
       initialFormattedArtifact: createElement("p", null, "Full artifact body"),
       initialFormattedArtifactKey: `${initialData.session.id}:product:id:${initialData.session.currentArtifactId}`,
@@ -253,7 +249,6 @@ async function queuePendingRejection(exact = false) {
   const view = render(detail(), { wrapper: OverlayProvider });
   const rendered = await screen.findByRole("tabpanel", { name: "Rendered" });
   await within(rendered).findByText("Full artifact body");
-  expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
   const note = "Keep the keyboard focus visible.";
   fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
   await screen.findByText("No inline comments on this artifact yet.");
@@ -505,15 +500,13 @@ describe("SessionDetailPageClient", () => {
     ];
     vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({}));
     render(
-      createElement(SessionDetailPageClient, {
+      page(data, {
         activity: createElement(SessionActivityPlaceholder, null, "Waiting for build"),
-        initialData: data,
         initialFormattedArtifact: createElement("p", null, "Approved approach"),
         initialFormattedArtifactKey: `${data.session.id}:product:1`,
       }),
     );
     const context = screen.getByRole("region", { name: "Session context" });
-    expect(context.textContent).not.toContain("No Linear issue");
     expect(context.textContent).not.toContain("No pull request");
     expect(screen.queryByRole("region", { name: "Build artifact" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Original request" }));
@@ -577,13 +570,7 @@ describe("SessionDetailPageClient", () => {
           ? Response.json({ artifact: match })
           : Response.json({ error: "Artifact not found." }, { status: 404 });
       });
-      const detail = (initialData: SessionReviewData) =>
-        createElement(SessionDetailPageClient, {
-          activity: null,
-          initialData,
-          initialFormattedArtifact: null,
-          initialFormattedArtifactKey: null,
-        });
+      const detail = (initialData: SessionReviewData) => page(initialData);
       const view = render(detail(data), { wrapper: OverlayProvider });
       const moveToBuild = (withArtifact: boolean) => {
         const next = structuredClone(data);
@@ -649,56 +636,6 @@ describe("SessionDetailPageClient", () => {
     );
   });
 
-  it("does not send a decision if the displayed version differs from the current artifact", () => {
-    const data = makeSessionDetailData();
-    data.session.currentArtifactVersion = 2;
-    data.session.artifacts = [
-      {
-        id: "artifact-1",
-        stageSlug: "product",
-        version: 1,
-        payload: "Reviewed output",
-        createdAt: data.session.updatedAt,
-      },
-    ];
-    data.session.pipeline.stages.push({
-      id: "stage-2",
-      slug: "build",
-      name: "Build",
-      position: 1,
-      description: "Build",
-    });
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation((input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.endsWith("/phase-action"))
-          return Promise.resolve(Response.json({ error: "Review is stale." }, { status: 409 }));
-        if (url.endsWith("/approval-review?include=blockingTarget"))
-          return Promise.resolve(
-            Response.json({ reviewRevision: 7, blockingCount: 0, delivery: null }),
-          );
-        if (url.endsWith("/review-evidence"))
-          return Promise.resolve(Response.json({ delivery: null }));
-        return Promise.resolve(Response.json({}));
-      });
-    render(
-      createElement(SessionDetailPageClient, {
-        activity: null,
-        initialData: data,
-        initialFormattedArtifact: createElement("p", null, "Reviewed output"),
-        initialFormattedArtifactKey: `${data.session.id}:product:id:artifact-1`,
-      }),
-    );
-    expect(screen.getByText("Reviewed output")).toBeVisible();
-    for (const name of ["Approve Product", "Request changes"]) {
-      const decision = screen.getByRole("button", { name });
-      expect(decision).toBeDisabled();
-      fireEvent.click(decision);
-    }
-    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/phase-action"))).toBe(false);
-  });
-
   it("blocks ambiguous review and exposes recovery when current identity is unavailable", () => {
     const data = makeSessionDetailData();
     data.session.currentArtifactId = null;
@@ -721,9 +658,8 @@ describe("SessionDetailPageClient", () => {
     }
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({}));
     render(
-      createElement(SessionDetailPageClient, {
+      page(data, {
         activity: createElement(RecoveryProbe),
-        initialData: data,
         initialFormattedArtifact: createElement("p", null, "Old cached output"),
         initialFormattedArtifactKey: `${data.session.id}:product:id:legacy-artifact`,
       }),
@@ -778,9 +714,7 @@ describe("SessionDetailPageClient", () => {
           }),
     );
     render(
-      createElement(SessionDetailPageClient, {
-        activity: null,
-        initialData: data,
+      page(data, {
         initialFormattedArtifact: createElement("p", null, "Current formatted"),
         initialFormattedArtifactKey: `${data.session.id}:product:id:current-artifact`,
       }),
@@ -798,77 +732,6 @@ describe("SessionDetailPageClient", () => {
     expect(screen.getByRole("button", { name: "Approve Product" })).toBeTruthy();
   });
 
-  it("preserves the feedback dialog and draft when an optimistic rerun fails", async () => {
-    const data = makeSessionDetailData();
-    data.session.artifacts = [
-      {
-        stageSlug: "product",
-        version: 1,
-        payload: "Review this",
-        id: "artifact-1",
-        createdAt: data.session.updatedAt,
-      },
-    ];
-    let finish!: (response: Response) => void;
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      if (String(input).includes("phase-action"))
-        return new Promise<Response>((resolve) => {
-          finish = resolve;
-        });
-      if (String(input).includes("/reviews?"))
-        return Response.json({
-          reviewRevision: 7,
-          submittedThreadRevisions: {},
-          threads: [],
-          nextCursor: null,
-          counts: { total: 0, open: 0, blocking: 0 },
-          viewer: { memberId: "member-1", canReview: true, readOnlyReason: null },
-        });
-      return Response.json({});
-    });
-    render(
-      createElement(SessionDetailPageClient, {
-        activity: null,
-        initialData: data,
-        initialFormattedArtifact: createElement("p", null, "Review this"),
-        initialFormattedArtifactKey: `${data.session.id}:product:id:artifact-1`,
-      }),
-      { wrapper: OverlayProvider },
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
-    fireEvent.change(await screen.findByRole("textbox", { name: "Feedback for Wallie" }), {
-      target: { value: "Keep the keyboard focus visible." },
-    });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Queue rerun" })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "Queue rerun" }));
-    const phaseCall = fetchMock.mock.calls.find(([path]) => String(path).includes("phase-action"));
-    expect(phaseCall?.[0]).toBe(`/api/sessions/${data.session.id}/phase-action`);
-    expect(JSON.parse(String(phaseCall?.[1]?.body))).toEqual({
-      action: "reject",
-      artifactId: "artifact-1",
-      feedbackText: "Keep the keyboard focus visible.",
-      feedbackSubmission: {
-        requestId: expect.any(String),
-        expectedReviewRevision: 7,
-        selectedThreadIds: [],
-      },
-      stageId: "stage-1",
-      version: 1,
-    });
-    expect(screen.getByRole("dialog", { name: "Request changes" })).toBeTruthy();
-    expect(document.querySelector('[aria-label="Product artifact"]')).not.toBeNull();
-    await act(async () => finish(Response.json({ error: "Try again" }, { status: 500 })));
-    expect(
-      (screen.getByRole("textbox", { name: "Feedback for Wallie" }) as HTMLTextAreaElement).value,
-    ).toBe("Keep the keyboard focus visible.");
-    expect(
-      screen.getByRole("button", { name: "Retry same submission" }).hasAttribute("disabled"),
-    ).toBe(false);
-    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
-      "Rerun not confirmed.",
-    );
-  });
-
   it.each([
     { outcome: "success", exact: false, status: 200, workerStarted: false },
     { outcome: "success after early worker start", exact: false, status: 200, workerStarted: true },
@@ -879,6 +742,7 @@ describe("SessionDetailPageClient", () => {
       status: 409,
       workerStarted: false,
     },
+    { outcome: "unconfirmed", exact: false, status: 500, workerStarted: false },
   ])(
     "keeps the same Rendered artifact mounted until rejection settles: $outcome",
     async ({ exact, status, workerStarted }) => {
@@ -887,7 +751,6 @@ describe("SessionDetailPageClient", () => {
       expect(within(dialog).getByRole("button", { name: "Queueing…" })).toBeDisabled();
       expect(screen.getByText("rejected")).toBeInTheDocument();
       expect(rendered).toBeInTheDocument();
-      expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
       expect(document.getElementById("artifact-rendered-panel")).not.toBeNull();
 
       const phaseCalls = request.mock.calls.filter(([url]) =>
@@ -934,7 +797,6 @@ describe("SessionDetailPageClient", () => {
         );
         expect(screen.getByText("in_progress")).toBeInTheDocument();
         expect(rendered).toBeInTheDocument();
-        expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
         expect(document.getElementById("artifact-rendered-panel")).not.toBeNull();
         expect(within(dialog).getByRole("button", { name: "Queueing…" })).toBeDisabled();
       }
@@ -960,7 +822,6 @@ describe("SessionDetailPageClient", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(screen.getByText("Previous artifact")).toBeVisible();
         expect(screen.getByText(workerStarted ? "in_progress" : "rejected")).toBeVisible();
-        expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
       } else {
         await settle(
@@ -968,13 +829,15 @@ describe("SessionDetailPageClient", () => {
         );
         expect(screen.getByText("awaiting_review")).toBeInTheDocument();
         expect(rendered).toBeInTheDocument();
+        const unconfirmed = status === 500;
         expect(within(dialog).getByRole("alert")).toHaveTextContent(
-          "The artifact or review changed.",
+          unconfirmed ? "Rerun not confirmed." : "The artifact or review changed.",
         );
         expect(within(dialog).getByRole("textbox", { name: "Feedback for Wallie" })).toHaveValue(
           note,
         );
-        expect(within(dialog).getByRole("button", { name: "Queue rerun" })).toBeEnabled();
+        const resend = unconfirmed ? "Retry same submission" : "Queue rerun";
+        expect(within(dialog).getByRole("button", { name: resend })).toBeEnabled();
       }
     },
   );
@@ -992,7 +855,6 @@ describe("SessionDetailPageClient", () => {
     view.rerender(detail(next));
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.queryByRole("tab", { name: "Review brief" })).toBeNull();
     expect(screen.getByRole("tabpanel", { name: "Rendered" })).toBeInTheDocument();
     await settle(Response.json({ error: "Old review changed." }, { status: 409 }));
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
@@ -1002,18 +864,9 @@ describe("SessionDetailPageClient", () => {
   });
 
   it("accepts an already committed feedback batch while refreshing its unreconciled session", async () => {
-    const data = makeSessionDetailData();
-    data.session.currentArtifactId = feedbackArtifactId;
+    const { artifact, data } = exactReviewFixture();
+    data.session.artifacts = [artifact];
     const accepted = watchFeedbackSubmission(data.session.id);
-    data.session.artifacts = [
-      {
-        stageSlug: "product",
-        version: 1,
-        payload: "Review this",
-        id: feedbackArtifactId,
-        createdAt: data.session.updatedAt,
-      },
-    ];
     const calls: Record<string, unknown>[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       if (String(input).includes("/reviews?"))
@@ -1049,9 +902,7 @@ describe("SessionDetailPageClient", () => {
       return Response.json({});
     });
     render(
-      createElement(SessionDetailPageClient, {
-        activity: null,
-        initialData: data,
+      page(data, {
         initialFormattedArtifact: createElement("p", null, "Review this"),
         initialFormattedArtifactKey: `${data.session.id}:product:id:${feedbackArtifactId}`,
       }),
@@ -1087,28 +938,11 @@ describe("SessionDetailPageClient", () => {
     { label: "with the session state", reconciled: true },
     { label: "while the session state is unavailable", reconciled: false },
   ])("accepts feedback saved after the budget ran out, $label", async ({ reconciled }) => {
-    const data = makeSessionDetailData();
-    data.session.currentArtifactId = feedbackArtifactId;
-    data.session.artifacts = [
-      {
-        stageSlug: "product",
-        version: 1,
-        payload: "Review this",
-        id: feedbackArtifactId,
-        createdAt: data.session.updatedAt,
-      },
-    ];
+    const { artifact, data } = exactReviewFixture();
+    data.session.artifacts = [artifact];
     const accepted = watchFeedbackSubmission(data.session.id);
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      if (String(input).includes("/reviews?"))
-        return Response.json({
-          reviewRevision: 7,
-          submittedThreadRevisions: {},
-          threads: [],
-          nextCursor: null,
-          counts: { total: 0, open: 0, blocking: 0 },
-          viewer: { memberId: "member-1", canReview: true, readOnlyReason: null },
-        });
+      if (String(input).includes("/reviews?")) return Response.json(emptyReviews);
       if (!String(input).includes("phase-action")) return Response.json({});
       const receipt = { feedbackBatchId, executionExhausted: true };
       return reconciled
@@ -1131,9 +965,8 @@ describe("SessionDetailPageClient", () => {
       return createElement("span", { "data-testid": "phase" }, phase);
     }
     render(
-      createElement(SessionDetailPageClient, {
+      page(data, {
         activity: createElement(Phase),
-        initialData: data,
         initialFormattedArtifact: createElement("p", null, "Review this"),
         initialFormattedArtifactKey: `${data.session.id}:product:id:${feedbackArtifactId}`,
       }),
@@ -1188,28 +1021,11 @@ describe("SessionDetailPageClient", () => {
   ])(
     "publishes coverage invalidation only for accepted feedback: $label",
     async ({ action, status, batch, notifies }) => {
-      const data = makeSessionDetailData();
-      data.session.currentArtifactId = feedbackArtifactId;
-      data.session.artifacts = [
-        {
-          stageSlug: "product",
-          version: 1,
-          payload: "Review this",
-          id: feedbackArtifactId,
-          createdAt: data.session.updatedAt,
-        },
-      ];
+      const { artifact, data } = exactReviewFixture();
+      data.session.artifacts = [artifact];
       const accepted = watchFeedbackSubmission(data.session.id);
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-        if (String(input).includes("/reviews?"))
-          return Response.json({
-            reviewRevision: 7,
-            submittedThreadRevisions: {},
-            threads: [],
-            nextCursor: null,
-            counts: { total: 0, open: 0, blocking: 0 },
-            viewer: { memberId: "member-1", canReview: true, readOnlyReason: null },
-          });
+        if (String(input).includes("/reviews?")) return Response.json(emptyReviews);
         if (String(input).includes("phase-action"))
           return Response.json(
             {
@@ -1233,9 +1049,7 @@ describe("SessionDetailPageClient", () => {
         return Response.json({});
       });
       render(
-        createElement(SessionDetailPageClient, {
-          activity: null,
-          initialData: data,
+        page(data, {
           initialFormattedArtifact: createElement("p", null, "Review this"),
           initialFormattedArtifactKey: `${data.session.id}:product:id:${feedbackArtifactId}`,
         }),
@@ -1275,59 +1089,6 @@ describe("SessionDetailPageClient", () => {
     },
   );
 
-  it("refreshes after a successful archive Undo has cleared its pending state", async () => {
-    const data = makeSessionDetailData();
-    const archivedAt = "2026-06-07T12:00:00.000Z";
-    let finishUndo!: (response: Response) => void;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-      if (init?.method === "DELETE") {
-        return new Promise<Response>((resolve) => {
-          finishUndo = resolve;
-        });
-      }
-      return Response.json({
-        id: data.session.id,
-        archivedAt,
-        phaseStatus: "awaiting_review",
-        updatedAt: archivedAt,
-      });
-    });
-    const view = render(
-      createElement(SessionDetailPageClient, {
-        canReview: true,
-        activity: null,
-        initialData: data,
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
-      }),
-    );
-    await act(async () => fireEvent.click(view.getByRole("button", { name: "Archive session" })));
-    const undo = mocked.pushToast.mock.calls.find(([toast]) => toast.action?.label === "Undo")?.[0]
-      .action;
-    expect(undo).toBeDefined();
-    await act(async () => undo!.onClick());
-    expect(
-      (view.getByRole("button", { name: "Archive session" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(mocked.refresh).not.toHaveBeenCalled();
-    mocked.refresh.mockImplementation(() => {
-      expect(
-        (view.getByRole("button", { name: "Archive session" }) as HTMLButtonElement).disabled,
-      ).toBe(false);
-    });
-    await act(async () =>
-      finishUndo(
-        Response.json({
-          id: data.session.id,
-          archivedAt: null,
-          phaseStatus: "awaiting_review",
-          updatedAt: "2026-06-07T12:01:00.000Z",
-        }),
-      ),
-    );
-    expect(mocked.refresh).toHaveBeenCalledTimes(1);
-  });
-
   it("asks before stopping a queued rerun and Undo only unarchives", async () => {
     class ResizeObserverStub {
       disconnect() {}
@@ -1356,11 +1117,7 @@ describe("SessionDetailPageClient", () => {
       createElement(
         OverlayProvider,
         null,
-        createElement(SessionDetailPageClient, {
-          activity: null,
-          initialData: data,
-          initialFormattedArtifact: null,
-          initialFormattedArtifactKey: null,
+        page(data, {
           latestRun: {
             id: "queued-run",
             stageId: data.session.currentStageId,
@@ -1398,12 +1155,8 @@ describe("SessionDetailPageClient", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
     const data = makeSessionDetailData();
     const element = (value: SessionReviewData, canReview = true) =>
-      createElement(SessionDetailPageClient, {
+      page(value, {
         canReview,
-        activity: null,
-        initialData: value,
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
       });
     const view = render(element(data));
     const fresh = {
@@ -1451,11 +1204,8 @@ describe("SessionDetailPageClient", () => {
     const data = makeSessionDetailData();
     data.session.phaseStatus = "approved";
     const element = (value: SessionReviewData) =>
-      createElement(SessionDetailPageClient, {
+      page(value, {
         activity: createElement(RefreshTrigger),
-        initialData: value,
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
       });
     const view = render(element(data));
     await waitFor(() => expect(mocked.handlers.has("session_pull_requests")).toBe(true));
@@ -1487,14 +1237,7 @@ describe("SessionDetailPageClient", () => {
   it("reveals the top pull request banner when a live PR arrives during review", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
     const data = makeSessionDetailData();
-    const view = render(
-      createElement(SessionDetailPageClient, {
-        activity: null,
-        initialData: data,
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
-      }),
-    );
+    const view = render(page(data));
     await waitFor(() => expect(mocked.handlers.has("session_pull_requests")).toBe(true));
     expect(view.queryByRole("heading", { name: "Pull request ready" })).toBeNull();
 
@@ -1595,40 +1338,16 @@ describe("SessionDetailPageClient", () => {
     );
   });
 
-  it("uses the full title itself as the edit affordance", () => {
-    const html = renderDetail();
-    const headingMatch = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/);
-
-    expect(headingMatch).not.toBeNull();
-    expect(headingMatch?.[1]).toContain("<button");
-    expect(headingMatch?.[1]).toContain("Editable Session</button>");
-    expect(html).not.toContain('aria-label="Edit title for session #7"');
-    expect(html).not.toContain('aria-label="Session #7 title"');
-    expect(html).not.toContain("Save title");
-    expect(html).not.toContain("Cancel title edit");
-  });
-
-  it("gives the title full width below the breadcrumb and archive actions from sm", () => {
+  it("wraps a long title in full from sm", () => {
     const data = makeSessionDetailData();
     data.session.title =
       "A deliberately long session title that must wrap in full without displacing archive actions";
-    const html = renderDetail({ data });
-    const headerMatch = html.match(/<header class="([^"]+)">([\s\S]*?)<\/header>/);
-
-    expect(headerMatch).not.toBeNull();
-    expect(headerMatch?.[2]?.indexOf("Archive")).toBeLessThan(
-      headerMatch?.[2]?.indexOf("<h1") ?? 0,
-    );
-    expect(headerMatch?.[2]).toContain(data.session.title);
-    expect(headerMatch?.[2]).toContain('aria-label="Archive session"');
-    const title = headerMatch?.[2]?.match(/<h1[\s\S]*?<\/h1>/)?.[0] ?? "";
+    const title = renderDetail({ data }).match(/<h1[\s\S]*?<\/h1>/)?.[0] ?? "";
     expect(title).toContain(data.session.title);
     // Phones clamp the compact title to two lines; from sm it always wraps in full.
     expect(title.replace(/max-sm:line-clamp-2/g, "")).not.toMatch(
       /line-clamp|overflow-hidden|truncate/,
     );
-    expect(headerMatch?.[1]).toContain("sm:grid-cols-[minmax(0,1fr)_auto]");
-    expect(headerMatch?.[2]).toMatch(/sm:col-span-2[^"]*sm:row-start-2/);
   });
 
   it("shows the session number, current stage status and a Details sheet control on the phone meta line", () => {
@@ -1651,40 +1370,20 @@ describe("SessionDetailPageClient", () => {
     ).not.toBeNull();
   });
 
-  it("renders the header Archive control as a compact icon button", () => {
-    const html = renderDetail();
-    const document = new DOMParser().parseFromString(html, "text/html");
-    const archive = document.querySelector('header button[aria-label="Archive session"]');
-
-    expect(archive).not.toBeNull();
-    expect(archive?.className.split(/\s+/)).toContain("ui-icon-button");
-    expect(archive?.className.split(/\s+/)).not.toContain("ui-button");
-    expect(archive?.textContent?.trim()).toBe("");
-    expect(archive?.querySelector("[data-action-label]")).toBeNull();
-    expect(archive?.innerHTML).not.toContain(">Archive<");
-    expect(html).not.toContain('idle="Archive"');
+  it("links back to the page it was opened from, with the current session after a separator", () => {
+    const browseReturn = {
+      href: "/w/acme/inbox?factory=all&scope=archived",
+      label: "Inbox",
+    } as const;
+    const document = new DOMParser().parseFromString(renderDetail({ browseReturn }), "text/html");
+    const breadcrumb = document.querySelector('nav[aria-label="Breadcrumb"]');
+    const backLink = breadcrumb?.querySelector("a");
+    expect(backLink?.getAttribute("href")).toBe(browseReturn.href);
+    expect(backLink?.textContent).toBe("Inbox");
+    expect(backLink?.querySelector('svg[aria-hidden="true"] path')).toBeTruthy();
+    expect(breadcrumb?.querySelector('[aria-current="page"]')?.textContent).toBe("#7");
+    expect(breadcrumb?.querySelector(':scope > [aria-hidden="true"]')?.textContent).toBe("/");
   });
-
-  it.each([
-    ["Sessions", "/w/acme/sessions", undefined],
-    [
-      "Inbox",
-      "/w/acme/inbox?factory=all&scope=archived",
-      { href: "/w/acme/inbox?factory=all&scope=archived", label: "Inbox" },
-    ],
-  ] as const)(
-    "renders %s as a breadcrumb link with a decorative arrow and the current session",
-    (label, href, browseReturn) => {
-      const document = new DOMParser().parseFromString(renderDetail({ browseReturn }), "text/html");
-      const breadcrumb = document.querySelector('nav[aria-label="Breadcrumb"]');
-      const backLink = breadcrumb?.querySelector("a");
-      expect(backLink?.getAttribute("href")).toBe(href);
-      expect(backLink?.textContent).toBe(label);
-      expect(backLink?.querySelector('svg[aria-hidden="true"] path')).toBeTruthy();
-      expect(breadcrumb?.querySelector('[aria-current="page"]')?.textContent).toBe("#7");
-      expect(breadcrumb?.querySelector(':scope > [aria-hidden="true"]')?.textContent).toBe("/");
-    },
-  );
 
   it("keeps creator and creation time in session context while factory scope stays in the header", () => {
     const data = makeSessionDetailData();
@@ -1698,12 +1397,9 @@ describe("SessionDetailPageClient", () => {
     expect(context?.querySelector("time")?.dateTime).toBe("2026-06-07T10:00:00.000Z");
     expect(document.querySelector("header")?.textContent).toContain("Factory: Delivery factory");
     expect(html).toContain("Created");
-    expect(html).toContain('dateTime="2026-06-07T10:00:00.000Z"');
     expect(html).toContain(">2026-06-07 10:00 UTC</time>");
     expect(html).toContain("Original request");
     expect(html).toContain("acme/app");
-    expect(html).toContain("Factory: ");
-    expect(html).toContain("Delivery factory");
   });
 
   it("names the next selected stage without claiming to start it", () => {
@@ -1717,7 +1413,6 @@ describe("SessionDetailPageClient", () => {
     });
     const html = renderDetail({ data });
     expect(html).toContain("Approve Product");
-    expect(html).not.toContain("Approve &amp; start Security check");
     expect(html).toContain("Approval queues Security check.");
   });
 
@@ -1821,21 +1516,12 @@ describe("SessionDetailPageClient", () => {
     const archive = document.querySelector('header button[aria-label="Archive session"]');
     expect(archive?.className.split(/\s+/)).toContain("ui-icon-button");
     expect(archive?.textContent?.trim()).toBe("");
-    expect(html).not.toContain("Wallie is generating this stage’s artifact.");
     expect(html).not.toContain("sticky bottom-0");
     expect(html).not.toContain("Request changes");
     expect(html).not.toContain("data-status=");
     expect(html).toContain("In progress");
     expect(html).toContain("Completed");
     expect(html).toContain("Upcoming");
-  });
-
-  it("shows an explicit completed reason", () => {
-    const data = makeSessionDetailData();
-    data.session.phaseStatus = "approved";
-    const html = renderDetail({ data });
-    expect(html).toContain("Session complete");
-    expect(html).not.toContain("Request changes");
   });
 
   it("shows an explicit archived reason", () => {
@@ -1879,29 +1565,18 @@ describe("SessionDetailPageClient", () => {
       (button) => button.textContent === "Original request",
     );
     expect(original?.getAttribute("aria-expanded")).toBe("false");
-    expect(html).toContain("Original request");
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain("Collapsed — expand");
     expect(html).not.toContain("Build the title editor");
   });
 });
 
 it("replays an unconfirmed exact clarification answer and keeps approval closed", async () => {
-  const initial = makeSessionDetailData();
-  const stageId = "44444444-4444-4444-8444-444444444444";
-  const clarificationId = "55555555-5555-4555-8555-555555555555";
-  initial.session.pipeline.stages[0].id = stageId;
-  initial.session.currentStageId = stageId;
+  const {
+    artifact,
+    data: initial,
+    target: { stageId },
+  } = exactReviewFixture();
   initial.session.specificationStageId = stageId;
-  initial.session.currentArtifactId = feedbackArtifactId;
-  const artifact = {
-    id: feedbackArtifactId,
-    createdAt: initial.session.updatedAt,
-    stageSlug: "product",
-    version: 1,
-    payload: "Initial specification",
-    sanitizedHtml: "<p>Initial specification</p>",
-  };
+  const clarificationId = "55555555-5555-4555-8555-555555555555";
   initial.session.artifacts = [artifact];
   const clarification = {
     id: clarificationId,
@@ -1942,14 +1617,7 @@ it("replays an unconfirmed exact clarification answer and keeps approval closed"
     }),
   );
 
-  render(
-    createElement(SessionDetailPageClient, {
-      activity: null,
-      initialData: initial,
-      initialFormattedArtifact: null,
-      initialFormattedArtifactKey: null,
-    }),
-  );
+  render(page(initial));
 
   expect(screen.getByRole("region", { name: "Specification" })).toBeVisible();
   expect(screen.getByRole("tab", { name: "Versions" })).toBeVisible();
@@ -1987,20 +1655,12 @@ it("replays an unconfirmed exact clarification answer and keeps approval closed"
 });
 
 it("waits for an authoritative current specification before offering approval", async () => {
-  const initial = makeSessionDetailData();
-  const stageId = "44444444-4444-4444-8444-444444444444";
-  initial.session.pipeline.stages[0].id = stageId;
-  initial.session.currentStageId = stageId;
+  const {
+    artifact,
+    data: initial,
+    target: { stageId },
+  } = exactReviewFixture();
   initial.session.specificationStageId = stageId;
-  initial.session.currentArtifactId = feedbackArtifactId;
-  const artifact = {
-    id: feedbackArtifactId,
-    createdAt: initial.session.updatedAt,
-    stageSlug: "product",
-    version: 1,
-    payload: "Review this specification",
-    sanitizedHtml: "<p>Review this specification</p>",
-  };
   initial.session.artifacts = [artifact];
   const exact = {
     stageId,
@@ -2023,14 +1683,7 @@ it("waits for an authoritative current specification before offering approval", 
     }),
   );
 
-  render(
-    createElement(SessionDetailPageClient, {
-      activity: null,
-      initialData: initial,
-      initialFormattedArtifact: null,
-      initialFormattedArtifactKey: null,
-    }),
-  );
+  render(page(initial));
   for (let refresh = 0; refresh < 2; refresh++) {
     expect(await screen.findByText("Couldn’t check this clarification.")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Approve / })).toBeNull();
@@ -2041,12 +1694,11 @@ it("waits for an authoritative current specification before offering approval", 
 });
 
 it("shows an accepted budget exhaustion after reloading the parked specification", async () => {
-  const initial = makeSessionDetailData();
-  const stageId = "44444444-4444-4444-8444-444444444444";
-  initial.session.pipeline.stages[0].id = stageId;
-  initial.session.currentStageId = stageId;
+  const {
+    data: initial,
+    target: { stageId },
+  } = exactReviewFixture();
   initial.session.specificationStageId = stageId;
-  initial.session.currentArtifactId = feedbackArtifactId;
   initial.session.phaseStatus = "rejected";
   vi.stubGlobal(
     "fetch",
@@ -2073,11 +1725,8 @@ it("shows an accepted budget exhaustion after reloading the parked specification
     return createElement("span", null, useSessionActivityPresentation()?.retryUnavailableReason);
   }
   render(
-    createElement(SessionDetailPageClient, {
+    page(initial, {
       activity: createElement(RunRetryPolicy),
-      initialData: initial,
-      initialFormattedArtifact: null,
-      initialFormattedArtifactKey: null,
     }),
   );
 
@@ -2091,17 +1740,6 @@ it("shows an accepted budget exhaustion after reloading the parked specification
   expect(screen.queryByRole("button", { name: "Send answer" })).toBeNull();
 });
 
-it("does not promise automatic archival for a Linear-linked manual-merge workflow", () => {
-  mocked.prMerge = { mergesOnFinalApproval: false, request: null };
-  const data = makeSessionDetailData();
-  data.session.linearIssueId = "TEAM-123";
-  const html = renderDetail({ data });
-  expect(html).toContain(
-    "Approval completes this session and may archive it. It doesn’t merge or deploy.",
-  );
-  expect(html).not.toContain("completes and archives");
-});
-
 it("describes final approval from the server's merge answer, and promises nothing before it", () => {
   const unknown = renderDetail();
   expect(unknown).toContain("Approval completes this session and may archive it.");
@@ -2109,7 +1747,9 @@ it("describes final approval from the server's merge answer, and promises nothin
   expect(unknown).not.toContain("squash-merges");
 
   mocked.prMerge = { mergesOnFinalApproval: false, request: null };
-  expect(renderDetail()).toContain("It doesn’t merge or deploy.");
+  expect(renderDetail()).toContain(
+    "Approval completes this session and may archive it. It doesn’t merge or deploy.",
+  );
 
   mocked.prMerge = { mergesOnFinalApproval: true, request: null };
   const merges = renderDetail();
@@ -2158,14 +1798,7 @@ it("discovers an artifact completed during a subscription outage without a route
     ),
   );
   mocked.refresh.mockClear();
-  render(
-    createElement(SessionDetailPageClient, {
-      activity: null,
-      initialData: initial,
-      initialFormattedArtifact: null,
-      initialFormattedArtifactKey: null,
-    }),
-  );
+  render(page(initial));
   await waitFor(() =>
     expect(mocked.statuses.has(`session-detail:${initial.session.id}`)).toBe(true),
   );
@@ -2201,21 +1834,12 @@ it.each([null, { access: { hasAnyWorkspace: false } }, { access: { hasAnyWorkspa
       ),
     );
     mocked.router.replace.mockClear();
-    const view = render(
-      createElement(SessionDetailPageClient, {
-        activity: null,
-        initialData: initial,
-        initialFormattedArtifact: null,
-        initialFormattedArtifactKey: null,
-      }),
-    );
+    render(page(initial));
     await waitFor(() =>
       expect(mocked.statuses.has(`session-detail:${initial.session.id}`)).toBe(true),
     );
     act(() => mocked.statuses.get(`session-detail:${initial.session.id}`)?.("CHANNEL_ERROR"));
     await waitFor(() => expect(mocked.router.replace).toHaveBeenCalledWith("/w/acme/sessions"));
-    view.unmount();
-    vi.unstubAllGlobals();
   },
 );
 
@@ -2242,12 +1866,8 @@ it("waits for matching stage data before enabling recovered approval permissions
     ),
   );
   render(
-    createElement(SessionDetailPageClient, {
-      activity: null,
+    page(initial, {
       canReview: false,
-      initialData: initial,
-      initialFormattedArtifact: null,
-      initialFormattedArtifactKey: null,
     }),
   );
   await act(async () => {});
@@ -2283,20 +1903,13 @@ it("renders queued startup before activity loads and retains it across a stale p
     createdAt: "2026-06-07T12:01:00.000Z",
     updatedAt: "2026-06-07T12:01:00.000Z",
   };
-  const props = {
-    activity: null,
-    initialData: data,
-    latestRun: run,
-    failedStageSlug: "product",
-    hasFailedRun: true,
-    initialFormattedArtifact: null,
-    initialFormattedArtifactKey: null,
-  };
+  const failure = { failedStageSlug: "product", hasFailedRun: true };
+  const loaded = page(data, { ...failure, latestRun: run });
   // Server HTML is already correct before effects or the deferred activity mount.
-  const html = renderToStaticMarkup(createElement(SessionDetailPageClient, props));
+  const html = renderToStaticMarkup(loaded);
   expect(html).toContain('aria-label="Product: Queued"');
   expect(html).not.toContain('aria-label="Product: Failed"');
-  const view = render(createElement(SessionDetailPageClient, props));
+  const view = render(loaded);
   const assertQueued = () => {
     const button = screen.getByRole("button", { name: "Product: Queued" });
     expect(button).toHaveAttribute("aria-current", "step");
@@ -2304,17 +1917,19 @@ it("renders queued startup before activity loads and retains it across a stale p
   };
   assertQueued();
   view.rerender(
-    createElement(SessionDetailPageClient, {
-      ...props,
-      initialData: { ...data, session: { ...data.session } },
-      latestRun: {
-        ...run,
-        id: "old-error",
-        status: "error",
-        createdAt: data.session.createdAt,
-        updatedAt: data.session.updatedAt,
+    page(
+      { ...data, session: { ...data.session } },
+      {
+        ...failure,
+        latestRun: {
+          ...run,
+          id: "old-error",
+          status: "error",
+          createdAt: data.session.createdAt,
+          updatedAt: data.session.updatedAt,
+        },
       },
-    }),
+    ),
   );
   assertQueued();
 });

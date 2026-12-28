@@ -351,20 +351,27 @@ it("offers a reload after a dismissal conflict once the dialog closes", async ()
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+/** Requests a diagnosis from the dialog and leaves the dialog open. */
+async function requestDiagnosis(children?: ReactNode) {
+  render(
+    <Actions agents={agents}>
+      <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements" />
+      {children}
+    </Actions>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Request diagnosis" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
+  return dialog;
+}
+
 it("keeps the diagnosis request ID after a server error", async () => {
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce(Response.json({ error: "Unexpected error." }, { status: 500 }))
     .mockResolvedValueOnce(receipt("queued"));
   vi.stubGlobal("fetch", fetchMock);
-  render(
-    <Actions agents={agents}>
-      <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements" />
-    </Actions>,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Request diagnosis" }));
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
+  const dialog = await requestDiagnosis();
   await within(dialog).findByRole("alert");
   fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
   await within(dialog).findByText("Diagnosis queued. This page updates while it runs.");
@@ -417,14 +424,7 @@ it("gives up on a diagnosis request that doesn't answer and retries it with the 
     fetchMock.mock.calls.length === 1 ? hanging(url, init) : Promise.resolve(receipt("queued")),
   );
   vi.stubGlobal("fetch", fetchMock);
-  render(
-    <Actions agents={agents}>
-      <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements" />
-    </Actions>,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Request diagnosis" }));
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
+  const dialog = await requestDiagnosis();
   expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveProperty("disabled", true);
   act(() => deadline.abort());
   expect((await within(dialog).findByRole("alert")).textContent).toContain(
@@ -457,15 +457,7 @@ it("times out a status read that never answers and keeps polling the same diagno
     );
   vi.stubGlobal("fetch", fetchMock);
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  render(
-    <Actions agents={agents}>
-      <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements" />
-      <DiagnosisProgress />
-    </Actions>,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Request diagnosis" }));
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
+  const dialog = await requestDiagnosis(<DiagnosisProgress />);
   await within(dialog).findByText("Diagnosis queued. This page updates while it runs.");
   await act(async () => {
     await vi.advanceTimersByTimeAsync(3_000);
@@ -525,15 +517,7 @@ it("keeps one read allowance per diagnosis across status changes", async () => {
   );
   vi.stubGlobal("fetch", fetchMock);
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  render(
-    <Actions agents={agents}>
-      <DiagnosisButton agentsHref="/agents" improvementsHref="/improvements" />
-      <DiagnosisProgress />
-    </Actions>,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Request diagnosis" }));
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Request diagnosis" }));
+  const dialog = await requestDiagnosis(<DiagnosisProgress />);
   await within(dialog).findByText("Diagnosis queued. This page updates while it runs.");
   for (let tick = 0; tick < 70; tick += 1) {
     await act(async () => {

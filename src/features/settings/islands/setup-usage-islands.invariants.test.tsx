@@ -92,20 +92,7 @@ describe("Verify setup island", () => {
       fc.property(steps, (list) => {
         const { made, shown } = play(list);
         for (const own of ["a", "b"] as const) {
-          expect(shown[own].filter((mark) => mark.startsWith(own))).toEqual(made[own]);
-        }
-      }),
-      { numRuns: 60 },
-    );
-  });
-
-  // Fix: f789017e (#871)
-  it("never shows a settings change of another workspace in the same document", () => {
-    fc.assert(
-      fc.property(steps, (list) => {
-        const { shown } = play(list);
-        for (const own of ["a", "b"] as const) {
-          expect(shown[own].filter((mark) => !mark.startsWith(own))).toEqual([]);
+          expect(shown[own]).toEqual(made[own]);
         }
       }),
       { numRuns: 60 },

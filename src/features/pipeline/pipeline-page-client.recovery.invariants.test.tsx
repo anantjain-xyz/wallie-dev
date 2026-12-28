@@ -5,8 +5,16 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
+import {
+  applyChange,
+  changeOf,
+  Database,
+  databaseCards,
+  type Payload,
+  shownCards,
+  stagesOf,
+} from "@/features/pipeline/pipeline-board.fixtures";
 import { PipelinePageClient } from "@/features/pipeline/pipeline-page-client";
-import type { PipelineDashboardCard, PipelineDashboardData } from "@/features/pipeline/types";
 
 const mocked = vi.hoisted(() => ({
   router: { refresh: vi.fn(), replace: vi.fn() },
@@ -30,112 +38,8 @@ vi.mock("@/lib/supabase/realtime-subscription", () => ({
   },
 }));
 
-const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
-const PIPELINE_ID = "10000000-0000-4000-8000-000000000001";
-const STAGES = ["Plan", "Build", "Ship"].map((name, index) => ({
-  id: `20000000-0000-4000-8000-00000000000${index}`,
-  name,
-}));
-
-type Session = { number: number; stage: number; revision: number };
-type Change = { type: "insert" | "move" | "edit" | "archive"; pick: number; stage: number };
-type Payload = { eventType: string; new: unknown };
-
-/** The sessions table: applies changes, answers board snapshots and describes each change. */
-function sessionsTable(count: number) {
-  const rows = new Map<number, Session>();
-  let clock = 0;
-  const add = (stage: number) => {
-    const number = clock++ + 1;
-    rows.set(number, { number, stage, revision: 0 });
-    return rows.get(number)!;
-  };
-  for (let index = 0; index < count; index++) add(index % STAGES.length);
-  const card = ({ number, stage, revision }: Session): PipelineDashboardCard => {
-    const at = new Date(Date.UTC(2026, 6, 17) + (number * 100 + revision) * 1_000).toISOString();
-    return {
-      createdAt: at,
-      currentStageId: STAGES[stage]!.id,
-      id: `40000000-0000-4000-8000-${String(number).padStart(12, "0")}`,
-      latestRunId: null,
-      latestRunStatus: null,
-      linearIssueId: null,
-      linearIssueUrl: null,
-      number,
-      phaseStatus: "in_progress",
-      pipelineId: PIPELINE_ID,
-      pullRequests: [],
-      rejectionCount: 0,
-      title: `Session ${number} r${revision}`,
-      updatedAt: at,
-      workspaceId: WORKSPACE_ID,
-    };
-  };
-  return {
-    snapshot(): PipelineDashboardData {
-      const cards = [...rows.values()].map(card);
-      return {
-        hasAnySession: true,
-        lanes: STAGES.map(({ id, name }, index) => {
-          const own = cards.filter((item) => item.currentStageId === id);
-          return {
-            cards: own,
-            cursor: null,
-            description: "",
-            id,
-            name,
-            pipeline: { id: PIPELINE_ID, isDefault: true, name: "Default" },
-            position: index + 1,
-            slug: name.toLowerCase(),
-            totalCount: own.length,
-          };
-        }),
-        onboarding: null,
-        workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
-      };
-    },
-    /** What the board must show: the lane and current title of every open session. */
-    expected: () =>
-      [...rows.values()].map((row) => `${STAGES[row.stage]!.name}: ${card(row).title}`).sort(),
-    apply({ type, pick, stage }: Change): Payload | null {
-      const row = type === "insert" ? add(stage) : [...rows.values()][pick % rows.size];
-      if (!row) return null;
-      if (type !== "insert") row.revision += 1;
-      if (type === "move") row.stage = stage;
-      if (type === "archive") rows.delete(row.number);
-      const next = card(row);
-      return {
-        eventType: type === "insert" ? "INSERT" : "UPDATE",
-        new: {
-          archived_at: type === "archive" ? next.updatedAt : null,
-          created_at: next.createdAt,
-          current_stage_id: next.currentStageId,
-          id: next.id,
-          linear_issue_id: null,
-          linear_issue_url: null,
-          number: next.number,
-          phase_status: next.phaseStatus,
-          pipeline_id: next.pipelineId,
-          rejection_count: 0,
-          title: next.title,
-          updated_at: next.updatedAt,
-          workspace_id: next.workspaceId,
-        },
-      };
-    },
-  };
-}
-
-function shownBoard(container: HTMLElement) {
-  return [...container.querySelectorAll<HTMLElement>("[data-pipeline-lane]")]
-    .flatMap((lane) => {
-      const stage = STAGES.find(({ id }) => lane.dataset.pipelineLane?.endsWith(id));
-      return [...lane.querySelectorAll("[data-session-id]")].map(
-        (card) => `${stage?.name}: ${card.textContent?.match(/Session \d+ r\d+/)?.[0]}`,
-      );
-    })
-    .sort();
-}
+const STAGES = stagesOf(3);
+const byId = (left: { id: string }, right: { id: string }) => left.id.localeCompare(right.id);
 
 describe("pipeline board recovery", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -147,9 +51,7 @@ describe("pipeline board recovery", () => {
   // Fix: d5ba6e1f (#559)
   it("shows the stored sessions once the first join and all traffic settle, whichever changes came before the join", async () => {
     const change = fc.record({
-      type: fc.constantFrom("insert", "move", "edit", "archive"),
-      pick: fc.nat(9),
-      stage: fc.nat(STAGES.length - 1),
+      change: changeOf(["insert", "move", "edit", "archive"]),
       waitMs: fc.constantFrom(0, 50, 250, 900),
     });
     await fc.assert(
@@ -159,7 +61,11 @@ describe("pipeline board recovery", () => {
         fc.array(change, { maxLength: 4 }),
         fc.constantFrom(0, 100, 700),
         async (count, beforeJoin, afterJoin, latencyMs) => {
-          const table = sessionsTable(count);
+          const database = new Database(
+            STAGES,
+            25,
+            STAGES.map((_, stage) => Math.ceil((count - stage) / STAGES.length)),
+          );
           const channel = {
             sessions: undefined as ((payload: Payload) => void) | undefined,
             join: undefined as ((status: string) => void) | undefined,
@@ -174,8 +80,7 @@ describe("pipeline board recovery", () => {
           };
           mocked.createSupabaseBrowserClient.mockReturnValue({ channel: () => channel });
           vi.stubGlobal("fetch", async () => {
-            const { lanes, hasAnySession, onboarding } = table.snapshot();
-            const body = JSON.stringify({ lanes, hasAnySession, onboarding });
+            const body = JSON.stringify(database.snapshot());
             await new Promise((resolve) => setTimeout(resolve, latencyMs));
             return new Response(body, { status: 200 });
           });
@@ -183,25 +88,25 @@ describe("pipeline board recovery", () => {
             act(async () => {
               await vi.advanceTimersByTimeAsync(ms);
             });
-          const view = render(<PipelinePageClient initialData={table.snapshot()} />, {
+          const view = render(<PipelinePageClient initialData={database.snapshot()} />, {
             wrapper: OverlayProvider,
           });
           try {
             await act(async () => {
               await vi.dynamicImportSettled();
             });
-            for (const { waitMs, ...item } of beforeJoin) {
-              table.apply(item); // Nobody hears it: the channel has not joined.
+            for (const { change, waitMs } of beforeJoin) {
+              applyChange(database, change); // Nobody hears it: the channel has not joined.
               await wait(waitMs);
             }
             await act(async () => channel.join!("SUBSCRIBED"));
-            for (const { waitMs, ...item } of afterJoin) {
-              const payload = table.apply(item);
+            for (const { change, waitMs } of afterJoin) {
+              const payload = applyChange(database, change);
               if (payload) await act(async () => channel.sessions!(payload));
               await wait(waitMs);
             }
             await wait(5_000);
-            expect(shownBoard(view.container)).toEqual(table.expected());
+            expect(shownCards().sort(byId)).toEqual(databaseCards(database).sort(byId));
           } finally {
             view.unmount();
             vi.clearAllTimers();

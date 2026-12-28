@@ -501,13 +501,10 @@ describe("transcript request contract", () => {
     });
     expect(runTranscriptQuerySchema.safeParse({ direction: "newer" }).success).toBe(false);
   });
-  it.each([
-    { limit: "51" },
-    { offset: "1" },
-    { attemptCount: "1" },
-    { mode: "legacy" },
-    { cursor: "invalid cursor" },
-  ])("rejects unsupported query input %j", (query) => {
-    expect(runTranscriptQuerySchema.safeParse(query).success).toBe(false);
-  });
+  it.each([{ limit: "51" }, { attemptCount: "1" }, { cursor: "invalid cursor" }])(
+    "rejects unsupported query input %j",
+    (query) => {
+      expect(runTranscriptQuerySchema.safeParse(query).success).toBe(false);
+    },
+  );
 });

@@ -98,6 +98,16 @@ function nextRpc(data: unknown, error: { message: string } | null = null) {
   rpc.mockReturnValueOnce({ abortSignal: vi.fn().mockResolvedValue({ data, error }) });
 }
 
+function nextModalContext() {
+  nextRpc([
+    {
+      modal_context_id: modalContextId,
+      binding_nonce: bindingNonce,
+      encrypted_token: encryptSecretValue(token),
+    },
+  ]);
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   adminClient.mockReturnValue({ rpc });
@@ -157,13 +167,7 @@ describe("Slack interactions POST", () => {
   });
 
   it("opens and registers the modal with a separately issued context and temporary trigger", async () => {
-    nextRpc([
-      {
-        modal_context_id: modalContextId,
-        binding_nonce: bindingNonce,
-        encrypted_token: encryptSecretValue(token),
-      },
-    ]);
+    nextModalContext();
     nextRpc(true);
     fetcher.mockResolvedValueOnce(Response.json({ ok: true, view: { id: viewId } }));
 
@@ -201,13 +205,7 @@ describe("Slack interactions POST", () => {
   });
 
   it("reports a generic failure when the opened view could not be registered", async () => {
-    nextRpc([
-      {
-        modal_context_id: modalContextId,
-        binding_nonce: bindingNonce,
-        encrypted_token: encryptSecretValue(token),
-      },
-    ]);
+    nextModalContext();
     nextRpc(false);
     fetcher.mockResolvedValueOnce(Response.json({ ok: true, view: { id: viewId } }));
     const response = await POST(request(form(button("wallie_answer"))));
@@ -216,13 +214,7 @@ describe("Slack interactions POST", () => {
   });
 
   it("acknowledges the opened view when its binding response is lost and accepts its signed proof", async () => {
-    nextRpc([
-      {
-        modal_context_id: modalContextId,
-        binding_nonce: bindingNonce,
-        encrypted_token: encryptSecretValue(token),
-      },
-    ]);
+    nextModalContext();
     nextRpc(null, { message: "Binding response unavailable" });
     fetcher.mockResolvedValueOnce(Response.json({ ok: true, view: { id: viewId } }));
 
@@ -256,13 +248,7 @@ describe("Slack interactions POST", () => {
   });
 
   it("does not bind a view when Slack fails and keeps provider response details private", async () => {
-    nextRpc([
-      {
-        modal_context_id: modalContextId,
-        binding_nonce: bindingNonce,
-        encrypted_token: encryptSecretValue(token),
-      },
-    ]);
+    nextModalContext();
     fetcher.mockResolvedValueOnce(
       Response.json({ ok: false, error: "fixture_private_provider_detail" }),
     );

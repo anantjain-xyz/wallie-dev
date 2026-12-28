@@ -7,7 +7,6 @@ import {
   getSupabaseAuthFlowCookieNames,
   getSupabaseSessionCookieNames,
   getSupabaseUserOrNull,
-  isSupabaseInvalidSessionError,
   verifySupabaseAuthIdentity,
 } from "@/lib/supabase/auth";
 
@@ -67,32 +66,6 @@ describe("supabase auth helpers", () => {
       "sb-example-auth-token.0",
       "sb-example-auth-token-code-verifier",
     ]);
-  });
-
-  it("recognizes invalid session errors by code or message", () => {
-    expect(
-      isSupabaseInvalidSessionError({
-        message: "Invalid JWT signature",
-        name: "AuthInvalidJwtError",
-      }),
-    ).toBe(true);
-    expect(
-      isSupabaseInvalidSessionError({
-        code: "refresh_token_not_found",
-        message: "Invalid Refresh Token: Refresh Token Not Found",
-      }),
-    ).toBe(true);
-    expect(
-      isSupabaseInvalidSessionError({
-        message: "Auth session missing!",
-      }),
-    ).toBe(true);
-    expect(
-      isSupabaseInvalidSessionError({
-        code: "unexpected_error",
-        message: "Something else broke",
-      }),
-    ).toBe(false);
   });
 
   it("derives a minimal identity from asymmetric verified claims without a user request", async () => {

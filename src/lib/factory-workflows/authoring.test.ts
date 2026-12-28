@@ -63,6 +63,23 @@ const graphInput = {
 const graph = workflowGraphSchema.parse(graphInput);
 const draftId = id(8);
 const expected = { baseDefinition, draftId, activationId: null };
+const unpublished: WorkflowAuthoringSnapshot = {
+  workflowId: scope.workflowId,
+  displayName: "Release",
+  baseDefinition,
+  draftId,
+  activationId: null,
+  draftDigest: digest,
+  draftBaseDefinition: baseDefinition,
+  graph,
+  recentDrafts: [],
+  publishedDraftId: null,
+  publishedGraphRevisionId: null,
+  selectedDraftId: null,
+  selectedDraftGraph: null,
+  selectedDraftDigest: null,
+  selectedDraftBaseDefinition: null,
+};
 const receiptRequest = "find_factory_workflow_authoring_receipt";
 const authorityRead = "read_factory_workflow_authoring";
 
@@ -86,24 +103,21 @@ function fixture(
       ? savedReceipt
       : { ...savedReceipt, activationId: id(10), graphRevisionId: id(11) };
   const snapshot: WorkflowAuthoringSnapshot = {
-    workflowId: scope.workflowId,
-    displayName: "Release",
+    ...unpublished,
     ...(compilation === "incomplete-product"
       ? { template: { id: "product-delivery", version: 1 } }
       : {}),
-    baseDefinition,
-    draftId,
     activationId: id(10),
-    draftDigest: digest,
-    draftBaseDefinition: baseDefinition,
-    graph,
-    recentDrafts: [],
     publishedDraftId: draftId,
     publishedGraphRevisionId: id(11),
-    selectedDraftId: action === "publish" ? draftId : null,
-    selectedDraftGraph: action === "publish" ? graph : null,
-    selectedDraftDigest: action === "publish" ? digest : null,
-    selectedDraftBaseDefinition: action === "publish" ? baseDefinition : null,
+    ...(action === "publish"
+      ? {
+          selectedDraftId: draftId,
+          selectedDraftGraph: graph,
+          selectedDraftDigest: digest,
+          selectedDraftBaseDefinition: baseDefinition,
+        }
+      : {}),
   };
   const requests: string[] = [];
   const fingerprints: string[] = [];
@@ -248,22 +262,13 @@ it.each([baseDefinition, null])(
       }),
     );
     const snapshot = {
-      workflowId: scope.workflowId,
-      displayName: "Product delivery",
+      ...unpublished,
       template: { id: "product-delivery", version: 1 },
       baseDefinition: base,
       draftId: null,
-      activationId: null,
       draftDigest: null,
       draftBaseDefinition: null,
       graph: null,
-      recentDrafts: [],
-      publishedDraftId: null,
-      publishedGraphRevisionId: null,
-      selectedDraftId: null,
-      selectedDraftGraph: null,
-      selectedDraftDigest: null,
-      selectedDraftBaseDefinition: null,
     } satisfies WorkflowAuthoringSnapshot;
     const client = createClient<Database>("http://127.0.0.1:1", "fixture-key", {
       global: {
@@ -303,24 +308,6 @@ it.each([baseDefinition, null])(
 );
 
 it("deletes an unpublished workflow without checking a save or publish receipt", async () => {
-  const unpublished: WorkflowAuthoringSnapshot = {
-    workflowId: scope.workflowId,
-    displayName: "Disposable draft",
-    template: { id: "product-delivery", version: 1 },
-    baseDefinition,
-    draftId,
-    activationId: null,
-    draftDigest: digest,
-    draftBaseDefinition: baseDefinition,
-    graph,
-    recentDrafts: [{ id: draftId, revision: 1 }],
-    publishedDraftId: null,
-    publishedGraphRevisionId: null,
-    selectedDraftId: null,
-    selectedDraftGraph: null,
-    selectedDraftDigest: null,
-    selectedDraftBaseDefinition: null,
-  };
   const requests: string[] = [];
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const resource = new URL(String(input)).pathname.split("/").at(-1) ?? "";
@@ -382,21 +369,10 @@ it("refuses to delete a published workflow before calling the database", async (
     requests.push(resource);
     if (resource === authorityRead) {
       return Response.json({
-        workflowId: scope.workflowId,
-        displayName: "Release",
-        baseDefinition,
-        draftId,
+        ...unpublished,
         activationId: id(10),
-        draftDigest: digest,
-        draftBaseDefinition: baseDefinition,
-        graph,
-        recentDrafts: [],
         publishedDraftId: draftId,
         publishedGraphRevisionId: id(11),
-        selectedDraftId: null,
-        selectedDraftGraph: null,
-        selectedDraftDigest: null,
-        selectedDraftBaseDefinition: null,
       } satisfies WorkflowAuthoringSnapshot);
     }
     throw new Error(`Unexpected published delete request: ${resource}`);

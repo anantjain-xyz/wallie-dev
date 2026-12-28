@@ -8,8 +8,8 @@ import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 
 import { PipelineLoadingSkeleton } from "./loading-skeleton";
+import { boardData, laneOf, newCard, stagesOf } from "./pipeline-board.fixtures";
 import { PipelinePageClient } from "./pipeline-page-client";
-import type { PipelineDashboardData } from "./types";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/w/acme",
@@ -18,7 +18,6 @@ vi.mock("next/navigation", () => ({
 }));
 setUpOverlayDom();
 
-const at = "2026-07-17T00:00:00.000Z";
 /** Lanes whose status counts range from one short phrase to several that need two lines. */
 const lanes = fc
   .array(
@@ -29,34 +28,18 @@ const lanes = fc
     { maxLength: 4, minLength: 1 },
   )
   .map((stages) =>
-    stages.map((statuses, position) => ({
-      cards: statuses.map((status, index) => ({
-        createdAt: at,
-        currentStageId: `stage-${position}`,
-        id: `session-${position}-${index}`,
-        latestRunId: null,
-        latestRunStatus: status === "failed" ? ("failed" as const) : null,
-        linearIssueId: null,
-        linearIssueUrl: null,
-        number: index + 1,
-        phaseStatus: status === "failed" ? ("in_progress" as const) : status,
-        pipelineId: "pipeline",
-        pullRequests: [],
-        rejectionCount: 0,
-        title: `Session ${index}`,
-        updatedAt: at,
-        workspaceId: "workspace",
-      })),
-      cursor: null,
-      description: "",
-      id: `stage-${position}`,
-      name: `Stage ${position}`,
-      pipeline: { id: "pipeline", isDefault: true, name: "Default" },
-      position,
-      slug: `stage-${position}`,
-      totalCount: statuses.length,
-    })),
-  ) as fc.Arbitrary<PipelineDashboardData["lanes"]>;
+    stagesOf(stages.length).map((stage, position) =>
+      laneOf(
+        stage,
+        stages[position]!.map((status, index) =>
+          newCard(position * 10 + index + 1, stage, {
+            latestRunStatus: status === "failed" ? "error" : null,
+            phaseStatus: status === "failed" ? "in_progress" : status,
+          }),
+        ),
+      ),
+    ),
+  );
 
 /** Screens that show one stage at a time: narrower than 48rem or shorter than 32rem. */
 const oneStage = fc.oneof(
@@ -85,15 +68,7 @@ describe("the first card of a stage", () => {
         cleanup();
         const { container } = render(
           <OverlayProvider>
-            <PipelinePageClient
-              enableRealtime={false}
-              initialData={{
-                hasAnySession: true,
-                lanes: stages,
-                onboarding: null,
-                workspace: { id: "workspace", name: "Acme", slug: "acme" },
-              }}
-            />
+            <PipelinePageClient enableRealtime={false} initialData={boardData(stages)} />
             <PipelineLoadingSkeleton stageCount={stages.length} />
           </OverlayProvider>,
         );

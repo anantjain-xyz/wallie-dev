@@ -23,6 +23,7 @@ vi.mock("@/lib/workspaces/access", () => ({
   requireWorkspaceAccessById: mocked.requireWorkspaceAccessById,
 }));
 
+import * as factoryRoute from "@/app/api/workspaces/[workspaceId]/factories/[factoryId]/definition/capability-check/route";
 import { GET, POST } from "./route";
 
 const workspaceId = "a0000000-0000-4000-8000-000000000001";
@@ -262,5 +263,58 @@ describe("POST saved factory definition capability check", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error });
     expect(mocked.after).not.toHaveBeenCalled();
+  });
+});
+
+describe("the same check addressed to one factory", () => {
+  const factoryId = "a0000000-0000-4000-8000-000000000009";
+  const factoryContext = (id = factoryId) => ({
+    params: Promise.resolve({ workspaceId, factoryId: id }),
+  });
+  const target = { kind: "revision", id: targetId };
+
+  it("reads and starts the check of the named factory", async () => {
+    const admin = authorize();
+    mocked.readFactoryDefinitionCapabilityCheck.mockResolvedValue({ ok: true, check });
+    mocked.startFactoryDefinitionCapabilityCheck.mockResolvedValue({
+      ok: true,
+      check,
+      complete: vi.fn(),
+    });
+
+    const read = await factoryRoute.GET(
+      new Request(`${url}?revisionId=${targetId}`),
+      factoryContext(),
+    );
+    expect(read.status).toBe(200);
+    expect(mocked.readFactoryDefinitionCapabilityCheck).toHaveBeenCalledExactlyOnceWith({
+      admin,
+      workspaceId,
+      factoryId,
+      target,
+    });
+
+    const started = await factoryRoute.POST(
+      new Request(url, { method: "POST", body: JSON.stringify({ target }) }),
+      factoryContext(),
+    );
+    expect(started.status).toBe(202);
+    expect(mocked.startFactoryDefinitionCapabilityCheck).toHaveBeenCalledExactlyOnceWith({
+      admin,
+      workspaceId,
+      factoryId,
+      actorUserId,
+      target,
+    });
+  });
+
+  it("rejects a malformed factory id before any access check", async () => {
+    const response = await factoryRoute.GET(
+      new Request(`${url}?revisionId=${targetId}`),
+      factoryContext("not-a-factory"),
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocked.requireWorkspaceAccessById).not.toHaveBeenCalled();
   });
 });

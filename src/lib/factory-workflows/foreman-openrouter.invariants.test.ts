@@ -1,65 +1,15 @@
-import { createHash } from "node:crypto";
-
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { untrustedPromptValue, verifyPromptBoundary } from "@/lib/pipeline/prompt-safety";
-
-import type { WorkflowOccurrencePin } from "./deterministic-command";
 import { createOpenRouterForemanProvider } from "./foreman-openrouter";
+import { foremanMessages, foremanPin as pin, foremanTicket } from "./foreman-ticket.fixtures";
 
-const id = (suffix: number) => `c1000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
-const pin: WorkflowOccurrencePin = {
-  p_root_session_id: id(1),
-  p_workspace_id: id(2),
-  p_factory_id: id(3),
-  p_ownership_token: id(4),
-  p_expected_generation: 7,
-  occurrenceId: id(5),
-  nodeId: "route",
-  workflowDigest: "a".repeat(64),
-};
 const modelId = "anthropic/claude-opus-5.5";
-const promptMd = "Route the work.";
-const issue = {
-  status: "issued",
-  foremanRunId: id(6),
-  issueId: id(7),
-  rootSessionId: pin.p_root_session_id,
-  workspaceId: pin.p_workspace_id,
-  factoryId: pin.p_factory_id,
-  routeOccurrenceId: pin.occurrenceId,
-  routeNodeId: pin.nodeId,
-  workflowDigest: pin.workflowDigest,
-  executionGeneration: pin.p_expected_generation,
+const issue = foremanTicket({
   agentProvider: "opencode",
   model: `openrouter/${modelId}`,
-  promptRevisionId: id(8),
-  promptSha256: createHash("sha256").update(promptMd).digest("hex"),
-  promptMd,
   encryptedCredential: "synthetic-ciphertext",
-  reservedTokens: 6000,
-  reservedCostUsd: 0.2,
-  maxInputBytes: 49_152,
-  maxOutputTokens: 4096,
-  deadlineAt: "2099-01-01T00:00:00+00:00",
-  parentSessionId: id(1),
-  sourceCheckpointRunId: null,
-  title: "Task",
-  taskPromptMd: "Summarize.",
-  allowedDestinationIds: ["child-task"],
-  offeredChildren: [],
-};
-const userMessage = [
-  untrustedPromptValue("session.title", issue.title),
-  untrustedPromptValue("session.prompt", issue.taskPromptMd),
-  untrustedPromptValue(
-    "foreman.context",
-    JSON.stringify({ destinations: issue.allowedDestinationIds, children: [] }),
-  ),
-]
-  .map(verifyPromptBoundary)
-  .join("\n\n");
+});
 
 type Endpoint = {
   pricing: { prompt: string; completion: string };
@@ -108,10 +58,7 @@ async function attempt(endpoints: Endpoint[]) {
       providerRoute: "openrouter",
       encryptedCredential: issue.encryptedCredential,
     },
-    messages: [
-      { role: "system", content: `Return a JSON foreman plan.\n\n${promptMd}` },
-      { role: "user", content: userMessage },
-    ],
+    messages: foremanMessages(issue),
     toolChoice: "none",
     maxOutputTokens: issue.maxOutputTokens,
     signal: new AbortController().signal,

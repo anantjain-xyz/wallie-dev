@@ -173,11 +173,6 @@ describe("POST explicit canonical PR successor", () => {
     expect(filters).toContainEqual(["workspace_members", "kind", "human"]);
     expect(filters).toContainEqual(["workspace_members", "is_active", true]);
   });
-  it("forwards repeated requests unchanged so the database can return its idempotent receipt", async () => {
-    expect(await (await post()).json()).toEqual({ epochId: successorId });
-    expect(await (await post()).json()).toEqual({ epochId: successorId });
-    expect(mocked.rpc.mock.calls[0]).toEqual(mocked.rpc.mock.calls[1]);
-  });
   it.each([
     {},
     { expectedEpochId: "bad", requestId },

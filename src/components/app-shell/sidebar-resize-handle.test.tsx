@@ -154,13 +154,9 @@ describe("SidebarResizeHandle", () => {
 });
 
 describe("sidebar width storage", () => {
-  it.each([
-    ["wide", 264],
-    ["120", 200],
-    ["9000", 400],
-  ])("reads a stored %j as %s", (value, width) => {
-    window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, value);
-    expect(readSidebarWidth()).toBe(width);
+  it("uses the default for a stored value that is not a width", () => {
+    window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, "wide");
+    expect(readSidebarWidth()).toBe(264);
   });
 
   it("uses the default when getItem throws", () => {

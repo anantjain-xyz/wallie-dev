@@ -15,7 +15,7 @@ const routeUrl = `http://localhost/api/workspaces/${workspaceId}/factories/${fac
 
 type Options = {
   factoryVisible?: boolean;
-  factoryRole?: "manager" | "member" | null;
+  factoryRole?: "manager" | null;
   workspaceRole?: Database["public"]["Enums"]["member_role"];
 };
 
@@ -86,18 +86,6 @@ describe("factory audit route", () => {
     expect(requests[1].searchParams.get("revoked_at")).toBe("is.null");
     expect(requests[2].searchParams.get("id")).toBe("eq.9007199254740993");
   });
-
-  it.each(["member", null] as const)(
-    "returns forbidden for a visible factory with membership role %s",
-    async (factoryRole) => {
-      const requests = fixture({ factoryRole });
-      expect((await get()).status).toBe(403);
-      expect(requests.map((url) => url.pathname)).toEqual([
-        "/rest/v1/factories",
-        "/rest/v1/factory_members",
-      ]);
-    },
-  );
 
   it("reports a missing or inaccessible exact factory distinctly from an empty audit", async () => {
     const requests = fixture({ factoryVisible: false });

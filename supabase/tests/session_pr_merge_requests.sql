@@ -573,5 +573,16 @@ select is((select count(*)::integer from public.session_pr_merge_requests r join
 select is((select pg_temp.mr_open_pr(id) and phase_status='approved' from public.sessions where title='Merge analysis'),true,
   'an analysis policy skips a session that has an open PR and is approved');
 
+-- ------------------------------------------------------------------ rename
+
+select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',
+  'a1b2c3d4-0001-4000-8000-000000000001',2,(select requirements from public.delivery_policy_revisions
+    where pipeline_id='60600000-0000-4000-8000-000000000001' and revision=1));
+select pg_temp.mr_final('Merge renamed','60600000-0000-4000-8000-000000000001',615,repeat('d',40));
+select pg_temp.mr_approve(id) from public.sessions where title='Merge renamed';
+update public.github_repositories set full_name='renamed-org/new-name' where id='12b2c3d4-0001-4000-8000-000000000001';
+select is((select pg_temp.mr_claim(id)#>>'{0,repositoryFullName}' from public.sessions where title='Merge renamed'),
+  'renamed-org/new-name','a queued merge of a renamed repository is claimed with its current name');
+
 select * from finish();
 rollback;

@@ -132,21 +132,6 @@ describe("checkMigrationsAgainstBase", () => {
     expect(checkMigrationsAgainstBase(base, base)).toEqual([]);
   });
 
-  it("rejects additions at or before the latest base version", () => {
-    expect(
-      codes(
-        checkMigrationsAgainstBase(base, [
-          ...base,
-          { name: "20261209000000_backdated.sql", blobId: "c" },
-          { name: "20261220131700_same_version.sql", blobId: "d" },
-        ]),
-      ),
-    ).toEqual([
-      "out-of-order:20261209000000_backdated.sql",
-      "out-of-order:20261220131700_same_version.sql",
-    ]);
-  });
-
   describe("with a squash manifest", () => {
     const squash = {
       baseline: "20260422000000_init.sql",

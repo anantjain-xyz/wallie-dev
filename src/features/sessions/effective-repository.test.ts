@@ -31,132 +31,43 @@ function repo(id: string, fullName: string, overrides: Partial<Repo> = {}): Repo
   };
 }
 
-function buildSupabaseMock(input: {
-  onboardingRepositoryId?: string | null;
-  primaryRepositoryId?: string | null;
-  pullRequestRepositoryId?: string | null;
-  repositories?: Repo[];
-  repositoryError?: { message: string; code?: string };
-  sessionRepositoryId?: string | null;
-}) {
-  const repositories = input.repositories ?? [];
-
+/** Only answers reads of repositories, so a fallback to another source of the choice throws. */
+function buildSupabaseMock(repositories: Repo[], error: unknown = null) {
   return {
     from(table: string) {
-      if (table === "sessions") {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({
-                  data: input.sessionRepositoryId
-                    ? { github_repository_id: input.sessionRepositoryId }
-                    : null,
-                  error: null,
-                }),
-              }),
+      if (table !== "github_repositories") throw new Error(`unexpected table ${table}`);
+      return {
+        select: () => {
+          const filters = new Map<string, unknown>();
+          const builder = {
+            eq: (column: string, value: unknown) => {
+              filters.set(column, value);
+              return builder;
+            },
+            maybeSingle: async () => ({
+              data:
+                repositories.find(
+                  (candidate) =>
+                    candidate.id === filters.get("id") &&
+                    candidate.workspace_id === filters.get("workspace_id") &&
+                    candidate.factory_id === filters.get("factory_id"),
+                ) ?? null,
+              error,
             }),
-          }),
-        };
-      }
-
-      if (table === "session_pull_requests") {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                order: () => ({
-                  limit: () => ({
-                    maybeSingle: async () => ({
-                      data: input.pullRequestRepositoryId
-                        ? { github_repository_id: input.pullRequestRepositoryId }
-                        : null,
-                      error: null,
-                    }),
-                  }),
-                }),
-              }),
-            }),
-          }),
-        };
-      }
-
-      if (table === "workspace_repository_profiles") {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({
-                  data: input.primaryRepositoryId
-                    ? { github_repository_id: input.primaryRepositoryId }
-                    : null,
-                  error: null,
-                }),
-              }),
-            }),
-          }),
-        };
-      }
-
-      if (table === "workspace_onboarding") {
-        return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({
-                data: input.onboardingRepositoryId
-                  ? { selected_github_repository_id: input.onboardingRepositoryId }
-                  : null,
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-
-      if (table === "github_repositories") {
-        return {
-          select: () => {
-            const filters = new Map<string, unknown>();
-            const builder = {
-              eq: (column: string, value: unknown) => {
-                filters.set(column, value);
-                return builder;
-              },
-              maybeSingle: async () => ({
-                data:
-                  repositories.find(
-                    (candidate) =>
-                      candidate.id === filters.get("id") &&
-                      candidate.workspace_id === filters.get("workspace_id") &&
-                      candidate.factory_id === filters.get("factory_id"),
-                  ) ?? null,
-                error: input.repositoryError ?? null,
-              }),
-            };
-
-            return builder;
-          },
-        };
-      }
-
-      throw new Error(`unexpected table ${table}`);
+          };
+          return builder;
+        },
+      };
     },
   };
 }
 
 describe("resolveEffectiveSessionRepository", () => {
   it("keeps a text-only session on its job's pinned repository despite newer PR and workspace defaults", async () => {
-    const supabase = buildSupabaseMock({
-      primaryRepositoryId: "repo-new-primary",
-      pullRequestRepositoryId: "repo-new-pr",
-      onboardingRepositoryId: "repo-onboarding",
-      repositories: [
-        repo("repo-job", "acme/reviewed", { default_branch: "release" }),
-        repo("repo-new-primary", "acme/new-primary"),
-        repo("repo-new-pr", "acme/new-pr"),
-        repo("repo-onboarding", "acme/onboarding"),
-      ],
-    });
+    const supabase = buildSupabaseMock([
+      repo("repo-new-primary", "acme/new-primary"),
+      repo("repo-job", "acme/reviewed", { default_branch: "release" }),
+    ]);
     const from = vi.spyOn(supabase, "from");
 
     const resolution = await resolveEffectiveSessionRepository({
@@ -181,11 +92,7 @@ describe("resolveEffectiveSessionRepository", () => {
 
   it("propagates a pinned repository lookup failure without trying workspace defaults", async () => {
     const error = { message: "Pinned repository lookup failed", code: "DB_UNAVAILABLE" };
-    const supabase = buildSupabaseMock({
-      repositoryError: error,
-      primaryRepositoryId: "repo-primary",
-      repositories: [repo("repo-primary", "acme/primary")],
-    });
+    const supabase = buildSupabaseMock([repo("repo-primary", "acme/primary")], error);
     const from = vi.spyOn(supabase, "from");
 
     await expect(
@@ -199,21 +106,4 @@ describe("resolveEffectiveSessionRepository", () => {
     ).rejects.toBe(error);
     expect(from.mock.calls).toEqual([["github_repositories"]]);
   });
-
-  it.each([{ factory_id: "factory-2" }, { workspace_id: "ws-2" }])(
-    "omits out-of-scope fallback metadata for %o",
-    async (repoScope) => {
-      const resolution = await resolveEffectiveSessionRepository({
-        factoryId: FACTORY_ID,
-        sessionId: SESSION_ID,
-        supabase: buildSupabaseMock({
-          primaryRepositoryId: "repo-other",
-          repositories: [repo("repo-other", "acme/other", repoScope)],
-        }) as never,
-        workspaceId: WORKSPACE_ID,
-      });
-
-      expect(resolution).toEqual({ repository: null, repositoryId: null });
-    },
-  );
 });

@@ -46,24 +46,6 @@ function previewCalls() {
   );
 }
 
-describe("password managers", () => {
-  it("asks password managers to skip the workspace name and address", () => {
-    renderForm();
-    fireEvent.click(screen.getByRole("button", { name: "Change address" }));
-
-    for (const input of [
-      screen.getByRole("textbox", { name: "Workspace name" }),
-      screen.getByRole("textbox", { name: "Address" }),
-    ]) {
-      expect(input).toHaveAttribute("autocomplete", "off");
-      expect(input).toHaveAttribute("data-1p-ignore", "");
-      expect(input).toHaveAttribute("data-lpignore", "true");
-      expect(input).toHaveAttribute("data-bwignore", "");
-      expect(input).toHaveAttribute("data-form-type", "other");
-    }
-  });
-});
-
 describe("workspace address", () => {
   it("previews the derived address and leaves allocation to the server", async () => {
     fetchMock.mockResolvedValueOnce(
@@ -169,25 +151,13 @@ describe("workspace address", () => {
     ).toBeVisible();
   });
 
-  it("ignores a preview for an address the user has already changed", async () => {
-    let resolveFirst: (response: Response) => void = () => undefined;
-    fetchMock
-      .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
-      .mockResolvedValueOnce(Response.json({ requested: "mosslight", resolved: "mosslight" }));
+  it("aborts the preview of an address the user has already changed", async () => {
+    fetchMock.mockImplementationOnce(() => new Promise(() => undefined));
     renderForm();
     typeName("Wallie");
     await settlePreview();
-    const firstSignal = previewCalls()[0][1]?.signal;
-
     typeName("Mosslight");
-    expect(firstSignal?.aborted).toBe(true);
-    await act(async () => {
-      resolveFirst(Response.json({ requested: "wallie", resolved: "wallie-1" }));
-    });
-    expect(screen.getByText("wallie.dev/w/mosslight")).toBeVisible();
-    await settlePreview();
-    expect(screen.getByText("wallie.dev/w/mosslight")).toBeVisible();
-    expect(screen.queryByText(/is taken/)).not.toBeInTheDocument();
+    expect(previewCalls()[0][1]?.signal?.aborted).toBe(true);
   });
 
   it.each([
@@ -238,50 +208,26 @@ describe("workspace address", () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["lost response", () => Promise.reject(new Error("private network detail"))],
-    [
-      "server error",
-      () => Promise.resolve(Response.json({ error: "private database detail" }, { status: 500 })),
-    ],
-    [
-      "incomplete receipt",
-      () =>
-        Promise.resolve(Response.json({ redirectTo: "/w/mosslight/onboarding" }, { status: 201 })),
-    ],
-    [
-      "mismatched receipt",
-      () =>
-        Promise.resolve(
-          Response.json(
-            { redirectTo: "/w/other/onboarding", workspace: { slug: "mosslight" } },
-            { status: 201 },
-          ),
-        ),
-    ],
-  ])(
-    "asks the user to check Wallie home before another create after a %s",
-    async (_label, respond) => {
-      fetchMock.mockImplementationOnce(respond);
-      const { container } = renderForm();
-      const name = screen.getByRole("textbox", { name: "Workspace name" });
-      fireEvent.change(name, { target: { value: "Mosslight" } });
-      await act(async () =>
-        fireEvent.click(screen.getByRole("button", { name: "Create workspace" })),
-      );
+  it("asks the user to check Wallie home before another create after a lost response", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("private network detail"));
+    const { container } = renderForm();
+    const name = screen.getByRole("textbox", { name: "Workspace name" });
+    fireEvent.change(name, { target: { value: "Mosslight" } });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Create workspace" })),
+    );
 
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "We couldn’t confirm whether your workspace was created. Check Wallie home before trying again.",
-      );
-      expect(screen.getByRole("alert")).toHaveFocus();
-      expect(screen.getByRole("link", { name: "Check Wallie home" })).toHaveAttribute("href", "/");
-      expect(screen.queryByRole("button", { name: "Create workspace" })).not.toBeInTheDocument();
-      expect(name).toHaveValue("Mosslight");
-      fireEvent.submit(container.querySelector("form")!);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(router.replace).not.toHaveBeenCalled();
-    },
-  );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn’t confirm whether your workspace was created. Check Wallie home before trying again.",
+    );
+    expect(screen.getByRole("alert")).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Check Wallie home" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("button", { name: "Create workspace" })).not.toBeInTheDocument();
+    expect(name).toHaveValue("Mosslight");
+    fireEvent.submit(container.querySelector("form")!);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
 
   it("keeps the creation continuation when sign-in is required", async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));

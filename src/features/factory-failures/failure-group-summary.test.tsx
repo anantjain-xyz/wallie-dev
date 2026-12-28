@@ -31,12 +31,6 @@ const group = {
 
 const open = { ...group, review: { ...group.review, disposition: "open" as const } };
 
-it("formats a recorded task-class slug for display", () => {
-  expect(failureGroupRule({ ...group, task_class_slug: "verify-build" }, "Builder")).toContain(
-    "on Verify Build tasks",
-  );
-});
-
 it("shows one status per group, with closed states ahead of the evidence verdict", () => {
   expect(failureGroupState(group)).toEqual({ label: "Dismissed", value: "archived" });
   expect(failureGroupState({ ...open, partition: "remaining" }).label).toBe("Split from original");
@@ -73,8 +67,8 @@ it("states why a group is inconclusive as sentences with the numbers in them", (
 });
 
 it("states the grouping rule for the group", () => {
-  expect(failureGroupRule(open, "Builder")).toBe(
-    "Every run where the Builder agent failed the validation check Build checks on Build tasks.",
+  expect(failureGroupRule({ ...open, task_class_slug: "verify-build" }, "Builder")).toBe(
+    "Every run where the Builder agent failed the validation check Build checks on Verify Build tasks.",
   );
   expect(
     failureGroupRule(

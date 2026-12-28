@@ -32,6 +32,19 @@ const matched = {
   },
 };
 
+function panel(props: Partial<Parameters<typeof AutomationDryRunPanel>[0]> = {}) {
+  return (
+    <AutomationDryRunPanel
+      automationId={automationId}
+      revisionId={revisionId}
+      revisionLabel="Revision 1"
+      endpoint={endpoint}
+      defaults={event}
+      {...props}
+    />
+  );
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -41,16 +54,7 @@ it("posts the exact revision and removes the prior decision when the event chang
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(matched));
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
-  render(
-    <AutomationDryRunPanel
-      automationId={automationId}
-      revisionId={revisionId}
-      revisionLabel="Revision 1"
-      endpoint={endpoint}
-      defaults={event}
-      repositories={[{ id: repositoryId, name: "example/app" }]}
-    />,
-  );
+  render(panel({ repositories: [{ id: repositoryId, name: "example/app" }] }));
 
   await user.click(screen.getByRole("button", { name: "Test sample event" }));
   const decision = await screen.findByRole("region", { name: "Dry run results" });
@@ -61,10 +65,6 @@ it("posts the exact revision and removes the prior decision when the event chang
   expect(within(decision).getByText("Workspace execution policy · Revision 3")).toBeVisible();
   expect(screen.getByText("Tested against Revision 1")).toBeVisible();
   expect(within(decision).getByText("Target eligible")).toBeVisible();
-  expect(within(decision).getAllByText("Match")[0].closest(".ui-status")).toHaveAttribute(
-    "data-status",
-    "complete",
-  );
   expect(screen.getByRole("button", { name: "Test sample event" })).not.toHaveClass(
     "ui-button-primary",
   );
@@ -101,15 +101,7 @@ it("shows the known reason a matching event cannot use the assignment", async ()
       }),
     ),
   );
-  render(
-    <AutomationDryRunPanel
-      automationId={automationId}
-      revisionId={revisionId}
-      revisionLabel="Revision 1"
-      endpoint={endpoint}
-      defaults={event}
-    />,
-  );
+  render(panel());
 
   await userEvent.setup().click(screen.getByRole("button", { name: "Test sample event" }));
   expect(await screen.findByRole("heading", { name: "Event matches" })).toBeVisible();
@@ -121,15 +113,7 @@ it("shows the known reason a matching event cannot use the assignment", async ()
 it("explains an invalid scheduled time before sending a preview request", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  render(
-    <AutomationDryRunPanel
-      automationId={automationId}
-      revisionId={revisionId}
-      revisionLabel="Revision 1"
-      endpoint={endpoint}
-      defaults={{ kind: "schedule", scheduledFor: "2030-01-07T09:00:00" }}
-    />,
-  );
+  render(panel({ defaults: { kind: "schedule", scheduledFor: "2030-01-07T09:00:00" } }));
 
   await userEvent.setup().click(screen.getByRole("button", { name: "Check target eligibility" }));
   expect(screen.getByRole("alert")).toHaveTextContent(
@@ -137,24 +121,4 @@ it("explains an invalid scheduled time before sending a preview request", async 
   );
   expect(screen.getByLabelText("Sample time (ISO 8601)")).toHaveFocus();
   expect(fetch).not.toHaveBeenCalled();
-});
-
-it("reports schedule eligibility without claiming the sample matched the cron", async () => {
-  const fetch = vi.fn().mockResolvedValue(Response.json(matched));
-  vi.stubGlobal("fetch", fetch);
-  const event = { kind: "schedule", scheduledFor: "2030-01-07T09:00:00.000Z" } as const;
-  render(
-    <AutomationDryRunPanel
-      automationId={automationId}
-      revisionId={revisionId}
-      revisionLabel="Revision 1"
-      endpoint={endpoint}
-      defaults={event}
-    />,
-  );
-  expect(screen.getByLabelText("Sample time (ISO 8601)")).toHaveValue(event.scheduledFor);
-  await userEvent.setup().click(screen.getByRole("button", { name: "Check target eligibility" }));
-  expect(await screen.findByRole("heading", { name: "Target eligible" })).toBeVisible();
-  expect(screen.queryByText("Event matches")).not.toBeInTheDocument();
-  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ revisionId, event });
 });

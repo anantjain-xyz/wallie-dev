@@ -17,6 +17,7 @@ import {
   dispatchWork,
   CURRENT_DISPATCHER,
   ensureWorkflow,
+  EXECUTION_INTERRUPTED,
   recoverAttempt,
   RETIRED_DISPATCHERS,
   WORKER_LOCATION,
@@ -465,7 +466,7 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
         attemptCount,
         error: redactedLogError(error),
       });
-      failure = "Cloudflare execution interrupted or reached its deadline.";
+      failure = EXECUTION_INTERRUPTED;
     }
     if (failure) {
       const disposition = failure;

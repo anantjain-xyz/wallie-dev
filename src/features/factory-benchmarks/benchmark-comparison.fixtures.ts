@@ -18,7 +18,6 @@ export const fixtureKey = (n: number) => String(n).repeat(64).slice(0, 64);
 type Spec = {
   position: number;
   model: string;
-  harness?: string;
   pass: number;
   resolved?: number;
   terminal?: number;
@@ -28,8 +27,6 @@ type Spec = {
   status: "excluded" | "dominated" | "frontier";
   recommended?: boolean;
   exclusions?: BenchmarkFrontier["items"][number]["exclusions"];
-  /** Only for a provider-unpinned model. */
-  modelIdentity?: BenchmarkFrontier["items"][number]["modelIdentity"];
   dominatedBy?: number;
   medianMs?: number | null;
   p95Ms?: number | null;
@@ -45,11 +42,11 @@ type Spec = {
 
 const slots = 12;
 
-function identity(spec: Pick<Spec, "position" | "model" | "harness">) {
+function identity(spec: Pick<Spec, "position" | "model">) {
   return {
     candidateKey: fixtureKey(spec.position),
     position: spec.position,
-    plannedHarness: spec.harness ?? "codex",
+    plannedHarness: "codex",
     plannedModel: spec.model,
   };
 }
@@ -102,10 +99,7 @@ export const finishedSpecs: Spec[] = [
   },
 ];
 
-export function buildFrontier(
-  specs: Spec[] = finishedSpecs,
-  recommendation?: Partial<BenchmarkFrontier["recommendation"]>,
-): BenchmarkFrontier {
+export function buildFrontier(specs: Spec[] = finishedSpecs): BenchmarkFrontier {
   const recommended = specs.filter((spec) => spec.recommended);
   const byPosition = new Map(specs.map((spec) => [spec.position, spec]));
   return benchmarkFrontierSchema.parse({
@@ -141,7 +135,6 @@ export function buildFrontier(
           costProvenance: recommended.some(({ pricedTrials }) => pricedTrials)
             ? "priced"
             : "measured",
-          ...recommendation,
         }
       : {
           status: "unavailable",
@@ -151,7 +144,6 @@ export function buildFrontier(
           meanCostUsd: null,
           passRateBps: null,
           costProvenance: null,
-          ...recommendation,
         },
     items: specs.map((spec) => {
       const resolved = spec.resolved ?? slots;
@@ -207,7 +199,6 @@ export function buildFrontier(
         isRecommended: spec.recommended ?? false,
         exclusions: spec.exclusions ?? [],
         dominatedBy: spec.dominatedBy ? identity(byPosition.get(spec.dominatedBy)!) : null,
-        ...(spec.modelIdentity ? { modelIdentity: spec.modelIdentity } : {}),
       };
     }),
     nextCursor: null,
@@ -332,9 +323,8 @@ export function buildComparison(
       quality: [],
     })),
     nextCandidateCursor: null,
-    trialRows: specs.slice(0, 2).flatMap((spec, index) => [
-      {
-        trialId: fixtureId(100 + index * 2),
+    trialRows: specs.slice(0, 2).flatMap((spec, index) => {
+      const trial = {
         task: {
           id: fixtureId(40),
           revisionId: fixtureId(41),
@@ -345,67 +335,56 @@ export function buildComparison(
         candidatePosition: spec.position,
         plannedHarness: "codex",
         plannedModel: spec.model,
-        repetition: 1,
-        seed: 1,
         timeoutMs: 900_000,
         eligibility: "eligible",
         eligibilityReason: null,
-        status: "succeeded",
-        reason: null,
         admitted: true,
         started: true,
-        runId: fixtureId(200 + index),
         startedAt: "2026-11-28T10:00:00Z",
-        finishedAt: "2026-11-28T10:03:02Z",
         deadlineAt: null,
-        wallRuntimeMs: 182_000,
-        deadlineElapsed: false,
-        resultDigest: "a".repeat(64),
         actualRunner: null,
-        spend: spend("0.25", "0.05", 1),
-        scores: [
-          {
-            scorerRevisionId: fixtureId(4),
-            status: index ? "pass" : "fail",
-            reason: null,
-            attemptId: null,
-            score: null,
-          },
-        ],
-      },
-      {
-        trialId: fixtureId(101 + index * 2),
-        task: {
-          id: fixtureId(40),
-          revisionId: fixtureId(41),
-          revisionNumber: 2,
-          name: "Retry a timed-out sandbox",
+      };
+      return [
+        {
+          trialId: fixtureId(100 + index * 2),
+          ...trial,
+          repetition: 1,
+          seed: 1,
+          status: "succeeded",
+          reason: null,
+          runId: fixtureId(200 + index),
+          finishedAt: "2026-11-28T10:03:02Z",
+          wallRuntimeMs: 182_000,
+          deadlineElapsed: false,
+          resultDigest: "a".repeat(64),
+          spend: spend("0.25", "0.05", 1),
+          scores: [
+            {
+              scorerRevisionId: fixtureId(4),
+              status: index ? "pass" : "fail",
+              reason: null,
+              attemptId: null,
+              score: null,
+            },
+          ],
         },
-        candidateKey: fixtureKey(spec.position),
-        candidatePosition: spec.position,
-        plannedHarness: "codex",
-        plannedModel: spec.model,
-        repetition: 2,
-        seed: 2,
-        timeoutMs: 900_000,
-        eligibility: "eligible",
-        eligibilityReason: null,
-        status: "timed_out",
-        reason: "deadline_elapsed",
-        admitted: true,
-        started: true,
-        runId: fixtureId(210 + index),
-        startedAt: "2026-11-28T10:00:00Z",
-        finishedAt: "2026-11-28T10:15:00Z",
-        deadlineAt: null,
-        wallRuntimeMs: 900_000,
-        deadlineElapsed: true,
-        resultDigest: null,
-        actualRunner: null,
-        spend: spend("0.14", "0", 1),
-        scores: [],
-      },
-    ]),
+        {
+          trialId: fixtureId(101 + index * 2),
+          ...trial,
+          repetition: 2,
+          seed: 2,
+          status: "timed_out",
+          reason: "deadline_elapsed",
+          runId: fixtureId(210 + index),
+          finishedAt: "2026-11-28T10:15:00Z",
+          wallRuntimeMs: 900_000,
+          deadlineElapsed: true,
+          resultDigest: null,
+          spend: spend("0.14", "0", 1),
+          scores: [],
+        },
+      ];
+    }),
     nextCursor: null,
   });
 }

@@ -102,6 +102,7 @@ describe("archiving from the session page", () => {
             if (leaves === "leave before undoing") leave();
             fireEvent.click(button(/^Undo/)!);
             await settle();
+            if (leaves === "stay") expect(button("Archive session")?.disabled).toBe(true);
             if (leaves === "leave while undoing") leave();
             expect(settledAt).toEqual([]);
             answerUndo(

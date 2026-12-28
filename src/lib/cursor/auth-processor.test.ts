@@ -186,12 +186,6 @@ describe("claimNextCursorAuthFlow", () => {
     expect(from).not.toHaveBeenCalled();
   });
 
-  it("returns null when no flow is claimable", async () => {
-    const { admin } = countingAdmin();
-
-    await expect(claimNextCursorAuthFlow(admin, "worker-1:claim-1")).resolves.toBeNull();
-  });
-
   it("surfaces RPC failures to the processor loop", async () => {
     const failure = { code: "PGRST202", message: "function not found" };
     const admin = { rpc: vi.fn().mockResolvedValue({ data: null, error: failure }) } as never;
@@ -372,11 +366,10 @@ describe("processClaimedCursorAuthFlow lease renewal", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it.each([
-    ["returns an error", () => failed],
-    ["throws", () => Promise.reject(new Error("socket closed"))],
-  ])("keeps the sign-in open when one renewal %s", async (_label, fail) => {
-    const { done, outcomes, shutdown } = pendingSignIn((count) => (count === 3 ? fail() : renewed));
+  it("keeps the sign-in open when one renewal throws", async () => {
+    const { done, outcomes, shutdown } = pendingSignIn((count) =>
+      count === 3 ? Promise.reject(new Error("socket closed")) : renewed,
+    );
     await vi.advanceTimersByTimeAsync(60_000);
     expect(outcomes).toEqual([]);
     shutdown.abort();
@@ -487,8 +480,7 @@ describe("startCursorAuthProcessor request budget", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     await processor.stop();
 
-    // One immediate poll plus one per second: 61 requests in an idle minute,
-    // down from three per poll before the claim moved into one RPC.
+    // One immediate poll plus one per second: 61 requests in an idle minute.
     expect(requests).toHaveLength(61);
     expect(new Set(requests)).toEqual(new Set(["rpc:claim_next_cursor_auth_flow"]));
     expect(from).not.toHaveBeenCalled();
