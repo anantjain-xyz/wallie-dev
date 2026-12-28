@@ -1,18 +1,18 @@
 # Performance telemetry
 
-Wallie uses Vercel Speed Insights for LCP, CLS, and INP and Vercel Web Analytics for six sampled interaction timings. Both integrations render only when Vercel identifies the deployment as production. Preview deployments, local production-mode benchmarks, development, and tests neither load the production collectors nor emit custom events.
+Wallie uses Vercel Speed Insights for LCP, CLS, and INP and Vercel Web Analytics for five sampled interaction timings. Both integrations render only when Vercel identifies the deployment as production. Preview deployments, local production-mode benchmarks, development, and tests neither load the production collectors nor emit custom events.
 
 ## Privacy contract
 
 Page and Web Vital URLs are reduced to route templates before transmission (`src/lib/telemetry/privacy.ts`): the workspace root, Sessions and session detail, Connectors, onboarding, Settings, and the Workspace area pages (`/w/[workspaceSlug]/workspace` and its `members`, `factories`, `integrations`, `access` and `usage` pages). Unknown paths become `/redacted`; query strings and fragments are removed. Custom interaction events use the fixed name `wallie_interaction` and this field allowlist only:
 
-| Field                    | Allowed values                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `action_name`            | `pipeline_to_sessions`, `sessions_to_detail`, `open_create_dialog`, `approve`, `reject`, `save_settings`                          |
-| `route_from`, `route_to` | `/w/[workspaceSlug]`, `/w/[workspaceSlug]/sessions`, `/w/[workspaceSlug]/sessions/[sessionNumber]`, `/w/[workspaceSlug]/settings` |
-| `duration_ms`            | Rounded non-negative milliseconds, capped at 300,000                                                                              |
-| `outcome`                | `success` or `error`                                                                                                              |
-| `device_class`           | `mobile` (<768 px), `tablet` (768–1023 px), or `desktop` (≥1024 px)                                                               |
+| Field                    | Allowed values                                                                          |
+| ------------------------ | --------------------------------------------------------------------------------------- |
+| `action_name`            | `pipeline_to_sessions`, `sessions_to_detail`, `open_create_dialog`, `approve`, `reject` |
+| `route_from`, `route_to` | The same route templates as page URLs, above, with `/redacted` for any other page       |
+| `duration_ms`            | Rounded non-negative milliseconds, capped at 300,000                                    |
+| `outcome`                | `success` or `error`                                                                    |
+| `device_class`           | `mobile` (<768 px), `tablet` (768–1023 px), or `desktop` (≥1024 px)                     |
 
 Do not add workspace slugs, database or issue IDs, session numbers, titles, prompts, repositories, branches, emails, artifact text, feedback text, URLs, user-agent strings, or free-form error messages. New fields or actions require a privacy review and an update to the exact-payload tests.
 
