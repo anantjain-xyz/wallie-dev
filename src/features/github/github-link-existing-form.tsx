@@ -9,13 +9,14 @@ import {
   mergeLinkableGitHubInstallations,
   type LinkableGitHubInstallation,
 } from "@/features/github/linkable-installations";
+import { logServerFailure } from "@/lib/http/server-failure";
 
 /**
  * The page slot for {@link GitHubLinkExistingForm}: offered only to a workspace
  * manager while this workspace has no installation and the GitHub App is
- * configured. The lists stream in and never hold up the page; if one cannot be
- * read, its installations are simply not listed, and Install and Find on GitHub
- * still work.
+ * configured. The lists stream in and never hold up the page. Install and Find on
+ * GitHub still work when one cannot be read. Only a failed read of what GitHub just
+ * listed is reported: the page tells the user to choose from it.
  */
 export function GitHubLinkExisting({
   canManage,
@@ -32,7 +33,10 @@ export function GitHubLinkExisting({
   return (
     <Suspense fallback={null}>
       <GitHubLinkExistingForm
-        choices={loadPendingGitHubInstallationChoices(workspaceId).catch(() => [])}
+        choices={loadPendingGitHubInstallationChoices(workspaceId).catch((error: unknown) => {
+          logServerFailure("github-link pending choices read", error);
+          return null;
+        })}
         installations={loadLinkableGitHubInstallations(workspaceId).catch(() => [])}
         source={source}
         workspaceId={workspaceId}
@@ -58,8 +62,8 @@ export async function GitHubLinkExistingForm({
   source,
   workspaceId,
 }: {
-  /** Installations GitHub listed for this user's pending pick. */
-  choices?: Installations;
+  /** Installations GitHub listed for this user's pending pick, or null when they can't be read. */
+  choices?: LinkableGitHubInstallation[] | Promise<LinkableGitHubInstallation[] | null>;
   installations: Installations;
   /** Fixtures only: render the disclosure open. */
   open?: boolean;
@@ -67,9 +71,9 @@ export async function GitHubLinkExistingForm({
   workspaceId: string;
 }) {
   const [pending, linkable] = await Promise.all([choices, installations]);
-  const listed = mergeLinkableGitHubInstallations(pending, linkable);
+  const listed = mergeLinkableGitHubInstallations(pending ?? [], linkable);
   return (
-    <details className="ui-disclosure" open={open || pending.length > 0}>
+    <details className="ui-disclosure" open={open || pending === null || pending.length > 0}>
       <summary className="ui-disclosure-summary type-secondary min-h-11 text-muted">
         <ChevronDownIcon className="ui-disclosure-icon" />
         <span className="ui-disclosure-label">Already installed on GitHub? Link it</span>
@@ -80,6 +84,11 @@ export async function GitHubLinkExistingForm({
           confirms that you own the account or administer the organization. This workspace then sees
           every repository the installation can access.
         </p>
+        {pending === null ? (
+          <p className="type-secondary text-danger" role="alert">
+            Couldn’t load the installations GitHub listed for you. Reload the page to try again.
+          </p>
+        ) : null}
         {listed.length > 0 ? (
           <ul className="ui-sheet divide-y divide-border">
             {listed.map((installation) => (

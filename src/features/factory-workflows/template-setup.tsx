@@ -13,6 +13,12 @@ import { defaultDelegationPolicy, type WorkflowGraphDraft } from "./editor-graph
 import { foremanModelsDescription, WorkflowOptions } from "./editor-fields";
 import type { TemplateRoles } from "./editor-recovery";
 
+const reviewRuleIds = ["scope", "validation"];
+const roleDescriptions: Partial<Record<keyof TemplateRoles, string>> = {
+  foreman: foremanModelsDescription,
+  reviewer: `The prompt must explain the rule keys ${reviewRuleIds.map((rule) => `“${rule}”`).join(" and ")}. You can change the keys in the review step.`,
+};
+
 type Profile = WorkflowEditorCatalog["profiles"][number];
 
 function resolveRole(profile: Profile | undefined): WorkflowTemplateRole | undefined {
@@ -95,7 +101,7 @@ export function TemplateSetup({
       ...base,
       implementation,
       supporting,
-      reviewer: { promptRevisionId: reviewer.id, ruleIds: ["scope", "validation"] },
+      reviewer: { promptRevisionId: reviewer.id, ruleIds: reviewRuleIds },
     };
     if (id === "product-delivery" && foreman) {
       apply(materializeWorkflowTemplate({ ...code, templateId: id, foreman }));
@@ -165,7 +171,7 @@ export function TemplateSetup({
               <WorkflowOptions
                 key={key}
                 label={label}
-                description={key === "foreman" ? foremanModelsDescription : undefined}
+                description={roleDescriptions[key]}
                 path={["template", key]}
                 diagnostics={[]}
                 options={options}

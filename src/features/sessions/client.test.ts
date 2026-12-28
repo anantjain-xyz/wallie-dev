@@ -272,6 +272,7 @@ describe("loadSessionRepositoryOptionsFromClient", () => {
         defaultGithubRepositoryId: REPOSITORY_ID,
         factoryDefinitionDigest: "a".repeat(64),
         pipelineId: "55555555-5555-4555-8555-555555555555",
+        renamedPlanStageId: "66666666-6666-4666-8666-666666666666",
         repositoryOptions: [{ fullName: "acme/app", id: REPOSITORY_ID }],
         stageOptions: [
           {
@@ -291,6 +292,7 @@ describe("loadSessionRepositoryOptionsFromClient", () => {
       defaultGithubRepositoryId: REPOSITORY_ID,
       factoryDefinitionDigest: "a".repeat(64),
       pipelineId: "55555555-5555-4555-8555-555555555555",
+      renamedPlanStageId: "66666666-6666-4666-8666-666666666666",
       repositoryOptions: [{ fullName: "acme/app", id: REPOSITORY_ID }],
       stageOptions: [
         {

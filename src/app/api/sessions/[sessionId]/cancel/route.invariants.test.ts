@@ -29,7 +29,7 @@ const SESSION: Row = {
   currentStage: { description: "", id: "stage-1", name: "Plan", position: 1, slug: "plan" },
   execute_pinned_definition: false,
   factory_id: "factory-1",
-  id: "session-1",
+  id: "51000000-0000-4000-8000-000000000001",
   phase_status: "in_progress",
   rejection_count: 0,
   updated_at: "2026-12-01T00:00:00.000Z",
@@ -75,7 +75,7 @@ async function stop(text: string, running: string) {
   });
   const response = await POST(
     new Request("http://localhost/api/sessions/session-1/cancel", { body: text, method: "POST" }),
-    { params: Promise.resolve({ sessionId: "session-1" }) },
+    { params: Promise.resolve({ sessionId: "51000000-0000-4000-8000-000000000001" }) },
   );
   return { canceled, status: response.status };
 }

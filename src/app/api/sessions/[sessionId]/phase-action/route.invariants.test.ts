@@ -46,7 +46,7 @@ const session = (over: Row = {}): Row => ({
   execute_pinned_definition: false,
   factory_definition_revision_id: null,
   factory_id: "factory-1",
-  id: "session-1",
+  id: "51000000-0000-4000-8000-000000000001",
   phase_status: "awaiting_review",
   rejection_count: 0,
   updated_at: "2026-12-01T00:00:00.000Z",
@@ -149,7 +149,9 @@ async function post(
     method: "POST",
   });
   try {
-    const response = await POST(request, { params: Promise.resolve({ sessionId: "session-1" }) });
+    const response = await POST(request, {
+      params: Promise.resolve({ sessionId: "51000000-0000-4000-8000-000000000001" }),
+    });
     return { calls, json: await response.text(), status: response.status as number | string };
   } catch (error) {
     return { calls, json: "", status: `threw ${error instanceof Error ? error.message : error}` };

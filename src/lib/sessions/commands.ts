@@ -8,6 +8,7 @@ import {
   resolveSessionPhaseState,
 } from "@/features/sessions/phase-state.server";
 import type { SessionPhaseMutationResult } from "@/features/sessions/mutation-contracts";
+import { logServerFailure } from "@/lib/http/server-failure";
 import { cleanupSessionWorkReceipt } from "@/lib/pipeline/cancel";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -27,13 +28,20 @@ export async function readSessionCommand(
   }
 
   const { data, error } = await lookup.maybeSingle();
-  if (error) return { ok: false, code: "mutation_failed", error: error.message };
+  if (error) {
+    logServerFailure("session-state read", error);
+    return { ok: false, code: "mutation_failed", error: "Couldn’t load this session. Try again." };
+  }
   if (!data) return { ok: false, code: "not_found", error: "Session not found" };
 
   const result = await resolveSessionPhaseState(reader, data);
   return result
     ? { ok: true, result }
-    : { ok: false, code: "mutation_failed", error: "Session stage not found" };
+    : {
+        ok: false,
+        code: "mutation_failed",
+        error: "Couldn’t load the session’s stage. Try again.",
+      };
 }
 
 type CancellationIdentity = {

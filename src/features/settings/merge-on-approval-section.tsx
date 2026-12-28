@@ -10,6 +10,7 @@ import {
   settingsSubheadingClass,
   settingsSubsectionClass,
 } from "@/features/settings/settings-ui";
+import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
 import { useApiAction } from "@/features/settings/use-api-action";
 import { useLoadedSetting } from "@/features/settings/use-loaded-setting";
 import {
@@ -119,6 +120,8 @@ function MergeOnApprovalControls({
     setFlashMessage: setMessage,
     successText: "Merge setting saved. It applies to the next final approval.",
   });
+
+  useReportUnsavedEdits(dirty, save.isBusy);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

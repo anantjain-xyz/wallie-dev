@@ -47,6 +47,14 @@ const run: WorkspaceRunCatalogItem = {
   },
 };
 
+const requiredInputKeys = [
+  "session/title",
+  "session/prompt",
+  `feedback/ci-repair/${runId}`,
+  `predecessor/${run.stageId}/plan/${revisionId}/${run.sessionId}/2`,
+  `repository/${workspaceId}/${"c".repeat(40)}`,
+];
+
 const escalatedRouting: RunInspectorRoutingDecision = {
   kind: "recorded",
   receipt: {
@@ -135,6 +143,7 @@ export function InspectorPreview({ canaryBaseline = false }: { canaryBaseline?: 
       routingDecision={canaryBaseline ? canaryBaselineRouting : escalatedRouting}
       frozenContext={{
         kind: "recorded",
+        repairReason: "review_comments",
         context: {
           factoryId: workspaceId,
           canManage: false,
@@ -143,13 +152,13 @@ export function InspectorPreview({ canaryBaseline = false }: { canaryBaseline?: 
           createdAt: run.createdAt,
           manifest: {
             version: 2,
-            required: [{ key: "stage-prompt", sha256: digest, utf8Bytes: 1024 }],
+            required: requiredInputKeys.map((key) => ({ key, sha256: digest, utf8Bytes: 128 })),
             documents: [],
             memories: [],
             conversation: { messages: [], olderOmitted: 0, throughSequence: 0 },
             budget: {
-              usedUtf8Bytes: 1024,
-              estimatedTokens: 1024,
+              usedUtf8Bytes: requiredInputKeys.length * 128,
+              estimatedTokens: requiredInputKeys.length * 128,
               maxUtf8Bytes: 8192,
               maxEstimatedTokens: 8192,
             },

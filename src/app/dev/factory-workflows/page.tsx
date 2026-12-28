@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { isProductionDeploy } from "@/env/deploy";
 
 import { ForemanProfileFixture } from "./foreman-profile-fixture";
+import { ReviewRulesFixture } from "./review-rules-fixture";
 
 export default function FactoryWorkflowsFixturePage() {
   if (isProductionDeploy()) notFound();
@@ -12,7 +13,7 @@ export default function FactoryWorkflowsFixturePage() {
       <header className="grid gap-1">
         <h1 className="type-page-title">Factory workflow fixtures</h1>
         <p className="text-sm text-muted">
-          Route step fields with fixture execution profiles. No sign-in or database.
+          Route and review step fields with fixture execution profiles. No sign-in or database.
         </p>
       </header>
       <ForemanProfileFixture
@@ -23,6 +24,7 @@ export default function FactoryWorkflowsFixturePage() {
         title="Foreman profile on an unsupported model"
         selectedProfileId="00000000-0000-4000-8000-000000000003"
       />
+      <ReviewRulesFixture />
     </main>
   );
 }

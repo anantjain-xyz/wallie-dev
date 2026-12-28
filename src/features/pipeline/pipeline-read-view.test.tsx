@@ -93,6 +93,29 @@ describe("PipelineReadView", () => {
     expect((await axe.run(container)).violations).toEqual([]);
   });
 
+  it("says why owners and admins approve a stage that lists nobody", () => {
+    const [plan, build] = pipeline.stages;
+    render(
+      <PipelineReadView
+        members={members}
+        pipeline={{
+          ...pipeline,
+          stages: [
+            { ...plan!, approverMemberIds: [], approversLeft: true },
+            { ...build!, anyoneCanApprove: false },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText("1.").closest("li")).toHaveTextContent(
+      "Approvers: Workspace owners and admins, because everyone chosen for this stage left the workspace",
+    );
+    expect(screen.getByText("2.").closest("li")).toHaveTextContent(
+      "Approvers: Workspace owners and admins, because no approver is chosen for this stage",
+    );
+  });
+
   it("explains a missing pipeline", () => {
     render(<PipelineReadView members={[]} pipeline={null} />);
     expect(screen.getByText("No default pipeline is available.")).toBeInTheDocument();

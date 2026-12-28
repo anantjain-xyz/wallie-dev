@@ -1520,8 +1520,8 @@ async function runStage(input: {
         runFailureEventRecorded = captureOrderedEvents;
       }
       if (event.type === "completion") {
-        // Failed terminal results can carry usage before a following provider
-        // error. Drain the stream so its blocker and partial output reach history.
+        // An error can still follow a completion. Drain the stream so its
+        // blocker and partial output reach history.
         sawTerminal = true;
         taskComplete = event.taskComplete;
         if (event.taskComplete && event.finalOutput?.trim()) {

@@ -41,6 +41,8 @@ export const CI_EVIDENCE_LIMITS = {
 } as const;
 
 export const TRUNCATION_MARKER = "[truncated]";
+/** Ends the text of a job log whose real end lies past the read limit. */
+export const LOG_END_MISSING_MARKER = "[log too long: its end was not read]";
 
 export type CiFailedCheckRef = {
   kind: "check_run" | "status" | "workflow_run";
@@ -241,13 +243,16 @@ export function errorFromStatus(response: Response): CiEvidenceError {
   return new CiEvidenceError(errorCodeFromStatus(response));
 }
 
-/** Read a body up to `maxBytes`; a longer body keeps only its last `keepTail` bytes. */
+/**
+ * Read a body up to `maxBytes`, or refuse a longer one. With `keepTail`, keep only the
+ * last `keepTail` bytes read; `endDropped` says the body went on past the limit.
+ */
 export async function readBounded(
   response: Response,
   signal: AbortSignal,
   maxBytes: number,
   keepTail?: number,
-): Promise<{ text: string; truncated: boolean; headDropped: boolean }> {
+): Promise<{ text: string; truncated: boolean; headDropped: boolean; endDropped: boolean }> {
   const reader = response.body?.getReader();
   if (!reader) throw new CiEvidenceError("github_invalid_response");
   const chunks: Uint8Array[] = [];
@@ -255,6 +260,7 @@ export async function readBounded(
   let total = 0;
   let truncated = false;
   let headDropped = false;
+  let endDropped = false;
   try {
     for (;;) {
       signal.throwIfAborted();
@@ -273,6 +279,7 @@ export async function readBounded(
       if (total > maxBytes) {
         if (keepTail === undefined) throw new CiEvidenceError("github_invalid_response");
         truncated = true;
+        endDropped = true;
         void reader.cancel().catch(() => undefined);
         break;
       }
@@ -290,6 +297,7 @@ export async function readBounded(
     text: new TextDecoder("utf-8", { fatal: false, ignoreBOM: false }).decode(bytes),
     truncated,
     headDropped,
+    endDropped,
   };
 }
 
@@ -496,7 +504,8 @@ export async function collectCiFailureEvidence(input: {
     // prefix the redaction patterns need: drop that partial first line.
     const text = read.headDropped ? read.text.slice(read.text.indexOf("\n") + 1) : read.text;
     const truncated = read.truncated;
-    const cleaned = sanitize(text.replace(ACTIONS_TIMESTAMP, "")).trimEnd();
+    const lines = sanitize(text.replace(ACTIONS_TIMESTAMP, "")).trimEnd();
+    const cleaned = read.endDropped ? `${lines}\n${LOG_END_MISSING_MARKER}` : lines;
     const tail = clipTail(cleaned, Math.min(limits.maxLogTailChars, Math.max(budget, 0)));
     budget -= tail.text.length;
     return { text: tail.text || null, truncated: truncated || tail.truncated };

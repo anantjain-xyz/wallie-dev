@@ -28,7 +28,7 @@ function pageAt(currentStageId: string): SessionDetailRpcPayload {
     activity: {
       repository: null,
       sessionGithubRepositoryId: null,
-      sessionId: "session-1",
+      sessionId: "51000000-0000-4000-8000-000000000001",
       workspaceId: "ws-1",
     },
     creatorDisplayName: null,
@@ -39,7 +39,7 @@ function pageAt(currentStageId: string): SessionDetailRpcPayload {
       currentArtifactVersion: 1,
       currentStageId,
       currentStageSlug: currentStageId,
-      id: "session-1",
+      id: "51000000-0000-4000-8000-000000000001",
       linearIssueId: null,
       linearIssueUrl: null,
       number: 7,
@@ -76,7 +76,11 @@ describe("session recovery and its capabilities endpoint", () => {
             latestRun: null,
           }),
         );
-        const session = { current_stage_id: atEndpoint, id: "session-1", workspace_id: "ws-1" };
+        const session = {
+          current_stage_id: atEndpoint,
+          id: "51000000-0000-4000-8000-000000000001",
+          workspace_id: "ws-1",
+        };
         const query = {
           eq: () => query,
           maybeSingle: async () => ({ data: session, error: null }),
@@ -85,11 +89,11 @@ describe("session recovery and its capabilities endpoint", () => {
         mocked.createSupabaseServerClient.mockResolvedValue({ from: () => query });
         vi.stubGlobal("fetch", (path: string) =>
           GET(new Request(new URL(path, "http://localhost")), {
-            params: Promise.resolve({ sessionId: "session-1" }),
+            params: Promise.resolve({ sessionId: "51000000-0000-4000-8000-000000000001" }),
           }),
         );
         const recovered = await loadSessionRecoverySnapshot({
-          sessionId: "session-1",
+          sessionId: "51000000-0000-4000-8000-000000000001",
           sessionNumber: 7,
           signal: new AbortController().signal,
           supabase: {

@@ -51,7 +51,7 @@ function makeRequest(body: Record<string, unknown>) {
 }
 
 function routeContext() {
-  return { params: Promise.resolve({ sessionId: "sess-1" }) };
+  return { params: Promise.resolve({ sessionId: "51000000-0000-4000-8000-000000000001" }) };
 }
 
 function buildSupabase(
@@ -77,7 +77,7 @@ function buildSupabase(
           archived_at: null,
           current_stage_id: "stage-product",
           factory_id: "factory-1",
-          id: "sess-1",
+          id: "51000000-0000-4000-8000-000000000001",
           phase_status: "awaiting_review",
           workspace_id: "ws-1",
         }
@@ -106,7 +106,7 @@ function buildSupabase(
                             slug: "product",
                           },
                           current_stage_id: "stage-product",
-                          id: "sess-1",
+                          id: "51000000-0000-4000-8000-000000000001",
                           phase_status: "rejected",
                           rejection_count: 2,
                           updated_at: UPDATED_AT,
@@ -213,7 +213,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
         slug: "product",
       },
       currentStageId: "stage-product",
-      id: "sess-1",
+      id: "51000000-0000-4000-8000-000000000001",
       phaseStatus: "rejected",
       rejectionCount: 2,
       updatedAt: UPDATED_AT,
@@ -225,7 +225,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       factoryId: "factory-1",
       feedbackText: "Needs sharper scope.",
       requestedByMemberId: "mem-reviewer",
-      sessionId: "sess-1",
+      sessionId: "51000000-0000-4000-8000-000000000001",
       version: 1,
       wake: expect.any(Function),
     });
@@ -312,7 +312,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
         sessionRow: {
           archived_at: UPDATED_AT,
           current_stage_id: "stage-product",
-          id: "sess-1",
+          id: "51000000-0000-4000-8000-000000000001",
           phase_status: "awaiting_review",
           workspace_id: "ws-1",
         },
@@ -460,7 +460,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
     mocked.createSupabaseServerClient.mockResolvedValue(
       buildSupabase({
         sessionRow: {
-          id: "sess-1",
+          id: "51000000-0000-4000-8000-000000000001",
           workspace_id: "ws-1",
           current_stage_id: "stage-later",
           phase_status: "rejected",
@@ -491,7 +491,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       buildSupabase({
         memberRow: null,
         sessionRow: {
-          id: "sess-1",
+          id: "51000000-0000-4000-8000-000000000001",
           workspace_id: "ws-1",
           phase_status: "rejected",
           archived_at: UPDATED_AT,

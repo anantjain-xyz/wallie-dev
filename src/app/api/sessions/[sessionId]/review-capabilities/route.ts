@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 
 import { loadSessionReviewCapabilities } from "@/features/sessions/detail/review-capabilities";
 import type { SessionMutationErrorResponse } from "@/features/sessions/mutation-contracts";
+import { logServerFailure } from "@/lib/http/server-failure";
+import { isSessionId } from "@/lib/sessions/session-id";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -21,6 +23,13 @@ export async function GET(_request: Request, { params }: Params) {
     );
   }
 
+  if (!isSessionId(sessionId)) {
+    return NextResponse.json<SessionMutationErrorResponse>(
+      { code: "not_found", error: "Session not found" },
+      { status: 404 },
+    );
+  }
+
   const { data: session, error } = await supabase
     .from("sessions")
     .select("id, current_stage_id, workspace_id")
@@ -28,8 +37,9 @@ export async function GET(_request: Request, { params }: Params) {
     .maybeSingle();
 
   if (error) {
+    logServerFailure("review-capabilities lookup", error);
     return NextResponse.json<SessionMutationErrorResponse>(
-      { code: "mutation_failed", error: error.message },
+      { code: "mutation_failed", error: "Couldn’t load this session. Try again." },
       { status: 500 },
     );
   }

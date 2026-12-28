@@ -4,6 +4,7 @@ import { TimeDisplay } from "@/components/shared/time-display";
 import { ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
+import { requiredInputLabel } from "@/features/wallie/required-input-label";
 import type { RunInspectorContext } from "@/features/wallie/run-inspector-data";
 import { workspaceContextPath, workspaceMemoryPath, workspaceRunDetailPath } from "@/lib/routes";
 
@@ -175,21 +176,32 @@ export function RunContextInspection({
           </summary>
           {manifest.required.length > 0 && (
             <ul className="mt-3 space-y-2">
-              {manifest.required.map((item) => (
-                <li className="min-w-0" key={item.key}>
-                  <MetadataList>
-                    <MetadataItem
-                      label={item.key}
-                      copyLabel={`${item.key} SHA-256`}
-                      copyValue={item.sha256}
-                    />
-                    <MetadataItem
-                      label="Size"
-                      value={`${item.utf8Bytes.toLocaleString("en")} bytes`}
-                    />
-                  </MetadataList>
-                </li>
-              ))}
+              {manifest.required.map((item) => {
+                const { label, records = [] } = requiredInputLabel(item.key, result.repairReason);
+                return (
+                  <li className="min-w-0" key={item.key}>
+                    <MetadataList>
+                      <MetadataItem
+                        label={label}
+                        copyLabel={`${label} SHA-256`}
+                        copyValue={item.sha256}
+                      />
+                      <MetadataItem
+                        label="Size"
+                        value={`${item.utf8Bytes.toLocaleString("en")} bytes`}
+                      />
+                      {records.map(([name, value]) => (
+                        <MetadataItem
+                          key={name}
+                          label={name}
+                          copyLabel={`${label} ${name}`}
+                          copyValue={value}
+                        />
+                      ))}
+                    </MetadataList>
+                  </li>
+                );
+              })}
             </ul>
           )}
           <p className="type-secondary mt-3 text-muted">

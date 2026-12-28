@@ -146,19 +146,26 @@ export function createBrowserNativeFixture(admin: Admin, database: string | unde
       supporting: fixture.supporting,
       reviewer: fixture.reviewer,
     });
-    const prompts = [
-      fixture.implementation.promptRevisionId,
-      fixture.supporting.promptRevisionId,
-      fixture.reviewer.promptRevisionId,
-    ];
+    const prompts = await row(
+      admin
+        .from("factory_agent_prompt_revisions")
+        .select("id, workspace_id, prompt_md")
+        .eq("workspace_id", fixture.workspaceId)
+        .in("id", [
+          fixture.implementation.promptRevisionId,
+          fixture.supporting.promptRevisionId,
+          fixture.reviewer.promptRevisionId,
+        ]),
+    );
     const compiled = compileWorkflowGraph(
       { kind: "structured", value: graph },
       {
         workspaceId: fixture.workspaceId,
         approvers: [{ id: fixture.approver, workspaceId: fixture.workspaceId }],
-        agentPromptRevisions: [...new Set(prompts)].map((id) => ({
+        agentPromptRevisions: prompts.map(({ id, workspace_id, prompt_md }) => ({
           id,
-          workspaceId: fixture.workspaceId,
+          workspaceId: workspace_id,
+          promptMd: prompt_md,
         })),
         approvedGrants: [{ ...fixture.grant, workspaceId: fixture.workspaceId }],
       },

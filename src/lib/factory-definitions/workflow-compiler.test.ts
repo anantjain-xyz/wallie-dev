@@ -12,8 +12,12 @@ const otherWorkspaceId = "c5410000-0000-4000-8000-000000000002";
 const catalog = {
   workspaceId,
   agentPromptRevisions: [
-    { id: agentPromptRevisionId, workspaceId },
-    { id: reviewerPromptRevisionId, workspaceId },
+    { id: agentPromptRevisionId, workspaceId, promptMd: "Make the change." },
+    {
+      id: reviewerPromptRevisionId,
+      workspaceId,
+      promptMd: "- lint: no new warnings\n- changed-files: only files the change needs",
+    },
   ],
   approvers: [{ id: approverId, workspaceId }],
 };
@@ -350,6 +354,32 @@ describe("workflow graph compiler", () => {
     });
   });
 
+  it.each([
+    ["The `changed-files` rule. Lint: no warnings.", []],
+    ["Changed files must be needed. LINT must pass.", []],
+    ["LINTの規則。changed_files.", []],
+    ["lint every file that changed", ["changed-files"]],
+    ["splinter, lint.strict, pre-lint and changed files", ["lint"]],
+    ["", ["lint", "changed-files"]],
+  ])("requires the reviewer prompt to mention each rule: %j", (promptMd, missing) => {
+    const compiled = compileWorkflowGraph(
+      { kind: "structured", value: exactReviewGraph() },
+      {
+        ...catalog,
+        agentPromptRevisions: catalog.agentPromptRevisions.map((prompt) =>
+          prompt.id === reviewerPromptRevisionId ? { ...prompt, promptMd } : prompt,
+        ),
+      },
+    );
+    expect(compiled.ok ? [] : compiled.diagnostics).toEqual(
+      missing.map((rule) => ({
+        path: ["nodes", 6, "ruleIds", exactReview.ruleIds.indexOf(rule)],
+        code: "invalid_review",
+        message: expect.stringContaining(`does not mention rule key "${rule}"`),
+      })),
+    );
+  });
+
   it("rejects duplicate rule identities, excess repair visits, and cross-workspace reviewer pins", () => {
     expect(compile(exactReviewGraph({ ruleIds: ["lint", "lint"] }))).toMatchObject({ ok: false });
     expect(
@@ -365,8 +395,8 @@ describe("workflow graph compiler", () => {
         {
           ...catalog,
           agentPromptRevisions: [
-            { id: agentPromptRevisionId, workspaceId },
-            { id: reviewerPromptRevisionId, workspaceId: otherWorkspaceId },
+            catalog.agentPromptRevisions[0]!,
+            { ...catalog.agentPromptRevisions[1]!, workspaceId: otherWorkspaceId },
           ],
         },
       ),
@@ -607,7 +637,9 @@ describe("workflow graph compiler", () => {
     expect(
       compileWorkflowGraph(source, {
         ...catalog,
-        agentPromptRevisions: [{ id: agentPromptRevisionId, workspaceId: otherWorkspaceId }],
+        agentPromptRevisions: [
+          { id: agentPromptRevisionId, workspaceId: otherWorkspaceId, promptMd: "" },
+        ],
         approvers: [{ id: approverId, workspaceId: otherWorkspaceId }],
       }),
     ).toMatchObject({

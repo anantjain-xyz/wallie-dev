@@ -581,7 +581,7 @@ function ArtifactPanelStage({
       ) {
         // Optimistic row for immediate UI. Delay the authoritative refetch until the
         // producing run is marked successful — the API only returns successful runs,
-        // and markRunSuccess lands after phase_status flips to awaiting_review.
+        // and the session update can be seen before the run's success.
         const nextMetadata = applyPendingRejectionMarker(
           [
             {
@@ -600,7 +600,7 @@ function ArtifactPanelStage({
         queueMicrotask(() => {
           setMetadata(nextMetadata);
           // Flag pending refresh: the success run row may not exist yet
-          // (awaiting_review races markRunSuccess).
+          // (awaiting_review races the run's success).
           setPendingAuthorRefreshState(
             pendingAuthoritativeMetadata,
             pendingAuthorRefreshByStage,
@@ -613,8 +613,8 @@ function ArtifactPanelStage({
         });
       } else if (!cachedMetadata) {
         // Versions never opened. Flag author refresh when a new artifact arrives so
-        // the first history fetch retries until markRunSuccess. Awaiting-review is
-        // included because the session update precedes markRunSuccess; completed
+        // the first history fetch retries until the run succeeds. Awaiting-review is
+        // included because the session update can be seen before that; completed
         // prior-stage cold mounts do not opt into the retry path.
         const versionAdvanced =
           previousLatestVersion !== undefined && latestArtifact.version > previousLatestVersion;
@@ -695,7 +695,7 @@ function ArtifactPanelStage({
 
   // On a stage remount, refetch metadata so author labels come from successful
   // agent_runs. Keep pendingAuthoritativeMetadata until the response carries a
-  // real author (or retries exhaust) — markRunSuccess lags awaiting_review.
+  // real author (or retries exhaust) — the run's success can lag awaiting_review.
   useEffect(() => {
     if (!pendingAuthoritativeMetadata.current) return;
     authorRefreshAttempts.current = 0;
@@ -975,7 +975,7 @@ function ArtifactPanelStage({
         setMetadata(result);
 
         // Retry while the newest row is still the optimistic "Agent" label —
-        // markRunSuccess can lag the awaiting_review session update.
+        // the run's success can lag the awaiting_review session update.
         if (pendingAuthoritativeMetadata.current) {
           const maxVersion = Math.max(0, ...result.map((row) => row.version));
           const latestRow = latestArtifactId

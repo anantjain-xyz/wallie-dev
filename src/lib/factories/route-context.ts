@@ -31,7 +31,7 @@ export async function resolveFactoryRouteContext(
   }
   const { data: factory, error } = await access.context.supabase
     .from("factories")
-    .select("id")
+    .select("id, status")
     .eq("workspace_id", scope.data.workspaceId)
     .eq("id", scope.data.factoryId)
     .maybeSingle();
@@ -45,5 +45,10 @@ export async function resolveFactoryRouteContext(
       ),
     };
   }
-  return { ok: true as const, ...scope.data, access: access.context };
+  return {
+    ok: true as const,
+    ...scope.data,
+    access: access.context,
+    archived: factory.status === "archived",
+  };
 }

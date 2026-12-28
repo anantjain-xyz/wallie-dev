@@ -23,7 +23,11 @@ const promptRevisionId = "655d0000-0000-4000-8000-000000000002";
 const compile = (value: WorkflowGraphDraft) =>
   compileWorkflowGraph(
     { kind: "structured", value },
-    { workspaceId, agentPromptRevisions: [{ id: promptRevisionId, workspaceId }], approvers: [] },
+    {
+      workspaceId,
+      agentPromptRevisions: [{ id: promptRevisionId, workspaceId, promptMd: "" }],
+      approvers: [],
+    },
   );
 
 describe("workflow editing", () => {

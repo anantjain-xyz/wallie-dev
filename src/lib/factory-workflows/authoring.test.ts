@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 
+import { serializeFactoryDefinition } from "@/lib/factory-definitions/serialization";
+import { canonicalizeWorkflowGraph } from "@/lib/factory-definitions/workflow-compiler";
 import {
   workflowDraftGraphSchema,
   workflowGraphSchema,
@@ -15,6 +17,7 @@ import {
 } from "./authoring-contracts";
 import {
   draftProductDeliveryTemplate,
+  materializeWorkflowTemplate,
   workflowCodeTemplateDefaultAttempts,
 } from "./workflow-templates";
 
@@ -79,6 +82,14 @@ const unpublished: WorkflowAuthoringSnapshot = {
   selectedDraftGraph: null,
   selectedDraftDigest: null,
   selectedDraftBaseDefinition: null,
+};
+const budget = {
+  maxChildren: 4,
+  maxConcurrentChildren: 2,
+  maxTotalTokens: 80_000,
+  maxCostUsd: 10,
+  maxTokensPerAttempt: 10_000,
+  maxCostUsdPerAttempt: 1,
 };
 const receiptRequest = "find_factory_workflow_authoring_receipt";
 const authorityRead = "read_factory_workflow_authoring";
@@ -251,13 +262,8 @@ it.each([baseDefinition, null])(
       draftProductDeliveryTemplate({
         finalApprovers: { anyoneCanApprove: true, memberIds: [] },
         budget: {
-          maxChildren: 4,
-          maxConcurrentChildren: 2,
+          ...budget,
           maxAttempts: workflowCodeTemplateDefaultAttempts["product-delivery"],
-          maxTotalTokens: 80_000,
-          maxCostUsd: 10,
-          maxTokensPerAttempt: 10_000,
-          maxCostUsdPerAttempt: 1,
         },
       }),
     );
@@ -304,6 +310,97 @@ it.each([baseDefinition, null])(
         rebase: false,
       }),
     ).resolves.toMatchObject({ ok: true, action: "save", receipt: { draftId } });
+  },
+);
+
+const undefinedRule = (key: string) => ({
+  code: "invalid_review",
+  message: expect.stringContaining(`does not mention rule key "${key}"`),
+});
+
+it.each([
+  ["save", "Review the code for security.", [undefinedRule("scope"), undefinedRule("validation")]],
+  ["save", "- scope: only what was asked", [undefinedRule("validation")]],
+  ["save", "- scope: only what was asked\n- validation: tests cover the change", []],
+  [
+    "publish",
+    "Review the code for security.",
+    [undefinedRule("scope"), undefinedRule("validation")],
+  ],
+  ["publish", "- scope: only what was asked\n- validation: tests cover the change", []],
+] as const)(
+  "checks the scoped-fix rule keys against the chosen reviewer prompt on %s: %s",
+  async (action, reviewerPrompt, diagnostics) => {
+    const reviewerId = id(20);
+    const role = {
+      promptRevisionId: id(21),
+      profile: { definitionRevisionId: id(22), definitionDigest: digest },
+    };
+    const template = materializeWorkflowTemplate({
+      templateId: "scoped-fix",
+      finalApprovers: { anyoneCanApprove: true, memberIds: [] },
+      grant: { id: id(23), version: 1 },
+      budget: { ...budget, maxAttempts: workflowCodeTemplateDefaultAttempts["scoped-fix"] },
+      implementation: role,
+      supporting: role,
+      reviewer: { promptRevisionId: reviewerId, ruleIds: ["scope", "validation"] },
+    });
+    const draft = canonicalizeWorkflowGraph(
+      workflowGraphSchema.parse({
+        ...template,
+        grants: [],
+        nodes: template.nodes.map((node) =>
+          node.kind === "agent" ? { ...node, grantId: undefined } : node,
+        ),
+      }),
+    );
+    const draftDigest = serializeFactoryDefinition(draft).canonicalDigest;
+    const written: string[] = [];
+    const client = createClient<Database>("http://127.0.0.1:1", "fixture-key", {
+      global: {
+        fetch: async (input) => {
+          const resource = new URL(String(input)).pathname.split("/").at(-1) ?? "";
+          switch (resource) {
+            case authorityRead:
+              return Response.json({
+                ...unpublished,
+                selectedDraftId: draftId,
+                selectedDraftGraph: draft,
+                selectedDraftDigest: draftDigest,
+                selectedDraftBaseDefinition: baseDefinition,
+              } satisfies WorkflowAuthoringSnapshot);
+            case receiptRequest:
+              return Response.json(null);
+            case "factory_definition_revisions":
+              return Response.json([{ definition_json: definitionJson }]);
+            case "factory_agent_prompt_revisions":
+              return Response.json([
+                { id: role.promptRevisionId, workspace_id: id(1), prompt_md: "Make the change." },
+                { id: reviewerId, workspace_id: id(1), prompt_md: reviewerPrompt },
+              ]);
+          }
+          written.push(resource);
+          return Response.json({
+            draftId,
+            digest: draftDigest,
+            created: true,
+            ...(action === "publish" ? { activationId: id(10), graphRevisionId: id(11) } : {}),
+          });
+        },
+      },
+    });
+    const result = await mutateWorkflowAuthoring(
+      client,
+      () => client,
+      scope,
+      action === "save"
+        ? { action, requestId: id(9), expected, graph: draft, rebase: false }
+        : { action, requestId: id(9), expected },
+    );
+    expect(result).toMatchObject(
+      diagnostics.length ? { ok: false, status: 422, diagnostics } : { ok: true, action },
+    );
+    expect(written).toHaveLength(diagnostics.length ? 0 : 1);
   },
 );
 

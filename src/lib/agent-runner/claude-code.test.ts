@@ -374,9 +374,7 @@ describe("ClaudeCodeRunner", () => {
     expect(events).toEqual([
       { type: "progress", text: "Validation passed. Blocker: release pending." },
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "Claude Code reported usage before an unsuccessful result",
+        type: "usage",
         usage: { inputTokens: 12, outputTokens: 8, provenance: "measured" },
       },
       {
@@ -428,8 +426,7 @@ describe("ClaudeCodeRunner", () => {
 
     expect(events[0]).toEqual({ type: "progress", text: "done" });
     expect(events[1]).toMatchObject({
-      type: "completion",
-      taskComplete: false,
+      type: "usage",
       usage: {
         inputTokens: 12,
         outputTokens: 8,
@@ -760,9 +757,7 @@ describe("parseStreamJsonLine", () => {
     );
     expect(events).toEqual([
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "Claude Code result was unsuccessful",
+        type: "usage",
         usage: {
           inputTokens: 9,
           outputTokens: 4,
@@ -920,9 +915,7 @@ describe("Claude Code tool capture", () => {
     expect(events).toEqual([
       { type: "tool_use", callId: "pending", tool: "Read", input: '{"file_path":"README.md"}' },
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "Claude Code result was unsuccessful",
+        type: "usage",
         usage: { inputTokens: 8, outputTokens: 2, provenance: "measured" },
       },
       { type: "capture_gap", reason: "missing_tool_result", callId: "pending" },
@@ -1010,9 +1003,7 @@ describe("Claude Code terminal outcomes", () => {
 
     expect(events).toEqual([
       {
-        type: "completion",
-        taskComplete: false,
-        summary: "Claude Code result was unsuccessful",
+        type: "usage",
         usage: {
           inputTokens: 8,
           outputTokens: 2,

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 
+import { serverFailure } from "@/lib/http/server-failure";
 import { archiveSession, unarchiveSession } from "@/lib/pipeline/archive";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { isSessionId } from "@/lib/sessions/session-id";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -29,6 +31,10 @@ async function resolveSessionForMember(sessionId: string): Promise<
     return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
 
+  if (!isSessionId(sessionId)) {
+    return { response: NextResponse.json({ error: "Session not found" }, { status: 404 }) };
+  }
+
   const { data: sessionRow, error: sessionError } = await supabase
     .from("sessions")
     .select("id, workspace_id, phase_status")
@@ -36,7 +42,13 @@ async function resolveSessionForMember(sessionId: string): Promise<
     .maybeSingle();
 
   if (sessionError) {
-    return { response: NextResponse.json({ error: sessionError.message }, { status: 500 }) };
+    return {
+      response: serverFailure(
+        "session-archive lookup",
+        sessionError,
+        "Couldn’t load this session. Try again.",
+      ),
+    };
   }
   if (!sessionRow) {
     return { response: NextResponse.json({ error: "Session not found" }, { status: 404 }) };

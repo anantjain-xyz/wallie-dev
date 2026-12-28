@@ -40,6 +40,8 @@ type Delivery = {
 };
 
 function databaseAndEmail(existing: typeof pending | null, delivery: Delivery, error: unknown) {
+  // Undoing the invitation fails too, so a second error can't replace the answer.
+  const undone = { data: null, error: { code: "57014", message: "smtp-internal timeout" } };
   const fail = async () => {
     if (delivery.failure === "thrown") throw error;
     return { error };
@@ -66,8 +68,7 @@ function databaseAndEmail(existing: typeof pending | null, delivery: Delivery, e
         maybeSingle: async () => ({ data: row, error: null }),
         select: () => query,
         single: async () => ({ data: row, error: null }),
-        then: (resolve: (value: { data: null; error: null }) => void) =>
-          resolve({ data: null, error: null }),
+        then: (resolve: (value: typeof undone) => void) => resolve(undone),
         update: () => query,
       };
       return query;
