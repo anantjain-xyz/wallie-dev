@@ -351,17 +351,17 @@ export function SessionReviewBar({
           note: feedbackDraft,
         }),
       });
-      const result = await response.json();
+      const result = (await response.json().catch(() => null)) as {
+        renderedFeedback?: unknown;
+      } | null;
       if (response.status === 409) void loadReview();
-      if (!response.ok || typeof result.renderedFeedback !== "string")
-        throw new Error("Couldn’t preview feedback. Your draft is still here.");
+      if (!response.ok || typeof result?.renderedFeedback !== "string")
+        throw new Error("No feedback preview.");
       if (sequence === previewSequence.current)
         setPreview({ key: previewKey, text: result.renderedFeedback });
-    } catch (cause) {
+    } catch {
       if (sequence === previewSequence.current)
-        setFeedbackError(
-          cause instanceof Error ? cause.message : "Couldn’t preview feedback. Draft kept.",
-        );
+        setFeedbackError("Couldn’t preview feedback. Your draft is still here.");
     } finally {
       if (sequence === previewSequence.current) setPreviewLoading(false);
     }
@@ -389,9 +389,9 @@ export function SessionReviewBar({
         const response = await fetch(`/api/sessions/${sessionId}/reviews?${query}`, {
           cache: "no-store",
           signal: controller.signal,
-        });
-        const payload = (await response.json().catch(() => null)) as FeedbackReviewSnapshot | null;
-        if (!response.ok) throw new Error("Couldn’t load inline comments.");
+        }).catch(() => null);
+        const payload = (await response?.json().catch(() => null)) as FeedbackReviewSnapshot | null;
+        if (!response?.ok) throw new Error("Couldn’t load inline comments.");
         if (
           !payload ||
           !Array.isArray(payload.threads) ||
