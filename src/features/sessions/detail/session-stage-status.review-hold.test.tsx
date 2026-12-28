@@ -55,8 +55,8 @@ const hold = {
 };
 
 /** Stands in for the activity panel, which reports the stage's latest run. */
-function Activity({ rerun = false }: { rerun?: boolean }) {
-  const status: WallieRun["status"] = rerun ? "running" : "success";
+function Activity({ rerun }: { rerun?: "running" | "success" }) {
+  const status: WallieRun["status"] = rerun ?? "success";
   const createdAt = minute(rerun ? 4 : 0);
   usePublishExecution({
     connection: "live",
@@ -69,8 +69,8 @@ function Activity({ rerun = false }: { rerun?: boolean }) {
       createdAt,
       finishedAt: null,
       id: rerun ? "rerun" : "run",
-      isActive: rerun,
-      isTerminal: !rerun,
+      isActive: status === "running",
+      isTerminal: status === "success",
       lastActivityAt: createdAt,
       messages: [],
       modelName: "model",
@@ -138,9 +138,28 @@ describe("stage status while review is held for checks", () => {
 
   it("follows the run again as soon as a new one starts", async () => {
     const view = await openWith({ reviewHold: hold });
-    view.rerender(sessionPage(session, { activity: <Activity rerun /> }));
+    view.rerender(sessionPage(session, { activity: <Activity rerun="running" /> }));
     await settle(2);
 
     expect(text()).toContain("Plan · Run in progress");
+  });
+
+  it.each([
+    ["the evidence cannot be read again", () => Response.json({}, { status: 503 })],
+    [
+      "the evidence still names the earlier hold",
+      () => Response.json({ delivery: reviewDelivery({ pr, reviewHold: hold }) }),
+    ],
+  ])("does not reuse an earlier run's hold for a repair when %s", async (_, answer) => {
+    const view = await openWith({ reviewHold: hold });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+      String(input).endsWith("/review-evidence") ? answer() : Response.json({}, { status: 503 }),
+    );
+    view.rerender(sessionPage(session, { activity: <Activity rerun="running" /> }));
+    await settle(2);
+    view.rerender(sessionPage(session, { activity: <Activity rerun="success" /> }));
+    await settle(2);
+
+    expect(text()).toContain("Plan · Publishing pull request…");
   });
 });
