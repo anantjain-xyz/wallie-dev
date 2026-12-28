@@ -505,8 +505,9 @@ set local request.jwt.claim.sub = '1a7e0000-0000-4000-8000-000000000004';
 select * from pg_temp.check_identity('revoked factory member',
   'null=false s1=false s2=false s3=false s4=false s5=false s6=false s7=false unknown=false',
   'runs: prs: expiries:0', '', '', ' | ');
-select is(public.get_session_list_page('member-read-latency') - 'workspaceId',
-  '{"hasAnySession":false,"hasMore":false,"scopeFacets":{"active":0,"archived":0,"all":0},"sessions":[],"stageFacets":[]}'::jsonb,
+select is(public.get_session_list_page('member-read-latency'),
+  '{"hasAnySession":false,"hasMore":false,"scopeFacets":{"active":0,"archived":0,"all":0},"sessions":[],"stageFacets":[],
+    "workspaceId":"1a7e0000-0001-4000-8000-000000000001"}'::jsonb,
   'revoked factory member: gets an empty session list');
 
 set local request.jwt.claim.sub = '1a7e0000-0000-4000-8000-000000000005';

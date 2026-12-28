@@ -206,9 +206,10 @@ $$;
 select ok(has_function_privilege('service_role',signature,'EXECUTE')
   and not has_function_privilege('anon',signature,'EXECUTE')
   and not has_function_privilege('authenticated',signature,'EXECUTE'),
-  'only a service caller can reserve a prospective capability check')
-from (values ('public.start_factory_definition_capability_check(uuid,uuid,uuid,text,text,text,text)'))
-  as commands(signature);
+  'only a service caller can execute ' || signature)
+from (values ('public.start_factory_definition_capability_check(uuid,uuid,uuid,text,text,text,text)'),
+  ('public.publish_factory_definition_draft(uuid,uuid,uuid,bigint,uuid,text[],text[])'),
+  ('public.rollback_factory_definition(uuid,uuid,uuid,bigint,uuid,text[],text[])')) as commands(signature);
 select throws_ok($$select public.save_settings_factory_definition_draft(s.workspace_id,s.factory_id,s.member_user_id,
   0,d.bytes,encode(sha256(convert_to(d.bytes,'UTF8')),'hex'),'{}'::jsonb) from factory_activation_scope s
   cross join (select pg_temp.factory_activation_bundle('Denied') bytes) d$$,
