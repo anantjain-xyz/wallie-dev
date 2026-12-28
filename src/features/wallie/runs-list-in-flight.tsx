@@ -36,8 +36,17 @@ function plural(count: number, one: string, many = `${one}s`) {
   return count === 1 ? one : many;
 }
 
+/**
+ * The stall limit these running runs share. Factories can set their own, so mixed limits
+ * return null, and so does one run whose limit could not be read.
+ */
 function stallThreshold(runs: readonly WorkspaceRunCatalogItem[]) {
-  return runs.find((run) => run.recovery)?.recovery?.activity.thresholdMs ?? null;
+  const limits = new Set(
+    runs
+      .filter((run) => run.status !== "queued")
+      .map((run) => run.recovery?.activity.thresholdMs ?? null),
+  );
+  return limits.size === 1 ? [...limits][0]! : null;
 }
 
 /**
@@ -52,8 +61,8 @@ export function RunsListVerdict({
   now: string;
 }) {
   const counts = summarizeRunsInFlight(inFlight.runs, inFlight.truncated);
-  const threshold = stallThreshold(inFlight.runs);
   const quiet = orderRunsInFlight(inFlight.runs, now).filter(runIsQuiet);
+  const threshold = stallThreshold(quiet.length ? quiet : inFlight.runs);
   const quietest = quiet[0];
   const more = (truncated: boolean) => (truncated ? "+" : "");
   if (quietest) {
@@ -213,8 +222,10 @@ function InFlightSheet({
   const { workspaceSlug, query, factoryQuery, now } = scope;
   const counts = summarizeRunsInFlight(inFlight.runs, inFlight.truncated);
   const ordered = orderRunsInFlight(inFlight.runs, now);
-  const threshold = stallThreshold(inFlight.runs);
-  const quietest = ordered.find(runIsQuiet);
+  const quiet = ordered.filter(runIsQuiet);
+  const quietest = quiet[0];
+  const quietestLimit = quietest?.recovery?.activity.thresholdMs ?? null;
+  const threshold = stallThreshold(quiet.length ? quiet : inFlight.runs);
   const quietFor = quietest ? runQuietMs(quietest, now) : null;
   const queued = ordered.filter((run) => run.status === "queued");
   // Queued runs are ordered oldest first.
@@ -248,7 +259,7 @@ function InFlightSheet({
           label="No recent activity"
           note={
             quietFor !== null && !counts.runningTruncated
-              ? `Quiet for ${formatDurationMs(quietFor)}${threshold === null ? "" : `, limit is ${formatDurationMs(threshold)}`}`
+              ? `Quiet for ${formatDurationMs(quietFor)}${quietestLimit === null ? "" : `, limit is ${formatDurationMs(quietestLimit)}`}`
               : threshold === null
                 ? undefined
                 : `Limit is ${formatDurationMs(threshold)}`
