@@ -11,28 +11,6 @@ type Client = SupabaseClient<Database>;
 type AgentScope = { workspaceId: string; factoryId: string };
 type ActorScope = AgentScope & { actorUserId: string };
 
-export async function listFactoryAgents(
-  client: Client,
-  input: AgentScope & { afterId?: string; slug?: string; limit: number },
-) {
-  let query = client
-    .from("factory_agents")
-    .select("id, name, slug, is_default, authority, created_at")
-    .eq("workspace_id", input.workspaceId)
-    .eq("factory_id", input.factoryId)
-    .order("id")
-    .limit(input.limit + 1);
-  if (input.afterId) query = query.gt("id", input.afterId);
-  if (input.slug) query = query.eq("slug", input.slug);
-  const { data, error } = await query;
-  if (error) throw error;
-  const agents = data.slice(0, input.limit);
-  return {
-    agents,
-    nextAfterId: data.length > input.limit ? (agents.at(-1)?.id ?? null) : null,
-  };
-}
-
 function quoteAgentFilter(value: string) {
   return `"${value.replace(/[\\"]/g, "\\$&")}"`;
 }

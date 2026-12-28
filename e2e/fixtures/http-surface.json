@@ -86,7 +86,6 @@
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/evaluation-lane/judge-profile": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/execution-policy": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
-  "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories/00000000-0000-4000-8000-000000000000/agents": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories/00000000-0000-4000-8000-000000000000/agents/00000000-0000-4000-8000-000000000000/prompt-revisions": "401 {\"error\":\"Sign in before managing workspace settings.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories/00000000-0000-4000-8000-000000000000/analytics-exports/00000000-0000-4000-8000-000000000000": "400 {\"error\":\"Provide an export ID and a CSV or JSON format.\"}",
   "GET /api/workspaces/00000000-0000-4000-8000-000000000000/factories/00000000-0000-4000-8000-000000000000/audit": "401 {\"error\":\"Sign in before managing workspace settings.\"}",

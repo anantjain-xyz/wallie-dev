@@ -7,7 +7,7 @@ const mocked = vi.hoisted(() => ({ access: vi.fn(), admin: vi.fn() }));
 vi.mock("@/lib/workspaces/access", () => ({ requireWorkspaceAccessById: mocked.access }));
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: mocked.admin }));
 
-import { GET, POST } from "./route";
+import { POST } from "./route";
 import { POST as savePrompt } from "./[agentId]/prompt-revisions/route";
 
 const workspaceId = "55210000-0000-4000-8000-000000000001";
@@ -21,8 +21,6 @@ function fixture({ visible = true, errorCode }: { visible?: boolean; errorCode?:
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.pathname.endsWith("/factories"))
       return Response.json(visible ? { id: factoryId } : null);
-    if (url.pathname.endsWith("/factory_agents"))
-      return Response.json([{ id: agentId, name: "Release" }]);
     if (errorCode) return Response.json({ code: errorCode, message: "Rejected" }, { status: 400 });
     return Response.json({ id: agentId, revision_number: 2 });
   });
@@ -44,15 +42,6 @@ function request(body: unknown) {
 describe("factory agent routes", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  it("returns only the RLS-visible factory list and prevents cache reuse", async () => {
-    fixture();
-    const result = await GET(new Request("http://localhost/api/agents"), { params });
-    expect(result.status).toBe(200);
-    expect(result.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(await result.json()).toMatchObject({ agents: [{ id: agentId, name: "Release" }] });
-    expect(mocked.admin).not.toHaveBeenCalled();
-  });
-
   it("does not use privileged writes when the factory is hidden", async () => {
     fixture({ visible: false });
     const result = await POST(request({ name: "Release", slug: "release" }), { params });
@@ -60,9 +49,9 @@ describe("factory agent routes", () => {
     expect(mocked.admin).not.toHaveBeenCalled();
   });
 
-  it("requires workspace authentication before reading factory identities", async () => {
+  it("requires workspace authentication before any privileged write", async () => {
     mocked.access.mockResolvedValue({ ok: false, error: "Sign in required.", status: 401 });
-    const result = await GET(new Request("http://localhost/api/agents"), { params });
+    const result = await POST(request({ name: "Release", slug: "release" }), { params });
     expect(result.status).toBe(401);
     expect(mocked.admin).not.toHaveBeenCalled();
   });
