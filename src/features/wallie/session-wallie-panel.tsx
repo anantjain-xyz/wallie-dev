@@ -744,7 +744,7 @@ function SessionWalliePanelContent({
     : initialData.repository
       ? "Uses the session’s repository and the current workspace settings."
       : undefined;
-  const retryDescription = (run: WallieRun) => {
+  const retryDescription = () => {
     // A disabled Retry explains what blocks it instead of describing an action it can't take.
     const blockers = blockingReasonsFor("retry");
     if (blockers.length > 0) {
@@ -1032,7 +1032,7 @@ function SessionWalliePanelContent({
       renderNow={renderNow}
       retryLocked={pendingActionId !== null || blockingReasonsFor("retry").length > 0}
       retryStageName={presentation?.currentStage.name}
-      retryDescription={retryDescription(run)}
+      retryDescription={retryDescription()}
       retryConfiguration={retryConfiguration}
       retryUnavailableReason={retryUnavailableNote}
       run={run}
@@ -1127,7 +1127,7 @@ function SessionWalliePanelContent({
               renderNow={renderNow}
               retryLocked={pendingActionId !== null || blockingReasonsFor("retry").length > 0}
               retryStageName={presentation?.currentStage.name}
-              retryDescription={retryDescription(summaryRun)}
+              retryDescription={retryDescription()}
               retryConfiguration={retryConfiguration}
               retryUnavailableReason={retryUnavailableNote}
               run={summaryRun}
