@@ -12,7 +12,10 @@ create function pg_temp.prof_id(slot integer) returns uuid language sql immutabl
   select ('5f340000-0000-4000-8000-' || lpad(slot::text, 12, '0'))::uuid
 $$;
 
-insert into auth.users(id, email) values (pg_temp.prof_id(1), 'profile-real-one@example.test');
+-- User 2 is a co-worker of user 1.
+insert into auth.users(id, email) values
+  (pg_temp.prof_id(1), 'profile-real-one@example.test'),
+  (pg_temp.prof_id(2), 'profile-real-two@example.test');
 
 -- Catalog: unchanged signature and authority ---------------------------------
 
