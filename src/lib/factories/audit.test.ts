@@ -67,10 +67,11 @@ describe("factory audit query", () => {
   });
 
   it("rejects a cursor issued for a different factory, resource or facet before querying", async () => {
-    const { client, requests } = fixture([[row(eventId), row(previousEventId)]]);
+    const { client, requests } = fixture([[], [row(eventId), row(previousEventId)]]);
     const source = { kind: "grant", id: sourceId } as const;
     const page = await readFactoryAuditPage(client, workspaceId, factoryId, { limit: 1, source });
     const cursor = page.nextCursor ?? undefined;
+    const issued = requests.length;
     await expect(
       readFactoryAuditPage(client, workspaceId, otherFactoryId, { cursor, source }),
     ).rejects.toThrow(FactoryAuditCursorError);
@@ -86,7 +87,7 @@ describe("factory audit query", () => {
     await expect(
       readFactoryAuditPage(client, workspaceId, factoryId, { cursor: "forged,or" }),
     ).rejects.toThrow(FactoryAuditCursorError);
-    expect(requests).toHaveLength(1);
+    expect(requests).toHaveLength(issued);
   });
 
   it.each([
@@ -110,9 +111,11 @@ describe("factory audit query", () => {
     },
   );
 
-  it("paginates grant and credential actions by their own exact grant fields", async () => {
+  it("paginates every action of a grant by its own exact grant field", async () => {
     const { client, requests } = fixture([
+      [],
       [row(eventId), row(previousEventId)],
+      [],
       [row(previousEventId)],
     ]);
     const query = {
@@ -128,16 +131,44 @@ describe("factory audit query", () => {
 
     const filter =
       `(and(action.in.(execution_grant.approved,execution_grant.updated,execution_grant.revoked),detail->>id.eq.${sourceId}),` +
-      `and(action.in.(machine_token.issued,machine_token.revoked,oauth_client.registered,oauth_grant.connected,oauth_grant.revoked),detail->>grantId.eq.${sourceId}))`;
+      `and(action.in.(machine_token.issued,machine_token.revoked,oauth_client.registered,oauth_grant.connected,oauth_grant.revoked,mcp_secret_binding.created,mcp_secret_binding.revoked),detail->>grantId.eq.${sourceId}),` +
+      `and(action.in.(credential_binding.created,credential_binding.revoked),detail->>executionGrantId.eq.${sourceId}))`;
     for (const { searchParams } of requests) {
       expect(searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
       expect(searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
     }
-    expect(requests[0].searchParams.getAll("or")).toEqual([filter]);
-    expect(requests[1].searchParams.getAll("or")).toEqual([
+    expect(requests[1].searchParams.getAll("or")).toEqual([filter]);
+    expect(requests[3].searchParams.getAll("or")).toEqual([
       filter,
       `(created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${eventId}))`,
     ]);
+  });
+
+  it("finds a grant's older revocations, which name only the binding, through its bindings", async () => {
+    const { client, requests } = fixture([[{ binding_id: otherFactoryId }, { binding_id: null }]]);
+    await readFactoryAuditPage(client, workspaceId, factoryId, {
+      source: { kind: "grant", id: sourceId },
+    });
+    expect(requests).toHaveLength(2);
+    expect(requests[0].searchParams.get("or")).toBe(
+      `(and(action.eq.credential_binding.created,detail->>executionGrantId.eq.${sourceId}),` +
+        `and(action.eq.mcp_secret_binding.created,detail->>grantId.eq.${sourceId}))`,
+    );
+    expect(requests[1].searchParams.get("or")).toContain(
+      `,and(action.in.(credential_binding.revoked,mcp_secret_binding.revoked),detail->>bindingId.in.(${otherFactoryId})))`,
+    );
+  });
+
+  it("reports a failed binding lookup instead of an incomplete grant history", async () => {
+    const client = createClient<Database>("http://factory-audit.test", "fixture", {
+      auth: { persistSession: false },
+      global: { fetch: async () => Response.json({ message: "Read failed" }, { status: 403 }) },
+    });
+    await expect(
+      readFactoryAuditPage(client, workspaceId, factoryId, {
+        source: { kind: "grant", id: sourceId },
+      }),
+    ).rejects.toMatchObject({ message: "Read failed" });
   });
 
   it("supports exact event and actor links", async () => {

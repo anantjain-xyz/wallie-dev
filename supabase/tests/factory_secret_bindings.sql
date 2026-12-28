@@ -357,6 +357,12 @@ $$;
 select throws_ok($$select pg_temp.revoke_fixture(2)$$,
   'PT409', null, 'revocation uses compare-and-swap');
 select is((pg_temp.revoke_fixture(1)).version, 2::bigint, 'exact revocation increments binding decision version');
+select results_eq(
+  $$select event.detail from public.factory_audit_events event join binding_v1 binding
+      on event.detail->>'bindingId' = binding.id::text where event.action = 'credential_binding.revoked'$$,
+  $$select event.detail || '{"version":2}' from public.factory_audit_events event join binding_v1 binding
+      on event.detail->>'bindingId' = binding.id::text where event.action = 'credential_binding.created'$$,
+  'revocation audits the same grant, principal, agent and provider as the binding it revokes');
 select is((select public.check_factory_credential_binding(
     binding.workspace_id, binding.factory_id, binding.id, grant_v1.id, 1, binding.factory_agent_id,
     binding.agent_provider, 'gpt-5.5')

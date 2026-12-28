@@ -50,6 +50,15 @@ const resourceFilters = {
     key: "bindingId",
   },
 };
+/** Every action that names its grant, by the detail key it records the grant's ID under. */
+const grantFilters = [
+  { actions: executionGrantActions, key: "id" },
+  {
+    actions: [...grantBoundActions, ...resourceFilters["mcp-binding"].actions],
+    key: "grantId",
+  },
+  { actions: resourceFilters.binding.actions, key: "executionGrantId" },
+];
 const governanceActions = [
   ...Object.values(resourceFilters).flatMap(({ actions }) => actions),
   ...executionGrantActions,
@@ -87,6 +96,17 @@ export async function readFactoryAuditPage(
     z.infer<typeof auditCursorSchema>,
     "version" | "workspaceId" | "factoryId" | "source" | "facet"
   >;
+  const after = cursor === undefined ? null : readAuditCursor(cursor);
+  if (
+    after &&
+    (after.workspaceId !== scope.workspaceId ||
+      after.factoryId !== scope.factoryId ||
+      after.facet !== scope.facet ||
+      after.source?.kind !== scope.source?.kind ||
+      after.source?.id !== scope.source?.id)
+  ) {
+    throw new FactoryAuditCursorError();
+  }
   let request = client
     .from("factory_audit_events")
     .select(
@@ -104,10 +124,16 @@ export async function readFactoryAuditPage(
     request = request.eq("actor_member_id", source.id);
   } else if (source?.kind === "grant") {
     const grantId = factoryAuditSourceSchema.parse(source).id;
-    request = request.or(
-      `and(action.in.(${executionGrantActions.join(",")}),detail->>id.eq.${grantId}),` +
-        `and(action.in.(${grantBoundActions.join(",")}),detail->>grantId.eq.${grantId})`,
+    const filters = grantFilters.map(
+      ({ actions, key }) => `and(action.in.(${actions.join(",")}),detail->>${key}.eq.${grantId})`,
     );
+    const bindingIds = await readGrantBindingIds(client, workspaceId, factoryId, grantId);
+    if (bindingIds.length > 0) {
+      filters.push(
+        `and(action.in.(credential_binding.revoked,mcp_secret_binding.revoked),detail->>bindingId.in.(${bindingIds.join(",")}))`,
+      );
+    }
+    request = request.or(filters.join(","));
   } else if (source) {
     const { actions, key } = resourceFilters[source.kind];
     request = request.in("action", actions).eq(`detail->>${key}`, source.id);
@@ -116,18 +142,8 @@ export async function readFactoryAuditPage(
     request = request.in("action", governanceActions);
   }
 
-  if (cursor !== undefined) {
-    const decoded = readAuditCursor(cursor);
-    if (
-      decoded.workspaceId !== scope.workspaceId ||
-      decoded.factoryId !== scope.factoryId ||
-      decoded.facet !== scope.facet ||
-      decoded.source?.kind !== scope.source?.kind ||
-      decoded.source?.id !== scope.source?.id
-    ) {
-      throw new FactoryAuditCursorError();
-    }
-    const { createdAt, id } = decoded;
+  if (after) {
+    const { createdAt, id } = after;
     request = request.or(`created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${id})`);
   }
 
@@ -142,6 +158,26 @@ export async function readFactoryAuditPage(
         )
       : null;
   return { events, nextCursor };
+}
+
+/** Revocations recorded before they named their grant name only the binding, so find the grant's. */
+async function readGrantBindingIds(
+  client: SupabaseClient<Database>,
+  workspaceId: string,
+  factoryId: string,
+  grantId: string,
+) {
+  const { data, error } = await client
+    .from("factory_audit_events")
+    .select("binding_id:detail->>bindingId")
+    .eq("workspace_id", workspaceId)
+    .eq("factory_id", factoryId)
+    .or(
+      `and(action.eq.credential_binding.created,detail->>executionGrantId.eq.${grantId}),` +
+        `and(action.eq.mcp_secret_binding.created,detail->>grantId.eq.${grantId})`,
+    );
+  if (error) throw error;
+  return data.flatMap(({ binding_id }) => binding_id ?? []);
 }
 
 function readAuditCursor(cursor: string) {

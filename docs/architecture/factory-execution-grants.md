@@ -28,6 +28,12 @@ Open **Factory → Access** and choose a factory you manage to create a service
 principal, approve an execution grant, or revoke an existing version. The
 change appears in the factory audit history with its actor and exact resource.
 
+A grant's audit history also lists the credential and MCP credential bindings
+created under it and their revocations. Both events record the binding, its
+agent and its grant. Revocations recorded before December 2026 name only the
+binding. Audit events are append-only, so readers take the agent and grant from
+the event that recorded that binding's creation.
+
 Credential history shows the bound principal, agent, provider, grant, and
 revocation state. Workspace owners and admins manage saved credentials through
 **Factory → Runtime & Releases → Service credentials**. Open the selected

@@ -50,6 +50,50 @@ export async function readGovernanceIds<T>(
   return (await readGovernanceIdResults(values, query)).rows;
 }
 
+const bindingCreations: Partial<Record<string, string>> = {
+  "credential_binding.revoked": "credential_binding.created",
+  "mcp_secret_binding.revoked": "mcp_secret_binding.created",
+};
+
+/**
+ * Revocations recorded before they named their agent and grant name only the
+ * binding. Take the rest from the event that recorded the binding's creation.
+ */
+export async function nameRevokedBindings(
+  { factory, supabase, workspaceId }: GovernanceScope,
+  events: FactoryAuditEvent[],
+) {
+  const unnamed = events.flatMap((event) => {
+    const detail = auditDetailSchema.safeParse(event.detail).data;
+    return bindingCreations[event.action] &&
+      detail?.bindingId &&
+      !detail.executionGrantId &&
+      !detail.grantId
+      ? [{ bindingId: detail.bindingId, event }]
+      : [];
+  });
+  const creations = await readGovernanceIds(
+    unnamed.map(({ bindingId }) => bindingId),
+    (ids) =>
+      supabase
+        .from("factory_audit_events")
+        .select("detail")
+        .eq("workspace_id", workspaceId)
+        .eq("factory_id", factory.id)
+        .in("action", Object.values(bindingCreations))
+        .in("detail->>bindingId", ids),
+  );
+  return events.map((event) => {
+    const bindingId = unnamed.find((entry) => entry.event === event)?.bindingId;
+    const created = creations.find(
+      ({ detail }) => auditDetailSchema.safeParse(detail).data?.bindingId === bindingId,
+    );
+    return bindingId && created
+      ? { ...event, detail: { ...Object(created.detail), ...Object(event.detail) } }
+      : event;
+  });
+}
+
 export function governancePolicy(
   {
     id,
