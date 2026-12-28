@@ -730,17 +730,6 @@ function CreateSessionDialogBody({
   const factoryConflictsWithRetry =
     unconfirmed && unconfirmedAttempt.input.factoryId !== targetFactoryId;
 
-  const refreshImagesOnOpen = useEffectEvent(() => {
-    if (!unconfirmed && scopeOptionsReady) refreshExpiredImages();
-  });
-
-  useEffect(() => {
-    if (open) {
-      refreshImagesOnOpen();
-      finishInteraction("open_create_dialog", "success");
-    }
-  }, [open]);
-
   useEffect(() => {
     if (open && destination.catalogReady && targetFactoryId) {
       void loadSessionRepositories({ userId, workspaceId, factoryId: targetFactoryId }).catch(
@@ -1043,6 +1032,17 @@ function CreateSessionDialogBody({
     }
     return true;
   }
+
+  const refreshImagesOnOpen = useEffectEvent(() => {
+    if (!unconfirmed && scopeOptionsReady) refreshExpiredImages();
+  });
+
+  useEffect(() => {
+    if (open) {
+      refreshImagesOnOpen();
+      finishInteraction("open_create_dialog", "success");
+    }
+  }, [open]);
 
   async function handleRemoveImage(clientId: string) {
     const image = imageDraftsRef.current.find((candidate) => candidate.clientId === clientId);
@@ -1451,9 +1451,8 @@ function CreateSessionDialogBody({
   const canDropImages = scopeOptionsReady && !unconfirmed && !atImageLimit;
   const showPromptDropTarget = isPromptDragActive && canDropImages;
 
-  useEffect(() => {
-    if (!open) setIsPromptDragActive(false);
-  }, [open]);
+  // A drag that was over the form when it closed is not over it when it opens again.
+  if (!open && isPromptDragActive) setIsPromptDragActive(false);
 
   useEffect(() => {
     if (!isPromptDragActive) return;

@@ -8,7 +8,7 @@ import { DialogContent, DialogFooter, useDialogDrawerDocked } from "@/components
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { DictationButton } from "@/features/dictation/dictation-button";
 import { insertDictatedTextAtCaret } from "@/features/dictation/text-insertion";
-import type { ArtifactReviewThread, ReviewCursor } from "@/features/sessions/review/types";
+import type { ReviewCursor } from "@/features/sessions/review/types";
 import {
   isSessionSubmitShortcut,
   SESSION_SUBMIT_KEY_SHORTCUTS,
