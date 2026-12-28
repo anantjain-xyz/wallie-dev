@@ -194,16 +194,49 @@ export async function loadNamedFactoryReferences(
         const data = await read(() => {
           const query = client
             .from("factory_skill_revisions")
-            .select("id, revision_number, revoked_at, created_at, factory_skills!inner(name)")
+            .select(
+              "id, skill_id, revision_number, revoked_at, created_at, factory_skills!inner(name)",
+            )
             .match(scope);
           return picking ? query.is("revoked_at", null) : query;
         });
+        // The first page can miss the newest revision of a selected skill, so
+        // read it with the selection.
+        const newest = picking
+          ? []
+          : await byIds(
+              () =>
+                client
+                  .from("factory_skills")
+                  .select("id, name, factory_skill_revisions(id, revision_number, revoked_at)")
+                  .match(scope)
+                  .is("factory_skill_revisions.revoked_at", null)
+                  .order("revision_number", {
+                    ascending: false,
+                    referencedTable: "factory_skill_revisions",
+                  })
+                  .limit(1, { referencedTable: "factory_skill_revisions" }),
+              data.map(({ skill_id }) => skill_id),
+            );
+        const revisions = new Map([
+          ...newest.flatMap(({ id: skill_id, name, factory_skill_revisions }) =>
+            factory_skill_revisions.map(
+              (revision) =>
+                [revision.id, { ...revision, skill_id, factory_skills: { name } }] as const,
+            ),
+          ),
+          ...data.map((revision) => [revision.id, revision] as const),
+        ]);
         return finish(
-          data.map(({ id, revision_number, revoked_at, factory_skills }) => ({
-            id,
-            label: `${factory_skills.name} · Revision ${revision_number}`,
-            unavailable: Boolean(revoked_at),
-          })),
+          [...revisions.values()].map(
+            ({ id, skill_id, revision_number, revoked_at, factory_skills }) => ({
+              id,
+              skillId: skill_id,
+              version: revision_number,
+              label: `${factory_skills.name} · Revision ${revision_number}`,
+              unavailable: Boolean(revoked_at),
+            }),
+          ),
         );
       }
       case "scorers": {

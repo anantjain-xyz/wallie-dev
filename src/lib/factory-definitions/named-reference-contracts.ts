@@ -51,6 +51,7 @@ const optionSchema = z.object({
   aliases: z.array(z.string()).optional(),
   pipelineId: uuid.optional(),
   agentId: uuid.optional(),
+  skillId: uuid.optional(),
   grantId: uuid.optional(),
   version: z.number().int().positive().optional(),
   operations: z.array(z.string()).optional(),

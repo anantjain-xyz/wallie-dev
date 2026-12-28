@@ -29,9 +29,25 @@ it("loads approved suggestions and separately resolves exact out-of-page pins in
           return Response.json([
             {
               id: exact ? id(3) : id(4),
+              skill_id: id(7),
               revision_number: exact ? 1 : 3,
               revoked_at: exact ? "2026-11-25" : null,
               factory_skills: { name: "Search" },
+            },
+          ]);
+        }
+        if (url.pathname.endsWith("/factory_skills")) {
+          expect(url.searchParams.get("id")).toBe(`in.(${id(7)})`);
+          expect(url.searchParams.get("factory_skill_revisions.revoked_at")).toBe("is.null");
+          expect(url.searchParams.get("factory_skill_revisions.order")).toBe(
+            "revision_number.desc",
+          );
+          expect(url.searchParams.get("factory_skill_revisions.limit")).toBe("1");
+          return Response.json([
+            {
+              id: id(7),
+              name: "Search",
+              factory_skill_revisions: [{ id: id(4), revision_number: 3, revoked_at: null }],
             },
           ]);
         }
@@ -65,7 +81,7 @@ it("loads approved suggestions and separately resolves exact out-of-page pins in
     }),
   );
   expect(skills.groups.skills?.options).toMatchObject([
-    { id: id(4), label: "Search · Revision 3", unavailable: false },
+    { id: id(4), skillId: id(7), version: 3, label: "Search · Revision 3", unavailable: false },
   ]);
   const pins = namedReferencesResponseSchema.parse(
     await loadNamedFactoryReferences(client, workspace, factory, {
@@ -73,8 +89,10 @@ it("loads approved suggestions and separately resolves exact out-of-page pins in
       ids: { skills: [id(3)], scorers: [id(5)] },
     }),
   );
+  // The newest revision comes with the selected one, however far down the first page it is.
   expect(pins.groups.skills?.options).toMatchObject([
-    { id: id(3), label: "Search · Revision 1", unavailable: true },
+    { id: id(4), skillId: id(7), version: 3, label: "Search · Revision 3", unavailable: false },
+    { id: id(3), skillId: id(7), version: 1, label: "Search · Revision 1", unavailable: true },
   ]);
   expect(pins.groups.scorers?.options).toMatchObject([
     { id: id(5), label: "Verification · Revision 1" },
@@ -93,7 +111,7 @@ it("loads approved suggestions and separately resolves exact out-of-page pins in
       operations: ["read", "write"],
     },
   ]);
-  expect(requests).toHaveLength(4);
+  expect(requests).toHaveLength(5);
   for (const { searchParams } of requests) {
     expect(searchParams.get("workspace_id")).toBe(`eq.${workspace}`);
     expect(searchParams.get("factory_id")).toBe(`eq.${factory}`);

@@ -177,6 +177,19 @@ export function findReference(options: readonly NamedReference[], id: string) {
   return aliases.length === 1 ? aliases[0] : undefined;
 }
 
+/** The newest loaded revision of the same skill, when it is newer than the selected one. */
+function newerSkillRevision(
+  options: readonly NamedReference[],
+  selected: NamedReference | undefined,
+) {
+  const { skillId, version = 0 } = selected ?? {};
+  if (!skillId) return undefined;
+  const [newest] = options
+    .filter((option) => option.skillId === skillId && !option.unavailable)
+    .sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
+  return (newest?.version ?? 0) > version ? newest : undefined;
+}
+
 export function displayedReference(option: NamedReference | undefined, fallback: string) {
   return option ? option.label + (option.unavailable ? " · Unavailable" : "") : fallback;
 }
@@ -306,22 +319,39 @@ export function ReferenceSelectionList({
       {values.length ? (
         <ul aria-label={label} className="ui-sheet divide-y divide-border">
           {values.map((value, index) => {
-            const name = displayedReference(findReference(options, value), unavailable);
+            const selected = findReference(options, value);
+            const name = displayedReference(selected, unavailable);
+            const newer = newerSkillRevision(options, selected);
             return (
               <li
                 className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
                 key={`${value}:${index}`}
               >
                 <div className="min-w-0 text-sm [overflow-wrap:anywhere]">{name}</div>
-                <Button
-                  aria-label={`Remove ${name}`}
-                  className="ui-button"
-                  disabled={disabled}
-                  onClick={() => onChange(values.filter((_, position) => position !== index))}
-                  type="button"
-                >
-                  Remove
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {newer && !values.includes(newer.id) ? (
+                    <Button
+                      aria-label={`Use ${newer.label} instead of ${name}`}
+                      className="ui-button"
+                      disabled={disabled}
+                      onClick={() =>
+                        onChange(values.map((id, position) => (position === index ? newer.id : id)))
+                      }
+                      type="button"
+                    >
+                      Use revision {newer.version}
+                    </Button>
+                  ) : null}
+                  <Button
+                    aria-label={`Remove ${name}`}
+                    className="ui-button"
+                    disabled={disabled}
+                    onClick={() => onChange(values.filter((_, position) => position !== index))}
+                    type="button"
+                  >
+                    Remove
+                  </Button>
+                </div>
               </li>
             );
           })}

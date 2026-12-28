@@ -306,6 +306,36 @@ describe("structured factory definition editor", () => {
     expect(current().mcpBindings).toEqual([{ toolRevisionId, operations: [] }]);
   });
 
+  it("offers the newest available revision of a selected skill and swaps it in place", () => {
+    const skill = (n: number, skillId: string, version: number, unavailable = false) => ({
+      id: namedId(n),
+      label: `${skillId === namedId(30) ? "Screenshot" : "Commit"} · Revision ${version}`,
+      skillId,
+      version,
+      unavailable,
+    });
+    const { current } = renderEditor(
+      { ...initialDefinition, skills: [namedId(21), namedId(24)] },
+      undefined,
+      {
+        skills: [
+          skill(23, namedId(30), 3, true),
+          skill(22, namedId(30), 2),
+          skill(21, namedId(30), 1),
+          skill(24, namedId(31), 1),
+        ],
+      },
+    );
+    const selected = within(screen.getByRole("list", { name: "Skills" }));
+    const update = selected.getByRole("button", { name: /^Use / });
+    expect(update).toHaveAccessibleName(
+      "Use Screenshot · Revision 2 instead of Screenshot · Revision 1",
+    );
+    fireEvent.click(update);
+    expect(current().skills).toEqual([namedId(22), namedId(24)]);
+    expect(selected.queryByRole("button", { name: /^Use / })).toBeNull();
+  });
+
   it("emits editable compiler input for references, runtime, and operating rules", () => {
     const { current } = renderEditor(initialDefinition, undefined, {
       skills: [
