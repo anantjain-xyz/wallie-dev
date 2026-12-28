@@ -27,6 +27,7 @@ vi.mock("@/lib/repo-inference/server", async (importOriginal) => {
   };
 });
 
+import { workspaceAccess } from "@/app/api/workspace-route.fixtures";
 import { RepositoryProfileError } from "@/lib/repo-inference/server";
 
 import { PUT } from "./route";
@@ -63,15 +64,7 @@ function request(body: unknown) {
 }
 
 function grantAccess() {
-  mocked.requireWorkspaceAccessById.mockResolvedValue({
-    context: {
-      currentMember: { id: "member-1", is_active: true, kind: "human", role: "owner" },
-      supabase: {},
-      user: { id: "user-1" },
-      workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
-    },
-    ok: true,
-  });
+  mocked.requireWorkspaceAccessById.mockResolvedValue(workspaceAccess(WORKSPACE_ID));
 }
 
 describe("repository profile route", () => {
@@ -92,7 +85,7 @@ describe("repository profile route", () => {
     };
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     mocked.saveWorkspaceRepositoryProfile.mockResolvedValue(profile);
-    mocked.getLatestSandboxCapabilityCheck.mockResolvedValue({
+    const latestSandboxCapabilityCheck = {
       capabilities: {},
       checkedAt: "2026-05-16T17:00:00.000Z",
       errorText: null,
@@ -102,23 +95,14 @@ describe("repository profile route", () => {
       sandboxVercelProjectId: "project-1",
       sandboxVercelTeamId: "team-1",
       status: "success",
-    });
+    };
+    mocked.getLatestSandboxCapabilityCheck.mockResolvedValue(latestSandboxCapabilityCheck);
 
     const response = await PUT(request(validPayload), routeContext());
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
-      latestSandboxCapabilityCheck: {
-        capabilities: {},
-        checkedAt: "2026-05-16T17:00:00.000Z",
-        errorText: null,
-        githubRepositoryId: REPOSITORY_ID,
-        id: "check-1",
-        sandboxProvider: "vercel",
-        sandboxVercelProjectId: "project-1",
-        sandboxVercelTeamId: "team-1",
-        status: "success",
-      },
+      latestSandboxCapabilityCheck,
       profile,
     });
     expect(mocked.saveWorkspaceRepositoryProfile).toHaveBeenCalledWith({

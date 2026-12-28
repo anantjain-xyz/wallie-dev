@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { CommandExitError } from "e2b";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { SANDBOX_CONNECTIONS } from "./connections.fixtures";
 import { createSessionSandbox } from "./index";
-import { SANDBOX_PROVIDER_IDS, type SandboxCheckoutMode, type SandboxConnection } from "./types";
+import { SANDBOX_PROVIDER_IDS, type SandboxCheckoutMode } from "./types";
 
 type Result = { exitCode: number; stderr: string; stdout: string };
 type Machine = {
@@ -100,16 +101,6 @@ vi.mock("@daytona/sdk", () => ({
   },
   DaytonaNotFoundError: class extends Error {},
 }));
-
-const connections: Record<(typeof SANDBOX_PROVIDER_IDS)[number], SandboxConnection> = {
-  daytona: { credentials: { apiKey: "key-daytona" }, provider: "daytona", revision: "1" },
-  e2b: { credentials: { apiKey: "key-e2b" }, provider: "e2b", revision: "1" },
-  vercel: {
-    credentials: { projectId: "project", teamId: "team", token: "key-vercel" },
-    provider: "vercel",
-    revision: "1",
-  },
-};
 
 const git = (path: string, ...args: string[]) =>
   execFileSync(
@@ -232,7 +223,7 @@ describe("a session sandbox", () => {
         for (const retained of [{}, { ref }]) {
           await createSessionSandbox({
             ...request({ kind: "checkpoint", sha, ...retained }),
-            connection: connections[provider],
+            connection: SANDBOX_CONNECTIONS[provider],
           });
           const setupHeads = readFileSync(`${booted.repo}.setup-heads`, "utf8").trim();
           expect(new Set(setupHeads.split("\n"))).toEqual(new Set([sha]));
@@ -264,7 +255,7 @@ describe("a session sandbox", () => {
         ...request(modes[kind]),
         ...(provider === "fake"
           ? { implementation: provider }
-          : { connection: connections[provider] }),
+          : { connection: SANDBOX_CONNECTIONS[provider] }),
       });
       const checkout = provider === "fake" ? sandbox.repoPath : booted.repo;
       // Git alone decides the identity: no `-c` options and no GIT_AUTHOR_* variables.

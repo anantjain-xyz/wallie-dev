@@ -200,7 +200,6 @@ async function mockReadiness(
   delivery: (ReturnType<typeof readyDelivery> | ReturnType<typeof blockedDelivery>) & {
     reviewHold?: ReviewEvidenceHoldPayload;
   },
-  approvalState = delivery.evaluation.state,
 ) {
   await page.route(/\/api\/sessions\/[^/]+\/review-evidence$/, (route) =>
     route.fulfill({ json: { delivery } }),
@@ -212,7 +211,7 @@ async function mockReadiness(
         blockingCount: delivery.artifactBlockingCount,
         delivery: {
           required: true,
-          state: approvalState === "ready" ? "ready" : approvalState,
+          state: delivery.evaluation.state,
           blockers: delivery.evaluation.blockers,
         },
       },
@@ -728,10 +727,7 @@ test.describe("isolated PR banner", () => {
   test("keeps the PR accessible while evidence loads or fails, and omits unlinked PRs", async ({
     page,
   }, testInfo) => {
-    let finishLoading = () => {};
-    const gate = new Promise<void>((resolve) => {
-      finishLoading = resolve;
-    });
+    const { promise: gate, resolve: finishLoading } = Promise.withResolvers<void>();
     await page.route(/\/review-evidence$/, async (route) => {
       await gate;
       await route.fulfill({ status: 503, json: {} });

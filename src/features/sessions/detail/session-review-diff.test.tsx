@@ -43,13 +43,6 @@ function diff(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function jsonResponse(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
 function renderDiff(prUrl: string | null = "https://github.com/acme/app/pull/42") {
   return render(
     <SessionReviewDiff
@@ -68,7 +61,7 @@ afterEach(() => {
 
 it("loads the diff lazily and exposes explicit bounded limits", async () => {
   const fetchMock = vi.fn().mockResolvedValue(
-    jsonResponse({
+    Response.json({
       diff: diff({
         files: [
           {
@@ -114,7 +107,7 @@ it.each(["head", "base"] as const)(
   "warns about a newer GitHub %s without repeatedly reloading",
   async (changed) => {
     const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({
+      Response.json({
         diff: diff({
           headSha: changed === "head" ? "c".repeat(40) : sha,
           baseSha: changed === "base" ? "c".repeat(40) : baseSha,
@@ -134,8 +127,8 @@ it.each(["head", "base"] as const)(
 it("keeps a diff failure recoverable with a GitHub fallback", async () => {
   const fetchMock = vi
     .fn()
-    .mockResolvedValueOnce(jsonResponse({ error: "unavailable" }, 503))
-    .mockResolvedValueOnce(jsonResponse({ diff: diff() }));
+    .mockResolvedValueOnce(Response.json({ error: "unavailable" }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ diff: diff() }));
   vi.stubGlobal("fetch", fetchMock);
   renderDiff();
   fireEvent.click(screen.getByRole("button", { name: "Show code changes" }));
@@ -162,9 +155,9 @@ it.each(["head", "base"] as const)(
     const nextBase = changed === "base" ? nextSha : baseSha;
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ diff: diff() }))
+      .mockResolvedValueOnce(Response.json({ diff: diff() }))
       .mockResolvedValueOnce(
-        jsonResponse({
+        Response.json({
           diff: diff({
             headSha: nextHead,
             baseSha: nextBase,
@@ -194,7 +187,7 @@ it.each(["head", "base"] as const)(
 
 it("keeps a closed diff lazy after the observed revision changes", async () => {
   const nextBase = "c".repeat(40);
-  const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ diff: diff({ baseSha: nextBase }) }));
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ diff: diff({ baseSha: nextBase }) }));
   vi.stubGlobal("fetch", fetchMock);
   const view = renderDiff();
   view.rerender(
@@ -221,7 +214,7 @@ it("discards an in-flight response from the previous observed revision", async (
     .fn()
     .mockReturnValueOnce(previous)
     .mockResolvedValueOnce(
-      jsonResponse({
+      Response.json({
         diff: diff({
           baseSha: nextBase,
           files: [{ ...diff().files[0], patch: "@@ -1 +1 @@\n-old\n+current" }],
@@ -241,7 +234,7 @@ it("discards an in-flight response from the previous observed revision", async (
     />,
   );
   expect(await screen.findByText("+current")).toBeTruthy();
-  await act(async () => resolvePrevious(jsonResponse({ diff: diff() })));
+  await act(async () => resolvePrevious(Response.json({ diff: diff() })));
   expect(screen.getByText("+current")).toBeTruthy();
   expect(screen.queryByText("+another")).toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(2);

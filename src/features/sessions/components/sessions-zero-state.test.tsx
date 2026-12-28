@@ -38,7 +38,6 @@ describe("SessionsZeroState", () => {
   it("uses returning-workspace copy when every session is archived", () => {
     const html = renderZeroState("archived");
 
-    expect(html).toContain("Everything’s neatly archived");
     expect(html).toContain("Everything’s neatly archived.");
     expect(html).not.toContain("No sessions yet");
   });

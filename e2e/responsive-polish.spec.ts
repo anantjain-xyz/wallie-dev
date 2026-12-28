@@ -1,4 +1,3 @@
-import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
@@ -117,11 +116,8 @@ async function expectPageReady(page: Page) {
   await expect(page.locator("#main-content")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   await expect(page.locator("[data-route-loading]")).toHaveCount(0);
-  // Nested settings/onboarding fallbacks must settle too. An active run's
-  // progress status stays busy for its entire execution and is not a fallback.
-  await expect(
-    page.locator('[role="status"][aria-busy="true"]:not([data-run-progress])'),
-  ).toHaveCount(0);
+  // Nested settings/onboarding fallbacks must settle too.
+  await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
 }
 
 async function captureRouteMatrix(
@@ -157,7 +153,6 @@ test("production viewport and theme matrix stays responsive and warning-free", a
 }, testInfo) => {
   test.setTimeout(10 * 60_000);
   const screenshotRoot = testInfo.outputPath("responsive-matrix");
-  await mkdir(screenshotRoot, { recursive: true });
   const warnings: string[] = [];
   const warningPattern = /hydration|did not match|overflow|unique.*key|accessib/iu;
   page.on("console", (message) => {

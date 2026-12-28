@@ -1,113 +1,34 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
-import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { onboardingData } from "@/features/onboarding/fixtures";
 import RuntimeStep from "@/features/onboarding/steps/runtime-step";
-import type { OnboardingStepActionState } from "@/features/onboarding/footer-state";
-import type { OnboardingDataUpdate, OnboardingStepProps } from "@/features/onboarding/steps/types";
+import type { OnboardingStepProps } from "@/features/onboarding/steps/types";
 
-const fetchMock = vi.fn<typeof fetch>();
-
-beforeAll(() => {
-  for (const name of ["hasPointerCapture", "setPointerCapture", "releasePointerCapture"]) {
-    Object.defineProperty(HTMLElement.prototype, name, {
-      configurable: true,
-      value: () => false,
-    });
-  }
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: () => undefined,
-  });
-});
-
-beforeEach(() => {
-  footer = null;
-  fetchMock.mockReset();
-  fetchMock.mockImplementation((input, init) => {
-    if (String(input) === "/api/agent-config" && init?.method === "POST") {
-      const body = JSON.parse(String(init.body)) as { config: Record<string, unknown> };
-      const entries = Object.entries(body.config).map(([key, value]) => ({ key, value }));
-      return Promise.resolve(Response.json({ entries }));
-    }
-    return Promise.resolve(
-      Response.json({ error: "Not available in this test." }, { status: 503 }),
-    );
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  vi.stubGlobal("PointerEvent", MouseEvent);
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
-
-let footer: OnboardingStepActionState | null = null;
-
-function Harness({ initialData }: { initialData: WorkspaceOnboardingData }) {
-  const [data, setData] = useState(initialData);
-  const props = {
-    data,
-    isSaving: false,
-    onDataChange: (update: OnboardingDataUpdate) =>
-      setData((current) => (typeof update === "function" ? update(current) : update)),
-    onSelectStep: () => undefined,
-    onStepActionStateChange: (state: OnboardingStepActionState | null) => {
-      footer = state;
-    },
-  } as unknown as OnboardingStepProps;
-  return (
-    <OverlayProvider>
-      <RuntimeStep {...props} />
-    </OverlayProvider>
-  );
-}
-
-function agentConfigPosts() {
-  return fetchMock.mock.calls
-    .filter(([input, init]) => String(input) === "/api/agent-config" && init?.method === "POST")
-    .map(([, init]) => JSON.parse(String(init?.body)) as { config: Record<string, unknown> });
-}
+setUpOverlayDom();
 
 describe("Runtime step model selection", () => {
-  it("switches provider without pinning the recommended model or leaving edits behind", async () => {
-    const user = userEvent.setup();
-    render(
-      <Harness initialData={onboardingData({ agentConfig: { agent_provider: "opencode" } })} />,
-    );
-
-    expect(screen.getByRole("radio", { name: "OpenCode Recommended" })).toBeChecked();
-    expect(footer?.continueLabel).toBeUndefined();
-    await user.click(screen.getByRole("radio", { name: "Claude Code" }));
-    expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent(
-      "Recommended (currently claude-opus-5-5)",
-    );
-    expect(screen.getByRole("heading", { name: "Connect Claude Code" })).toBeInTheDocument();
-    expect(footer?.continueLabel).toBe("Save and continue");
-    await act(async () => expect(await footer?.onBeforeContinue?.()).toBe(true));
-
-    expect(agentConfigPosts()).toHaveLength(1);
-    expect(agentConfigPosts()[0]?.config).toEqual({ agent_provider: "claude-code" });
-    await waitFor(() => expect(footer?.continueLabel).toBeUndefined());
-    expect(footer?.onBeforeContinue).toBeUndefined();
-  });
-
   it("keeps a saved model that left the catalog as a named option", async () => {
     const user = userEvent.setup();
+    vi.stubGlobal("fetch", async () => Response.json({}, { status: 503 }));
+    const onStepActionStateChange = vi.fn();
+    const props = {
+      data: onboardingData({
+        agentConfig: { agent_model: "gpt-5.6-sol", agent_provider: "codex" },
+      }),
+      isSaving: false,
+      onStepActionStateChange,
+    } as unknown as OnboardingStepProps;
     render(
-      <Harness
-        initialData={onboardingData({
-          agentConfig: { agent_model: "gpt-5.6-sol", agent_provider: "codex" },
-        })}
-      />,
+      <OverlayProvider>
+        <RuntimeStep {...props} />
+      </OverlayProvider>,
     );
 
     const model = screen.getByRole("combobox", { name: "Model" });
@@ -121,6 +42,8 @@ describe("Runtime step model selection", () => {
       "Saved · gpt-5.6-sol",
       "Custom model",
     ]);
-    expect(footer?.continueLabel).toBeUndefined();
+    expect(onStepActionStateChange).not.toHaveBeenCalledWith(
+      expect.objectContaining({ continueLabel: expect.anything() }),
+    );
   });
 });

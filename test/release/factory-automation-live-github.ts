@@ -36,16 +36,15 @@ function githubHeaders(credential: string) {
 }
 
 export async function openLiveGitHubFixture({
-  rawTag,
+  tag,
   signal,
   effectlessSmokeTag,
 }: {
-  rawTag: string;
+  tag: string;
   signal: AbortSignal;
   effectlessSmokeTag: boolean;
 }) {
   signal.throwIfAborted();
-  const tag = fixtureTagSchema.parse(rawTag);
   const credential = execFileSync("gh", ["auth", "token", "--hostname", "github.com"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],

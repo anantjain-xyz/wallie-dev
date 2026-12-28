@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(
-  new URL("../../../scripts/prepare-aws-supabase-connectivity.mjs", import.meta.url),
-);
+import { array, runOffline } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const vpc = "vpc-0123456789abcdef0";
@@ -38,15 +35,9 @@ type Statement = {
   Resource: string;
   Condition: Record<string, Record<string, string | string[]>>;
 };
-const actions = (value: Statement["Action"]) => (Array.isArray(value) ? value : [value]);
 
-function run(parameters = args, env: NodeJS.ProcessEnv = { NODE_ENV: "test", PATH: "" }) {
-  return spawnSync(process.execPath, [script, ...parameters], {
-    encoding: "utf8",
-    timeout: 5_000,
-    env,
-  });
-}
+const run = (parameters = args, env?: Record<string, string>) =>
+  runOffline("prepare-aws-supabase-connectivity.mjs", parameters, env);
 
 function policy() {
   const result = run();
@@ -59,7 +50,6 @@ describe("temporary self-hosted Supabase connectivity grant", () => {
   it("renders only named SG and rule tag scopes for the planned slice", () => {
     const rendered = policy();
     expect(rendered.Version).toBe("2012-10-17");
-    expect(JSON.stringify(rendered).length).toBeLessThanOrEqual(6_144);
     expect(rendered.Statement.map((statement) => statement.Sid)).toEqual([
       "CreateGroupsInOwnedVpc",
       "CreateThreeNamedGroups",
@@ -92,7 +82,7 @@ describe("temporary self-hosted Supabase connectivity grant", () => {
       },
       ArnEquals: { "ec2:Vpc": `${arn}vpc/${vpc}` },
     });
-    expect(actions(bySid.ManageOwnedGroupRulesInVpc.Action)).toEqual([
+    expect(array(bySid.ManageOwnedGroupRulesInVpc.Action)).toEqual([
       "ec2:AuthorizeSecurityGroupIngress",
       "ec2:AuthorizeSecurityGroupEgress",
       "ec2:RevokeSecurityGroupEgress",
@@ -106,10 +96,10 @@ describe("temporary self-hosted Supabase connectivity grant", () => {
       });
       expect(statement.Condition.DateLessThan).toEqual({ "aws:CurrentTime": expiresAt });
       expect(statement.Resource).toMatch(new RegExp(`^${arn.replaceAll(".", "\\.")}`));
-      expect(actions(statement.Action).every((action) => action.startsWith("ec2:"))).toBe(true);
+      expect(array(statement.Action).every((action) => action.startsWith("ec2:"))).toBe(true);
     }
     expect(
-      [...new Set(rendered.Statement.flatMap((statement) => actions(statement.Action)))].sort(),
+      [...new Set(rendered.Statement.flatMap((statement) => array(statement.Action)))].sort(),
     ).toEqual(
       [
         "ec2:CreateSecurityGroup",
@@ -133,7 +123,7 @@ describe("temporary self-hosted Supabase connectivity grant", () => {
     ] as const) {
       const statement = statements.find(
         (candidate) =>
-          actions(candidate.Action).includes("ec2:CreateTags") &&
+          array(candidate.Action).includes("ec2:CreateTags") &&
           candidate.Resource === `${arn}${resource}`,
       );
       expect(statement?.Condition.StringEquals).toMatchObject({
@@ -151,7 +141,7 @@ describe("temporary self-hosted Supabase connectivity grant", () => {
         "Name",
       ]);
     }
-    expect(statements.flatMap((statement) => actions(statement.Action))).not.toContain(
+    expect(statements.flatMap((statement) => array(statement.Action))).not.toContain(
       "ec2:DeleteTags",
     );
   });
@@ -222,8 +212,6 @@ describe("temporary self-hosted Supabase connectivity grant", () => {
 
   it("ignores ambient AWS credentials and profile", () => {
     const result = run(args, {
-      NODE_ENV: "test",
-      PATH: "",
       AWS_PROFILE: "unrelated",
       AWS_REGION: "cn-north-1",
       AWS_ACCESS_KEY_ID: "must-not-appear",

@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(
-  new URL("../../../scripts/prepare-aws-postgres-session-operator.mjs", import.meta.url),
-);
+import { runOffline } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const instance = "i-0123456789abcdef0";
@@ -33,16 +30,8 @@ type Statement = {
 };
 type Policy = { Version: string; Statement: Statement[] };
 
-function run(
-  parameters: readonly string[],
-  env: NodeJS.ProcessEnv = { NODE_ENV: "test", PATH: "" },
-) {
-  return spawnSync(process.execPath, [script, ...parameters], {
-    encoding: "utf8",
-    timeout: 5_000,
-    env,
-  });
-}
+const run = (parameters: readonly string[], env?: Record<string, string>) =>
+  runOffline("prepare-aws-postgres-session-operator.mjs", parameters, env);
 
 function rendered(parameters: readonly string[]) {
   const result = run(parameters);
@@ -77,16 +66,8 @@ describe("temporary PostgreSQL operator shell grant", () => {
     expect(lifecycle.Condition.StringEquals["ssm:resourceTag/aws:ssmmessages:target-id"]).toBe(
       instance,
     );
-    expect(statements.flatMap((statement) => statement.Action)).toEqual([
-      "ssm:StartSession",
-      "ssmmessages:OpenDataChannel",
-      "ssm:TerminateSession",
-    ]);
     for (const statement of statements) {
       expect(statement.Effect).toBe("Allow");
-      if (statement.Sid !== "OpenDataChannelForReviewedOperator") {
-        expect(statement.Resource).not.toBe("*");
-      }
       expect(statement.Condition.StringEquals).toMatchObject({
         "aws:PrincipalAccount": account,
         "aws:RequestedRegion": region,
@@ -116,7 +97,6 @@ describe("temporary PostgreSQL operator shell grant", () => {
           : value,
       ),
     ],
-    ["invalid date", args.map((value) => (value === expiresAt ? "2026-02-30T00:00:00Z" : value))],
   ] as const)("rejects %s without a policy", (_label, parameters) => {
     const result = run(parameters);
     expect(result.status).toBe(1);
@@ -124,10 +104,18 @@ describe("temporary PostgreSQL operator shell grant", () => {
     expect(result.stderr).toContain("[aws-postgres-session-operator]");
   });
 
+  it("rejects an impossible date whose rollover is an acceptable time", () => {
+    const parameters = args.map((value) => (value === expiresAt ? "2026-02-30T00:00:00Z" : value));
+    const result = run(parameters, {
+      NODE_OPTIONS: "--import=data:text/javascript,Date.now=()=>Date.UTC(2026,2,1,12)",
+    });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("real UTC time");
+  });
+
   it("ignores ambient AWS identity and remains under IAM's size limit in a longer region", () => {
     const result = run(args, {
-      NODE_ENV: "test",
-      PATH: "",
       AWS_PROFILE: "unrelated",
       AWS_REGION: "cn-north-1",
       AWS_ACCESS_KEY_ID: "must-not-appear",

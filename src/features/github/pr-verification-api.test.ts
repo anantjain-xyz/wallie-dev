@@ -560,7 +560,7 @@ it.each([
   },
 );
 
-it("verifies classic required-check App IDs and records unsupported repository policies", async () => {
+it("verifies classic required-check App IDs beside the policy checks", async () => {
   const { collect, graphs, routes } = setup();
   graphs[0].data.repository.pullRequest.baseRef.branchProtectionRule = { id: "classic-rule" };
   routes.set("/branches/main/protection", {
@@ -941,7 +941,7 @@ it("paginates reviews and threads independently and preserves later unresolved t
   });
 });
 
-it("rejects mixed GraphQL identities and incomplete/error-bearing GraphQL data", async () => {
+it("rejects GraphQL data for a different repository", async () => {
   const { collect, graphs } = setup();
   graphs[0].data.repository.databaseId = 888;
   await expect(collect()).rejects.toMatchObject({ code: "github_changed_during_refresh" });

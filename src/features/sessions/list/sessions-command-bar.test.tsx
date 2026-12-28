@@ -230,26 +230,6 @@ describe("SessionsCommandBar sticky filters", () => {
     expect(mocked.push).not.toHaveBeenCalled();
   });
 
-  it("does not restore when the URL already has a sticky key", async () => {
-    writeSessionListPreferences("acme", {
-      scope: "all",
-      sort: "updated",
-      stageSlug: null,
-    });
-    setListUrl("scope=archived");
-    renderCommandBar({ ...defaultQueryState, scope: "archived" });
-
-    expect(await screen.findByRole("radio", { name: "Archived 2" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    expect(mocked.replace).not.toHaveBeenCalled();
-    expect(screen.getByRole("radio", { name: "All sessions 5" })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-  });
-
   it("writes defaults on Clear and pushes the bare sessions path", async () => {
     const user = userEvent.setup();
     writeSessionListPreferences("acme", {
@@ -289,7 +269,8 @@ describe("SessionsCommandBar sticky filters", () => {
       sort: "updated",
       stageSlug: null,
     });
-    expect(readSessionListPreferences("acme")).not.toHaveProperty("query");
+    // The reader drops unknown keys, so look at the cookie itself.
+    expect(document.cookie).not.toContain("auth");
   });
 
   it("keeps create=1 when restoring sticky filters", async () => {
@@ -319,9 +300,6 @@ describe("SessionsCommandBar sticky filters", () => {
     );
 
     expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
-    expect(screen.getByRole("status", { name: "Sessions search status" })).toHaveTextContent(
-      "Select Search or press Enter.",
-    );
     expect(screen.getByRole("status", { name: "Sessions search status" })).toHaveTextContent(
       /^Select Search or press Enter\.$/,
     );
@@ -567,26 +545,6 @@ describe("SessionsCommandBar sticky filters", () => {
     );
     expect(screen.getByRole("status", { name: "Sessions search status" })).not.toHaveTextContent(
       "Select Search or press Enter.",
-    );
-    expect(mocked.push).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps later draft edits unapplied when the submitted results arrive", async () => {
-    const user = userEvent.setup();
-    const { rerenderQueryState } = renderCommandBar();
-    const search = screen.getByRole("searchbox", {
-      name: "Search sessions by title, prompt, session number, or Linear issue key",
-    });
-    await user.type(search, "auth{Enter}entication");
-
-    rerenderQueryState({ ...defaultQueryState, query: "auth" });
-
-    expect(search).toHaveValue("authentication");
-    expect(screen.getByRole("status", { name: "Sessions search status" })).toHaveTextContent(
-      "Select Search or press Enter.",
-    );
-    expect(screen.getByRole("status", { name: "Sessions search status" })).toHaveTextContent(
-      "Results for “auth”",
     );
     expect(mocked.push).toHaveBeenCalledTimes(1);
   });

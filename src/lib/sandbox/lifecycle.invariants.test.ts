@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { observe, wait } from "./clock.fixtures";
 import { finalizeSandboxAcquisition, runBoundedSandboxProviderOperation } from "./lifecycle";
 import { SANDBOX_PROVIDER_IDS, type CreateSessionSandboxInput, type SandboxHandle } from "./types";
 
@@ -12,19 +13,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** What `promise` came to, and when, on the fake clock. */
-function observe<T>(promise: Promise<T>) {
-  const startedAt = Date.now();
-  const seen: { error?: unknown; settledAfter?: number; value?: T } = {};
-  void promise.then(
-    (value) => Object.assign(seen, { settledAfter: Date.now() - startedAt, value }),
-    (error: unknown) => Object.assign(seen, { error, settledAfter: Date.now() - startedAt }),
-  );
-  return seen;
-}
 
 describe("a provider call", () => {
   // Distinct instants, so no two of the answer, the deadline and the abort coincide.

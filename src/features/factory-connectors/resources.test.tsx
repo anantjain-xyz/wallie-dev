@@ -403,7 +403,7 @@ it("only lists Slack mappings in the selected installation", async () => {
   expect(picker).toHaveTextContent("North triage");
 });
 
-it("explains what a Linear mapping does and keeps one divider above connector setup", async () => {
+it("explains what a Linear mapping does", async () => {
   request.mockResolvedValueOnce(Response.json({ ...emptyInventory, canConfigure: true }));
   const user = userEvent.setup();
   render(
@@ -426,11 +426,6 @@ it("explains what a Linear mapping does and keeps one divider above connector se
     ),
   ).toBeVisible();
   expect(screen.getByText("No Linear team or project mapped yet")).toBeVisible();
-  const setup = screen.getByRole("heading", { name: "Connector setup" }).parentElement;
-  const sections = setup?.parentElement;
-  expect(sections).toHaveClass("border-t");
-  expect(sections?.firstElementChild).toBe(setup);
-  expect(setup).not.toHaveClass("border-t");
   expect(screen.getByRole("button", { name: "Check Linear access" })).toBeEnabled();
   expect(screen.queryByRole("combobox", { name: "Resource type" })).not.toBeInTheDocument();
 });

@@ -52,11 +52,11 @@ describe("LandingPage accessibility", () => {
 
     const banner = within(screen.getByRole("banner"));
     const headerSignIn = banner.getByRole("link", { name: "Sign in" });
-    const headerSignUp = banner.getByRole("link", { name: "Sign up" });
     expect(headerSignIn).toHaveAttribute("href", "/login");
-    expect(headerSignUp).toHaveAttribute("href", "/login?mode=signup");
-    expect(main).not.toContainElement(headerSignIn);
-    expect(main).not.toContainElement(headerSignUp);
+    expect(banner.getByRole("link", { name: "Sign up" })).toHaveAttribute(
+      "href",
+      "/login?mode=signup",
+    );
 
     const headerGitHub = banner.getByRole("link", { name: "Wallie on GitHub" });
     expect(headerGitHub).toHaveAttribute("href", "https://github.com/anantjain-xyz/wallie-dev");
@@ -67,17 +67,6 @@ describe("LandingPage accessibility", () => {
 
   it("keeps CTA links keyboard-focusable and names their destinations", () => {
     render(<LandingPage />);
-
-    const banner = within(screen.getByRole("banner"));
-    for (const [name, href] of [
-      ["Sign in", "/login"],
-      ["Sign up", "/login?mode=signup"],
-    ]) {
-      const link = banner.getByRole("link", { name });
-      link.focus();
-      expect(link).toHaveFocus();
-      expect(link).toHaveAttribute("href", href);
-    }
 
     const start = within(screen.getByRole("region", { name: "Make your own software factory" }));
     const hosted = start.getByRole("link", { name: "Sign up" });

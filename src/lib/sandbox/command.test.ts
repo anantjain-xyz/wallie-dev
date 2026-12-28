@@ -12,7 +12,7 @@ describe("sandbox command utilities", () => {
     expect(shellEnvPrefix({ EMPTY: "", TOKEN: "a b'c" })).toBe(`env EMPTY='' TOKEN='a b'"'"'c' `);
   });
 
-  it("quotes apostrophes with shell-equivalent encoding shared by former local copies", () => {
+  it("quotes values that bash decodes back unchanged", () => {
     const samples = ["", "plain", "foo'bar", "a'b'c", "'", "hello world", "$HOME", "$(echo hi)"];
     for (const sample of samples) {
       const quoted = shellQuote(sample);

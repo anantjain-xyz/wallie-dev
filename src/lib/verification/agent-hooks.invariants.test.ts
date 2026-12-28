@@ -1,4 +1,4 @@
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
   chmodSync,
@@ -20,6 +20,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { withoutRepositoryGitEnv } from "./git-environment";
+import { git } from "./git-fixture.fixtures";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const gitEnv = withoutRepositoryGitEnv(process.env);
@@ -28,14 +29,6 @@ type HookGroup = { matcher?: string; hooks: { command: string }[] };
 const settings = JSON.parse(readFileSync(join(root, ".claude/settings.json"), "utf8")) as {
   hooks: Record<string, HookGroup[] | undefined>;
 };
-
-function git(cwd: string, ...args: string[]) {
-  return execFileSync(
-    "git",
-    ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args],
-    { cwd, encoding: "utf8", env: gitEnv, stdio: ["ignore", "pipe", "pipe"] },
-  ).trim();
-}
 
 /** A cloud checkout with a remote, and a `pnpm` that only records its calls. */
 function cloudContainer(directory: string) {

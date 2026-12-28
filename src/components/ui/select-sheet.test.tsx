@@ -3,11 +3,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
-import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { renderWithOverlays, setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import {
   Select,
   SelectContent,
@@ -27,37 +27,13 @@ import {
 } from "@/components/ui/select";
 import { scrollSelectOptionIntoView } from "@/components/ui/select-popup";
 
-beforeAll(() => {
-  class ResizeObserverStub {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  }
-
-  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-  vi.stubGlobal("PointerEvent", MouseEvent);
-  for (const name of ["hasPointerCapture", "setPointerCapture", "releasePointerCapture"]) {
-    Object.defineProperty(HTMLElement.prototype, name, {
-      configurable: true,
-      value: () => false,
-    });
-  }
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: () => undefined,
-  });
-});
+setUpOverlayDom();
 
 afterEach(() => {
-  cleanup();
   document.head.querySelectorAll("style[data-test-sheet]").forEach((style) => style.remove());
   document.body.removeAttribute("data-scroll-locked");
   document.body.removeAttribute("style");
 });
-
-function renderWithOverlays(children: React.ReactNode) {
-  return render(<OverlayProvider>{children}</OverlayProvider>);
-}
 
 /** jsdom has no media queries: emulate the phone sheet the way `globals.css` presents it. */
 function emulatePhoneSheet() {

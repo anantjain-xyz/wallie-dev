@@ -115,10 +115,7 @@ test("dialog exits finish and return focus; both reduced-motion preferences supp
 
 test("a failed archive restores its row with feedback and an entrance", async ({ page }) => {
   await page.goto("/w/acme-corp/sessions");
-  let release!: () => void;
-  const responseGate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: responseGate, resolve: release } = Promise.withResolvers<void>();
   await page.route("**/api/sessions/*/archive", async (route) => {
     await responseGate;
     await route.fulfill({
@@ -152,10 +149,7 @@ test("a failed archive restores its row with feedback and an entrance", async ({
 test("historical selection animates the loaded artifact across Versions unmounts", async ({
   page,
 }) => {
-  let release!: () => void;
-  const responseGate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: responseGate, resolve: release } = Promise.withResolvers<void>();
   await page.route("**/api/sessions/preview/artifacts?*", async (route) => {
     const version = new URL(route.request().url()).searchParams.get("version");
     if (version) {

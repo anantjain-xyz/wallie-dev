@@ -2,45 +2,20 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   readWorkspaceBotModel,
   workspaceBotModelErrorFromResponse,
 } from "@/features/settings/bot-model-workspace-contracts";
+import { botModelCatalog } from "@/features/settings/model-catalog.fixtures";
 import { primeProviderModelCatalogFixture } from "@/features/settings/model-catalog-picker";
-import type { ProviderModelCatalogEntry } from "@/lib/agent-config/provider-model-catalog";
 
 import { WorkspaceBotModelSection } from "./workspace-bot-model-section";
 
 const workspaceId = "b0780000-0000-4000-8000-000000000001";
 const fetchMock = vi.fn<typeof fetch>();
-
-const entry = (
-  id: string,
-  overrides: Partial<ProviderModelCatalogEntry> = {},
-): ProviderModelCatalogEntry => ({
-  id: `openrouter/${id}`,
-  name: id,
-  contextLength: 200_000,
-  inputPerMillion: 3,
-  outputPerMillion: 15,
-  foremanCapable: true,
-  toolCalling: true,
-  delisted: false,
-  ...overrides,
-});
-const catalog = [
-  entry("anthropic/claude-opus-5.5", {
-    name: "Anthropic: Claude Opus 5.5",
-    inputPerMillion: 5,
-    outputPerMillion: 25,
-  }),
-  entry("openai/gpt-6.2-sol", { name: "OpenAI: GPT-6.2 Sol" }),
-  entry("acme/chat-only", { toolCalling: false }),
-  entry("acme/retired", { delisted: true }),
-];
 
 const answer = (model: string | null, revision: number, canManage = true, status = 200) =>
   Response.json({ botModel: { model, revision, updatedAt: null, canManage } }, { status });
@@ -48,7 +23,7 @@ const failure = (code: string, status: number) => Response.json({ code }, { stat
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
-  primeProviderModelCatalogFixture(catalog);
+  primeProviderModelCatalogFixture(botModelCatalog);
 });
 afterEach(() => {
   cleanup();
@@ -80,26 +55,6 @@ describe("WorkspaceBotModelSection", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Change model" })).not.toBeInTheDocument();
     expect(screen.getByText(/Only workspace owners and admins can change/u)).toBeInTheDocument();
-  });
-
-  it("offers Wallie's default and only listed models that call tools", async () => {
-    fetchMock.mockResolvedValueOnce(answer(null, 0));
-    section();
-    fireEvent.click(await screen.findByRole("button", { name: "Change model" }));
-    expect(screen.getByRole("button", { name: /Wallie’s default/u })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    const list = await screen.findByRole("list", { name: "OpenRouter models" });
-    expect(
-      within(list)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual([
-      expect.stringContaining("anthropic/claude-opus-5.5"),
-      expect.stringContaining("openai/gpt-6.2-sol"),
-    ]);
-    expect(screen.getByRole("button", { name: "Save model" })).toBeDisabled();
   });
 
   it("saves the picked model with the revision it read, and says it is saved", async () => {

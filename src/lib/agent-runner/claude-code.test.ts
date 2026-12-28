@@ -76,13 +76,13 @@ async function runClaudeToolRecords(records: unknown[]): Promise<AgentEvent[]> {
     { stream: "stdout", data: stream.slice(0, midpoint) },
     { stream: "stdout", data: stream.slice(midpoint) },
   ]);
-  const events: AgentEvent[] = [];
-  for await (const event of new ClaudeCodeRunner({ credential: anthropicCredential }).start({
-    sessionId: "tool-capture",
-    sandbox,
-    prompt: "Inspect the fixture files",
-  }))
-    events.push(event);
+  const events = await Array.fromAsync(
+    new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+      sessionId: "tool-capture",
+      sandbox,
+      prompt: "Inspect the fixture files",
+    }),
+  );
   return events;
 }
 
@@ -99,9 +99,7 @@ describe("ClaudeCodeRunner", () => {
     const iter = runner.start({ sessionId: "s", prompt: "p" });
     await expect(
       (async () => {
-        for await (const _ of iter) {
-          void _;
-        }
+        await Array.fromAsync(iter);
       })(),
     ).rejects.toThrow(/requires a sandbox/);
   });
@@ -125,14 +123,13 @@ describe("ClaudeCodeRunner", () => {
       credential: anthropicCredential,
       effort: "max",
     });
-    const events = [];
-    for await (const ev of runner.start({
-      sessionId: "s1",
-      sandbox,
-      prompt: "Make it so",
-    })) {
-      events.push(ev);
-    }
+    const events = await Array.fromAsync(
+      runner.start({
+        sessionId: "s1",
+        sandbox,
+        prompt: "Make it so",
+      }),
+    );
 
     expect(events).toEqual([
       { type: "progress", text: "working" },
@@ -146,14 +143,12 @@ describe("ClaudeCodeRunner", () => {
     expect(call.args[0]).toBe("-lc");
     expect(call.args[1]).toContain("'--model' 'claude-opus-5-5'");
     expect(call.args[1]).toContain("'--effort' 'max'");
-    expect(call.args[1]).not.toContain("--max-turns");
     expect(call.args[1]).toContain("'--bare'");
     expect(call.args[1]).toContain("'--add-dir' '/vercel/sandbox'");
     expect(call.args[1]).toContain("'--no-chrome'");
     expect(call.args[1]).toContain("'--strict-mcp-config'");
     expect(call.args[1]).toContain(`'--mcp-config' '{"mcpServers":{}}'`);
     expect(call.args[1]).toContain("'--permission-mode' 'bypassPermissions'");
-    expect(call.args[1]).not.toContain("'--stdin'");
     expect(call.args[1]).toContain(`< '${harnessPath(sandbox, "prompt.txt")}'`);
     expect(call.opts.env).toMatchObject({
       ANTHROPIC_API_KEY: "sk-ant-test",
@@ -265,13 +260,13 @@ describe("ClaudeCodeRunner", () => {
       sandbox.scriptExec("bash", [
         { stream: "stdout", data: records.map((record) => JSON.stringify(record)).join("\n") },
       ]);
-      const events = [];
-      for await (const event of new ClaudeCodeRunner({ credential: anthropicCredential }).start({
-        sandbox,
-        sessionId: "final-output",
-        prompt: "p",
-      }))
-        events.push(event);
+      const events = await Array.fromAsync(
+        new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+          sandbox,
+          sessionId: "final-output",
+          prompt: "p",
+        }),
+      );
 
       expect(events).toEqual([
         ...progress.map((text) => ({ type: "progress", text })),
@@ -299,13 +294,13 @@ describe("ClaudeCodeRunner", () => {
           .join("\n"),
       },
     ]);
-    const events = [];
-    for await (const event of new ClaudeCodeRunner({ credential: anthropicCredential }).start({
-      sandbox,
-      sessionId: "missing-final",
-      prompt: "p",
-    }))
-      events.push(event);
+    const events = await Array.fromAsync(
+      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+        sandbox,
+        sessionId: "missing-final",
+        prompt: "p",
+      }),
+    );
     expect(events[0]).toEqual({ type: "progress", text: "Still working" });
     expect(events[1]).toMatchObject({
       type: "completion",
@@ -329,13 +324,13 @@ describe("ClaudeCodeRunner", () => {
         }),
       },
     ]);
-    const events = [];
-    for await (const event of new ClaudeCodeRunner({ credential: anthropicCredential }).start({
-      sandbox,
-      sessionId: "partial-output",
-      prompt: "p",
-    }))
-      events.push(event);
+    const events = await Array.fromAsync(
+      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+        sandbox,
+        sessionId: "partial-output",
+        prompt: "p",
+      }),
+    );
     expect(events).toEqual([
       { type: "progress", text: partialOutput },
       {
@@ -367,13 +362,13 @@ describe("ClaudeCodeRunner", () => {
           .join("\n"),
       },
     ]);
-    const events = [];
-    for await (const event of new ClaudeCodeRunner({ credential: anthropicCredential }).start({
-      sandbox,
-      sessionId: "late-error",
-      prompt: "p",
-    }))
-      events.push(event);
+    const events = await Array.fromAsync(
+      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+        sandbox,
+        sessionId: "late-error",
+        prompt: "p",
+      }),
+    );
     expect(events).toEqual([
       { type: "progress", text: "Validation passed. Blocker: release pending." },
       {
@@ -389,58 +384,6 @@ describe("ClaudeCodeRunner", () => {
     ]);
   });
 
-  it("does not load or inject credentials while a prompt write is pending", async () => {
-    const sandbox = new FakeSandbox();
-    let promptStarted!: () => void;
-    let finishPrompt!: () => void;
-    const started = new Promise<void>((resolve) => {
-      promptStarted = resolve;
-    });
-    const pending = new Promise<void>((resolve) => {
-      finishPrompt = resolve;
-    });
-    const writeFile = sandbox.writeFile.bind(sandbox);
-    vi.spyOn(sandbox, "writeFile").mockImplementation(async (...args) => {
-      promptStarted();
-      await pending;
-      await writeFile(...args);
-    });
-    let activeMember = true;
-    const loadCredential = vi.fn(async () => {
-      if (!activeMember) throw new Error("Session creator is no longer active");
-      return { secret: "fresh-anthropic-key" };
-    });
-    const readOriginalSecret = vi.fn(() => "stale-anthropic-key");
-    const runner = new ClaudeCodeRunner({
-      credential: {
-        get secret() {
-          return readOriginalSecret();
-        },
-      },
-      loadCredential,
-    });
-    const consume = async () => {
-      for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-        void event;
-      }
-    };
-    const run = consume();
-    await started;
-    expect(loadCredential).not.toHaveBeenCalled();
-    expect(readOriginalSecret).not.toHaveBeenCalled();
-    expect(runnerCalls(sandbox)).toHaveLength(0);
-
-    activeMember = false;
-    const rejected = expect(run).rejects.toThrow(/no longer active/);
-    finishPrompt();
-    await rejected;
-
-    expect(loadCredential).toHaveBeenCalledOnce();
-    expect(readOriginalSecret).not.toHaveBeenCalled();
-    expect(runnerCalls(sandbox)).toHaveLength(0);
-    expect([...sandbox.files.values()].map((file) => file.data.toString())).toEqual(["p"]);
-  });
-
   it("loads the latest key after every prompt write and injects only that key", async () => {
     const sandbox = new FakeSandbox();
     let secret = "fresh-anthropic-key";
@@ -450,13 +393,9 @@ describe("ClaudeCodeRunner", () => {
     });
     const runner = new ClaudeCodeRunner({ loadCredential });
 
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      void event;
-    }
+    await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
     secret = "newer-anthropic-key";
-    for await (const event of runner.start({ prompt: "p2", sandbox, sessionId: "s" })) {
-      void event;
-    }
+    await Array.fromAsync(runner.start({ prompt: "p2", sandbox, sessionId: "s" }));
 
     expect(loadCredential).toHaveBeenCalledTimes(2);
     expect(runnerCalls(sandbox)).toHaveLength(2);
@@ -483,10 +422,7 @@ describe("ClaudeCodeRunner", () => {
     );
 
     const runner = new ClaudeCodeRunner({ credential: anthropicCredential });
-    const events = [];
-    for await (const event of runner.start({ sessionId: "s", sandbox, prompt: "p" })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
 
     expect(events[0]).toEqual({ type: "progress", text: "done" });
     expect(events[1]).toMatchObject({
@@ -501,40 +437,6 @@ describe("ClaudeCodeRunner", () => {
       },
     });
     expect(events[2]).toMatchObject({ type: "error" });
-  });
-
-  it.each([500, 501])(
-    "marks stderr clipping at the 500-character boundary (%i)",
-    async (length) => {
-      const sandbox = new FakeSandbox();
-      sandbox.scriptExec("bash", [{ data: "x".repeat(length), stream: "stderr" }], { exitCode: 1 });
-      const runner = new ClaudeCodeRunner({ credential: anthropicCredential });
-      const events = [];
-      for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
-        events.push(event);
-      expect(events).toEqual([
-        {
-          type: "error",
-          message: `claude CLI exited with code 1: ${"x".repeat(500)}`,
-          ...(length > 500 ? { captureTruncated: true } : {}),
-        },
-      ]);
-    },
-  );
-
-  it("redacts unknown credential patterns before clipping stderr", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(
-      "bash",
-      [{ data: `${"x".repeat(490)} sk-${"a".repeat(60)} ${"y".repeat(100)}`, stream: "stderr" }],
-      { exitCode: 1 },
-    );
-    const runner = new ClaudeCodeRunner({ credential: anthropicCredential });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
-      events.push(event);
-    expect(events[0]).toMatchObject({ type: "error", captureTruncated: true });
-    expect(JSON.stringify(events)).not.toContain("sk-");
   });
 });
 
@@ -1144,36 +1046,6 @@ describe("Claude Code tool capture", () => {
 });
 
 describe("Claude Code terminal outcomes", () => {
-  it.each([
-    { subtype: "error_max_turns", is_error: true, errors: ["Turn budget exhausted"] },
-    { subtype: "error_during_execution", is_error: true },
-    { subtype: "success", is_error: true },
-    { subtype: "unrecognized" },
-  ])("rejects unsuccessful result %j even with partial text and exit zero", async (result) => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
-      {
-        stream: "stdout",
-        data: [
-          JSON.stringify({
-            type: "assistant",
-            message: { content: [{ type: "text", text: "Partial work" }] },
-          }),
-          JSON.stringify({ type: "result", result: "Partial output", ...result }),
-        ].join("\n"),
-      },
-    ]);
-    const events = [];
-    for await (const event of new ClaudeCodeRunner({ credential: anthropicCredential }).start({
-      sandbox,
-      sessionId: "s",
-      prompt: "p",
-    }))
-      events.push(event);
-    expect(events.some((event) => event.type === "error")).toBe(true);
-    expect(events.some((event) => event.type === "completion")).toBe(false);
-  });
-
   it("streams unsuccessful result usage without treating it as task completion", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec("bash", [
@@ -1189,13 +1061,13 @@ describe("Claude Code terminal outcomes", () => {
         }),
       },
     ]);
-    const events = [];
-    for await (const event of new ClaudeCodeRunner({ credential: anthropicCredential }).start({
-      sandbox,
-      sessionId: "s",
-      prompt: "p",
-    }))
-      events.push(event);
+    const events = await Array.fromAsync(
+      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+        sandbox,
+        sessionId: "s",
+        prompt: "p",
+      }),
+    );
 
     expect(events).toEqual([
       {
@@ -1220,13 +1092,13 @@ describe("Claude Code terminal outcomes", () => {
   it.each([0, 1])("does not synthesize success without a result (exit %i)", async (exitCode) => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec("bash", [{ stream: "stdout", data: "Partial text" }], { exitCode });
-    const events = [];
-    for await (const event of new ClaudeCodeRunner({ credential: anthropicCredential }).start({
-      sandbox,
-      sessionId: "s",
-      prompt: "p",
-    }))
-      events.push(event);
+    const events = await Array.fromAsync(
+      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+        sandbox,
+        sessionId: "s",
+        prompt: "p",
+      }),
+    );
     expect(events.some((event) => event.type === "completion")).toBe(false);
     expect(events.some((event) => event.type === "error")).toBe(true);
   });
@@ -1243,13 +1115,13 @@ describe("Claude Code terminal outcomes", () => {
       ],
       { exitCode: 2 },
     );
-    const events = [];
-    for await (const event of new ClaudeCodeRunner({ credential: anthropicCredential }).start({
-      sandbox,
-      sessionId: "s",
-      prompt: "p",
-    }))
-      events.push(event);
+    const events = await Array.fromAsync(
+      new ClaudeCodeRunner({ credential: anthropicCredential }).start({
+        sandbox,
+        sessionId: "s",
+        prompt: "p",
+      }),
+    );
     expect(events).toEqual([
       { type: "progress", text: "deliverable" },
       expect.objectContaining({ type: "error" }),

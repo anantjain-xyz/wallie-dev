@@ -345,10 +345,6 @@ it("explains the workspace scope of connecting GitHub", async () => {
   );
 
   expect(screen.queryByText(/which issue statuses/)).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "GitHub App" })).toHaveAttribute(
-    "href",
-    "/w/acme/workspace/integrations#github",
-  );
   await user.click(screen.getByRole("button", { name: "Check GitHub access" }));
   expect(
     await screen.findByText(

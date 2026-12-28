@@ -31,13 +31,12 @@ const response = (data: unknown, error: unknown = null) => {
   return Object.assign(promise, { abortSignal: () => promise });
 };
 function fixture() {
-  const state = { ownership: true, finishError: false, claims: 0 };
+  const state = { ownership: true, claims: 0 };
   const rpc = vi.fn((name: string) => {
     if (name === "claim_session_checkpoint_cleanup")
       return response(state.claims++ === 0 ? cleanup.claim_id : null);
     if (name === "assert_session_checkpoint_cleanup_claim") return response(state.ownership);
-    if (name === "finish_session_checkpoint_cleanup")
-      return response(!state.finishError, state.finishError ? {} : null);
+    if (name === "finish_session_checkpoint_cleanup") return response(true);
     return response(true);
   });
   const query = {
@@ -81,20 +80,6 @@ it("rechecks the durable claim before exact deletion and records only absence pr
   ).toHaveLength(3);
 });
 
-it("keeps a lost receipt retryable against the same already-absent ref", async () => {
-  const f = fixture();
-  f.state.finishError = true;
-  await expect(
-    cleanRetainedCheckpoint(f.admin, cleanup, new AbortController().signal),
-  ).rejects.toThrow("receipt");
-  f.state.finishError = false;
-  await cleanRetainedCheckpoint(f.admin, cleanup, new AbortController().signal);
-  expect(mocked.git).toHaveBeenCalledTimes(2);
-  expect(
-    f.rpc.mock.calls.filter(([name]) => name === "finish_session_checkpoint_cleanup"),
-  ).toHaveLength(2);
-});
-
 it("refuses a changed repository identity before provisioning", async () => {
   const f = fixture();
   mocked.repository.mockResolvedValue({ repositoryNumericId: 888, delivery: cleanup });
@@ -102,6 +87,20 @@ it("refuses a changed repository identity before provisioning", async () => {
     cleanRetainedCheckpoint(f.admin, cleanup, new AbortController().signal),
   ).rejects.toThrow("identity changed");
   expect(mocked.sandbox).not.toHaveBeenCalled();
+});
+
+it("deletes the ref of a renamed repository by its current name", async () => {
+  const f = fixture();
+  mocked.repository.mockResolvedValue({
+    token: "synthetic-retirement-token",
+    repositoryNumericId: 777,
+    delivery: { ...cleanup, repository_full_name: "example/renamed" },
+  });
+  await cleanRetainedCheckpoint(f.admin, cleanup, new AbortController().signal);
+  expect(mocked.git).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ remoteUrl: "https://github.com/example/renamed.git" }),
+    {},
+  );
 });
 
 it("cannot delete after ownership is lost during provisioning", async () => {

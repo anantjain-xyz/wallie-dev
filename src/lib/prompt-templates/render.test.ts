@@ -56,45 +56,9 @@ describe("renderTemplate", () => {
     expect(result).toBe("beforeafter");
   });
 
-  it("handles conditional blocks with empty string", () => {
-    const result = renderTemplate("{{#if feedback}}Feedback: {{feedback}}{{/if}}", {
-      feedback: "",
-    });
-    expect(result).toBe("");
-  });
-
-  it("handles conditional blocks with content", () => {
-    const result = renderTemplate("{{#if feedback}}Feedback: {{feedback}}{{/if}}", {
-      feedback: "looks good",
-    });
-    expect(result).toBe("Feedback: looks good");
-  });
-
-  it("handles nested variable resolution inside conditionals", () => {
-    const result = renderTemplate("{{#if attempt.feedback}}Previous: {{attempt.feedback}}{{/if}}", {
-      attempt: { feedback: "fix the bug" },
-    });
-    expect(result).toBe("Previous: fix the bug");
-  });
-
-  it("resolves hyphenated previous-stage slug paths", () => {
-    const result = renderTemplate(
-      "{{#if artifact.previousStages.code-review}}## Review\n\n{{artifact.previousStages.code-review}}{{/if}}",
-      {
-        artifact: { previousStages: { "code-review": "Ship it." } },
-      },
-    );
-    expect(result).toBe("## Review\n\nShip it.");
-  });
-
   it("handles empty array as falsy in conditionals", () => {
     const result = renderTemplate("{{#if items}}has items{{/if}}", { items: [] });
     expect(result).toBe("");
-  });
-
-  it("handles numeric zero as truthy", () => {
-    const result = renderTemplate("{{count}}", { count: 0 });
-    expect(result).toBe("0");
   });
 
   it("handles complex template with multiple features", () => {

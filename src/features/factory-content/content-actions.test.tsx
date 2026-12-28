@@ -113,15 +113,10 @@ describe("memory review", () => {
   });
 
   it("shows approval progress and preserves the server’s actionable conflict message", async () => {
-    let finish: (response: Response) => void = () => {};
+    const response = Promise.withResolvers<Response>();
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            finish = resolve;
-          }),
-      ),
+      vi.fn(() => response.promise),
     );
     render(
       <MemoryReviewActions
@@ -136,7 +131,7 @@ describe("memory review", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approving…" }).disabled).toBe(
       true,
     );
-    finish(
+    response.resolve(
       Response.json(
         {
           error:
@@ -325,15 +320,10 @@ it("opens the edit form in place of the note and keeps unsaved text after Cancel
 
 it("holds Edit note and Forget while a decision is being sent", async () => {
   const pendingMemory = { ...memory, current_revision_id: null, pending_revision_id: pending };
-  let finish: (response: Response) => void = () => {};
+  const response = Promise.withResolvers<Response>();
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          finish = resolve;
-        }),
-    ),
+    vi.fn(() => response.promise),
   );
   render(
     <OverlayProvider>
@@ -368,7 +358,9 @@ it("holds Edit note and Forget while a decision is being sent", async () => {
   expect(fetch).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "Edit note" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Forget memory" })).toBeDisabled();
-  finish(Response.json({ error: "Another reviewer changed this note." }, { status: 409 }));
+  response.resolve(
+    Response.json({ error: "Another reviewer changed this note." }, { status: 409 }),
+  );
   await screen.findByRole("alert");
   await waitFor(() => expect(screen.getByRole("button", { name: "Edit note" })).toBeEnabled());
   expect(screen.getByRole("button", { name: "Forget memory" })).toBeEnabled();

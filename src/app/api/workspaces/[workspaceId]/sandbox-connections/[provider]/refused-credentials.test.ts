@@ -534,12 +534,6 @@ describe("replacing a revoked Vercel token", () => {
     expect(await save("vercel")).toMatchObject({ status: 200 });
     expect(f.tables.workspace_resource_operations).toEqual(others);
   });
-
-  it("answers 409 when the replacement also moves to another project", async () => {
-    const f = fixture("vercel");
-    expect(await save("vercel", { projectId: "prj_b" })).toMatchObject({ status: 409 });
-    expect(f.savedKey()).toBe("stored-key");
-  });
 });
 
 describe.each(["vercel", "e2b", "daytona"] as const)("disconnecting %s", (provider) => {

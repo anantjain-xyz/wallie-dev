@@ -80,8 +80,6 @@ describe("harness visual proof PNG normalization", () => {
     const result = sanitizeVisualProofPng(makePng(1280, 900, metadata));
     expect(result).not.toBeNull();
     expect(result).toMatchObject({ width: 1280, height: 900 });
-    expect(MAX_VISUAL_PROOF_BYTES).toBe(2 * 1024 * 1024);
-    expect(() => Buffer.from(result!.bytes)).not.toThrow();
     expect(result!.bytes.includes(Buffer.from("synthetic"))).toBe(false);
     expect(sanitizeBrowserScreenshot(makePng(1280, 900))).toBeNull();
   });

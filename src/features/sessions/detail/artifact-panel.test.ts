@@ -76,21 +76,40 @@ function response(body: unknown, status = 200) {
   );
 }
 
-function renderPanel(overrides: Partial<Parameters<typeof ArtifactPanel>[0]> = {}) {
-  return render(
-    createElement(ArtifactPanel, {
-      emptyText: "No artifact recorded for this stage.",
-      initialFormattedArtifact: createElement("div", null, "Latest formatted"),
-      initialFormattedArtifactKey: `${SESSION_ID}:build:2`,
-      isDrafting: false,
-      latestArtifact,
-      loadLatest: true,
-      sessionId: SESSION_ID,
-      stageSlug: "build",
-      ...overrides,
-    }),
-  );
-}
+type PanelProps = Partial<Parameters<typeof ArtifactPanel>[0]>;
+
+/** The build stage showing its latest artifact, which the server already formatted. */
+const panel = (overrides: PanelProps = {}) =>
+  createElement(ArtifactPanel, {
+    emptyText: "No artifact recorded for this stage.",
+    initialFormattedArtifact: createElement("div", null, "Latest formatted"),
+    initialFormattedArtifactKey: `${SESSION_ID}:build:2`,
+    isDrafting: false,
+    latestArtifact,
+    loadLatest: true,
+    sessionId: SESSION_ID,
+    stageSlug: "build",
+    ...overrides,
+  });
+const renderPanel = (overrides: PanelProps = {}) => render(panel(overrides));
+
+const newestArtifact: SessionArtifactSummary = {
+  createdAt: "2026-06-07T12:00:00.000Z",
+  payload: { newest: true },
+  stageSlug: "build",
+  version: 3,
+};
+const planPanel = panel({
+  initialFormattedArtifact: createElement("div", null, "Plan formatted"),
+  initialFormattedArtifactKey: `${SESSION_ID}:plan:1`,
+  latestArtifact: {
+    createdAt: "2026-06-07T09:00:00.000Z",
+    payload: "# Plan",
+    stageSlug: "plan",
+    version: 1,
+  },
+  stageSlug: "plan",
+});
 
 describe("ArtifactPanel", () => {
   beforeEach(() => {
@@ -129,32 +148,6 @@ describe("ArtifactPanel", () => {
     expect(screen.queryByRole("region", { name: "Artifact evidence" })).toBeNull();
     await waitFor(() => expect(fetch).not.toHaveBeenCalled());
   });
-
-  it.each([
-    { query: "", exact: true, specification: false },
-    { query: "?artifactId=latest-artifact&artifactVersion=2", exact: false, specification: false },
-    { query: "?browserScreenshotEvidence=1", exact: false, specification: false },
-    { query: "?browserRecordingEvidence=1", exact: false, specification: false },
-    { query: "", exact: false, specification: true },
-  ])(
-    "defaults a pinned or non-ordinary review to Rendered: %o",
-    ({ query, exact, specification }) => {
-      const current = { ...latestArtifact, id: "latest-artifact" };
-      window.history.replaceState(null, "", mockedNavigation.pathname + query);
-      mockedNavigation.searchParams = new URLSearchParams(query);
-      vi.mocked(fetch).mockImplementation(() => response({ artifacts: [] }));
-      renderPanel({
-        currentArtifactId: current.id,
-        exactArtifact: exact ? { artifactId: current.id, artifactVersion: current.version } : null,
-        initialFormattedArtifactKey: `${SESSION_ID}:build:id:${current.id}`,
-        isAwaitingReview: true,
-        latestArtifact: current,
-        specification,
-      });
-
-      expect(screen.getByRole("tab", { name: "Rendered", selected: true })).toBeTruthy();
-    },
-  );
 
   it("compares revisions from the Versions tab and returns to the rendered artifact", async () => {
     const current = {
@@ -293,37 +286,14 @@ describe("ArtifactPanel", () => {
     );
   });
 
-  it("shows the artifact as loading until its formatted body arrives", async () => {
-    let deliver!: (value: Response) => void;
-    vi.mocked(fetch).mockImplementationOnce(
-      () =>
-        new Promise<Response>((resolve) => {
-          deliver = resolve;
-        }),
-    );
-    renderPanel({ initialFormattedArtifact: null, initialFormattedArtifactKey: null });
-
-    expect(await screen.findByText("Loading artifact…")).toBeTruthy();
-    expect(document.querySelector(".artifact-content")).toBeNull();
-
-    deliver(await response({ artifact: { ...latestArtifact, sanitizedHtml: "<p>Formatted</p>" } }));
-    expect(await screen.findByText("Formatted")).toBeTruthy();
-    expect(screen.queryByText("Loading artifact…")).toBeNull();
-  });
-
   it("does not reuse an SSR body for a different artifact with the same version", async () => {
     const onDisplayedArtifactChange = vi.fn();
     const original = { ...latestArtifact, id: "original-artifact" };
     const originalProps = {
-      emptyText: "No artifact recorded for this stage.",
       initialFormattedArtifact: createElement("div", null, "Original formatted"),
       initialFormattedArtifactKey: `${SESSION_ID}:build:id:original-artifact`,
       currentArtifactId: original.id,
-      isDrafting: false,
       latestArtifact: original,
-      loadLatest: true,
-      sessionId: SESSION_ID,
-      stageSlug: "build",
       onDisplayedArtifactChange,
     };
     const view = renderPanel(originalProps);
@@ -339,7 +309,7 @@ describe("ArtifactPanel", () => {
       }),
     );
     view.rerender(
-      createElement(ArtifactPanel, {
+      panel({
         ...originalProps,
         currentArtifactId: "replacement-artifact",
         latestArtifact: { ...original, id: "replacement-artifact", payload: "Replacement output" },
@@ -561,16 +531,10 @@ describe("ArtifactPanel", () => {
     const view = renderPanel(props);
     expect(screen.getByText("Latest formatted")).toBeTruthy();
     view.rerender(
-      createElement(ArtifactPanel, {
+      panel({
         ...props,
         currentArtifactId: null,
         latestArtifact: null,
-        emptyText: "No artifact",
-        initialFormattedArtifact: createElement("p", null, "Latest formatted"),
-        isDrafting: false,
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
     expect(screen.queryByText("Latest formatted")).toBeNull();
@@ -598,7 +562,6 @@ describe("ArtifactPanel", () => {
     expect(screen.getByText("Claude Code (opus)")).toBeTruthy();
     expect(screen.queryByText("Latest formatted")).toBeNull();
     expect(screen.queryByText("# Latest")).toBeNull();
-    expect(document.querySelector(".artifact-content")).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).not.toContain("version=");
   });
@@ -678,16 +641,12 @@ describe("ArtifactPanel", () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
         // The reset signal is authoritative even if an artifact deletion event
         // has not yet removed the stale summary from parent state.
-        latestArtifact,
         loadLatest: false,
-        sessionId: SESSION_ID,
         stageSlug: "land",
       }),
     );
@@ -699,20 +658,15 @@ describe("ArtifactPanel", () => {
     const view = renderPanel();
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: createElement("div", null, "Third formatted"),
         initialFormattedArtifactKey: `${SESSION_ID}:build:3`,
-        isDrafting: false,
         latestArtifact: {
           createdAt: "2026-06-07T12:00:00.000Z",
           payload: "# Third",
           stageSlug: "build",
           version: 3,
         },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
 
@@ -750,20 +704,10 @@ describe("ArtifactPanel", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Rendered" }));
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
-        latestArtifact: {
-          createdAt: "2026-06-07T12:00:00.000Z",
-          payload: { newest: true },
-          stageSlug: "build",
-          version: 3,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
+        latestArtifact: newestArtifact,
       }),
     );
 
@@ -805,20 +749,11 @@ describe("ArtifactPanel", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Rendered" }));
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
         isDrafting: true,
-        latestArtifact: {
-          createdAt: "2026-06-07T12:00:00.000Z",
-          payload: { newest: true },
-          stageSlug: "build",
-          version: 3,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
+        latestArtifact: newestArtifact,
       }),
     );
 
@@ -828,20 +763,10 @@ describe("ArtifactPanel", () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
-        latestArtifact: {
-          createdAt: "2026-06-07T12:00:00.000Z",
-          payload: { newest: true },
-          stageSlug: "build",
-          version: 3,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
+        latestArtifact: newestArtifact,
       }),
     );
 
@@ -865,16 +790,8 @@ describe("ArtifactPanel", () => {
     expect(screen.queryByText("Changes requested")).toBeNull();
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Latest formatted"),
-        initialFormattedArtifactKey: `${SESSION_ID}:build:2`,
-        isDrafting: false,
-        latestArtifact,
-        loadLatest: true,
+      panel({
         rejectionCount: 1,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
 
@@ -895,16 +812,8 @@ describe("ArtifactPanel", () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Latest formatted"),
-        initialFormattedArtifactKey: `${SESSION_ID}:build:2`,
-        isDrafting: false,
-        latestArtifact,
-        loadLatest: true,
+      panel({
         rejectionCount: 1,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
 
@@ -963,39 +872,20 @@ describe("ArtifactPanel", () => {
     await screen.findByRole("button", { name: /Version 1/i });
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
         isDrafting: true,
-        latestArtifact: {
-          createdAt: "2026-06-07T12:00:00.000Z",
-          payload: { newest: true },
-          stageSlug: "build",
-          version: 3,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
+        latestArtifact: newestArtifact,
       }),
     );
     expect(await screen.findByText("Agent")).toBeTruthy();
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
-        latestArtifact: {
-          createdAt: "2026-06-07T12:00:00.000Z",
-          payload: { newest: true },
-          stageSlug: "build",
-          version: 3,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
+        latestArtifact: newestArtifact,
       }),
     );
 
@@ -1050,20 +940,10 @@ describe("ArtifactPanel", () => {
     // Seed latestVersionCache via an existing artifact without ever opening Versions.
     const view = renderPanel();
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
-        latestArtifact: {
-          createdAt: "2026-06-07T12:00:00.000Z",
-          payload: { newest: true },
-          stageSlug: "build",
-          version: 3,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
+        latestArtifact: newestArtifact,
       }),
     );
 
@@ -1162,20 +1042,10 @@ describe("ArtifactPanel", () => {
 
     const view = renderPanel();
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
-        latestArtifact: {
-          createdAt: "2026-06-07T12:00:00.000Z",
-          payload: { newest: true },
-          stageSlug: "build",
-          version: 3,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
+        latestArtifact: newestArtifact,
       }),
     );
 
@@ -1185,41 +1055,15 @@ describe("ArtifactPanel", () => {
 
     // Switch away while author refresh is still pending — unmounts the keyed stage
     // panel while the parent metadata cache retains the optimistic "Agent" row.
-    view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Plan formatted"),
-        initialFormattedArtifactKey: `${SESSION_ID}:plan:1`,
-        isDrafting: false,
-        latestArtifact: {
-          createdAt: "2026-06-07T09:00:00.000Z",
-          payload: "# Plan",
-          stageSlug: "plan",
-          version: 1,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "plan",
-      }),
-    );
+    view.rerender(planPanel);
     await waitFor(() => expect(screen.getByText("Plan formatted")).toBeTruthy());
 
     allowAuthoritativeAuthor = true;
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
-        latestArtifact: {
-          createdAt: "2026-06-07T12:00:00.000Z",
-          payload: { newest: true },
-          stageSlug: "build",
-          version: 3,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
+        latestArtifact: newestArtifact,
       }),
     );
 
@@ -1243,31 +1087,15 @@ describe("ArtifactPanel", () => {
     await screen.findByRole("button", { name: /Version 2/i });
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Latest formatted"),
-        initialFormattedArtifactKey: `${SESSION_ID}:build:2`,
-        isDrafting: false,
-        latestArtifact,
-        loadLatest: true,
+      panel({
         rejectionCount: 1,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
     expect(await screen.findByText("Changes requested")).toBeTruthy();
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Latest formatted"),
-        initialFormattedArtifactKey: `${SESSION_ID}:build:2`,
-        isDrafting: false,
-        latestArtifact,
-        loadLatest: true,
+      panel({
         rejectionCount: 0,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
 
@@ -1290,18 +1118,7 @@ describe("ArtifactPanel", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Versions" }));
     await screen.findByRole("button", { name: /Version 2/i });
 
-    view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Latest formatted"),
-        initialFormattedArtifactKey: `${SESSION_ID}:build:2`,
-        isDrafting: false,
-        latestArtifact,
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
-      }),
-    );
+    view.rerender(panel());
 
     // Rerender without rejectionCount still must not invent a marker.
     expect(screen.queryByText("Changes requested")).toBeNull();
@@ -1329,37 +1146,13 @@ describe("ArtifactPanel", () => {
     expect(screen.queryByText("Changes requested")).toBeNull();
 
     // Leave the current stage — keyed panel unmounts; metadata cache stays.
-    view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Plan formatted"),
-        initialFormattedArtifactKey: `${SESSION_ID}:plan:1`,
-        isDrafting: false,
-        latestArtifact: {
-          createdAt: "2026-06-07T09:00:00.000Z",
-          payload: "# Plan",
-          stageSlug: "plan",
-          version: 1,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "plan",
-      }),
-    );
+    view.rerender(planPanel);
     await screen.findByText("Plan formatted");
 
     // Reject landed on the current stage while this panel was unmounted.
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Latest formatted"),
-        initialFormattedArtifactKey: `${SESSION_ID}:build:2`,
-        isDrafting: false,
-        latestArtifact,
-        loadLatest: true,
+      panel({
         rejectionCount: 1,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
 
@@ -1416,37 +1209,15 @@ describe("ArtifactPanel", () => {
     await screen.findByRole("button", { name: /Version 2/i });
     expect(screen.queryByText("Changes requested")).toBeNull();
 
-    view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Plan formatted"),
-        initialFormattedArtifactKey: `${SESSION_ID}:plan:1`,
-        isDrafting: false,
-        latestArtifact: {
-          createdAt: "2026-06-07T09:00:00.000Z",
-          payload: "# Plan",
-          stageSlug: "plan",
-          version: 1,
-        },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "plan",
-      }),
-    );
+    view.rerender(planPanel);
     await screen.findByText("Plan formatted");
 
     // Two rejections landed while away (v2 rejected → v3 produced → v3 rejected).
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Latest formatted"),
+      panel({
         initialFormattedArtifactKey: `${SESSION_ID}:build:3`,
-        isDrafting: false,
         latestArtifact: v3,
-        loadLatest: true,
         rejectionCount: 2,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
 
@@ -1514,16 +1285,8 @@ describe("ArtifactPanel", () => {
     const view = renderPanel({ persistStageInUrl: false, stageSlug: "land" });
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
-        initialFormattedArtifact: createElement("div", null, "Latest formatted"),
-        initialFormattedArtifactKey: `${SESSION_ID}:build:2`,
-        isDrafting: false,
-        latestArtifact,
-        loadLatest: true,
+      panel({
         persistStageInUrl: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
 
@@ -1551,14 +1314,12 @@ describe("ArtifactPanel", () => {
     const view = renderPanel();
 
     view.rerender(
-      createElement(ArtifactPanel, {
+      panel({
         emptyText: "This stage has not started yet.",
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
         latestArtifact: null,
         loadLatest: false,
-        sessionId: SESSION_ID,
         stageSlug: "land",
       }),
     );
@@ -1651,26 +1412,19 @@ describe("ArtifactPanel", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
         latestArtifact: null,
         loadLatest: false,
-        sessionId: SESSION_ID,
         stageSlug: "land",
       }),
     );
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
         latestArtifact: null,
-        loadLatest: true,
-        sessionId: SESSION_ID,
         stageSlug: "plan",
       }),
     );
@@ -1712,35 +1466,26 @@ describe("ArtifactPanel", () => {
     expect(await screen.findByText("Old version one")).toBeTruthy();
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
-        isDrafting: false,
         latestArtifact: null,
         loadLatest: false,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
     expect(await screen.findByText("No artifact recorded for this stage.")).toBeTruthy();
 
     view.rerender(
-      createElement(ArtifactPanel, {
-        emptyText: "No artifact recorded for this stage.",
+      panel({
         initialFormattedArtifact: null,
         initialFormattedArtifactKey: null,
         isAwaitingReview: true,
-        isDrafting: false,
         latestArtifact: {
           createdAt: "2026-06-07T12:30:00.000Z",
           payload: "# Replacement version one",
           stageSlug: "build",
           version: 1,
         },
-        loadLatest: true,
-        sessionId: SESSION_ID,
-        stageSlug: "build",
       }),
     );
 
@@ -1964,20 +1709,16 @@ describe("phone artifact toolbar", () => {
     };
     const content = (stage: "build" | "plan") => {
       const artifact = stage === "build" ? buildArtifact : planArtifact;
-      return createElement(ArtifactPanel, {
+      return panel({
         currentArtifactId: artifact.id,
-        emptyText: "No artifact recorded for this stage.",
         initialFormattedArtifact: createElement(
           "div",
           { className: "artifact-content" },
           createElement("h1", null, stage === "build" ? "Build" : "Plan"),
         ),
         initialFormattedArtifactKey: `${SESSION_ID}:${stage}:id:${artifact.id}`,
-        isDrafting: false,
         latestArtifact: artifact,
-        loadLatest: true,
         onHeadingsChange,
-        sessionId: SESSION_ID,
         stageSlug: stage,
       });
     };

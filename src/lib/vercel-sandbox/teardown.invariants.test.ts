@@ -123,10 +123,9 @@ describe("workspace sandbox teardown", () => {
                 ? { connection: { credentials: {}, provider, revision: "current" } }
                 : null,
           );
-          const earlier = connected.length ? earlierRows : 0;
           const all = [
             // Older rows fill whole pages in front of the generated ones.
-            ...Array.from({ length: earlier }, (_, index) => ({
+            ...Array.from({ length: earlierRows }, (_, index) => ({
               ageDays: 90,
               provider: connected[0]!,
               receipt: false,

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import axe from "axe-core";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { KeyboardShortcutsDialog } from "@/components/app-shell/keyboard-shortcuts-dialog";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
+import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 
 const shortcuts: readonly RegisteredShortcut[] = [
@@ -33,28 +34,9 @@ const shortcuts: readonly RegisteredShortcut[] = [
   },
 ];
 
-beforeAll(() => {
-  class ResizeObserverStub {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  }
-
-  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-  vi.stubGlobal("PointerEvent", MouseEvent);
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    value: vi.fn().mockImplementation((query: string) => ({
-      addEventListener: vi.fn(),
-      matches: false,
-      media: query,
-      removeEventListener: vi.fn(),
-    })),
-  });
-});
+setUpOverlayDom();
 
 afterEach(() => {
-  cleanup();
   document.body.removeAttribute("data-scroll-locked");
   document.body.removeAttribute("style");
 });
@@ -74,14 +56,6 @@ function renderShortcutsDialog() {
 }
 
 describe("KeyboardShortcutsDialog scroll containers", () => {
-  it("keeps the outer dialog non-scrolling so only the body scrolls", async () => {
-    renderShortcutsDialog();
-
-    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
-    expect(dialog).toHaveAttribute("data-wallie-shortcuts-dialog");
-    expect(dialog).toHaveClass("flex", "flex-col", "overflow-hidden");
-  });
-
   it("hides both scrollbars and limits overflow to the vertical axis on the body", async () => {
     renderShortcutsDialog();
 

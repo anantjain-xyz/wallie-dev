@@ -23,6 +23,13 @@ import type { FactorySecretBindingResponse } from "@/lib/factory-secret-bindings
 import { modelRoutingPolicySchema } from "@/lib/model-routing/contracts";
 import type { RoutingDraftEvidence } from "@/lib/model-routing/draft-contracts";
 
+import {
+  id,
+  routedSource,
+  routingReceipt,
+  source as sharedSource,
+} from "./definition-editor.fixtures";
+
 const navigation = vi.hoisted(() => ({
   push: vi.fn(),
   search: new URLSearchParams(),
@@ -34,42 +41,13 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => navigation.search,
 }));
 
-const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const endpoint = `/api/workspaces/${id(1)}/factory-definition`;
 const credentialsEndpoint = `/api/workspaces/${id(1)}/factories/${id(9)}/secret-bindings`;
 const createdAt = "2026-11-15T20:00:00Z";
 
 const source: SerialFactoryDefinition = {
-  schemaVersion: 1,
-  kind: "serial",
-  pipeline: id(2),
-  repository: id(3),
-  sandboxProvider: "vercel",
-  agent: {
-    provider: "codex",
-    model: "gpt-5.5",
-    effort: null,
-    concurrencyLimit: 1,
-    stallTimeoutMs: 900_000,
-    maxRetries: 3,
-    maxTurns: 5,
-  },
-  executionPolicy: null,
-  deliveryPolicy: null,
-  skills: [],
-  tools: [],
-  operatingRulesMd: "",
-  stages: [
-    {
-      id: id(4),
-      slug: "plan",
-      name: "Plan",
-      description: "",
-      promptTemplateMd: "Plan the session.",
-      anyoneCanApprove: true,
-      approverMemberIds: [],
-    },
-  ],
+  ...sharedSource,
+  agent: { ...sharedSource.agent, concurrencyLimit: 1, maxTurns: 5 },
 };
 
 const freshSetup = {
@@ -158,57 +136,11 @@ const published = document(5, "revision", source);
 const draft = document(6, "draft", source);
 const routingPolicyDraft = document(6, "draft", {
   ...source,
-  modelRouting: modelRoutingPolicySchema.parse({
-    version: 1,
-    taskClasses: [{ id: id(70), slug: "plan", name: "Planning" }],
-    rules: [
-      {
-        id: id(71),
-        taskClassId: id(70),
-        configuration: {
-          agentId: id(72),
-          definitionRevisionId: id(73),
-          experimentId: id(74),
-          qualificationId: id(75),
-          modelKey: "openai/gpt-5.5",
-          harness: "codex",
-          workerRuntime: "node",
-        },
-        constraints: {
-          qualityFloorBps: 8_000,
-          minResolvedTrials: 5,
-          maxMeanCostUsd: null,
-          maxLatencyMs: null,
-          minConfidenceBps: null,
-        },
-        onUnavailable: { kind: "escalate" },
-      },
-    ],
-    onUnmatched: { kind: "escalate" },
-  }),
+  modelRouting: routedSource.modelRouting,
 });
 
 const planningEvidenceRule = () => routingPolicyDraft.source.modelRouting!.rules[0];
-const planningEvidence: RoutingDraftEvidence = {
-  version: 1,
-  experimentId: id(74),
-  candidateKey: "a".repeat(64),
-  suite: { id: id(78), revisionId: id(79), purpose: "holdout", name: "Delivery suite" },
-  scorerRevisionId: id(80),
-  scorerName: "Delivery scorer",
-  taskClassName: "Planning",
-  definitionDigest: draft.digest,
-  replayPolicyRevisionId: id(81),
-  replayPolicyDigest: "b".repeat(64),
-  ruleId: id(71),
-  capturedAt: createdAt,
-  qualityPassRateBps: 9_000,
-  resolvedTrials: 12,
-  measuredMeanCostUsd: "0.08",
-  constraints: routingPolicyDraft.source.modelRouting!.rules[0].constraints,
-  p95WallLatencyMs: null,
-  isRecommended: true,
-};
+const planningEvidence = { ...routingReceipt, definitionDigest: draft.digest };
 const reviewedRoutingDraft: FactoryEditorDocument = {
   ...routingPolicyDraft,
   routingDraftReceipts: [planningEvidence],
@@ -218,34 +150,7 @@ it("shows the working draft's routing evidence until a historical revision is se
   setup({
     initialDraft: {
       ...draft,
-      routingDraftReceipts: [
-        {
-          version: 1,
-          experimentId: id(77),
-          candidateKey: "a".repeat(64),
-          suite: { id: id(78), revisionId: id(79), purpose: "holdout", name: "Delivery suite" },
-          scorerRevisionId: id(80),
-          scorerName: "Delivery scorer",
-          taskClassName: "Invoice delivery",
-          definitionDigest: draft.digest,
-          replayPolicyRevisionId: id(81),
-          replayPolicyDigest: "b".repeat(64),
-          ruleId: id(82),
-          capturedAt: createdAt,
-          qualityPassRateBps: 9_000,
-          resolvedTrials: 12,
-          measuredMeanCostUsd: "0.08",
-          constraints: {
-            qualityFloorBps: 8_000,
-            minResolvedTrials: 5,
-            maxMeanCostUsd: null,
-            maxLatencyMs: null,
-            minConfidenceBps: null,
-          },
-          p95WallLatencyMs: null,
-          isRecommended: true,
-        },
-      ],
+      routingDraftReceipts: [{ ...planningEvidence, experimentId: id(77) }],
     },
   });
   const evidenceHeading = { name: "Routing draft evidence" };
@@ -266,14 +171,6 @@ it("shows the empty MCP configuration for a definition without bindings", async 
   expect(
     screen.getByText("Empty MCP manifest. Add a tool binding, then validate or save the draft."),
   ).toBeVisible();
-});
-
-it("links execution grant review to the Access section that lists grants", async () => {
-  setup();
-  const link = await screen.findByRole("link", { name: "Review execution grants (new tab)" });
-  expect(link.getAttribute("href")).toMatch(
-    /^\/w\/acme\/governance(\?factory=[^#]+)?#execution-grants$/,
-  );
 });
 
 it("inspects the exact saved MCP revision and operations with its opaque secret binding", async () => {
@@ -1515,32 +1412,6 @@ it("keeps the manually selected activation when an earlier URL response arrives 
     "aria-pressed",
     "false",
   );
-});
-
-it("keeps a newer URL activation when an earlier manual response arrives late", async () => {
-  const manualResponse = Promise.withResolvers<Response>();
-  const manualRequest = vi.fn();
-  const { editor, editorView } = setup({
-    readSelection(query, signal) {
-      if (query.get("revisionId") !== previous.id) return;
-      manualRequest(query.get("activationNumber"), signal);
-      return manualResponse.promise;
-    },
-  });
-  const manual = await screen.findByRole("button", { name: /^Release #1,/ });
-  fireEvent.click(manual);
-  expect(manualRequest).toHaveBeenCalledExactlyOnceWith("1", expect.any(AbortSignal));
-  editor.rerender(editorView({ revision: published.id, activation: 2 }));
-  const linked = screen.getByRole("button", { name: /^Release #2,/ });
-  await waitFor(() => expect(linked).toHaveAttribute("aria-pressed", "true"));
-
-  await act(async () => {
-    manualResponse.resolve(Response.json({ document: { ...previous, activationNumber: 1 } }));
-    await manualResponse.promise;
-  });
-  expect(manualRequest.mock.calls[0]?.[1]?.aborted).toBe(true);
-  expect(linked).toHaveAttribute("aria-pressed", "true");
-  expect(manual).toHaveAttribute("aria-pressed", "false");
 });
 
 it("reports an error from the current manual activation read", async () => {

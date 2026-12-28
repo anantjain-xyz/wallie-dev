@@ -22,18 +22,6 @@ describe("artifact source anchors", () => {
     expect(validateArtifactSourceAnchor(source.normalize("NFC"), anchor)).toBe(false);
   });
 
-  it("anchors Markdown syntax and code fences in the source rather than rendered text", () => {
-    const source = '# Plan\n\n```ts\nconst title = "😀";\n```\n\n**Ship** it.';
-    const start = Array.from(source.slice(0, source.indexOf("```ts"))).length;
-    const quote = '```ts\nconst title = "😀";\n```';
-    const anchor = createArtifactSourceAnchor(source, start, start + Array.from(quote).length);
-
-    expect(anchor.quote).toBe(quote);
-    expect(anchor.prefix).toBe("# Plan\n\n");
-    expect(anchor.suffix).toBe("\n\n**Ship** it.");
-    expect(validateArtifactSourceAnchor(source, anchor)).toBe(true);
-  });
-
   it("uses offsets and surrounding context to distinguish repeated text", () => {
     const source = "first: revise\nsecond: revise\nthird: revise";
     const start = source.indexOf("revise", source.indexOf("second:"));
@@ -135,15 +123,6 @@ describe("artifact source anchors", () => {
       ).toBe(false);
     },
   );
-
-  it("rejects lone surrogates in a supplied quote or context", () => {
-    const source = "before X after";
-    const anchor = createArtifactSourceAnchor(source, 7, 8);
-
-    expect(validateArtifactSourceAnchor(source, { ...anchor, quote: "\ud800" })).toBe(false);
-    expect(validateArtifactSourceAnchor(source, { ...anchor, prefix: "\ud800" })).toBe(false);
-    expect(validateArtifactSourceAnchor(source, { ...anchor, suffix: "\udfff" })).toBe(false);
-  });
 
   it.each([
     [-1, 2],

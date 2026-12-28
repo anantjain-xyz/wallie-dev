@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { emailCodeAuthCookieName } from "@/lib/auth-email-code-cookie";
 
@@ -66,6 +66,10 @@ function createDigitCodeRequest(input: { digits: string[]; email: string; next?:
 }
 
 describe("POST /auth/code", () => {
+  beforeEach(() => {
+    mocked.createSupabaseServerClient.mockResolvedValue({ auth: { verifyOtp: mocked.verifyOtp } });
+  });
+
   afterEach(() => {
     mocked.createSupabaseServerClient.mockReset();
     mocked.ensureProfileForUser.mockReset();
@@ -77,11 +81,6 @@ describe("POST /auth/code", () => {
   it("verifies email OTP codes and redirects to the requested path", async () => {
     const user = { id: "user-123" };
 
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: {
-        verifyOtp: mocked.verifyOtp,
-      },
-    });
     mocked.verifyOtp.mockResolvedValue({ error: null });
     mocked.getSupabaseUserOrNull.mockResolvedValue(user);
 
@@ -107,11 +106,6 @@ describe("POST /auth/code", () => {
   it("defers profile seeding when an email code redirects to invitation acceptance", async () => {
     const user = { id: "user-123" };
 
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: {
-        verifyOtp: mocked.verifyOtp,
-      },
-    });
     mocked.verifyOtp.mockResolvedValue({ error: null });
     mocked.getSupabaseUserOrNull.mockResolvedValue(user);
 
@@ -129,11 +123,6 @@ describe("POST /auth/code", () => {
   });
 
   it("accepts pasted codes with spaces", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: {
-        verifyOtp: mocked.verifyOtp,
-      },
-    });
     mocked.verifyOtp.mockResolvedValue({ error: null });
     mocked.getSupabaseUserOrNull.mockResolvedValue(null);
     mocked.resolveAuthenticatedHomePath.mockResolvedValue("/onboarding/workspace");
@@ -155,11 +144,6 @@ describe("POST /auth/code", () => {
   });
 
   it("accepts codes submitted as separate OTP digits", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: {
-        verifyOtp: mocked.verifyOtp,
-      },
-    });
     mocked.verifyOtp.mockResolvedValue({ error: null });
     mocked.getSupabaseUserOrNull.mockResolvedValue(null);
     mocked.resolveAuthenticatedHomePath.mockResolvedValue("/onboarding/workspace");
@@ -201,11 +185,6 @@ describe("POST /auth/code", () => {
   });
 
   it("keeps expired codes in a retryable login state without exposing provider details", async () => {
-    mocked.createSupabaseServerClient.mockResolvedValue({
-      auth: {
-        verifyOtp: mocked.verifyOtp,
-      },
-    });
     mocked.verifyOtp.mockResolvedValue({
       error: { message: "Token has expired or is invalid" },
     });
@@ -241,7 +220,6 @@ describe("POST /auth/code", () => {
       `${emailCodeAuthCookieName}=new%40example.com`,
     );
 
-    mocked.createSupabaseServerClient.mockResolvedValue({ auth: { verifyOtp: mocked.verifyOtp } });
     mocked.verifyOtp.mockResolvedValue({ error: { message: "Token has expired or is invalid" } });
     const rejected = new URL(
       (

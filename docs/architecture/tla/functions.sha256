@@ -24,7 +24,7 @@ b50b6feb9202f1e0d7f6c231940cca1a09c5da37749f85286bcf133a460ca5c4  internal.promo
 acd98af4fd3be8e0dd29d894e61935ec8a0a53b3b98a1fcce95b06b5b7af8816  internal.hold_session_pending_review(uuid)
 a4390e5a226e7568ec6fd2cc3b5f7ae21889f764a07e804104e6ce8b885aa757  public.finish_session_pr_sync(uuid,uuid,text,text,integer,text,text,boolean,text,timestamp with time zone,uuid)
 613879397c018769a41725112b387ece59e0eecac99aaaaaae762fdbb28ac501  internal.finish_session_pr_sync(uuid,uuid,text,text,integer,text,text,boolean,text,timestamp with time zone,uuid)
-accb963c2243ba32d6f95fd11f453f5a6eaf38c916cd9d96c4aee9b320143dca  internal.finish_session_pr_sync_before_release(uuid,uuid,text,text,integer,text,text,boolean,text,timestamp with time zone,uuid)
+8191f340b4b99019f25a57c522d9021a53d66fd1e4015bcdc2621742af1f9ccf  internal.finish_session_pr_sync_before_release(uuid,uuid,text,text,integer,text,text,boolean,text,timestamp with time zone,uuid)
 955324ab486a80778fcae488ec2d1cd85a5f61c7b673163cf35908cd03f03d98  public.fail_session_pr_sync(uuid,uuid,text,boolean,boolean)
 66be3549c917cea9db4c7ccbaceb8031d29b55c757c77cfff66549007fa8f540  internal.fail_session_pr_sync(uuid,uuid,text,boolean,boolean)
 052dcd0cbeac9f9313a0b863ee814cea0ebed1fb78e7b675f34a06cfffd9693d  public.release_session_review_hold(uuid,uuid,uuid,uuid)

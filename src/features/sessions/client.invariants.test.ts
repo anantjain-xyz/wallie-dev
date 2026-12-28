@@ -163,7 +163,7 @@ describe("createSessionFromClient", () => {
   // Fix: 602aa53a (#925)
   it("reports a refusal as final for every 4xx answer but a timeout, a request conflict included, and as unconfirmed for every other failure", async () => {
     const status = fc.oneof(
-      fc.constantFrom(400, 403, 404, 408, 409, 422, 429, 500, 502, 503),
+      fc.constantFrom(400, 401, 403, 404, 408, 409, 422, 429, 500, 502, 503),
       fc.integer({ max: 599, min: 400 }),
     );
     await fc.assert(

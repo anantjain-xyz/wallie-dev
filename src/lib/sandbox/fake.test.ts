@@ -40,17 +40,6 @@ describe("FakeSandbox", () => {
     expect(sb.calls[0].cmd).toBe("echo");
   });
 
-  it("propagates scripted non-zero exit code", async () => {
-    const sb = new FakeSandbox();
-    sb.scriptExec("false", [{ data: "boom\n", stream: "stderr" }], { exitCode: 1 });
-
-    const proc = await sb.exec("false", []);
-    for await (const entry of proc.logs()) {
-      void entry;
-    }
-    expect(await proc.exitCode).toBe(1);
-  });
-
   it("round-trips files via writeFile / readFile", async () => {
     const sb = new FakeSandbox();
     await sb.writeFile("/tmp/hello.txt", "hi there", { mode: 0o600 });

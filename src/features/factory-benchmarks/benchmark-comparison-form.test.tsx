@@ -75,11 +75,10 @@ function chooseCandidateRevision() {
   choose(candidate.getByRole("combobox", { name: "Factory revision" }), /Plan → Validate/);
 }
 
-it("retains the reviewable suite revision and blocks a changed digest until intentionally reselected", async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
-    const command = JSON.parse(String(init?.body));
-    return Response.json({
-      experimentId: command.experimentId,
+function savePlan({ eligible, leftOut }: { eligible: number; leftOut: number }) {
+  return vi.fn<typeof globalThis.fetch>(async (_input, init) =>
+    Response.json({
+      experimentId: JSON.parse(String(init?.body)).experimentId,
       suiteRevisionId: scope.suiteRevisionId,
       policyRevisionId: options.policies[0].id,
       repetitions: 3,
@@ -87,10 +86,14 @@ it("retains the reviewable suite revision and blocks a changed digest until inte
       candidateCount: 2,
       expectedTrialCount: 12,
       materializedTrialCount: 12,
-      eligibleTrialCount: 6,
-      ineligibleTrialCount: 6,
-    });
-  });
+      eligibleTrialCount: eligible,
+      ineligibleTrialCount: leftOut,
+    }),
+  );
+}
+
+it("retains the reviewable suite revision and blocks a changed digest until intentionally reselected", async () => {
+  const fetch = savePlan({ eligible: 6, leftOut: 6 });
   vi.stubGlobal("fetch", fetch);
   const { rerender } = render(<BenchmarkComparisonForm {...scope} options={options} />);
   const baseline = within(screen.getByRole("group", { name: "Baseline" }));
@@ -267,24 +270,7 @@ it("blocks a single-axis candidate whose chosen axis did not change", () => {
 });
 
 it("offers the comparison, not Start trials, when every trial was left out", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof globalThis.fetch>(async (_input, init) => {
-      const command = JSON.parse(String(init?.body));
-      return Response.json({
-        experimentId: command.experimentId,
-        suiteRevisionId: scope.suiteRevisionId,
-        policyRevisionId: options.policies[0].id,
-        repetitions: 3,
-        taskCount: scope.taskCount,
-        candidateCount: 2,
-        expectedTrialCount: 12,
-        materializedTrialCount: 12,
-        eligibleTrialCount: 0,
-        ineligibleTrialCount: 12,
-      });
-    }),
-  );
+  vi.stubGlobal("fetch", savePlan({ eligible: 0, leftOut: 12 }));
   render(<BenchmarkComparisonForm {...scope} options={options} />);
   chooseCandidateRevision();
   fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
@@ -369,24 +355,7 @@ it("keeps the candidate's toolchain when the baseline revision changes", () => {
 });
 
 it("calls trials eligible and links to the comparison when the page cannot start them", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof globalThis.fetch>(async (_input, init) => {
-      const command = JSON.parse(String(init?.body));
-      return Response.json({
-        experimentId: command.experimentId,
-        suiteRevisionId: scope.suiteRevisionId,
-        policyRevisionId: options.policies[0].id,
-        repetitions: 3,
-        taskCount: scope.taskCount,
-        candidateCount: 2,
-        expectedTrialCount: 12,
-        materializedTrialCount: 12,
-        eligibleTrialCount: 6,
-        ineligibleTrialCount: 6,
-      });
-    }),
-  );
+  vi.stubGlobal("fetch", savePlan({ eligible: 6, leftOut: 6 }));
   const node = { ...profile, workerRuntime: "node" as const };
   render(<BenchmarkComparisonForm {...scope} options={{ ...options, profiles: [node] }} />);
   chooseCandidateRevision();

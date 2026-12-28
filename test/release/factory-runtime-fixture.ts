@@ -1005,7 +1005,7 @@ async function qualifyM05(
   upstream.setAccess("revoked");
   await assertDeniedRetry(toRevoke, /external document.*access_revoked/i);
   upstream.setAccess("available");
-  const correction = await correctM05Memory(viewer, workspace, priorApproval, M05_UPDATED_MEMORY);
+  const correction = await correctM05Memory(viewer, workspace, priorApproval);
   assert.notEqual(correction.contentSha256, priorApproval.contentSha256);
   await assertDeniedRetry(toCorrect, /recorded factory memory.*no longer eligible/i);
   await activate(admin, workspace, authority, pinnedModel, 4, { context: updated, tools });

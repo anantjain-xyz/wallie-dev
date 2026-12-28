@@ -77,6 +77,10 @@ describe("factory scope and selection", () => {
       kind: "factory",
       factory: managed,
     });
+    expect(resolveGovernanceFactorySelection([factory, managed], managed.id)).toEqual({
+      kind: "factory",
+      factory: managed,
+    });
     expect(resolveGovernanceFactorySelection([factory, managed], factory.id)).toEqual({
       kind: "unavailable",
     });

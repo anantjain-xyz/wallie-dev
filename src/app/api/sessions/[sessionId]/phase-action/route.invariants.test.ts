@@ -74,6 +74,13 @@ const body = (over: Row = {}): Row => ({
 const reviewBody = (action: (typeof ACTIONS)[number], over: Row = {}) =>
   body({ action, ...(action === "reject" ? { feedbackText: "Sharpen the scope." } : {}), ...over });
 
+const sentThreads = (over: Row): Row => ({
+  expectedReviewRevision: 7,
+  requestId: "e1b2c3d4-0001-4000-8000-000000000001",
+  selectedThreadIds: ["f1b2c3d4-0001-4000-8000-000000000001"],
+  ...over,
+});
+
 /** One table read. Every filter narrows the rows, as PostgREST does. */
 function query(rows: Row[], error: DbError | null) {
   let found = rows;
@@ -194,6 +201,36 @@ function matchesContract(input: unknown): input is Row {
     (input.feedbackSubmission === undefined ||
       (input.action === "reject" && matchesSubmission(input.feedbackSubmission)))
   );
+}
+
+type Failure = { code: string; kind: "error" } | { kind: "no row" } | { kind: "preparation" };
+
+/** Fails the command in the given way and checks its status and code, and that no detail leaks. */
+async function expectOwnAnswer(
+  sent: Row,
+  answers: Record<string, [number, string]>,
+  failure: Failure,
+  detail: string,
+) {
+  const message = `backend detail ${detail}`;
+  if (failure.kind === "preparation")
+    mocked.resolveQueuedRunConfig.mockRejectedValueOnce(new Error(message));
+  const { json, status } = await post(JSON.stringify(sent), {
+    rpcRefuses: failure.kind === "no row",
+    ...(failure.kind === "error" ? { rpcError: { code: failure.code, message } } : {}),
+  });
+  const [expectedStatus, expectedCode] =
+    failure.kind === "preparation"
+      ? [422, "mutation_failed"]
+      : failure.kind === "no row"
+        ? [409, "stale_version"]
+        : (answers[failure.code] ?? [500, "mutation_failed"]);
+  expect({ code: codeOf(json), failure, leaked: json.includes(message), status }).toEqual({
+    code: expectedCode,
+    failure,
+    leaked: false,
+    status: expectedStatus,
+  });
 }
 
 describe("POST /api/sessions/[sessionId]/phase-action", () => {
@@ -318,7 +355,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
         } catch {
           value = undefined;
         }
-        const { calls, status } = await post(sent);
+        const { calls, json, status } = await post(sent);
         // A rejection also has to say something, in a note or in the threads it selects.
         const accepted =
           matchesContract(value) &&
@@ -326,15 +363,23 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
             String(value.feedbackText ?? "").trim() !== "" ||
             (value.feedbackSubmission as { selectedThreadIds?: unknown[] } | undefined)
               ?.selectedThreadIds?.length);
-        expect({ commands: calls.length, status }).toEqual(
-          accepted ? { commands: 1, status: 200 } : { commands: 0, status: 400 },
+        expect({ code: codeOf(json), commands: calls.length, status }).toEqual(
+          accepted
+            ? { code: undefined, commands: 1, status: 200 }
+            : { code: "invalid_input", commands: 0, status: 400 },
         );
       }),
       {
         examples: [
           ["null"],
           [JSON.stringify(body({ action: "delete" }))],
-          [JSON.stringify(reviewBody("reject", { feedbackText: { text: "no" } }))],
+          ...[
+            { feedbackText: { text: "no" } },
+            { feedbackText: "x".repeat(4001) },
+            { feedbackSubmission: sentThreads({ selectedThreadIds: ["not-a-uuid"] }) },
+            { feedbackSubmission: sentThreads({ expectedReviewRevision: -1 }) },
+            { feedbackSubmission: sentThreads({ expectedReviewRevision: 1.5 }) },
+          ].map((over): [string] => [JSON.stringify(reviewBody("reject", over))]),
         ],
         numRuns: 400,
       },
@@ -390,34 +435,15 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       fc.constantFrom("08006", "57014", "P0001", "PGRST301", "XX000", "23505", "55000"),
       fc.stringMatching(/^[0-9A-Z]{5}$/),
     );
-    type Failure = { code: string; kind: "error" } | { kind: "no row" } | { kind: "preparation" };
     const refusal = fc.oneof(
       code.map((value): Failure => ({ code: value, kind: "error" })),
       fc.constant<Failure>({ kind: "no row" }),
       fc.constant<Failure>({ kind: "preparation" }),
     );
     await fc.assert(
-      fc.asyncProperty(refusal, fc.uuid(), async (failure, detail) => {
-        const message = `backend detail ${detail}`;
-        if (failure.kind === "preparation")
-          mocked.resolveQueuedRunConfig.mockRejectedValueOnce(new Error(message));
-        const { json, status } = await post(JSON.stringify(body()), {
-          rpcRefuses: failure.kind === "no row",
-          ...(failure.kind === "error" ? { rpcError: { code: failure.code, message } } : {}),
-        });
-        const [expectedStatus, expectedCode] =
-          failure.kind === "preparation"
-            ? [422, "mutation_failed"]
-            : failure.kind === "no row"
-              ? [409, "stale_version"]
-              : (answers[failure.code] ?? [500, "mutation_failed"]);
-        expect({ code: codeOf(json), failure, leaked: json.includes(message), status }).toEqual({
-          code: expectedCode,
-          failure,
-          leaked: false,
-          status: expectedStatus,
-        });
-      }),
+      fc.asyncProperty(refusal, fc.uuid(), (failure, detail) =>
+        expectOwnAnswer(body(), answers, failure, detail),
+      ),
       {
         // Every code with an answer of its own is tried on every run, and one without.
         examples: [
@@ -445,7 +471,6 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       PT409: [409, "mutation_conflict"],
       PT412: [409, "stale_version"],
     };
-    type Failure = { code: string; kind: "error" } | { kind: "no row" } | { kind: "preparation" };
     const code = fc.oneof(
       fc.constantFrom(...Object.keys(answers)),
       fc.stringMatching(/^[0-9A-Z]{5}$/),
@@ -454,27 +479,7 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       fc.asyncProperty(
         code.map((value): Failure => ({ code: value, kind: "error" })),
         fc.uuid(),
-        async (failure, detail) => {
-          const message = `backend detail ${detail}`;
-          if (failure.kind === "preparation")
-            mocked.resolveQueuedRunConfig.mockRejectedValueOnce(new Error(message));
-          const { json, status } = await post(JSON.stringify(reviewBody("reject")), {
-            rpcRefuses: failure.kind === "no row",
-            ...(failure.kind === "error" ? { rpcError: { code: failure.code, message } } : {}),
-          });
-          const [expectedStatus, expectedCode] =
-            failure.kind === "preparation"
-              ? [422, "mutation_failed"]
-              : failure.kind === "no row"
-                ? [409, "stale_version"]
-                : (answers[failure.code] ?? [500, "mutation_failed"]);
-          expect({ code: codeOf(json), failure, leaked: json.includes(message), status }).toEqual({
-            code: expectedCode,
-            failure,
-            leaked: false,
-            status: expectedStatus,
-          });
-        },
+        (failure, detail) => expectOwnAnswer(reviewBody("reject"), answers, failure, detail),
       ),
       {
         examples: [

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { registryResponses } from "./registry-responses.fixtures";
+
 type Options = Record<string, string>;
 type Call = {
   command: string;
@@ -57,7 +59,6 @@ const revision = "a".repeat(40);
 const image = "supabase/postgres:17.6.1.136";
 const repository = "wallie-staging/supabase-postgres";
 const repositoryUrl = `${account}.dkr.ecr.${region}.amazonaws.com/${repository}`;
-const repositoryArn = `arn:aws:ecr:${region}:${account}:repository/${repository}`;
 const sha = (bytes: Buffer) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 const child = Buffer.from(
   JSON.stringify({
@@ -124,31 +125,7 @@ function harness() {
     SessionToken: "synthetic-session-token",
     Expiration: "2026-09-25T02:00:00Z",
   };
-  const identity = {
-    Account: account,
-    Arn: `arn:aws:iam::${account}:user/wallie-local`,
-    UserId: "AIDAABCDEFGHIJKLMNOPQ",
-  };
-  const repo = {
-    repositoryName: repository,
-    repositoryUri: repositoryUrl,
-    repositoryArn,
-    registryId: account,
-    imageTagMutability: "IMMUTABLE",
-    imageScanningConfiguration: { scanOnPush: true },
-    encryptionConfiguration: { encryptionType: "AES256" },
-  };
-  const effective = {
-    failures: [],
-    scanningConfigurations: [
-      {
-        repositoryName: repository,
-        repositoryArn,
-        scanOnPush: true,
-        scanFrequency: "SCAN_ON_PUSH",
-      },
-    ],
-  };
+  const { effective, identity, registryScan, repo, tags } = registryResponses(repository);
   const scan = {
     registryId: account,
     repositoryName: repository,
@@ -207,16 +184,9 @@ function harness() {
       if (operation === "describe-repositories")
         return JSON.stringify({ repositories: [overrides.repo ?? repo] });
       if (operation === "list-tags-for-resource")
-        return JSON.stringify({
-          tags: overrides.tags ?? [{ Key: "WallieStack", Value: "wallie-staging-registry" }],
-        });
+        return JSON.stringify({ tags: overrides.tags ?? tags });
       if (operation === "get-registry-scanning-configuration")
-        return JSON.stringify(
-          overrides.registryScan ?? {
-            registryId: account,
-            scanningConfiguration: { scanType: "BASIC" },
-          },
-        );
+        return JSON.stringify(overrides.registryScan ?? registryScan);
       if (operation === "batch-get-repository-scanning-configuration")
         return JSON.stringify(overrides.effective ?? effective);
       if (operation === "describe-images") {
@@ -240,10 +210,8 @@ function harness() {
         });
       }
       if (operation === "get-login-password") return "synthetic-ecr-token";
-      if (operation === "describe-image-scan-findings") {
-        if (overrides.scanError) throw awsError(String(overrides.scanError));
+      if (operation === "describe-image-scan-findings")
         return JSON.stringify(overrides.scan ?? scan);
-      }
     }
     throw new Error(`unexpected command ${command} ${args.join(" ")}`);
   };
@@ -272,14 +240,21 @@ function harness() {
   return {
     directory,
     calls,
+    credentials,
     overrides,
     dependencies,
+    scan,
     setSourceIndex: (bytes: Buffer) => (sourceIndex = bytes),
     setSourceChild: (bytes: Buffer) => (sourceChild = bytes),
     setDestinationIndex: (bytes: Buffer) => (destinationIndex = bytes),
     setDestinationChild: (bytes: Buffer) => (destinationChild = bytes),
   };
 }
+
+const mirrorFailure = (h: ReturnType<typeof harness>) =>
+  mirrorPostgresImage(base, h.dependencies).catch(
+    (failure: Error & { receiptPath?: string }) => failure,
+  ) as Promise<Error & { receiptPath?: string }>;
 
 describe("PostgreSQL ECR image mirror", () => {
   it("accepts only bounded account, region, reviewed revision, and temporary profile inputs", () => {
@@ -434,13 +409,7 @@ describe("PostgreSQL ECR image mirror", () => {
 
   it("uses a fresh ECR token for a bounded copy that outlives 15-minute AWS credentials", async () => {
     const h = harness();
-    const beforeCopy = {
-      Version: 1,
-      AccessKeyId: "synthetic-temporary-key",
-      SecretAccessKey: "synthetic-temporary-secret",
-      SessionToken: "synthetic-session-token",
-      Expiration: "2026-09-25T00:15:00Z",
-    };
+    const beforeCopy = { ...h.credentials, Expiration: "2026-09-25T00:15:00Z" };
     const afterCopy = {
       ...beforeCopy,
       AccessKeyId: "renewed-temporary-key",
@@ -477,13 +446,7 @@ describe("PostgreSQL ECR image mirror", () => {
 
   it("requires more than 150 seconds of credentials before any AWS call or upload", async () => {
     const h = harness();
-    h.overrides.credentials = {
-      Version: 1,
-      AccessKeyId: "synthetic-temporary-key",
-      SecretAccessKey: "synthetic-temporary-secret",
-      SessionToken: "synthetic-session-token",
-      Expiration: "2026-09-25T00:02:30Z",
-    };
+    h.overrides.credentials = { ...h.credentials, Expiration: "2026-09-25T00:02:30Z" };
     await expect(mirrorPostgresImage(base, h.dependencies)).rejects.toThrow("expire too soon");
     expect(h.calls.filter((call) => call.command === "aws").map((call) => call.args[1])).toEqual([
       "export-credentials",
@@ -495,17 +458,9 @@ describe("PostgreSQL ECR image mirror", () => {
 
   it("leaves an unverified receipt and does not retry when credentials cannot renew after copy", async () => {
     const h = harness();
-    h.overrides.credentials = {
-      Version: 1,
-      AccessKeyId: "synthetic-temporary-key",
-      SecretAccessKey: "synthetic-temporary-secret",
-      SessionToken: "synthetic-session-token",
-      Expiration: "2026-09-25T00:15:00Z",
-    };
+    h.overrides.credentials = { ...h.credentials, Expiration: "2026-09-25T00:15:00Z" };
     h.overrides.copyDurationMs = 20 * 60_000;
-    const error = (await mirrorPostgresImage(base, h.dependencies).catch(
-      (failure: Error & { receiptPath?: string }) => failure,
-    )) as Error & { receiptPath?: string };
+    const error = await mirrorFailure(h);
     expect(error.message).toContain("unexpired temporary session credentials");
     expect(error.receiptPath).toBeDefined();
     expect(JSON.parse(readFileSync(error.receiptPath!, "utf8"))).toMatchObject({
@@ -522,9 +477,7 @@ describe("PostgreSQL ECR image mirror", () => {
   it("leaves a private attempted receipt after a partial copy failure", async () => {
     const h = harness();
     h.overrides.copyError = true;
-    const error = (await mirrorPostgresImage(base, h.dependencies).catch(
-      (failure: Error & { receiptPath?: string }) => failure,
-    )) as Error & { receiptPath?: string };
+    const error = await mirrorFailure(h);
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toContain("copy failed");
     expect(error.receiptPath).toBeDefined();
@@ -533,14 +486,14 @@ describe("PostgreSQL ECR image mirror", () => {
     expect(receipt.error).toContain("copy failed");
   });
 
-  it("fails closed if ECR changes the index or amd64 child after copy", async () => {
+  it.each(["index", "child"])("fails closed if ECR changes the %s after copy", async (part) => {
     const h = harness();
-    h.setDestinationChild(Buffer.concat([child, Buffer.from("\n")]));
-    const error = (await mirrorPostgresImage(base, h.dependencies).catch(
-      (failure: Error & { receiptPath?: string }) => failure,
-    )) as Error & { receiptPath?: string };
+    const changed = (bytes: Buffer) => Buffer.concat([bytes, Buffer.from("\n")]);
+    if (part === "index") h.setDestinationIndex(changed(index));
+    else h.setDestinationChild(changed(child));
+    const error = await mirrorFailure(h);
     expect(error).toBeInstanceOf(Error);
-    expect(error.message).toContain("child bytes");
+    expect(error.message).toContain(`${part} bytes`);
     expect(JSON.parse(readFileSync(error.receiptPath!, "utf8")).deployable).toBe(false);
     expect(
       h.calls.some(
@@ -552,18 +505,13 @@ describe("PostgreSQL ECR image mirror", () => {
   it("records a HIGH finding as blocked after confirming the copied digest", async () => {
     const h = harness();
     h.overrides.scan = {
-      registryId: account,
-      repositoryName: repository,
-      imageId: { imageDigest: childDigest },
-      imageScanStatus: { status: "COMPLETE" },
+      ...h.scan,
       imageScanFindings: {
         imageScanCompletedAt: "2026-09-25T00:00:15Z",
         findingSeverityCounts: { HIGH: 1 },
       },
     };
-    const error = (await mirrorPostgresImage(base, h.dependencies).catch(
-      (failure: Error & { receiptPath?: string }) => failure,
-    )) as Error & { receiptPath?: string };
+    const error = await mirrorFailure(h);
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toContain("HIGH or CRITICAL");
     const receipt = JSON.parse(readFileSync(error.receiptPath!, "utf8"));
@@ -582,9 +530,7 @@ describe("PostgreSQL ECR image mirror", () => {
       Arn: `arn:aws:iam::${account}:user/other-user`,
       UserId: "AIDAABCDEFGHIJKLMNOPR",
     };
-    const error = (await mirrorPostgresImage(base, h.dependencies).catch(
-      (failure: Error & { receiptPath?: string }) => failure,
-    )) as Error & { receiptPath?: string };
+    const error = await mirrorFailure(h);
     expect(error.message).toContain("AWS identity changed");
     expect(JSON.parse(readFileSync(error.receiptPath!, "utf8"))).toMatchObject({
       uploadStatus: "confirmed",
@@ -596,18 +542,13 @@ describe("PostgreSQL ECR image mirror", () => {
   it("does not accept a stale completed scan for an existing child digest", async () => {
     const h = harness();
     h.overrides.scan = {
-      registryId: account,
-      repositoryName: repository,
-      imageId: { imageDigest: childDigest },
-      imageScanStatus: { status: "COMPLETE" },
+      ...h.scan,
       imageScanFindings: {
         imageScanCompletedAt: "2026-09-24T23:59:59Z",
         findingSeverityCounts: {},
       },
     };
-    const error = (await mirrorPostgresImage(base, h.dependencies).catch(
-      (failure: Error & { receiptPath?: string }) => failure,
-    )) as Error & { receiptPath?: string };
+    const error = await mirrorFailure(h);
     expect(error.message).toContain("timed out");
     expect(JSON.parse(readFileSync(error.receiptPath!, "utf8"))).toMatchObject({
       digest: indexDigest,

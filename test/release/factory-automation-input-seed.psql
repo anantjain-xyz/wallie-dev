@@ -75,7 +75,7 @@ select jsonb_build_object(
   'grant', jsonb_build_object('id', approved.id, 'version', approved.version),
   'rules', (select jsonb_object_agg(label, jsonb_build_object('automationId', automation_id, 'revisionId', revision_id))
     from automation_input_rules),
-  'linear', jsonb_build_object('linkedSessionId', pg_temp.op651_id(201), 'issueId', pg_temp.op651_id(202),
+  'linear', jsonb_build_object('issueId', pg_temp.op651_id(202),
     'identifier', 'INPUT-' || current_setting('wallie.op651_fixture_namespace'), 'teamId', 'platform',
     'baselineStateId', 'qualification-backlog', 'targetStateId', 'in-progress'),
   'scheduledFor', fixture_time.scheduled_for

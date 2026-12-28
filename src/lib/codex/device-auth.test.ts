@@ -80,35 +80,12 @@ import {
   startCodexDeviceAuthFlow,
 } from "@/lib/codex/device-auth";
 
+import { DeviceAuthWorld, FLOWS, type DeviceAuthFlowRow } from "./device-auth.fixtures";
+
 const connection = {
   credentials: { projectId: "prj_workspace", teamId: "team_workspace", token: "vca_workspace" },
   provider: "vercel" as const,
   revision: "vercel-revision-1",
-};
-
-type FlowRow = {
-  account_email: string | null;
-  account_id: string | null;
-  auth_cache_last_refresh: string | null;
-  canceled_at: string | null;
-  command_id: string;
-  completed_at: string | null;
-  created_at: string;
-  encrypted_auth_json: string | null;
-  error: string | null;
-  expires_at: string;
-  id: string;
-  instructions: string | null;
-  output_tail: string | null;
-  sandbox_id: string;
-  sandbox_connection_revision?: string | null;
-  sandbox_provider?: string | null;
-  status: string;
-  updated_at: string;
-  user_code: string | null;
-  user_id: string;
-  verification_uri: string | null;
-  workspace_id?: string | null;
 };
 
 class FakeCommand {
@@ -131,153 +108,61 @@ class FakeCommand {
   wait = vi.fn(async () => this.waitResult ?? this);
 }
 
-function buildFlowRow(overrides: Partial<FlowRow>): FlowRow {
-  return {
-    account_email: null,
-    account_id: null,
-    auth_cache_last_refresh: null,
-    canceled_at: null,
+const FLOW_ID = "00000000-0000-0000-0000-000000000123";
+const signInText = "Open https://chatgpt.com/activate and enter code ABCD-EFGH\n";
+const authJson = JSON.stringify({
+  auth_mode: "chatgpt",
+  last_refresh: "2026-05-19T00:00:00.000Z",
+  tokens: {
+    access_token: "access-token-value-1234567890",
+    refresh_token: "refresh-token-value-1234567890",
+  },
+});
+
+const buildFlowRow = (values: Partial<DeviceAuthFlowRow>) =>
+  new DeviceAuthWorld().addFlow({
     command_id: "cmd-1",
-    completed_at: null,
-    created_at: "2026-05-19T00:00:00.000Z",
-    encrypted_auth_json: null,
-    error: null,
     expires_at: "2099-01-01T00:00:00.000Z",
-    id: "00000000-0000-0000-0000-000000000123",
-    instructions: null,
-    output_tail: null,
+    id: FLOW_ID,
     sandbox_id: "sandbox-1",
-    sandbox_connection_revision: null,
-    sandbox_provider: null,
-    status: "starting",
-    updated_at: "2026-05-19T00:00:00.000Z",
-    user_code: null,
-    user_id: "user-1",
-    verification_uri: null,
-    workspace_id: null,
-    ...overrides,
-  };
+    ...values,
+  });
+
+const promptedFlow = (values: Partial<DeviceAuthFlowRow> = {}) =>
+  buildFlowRow({
+    instructions: signInText.trim(),
+    status: "prompted",
+    user_code: "ABCD-EFGH",
+    verification_uri: "https://chatgpt.com/activate",
+    ...values,
+  });
+
+/** An admin client whose flow table is `rows`. */
+function buildAdminMock(rows: DeviceAuthFlowRow[]) {
+  const world = new DeviceAuthWorld();
+  world.tables[FLOWS] = rows;
+  return { from: vi.fn(world.admin.from), rpc: vi.fn(world.admin.rpc) };
 }
 
-function buildAdminMock(rows: FlowRow[]) {
-  return {
-    from: vi.fn((table: string) => {
-      if (table !== "codex_device_auth_flows") {
-        throw new Error(`unexpected table: ${table}`);
-      }
-
-      return {
-        delete: () => mutationChain(rows, null, "delete"),
-        insert: (value: Partial<FlowRow>) => ({
-          select: () => ({
-            single: async () => {
-              const row = buildFlowRow(value);
-              rows.push(row);
-              return { data: row, error: null };
-            },
-          }),
-        }),
-        select: () => selectChain(rows),
-        update: (value: Partial<FlowRow>) => mutationChain(rows, value, "update"),
-      };
-    }),
-    rpc: vi.fn(
-      async (
-        name: string,
-        args: {
-          flow_id: string;
-          target_connection_revision: string;
-          target_expires_at: string;
-          target_provider: string;
-          target_user_id: string;
-          target_workspace_id: string;
-        },
-      ) => {
-        if (name === "begin_workspace_resource_operation")
-          return { data: "resource-op", error: null };
-        if (name === "record_workspace_resource_operation") return { data: true, error: null };
-        if (name === "settle_workspace_resource_operation") return { data: null, error: null };
-        if (name !== "begin_codex_device_auth_flow") {
-          throw new Error(`unexpected RPC: ${name}`);
-        }
-        rows.push(
-          buildFlowRow({
-            command_id: "provisioning",
-            expires_at: args.target_expires_at,
-            id: args.flow_id,
-            sandbox_connection_revision: args.target_connection_revision,
-            sandbox_id: `provisioning:${args.flow_id}`,
-            sandbox_provider: args.target_provider,
-            status: "starting",
-            user_id: args.target_user_id,
-            workspace_id: args.target_workspace_id,
-          }),
-        );
-        return { data: "started", error: null };
-      },
-    ),
-  };
+function finishedCommand() {
+  const command = new FakeCommand();
+  command.exitCode = 0;
+  command.outputText = signInText;
+  return command;
 }
 
-function selectChain(rows: FlowRow[]) {
-  const filters: Array<(row: FlowRow) => boolean> = [];
-  const chain = {
-    eq(key: keyof FlowRow, value: unknown) {
-      filters.push((row) => row[key] === value);
-      return chain;
-    },
-    in(key: keyof FlowRow, values: unknown[]) {
-      filters.push((row) => values.includes(row[key]));
-      return chain;
-    },
-    lte(key: keyof FlowRow, value: string) {
-      filters.push((row) => String(row[key]) <= value);
-      return chain;
-    },
-    maybeSingle: async () => ({ data: filtered(rows, filters)[0] ?? null, error: null }),
-    then(resolve: (value: { data: FlowRow[]; error: null }) => unknown) {
-      return Promise.resolve({ data: filtered(rows, filters), error: null }).then(resolve);
-    },
+/** The Vercel sandbox every create and reconnect returns; it runs `command` and holds `authJson`. */
+function stubSandbox(command: FakeCommand) {
+  const sandbox = {
+    getCommand: vi.fn().mockResolvedValue(command),
+    name: "sandbox-1",
+    readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
+    runCommand: vi.fn().mockResolvedValue(command),
+    stop: vi.fn(),
   };
-  return chain;
-}
-
-function mutationChain(rows: FlowRow[], value: Partial<FlowRow> | null, mode: "delete" | "update") {
-  const filters: Array<(row: FlowRow) => boolean> = [];
-  const chain = {
-    eq(key: keyof FlowRow, compare: unknown) {
-      filters.push((row) => row[key] === compare);
-      return chain;
-    },
-    select: () => ({
-      single: async () => {
-        const row = filtered(rows, filters)[0] ?? null;
-        if (!row) return { data: null, error: new Error("missing row") };
-        Object.assign(row, value, { updated_at: "2026-05-19T00:01:00.000Z" });
-        return { data: row, error: null };
-      },
-      maybeSingle: async () => {
-        const row = filtered(rows, filters)[0] ?? null;
-        if (!row) return { data: null, error: null };
-        Object.assign(row, value, { updated_at: "2026-05-19T00:01:00.000Z" });
-        return { data: row, error: null };
-      },
-    }),
-    then(resolve: (value: { data: null; error: null }) => unknown) {
-      if (mode === "delete") {
-        const matched = new Set(filtered(rows, filters));
-        for (let i = rows.length - 1; i >= 0; i -= 1) {
-          if (matched.has(rows[i]!)) rows.splice(i, 1);
-        }
-      }
-      return Promise.resolve({ data: null, error: null }).then(resolve);
-    },
-  };
-  return chain;
-}
-
-function filtered(rows: FlowRow[], filters: Array<(row: FlowRow) => boolean>): FlowRow[] {
-  return rows.filter((row) => filters.every((filter) => filter(row)));
+  mocked.sandboxCreate.mockResolvedValue(sandbox);
+  mocked.sandboxGet.mockResolvedValue(sandbox);
+  return sandbox;
 }
 
 function fakeChildProcess() {
@@ -310,7 +195,7 @@ describe("Codex device auth", () => {
   });
 
   it("starts device auth in a bootstrapped sandbox and persists the flow row", async () => {
-    const rows: FlowRow[] = [];
+    const rows: DeviceAuthFlowRow[] = [];
     const admin = buildAdminMock(rows);
     const command = new FakeCommand();
     command.logChunks = [
@@ -321,15 +206,8 @@ describe("Codex device auth", () => {
         stream: "stdout",
       },
     ];
-    const sandbox = {
-      getCommand: vi.fn().mockResolvedValue(command),
-      runCommand: vi.fn().mockResolvedValue(command),
-      name: "sandbox-1",
-      stop: vi.fn(),
-    };
+    const sandbox = stubSandbox(command);
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
-    mocked.sandboxCreate.mockResolvedValue(sandbox);
-    mocked.sandboxGet.mockResolvedValue(sandbox);
 
     const snapshot = await startCodexDeviceAuthFlow({
       userId: "user-1",
@@ -337,7 +215,7 @@ describe("Codex device auth", () => {
     });
 
     expect(snapshot).toMatchObject({
-      flowId: "00000000-0000-0000-0000-000000000123",
+      flowId: FLOW_ID,
       status: "prompted",
       userCode: "ABCD-EFGH",
       verificationUri: "https://chatgpt.com/activate",
@@ -378,7 +256,7 @@ describe("Codex device auth", () => {
   });
 
   it("stops a provisioned sandbox when cancellation wins the reservation race", async () => {
-    const rows: FlowRow[] = [];
+    const rows: DeviceAuthFlowRow[] = [];
     const admin = buildAdminMock(rows);
     const command = new FakeCommand();
     const sandbox = {
@@ -420,15 +298,7 @@ describe("Codex device auth", () => {
   });
 
   it("runs and reconnects ChatGPT device auth through E2B", async () => {
-    const rows: FlowRow[] = [];
-    const authJson = JSON.stringify({
-      auth_mode: "chatgpt",
-      last_refresh: "2026-05-19T00:00:00.000Z",
-      tokens: {
-        access_token: "access-token-value-1234567890",
-        refresh_token: "refresh-token-value-1234567890",
-      },
-    });
+    const rows: DeviceAuthFlowRow[] = [];
     const filesRead = vi.fn(async (path: string) => {
       if (path.endsWith(".log")) {
         return "Open https://chatgpt.com/activate and enter code E2B1-AUTH\n";
@@ -471,7 +341,7 @@ describe("Codex device auth", () => {
       apiKey: "e2b-secret",
     });
     expect(admin.rpc).toHaveBeenCalledWith("begin_codex_device_auth_flow", {
-      flow_id: "00000000-0000-0000-0000-000000000123",
+      flow_id: FLOW_ID,
       target_connection_revision: "e2b-revision-1",
       target_expires_at: expect.any(String),
       target_provider: "e2b",
@@ -493,15 +363,7 @@ describe("Codex device auth", () => {
   });
 
   it("runs and reconnects ChatGPT device auth through Daytona", async () => {
-    const rows: FlowRow[] = [];
-    const authJson = JSON.stringify({
-      auth_mode: "chatgpt",
-      last_refresh: "2026-05-19T00:00:00.000Z",
-      tokens: {
-        access_token: "access-token-value-1234567890",
-        refresh_token: "refresh-token-value-1234567890",
-      },
-    });
+    const rows: DeviceAuthFlowRow[] = [];
     const downloadFile = vi.fn(async (path: string) => {
       if (path.endsWith(".log")) {
         return Buffer.from("Open https://chatgpt.com/activate and enter code DAYT-AUTH\n", "utf8");
@@ -574,7 +436,7 @@ describe("Codex device auth", () => {
   });
 
   it("releases the start-up sandbox handle when the sign-in command fails to launch", async () => {
-    const rows: FlowRow[] = [];
+    const rows: DeviceAuthFlowRow[] = [];
     const daytonaSandbox = {
       delete: vi.fn(),
       fs: { downloadFile: vi.fn() },
@@ -613,7 +475,7 @@ describe("Codex device auth", () => {
   });
 
   it("extracts the current Codex CLI one-time code without using banner text", async () => {
-    const rows: FlowRow[] = [];
+    const rows: DeviceAuthFlowRow[] = [];
     const admin = buildAdminMock(rows);
     const command = new FakeCommand();
     command.logChunks = [
@@ -630,15 +492,8 @@ describe("Codex device auth", () => {
         stream: "stdout",
       },
     ];
-    const sandbox = {
-      getCommand: vi.fn().mockResolvedValue(command),
-      runCommand: vi.fn().mockResolvedValue(command),
-      name: "sandbox-1",
-      stop: vi.fn(),
-    };
+    stubSandbox(command);
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
-    mocked.sandboxCreate.mockResolvedValue(sandbox);
-    mocked.sandboxGet.mockResolvedValue(sandbox);
 
     const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1", connection });
 
@@ -654,43 +509,9 @@ describe("Codex device auth", () => {
     });
   });
 
-  it("does not surface unlabeled hyphenated setup text as a device code", async () => {
-    const rows: FlowRow[] = [];
-    const admin = buildAdminMock(rows);
-    const command = new FakeCommand();
-    command.logChunks = [
-      {
-        data: "Open https://auth.openai.com/codex/device\n" + "Preparing VERIFY-DEPS-BEFORE\n",
-        stream: "stdout",
-      },
-    ];
-    const sandbox = {
-      getCommand: vi.fn().mockResolvedValue(command),
-      runCommand: vi.fn().mockResolvedValue(command),
-      name: "sandbox-1",
-      stop: vi.fn(),
-    };
-    mocked.createSupabaseAdminClient.mockReturnValue(admin);
-    mocked.sandboxCreate.mockResolvedValue(sandbox);
-    mocked.sandboxGet.mockResolvedValue(sandbox);
-
-    const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1", connection });
-
-    expect(snapshot).toMatchObject({
-      status: "prompted",
-      userCode: null,
-      verificationUri: "https://auth.openai.com/codex/device",
-    });
-    expect(rows[0]).toMatchObject({
-      status: "prompted",
-      user_code: null,
-      verification_uri: "https://auth.openai.com/codex/device",
-    });
-  });
-
   it("starts local development auth without a Vercel Sandbox", async () => {
     process.env.CODEX_DEVICE_AUTH_MODE = "local";
-    const rows: FlowRow[] = [];
+    const rows: DeviceAuthFlowRow[] = [];
     const admin = buildAdminMock(rows);
     const child = fakeChildProcess();
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
@@ -728,36 +549,13 @@ describe("Codex device auth", () => {
   });
 
   it("persists completed auth JSON durably and deletes the flow after it is consumed", async () => {
-    const rows: FlowRow[] = [
-      buildFlowRow({
-        instructions: "Open https://chatgpt.com/activate and enter code ABCD-EFGH",
-        status: "prompted",
-        user_code: "ABCD-EFGH",
-        verification_uri: "https://chatgpt.com/activate",
-      }),
-    ];
-    const authJson = JSON.stringify({
-      auth_mode: "chatgpt",
-      last_refresh: "2026-05-19T00:00:00.000Z",
-      tokens: {
-        access_token: "access-token-value-1234567890",
-        refresh_token: "refresh-token-value-1234567890",
-      },
-    });
-    const command = new FakeCommand();
-    command.exitCode = 0;
-    command.outputText = "Open https://chatgpt.com/activate and enter code ABCD-EFGH\n";
-    const sandbox = {
-      getCommand: vi.fn().mockResolvedValue(command),
-      readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
-      name: "sandbox-1",
-      stop: vi.fn(),
-    };
+    const rows: DeviceAuthFlowRow[] = [promptedFlow()];
+    const command = finishedCommand();
+    const sandbox = stubSandbox(command);
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
-    mocked.sandboxGet.mockResolvedValue(sandbox);
 
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
-      flowId: "00000000-0000-0000-0000-000000000123",
+      flowId: FLOW_ID,
       userId: "user-1",
       connection,
     });
@@ -778,7 +576,7 @@ describe("Codex device auth", () => {
     expect(sandbox.stop).toHaveBeenCalled();
 
     const consumed = await consumeAuthenticatedCodexDeviceAuthFlow({
-      flowId: "00000000-0000-0000-0000-000000000123",
+      flowId: FLOW_ID,
       userId: "user-1",
     });
 
@@ -794,7 +592,7 @@ describe("Codex device auth", () => {
 
     await expect(
       deleteCodexDeviceAuthFlow({
-        flowId: "00000000-0000-0000-0000-000000000123",
+        flowId: FLOW_ID,
         userId: "user-1",
       }),
     ).resolves.toBe(true);
@@ -802,39 +600,14 @@ describe("Codex device auth", () => {
   });
 
   it("waits for detached sandbox commands before deciding a flow is still running", async () => {
-    const rows: FlowRow[] = [
-      buildFlowRow({
-        instructions: "Open https://chatgpt.com/activate and enter code ABCD-EFGH",
-        status: "prompted",
-        user_code: "ABCD-EFGH",
-        verification_uri: "https://chatgpt.com/activate",
-      }),
-    ];
-    const authJson = JSON.stringify({
-      auth_mode: "chatgpt",
-      last_refresh: "2026-05-19T00:00:00.000Z",
-      tokens: {
-        access_token: "access-token-value-1234567890",
-        refresh_token: "refresh-token-value-1234567890",
-      },
-    });
+    const rows: DeviceAuthFlowRow[] = [promptedFlow()];
     const command = new FakeCommand();
-    command.exitCode = null;
-    const finished = new FakeCommand();
-    finished.exitCode = 0;
-    finished.outputText = "Open https://chatgpt.com/activate and enter code ABCD-EFGH\n";
-    command.waitResult = finished;
-    const sandbox = {
-      getCommand: vi.fn().mockResolvedValue(command),
-      readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
-      name: "sandbox-1",
-      stop: vi.fn(),
-    };
+    command.waitResult = finishedCommand();
+    stubSandbox(command);
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
-    mocked.sandboxGet.mockResolvedValue(sandbox);
 
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
-      flowId: "00000000-0000-0000-0000-000000000123",
+      flowId: FLOW_ID,
       userId: "user-1",
       connection,
     });
@@ -848,27 +621,15 @@ describe("Codex device auth", () => {
   });
 
   it("returns an actionable error when OpenAI rejects Codex login with payment required", async () => {
-    const rows: FlowRow[] = [
-      buildFlowRow({
-        instructions: "Open https://auth.openai.com/codex/device and enter code ABCD-EFGH",
-        status: "prompted",
-        user_code: "ABCD-EFGH",
-        verification_uri: "https://auth.openai.com/codex/device",
-      }),
-    ];
+    const rows: DeviceAuthFlowRow[] = [promptedFlow()];
     const command = new FakeCommand();
     command.exitCode = 1;
     command.outputText = "Status code 402 is not ok\n";
-    const sandbox = {
-      getCommand: vi.fn().mockResolvedValue(command),
-      name: "sandbox-1",
-      stop: vi.fn(),
-    };
+    const sandbox = stubSandbox(command);
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
-    mocked.sandboxGet.mockResolvedValue(sandbox);
 
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
-      flowId: "00000000-0000-0000-0000-000000000123",
+      flowId: FLOW_ID,
       userId: "user-1",
       connection,
     });
@@ -883,24 +644,13 @@ describe("Codex device auth", () => {
   });
 
   it("keeps sandbox polling payment failures distinct from OpenAI login failures", async () => {
-    const rows: FlowRow[] = [
-      buildFlowRow({
-        instructions: "Open https://auth.openai.com/codex/device and enter code ABCD-EFGH",
-        status: "prompted",
-        user_code: "ABCD-EFGH",
-        verification_uri: "https://auth.openai.com/codex/device",
-      }),
-    ];
-    const sandbox = {
-      getCommand: vi.fn().mockRejectedValue(new Error("Status code 402 is not ok")),
-      name: "sandbox-1",
-      stop: vi.fn(),
-    };
+    const rows: DeviceAuthFlowRow[] = [promptedFlow()];
+    const sandbox = stubSandbox(new FakeCommand());
+    sandbox.getCommand.mockRejectedValue(new Error("Status code 402 is not ok"));
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
-    mocked.sandboxGet.mockResolvedValue(sandbox);
 
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
-      flowId: "00000000-0000-0000-0000-000000000123",
+      flowId: FLOW_ID,
       userId: "user-1",
       connection,
     });
@@ -915,34 +665,18 @@ describe("Codex device auth", () => {
   });
 
   it("checks a completed command before expiring an overdue flow", async () => {
-    const rows: FlowRow[] = [
+    const rows: DeviceAuthFlowRow[] = [
       buildFlowRow({
         expires_at: "2000-01-01T00:00:00.000Z",
         status: "prompted",
       }),
     ];
-    const authJson = JSON.stringify({
-      auth_mode: "chatgpt",
-      last_refresh: "2026-05-19T00:00:00.000Z",
-      tokens: {
-        access_token: "access-token-value-1234567890",
-        refresh_token: "refresh-token-value-1234567890",
-      },
-    });
-    const command = new FakeCommand();
-    command.exitCode = 0;
-    command.outputText = "Open https://chatgpt.com/activate and enter code ABCD-EFGH\n";
-    const sandbox = {
-      getCommand: vi.fn().mockResolvedValue(command),
-      readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
-      name: "sandbox-1",
-      stop: vi.fn(),
-    };
+    const command = finishedCommand();
+    stubSandbox(command);
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
-    mocked.sandboxGet.mockResolvedValue(sandbox);
 
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
-      flowId: "00000000-0000-0000-0000-000000000123",
+      flowId: FLOW_ID,
       userId: "user-1",
       connection,
     });
@@ -955,40 +689,15 @@ describe("Codex device auth", () => {
   });
 
   it("preserves completed auth when cancel races with command completion", async () => {
-    const rows: FlowRow[] = [
-      buildFlowRow({
-        instructions: "Open https://chatgpt.com/activate and enter code ABCD-EFGH",
-        status: "prompted",
-        user_code: "ABCD-EFGH",
-        verification_uri: "https://chatgpt.com/activate",
-      }),
-    ];
-    const authJson = JSON.stringify({
-      auth_mode: "chatgpt",
-      last_refresh: "2026-05-19T00:00:00.000Z",
-      tokens: {
-        access_token: "access-token-value-1234567890",
-        refresh_token: "refresh-token-value-1234567890",
-      },
-    });
+    const rows: DeviceAuthFlowRow[] = [promptedFlow()];
     const command = new FakeCommand();
-    command.exitCode = null;
-    const finished = new FakeCommand();
-    finished.exitCode = 0;
-    finished.outputText = "Open https://chatgpt.com/activate and enter code ABCD-EFGH\n";
-    command.waitResult = finished;
-    const sandbox = {
-      getCommand: vi.fn().mockResolvedValue(command),
-      readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
-      name: "sandbox-1",
-      stop: vi.fn(),
-    };
+    command.waitResult = finishedCommand();
+    stubSandbox(command);
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
-    mocked.sandboxGet.mockResolvedValue(sandbox);
 
     await expect(
       cancelCodexDeviceAuthFlow({
-        flowId: "00000000-0000-0000-0000-000000000123",
+        flowId: FLOW_ID,
         userId: "user-1",
         connection,
       }),
@@ -1001,14 +710,10 @@ describe("Codex device auth", () => {
   });
 
   it("returns a completed active flow instead of bulk-canceling it when starting another sign-in", async () => {
-    const rows: FlowRow[] = [
-      buildFlowRow({
-        instructions: "Open https://chatgpt.com/activate and enter code ABCD-EFGH",
+    const rows: DeviceAuthFlowRow[] = [
+      promptedFlow({
         sandbox_connection_revision: "vercel-revision-1",
         sandbox_provider: "vercel",
-        status: "prompted",
-        user_code: "ABCD-EFGH",
-        verification_uri: "https://chatgpt.com/activate",
         workspace_id: "workspace-1",
       }),
     ];
@@ -1019,28 +724,10 @@ describe("Codex device auth", () => {
         revision: "vercel-revision-1",
       },
     });
-    const authJson = JSON.stringify({
-      auth_mode: "chatgpt",
-      last_refresh: "2026-05-19T00:00:00.000Z",
-      tokens: {
-        access_token: "access-token-value-1234567890",
-        refresh_token: "refresh-token-value-1234567890",
-      },
-    });
     const command = new FakeCommand();
-    command.exitCode = null;
-    const finished = new FakeCommand();
-    finished.exitCode = 0;
-    finished.outputText = "Open https://chatgpt.com/activate and enter code ABCD-EFGH\n";
-    command.waitResult = finished;
-    const sandbox = {
-      getCommand: vi.fn().mockResolvedValue(command),
-      readFileToBuffer: vi.fn().mockResolvedValue(Buffer.from(authJson, "utf8")),
-      name: "sandbox-1",
-      stop: vi.fn(),
-    };
+    command.waitResult = finishedCommand();
+    stubSandbox(command);
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
-    mocked.sandboxGet.mockResolvedValue(sandbox);
 
     const snapshot = await startCodexDeviceAuthFlow({
       userId: "user-1",
@@ -1048,7 +735,7 @@ describe("Codex device auth", () => {
     });
 
     expect(snapshot).toMatchObject({
-      flowId: "00000000-0000-0000-0000-000000000123",
+      flowId: FLOW_ID,
       status: "authenticated",
     });
     expect(rows).toHaveLength(1);
@@ -1080,7 +767,7 @@ describe("Codex device auth", () => {
   ])("cancels a flow whose sandbox connection %s", async (_case, arrange) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());
-    const rows: FlowRow[] = [
+    const rows: DeviceAuthFlowRow[] = [
       buildFlowRow({
         sandbox_connection_revision: "revision-e2b",
         sandbox_provider: "e2b",
@@ -1093,7 +780,7 @@ describe("Codex device auth", () => {
 
     await expect(
       cancelCodexDeviceAuthFlow({
-        flowId: "00000000-0000-0000-0000-000000000123",
+        flowId: FLOW_ID,
         userId: "user-1",
       }),
     ).resolves.toBe(true);
@@ -1119,7 +806,7 @@ describe("Codex device auth", () => {
   });
 
   it("refuses to start a provider sign-in without a workspace sandbox connection", async () => {
-    const rows: FlowRow[] = [];
+    const rows: DeviceAuthFlowRow[] = [];
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
     process.env.VERCEL_TOKEN = "vca_operator";
     process.env.VERCEL_TEAM_ID = "team_operator";
@@ -1139,7 +826,7 @@ describe("Codex device auth", () => {
 
   it("gives up on a sandbox that never starts, then stops it if it arrives late", async () => {
     vi.useFakeTimers();
-    const rows: FlowRow[] = [];
+    const rows: DeviceAuthFlowRow[] = [];
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
     const late = Promise.withResolvers<unknown>();
     mocked.e2bCreate.mockReturnValue(late.promise);
@@ -1163,7 +850,7 @@ describe("Codex device auth", () => {
   });
 
   it("stops the sandbox before deleting a consumed flow", async () => {
-    const rows: FlowRow[] = [
+    const rows: DeviceAuthFlowRow[] = [
       buildFlowRow({
         encrypted_auth_json: "encrypted:{}",
         sandbox_connection_revision: "revision-e2b",
@@ -1219,7 +906,7 @@ describe("Codex device auth", () => {
         warn.mockRestore();
         error.mockRestore();
       });
-      const rows: FlowRow[] = [
+      const rows: DeviceAuthFlowRow[] = [
         buildFlowRow({
           encrypted_auth_json: "encrypted:{}",
           sandbox_connection_revision: "revision-e2b",
@@ -1253,7 +940,7 @@ describe("Codex device auth", () => {
   );
 
   it("expires unconsumed authenticated flows after their TTL", async () => {
-    const rows: FlowRow[] = [
+    const rows: DeviceAuthFlowRow[] = [
       buildFlowRow({
         encrypted_auth_json: "encrypted:{}",
         expires_at: "2000-01-01T00:00:00.000Z",
@@ -1268,7 +955,7 @@ describe("Codex device auth", () => {
     mocked.sandboxGet.mockResolvedValue(sandbox);
 
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
-      flowId: "00000000-0000-0000-0000-000000000123",
+      flowId: FLOW_ID,
       userId: "user-1",
     });
 

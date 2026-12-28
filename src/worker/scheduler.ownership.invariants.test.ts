@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Tables } from "@/lib/supabase/database.types";
 import type { ActiveAttempt } from "@/lib/worker/heartbeat-attempts";
 
-import type { WorkerConfig } from "./config";
+import { testWorkerConfig } from "./config.fixtures";
 import type { ClaimNextResult } from "./loop";
 
 const mocked = vi.hoisted(() => ({
@@ -21,18 +21,7 @@ vi.mock("./heartbeat", () => ({ sendHeartbeat: mocked.sendHeartbeat }));
 
 import { createScheduler } from "./scheduler";
 
-const config: WorkerConfig = {
-  jobTimeoutMs: 1_800_000,
-  defaultConcurrencyLimit: 2,
-  defaultStallTimeoutMs: 900_000,
-  heartbeatIntervalMs: 10_000,
-  maxConcurrentJobs: 1,
-  pollIntervalMs: 2_000,
-  reconcileIntervalMs: 60_000,
-  sandboxReapIntervalMs: 60_000,
-  stallSweepIntervalMs: 30_000,
-  workerId: "worker-test",
-};
+const config = { ...testWorkerConfig, maxConcurrentJobs: 1 };
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 

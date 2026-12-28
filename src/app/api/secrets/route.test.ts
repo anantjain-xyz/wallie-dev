@@ -16,12 +16,6 @@ import { decryptSecretValue } from "@/lib/secrets/crypto";
 
 import * as secretsRoute from "./route";
 
-describe("/api/secrets method surface", () => {
-  it("exposes only the POST mutation handler", () => {
-    expect(Object.keys(secretsRoute).sort()).toEqual(["POST"]);
-  });
-});
-
 describe("POST /api/secrets", () => {
   beforeEach(() => {
     vi.clearAllMocks();

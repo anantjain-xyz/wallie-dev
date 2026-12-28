@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 
 import { cleanupExpiredSessionAttachments } from "./session-attachment-cleanup";
 
@@ -12,29 +12,25 @@ function makeDeleteBuilder(error: { message: string } | null = null) {
   };
 }
 
+/** A client whose claim RPC returns one row per path, with the given metadata table and remover. */
+function adminWith(table: object, remove: Mock, paths: string[]) {
+  const data = paths.map((storage_path, index) => ({
+    delete_claimed_at: "2026-08-09T12:00:00.000Z",
+    id: `attachment-${index + 1}`,
+    storage_path,
+  }));
+  return {
+    from: vi.fn().mockReturnValue(table),
+    rpc: vi.fn().mockResolvedValue({ data, error: null }),
+    storage: { from: vi.fn().mockReturnValue({ remove }) },
+  };
+}
+
 describe("cleanupExpiredSessionAttachments", () => {
   it("claims rows before removing their private objects and metadata", async () => {
     const remove = vi.fn().mockResolvedValue({ error: null });
     const table = makeDeleteBuilder();
-    const admin = {
-      from: vi.fn().mockReturnValue(table),
-      rpc: vi.fn().mockResolvedValue({
-        data: [
-          {
-            delete_claimed_at: "2026-08-09T12:00:00.000Z",
-            id: "attachment-1",
-            storage_path: "workspace/one.png",
-          },
-          {
-            delete_claimed_at: "2026-08-09T12:00:00.000Z",
-            id: "attachment-2",
-            storage_path: "workspace/two.png",
-          },
-        ],
-        error: null,
-      }),
-      storage: { from: vi.fn().mockReturnValue({ remove }) },
-    };
+    const admin = adminWith(table, remove, ["workspace/one.png", "workspace/two.png"]);
 
     await expect(cleanupExpiredSessionAttachments(admin as never)).resolves.toEqual({
       claimed: 2,
@@ -54,20 +50,7 @@ describe("cleanupExpiredSessionAttachments", () => {
       is: vi.fn().mockResolvedValue({ error: null }),
     };
     const update = vi.fn().mockReturnValue(restore);
-    const admin = {
-      from: vi.fn().mockReturnValue({ update }),
-      rpc: vi.fn().mockResolvedValue({
-        data: [
-          {
-            delete_claimed_at: "2026-08-09T12:00:00.000Z",
-            id: "attachment-1",
-            storage_path: "workspace/one.png",
-          },
-        ],
-        error: null,
-      }),
-      storage: { from: vi.fn().mockReturnValue({ remove }) },
-    };
+    const admin = adminWith({ update }, remove, ["workspace/one.png"]);
 
     await expect(cleanupExpiredSessionAttachments(admin as never)).resolves.toEqual({
       claimed: 1,
@@ -87,20 +70,7 @@ describe("cleanupExpiredSessionAttachments", () => {
     const remove = vi.fn().mockResolvedValue({ error: null });
     const table = makeDeleteBuilder({ message: "database down" });
     const update = vi.fn();
-    const admin = {
-      from: vi.fn().mockReturnValue({ ...table, update }),
-      rpc: vi.fn().mockResolvedValue({
-        data: [
-          {
-            delete_claimed_at: "2026-08-09T12:00:00.000Z",
-            id: "attachment-1",
-            storage_path: "workspace/one.png",
-          },
-        ],
-        error: null,
-      }),
-      storage: { from: vi.fn().mockReturnValue({ remove }) },
-    };
+    const admin = adminWith({ ...table, update }, remove, ["workspace/one.png"]);
 
     await expect(cleanupExpiredSessionAttachments(admin as never)).resolves.toEqual({
       claimed: 1,

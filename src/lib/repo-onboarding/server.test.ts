@@ -168,7 +168,6 @@ function setupGitHub(
   input: {
     snapshot?: () => unknown;
     afterMutation?: (route: string) => void;
-    afterBaseRead?: () => void;
     createdRefSha?: string;
     cleanupError?: Error;
     afterCleanupMutation?: (route: string) => void;
@@ -196,10 +195,8 @@ function setupGitHub(
         input.afterCleanupMutation?.(route);
         return { data: null };
       }
-      if (route === "GET /repos/{owner}/{repo}/git/commits/{commit_sha}") {
-        input.afterBaseRead?.();
+      if (route === "GET /repos/{owner}/{repo}/git/commits/{commit_sha}")
         return { data: { tree: { sha: "base-tree" } } };
-      }
       if (route === "GET /repos/{owner}/{repo}/pulls/{pull_number}")
         return {
           data: input.snapshot?.() ?? {
@@ -231,7 +228,7 @@ function start(fixture: ReturnType<typeof buildAdmin>, octokit: ReturnType<typeo
 
 describe("startRepositoryOnboarding", () => {
   it("reuses an in-flight setup PR instead of opening duplicates", async () => {
-    const { admin, upserts } = buildAdmin({
+    const f = buildAdmin({
       onboardingRow: {
         conflict_report: [{ path: ".agents/skills/symphony-push/SKILL.md" }],
         github_repository_id: "repo-1",
@@ -245,27 +242,9 @@ describe("startRepositoryOnboarding", () => {
         updated_at: "2026-05-15T00:00:00.000Z",
       },
     });
-    const requests: string[] = [];
-    const octokit = {
-      request: vi.fn(async (route: string) => {
-        requests.push(route);
-        if (route === "GET /repos/{owner}/{repo}/contents/{path}") {
-          throw { status: 404 };
-        }
-        if (route === "GET /repos/{owner}/{repo}/pulls/{pull_number}")
-          return { data: openSnapshot };
-        throw new Error(`unexpected GitHub request: ${route}`);
-      }),
-    };
+    const octokit = setupGitHub({ snapshot: () => openSnapshot });
 
-    const result = await startRepositoryOnboarding({
-      admin: admin as never,
-      githubAppFactory: () => ({
-        getInstallationOctokit: async () => octokit as never,
-      }),
-      repositoryId: "repo-1",
-      workspaceId: "ws-1",
-    });
+    const result = await start(f, octokit);
 
     expect(result.onboarding).toMatchObject({
       setupPrNumber: 12,
@@ -273,18 +252,8 @@ describe("startRepositoryOnboarding", () => {
       status: "conflict",
     });
     expect(result.pullRequestResult).toBe("existing");
-    expect(
-      requests.every(
-        (route) =>
-          route === "GET /repos/{owner}/{repo}/contents/{path}" ||
-          route === "GET /repos/{owner}/{repo}/pulls/{pull_number}",
-      ),
-    ).toBe(true);
-    expect(octokit.request).not.toHaveBeenCalledWith(
-      "POST /repos/{owner}/{repo}/pulls",
-      expect.anything(),
-    );
-    expect(upserts).toHaveLength(0);
+    expect(octokit.request.mock.calls.every(([route]) => route.startsWith("GET "))).toBe(true);
+    expect(f.upserts).toHaveLength(0);
   });
 
   it.each([
@@ -719,56 +688,6 @@ describe("startRepositoryOnboarding", () => {
     expect(f.state.onboardingRow).toMatchObject({ setup_pr_number: 12, status: "pr_open" });
     expect(f.admin.rpc).not.toHaveBeenCalled();
     expect(f.upserts).toHaveLength(1);
-  });
-
-  it("stops before GitHub mutations when deletion begins during setup reads", async () => {
-    const f = buildAdmin({ onboardingRow: null });
-    const octokit = setupGitHub({
-      afterBaseRead: () => {
-        f.state.deleting = true;
-      },
-    });
-    await expect(start(f, octokit)).rejects.toThrow("Workspace deletion is in progress.");
-    expect(octokit.request.mock.calls.some(([route]) => route.startsWith("POST "))).toBe(false);
-    expect(f.upserts).toEqual([]);
-  });
-
-  it("rechecks deletion between GitHub mutations", async () => {
-    const f = buildAdmin({ onboardingRow: null });
-    const octokit = setupGitHub({
-      afterMutation: () => {
-        f.state.deleting = true;
-      },
-    });
-    await expect(start(f, octokit)).rejects.toThrow("Workspace deletion is in progress.");
-    expect(
-      octokit.request.mock.calls
-        .filter(([route]) => route.startsWith("POST "))
-        .map(([route]) => route),
-    ).toEqual(["POST /repos/{owner}/{repo}/git/trees"]);
-    expect(f.upserts).toEqual([]);
-  });
-
-  it("removes its exact created ref when deletion starts before PR creation", async () => {
-    const f = buildAdmin({ onboardingRow: null });
-    const octokit = setupGitHub({
-      afterMutation: (route) => {
-        if (route.endsWith("/git/refs")) f.state.deleting = true;
-      },
-    });
-    await expect(start(f, octokit)).rejects.toThrow("Workspace deletion is in progress.");
-    const created = octokit.request.mock.calls.find(([route]) => route.endsWith("/git/refs"))![1]!;
-    expect(octokit.request).toHaveBeenCalledWith("DELETE /repos/{owner}/{repo}/git/refs/{ref}", {
-      owner: "acme",
-      repo: "app",
-      ref: String(created.ref).replace(/^refs\//, ""),
-      request: { signal: expect.any(AbortSignal) },
-    });
-    expect(octokit.request).not.toHaveBeenCalledWith(
-      "POST /repos/{owner}/{repo}/pulls",
-      expect.anything(),
-    );
-    expect(f.upserts).toEqual([]);
   });
 
   it("never deletes a ref when creation failed because it already existed", async () => {

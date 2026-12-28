@@ -18,6 +18,7 @@ vi.mock("@/lib/auth", () => ({
   resolveAuthenticatedHomePath: mocked.resolveAuthenticatedHomePath,
 }));
 
+import { workspaceAccess } from "@/app/api/workspace-route.fixtures";
 import { POST } from "./route";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -32,15 +33,9 @@ function request() {
 }
 
 function grantMember(role: "member" | "admin" | "owner" = "member") {
-  mocked.requireWorkspaceAccessById.mockResolvedValue({
-    context: {
-      currentMember: { id: MEMBER_ID, is_active: true, kind: "human", role },
-      supabase: {},
-      user: { id: "user-1" },
-      workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
-    },
-    ok: true,
-  });
+  mocked.requireWorkspaceAccessById.mockResolvedValue(
+    workspaceAccess(WORKSPACE_ID, { id: MEMBER_ID, role }),
+  );
 }
 
 function mockRpc(result: { data?: unknown; error?: unknown }) {

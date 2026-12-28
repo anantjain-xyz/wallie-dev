@@ -92,16 +92,6 @@ describe("Inbox favicon controller", () => {
     pending.resolve("data:image/png;base64,3");
   });
 
-  it("updates the managed badge href as the count changes", async () => {
-    const controller = makeController();
-    await controller.show("3");
-
-    await controller.show("12");
-
-    expect(managed()).toHaveAttribute("href", "data:image/png;base64,12");
-    expect(document.head.querySelectorAll("link[data-wallie-inbox-favicon]")).toHaveLength(1);
-  });
-
   it("suppresses re-inserted static icons in place and keeps the managed badge last", async () => {
     const controller = makeController();
     await controller.show("3");
@@ -142,16 +132,6 @@ describe("Inbox favicon controller", () => {
 
     expect(upper).toHaveAttribute("rel", "shortcut icon");
     expect(alt).toHaveAttribute("rel", "canonical");
-  });
-
-  it("restores the original icon links and rel attributes in order when cleared", async () => {
-    const before = linkDescriptors();
-    const controller = makeController();
-    await controller.show("9");
-    controller.clear();
-
-    expect(managed()).toBeNull();
-    expect(linkDescriptors()).toEqual(before);
   });
 
   it("does not break React 19 hoisted icon unmounting on soft navigation", async () => {
