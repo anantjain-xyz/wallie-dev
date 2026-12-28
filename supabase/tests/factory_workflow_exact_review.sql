@@ -6,27 +6,7 @@ select no_plan();
 \set op651_parallel_only true
 \set op652_join_evidence true
 \ir fixtures/factory_workflow_branch.psql
-
-create function pg_temp.record_join_validation(p_run uuid,p_commit text,p_tree text,p_pass boolean)
-returns void language plpgsql as $$
-begin
-  perform public.pin_session_validation_plan(p_run,p_commit,p_tree,
-    '{"version":1,"commands":[{"key":"tests","command":"pnpm test","timeoutSeconds":30,"reports":[]}]}');
-  perform public.record_session_validation_evidence(p_run,p_commit,p_tree,
-    jsonb_build_array(jsonb_build_object('key','tests','command','pnpm test','provenance','harness',
-      'status',case when p_pass then 'passed' else 'failed' end,'exitCode',case when p_pass then 0 else 1 end,
-      'startedAt',clock_timestamp(),'completedAt',clock_timestamp(),'commitSha',p_commit,'treeSha',p_tree,
-      'finalCommitSha',p_commit,'finalTreeSha',p_tree,'reportKeys','[]'::jsonb,'missingRequiredReports','[]'::jsonb)));
-end;
-$$;
-
-create function pg_temp.prepare_join(p_claim jsonb,p_commit text)
-returns boolean language sql as $$
-  select public.prepare_run_source_and_checkpoint_publication((p_claim->>'runId')::uuid,pg_temp.op651_id(34),'main',
-    repeat('a',40),p_commit,'',
-    encode(sha256(convert_to('Joined bundle fixture','UTF8')),'hex'),encode(convert_to('Joined bundle fixture','UTF8'),'base64'),
-    (p_claim->>'artifactVersion')::integer,'Joined output with exact validation.',(p_claim->>'deadlineAt')::timestamptz)
-$$;
+\ir fixtures/factory_workflow_join_evidence.psql
 
 create temp table triage_branch_graph as
 select pin.workspace_id, pin.factory_id, pin.definition_revision_id, graph_digest.digest, registered.graph_revision_id
@@ -67,40 +47,7 @@ cross join lateral public.create_session_command_once(graph.workspace_id, pg_tem
   selected_stage_ids => array[pg_temp.op651_id(32)], target_factory_id => graph.factory_id,
   draft_specification => true) created;
 
-update public.agent_jobs job set status = 'running', attempt_count = 1,
-  git_continuity_release_revision = (select revision from public.get_git_continuity_release_state())
-from triage_branch_root root where job.id = root.job_id;
-create temp table triage_branch_run as
-select root.*, public.start_session_job_attempt(root.job_id, 1, pg_temp.op651_id(32), 0,
-  'codex', 'gpt-5.5', 'code', 'wallie/op651-triage-' || root.job_id) as run_id
-from triage_branch_root root;
-select ok((select count(*) = 1 from triage_branch_run root
-  cross join lateral public.pin_session_job_git_input(root.job_id, 1, root.run_id, pg_temp.op651_id(34),
-    'main', repeat('a', 40))), 'the running specification pins the exact source');
-
-select frozen.manifest_sha256 from triage_branch_run root
-join public.session_factory_admission_inputs input on input.session_id = root.session_id
-cross join lateral (select octet_length(input.original_prompt_md) as bytes) prompt
-cross join lateral public.pin_factory_run_context(root.workspace_id, root.job_id, root.run_id, 1,
-  jsonb_build_object('version', 1, 'required', jsonb_build_array(jsonb_build_object(
-    'key', 'session/prompt', 'utf8Bytes', prompt.bytes,
-    'sha256', encode(sha256(convert_to(input.original_prompt_md, 'UTF8')), 'hex'))),
-    'documents', '[]'::jsonb, 'conversation', '{"throughSequence":0,"olderOmitted":0,"messages":[]}'::jsonb,
-    'budget', jsonb_build_object('maxUtf8Bytes', 1024, 'maxEstimatedTokens', 1024,
-      'usedUtf8Bytes', prompt.bytes, 'estimatedTokens', prompt.bytes))) frozen;
-
-create temp table triage_branch_artifact as
-select '<!-- wallie-accepted-scope: ' || rtrim(translate(encode(convert_to(
-  '{"acceptanceCriteria":["Exclude contractors."],"evidenceReferences":["required:session/prompt"],"scope":"Invite administrators only.","version":1}',
-  'UTF8'), 'base64'), E'+/\n', '-_'), '=') || E' -->\n## Scope\nInvite administrators only.\n\n## Acceptance criteria\n- Exclude contractors.\n\n## Evidence\n- `required:session/prompt`' as body;
-select ok(public.prepare_run_source_and_checkpoint_publication(root.run_id, pg_temp.op651_id(34), 'main',
-  repeat('a', 40), repeat('a', 40),
-  '', '', '', 0, artifact.body), 'the specification publishes its contrasting accepted scope')
-from triage_branch_run root cross join triage_branch_artifact artifact;
-create temp table triage_branch_claim as
-select run_id, public.claim_session_checkpoint_publication(run_id) as lease from triage_branch_run;
-select ok(public.adopt_session_checkpoint_publication(run_id, lease, null, null), 'the exact scope artifact is adopted')
-from triage_branch_claim;
+\ir fixtures/factory_workflow_accepted_scope.psql
 
 select ok((select approved.phase_status = 'approved' from triage_branch_run root
   join public.sessions session on session.id = root.session_id
@@ -140,10 +87,6 @@ select ok((select bool_and(marker.accepted_scope_receipt_id = receipt.receipt_id
   join internal.factory_workflow_accepted_scopes receipt on receipt.session_id = root.session_id
   join public.session_job_git_inputs input on input.job_id = marker.child_job_id),
   'both siblings pin the exact approval receipt and parent source');
-
-update public.agent_jobs job set status = 'running', attempt_count = 1,
-  git_continuity_release_revision = (select revision from public.get_git_continuity_release_state())
-where job.id = (select child_job_id from triage_branch_children order by child_job_id limit 1);
 
 update public.agent_jobs job set status='running',attempt_count=1,
   git_continuity_release_revision=(select revision from public.get_git_continuity_release_state())
