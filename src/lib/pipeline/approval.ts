@@ -13,6 +13,8 @@ type AdminClient = SupabaseClient<Database>;
 export type PipelinePhaseActionResult = {
   error?: string;
   errorCode?: string;
+  /** The database's `detail`, a reason code on some refusals. Compare it; never show it. */
+  errorDetail?: string;
   feedbackBatchId?: string;
   revisionRunId?: string;
   jobId?: string | null;
@@ -93,6 +95,7 @@ export async function handleApproval(input: {
       // Every refusal has a code. Name the failure of a request that never got
       // one, so callers can tell it from the stale review reported below.
       errorCode: error.code || "approval_request_failed",
+      errorDetail: error.details,
       success: false,
     };
   const row = Array.isArray(data) ? data[0] : null;
