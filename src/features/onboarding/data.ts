@@ -1,7 +1,5 @@
 import "server-only";
 
-import { cache } from "react";
-
 import { loadWorkspaceGitHubData, type WorkspaceGitHubData } from "@/features/github/data";
 import { canSkipOnboardingStep } from "@/features/onboarding/flow";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
@@ -27,8 +25,10 @@ import {
 } from "@/lib/linear-routing/contracts";
 import { credentialExpired, isCodexCredentialType } from "@/lib/codex/contracts";
 import { REPOSITORY_ONBOARDING_STATUSES } from "@/lib/repo-onboarding/contracts";
-import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
-import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
+import {
+  mapSandboxCapabilityCheckRow,
+  type SandboxCapabilityCheckRow,
+} from "@/lib/sandbox-capabilities/check-status";
 import { getLatestSandboxCapabilityCheck } from "@/lib/sandbox-capabilities/server";
 import type { WorkspaceSecretPreview } from "@/lib/secrets/contracts";
 import { mapSecretPreview, type SecretPreviewRow } from "@/lib/secrets/preview";
@@ -110,22 +110,6 @@ type OnboardingMutationResult =
       status: 409;
     };
 
-type SandboxCapabilityCheckRow = Pick<
-  Tables<"sandbox_capability_checks">,
-  | "capabilities"
-  | "agent_model"
-  | "agent_provider"
-  | "checked_at"
-  | "error_text"
-  | "github_repository_id"
-  | "id"
-  | "sandbox_provider"
-  | "sandbox_connection_revision"
-  | "sandbox_vercel_project_id"
-  | "sandbox_vercel_team_id"
-  | "status"
->;
-
 type AgentConfigRow = Pick<Tables<"workspace_agent_config">, "key" | "seeded" | "value_json">;
 
 function mapOnboardingRow(row: Tables<"workspace_onboarding">): WorkspaceOnboardingState {
@@ -178,35 +162,6 @@ async function loadOrCreateOnboardingRow(
 
   if (repairError) throw repairError;
   return repairedRow;
-}
-
-function mapSandboxCapabilityCheck(
-  row: SandboxCapabilityCheckRow | null | undefined,
-): SandboxCapabilityCheckState | null {
-  if (!row) return null;
-  return {
-    agentModel: row.agent_model,
-    agentProvider: row.agent_provider,
-    capabilities:
-      typeof row.capabilities === "object" && row.capabilities !== null
-        ? (row.capabilities as SandboxCapabilityCheckState["capabilities"])
-        : {},
-    checkedAt: typeof row.checked_at === "string" ? row.checked_at : new Date().toISOString(),
-    ...readSandboxCapabilityCheckOutcome(row),
-    githubRepositoryId:
-      typeof row.github_repository_id === "string" ? row.github_repository_id : null,
-    id: typeof row.id === "string" ? row.id : null,
-    sandboxConnectionRevision: row.sandbox_connection_revision,
-    sandboxProvider:
-      row.sandbox_provider === "vercel" ||
-      row.sandbox_provider === "e2b" ||
-      row.sandbox_provider === "daytona" ||
-      row.sandbox_provider === "fake"
-        ? row.sandbox_provider
-        : null,
-    sandboxVercelProjectId: row.sandbox_vercel_project_id,
-    sandboxVercelTeamId: row.sandbox_vercel_team_id,
-  };
 }
 
 function codexConnectionStatus(row: OnboardingSnapshot["codexCredentials"], checkedAt: string) {
@@ -620,22 +575,6 @@ function createOnboardingSnapshot(
   return { data, github: githubPromise };
 }
 
-async function buildOnboardingSnapshot(
-  context: OnboardingSnapshotContext,
-  options?: { onboardingRow?: Tables<"workspace_onboarding"> },
-): Promise<OnboardingSnapshot> {
-  return createOnboardingSnapshot(context, options).data;
-}
-
-const loadOnboardingSnapshot = cache(
-  async (workspaceId: string, context: OnboardingSnapshotContext) => {
-    if (workspaceId !== context.workspace.id) {
-      throw new Error("Onboarding snapshot workspace does not match the authenticated context.");
-    }
-    return buildOnboardingSnapshot(context);
-  },
-);
-
 function derivePipeline(snapshot: OnboardingSnapshot): PipelineConfiguration | null {
   if (!snapshot.pipelineRow) return null;
   const mapStage = (stage: PipelineStageRow): PipelineStage => ({
@@ -722,7 +661,9 @@ function deriveSetupHealth(
       connected: Boolean(snapshot.github.installation && !snapshot.github.installation.suspended),
       targetName: snapshot.github.installation?.targetName ?? null,
     },
-    latestSandboxCapabilityCheck: mapSandboxCapabilityCheck(latestSandboxRow),
+    latestSandboxCapabilityCheck: latestSandboxRow
+      ? mapSandboxCapabilityCheckRow(latestSandboxRow)
+      : null,
     sandboxConnection: deriveActiveSandboxConnectionHealth(snapshot.sandboxSettings),
     linearKey: {
       configured: Boolean(linearSecret),
@@ -780,12 +721,9 @@ function mapWorkspaceOnboardingData(
 
 async function buildWorkspaceOnboardingData(
   context: OnboardingSnapshotContext,
-  options?: { onboardingRow?: Tables<"workspace_onboarding">; requestCached?: boolean },
+  options?: { onboardingRow?: Tables<"workspace_onboarding"> },
 ): Promise<WorkspaceOnboardingData | null> {
-  const snapshot = options?.requestCached
-    ? await loadOnboardingSnapshot(context.workspace.id, context)
-    : await buildOnboardingSnapshot(context, { onboardingRow: options?.onboardingRow });
-  return mapWorkspaceOnboardingData(context, snapshot);
+  return mapWorkspaceOnboardingData(context, await createOnboardingSnapshot(context, options).data);
 }
 
 export function createWorkspaceOnboardingSnapshot(
@@ -816,7 +754,7 @@ export async function loadWorkspaceOnboardingData(
     };
   }
 
-  const data = await buildWorkspaceOnboardingData(access.context, { requestCached: true });
+  const data = await buildWorkspaceOnboardingData(access.context);
   if (!data) return { error: "Workspace not found.", ok: false, status: 404 };
   return { data, ok: true };
 }
@@ -824,7 +762,7 @@ export async function loadWorkspaceOnboardingData(
 export async function loadWorkspaceOnboardingDataForContext(
   context: AuthenticatedWorkspaceContext,
 ): Promise<OnboardingDataResult> {
-  const data = await buildWorkspaceOnboardingData(context, { requestCached: true });
+  const data = await buildWorkspaceOnboardingData(context);
   if (!data) return { error: "Workspace not found.", ok: false, status: 404 };
   return { data, ok: true };
 }
@@ -926,30 +864,43 @@ async function mutationSetupHealthDelta(input: {
     : {};
 }
 
-async function buildOnboardingConflict(input: {
+/** The 409 result for a stale write. Without `row`, the row that won is read first. */
+async function onboardingConflictResult(input: {
   action: WorkspaceOnboardingMutationRequest["action"] | "complete";
   admin: ReturnType<typeof createSupabaseAdminClient>;
-  row: Tables<"workspace_onboarding">;
+  row?: Tables<"workspace_onboarding">;
   step: WorkspaceOnboardingStep;
+  supabase: AuthenticatedWorkspaceContext["supabase"];
   workspaceId: string;
-}): Promise<WorkspaceOnboardingConflictResponse> {
+}) {
+  let row = input.row;
+  if (!row) {
+    const { data, error } = await input.supabase
+      .from("workspace_onboarding")
+      .select(onboardingSelect)
+      .eq("workspace_id", input.workspaceId)
+      .single();
+    if (error) throw error;
+    row = data;
+  }
   const setupHealth = await loadRepositorySelectionHealthDelta(
     input.admin,
     input.workspaceId,
-    input.row.selected_github_repository_id,
+    row.selected_github_repository_id,
   );
-  return {
+  const conflict: WorkspaceOnboardingConflictResponse = {
     action: input.action,
     authoritative: {
-      onboarding: mapOnboardingStepState(input.row),
+      onboarding: mapOnboardingStepState(row),
       setupHealth,
-      updatedAt: input.row.updated_at,
+      updatedAt: row.updated_at,
     },
     error:
       "Onboarding changed in another session. Latest progress was restored; retry your action.",
     kind: "onboarding-conflict",
     step: input.step,
   };
+  return { conflict, error: conflict.error, ok: false as const, status: 409 as const };
 }
 
 async function buildOnboardingMutationDelta(input: {
@@ -993,14 +944,14 @@ export async function updateWorkspaceOnboardingData(
   if (currentError) throw currentError;
 
   if (currentRow.updated_at !== request.expectedUpdatedAt) {
-    const conflict = await buildOnboardingConflict({
+    return onboardingConflictResult({
       action: request.action,
       admin,
       row: currentRow,
       step: request.step,
+      supabase: access.context.supabase,
       workspaceId: access.context.workspace.id,
     });
-    return { conflict, error: conflict.error, ok: false, status: 409 };
   }
 
   const normalizedPayload = await normalizeWorkspaceOnboardingUpdatePayload({
@@ -1027,20 +978,13 @@ export async function updateWorkspaceOnboardingData(
   if (error) throw error;
 
   if (!data) {
-    const { data: authoritativeRow, error: authoritativeError } = await access.context.supabase
-      .from("workspace_onboarding")
-      .select(onboardingSelect)
-      .eq("workspace_id", access.context.workspace.id)
-      .single();
-    if (authoritativeError) throw authoritativeError;
-    const conflict = await buildOnboardingConflict({
+    return onboardingConflictResult({
       action: request.action,
       admin,
-      row: authoritativeRow,
       step: request.step,
+      supabase: access.context.supabase,
       workspaceId: access.context.workspace.id,
     });
-    return { conflict, error: conflict.error, ok: false, status: 409 };
   }
 
   return {
@@ -1208,14 +1152,14 @@ export async function completeWorkspaceOnboarding(
 
   const admin = createSupabaseAdminClient();
   if (onboardingRow.updated_at !== expectedUpdatedAt) {
-    const conflict = await buildOnboardingConflict({
+    return onboardingConflictResult({
       action: "complete",
       admin,
       row: onboardingRow,
       step: "verify",
+      supabase: access.context.supabase,
       workspaceId: access.context.workspace.id,
     });
-    return { conflict, error: conflict.error, ok: false, status: 409 };
   }
 
   const currentData = await buildWorkspaceOnboardingData(access.context, { onboardingRow });
@@ -1259,20 +1203,13 @@ export async function completeWorkspaceOnboarding(
   if (error) throw error;
 
   if (!data) {
-    const { data: authoritativeRow, error: authoritativeError } = await access.context.supabase
-      .from("workspace_onboarding")
-      .select(onboardingSelect)
-      .eq("workspace_id", access.context.workspace.id)
-      .single();
-    if (authoritativeError) throw authoritativeError;
-    const conflict = await buildOnboardingConflict({
+    return onboardingConflictResult({
       action: "complete",
       admin,
-      row: authoritativeRow,
       step: "verify",
+      supabase: access.context.supabase,
       workspaceId: access.context.workspace.id,
     });
-    return { conflict, error: conflict.error, ok: false, status: 409 };
   }
 
   return {
