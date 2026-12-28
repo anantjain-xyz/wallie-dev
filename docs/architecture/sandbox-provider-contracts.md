@@ -181,8 +181,14 @@ bounds it, and maintenance looks it up by its reserved operation ID after
   and changes nothing.
 - Disconnecting needs working stored credentials: a refusal answers 409, and
   saving a replacement first clears it.
-- The active connection cannot be disconnected before another provider is
-  selected.
+- The active connection cannot be disconnected while another enabled provider is
+  connected: select that provider first, so runs always have a working default.
+  When no other provider is connected there is nothing to select, so it can be
+  disconnected under the same rules as any other connection: no active job, run,
+  capability check or sign-in, no source or acquisition that still needs the
+  credentials. The workspace keeps the provider name with no connection, as a new
+  workspace does: execution fails closed, and the next connection saved becomes
+  the active one.
 
 **Vercel target discovery.** In onboarding or Workspace → Integrations → Sandbox, paste the
 Vercel token. Wallie looks up its teams automatically; select a named team and

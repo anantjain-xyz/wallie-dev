@@ -25,6 +25,7 @@ import type {
   SandboxConnectionPreviews,
   SandboxSettingsResponse,
 } from "@/lib/sandbox-connections/contracts";
+import { hasOtherConnectedSandboxProvider } from "@/lib/sandbox-connections/switch-target";
 import type { SandboxProvider } from "@/lib/sandbox";
 import type {
   VercelSandboxConnectionPreview,
@@ -349,6 +350,7 @@ export function SandboxProviderSection({
       active,
       connected,
       connection,
+      switchBeforeDisconnect: active && hasOtherConnectedSandboxProvider(settings, provider),
     } as const;
   }
 
@@ -575,7 +577,9 @@ export function SandboxProviderSection({
                   />
                 </div>
                 <ProviderDisconnectGuidance
-                  visible={selectedStatus.active && Boolean(selectedStatus.connection)}
+                  visible={
+                    selectedStatus.switchBeforeDisconnect && Boolean(selectedStatus.connection)
+                  }
                 />
                 {canManage ? providerForm(selectedProvider, selectedReplacing) : null}
               </>
@@ -690,7 +694,7 @@ function SavedConnectionSummary({
           status={status}
         />
       </div>
-      <ProviderDisconnectGuidance visible={status.active} />
+      <ProviderDisconnectGuidance visible={status.switchBeforeDisconnect} />
       <ConnectionMetadata connection={connection} provider={provider} />
       {checks}
     </div>
@@ -766,6 +770,8 @@ function ProviderActions({
     active: boolean;
     connected: boolean;
     connection: SandboxConnectionPreviews[SandboxProvider];
+    /** The workspace default, while another connected provider could take over. */
+    switchBeforeDisconnect: boolean;
   };
 }) {
   return (
@@ -785,11 +791,15 @@ function ProviderActions({
           </Button>
         </>
       ) : null}
-      {canManage && status.connection && !status.active ? (
+      {canManage && status.connection && !status.switchBeforeDisconnect ? (
         <DestructiveConfirmationDialog
           actionLabel={`Disconnect ${providerLabel(provider)}`}
           cancelLabel="Keep connection"
-          description={`This removes the saved ${providerLabel(provider)} connection. The workspace default stays ${providerLabel(activeProvider)}. Factories using ${providerLabel(provider)} will need a working connection to run.`}
+          description={`This removes the saved ${providerLabel(provider)} connection. ${
+            status.active
+              ? "Wallie can’t run sessions in this workspace until you connect a sandbox provider again."
+              : `The workspace default stays ${providerLabel(activeProvider)}. Factories using ${providerLabel(provider)} will need a working connection to run.`
+          }`}
           errorMessage={disconnectError}
           onConfirm={onDisconnect}
           onOpenChange={onDisconnectOpenChange}

@@ -543,6 +543,59 @@ describe("replacing a revoked Vercel token", () => {
 
 describe.each(["vercel", "e2b", "daytona"] as const)("disconnecting %s", (provider) => {
   const other = provider === "e2b" ? "vercel" : "e2b";
+  const table = `workspace_${provider}_sandbox_connections`;
+
+  // The default can only be switched to a connected provider, so a lone connection has none.
+  it("disconnects the only connection although it is the workspace default", async () => {
+    const f = fixture(provider, { agent_runs: [run(provider)] });
+    remote.accounts["stored-key"] = "account-a";
+    remote.sandboxes["account-a"] = [{ id: "sandbox-1" }];
+    expect(await disconnect(provider)).toEqual({ body: { connection: null }, status: 200 });
+    expect(f.tables[table]).toEqual([]);
+    expect(remote.stopped).toEqual(["sandbox-1"]);
+  });
+
+  it.each([
+    ["connected", 409],
+    ["error", 200],
+  ] as const)(
+    "with a second connection in state %s, disconnecting the default answers %i",
+    async (status, expected) => {
+      const second = { connection_revision: "revision-1", status, workspace_id: WORKSPACE };
+      const f = fixture(provider, { [`workspace_${other}_sandbox_connections`]: [second] });
+      remote.accounts["stored-key"] = "account-a";
+      expect(await disconnect(provider)).toMatchObject({ status: expected });
+      expect(f.tables[table]).toHaveLength(expected === 409 ? 1 : 0);
+    },
+  );
+
+  it.each([
+    [
+      "a running run",
+      {
+        agent_runs: [
+          run(provider, {
+            sandbox_vercel_project_id: "prj_a",
+            sandbox_vercel_team_id: "team_a",
+            status: "running",
+          }),
+        ],
+      },
+    ],
+    [
+      "unsaved source",
+      { agent_runs: [run(provider, { sandbox_id: null, source_recovery_required: true })] },
+    ],
+    ["a failed acquisition", { workspace_resource_operations: [acquisition(provider)] }],
+  ] as Array<[string, Tables]>)("keeps the only connection while %s needs it", async (_, extra) => {
+    const f = fixture(provider, extra);
+    remote.accounts["stored-key"] = "account-a";
+    remote.sandboxes["account-a"] = [{ id: "sandbox-1" }];
+    expect(await disconnect(provider)).toMatchObject({ status: 409 });
+    expect(f.savedKey()).toBe("stored-key");
+    expect(f.tables[table]).toHaveLength(1);
+    expect(remote.stopped).toEqual([]);
+  });
 
   it("answers 409 when the provider refuses the stored credential", async () => {
     const f = fixture(provider, {}, other);

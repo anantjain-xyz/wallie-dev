@@ -1175,8 +1175,8 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain("Connect Vercel Sandbox");
     expect(html).not.toContain("Connect E2B");
     expect(html).not.toContain("Connect Daytona");
-    // Active providers cannot be disconnected until the workspace switches providers.
-    expect(html).not.toContain("Disconnect");
+    // The only connection can be disconnected: there is no other provider to switch to first.
+    expect(html).toContain("Disconnect Vercel Sandbox");
     // The Vercel connection is made in the wizard, not by detouring into Settings.
     expect(html).not.toContain('href="/w/northwind/settings#vercel"');
   });
