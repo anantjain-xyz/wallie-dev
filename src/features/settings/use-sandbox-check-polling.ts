@@ -30,6 +30,8 @@ export function useSandboxCheckPolling({
   onError: (message: string) => void;
   url: string | null;
 }) {
+  // Separate from `poll`, so an answer meets the setup on screen now, not when it was asked for.
+  const receive = useEffectEvent((check: SandboxCapabilityCheckState) => onCheck(check));
   const poll = useEffectEvent(async (url: string, signal: AbortSignal) => {
     try {
       const response = await fetch(url, {
@@ -44,7 +46,7 @@ export function useSandboxCheckPolling({
         onError(describeError(response.status, body) ?? errorText);
         return;
       }
-      onCheck(body.check);
+      receive(body.check);
     } catch {
       if (!signal.aborted) onError(errorText);
     }

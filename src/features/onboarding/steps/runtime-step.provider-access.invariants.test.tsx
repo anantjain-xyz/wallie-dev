@@ -112,7 +112,6 @@ describe("the Agent step's view of personal provider access", { timeout: 60_000 
           const seesServer = () =>
             waitFor(() => {
               expect(data.setupHealth[health].connected).toBe(server.connected);
-              expect(data.setupHealth[health].connected).toBe(server.connected);
             });
           const removable = () => screen.queryByRole("button", { name: menu }) !== null;
           await waitFor(() => expect(screen.queryByText(/^(Checking|Loading) /)).toBeNull());

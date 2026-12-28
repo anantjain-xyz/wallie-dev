@@ -519,7 +519,6 @@ describe("canonical onboarding snapshot", () => {
     expect(result.data.linearSecret).toBeNull();
     expect(result.data.workspaceSecrets).toEqual([]);
     expect(result.data.setupHealth.linearKey.configured).toBe(true);
-    expect(result.data.workspaceSecrets).toEqual([]);
     expect(result.data.setupHealth.defaultPipeline.configured).toBe(false);
     expect(result.data.setupHealth.githubInstallation.connected).toBe(false);
     expect(result.data.setupHealth.codexConnection.status).toBe("missing");
