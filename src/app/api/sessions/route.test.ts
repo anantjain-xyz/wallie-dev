@@ -136,6 +136,7 @@ function buildAdminMock(
     admittedRepositoryId?: string;
     firstRepository?: RepositoryRow | null;
     linearSecret?: string | null;
+    linkedSessions?: { id: string; linear_issue_id: string; workspace_id: string }[];
     primaryRepositoryId?: string | null;
     repositoriesById?: Record<string, RepositoryRow>;
   } = {},
@@ -146,6 +147,21 @@ function buildAdminMock(
 
   return {
     from(table: string) {
+      if (table === "sessions") {
+        let rows = opts.linkedSessions ?? [];
+        const query = {
+          eq(column: "workspace_id", value: string) {
+            rows = rows.filter((row) => row[column] === value);
+            return query;
+          },
+          in: async (column: "linear_issue_id", values: string[]) => ({
+            data: rows.filter((row) => values.includes(row[column])),
+            error: null,
+          }),
+          select: () => query,
+        };
+        return query;
+      }
       if (table === "session_factory_admission_inputs") {
         const query = {
           eq: () => query,
@@ -329,6 +345,7 @@ describe("POST /api/sessions", () => {
       description: "Issue description",
       id: "linear-issue-id",
       identifier: "TEAM-42",
+      previousIdentifiers: [],
       stateName: "Todo",
       title: "Linear issue title",
       url: "https://linear.app/acme/issue/TEAM-42/canonical-title",
@@ -1093,6 +1110,7 @@ describe("POST /api/sessions", () => {
       description: "   ",
       id: "linear-issue-id",
       identifier: "TEAM-42",
+      previousIdentifiers: [],
       stateName: "Todo",
       title: "Linear issue title",
       url: "https://linear.app/acme/issue/TEAM-42/canonical-title",
@@ -1145,6 +1163,82 @@ describe("POST /api/sessions", () => {
       error: "Linear issue not found: TEAM-42",
     });
     expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
+  });
+
+  describe("when the Linear issue changed its key", () => {
+    const ISSUE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const OTHER_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const linked = (id: string, linear_issue_id: string, workspace_id = WORKSPACE_ID) => ({
+      id,
+      linear_issue_id,
+      workspace_id,
+    });
+
+    async function createFor(linkedSessions: ReturnType<typeof linked>[], restart = false) {
+      setupAccess(undefined, { execute_pinned_definition: false });
+      mocked.createSupabaseAdminClient.mockReturnValue(
+        buildAdminMock({ firstRepository: makeRepository(REPOSITORY_ID), linkedSessions }),
+      );
+      mocked.fetchLinearIssue.mockResolvedValue({
+        description: "",
+        id: ISSUE_ID,
+        identifier: "OPS-5",
+        previousIdentifiers: ["ENG-1", "WEB-9"],
+        title: "Moved issue",
+        url: "https://linear.app/acme/issue/OPS-5/moved-issue",
+      });
+      const response = await POST(
+        makeRequest({
+          linearIssueUrl: "https://linear.app/acme/issue/OPS-5/moved-issue",
+          workspaceId: WORKSPACE_ID,
+          ...(restart ? { requestId: ATTACHMENT_ID, restartOfSessionId: STAGE_ID } : {}),
+        }),
+      );
+      expect(response.status).toBe(201);
+      return mocked.createSessionWithFirstJob.mock.lastCall![0].linearIssueId as string;
+    }
+
+    // The unique index and the restart transaction compare this value, so it has to be the one
+    // that the issue's session already stores.
+    it.each([
+      ["its earlier key", "ENG-1"],
+      ["an older key", "WEB-9"],
+      ["its Linear id", ISSUE_ID],
+    ])("creates and restarts under %s when a session holds the issue by it", async (_by, held) => {
+      expect(await createFor([linked(OTHER_ID, held)])).toBe(held);
+      expect(await createFor([linked(STAGE_ID, held)], true)).toBe(held);
+    });
+
+    it("uses the current key when no session in this workspace holds the issue", async () => {
+      expect(await createFor([])).toBe("OPS-5");
+      expect(
+        await createFor([linked(OTHER_ID, "ENG-2"), linked(OTHER_ID, "ENG-1", FACTORY_ID)]),
+      ).toBe("OPS-5");
+    });
+
+    it("prefers the current key, then the restarted session's, when several sessions hold it", async () => {
+      const held = [linked(OTHER_ID, "ENG-1"), linked(STAGE_ID, "WEB-9")];
+      expect(await createFor(held, true)).toBe("WEB-9");
+      expect(await createFor([...held, linked(ATTACHMENT_ID, "OPS-5")], true)).toBe("OPS-5");
+    });
+  });
+
+  it("says that the Linear issue already has a session", async () => {
+    mocked.createSessionWithFirstJob.mockRejectedValueOnce({
+      code: "23505",
+      message:
+        'duplicate key value violates unique constraint "sessions_workspace_linear_issue_idx"',
+    });
+    const response = await POST(
+      makeRequest({
+        linearIssueUrl: "https://linear.app/team/issue/TEAM-42/some-slug",
+        workspaceId: WORKSPACE_ID,
+      }),
+    );
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      error: "This Linear issue already has a session. Search for TEAM-42 to find it.",
+    });
   });
 
   it("pins an explicitly selected repository via point lookup", async () => {

@@ -567,6 +567,11 @@ stable stage IDs once the factory has a published definition.
   the restart nor the sessions it replaced. If someone archives the new session
   by hand, the issue stays with it, so an earlier session that still runs must be
   archived by hand too.
+- A Linear issue that moves to another team gets a new key. Session creation asks
+  Linear for the issue's ID and earlier keys. When a session in the workspace
+  already stores one of them, creation uses that stored value, so the unique index
+  refuses a second session and a restart moves the link. The session keeps the
+  stored key.
 - A restart is a deliberate start on an issue that may already be Done or
   Canceled. That status is only observed until the session is approved; a later
   move acts as usual.

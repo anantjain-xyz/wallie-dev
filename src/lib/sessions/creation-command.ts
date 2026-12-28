@@ -241,6 +241,33 @@ async function loadWorkspaceLinearIssue(input: {
 }
 
 /**
+ * The value that the database compares to allow one session per Linear issue. An issue that moves
+ * to another team gets a new key, and older sessions store its id, so when a session in the
+ * workspace holds the issue already, use the value that session stores. The search needs the admin
+ * client: like the unique index, it covers factories that the member cannot read.
+ */
+async function resolveLinkedIssueId(input: {
+  admin: AdminClient;
+  issue: LinearIssue;
+  restartOfSessionId?: string;
+  workspaceId: string;
+}): Promise<string> {
+  const { id, identifier, previousIdentifiers } = input.issue;
+  const { data, error } = await input.admin
+    .from("sessions")
+    .select("id, linear_issue_id")
+    .eq("workspace_id", input.workspaceId)
+    .in("linear_issue_id", [identifier, ...previousIdentifiers, id]);
+  if (error) throw error;
+
+  const held =
+    data.find((session) => session.linear_issue_id === identifier) ??
+    data.find((session) => session.id === input.restartOfSessionId) ??
+    data[0];
+  return held?.linear_issue_id ?? identifier;
+}
+
+/**
  * The caller supplies an authenticated member and a reader authorized for their restart source.
  * A browser-selected factory is an exact admission target. Omitted scope
  * selects the workspace's default factory.
@@ -598,7 +625,16 @@ export async function createSessionCommand({
     return creationFailure("failed", getErrorMessage(error, "Wallie is not ready to run."));
   }
 
+  let linearIssueId = normalized.linearIssueId;
   try {
+    if (linearIssue) {
+      linearIssueId = await resolveLinkedIssueId({
+        admin,
+        issue: linearIssue,
+        restartOfSessionId: normalized.restartOfSessionId,
+        workspaceId: actor.workspaceId,
+      });
+    }
     const confirmedRequest = creationRequest ?? {
       id: crypto.randomUUID(),
       fingerprint: fingerprintSessionCreation(intent),
@@ -618,7 +654,7 @@ export async function createSessionCommand({
       ...(normalized.autoApprovePlanStage ? { autoApprovePlanStage: true } : {}),
       ...(normalized.draftSpecification ? { draftSpecification: true } : {}),
       githubRepositoryId,
-      linearIssueId: linearIssue?.identifier ?? normalized.linearIssueId,
+      linearIssueId,
       linearIssueUrl: linearIssue?.url ?? normalized.linearIssueUrl,
       modelName: agentConfig.model,
       modelProvider: agentConfig.provider,
@@ -689,6 +725,14 @@ export async function createSessionCommand({
           "One or more session images expired or changed. Remove them and upload again.",
           "session_attachments_changed",
         );
+      case "23505":
+        if (getErrorMessage(error, "").includes("sessions_workspace_linear_issue_idx")) {
+          return creationFailure(
+            "conflict",
+            `This Linear issue already has a session. Search for ${linearIssueId} to find it.`,
+          );
+        }
+        break;
       default:
         break;
     }
