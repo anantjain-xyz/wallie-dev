@@ -1,62 +1,22 @@
 import { NextResponse } from "next/server";
 
-import {
-  agentRunActionParamsSchema,
-  agentRunActionSchema,
-  type AgentRunCancelResponse,
-} from "@/features/wallie/contracts";
-import { enforceRateLimit } from "@/lib/rate-limit";
+import type { AgentRunCancelResponse } from "@/features/wallie/contracts";
 import { loadAttemptOrdinalForRun } from "@/features/wallie/server";
 import { buildAgentRunActionErrorResponse, buildAgentRunCancelResponse } from "@/lib/wallie/http";
 import { cancelWallieRun } from "@/lib/wallie/service";
-import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
-type CancelAgentRunRouteProps = {
-  params: Promise<{
-    runId: string;
-  }>;
-};
+import { type AgentRunActionContext, resolveAgentRunAction } from "../action-request";
 
-export async function POST(request: Request, { params }: CancelAgentRunRouteProps) {
-  const [payload, rawParams] = await Promise.all([request.json().catch(() => null), params]);
-  const parsedBody = agentRunActionSchema.safeParse(payload);
-  const parsedParams = agentRunActionParamsSchema.safeParse(rawParams);
-
-  if (!parsedBody.success || !parsedParams.success) {
-    const firstIssue = parsedBody.error?.issues[0] ?? parsedParams.error?.issues[0];
-
-    return NextResponse.json(
-      {
-        error: firstIssue?.message ?? "Cancel request is invalid.",
-      },
-      { status: 400 },
-    );
-  }
-
-  const access = await requireWorkspaceAccessById(parsedBody.data.workspaceId);
-
-  if (!access.ok) {
-    return NextResponse.json(
-      {
-        error: access.error,
-      },
-      { status: access.status },
-    );
-  }
-
-  const gated = await enforceRateLimit(
-    "agentRuns",
-    `${access.context.workspace.id}:${access.context.user.id}`,
-  );
-  if (gated.response) {
-    return gated.response;
-  }
+export async function POST(request: Request, { params }: AgentRunActionContext) {
+  const action = await resolveAgentRunAction(request, params, "Cancel request is invalid.");
+  if (!action.ok) return action.response;
+  const { access, runId } = action;
 
   try {
     const result = await cancelWallieRun({
-      runId: parsedParams.data.runId,
-      supabase: access.context.supabase,
-      workspace: access.context.workspace,
+      runId,
+      supabase: access.supabase,
+      workspace: access.workspace,
     });
 
     const attemptCount = await loadAttemptOrdinalForRun(result.run.session_id, result.run.id).catch(
