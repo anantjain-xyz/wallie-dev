@@ -60,6 +60,9 @@ retained inputs and current access to their contents.
 - Editing a task saves a new task revision. To change a suite's criteria,
   select that task revision and save the suite. The previous suite revision
   remains available with its original criteria.
+- Every save appends a suite revision, a rename included. Routing evidence goes
+  out of date only when the latest revision holds other task revisions or has
+  another purpose. A new name keeps it.
 
 ## Restore captured inputs
 

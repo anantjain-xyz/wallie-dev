@@ -2090,6 +2090,7 @@ The deadline is the earliest of the frozen timeout (180 s for a trial outside an
 1. Revisions and members are immutable: triggers.
 2. Revision numbers are unique per task and per suite; a task appears once per suite revision: unique indexes.
 3. A tag selection saves exactly the previewed members (`PT412`); an empty suite needs consent (`PT428`): RPC checks.
+4. A comparison stops qualifying routing (`suite_revision_changed`) only when the suite's latest revision has other members or another purpose, not when it was renamed: `internal.factory_benchmark_suite_changed`.
 
 **Retry, race and double-submit behaviour**: a capture retried after commit returns the pinned revision with `added: false`. A repeated edit gets `PT409`. Saving a new suite again with the same `newSuiteId` and the same name, purpose, tags and members or preview returns revision 1; the check runs under the factory lock, before the `PT412` and `PT428` checks. The same ID with other input gets `PT409`, and an ID together with an existing suite gets `22023`. The new-suite form keeps one `newSuiteId` for every save while it is open. A call without the ID creates a new suite each time.
 
