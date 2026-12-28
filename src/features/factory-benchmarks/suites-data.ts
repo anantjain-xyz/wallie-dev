@@ -11,6 +11,7 @@ import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authent
 import {
   BenchmarkComparisonError,
   listBenchmarkComparisons,
+  listBenchmarkComparisonsAwaitingScores,
 } from "@/lib/factory-benchmarks/comparison";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Json, Tables } from "@/lib/supabase/database.types";
@@ -18,6 +19,7 @@ import type { Json, Tables } from "@/lib/supabase/database.types";
 import {
   type BenchmarkComparisonHistory,
   type BenchmarkComparisonItem,
+  canAwaitScores,
   failedComparisonHistory,
 } from "./benchmark-insights";
 
@@ -173,7 +175,15 @@ export async function loadBenchmarkComparisonHistory(
           ? { beforeCreatedAt: before.createdAt, beforeExperimentId: before.experimentId }
           : {}),
       });
-      items.push(...result.items);
+      const ended = result.items.filter(canAwaitScores).map(({ experimentId }) => experimentId);
+      const awaiting = ended.length
+        ? await listBenchmarkComparisonsAwaitingScores(scope, ended)
+        : null;
+      items.push(
+        ...result.items.map((item) =>
+          awaiting?.has(item.experimentId) ? { ...item, awaitingScores: true } : item,
+        ),
+      );
       if (!result.nextCursor) return { items, complete: true };
       before = result.nextCursor;
     }

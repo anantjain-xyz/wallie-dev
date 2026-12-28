@@ -36,6 +36,7 @@ vi.mock("@/features/workspaces/authenticated-context", () => ({
 vi.mock("@/lib/factory-benchmarks/comparison", async (original) => ({
   ...(await original<typeof import("@/lib/factory-benchmarks/comparison")>()),
   listBenchmarkComparisonExports: async () => ({ exports: [], nextCursor: null }),
+  listBenchmarkComparisonsAwaitingScores: async () => new Set(),
   readBenchmarkComparison: mocks.comparison,
   readBenchmarkFrontier: mocks.frontier,
 }));

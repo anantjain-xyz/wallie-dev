@@ -8,13 +8,17 @@ import type { benchmarkComparisonListSchema } from "@/lib/factory-benchmarks/com
 /*
  * View logic for the benchmark catalog and suite pages. Everything here is
  * derived from data the pages already load: suite rows, suite members and the
- * manager-only comparison list. Pass rate, cost and routing state are not in
- * those reads, so nothing here pretends to know them.
+ * manager-only comparison list, with whether each comparison still waits for
+ * scores. Pass rate, cost and routing state are not in those reads, so nothing
+ * here pretends to know them.
  */
 
 export type BenchmarkComparisonItem = z.infer<
   typeof benchmarkComparisonListSchema
->["items"][number];
+>["items"][number] & {
+  /** True when every trial has ended but a score is still to come. */
+  awaitingScores?: boolean;
+};
 type Counts = BenchmarkComparisonItem["counts"];
 
 /** The comparison list, with whether it holds every comparison it was asked for. */
@@ -42,15 +46,33 @@ export type ComparisonState =
   | "not_started"
   | "nothing_to_run"
   | "paused"
-  | "running";
+  | "running"
+  | "scoring";
 
-export function comparisonState({ counts, scheduleState }: BenchmarkComparisonItem) {
+/** Whether every trial has ended while the schedule can still bring in scores. */
+export function canAwaitScores({
+  counts,
+  scheduleState,
+}: Pick<BenchmarkComparisonItem, "counts" | "scheduleState">) {
+  return (
+    (scheduleState === "active" || scheduleState === "paused") &&
+    counts.eligible > 0 &&
+    counts.terminal === counts.eligible
+  );
+}
+
+export function comparisonState({
+  awaitingScores,
+  counts,
+  scheduleState,
+}: BenchmarkComparisonItem): ComparisonState {
   if (scheduleState === "canceled") return "canceled";
   if (counts.eligible === 0) return "nothing_to_run";
   if (scheduleState === "unconfigured") return "not_started";
-  if (counts.terminal === counts.eligible) return "complete";
+  const trialsEnded = counts.terminal === counts.eligible;
+  if (trialsEnded && !awaitingScores) return "complete";
   if (scheduleState === "paused") return "paused";
-  return "running";
+  return trialsEnded ? "scoring" : "running";
 }
 
 export const comparisonStatus: Record<ComparisonState, { label: string; value: StatusValue }> = {
@@ -60,6 +82,7 @@ export const comparisonStatus: Record<ComparisonState, { label: string; value: S
   nothing_to_run: { label: "Nothing to run", value: "needs_attention" },
   paused: { label: "Paused", value: "needs_attention" },
   running: { label: "Running", value: "running" },
+  scoring: { label: "Scoring", value: "running" },
 };
 
 /** The next step on a comparison, phrased as the link that leads to it. */
@@ -72,7 +95,15 @@ export const comparisonAction: Record<ComparisonState, string> = {
   nothing_to_run: "Open the comparison",
   paused: "Open the comparison",
   running: "Watch progress",
+  scoring: "Watch progress",
 };
+
+/** What a paused schedule holds back. */
+export function pausedDetail({ awaitingScores }: BenchmarkComparisonItem) {
+  return awaitingScores
+    ? "Every trial has finished. Scoring waits until the schedule resumes."
+    : "Paused trials do not start until the schedule resumes.";
+}
 
 export function failedTrials(counts: Counts) {
   return counts.failed + counts.timedOut;
@@ -102,7 +133,7 @@ export function trialProgressText(counts: Counts) {
 export function countComparisonStates(items: readonly BenchmarkComparisonItem[]) {
   const states = items.map(comparisonState);
   const count = (state: ComparisonState) => states.filter((item) => item === state).length;
-  return { complete: count("complete"), running: count("running") };
+  return { complete: count("complete"), running: count("running") + count("scoring") };
 }
 
 /* ------------------------------------------------------------- suite tasks */

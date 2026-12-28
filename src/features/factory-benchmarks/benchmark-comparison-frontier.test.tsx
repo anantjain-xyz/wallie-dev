@@ -307,7 +307,7 @@ describe("comparison still running", () => {
       scheduleState: "paused" as const,
       counts: { pending: 0, running: 0 },
       reason: "comparison_in_progress" as const,
-      headline: "Paused: every trial has finished and scoring is still in progress.",
+      headline: "Paused with scores still to come.",
     },
   ])("explains a $scheduleState schedule with nothing left to start", (state) => {
     const stopped = {
@@ -494,6 +494,20 @@ describe("comparison still running", () => {
     );
     expect(screen.getByText("Wait for scoring to finish")).toBeVisible();
     expect(screen.getByRole("button", { name: "Refresh" })).toBeVisible();
+
+    render(
+      <ComparisonVerdict
+        comparison={{ ...done, scheduleState: "paused" }}
+        frontier={waiting}
+        mode="progress"
+        names={names}
+        routingAvailable={false}
+        suiteHref="/suite"
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Paused with scores still to come." }),
+    ).toBeVisible();
   });
 });
 

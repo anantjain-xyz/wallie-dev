@@ -16356,6 +16356,15 @@ export type Database = {
         }
         Returns: Json
       }
+      list_factory_benchmark_comparisons_awaiting_scores: {
+        Args: {
+          p_actor_user_id: string
+          p_experiment_ids: string[]
+          p_factory_id: string
+          p_workspace_id: string
+        }
+        Returns: string[]
+      }
       list_factory_benchmark_suites: {
         Args: {
           p_after?: string

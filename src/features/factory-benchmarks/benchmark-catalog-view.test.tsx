@@ -124,6 +124,21 @@ describe("catalogVerdict follows the newest comparison", () => {
     );
   });
 
+  it("does not offer a result while scores are still to come", () => {
+    const scoring = { ...comparison(1, "active"), awaitingScores: true };
+    scoring.counts = { ...scoring.counts, terminal: 2, succeeded: 2, pending: 0 };
+    const verdict = (item: BenchmarkComparisonItem) =>
+      catalogVerdict({ comparisons: { items: [item], complete: true }, comparisonHref });
+    expect(verdict(scoring).headline).toBe(
+      "A comparison on Invoices is being scored: 2 of 2 trials finished.",
+    );
+    expect(verdict({ ...scoring, scheduleState: "paused" }).detail).toBe(
+      "Every trial has finished. Scoring waits until the schedule resumes.",
+    );
+    render(<>{verdict(scoring).action}</>);
+    expect(screen.getByRole("link", { name: "Watch progress" })).toBeVisible();
+  });
+
   it("skips a canceled newest comparison", () => {
     const older = comparison(1, "active");
     older.counts = { ...older.counts, terminal: 2, succeeded: 1, failed: 1, pending: 0 };

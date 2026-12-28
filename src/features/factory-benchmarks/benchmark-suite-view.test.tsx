@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 import { type BenchmarkComparisonItem, suiteTaskStats } from "./benchmark-insights";
 import { SuiteResultsTable, suiteVerdict } from "./benchmark-suite-view";
+
+afterEach(cleanup);
 
 const finished: BenchmarkComparisonItem = {
   experimentId: "experiment-1",
@@ -116,4 +118,18 @@ it("links comparison titles to the comparison", () => {
     "href",
     "/comparison",
   );
+});
+
+it("shows a comparison as scoring until its scores are in", () => {
+  const scoring = { ...finished, awaitingScores: true };
+  const comparisons = { items: [scoring], complete: true };
+  expect(suiteVerdict({ ...base, comparisons, revisionNumber: 2 }).headline).toBe(
+    "The comparison saved 1 Oct 2026 is being scored: 2 of 2 trials finished · 1 failed or timed out.",
+  );
+  render(
+    <SuiteResultsTable comparisonHref={() => "/scoring"} comparisons={comparisons} empty={null} />,
+  );
+  const row = screen.getByRole("link", { name: "Watch progress" }).closest("tr")!;
+  expect(within(row).getByText("Scoring")).toBeVisible();
+  expect(within(row).queryByText("Complete")).toBeNull();
 });

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const { listBenchmarkComparisons } = vi.hoisted(() => ({ listBenchmarkComparisons: vi.fn() }));
+const { listBenchmarkComparisons, listBenchmarkComparisonsAwaitingScores } = vi.hoisted(() => ({
+  listBenchmarkComparisons: vi.fn(),
+  listBenchmarkComparisonsAwaitingScores: vi.fn(),
+}));
 
 vi.mock("@/features/workspaces/authenticated-context", () => ({
   loadAuthenticatedWorkspaceContext: async () => ({ user: { id: "user-1" } }),
@@ -9,8 +12,10 @@ vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({}) }
 vi.mock("@/lib/factory-benchmarks/comparison", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/factory-benchmarks/comparison")>()),
   listBenchmarkComparisons,
+  listBenchmarkComparisonsAwaitingScores,
 }));
 
+import { comparisonState } from "./benchmark-insights";
 import { hasBenchmarkTasks, loadBenchmarkComparisonHistory } from "./suites-data";
 
 const scope = {
@@ -25,6 +30,7 @@ beforeEach(() => {
 
 afterEach(() => {
   listBenchmarkComparisons.mockReset();
+  listBenchmarkComparisonsAwaitingScores.mockReset();
   vi.restoreAllMocks();
 });
 
@@ -69,4 +75,51 @@ it("stops after ten pages and marks the history incomplete", async () => {
   expect(history).toMatchObject({ complete: false });
   expect(history?.items).toHaveLength(10);
   expect(listBenchmarkComparisons).toHaveBeenCalledTimes(10);
+});
+
+it("does not call a comparison finished while it waits for scores", async () => {
+  const row = (experimentId: string, scheduleState: string, terminal: number) => ({
+    experimentId,
+    scheduleState,
+    counts: { eligible: 25, terminal },
+  });
+  listBenchmarkComparisons.mockResolvedValue({
+    items: [
+      row("waiting", "active", 25),
+      row("scored", "active", 25),
+      row("paused", "paused", 25),
+      row("running", "active", 24),
+      row("canceled", "canceled", 25),
+      row("planned", "unconfigured", 0),
+    ],
+    nextCursor: null,
+  });
+  listBenchmarkComparisonsAwaitingScores.mockResolvedValue(new Set(["waiting", "paused"]));
+  const history = await loadBenchmarkComparisonHistory(scope, { workspaceSlug: "acme" });
+  expect(history?.items.map(comparisonState)).toEqual([
+    "scoring",
+    "complete",
+    "paused",
+    "running",
+    "canceled",
+    "not_started",
+  ]);
+  // Only comparisons whose trials have all ended can be waiting for scores alone.
+  expect(listBenchmarkComparisonsAwaitingScores).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ actorUserId: "user-1", factoryId: "factory-1" }),
+    ["waiting", "scored", "paused"],
+  );
+});
+
+it("marks the history failed when it cannot tell whether scores are in", async () => {
+  listBenchmarkComparisons.mockResolvedValue({
+    items: [{ ...item, scheduleState: "active", counts: { eligible: 1, terminal: 1 } }],
+    nextCursor: null,
+  });
+  listBenchmarkComparisonsAwaitingScores.mockRejectedValue(new Error("timeout"));
+  await expect(loadBenchmarkComparisonHistory(scope, { workspaceSlug: "acme" })).resolves.toEqual({
+    items: [],
+    complete: false,
+    failed: true,
+  });
 });

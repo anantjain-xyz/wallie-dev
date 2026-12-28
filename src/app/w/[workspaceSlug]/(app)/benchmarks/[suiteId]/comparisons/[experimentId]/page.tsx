@@ -41,6 +41,7 @@ import {
   BenchmarkComparisonResume,
   BenchmarkComparisonStart,
 } from "@/features/factory-benchmarks/benchmark-comparison-start";
+import { canAwaitScores } from "@/features/factory-benchmarks/benchmark-insights";
 import {
   MODEL_PRICES_ANCHOR,
   modelPriceRows,
@@ -56,6 +57,7 @@ import {
 import {
   BenchmarkComparisonError,
   listBenchmarkComparisonExports,
+  listBenchmarkComparisonsAwaitingScores,
   readBenchmarkComparison,
   readBenchmarkFrontier,
 } from "@/lib/factory-benchmarks/comparison";
@@ -202,7 +204,7 @@ export default async function BenchmarkComparisonPage({
   const requiresScorerChoice =
     comparison.scorers.length > 1 && !frontierQuery.data.scorerRevisionId;
   const mode = comparisonMode(frontier, comparison, requiresScorerChoice);
-  const [definitions, policy, schedulePins, prices] = await Promise.all([
+  const [definitions, policy, schedulePins, prices, awaiting] = await Promise.all([
     loadBenchmarkDefinitionChoices({
       supabase: scope.supabase,
       workspaceId,
@@ -235,6 +237,10 @@ export default async function BenchmarkComparisonPage({
     // returns null and only the Model prices section says so.
     mode === "result"
       ? loadBenchmarkModelPrices(scope.supabase, workspaceId, frontier.items)
+      : null,
+    // The same answer the suite lists show. The frontier covers one scorer.
+    canAwaitScores(comparison)
+      ? listBenchmarkComparisonsAwaitingScores(reportScope, [experimentId])
       : null,
   ]);
   if (policy.error) throw policy.error;
@@ -322,6 +328,7 @@ export default async function BenchmarkComparisonPage({
 
   const { counts } = comparison;
   const left = counts.pending + counts.running;
+  const awaitingScores = scoringPending(frontier, counts) || Boolean(awaiting?.has(experimentId));
   const finished =
     counts.terminal === counts.eligible
       ? `All ${formatCount(counts.eligible)} compared trials finished`
@@ -358,8 +365,7 @@ export default async function BenchmarkComparisonPage({
         eyebrowAsPlain
         actionsRightOnDesktop
         actions={
-          comparison.scheduleState === "active" &&
-          (left > 0 || scoringPending(frontier, counts)) ? (
+          comparison.scheduleState === "active" && (left > 0 || awaitingScores) ? (
             <BenchmarkTrialRefresh />
           ) : (
             <ButtonLink className="ui-button" href="#result-exports">
@@ -370,8 +376,11 @@ export default async function BenchmarkComparisonPage({
       />
       <FilterBar
         freshness={
-          <Freshness tone={left === 0 ? "good" : counts.terminal === 0 ? "idle" : "warn"}>
-            {finished} · read{" "}
+          <Freshness
+            tone={left === 0 && !awaitingScores ? "good" : counts.terminal === 0 ? "idle" : "warn"}
+          >
+            {finished}
+            {awaitingScores ? ", waiting for scores" : ""} · read{" "}
             <time dateTime={frontier.snapshotAt}>{formatUtcDateTime(frontier.snapshotAt)}</time>
           </Freshness>
         }
@@ -503,7 +512,7 @@ export default async function BenchmarkComparisonPage({
                   : "Replay policy revision unavailable"
               }
               scheduleNote={mode === "progress" ? null : scheduleNote}
-              scheduleSummary={scheduleSummary(comparison.scheduleState, counts)}
+              scheduleSummary={scheduleSummary(comparison.scheduleState, counts, awaitingScores)}
               suiteHref={suiteHref}
             />
           }

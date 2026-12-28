@@ -170,12 +170,12 @@ export function ComparisonVerdict({
       tone = "warn";
       headline = left
         ? `Paused with ${plural(left, "trial")} left to run.`
-        : "Paused: every trial has finished and scoring is still in progress.";
+        : "Paused with scores still to come.";
       detail =
         scheduleNote ??
         (left
           ? "No new trials start while paused. The recommendation appears once every trial has finished."
-          : "The recommendation appears once scoring finishes.");
+          : "Every trial has finished. Scoring waits until the schedule resumes.");
       action = scheduleAction;
     } else if (comparison.scheduleState === "canceled") {
       tone = "warn";

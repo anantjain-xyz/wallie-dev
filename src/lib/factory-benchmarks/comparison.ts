@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { z } from "zod";
+import { z } from "zod";
 
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -10,6 +10,7 @@ import {
   benchmarkComparisonExportManifestSchema,
   benchmarkComparisonExportPageSchema,
   benchmarkComparisonExportReceiptSchema,
+  benchmarkComparisonIdSchema,
   benchmarkComparisonListSchema,
   benchmarkComparisonSchema,
   MAX_BENCHMARK_COMPARISON_EXPORT_MANIFEST_BYTES,
@@ -118,6 +119,25 @@ export async function listBenchmarkComparisons(
     throw new Error("The comparison list did not match the requested page.");
   }
   return page;
+}
+
+/**
+ * Which of these comparisons (at most 50) still wait for a score from any of
+ * their frozen scorers. Trial counts alone cannot tell: they settle when the
+ * trials end, before scoring does.
+ */
+export async function listBenchmarkComparisonsAwaitingScores(
+  scope: BenchmarkComparisonFactoryScope,
+  experimentIds: string[],
+): Promise<ReadonlySet<string>> {
+  const data = await readRpc(
+    scope.admin.rpc("list_factory_benchmark_comparisons_awaiting_scores", {
+      ...scopeArgs(scope),
+      p_experiment_ids: experimentIds,
+    }),
+    scope.signal,
+  );
+  return new Set(z.array(benchmarkComparisonIdSchema).parse(data));
 }
 
 export async function readBenchmarkComparison(
