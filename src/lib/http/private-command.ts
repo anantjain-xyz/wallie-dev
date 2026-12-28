@@ -1,12 +1,15 @@
-import type { z } from "zod";
-
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { privateError } from "@/lib/http/private-json";
 
+/** What both supported zod versions offer. */
+type Schema<Command> = {
+  safeParse(value: unknown): { success: true; data: Command } | { success: false };
+};
+
 /** Read and validate a size-limited JSON command, or build the 413, 415 or 400 to return. */
-export async function readPrivateCommand<Command, Input = Command>(
+export async function readPrivateCommand<Command>(
   request: Request,
-  schema: z.ZodType<Command, z.ZodTypeDef, Input>,
+  schema: Schema<Command>,
   maxBodyBytes: number,
   messages: { tooLarge: string; notJson: string; invalid: string },
 ) {
