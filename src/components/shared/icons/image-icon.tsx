@@ -1,14 +1,8 @@
-import { iconClassName, type IconProps } from "@/components/shared/icons/icon";
+import { Icon, type IconProps } from "@/components/shared/icons/icon";
 
-export function ImageIcon({ className, ...props }: IconProps) {
+export function ImageIcon(props: IconProps) {
   return (
-    <svg
-      aria-hidden="true"
-      className={iconClassName(className)}
-      fill="none"
-      viewBox="0 0 16 16"
-      {...props}
-    >
+    <Icon {...props}>
       <rect
         x="2"
         y="3"
@@ -27,6 +21,6 @@ export function ImageIcon({ className, ...props }: IconProps) {
         strokeWidth="1.2"
       />
       <circle cx="5.75" cy="6.25" r="1" fill="currentColor" />
-    </svg>
+    </Icon>
   );
 }

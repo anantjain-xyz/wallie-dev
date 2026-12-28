@@ -1,14 +1,8 @@
-import { iconClassName, type IconProps } from "@/components/shared/icons/icon";
+import { Icon, type IconProps } from "@/components/shared/icons/icon";
 
-export function MicIcon({ className, ...props }: IconProps) {
+export function MicIcon(props: IconProps) {
   return (
-    <svg
-      aria-hidden="true"
-      className={iconClassName(className)}
-      fill="none"
-      viewBox="0 0 16 16"
-      {...props}
-    >
+    <Icon {...props}>
       <rect
         x="6"
         y="2"
@@ -26,6 +20,6 @@ export function MicIcon({ className, ...props }: IconProps) {
         strokeLinejoin="round"
         strokeWidth="1.2"
       />
-    </svg>
+    </Icon>
   );
 }

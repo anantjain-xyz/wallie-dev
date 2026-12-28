@@ -1,14 +1,8 @@
-import { iconClassName, type IconProps } from "@/components/shared/icons/icon";
+import { Icon, type IconProps } from "@/components/shared/icons/icon";
 
-export function GlobeIcon({ className, ...props }: IconProps) {
+export function GlobeIcon(props: IconProps) {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className={iconClassName(className)}
-      fill="none"
-      {...props}
-    >
+    <Icon {...props}>
       <circle cx="8" cy="8" r="5" stroke="currentColor" strokeWidth="1.2" />
       <path d="M3.25 8h9.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
       <path
@@ -17,6 +11,6 @@ export function GlobeIcon({ className, ...props }: IconProps) {
         strokeWidth="1.2"
         strokeLinecap="round"
       />
-    </svg>
+    </Icon>
   );
 }
