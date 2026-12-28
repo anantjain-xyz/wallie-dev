@@ -31,9 +31,11 @@ import { POST } from "./route";
 
 const WORKSPACE = "11111111-1111-4111-8111-111111111111";
 
-function upload(name = "avatar.png") {
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+function upload(name = "avatar.png", bytes = PNG) {
   const body = new FormData();
-  body.append("file", new File([new Uint8Array([1])], name, { type: "image/png" }));
+  body.append("file", new File([new Uint8Array(bytes)], name, { type: "image/png" }));
   return POST(new Request("http://localhost/", { body, method: "POST" }), {
     params: Promise.resolve({ workspaceId: WORKSPACE }),
   });
@@ -44,6 +46,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocked.uploadWorkspaceObject.mockResolvedValue({ error: null });
   mocked.remove.mockResolvedValue({ error: null });
+});
+
+it.each([
+  ["empty", []],
+  ["not the image its type names", [1]],
+])("refuses a file that is %s", async (_name, bytes) => {
+  expect((await upload("avatar.png", bytes)).status).toBe(400);
+  expect(mocked.uploadWorkspaceObject).not.toHaveBeenCalled();
 });
 
 it("removes the previous avatar after the new one is saved", async () => {

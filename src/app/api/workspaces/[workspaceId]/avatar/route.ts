@@ -57,8 +57,9 @@ export async function POST(request: Request, context: WorkspaceAvatarRouteContex
     );
   }
 
+  const bytes = Buffer.from(await file.arrayBuffer());
   try {
-    validateWorkspaceAvatarFile(file);
+    validateWorkspaceAvatarFile(file, bytes);
   } catch (error) {
     return NextResponse.json(
       {
@@ -72,7 +73,7 @@ export async function POST(request: Request, context: WorkspaceAvatarRouteContex
   const nextAvatarPath = buildWorkspaceAvatarPath(access.context.workspace.id, file);
   const uploadResult = await uploadWorkspaceObject(admin, {
     bucket: workspaceAvatarBucket,
-    bytes: Buffer.from(await file.arrayBuffer()),
+    bytes,
     contentType: file.type,
     path: nextAvatarPath,
     workspaceId: access.context.workspace.id,
