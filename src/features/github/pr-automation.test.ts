@@ -63,6 +63,27 @@ describe("captureGitHubAutomationPullRequest", () => {
     );
   });
 
+  it("reports whether a person or an app opened the pull request, and nothing when GitHub does not say", async () => {
+    result = { data: { receipts: [] }, error: null };
+    const authorKinds = [];
+    for (const user of [
+      { type: "User" },
+      { type: "Bot" },
+      { type: "Organization" },
+      null,
+      undefined,
+    ]) {
+      const payload = openedPayload();
+      await captureGitHubAutomationPullRequest(
+        { ...payload, pull_request: { ...payload.pull_request, user } },
+        deliveryId,
+      );
+      authorKinds.push(mocked.rpc.mock.lastCall?.[1].p_author_kind);
+    }
+
+    expect(authorKinds).toEqual(["human", "service", "service", undefined, undefined]);
+  });
+
   it("fails the delivery after the other workspaces committed when one was busy", async () => {
     result = {
       data: { receipts: [receipt(workspaceA, "accepted"), receipt(workspaceB, "busy")] },

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-import { pullRequestEventSchema } from "./webhook-payloads";
+import { pullRequestAuthorKind, pullRequestEventSchema } from "./webhook-payloads";
 
 const githubId = z.number().int().positive().safe();
 const sourceNumber = z.number().int().positive().max(2_147_483_647);
@@ -116,6 +116,7 @@ function connectorWorkEvent(kind: "issues" | "pull_request", input: unknown, del
     ...eventScope(parsed.data, deliveryId),
     ...requestContext(parsed.data.action, pr),
     ...refs,
+    ...pullRequestAuthorKind(pr),
     p_source_kind: "pull_request",
     p_source_id: pr.id,
     p_source_number: pr.number,
