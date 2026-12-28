@@ -106,6 +106,11 @@ describe("BOT_TOOL_DEFINITIONS", () => {
 });
 
 describe("runBotTool", () => {
+  it("logs a long search without half of the character at the cut", async () => {
+    const { outcome } = await run("list_sessions", { search: `${"a".repeat(99)}\u{1F600}b` });
+    expect(result(outcome)).toMatchObject({ arguments: { search: "a".repeat(99) } });
+  });
+
   it.each([
     ["list_inbox", {}, "list_bot_owner_inbox", { p_limit: 10 }, "Checked the inbox", {}],
     [
@@ -744,6 +749,14 @@ describe("memory tools", () => {
       expect(JSON.parse(failed.content)).toEqual({ status: "refused", code, note_id: id(21) });
     },
   );
+
+  it("gives the second attempt its own time after the first times out", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    timeout.mockReturnValueOnce(AbortSignal.abort(new DOMException("timed out", "TimeoutError")));
+    const { outcome } = await runWrite("remember", { note }, saved);
+    timeout.mockRestore();
+    expect(result(outcome).stored).toBe("notice");
+  });
 
   it("retries an unknown outcome once with the same inputs, then burns the step", async () => {
     const retried = await runWrite("remember", { note }, (_rpcName, count) =>

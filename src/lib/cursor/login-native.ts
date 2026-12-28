@@ -29,6 +29,7 @@ export async function loginCursor(
   let useGet = false;
   let checkedRoute = false;
   let failures = 0;
+  let unavailable = false;
   let accessToken: string | undefined;
   for (let attempt = 0; attempt < 150; attempt++) {
     input.signal?.throwIfAborted();
@@ -54,8 +55,10 @@ export async function loginCursor(
           useGet = true;
           continue;
         }
-        if (useGet && /^\{"message":"Route \w+:/.test(text))
-          throw new Error("Cursor sign-in is unavailable.");
+        if (useGet && /^\{"message":"Route \w+:/.test(text)) {
+          unavailable = true;
+          break;
+        }
         checkedRoute = true;
         failures = 0;
       } else if (!response.ok) {
@@ -82,6 +85,7 @@ export async function loginCursor(
     }
     await delay(Math.min(1000 * 1.2 ** attempt, 10_000), undefined, { signal: input.signal });
   }
+  if (unavailable) throw new Error("Cursor sign-in is unavailable.");
   if (!accessToken) throw new Error("Cursor sign-in failed or expired. Please try again.");
   const rpc = async (method: string, body: object) => {
     const response = await fetch(`${BACKEND}/aiserver.v1.DashboardService/${method}`, {

@@ -1518,15 +1518,15 @@ async function shouldRecordFreshDecision(admin: AdminClient, sessionId: string):
  * batch limit — their queue rows stay `current` forever with old
  * `updated_at`, so they would permanently occupy the batch and starve active
  * sessions. Already-consumed work (the latest GitHub observation has a newer
- * readiness decision) is skipped without occupying an evaluation slot, so
- * completed history cannot starve active sessions either.
+ * readiness decision) and sessions whose stage records no decision do not count
+ * against the limit, so they cannot starve active sessions either.
  */
 export async function reconcilePrReadiness(
   admin: AdminClient,
 ): Promise<{ evaluated: number; recorded: number; failed: number }> {
   const limit = 10;
   const result = { evaluated: 0, recorded: 0, failed: 0 };
-  // Scan a multiple of the evaluation budget so consumed rows can be skipped
+  // Scan a multiple of the decision budget so consumed rows can be skipped
   // without shrinking the actual batch of fresh decisions below the limit.
   const { data: queueRows, error } = await admin
     .from("session_pr_refresh_queue")
@@ -1540,7 +1540,7 @@ export async function reconcilePrReadiness(
     .limit(limit * 3);
   if (error) throw new Error("PR refresh queue is unavailable.");
   for (const row of queueRows ?? []) {
-    if (result.evaluated >= limit) break;
+    if (result.recorded >= limit) break;
     try {
       // Only fresh, unconsumed work is evaluated; a skipped row never
       // occupies the batch.

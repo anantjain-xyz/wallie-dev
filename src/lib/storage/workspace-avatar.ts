@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { extensionForContentType, isUploadableImageMimeType } from "@/lib/storage/image-upload";
+import { extensionForContentType, validateImageFile } from "@/lib/storage/image-upload";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const workspaceAvatarBucket = "workspace-avatars";
@@ -13,14 +13,13 @@ export function buildWorkspaceAvatarPath(workspaceId: string, file: File) {
   return `${workspaceId}/${randomUUID()}.${extensionForContentType(file.type)}`;
 }
 
-export function validateWorkspaceAvatarFile(file: File) {
-  if (!isUploadableImageMimeType(file.type)) {
-    throw new Error("Upload a PNG, JPEG, or WebP image.");
-  }
-
-  if (file.size > maxWorkspaceAvatarBytes) {
-    throw new Error("Workspace avatars must stay under 2 MB.");
-  }
+export function validateWorkspaceAvatarFile(file: File, bytes: Buffer) {
+  validateImageFile(
+    file,
+    bytes,
+    maxWorkspaceAvatarBytes,
+    "Workspace avatars must stay under 2 MB.",
+  );
 }
 
 export function getWorkspaceAvatarUrl(path: string | null) {

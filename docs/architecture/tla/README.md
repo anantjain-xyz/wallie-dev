@@ -181,7 +181,7 @@ a new one is a reviewed change.
 current violations in `internal.invariant_violations`, resolves the ones that
 disappeared, and returns only the new ones. A violation that returns opens a
 new row. The Node worker calls it every 5 minutes, and the Cloudflare
-maintenance workflow on every fifth tick (`src/worker/invariant-monitor.ts`).
+maintenance workflow once per five ticks (`src/worker/invariant-monitor.ts`).
 Each new violation is logged once as a JSON line on `console.error`:
 
 ```json

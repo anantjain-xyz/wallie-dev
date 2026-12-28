@@ -663,6 +663,25 @@ describe("Codex device auth", () => {
     expect(sandbox.stop).toHaveBeenCalled();
   });
 
+  it("keeps the sandbox of a flow that another poll moved on while this poll failed", async () => {
+    const rows: DeviceAuthFlowRow[] = [buildFlowRow({ status: "starting" })];
+    const sandbox = stubSandbox(new FakeCommand());
+    sandbox.getCommand.mockImplementation(async () => {
+      Object.assign(rows[0], promptedFlow());
+      throw new Error("connection reset");
+    });
+    mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
+
+    const snapshot = await getCodexDeviceAuthFlowSnapshot({
+      flowId: FLOW_ID,
+      userId: "user-1",
+      connection,
+    });
+
+    expect(snapshot).toMatchObject({ status: "prompted", userCode: "ABCD-EFGH" });
+    expect(sandbox.stop).not.toHaveBeenCalled();
+  });
+
   it("checks a completed command before expiring an overdue flow", async () => {
     const rows: DeviceAuthFlowRow[] = [
       buildFlowRow({

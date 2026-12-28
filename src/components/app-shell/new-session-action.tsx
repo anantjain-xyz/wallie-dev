@@ -16,11 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { ControlTooltip } from "@/components/ui/tooltip";
-import {
-  finishInteraction,
-  interactionRouteTemplateForPath,
-  startInteraction,
-} from "@/lib/telemetry/interaction-rum";
+import { finishInteraction, startInteraction } from "@/lib/telemetry/interaction-rum";
+import { routeTemplateForPath } from "@/lib/telemetry/privacy";
 import { cn } from "@/lib/utils";
 
 type CreateSessionDialogModule = typeof import("@/features/sessions/create-session-dialog");
@@ -265,7 +262,7 @@ export function NewSessionButton({
         )}
         disabled={Boolean(disabledReason)}
         onClick={() => {
-          startInteraction("open_create_dialog", interactionRouteTemplateForPath(pathname));
+          startInteraction("open_create_dialog", routeTemplateForPath(pathname));
           onOpen();
         }}
         onFocus={preload}

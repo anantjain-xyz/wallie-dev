@@ -76,11 +76,8 @@ import {
 import { onboardingSetupAction, type OnboardingResumeState } from "@/features/onboarding/resume";
 import type { WorkspaceSummary } from "@/lib/auth";
 import { workspaceBasePath, workspaceOnboardingPath, workspaceSessionsPath } from "@/lib/routes";
-import {
-  interactionRouteTemplateForPath,
-  isUnmodifiedPrimaryClick,
-  startInteraction,
-} from "@/lib/telemetry/interaction-rum";
+import { isUnmodifiedPrimaryClick, startInteraction } from "@/lib/telemetry/interaction-rum";
+import { routeTemplateForPath } from "@/lib/telemetry/privacy";
 import { cn } from "@/lib/utils";
 import type { SessionCreationPreview } from "@/features/sessions/pending-session-creation";
 import type {
@@ -583,7 +580,7 @@ export function ShellHeader({
 
   const openNewSession = useCallback(() => {
     if (createDisabledReason) return;
-    startInteraction("open_create_dialog", interactionRouteTemplateForPath(pathname));
+    startInteraction("open_create_dialog", routeTemplateForPath(pathname));
     setUserCreateOwner({ key: composerKey, location: locationKey });
     clearRecoverableLaunch();
   }, [clearRecoverableLaunch, composerKey, createDisabledReason, locationKey, pathname]);

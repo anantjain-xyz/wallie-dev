@@ -60,6 +60,7 @@ function harness(options: {
   claims?: unknown[];
   reads?: Array<CanonicalPullRequest | Error>;
   merge?: CanonicalMergeResult | Error;
+  observationError?: { message: string };
   begin?: boolean;
   finishAccepted?: boolean;
 }) {
@@ -72,7 +73,11 @@ function harness(options: {
       case "finish_session_pr_merge":
         return query({ data: options.finishAccepted ?? true, error: null });
       case "begin_session_pr_observation":
-        return query({ data: "77777777-7777-4777-8777-777777777777", error: null });
+        return query(
+          options.observationError
+            ? { data: null, error: options.observationError }
+            : { data: "77777777-7777-4777-8777-777777777777", error: null },
+        );
       default:
         return query({ data: true, error: null });
     }
@@ -148,6 +153,17 @@ describe("drainSessionPrMerges", () => {
     expect(h.calls("finish_session_pr_observation_with_merge")).toEqual([
       expect.objectContaining({ p_pr_url: url, p_pr_state: "merged" }),
     ]);
+  });
+
+  it("keeps a merge and logs it when the merge observation cannot begin", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const h = harness({ observationError: { message: "unavailable" } });
+    expect(await drainSessionPrMerges(h.admin, h.deps)).toMatchObject({ merged: 1 });
+    expect(warn).toHaveBeenCalledWith("[pr-merge] merge observation deferred", {
+      requestId: id,
+      error: expect.anything(),
+    });
+    warn.mockRestore();
   });
 
   it("settles an already merged PR without merging again", async () => {

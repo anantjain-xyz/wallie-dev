@@ -7,12 +7,11 @@ export async function wakeWorker(
   input: Record<string, string | undefined> = process.env,
 ): Promise<void> {
   const parsed = workerWakeEnvSchema.safeParse(input);
-  if (
-    !parsed.success ||
-    !parsed.data.WALLIE_WORKER_WAKE_URL ||
-    !parsed.data.WALLIE_WORKER_WAKE_SECRET
-  )
+  if (!parsed.success) {
+    console.warn("[worker-wake] invalid configuration; scheduled dispatch will retry");
     return;
+  }
+  if (!parsed.data.WALLIE_WORKER_WAKE_URL || !parsed.data.WALLIE_WORKER_WAKE_SECRET) return;
   try {
     const response = await fetch(parsed.data.WALLIE_WORKER_WAKE_URL, {
       method: "POST",

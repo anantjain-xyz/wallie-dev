@@ -82,6 +82,17 @@ describe("inferRepositoryProfileFromFiles", () => {
     expect(profile.inferenceConfidence).toBe("high");
   });
 
+  it.each([
+    ["pytest", true],
+    ["pytest[testing]>=8", true],
+    ["pytest-cov==5.0", false],
+  ])("reads the requirement %s as pytest: %s", (requirement, found) => {
+    const profile = inferRepositoryProfileFromFiles([
+      file("requirements.txt", `Django==5.0\n${requirement}\n`),
+    ]);
+    expect(profile.testCommand === "pytest").toBe(found);
+  });
+
   it("infers Python uv and poetry repositories", () => {
     const uv = inferRepositoryProfileFromFiles([
       file("pyproject.toml", "[project]\nname = 'app'\n"),

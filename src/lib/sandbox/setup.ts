@@ -99,7 +99,8 @@ export async function prepareSessionSandbox(input: {
     repoAlreadyCloned
       ? "true"
       : [
-          `rmdir ${shellQuote(handle.repoPath)} 2>/dev/null || true`,
+          // Grouped, so that `|| true` covers only this step and not the ones before it.
+          `{ rmdir ${shellQuote(handle.repoPath)} 2>/dev/null || true; }`,
           `git clone --depth 1 --branch ${shellQuote(revision)} ${shellQuote(`https://github.com/${request.repoFullName}.git`)} ${shellQuote(handle.repoPath)}`,
         ].join(" && "),
     `git -C ${shellQuote(handle.repoPath)} config user.email ${shellQuote(WALLIE_GITHUB_BOT_COMMIT_AUTHOR.email)}`,

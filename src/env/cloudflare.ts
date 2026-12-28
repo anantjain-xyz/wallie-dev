@@ -18,8 +18,10 @@ export const workerWakeEnvSchema = z.object({
       .string()
       .url()
       .refine((value) => {
-        const url = new URL(value);
+        // The refinement also runs for a value .url() has already refused.
+        const url = URL.parse(value);
         return (
+          url !== null &&
           !url.username &&
           !url.password &&
           !url.search &&

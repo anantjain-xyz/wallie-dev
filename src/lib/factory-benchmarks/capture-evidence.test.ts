@@ -49,7 +49,13 @@ function fixture({
   documentAccess = "available",
   role = "owner",
   attachedImage = false,
-}: { documentAccess?: string; role?: "owner" | "member"; attachedImage?: boolean } = {}) {
+  title = originalTitle,
+}: {
+  documentAccess?: string;
+  role?: "owner" | "member";
+  attachedImage?: boolean;
+  title?: string;
+} = {}) {
   const requests: Array<{ path: string; body: unknown }> = [];
   const selectedDocument = {
     sourceId,
@@ -104,6 +110,9 @@ function fixture({
       });
       return Response.json([{ source_id: sourceId, status: documentAccess }]);
     }
+    if (path === "list_workspace_run_catalog") {
+      return Response.json({ message: "unavailable" }, { status: 500 });
+    }
     if (path === "capture_factory_benchmark_run") {
       return Response.json({
         taskId: id(10),
@@ -124,7 +133,7 @@ function fixture({
     if (path === "session_factory_admission_inputs") {
       expect(url.searchParams.get("factory_id")).toBe("eq." + factoryId);
       return Response.json({
-        original_title: originalTitle,
+        original_title: title,
         original_prompt_md: originalPrompt,
         prompt_sha256: createHash("sha256").update(originalPrompt).digest("hex"),
         definition_revision_id: definitionId,
@@ -251,6 +260,11 @@ describe("historical benchmark capture", () => {
       },
     });
     expect(verifyLiveGitHubContextRevision).not.toHaveBeenCalled();
+  });
+
+  it("fails when the title of an untitled run cannot be read", async () => {
+    const { scope } = fixture({ title: "" });
+    await expect(loadBenchmarkSource(scope)).rejects.toMatchObject({ message: "unavailable" });
   });
 
   it("denies an ordinary factory viewer before reading any privileged run evidence", async () => {

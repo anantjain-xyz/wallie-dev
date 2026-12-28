@@ -48,6 +48,8 @@ type Image = {
   /** Whether the global bin directory is only writable by root. */
   corepackNeedsRoot?: boolean;
   oldNode?: boolean;
+  /** The home directory, where setup saves the Git credentials, does not exist. */
+  homeMissing?: boolean;
   /** A global Playwright package in the image, and what its Chromium does when launched. */
   playwright?: { chromium: "works" | "crashes" | "hangs"; version: string };
 };
@@ -181,7 +183,7 @@ async function onFreshImage(
       COREPACK_NEEDS_ROOT: String(image.corepackNeedsRoot ?? false),
       GH_TOKEN: "token",
       GLOBAL_PACKAGES: globalPackages,
-      HOME: directory,
+      HOME: image.homeMissing ? join(directory, "missing") : directory,
       NODE_OPTIONS:
         image.playwright?.chromium === "hangs"
           ? `--require=${join(directory, "timer-shim.cjs")}`
@@ -303,6 +305,14 @@ describe("session sandbox bootstrap", () => {
       expect(missing.join("\n"), context).toBe("");
     });
   }, 60_000);
+
+  it("fails when the Git credentials cannot be saved", async () => {
+    const image = await onFreshImage(
+      { homeMissing: true, provider: "e2b", tools: ["sudo", "corepack"] },
+      sessionSetup("e2b", "codex", { kind: "fresh-branch" }),
+    );
+    expect(image.error).not.toBeNull();
+  });
 
   describe("on an image with a global Playwright", () => {
     /** Sets up the image in every checkout mode and returns the browser installs it ran. */

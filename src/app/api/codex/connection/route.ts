@@ -136,7 +136,6 @@ export async function POST(request: Request) {
         credential_type: credentialType,
         credential_version: 1,
         encrypted_credential: encryptSecretValue(credential),
-        scope: null,
         updated_at: now,
         user_id: user.id,
       },

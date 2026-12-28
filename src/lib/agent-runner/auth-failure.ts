@@ -1,5 +1,5 @@
 /**
- * Whether a CLI's stderr reports a rejected sign-in or API key.
+ * Whether a CLI's stderr, or its own error for a failed turn, reports a rejected sign-in or API key.
  *
  * A match can disable a saved credential, so each term needs word boundaries:
  * an id such as `8f2401ac` is not a 401. Pass the whole output, not the excerpt

@@ -7,6 +7,7 @@ import { factoryScorerDefinitionSchema } from "@/lib/factory-scorers/contracts";
 import type { FactoryScorerResult } from "@/lib/factory-scorers/result";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database, Json } from "@/lib/supabase/database.types";
+import { redactedLogError } from "@/lib/worker/log-error";
 
 import { runFactoryJudge } from "./judge";
 import type { FactoryJudgeOutcome } from "./judge-contracts";
@@ -173,7 +174,10 @@ export async function runClaimedFactoryJudge(
   let apiKey: string;
   try {
     apiKey = decryptSecretValue(permit.data.encrypted_api_key);
-  } catch {
+  } catch (error) {
+    console.error("[factory-judge] saved provider key could not be read", {
+      error: redactedLogError(error),
+    });
     return finish(admin, identity, "provider_unavailable");
   }
   const outcome = await runFactoryJudge({

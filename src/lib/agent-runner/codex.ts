@@ -326,7 +326,8 @@ export class CodexRunner implements AgentRunner {
       const code = await proc.exitCode;
       const stderr = safety.redact(stderrBuf);
       const errorMessage = code === 0 ? null : codexExitErrorMessage(code, stderr);
-      const authenticationFailed = code !== 0 && isAuthFailure(stderr);
+      const authenticationFailed =
+        code !== 0 && (isAuthFailure(stderr) || turnErrors.finalMessages().some(isAuthFailure));
       // The outcome below decides what happens to the saved sign-in, even when it throws.
       authSettled = true;
       if (authenticationFailed) {
@@ -421,6 +422,10 @@ class CodexTurnErrors {
 
   turnCompleted() {
     for (const error of this.errors) if (!error.final) error.recovered = true;
+  }
+
+  finalMessages() {
+    return this.errors.filter(({ final }) => final).map(({ message }) => message);
   }
 
   settle(exitCode: number) {
@@ -961,7 +966,7 @@ function codexExitErrorMessage(code: number, stderr: string): string {
   const excerpt = redactRunSensitiveText(stderr).slice(0, 500);
   if (isCodexInnerSandboxFailure(stderr)) {
     return [
-      `codex CLI exited with code ${code}: Codex's inner Bubblewrap sandbox was invoked unexpectedly inside Vercel Sandbox.`,
+      `codex CLI exited with code ${code}: Codex's inner Bubblewrap sandbox was invoked unexpectedly inside the workspace sandbox.`,
       `Wallie should run Codex with ${CODEX_EXTERNAL_SANDBOX_FLAG}.`,
       `Raw stderr: ${excerpt || "(empty)"}`,
     ].join(" ");

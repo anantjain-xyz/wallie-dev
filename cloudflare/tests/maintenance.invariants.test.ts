@@ -88,7 +88,7 @@ function emptyTable(result: object = settled) {
 }
 
 /** One maintenance pass with these RPCs or tables broken; returns its RPCs and retried tasks. */
-async function maintenancePass(tick: number, broken: readonly string[]) {
+async function maintenancePass(tick: number, broken: readonly string[], previousTick?: number) {
   const bindings = env as unknown as Env;
   const rpcs: string[] = [];
   const failed = { data: null, error: { message: "unavailable" } };
@@ -112,7 +112,7 @@ async function maintenancePass(tick: number, broken: readonly string[]) {
   const id = `maintenance-${crypto.randomUUID()}`;
   const inspection = await introspectWorkflowInstance(bindings.MAINTENANCE, id);
   try {
-    await bindings.MAINTENANCE.create({ id, params: { tick } });
+    await bindings.MAINTENANCE.create({ id, params: { tick, previousTick } });
     await inspection.waitForStatus("complete");
     const retries = warn.mock.calls.flatMap(([message, detail]) =>
       message === "[cloudflare-maintenance] task will retry next cycle"
@@ -137,6 +137,12 @@ it("at every tick, a maintenance pass over a healthy empty database retries no t
     expect({ tick, retried }).toEqual({ tick, retried: [] });
     expect(rpcs.sort()).toEqual([...everyPass, ...(monitored ? [MONITOR_RPC] : [])].sort());
   }
+}, 30_000);
+
+it("runs the invariant monitor when a long pass skipped the monitor's tick", async () => {
+  const due = 10 * RUNTIME_INVARIANT_MONITOR_TICKS;
+  expect((await maintenancePass(due + 1, [], due - 1)).rpcs).toContain(MONITOR_RPC);
+  expect((await maintenancePass(due + 2, [], due)).rpcs).not.toContain(MONITOR_RPC);
 }, 30_000);
 
 // Fix: 18b6bb55 (#1174)

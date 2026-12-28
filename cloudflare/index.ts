@@ -96,12 +96,15 @@ import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/re
 import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
 import { runMaintenanceStep, type MaintenanceTask } from "./maintenance-steps";
 
+/** `previousTick` is when the pass before this one started; absent on the first pass. */
+type MaintenanceParams = { tick: number; previousTick?: number };
+
 export interface Env {
   [key: string]: unknown;
   DISPATCHER: DurableObjectNamespace<Dispatcher>;
   SESSION_ATTEMPT: Workflow<AttemptParams>;
   CURSOR_AUTH: Workflow<AuthParams>;
-  MAINTENANCE: Workflow<{ tick: number }>;
+  MAINTENANCE: Workflow<MaintenanceParams>;
   WALLIE_WORKER_WAKE_SECRET: string;
   WALLIE_WORKER_DISPATCH_ENABLED: string;
   WALLIE_WORKER_AUTH_ENABLED?: string;
@@ -346,14 +349,13 @@ export class Dispatcher extends DurableObject<Env> {
 
   private async maintain() {
     const previous = await this.ctx.storage.get<string>("maintenance");
-    if (previous) {
+    const previousTick = previous ? Number(previous.split("-").at(-1)) : undefined;
+    if (previous && previousTick !== undefined) {
       try {
         const status = await (await this.env.MAINTENANCE.get(previous)).status();
         if (!["complete", "errored", "terminated"].includes(status.status)) return;
       } catch {
-        await ensureWorkflow(this.env.MAINTENANCE, previous, {
-          tick: Number(previous.split("-").at(-1)),
-        });
+        await ensureWorkflow(this.env.MAINTENANCE, previous, { tick: previousTick });
         return;
       }
     }
@@ -361,7 +363,7 @@ export class Dispatcher extends DurableObject<Env> {
     const id = `maintenance-${tick}`;
     if (previous === id) return;
     await this.ctx.storage.put("maintenance", id);
-    await ensureWorkflow(this.env.MAINTENANCE, id, { tick });
+    await ensureWorkflow(this.env.MAINTENANCE, id, { tick, previousTick });
   }
 }
 
@@ -519,8 +521,8 @@ export class CursorAuthWorkflow extends WorkflowEntrypoint<Env, AuthParams> {
   }
 }
 
-export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number }> {
-  override async run(event: WorkflowEvent<{ tick: number }>, step: WorkflowStep) {
+export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, MaintenanceParams> {
+  override async run(event: WorkflowEvent<MaintenanceParams>, step: WorkflowStep) {
     const admin = createSupabaseAdminClient();
     // Cloudflare bills each step, so tasks share a few. Recovery comes before cleanup and connectors.
     const checkpoints: MaintenanceTask[] = [
@@ -634,8 +636,21 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ],
     ];
     const upkeep: MaintenanceTask[] = [
-      ["attachment cleanup", () => cleanupExpiredSessionAttachments(admin)],
-      ["bot image cleanup", () => cleanupExpiredBotMessageImages(admin)],
+      [
+        "attachment cleanup",
+        async () => {
+          const result = await cleanupExpiredSessionAttachments(admin);
+          if (result.failed > 0)
+            console.warn("[cloudflare-maintenance] attachment cleanup", result);
+        },
+      ],
+      [
+        "bot image cleanup",
+        async () => {
+          const result = await cleanupExpiredBotMessageImages(admin);
+          if (result.failed > 0) console.warn("[cloudflare-maintenance] bot image cleanup", result);
+        },
+      ],
       ["run retention", () => drainRunRetention(admin)],
       ["OAuth credential cleanup", () => pruneFactoryOAuthCredentials(admin)],
       ["factory command cleanup", () => pruneFactoryCommandAdmissions(admin)],
@@ -709,7 +724,10 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       [
         "runtime invariant monitor",
         async () => {
-          if (event.payload.tick % RUNTIME_INVARIANT_MONITOR_TICKS !== 0) return;
+          const { tick, previousTick = tick - 1 } = event.payload;
+          // A long pass skips ticks: run when a multiple passed since the previous pass started.
+          const interval = (at: number) => Math.floor(at / RUNTIME_INVARIANT_MONITOR_TICKS);
+          if (interval(tick) === interval(previousTick)) return;
           await monitorRuntimeInvariants(admin);
         },
       ],

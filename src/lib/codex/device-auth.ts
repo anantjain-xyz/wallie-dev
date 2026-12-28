@@ -429,7 +429,7 @@ async function refreshFlowFromSandbox(
         output_tail: finalOutput,
         status: "error",
       });
-      await stopSandboxQuietly(row.sandbox_id, connection);
+      await stopEndedFlowSandbox(row, updated, connection);
       return snapshotFromRow(updated ?? row);
     }
 
@@ -441,7 +441,7 @@ async function refreshFlowFromSandbox(
         output_tail: finalOutput,
         status: "error",
       });
-      await stopSandboxQuietly(row.sandbox_id, connection);
+      await stopEndedFlowSandbox(row, updated, connection);
       return snapshotFromRow(updated ?? row);
     }
 
@@ -458,7 +458,7 @@ async function refreshFlowFromSandbox(
       user_code: prompt.userCode ?? row.user_code,
       verification_uri: prompt.verificationUri ?? row.verification_uri,
     });
-    await stopSandboxQuietly(row.sandbox_id, connection);
+    await stopEndedFlowSandbox(row, updated, connection);
     return snapshotFromRow(updated ?? row);
   } catch (error) {
     if (isExpired) {
@@ -470,11 +470,24 @@ async function refreshFlowFromSandbox(
       error: authSandboxErrorMessage(error, "Failed to read Codex sign-in status."),
       status: "error",
     });
-    await stopSandboxQuietly(row.sandbox_id, connection);
+    await stopEndedFlowSandbox(row, updated, connection);
     return snapshotFromRow(updated ?? row);
   } finally {
     await sandbox?.close().catch(() => undefined);
   }
+}
+
+/**
+ * Stops the sandbox after this poll ended the flow. Another poll may have stored
+ * the device code first, which leaves the flow active: its login still runs there.
+ */
+async function stopEndedFlowSandbox(
+  row: FlowRow,
+  updated: FlowRow | null,
+  connection?: SandboxConnection,
+): Promise<void> {
+  if (updated && CANCELABLE_FLOW_STATUSES.includes(updated.status as CodexDeviceAuthStatus)) return;
+  await stopSandboxQuietly(row.sandbox_id, connection);
 }
 
 async function getFlowRow(

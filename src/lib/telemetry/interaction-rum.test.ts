@@ -7,7 +7,6 @@ import {
 import {
   buildInteractionPayload,
   chooseSessionSample,
-  interactionRouteTemplateForPath,
   interactionActions,
   isUnmodifiedPrimaryClick,
 } from "@/lib/telemetry/interaction-rum";
@@ -50,14 +49,13 @@ describe("interaction RUM", () => {
     expect(chooseSessionSample(excludedStorage, () => 0.1)).toBe(false);
   });
 
-  it("builds the exact privacy allowlist for all six named actions", () => {
+  it("builds the exact privacy allowlist for every named action", () => {
     expect(interactionActions).toEqual([
       "pipeline_to_sessions",
       "sessions_to_detail",
       "open_create_dialog",
       "approve",
       "reject",
-      "save_settings",
     ]);
 
     const payload = buildInteractionPayload({
@@ -90,14 +88,5 @@ describe("interaction RUM", () => {
     expect(isProductionTelemetryEnabled(productionRoot)).toBe(true);
     expect(isProductionTelemetryEnabled(nonProductionRoot)).toBe(false);
     expect(isProductionTelemetryEnabled(null)).toBe(false);
-  });
-
-  it("classifies interaction paths without retaining identifiers", () => {
-    expect(interactionRouteTemplateForPath("/w/acme-corp/settings")).toBe(
-      "/w/[workspaceSlug]/settings",
-    );
-    expect(interactionRouteTemplateForPath("/w/acme-corp/sessions/42")).toBe(
-      "/w/[workspaceSlug]/sessions/[sessionNumber]",
-    );
   });
 });

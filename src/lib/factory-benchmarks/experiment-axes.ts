@@ -145,6 +145,7 @@ export async function loadBenchmarkExperimentAxes({
         })
         .order("id")
         .order("definition_id")
+        .order("worker_runtime")
         .range(from, to),
     ),
     readPages((from, to) =>

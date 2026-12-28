@@ -182,6 +182,24 @@ it("closes details elements and leaves balanced or code-only markup untouched", 
   }
 });
 
+it("keeps a session link whose title ends in a backslash", () => {
+  const body = renderCanonicalPrBody({ ...input, sessionTitle: "Fix C:\\" });
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as MdNode;
+  const linkTexts: string[] = [];
+  const visit = (node: MdNode) => {
+    if (node.type === "link") linkTexts.push(text(node));
+    node.children?.forEach(visit);
+  };
+  visit(tree);
+  expect(linkTexts.some((link) => link.endsWith("Fix C:\\"))).toBe(true);
+});
+
+it("rewrites an evidence link after a line of inline code in three backticks", () => {
+  expect(
+    neutralizeEvidenceLinks("```pnpm test``` passed.\n\n[Report](wallie-evidence:tests/report)"),
+  ).toBe("```pnpm test``` passed.\n\nReport (view in Wallie)");
+});
+
 it("rewrites Wallie-internal evidence links and images outside code", () => {
   const markdown = [
     "See [Review evidence](wallie-evidence:review/report) and ![Shot](wallie-evidence:checks/shot).",

@@ -127,15 +127,14 @@ function readTelemetry(
 }
 
 async function readInferenceResponse(response: Response, signal: AbortSignal): Promise<unknown> {
+  const bytes = await readBoundedResponseBytes(response, maxResponseBytes, signal);
+  if (!bytes) return null;
   try {
-    const bytes = await readBoundedResponseBytes(response, maxResponseBytes, signal);
-    if (!bytes) return null;
     const parsed = parseFactoryDefinitionJson(
       new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes),
     );
     return parsed.ok ? parsed.value : null;
-  } catch (error) {
-    if (signal.aborted) throw error;
+  } catch {
     return null;
   }
 }

@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { wakeWorker } from "./wake";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 const config = {
   WALLIE_WORKER_WAKE_URL: "https://worker.example/internal/wake",
   WALLIE_WORKER_WAKE_SECRET: "synthetic-wake-secret-at-least-32-characters",
@@ -24,6 +27,16 @@ it("sends only an authenticated wake-up with a bounded timeout", async () => {
 it("preserves enqueue success when the worker is unavailable", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network unavailable")));
   await expect(wakeWorker(config)).resolves.toBeUndefined();
+});
+it("resolves without a request when the wake URL is malformed", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  await expect(
+    wakeWorker({ ...config, WALLIE_WORKER_WAKE_URL: "worker.example/internal/wake" }),
+  ).resolves.toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("invalid configuration"));
 });
 it("skips local deployments and rejects credential-bearing or insecure remote URLs", async () => {
   const fetch = vi.fn();

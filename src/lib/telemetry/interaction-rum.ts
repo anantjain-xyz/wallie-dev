@@ -1,6 +1,7 @@
 "use client";
 
 import { isProductionTelemetryEnabled } from "@/lib/telemetry/environment";
+import type { SafeRouteTemplate } from "@/lib/telemetry/privacy";
 
 export const INTERACTION_SAMPLE_RATE = 0.1;
 export const INTERACTION_EVENT_NAME = "wallie_interaction";
@@ -14,25 +15,18 @@ export const interactionActions = [
   "open_create_dialog",
   "approve",
   "reject",
-  "save_settings",
 ] as const;
 
 export type InteractionAction = (typeof interactionActions)[number];
 export type InteractionOutcome = "error" | "success";
 export type DeviceClass = "desktop" | "mobile" | "tablet";
-export type RouteTemplate =
-  | "/w/[workspaceSlug]"
-  | "/w/[workspaceSlug]/sessions"
-  | "/w/[workspaceSlug]/sessions/[sessionNumber]"
-  | "/w/[workspaceSlug]/settings";
-
 export type InteractionPayload = Readonly<{
   action_name: InteractionAction;
   device_class: DeviceClass;
   duration_ms: number;
   outcome: InteractionOutcome;
-  route_from: RouteTemplate;
-  route_to: RouteTemplate;
+  route_from: SafeRouteTemplate;
+  route_to: SafeRouteTemplate;
 }>;
 
 type NavigationClick = Readonly<{
@@ -44,8 +38,8 @@ type NavigationClick = Readonly<{
 }>;
 
 type PendingInteraction = Readonly<{
-  routeFrom: RouteTemplate;
-  routeTo: RouteTemplate;
+  routeFrom: SafeRouteTemplate;
+  routeTo: SafeRouteTemplate;
   startedAt: number;
 }>;
 
@@ -78,8 +72,8 @@ export function buildInteractionPayload(input: {
   action: InteractionAction;
   durationMs: number;
   outcome: InteractionOutcome;
-  routeFrom: RouteTemplate;
-  routeTo: RouteTemplate;
+  routeFrom: SafeRouteTemplate;
+  routeTo: SafeRouteTemplate;
   viewportWidth: number;
 }): InteractionPayload {
   return {
@@ -90,15 +84,6 @@ export function buildInteractionPayload(input: {
     route_from: input.routeFrom,
     route_to: input.routeTo,
   };
-}
-
-export function interactionRouteTemplateForPath(pathname: string | null): RouteTemplate {
-  if (pathname?.endsWith("/settings")) return "/w/[workspaceSlug]/settings";
-  if (/\/sessions\/[^/]+$/.test(pathname ?? "")) {
-    return "/w/[workspaceSlug]/sessions/[sessionNumber]";
-  }
-  if (pathname?.endsWith("/sessions")) return "/w/[workspaceSlug]/sessions";
-  return "/w/[workspaceSlug]";
 }
 
 function browserRandom() {
@@ -123,8 +108,8 @@ function markName(action: InteractionAction, edge: "end" | "start") {
 
 export function startInteraction(
   action: InteractionAction,
-  routeFrom: RouteTemplate,
-  routeTo: RouteTemplate = routeFrom,
+  routeFrom: SafeRouteTemplate,
+  routeTo: SafeRouteTemplate = routeFrom,
 ) {
   pendingInteractions.set(action, {
     routeFrom,
@@ -152,8 +137,10 @@ export function finishInteraction(action: InteractionAction, outcome: Interactio
   });
 
   if (shouldEmitInteraction()) {
-    void import("@vercel/analytics").then(({ track }) => {
-      track(INTERACTION_EVENT_NAME, payload);
-    });
+    void import("@vercel/analytics")
+      .then(({ track }) => track(INTERACTION_EVENT_NAME, payload))
+      .catch(() => {
+        // Diagnostics must never interfere with the interaction.
+      });
   }
 }

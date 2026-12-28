@@ -70,7 +70,6 @@ export async function GET(request: NextRequest) {
         credential_type: "chatgpt_auth_json",
         credential_version: 1,
         encrypted_credential: encryptSecretValue(authenticated.authJson),
-        scope: null,
         updated_at: now,
         user_id: user.id,
       },

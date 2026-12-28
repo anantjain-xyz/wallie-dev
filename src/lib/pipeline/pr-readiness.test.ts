@@ -2280,4 +2280,50 @@ describe("worker readiness drain", () => {
     expect(result).toEqual({ evaluated: 0, recorded: 0, failed: 0 });
     expect(rpc).not.toHaveBeenCalled();
   });
+
+  it("records a waiting final-stage decision behind sessions that record none", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: githubObservationRow, error: null });
+    const session = {
+      workspace_id: workspaceId,
+      pipeline_id: "pipe-1",
+      artifact_review_revision: 3,
+    };
+    const ids = [...Array.from({ length: 10 }, (_, index) => `sess-early-${index}`), "sess-1"];
+    const queueRow = { status: "current", last_observation_id: "obs-github" };
+    const queue = queryableTable(queueRow).select();
+    const admin = buildServiceAdminClient(
+      serviceTables({
+        session_pr_refresh_queue: {
+          select: () => ({
+            ...queue,
+            eq: (column: string) =>
+              column === "status"
+                ? queryableTable(ids.map((session_id) => ({ ...queueRow, session_id }))).select()
+                : queue,
+          }),
+        },
+        sessions: {
+          select: () => ({
+            eq: (_column: string, id: string) =>
+              queryableTable({
+                ...session,
+                id,
+                current_stage_id: id === "sess-1" ? "stage-2" : "stage-1",
+              }).select(),
+          }),
+        },
+        session_pr_verification_observations: {
+          select: () => ({
+            eq: (_column: string, value: string) => ({
+              ...queryableTable(githubObservationRow).select(),
+              // No session has a readiness decision yet.
+              eq: () => queryableTable(value === "obs-github" ? githubObservationRow : []).select(),
+            }),
+          }),
+        },
+      }),
+      rpc,
+    );
+    expect(await reconcilePrReadiness(admin as never)).toMatchObject({ recorded: 1, failed: 0 });
+  });
 });

@@ -8,8 +8,8 @@ type AdminClient = SupabaseClient<Database>;
 export const RUNTIME_INVARIANT_MONITOR_INTERVAL_MS = 5 * 60_000;
 
 /**
- * The Cloudflare maintenance workflow runs once per one-minute tick, so it
- * monitors on every fifth tick to match the Node cadence.
+ * The Cloudflare maintenance workflow starts at most once per one-minute tick, so
+ * it monitors once per five ticks to match the Node cadence.
  */
 export const RUNTIME_INVARIANT_MONITOR_TICKS = 5;
 

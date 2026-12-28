@@ -987,9 +987,14 @@ describe("CodexRunner", () => {
       name: "a message after the displayed excerpt",
       stderr: `${"WARN retrying the model catalog\n".repeat(30)}401 unauthorized\n`,
     },
+    {
+      name: "only the failed turn on stdout",
+      stderr: "",
+      stdout: `${JSON.stringify({ type: "turn.failed", error: { message: "401 Unauthorized" } })}\n`,
+    },
   ])(
-    "marks ChatGPT auth reconnect required when stderr reports it in $name",
-    async ({ stderr }) => {
+    "marks ChatGPT auth reconnect required when Codex reports it in $name",
+    async ({ stderr, stdout = "" }) => {
       const authJson = JSON.stringify({
         auth_mode: "chatgpt",
         tokens: {
@@ -1019,7 +1024,10 @@ describe("CodexRunner", () => {
             data: Buffer.from(rewrittenAuthJson, "utf8"),
             mode: 0o600,
           });
-          return [{ data: stderr, stream: "stderr" }];
+          return [
+            { data: stdout, stream: "stdout" },
+            { data: stderr, stream: "stderr" },
+          ];
         },
         { exitCode: 1 },
       );
