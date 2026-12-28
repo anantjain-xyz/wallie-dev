@@ -1080,8 +1080,8 @@ How to read this: [README](README.md).
 - Fix: [`e82faf35`](https://github.com/anantjain-xyz/wallie-dev/commit/e82faf35da8b49b09409a92832c8de8e0ce5ef51) ([#1132](https://github.com/anantjain-xyz/wallie-dev/pull/1132))
 - Invariant: For every column of a public table or view whose name says it holds encrypted or cipher data, neither anon nor authenticated has SELECT on it.
 - Root cause: table-wide-grant-exposes-secret-column
-- Test: `supabase/tests/tenant_isolation_invariants.sql`, “no browser role can read a public column that holds ciphertext”
-  - With the bug back: `(authenticated,user_codex_credentials,encrypted_credential)`
+- Test: `supabase/tests/schema_invariants.sql`, “authenticated and anon can read no ciphertext, secret, or token column”
+  - With the bug back: `(public.user_codex_credentials.encrypted_credential)`
 
 ### e82faf35-2: save_workspace_repository_profile executable by anonymous callers
 

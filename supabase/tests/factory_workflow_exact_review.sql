@@ -141,9 +141,21 @@ select ok((select bool_and(marker.accepted_scope_receipt_id = receipt.receipt_id
   join public.session_job_git_inputs input on input.job_id = marker.child_job_id),
   'both siblings pin the exact approval receipt and parent source');
 
+savepoint started_child;
 update public.agent_jobs job set status = 'running', attempt_count = 1,
   git_continuity_release_revision = (select revision from public.get_git_continuity_release_state())
 where job.id = (select child_job_id from triage_branch_children order by child_job_id limit 1);
+create temp table triage_branch_started as
+select marker.*, public.start_session_job_attempt(marker.child_job_id, 1, pg_temp.op651_id(32), 0,
+  'codex', 'gpt-5.5', 'code', 'wallie/op651-triage-child-' || marker.child_job_id) as executing_run_id
+from triage_branch_children marker order by child_job_id limit 1;
+select ok((select scope.pin->>'status' = 'required'
+    and scope.pin->>'receiptId' = started.accepted_scope_receipt_id::text
+    and scope.pin->>'artifactMarkdown' like '%- Exclude contractors.%'
+  from triage_branch_started started cross join lateral (select public.read_factory_workflow_delegated_scope(
+    started.workspace_id, started.child_job_id, started.executing_run_id, 1)) scope(pin)),
+  'the exact child worker still receives the required criteria and approval identity');
+rollback to started_child;
 
 update public.agent_jobs job set status='running',attempt_count=1,
   git_continuity_release_revision=(select revision from public.get_git_continuity_release_state())
