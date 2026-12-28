@@ -69,7 +69,7 @@ The clock stops when the content below is visible and the workspace shell has hy
 1. `pipeline-load`. A new browser context opens `/w/acme-corp`. Ready when the Pipeline heading (or Sessions with Board selected), the board, and the fixture session link are visible.
 2. `sessions-switch`. From a loaded board, click List (Sessions in the legacy navigation). Ready when the Sessions heading and a session row are visible.
 3. `session-open`. From the sessions list, open `[bench] Checkout latency`. Ready when that heading, the pipeline stage navigation, and a stage button are visible.
-4. `settings-switch`. From the pipeline page, click Settings. `waitForSettings` waits for the Integrations heading, the GitHub section, and the Pipeline section. `/settings` no longer shows that content, so this flow fails until the helper is updated.
+4. `settings-switch`. From the pipeline page, click Settings. Ready when the Settings heading and the Provider access section are visible.
 5. `new-session-modal`. From the pipeline page, click New session. Ready when the prompt field and the stage picker are visible.
 
 Each sample records the request count, failed requests, transferred script, style, document, and RSC bytes, render-blocking requests, and the server timing records for that request. Render-blocking counts include only resources that start after the clock starts, so a warmup page is not charged to the click. An even number of successful runs reports the average of the two middle durations. The diagnostic row is the upper of those two when the count is even. Server timing is written only when `WALLIE_TIMING_LOGS=1`, and the JSONL path is `WALLIE_TIMING_LOG_PATH`. The benchmark sets both for the `next start` process.

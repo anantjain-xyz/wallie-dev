@@ -147,7 +147,7 @@ test("review and activity work while the SDK loads, then authenticated recovery 
 
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Integrations", exact: true, level: 1 }),
+      page.getByRole("heading", { name: "Settings", exact: true, level: 1 }),
     ).toBeVisible();
     for (const prefix of sourcePrefixes) {
       await expect
@@ -173,7 +173,7 @@ test("leaving before SDK completion does not retain the previous session subscri
     await expect.poll(fixture.sdk.requested).toBe(true);
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Integrations", exact: true, level: 1 }),
+      page.getByRole("heading", { name: "Settings", exact: true, level: 1 }),
     ).toBeVisible();
     fixture.sdk.release();
 

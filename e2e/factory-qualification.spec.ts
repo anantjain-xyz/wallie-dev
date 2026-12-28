@@ -98,6 +98,14 @@ async function setupDraftWorkspace(admin: Admin, workspaceId: string, userId: st
         encrypted_credential: "unused-local-fixture",
       }),
     ),
+    // New workspaces start with OpenCode; these tests run Codex.
+    checked(
+      admin
+        .from("workspace_agent_config")
+        .update({ value_json: "codex" })
+        .eq("workspace_id", workspaceId)
+        .eq("key", "agent_provider"),
+    ),
     checked(
       admin
         .from("pipeline_stages")
@@ -121,6 +129,30 @@ async function setupDraftWorkspace(admin: Admin, workspaceId: string, userId: st
     installationId: installation.id,
     connectionRevision: connection.connection_revision,
   };
+}
+
+async function recordSandboxCheck(
+  admin: Admin,
+  workspaceId: string,
+  connectionRevision: string,
+  draft: { definition_json: string; canonical_digest: string },
+) {
+  const definition = compiledFactoryDefinitionSchema.parse(JSON.parse(draft.definition_json));
+  await checked(
+    admin.from("sandbox_capability_checks").insert({
+      workspace_id: workspaceId,
+      github_repository_id: definition.repositoryId,
+      sandbox_provider: provider,
+      sandbox_connection_revision: connectionRevision,
+      agent_provider: definition.agent.provider,
+      agent_model: definition.agent.model,
+      factory_definition_digest: draft.canonical_digest,
+      status: "success",
+      capabilities: Object.fromEntries(
+        requiredProbes.map((probe) => [probe, { ok: true, detail: null }]),
+      ),
+    }),
+  );
 }
 
 async function substituteCandidateExecution({
@@ -159,21 +191,7 @@ async function substituteCandidateExecution({
     );
     expect(target.canonical_digest).toBe(command.expectedDigest);
     const definition = compiledFactoryDefinitionSchema.parse(JSON.parse(target.definition_json));
-    await checked(
-      admin.from("sandbox_capability_checks").insert({
-        workspace_id: workspaceId,
-        github_repository_id: definition.repositoryId,
-        sandbox_provider: provider,
-        sandbox_connection_revision: connectionRevision,
-        agent_provider: definition.agent.provider,
-        agent_model: definition.agent.model,
-        factory_definition_digest: command.expectedDigest,
-        status: "success",
-        capabilities: Object.fromEntries(
-          requiredProbes.map((probe) => [probe, { ok: true, detail: null }]),
-        ),
-      }),
-    );
+    await recordSandboxCheck(admin, workspaceId, connectionRevision, target);
     const reservation = await checked(
       admin.rpc("start_factory_definition_smoke_test", {
         p_workspace_id: workspaceId,
@@ -244,6 +262,30 @@ async function fixtureRepository(
       .select("id")
       .single(),
   );
+}
+
+/** Tests the saved draft. The button is offered only once the draft has a sandbox check. */
+async function startConfigurationTest(
+  page: Page,
+  admin: Admin,
+  scope: { workspaceId: string; factoryId: string; connectionRevision: string },
+) {
+  const draft = await checked(
+    admin
+      .from("factory_definition_drafts")
+      .select("definition_json,canonical_digest")
+      .eq("workspace_id", scope.workspaceId)
+      .eq("factory_id", scope.factoryId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .single(),
+  );
+  await recordSandboxCheck(admin, scope.workspaceId, scope.connectionRevision, draft);
+  await page.reload();
+  await page
+    .getByRole("region", { name: "Publish saved draft" })
+    .getByRole("button", { name: "Run configuration test" })
+    .click();
 }
 
 async function publishDraft(page: Page) {
@@ -693,11 +735,11 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
 
     await test.step("First-run review does not need a repository or a draft", async () => {
       await page
-        .getByRole("complementary")
-        .getByRole("button", { name: "Pipeline", exact: true })
+        .getByRole("navigation", { name: "Setup steps" })
+        .getByRole("button", { name: "Pipeline Not finished", exact: true })
         .click();
       await expect(page.getByRole("heading", { name: "Review pipeline" })).toBeVisible();
-      await page.getByRole("button", { name: "Keep Plan → Build" }).click();
+      await page.getByRole("button", { name: "Continue with Plan → Build" }).click();
       await expect(page.getByRole("heading", { name: "Connect Linear (optional)" })).toBeVisible();
       const row = await checked(
         admin
@@ -708,13 +750,12 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
       );
       expect(row.completed_steps).toContain("pipeline");
       await page
-        .getByRole("complementary")
+        .getByRole("navigation", { name: "Setup steps" })
         .getByRole("button", { name: "Pipeline Completed", exact: true })
         .click();
-      await expect(page.getByRole("link", { name: "Open Default pipeline" })).toHaveAttribute(
-        "href",
-        `${definition}#definition-field-stages`,
-      );
+      await expect(
+        page.getByRole("link", { name: "Edit stages in Runtime & Releases" }),
+      ).toHaveAttribute("href", `${definition}#definition-field-stages`);
       await expect(page.getByRole("button", { name: "Save pipeline" })).toHaveCount(0);
     });
     await test.step("The old bookmark opens the named factory's stages, and the Default asks for GitHub", async () => {
@@ -873,7 +914,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
     const [policySaved] = await Promise.all([
       page.waitForResponse(
         (response) =>
-          new URL(response.url()).pathname === workspaceSettings &&
+          new URL(response.url()).pathname === `${definitionApi}/settings` &&
           response.request().method() === "POST",
       ),
       policy.getByRole("button", { name: "Save delivery policy draft" }).click(),
@@ -892,11 +933,9 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
         baseURL: app,
         email: operator.email,
       });
-      const adminLink = adminPage
-        .locator("#pipeline")
-        .getByRole("link", { name: "Open Default pipeline" });
-      await expect(adminLink).toHaveAttribute("href", `${definition}#definition-field-stages`);
-      await adminLink.click();
+      await expect(adminPage).toHaveURL(
+        (url) => url.pathname === `${root}/definition` && url.hash === "#definition-field-stages",
+      );
       await expect(adminPage.getByRole("textbox", { name: "Pipeline name" })).toHaveValue(
         "Existing Default draft",
       );
@@ -906,11 +945,9 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
         baseURL: app,
         email: member.email,
       });
-      const readView = memberPage.locator("#pipeline");
-      await expect(readView).toHaveCount(1);
-      await expect(readView).toContainText("Live workspace pipeline");
-      await expect(readView).not.toContainText("Existing Default draft");
-      await expect(readView.getByRole("link")).toHaveCount(0);
+      // Someone who cannot edit the factory lands on its Overview, which shows no draft.
+      await expect(memberPage).toHaveURL((url) => url.pathname === `${root}/factory`);
+      await expect(memberPage.getByRole("main")).not.toContainText("Existing Default draft");
       expect((await memberPage.request.get(`${definitionApi}/editor`)).status()).toBe(403);
       expect(
         (
@@ -970,10 +1007,14 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
 
       const review = page.getByRole("button", { name: "Review publication" });
       const testDraft = page
-        .getByRole("region", { name: "Draft configuration tests" })
+        .getByRole("region", { name: "Publish saved draft" })
         .getByRole("button", { name: "Run configuration test" });
       await expect(review).toBeDisabled();
-      await testDraft.click();
+      await startConfigurationTest(page, admin, {
+        workspaceId: workspace.id,
+        factoryId: pipeline.factory_id,
+        connectionRevision: fixture.connectionRevision,
+      });
       await expect(review).toBeEnabled();
 
       await name.fill("Release pipeline");
@@ -1006,7 +1047,8 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
         await expect(adminName).toHaveValue("Revised local name");
       });
 
-      await expect(review).toBeDisabled();
+      await expect(testDraft).toBeVisible();
+      await expect(review).toHaveCount(0);
       const untested = await page.request.post(`${definitionApi}/settings`, {
         data: {
           action: "publish",
@@ -1032,10 +1074,9 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
       await page.getByRole("button", { name: "Save draft", exact: true }).click();
       await expect(page.getByText("Draft saved. The release hasn’t changed.")).toBeVisible();
       await memberPage.reload();
-      await expect(readView).toHaveCount(1);
-      await expect(readView).toContainText("Published pipeline");
-      await expect(readView).toContainText("Release pipeline");
-      await expect(readView).toContainText("2. Build");
+      const readView = memberPage.getByRole("main");
+      await expect(readView).toContainText("Release #1");
+      await expect(readView).toContainText("Build");
       await expect(readView).not.toContainText("Private draft");
       await expect(readView.getByRole("textbox")).toHaveCount(0);
       await readView.screenshot({ path: info.outputPath("default-pipeline-member.png") });
@@ -1714,10 +1755,14 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
     const publish = page.getByRole("button", { name: "Review publication" });
-    const draftTests = page.getByRole("region", { name: "Draft configuration tests" });
+    const draftTests = page.getByRole("region", { name: "Configuration test history" });
     const firstStage = await editAndSave(page, firstModel, false);
     await expect(publish).toBeDisabled();
-    await draftTests.getByRole("button", { name: "Run configuration test" }).click();
+    await startConfigurationTest(page, admin, {
+      workspaceId: workspace.id,
+      factoryId: factory.id,
+      connectionRevision,
+    });
     await expect(publish).toBeEnabled();
     await publishDraft(page);
     const activation = (number: number) =>
@@ -1890,7 +1935,11 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       userId: user.id,
       connectionRevision,
     });
-    await draftTests.getByRole("button", { name: "Run configuration test" }).click();
+    await startConfigurationTest(page, admin, {
+      workspaceId: workspace.id,
+      factoryId: sibling.id,
+      connectionRevision,
+    });
     await expect(publish).toBeEnabled();
     await publishDraft(page);
     await page.goto(`/w/${workspace.slug}/agents/${siblingAgent.agent_id}?factory=${sibling.id}`);
@@ -1982,8 +2031,13 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     await expect(effectiveProfile.getByText(secondModel, { exact: true })).toBeVisible();
     await expect(effectiveProfile.getByText("Service credential", { exact: true })).toBeVisible();
     await expect(publish).toBeDisabled();
-    await draftTests.getByRole("button", { name: "Run configuration test" }).click();
+    await startConfigurationTest(page, admin, {
+      workspaceId: workspace.id,
+      factoryId: factory.id,
+      connectionRevision,
+    });
     await expect(publish).toBeEnabled();
+    await page.locator("summary").filter({ hasText: "Configuration test history" }).click();
     await draftTests.getByRole("button", { name: /View evidence for test/ }).click();
     await expect(draftTests.getByRole("heading", { name: "Test evidence" })).toBeVisible();
     await expect(draftTests.getByText("2 of 2", { exact: true })).toBeVisible();

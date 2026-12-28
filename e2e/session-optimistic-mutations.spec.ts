@@ -61,13 +61,13 @@ test("title and archive state render before their delayed responses", async ({ p
     });
   });
 
-  await page.getByRole("button", { name: "Archive session" }).click();
+  await page.getByRole("button", { name: "Archive session", exact: true }).click();
   await expect(page.getByText("Archived", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Archiving/ })).toBeDisabled();
   archiveGate.release();
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("button", { name: "Archive session" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Archive session #1", exact: true })).toBeEnabled();
 });
 
 test("approve and reject expose pending feedback without treating it as accepted", async ({
@@ -157,7 +157,7 @@ test("delayed filters retain pressed feedback and reduced-motion route progress"
   await page.route("**/w/acme-corp/sessions?*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    if (request.headers().rsc !== "1" || url.searchParams.get("scope") !== "active") {
+    if (request.headers().rsc !== "1" || url.searchParams.get("scope") !== "archived") {
       await route.continue();
       return;
     }
@@ -165,18 +165,19 @@ test("delayed filters retain pressed feedback and reduced-motion route progress"
     await route.continue();
   });
 
-  await page.getByRole("button", { name: "Active" }).click();
-  await expect(page.getByRole("button", { name: "Loading Active…" })).toBeDisabled();
+  const archived = page.getByRole("radio", { name: /^Archived/ });
+  await archived.click();
+  await expect(archived).toHaveAttribute("aria-checked", "true");
   const routeProgress = page.locator("[data-route-progress]");
   await expect(routeProgress).toBeVisible();
-  await expect(page.getByRole("status", { name: "Loading page…" })).toHaveCount(1);
+  await expect(routeProgress).toHaveText("Loading page…");
   await expect(routeProgress.locator(".ui-route-progress-value")).toHaveCSS(
     "animation-duration",
-    "0.00001s",
+    "1e-05s",
   );
 
   filterGate.release();
-  await expect(page).toHaveURL(/scope=active/);
+  await expect(page).toHaveURL(/scope=archived/);
   await expect(routeProgress).toBeHidden();
 });
 
@@ -184,7 +185,7 @@ test("create navigates with one destination RSC request and no refresh", async (
   await signIn(page);
   await page.getByRole("button", { name: "New session" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await page.getByLabel("Prompt").fill("Create without a route refresh");
+  await page.getByRole("textbox", { name: "Prompt" }).fill("Create without a route refresh");
 
   const destinationRequests: Request[] = [];
   page.on("request", (request) => {
