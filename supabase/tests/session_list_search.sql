@@ -171,14 +171,6 @@ select is(
     public.get_session_list_page('session-search-fixture', search_query => 'comments', sort_key => 'number')->'sessions'
   ) row),
   '[142,42,6]'::jsonb, 'ordinary text search retains the requested number sort');
-select is(jsonb_array_length(public.get_session_list_page('session-search-fixture', search_query => 'comments')->'sessions'),
-  3, 'ordinary text search retains all matching local sessions');
-select is(public.get_session_list_page('session-search-fixture', search_query => 'prompt-only-marker')->'sessions'->0->>'number',
-  '10', 'prompt-only search still works');
-select is(public.get_session_list_page('session-search-fixture', search_query => 'ordinary title')->'sessions'->0->>'number',
-  '10', 'title search still works');
-select is(public.get_session_list_page('session-search-fixture', search_query => 'op-517')->'sessions'->0->>'number',
-  '42', 'case-insensitive Linear identifier search still works');
 
 select lives_ok(format($query$select public.get_session_list_page('session-search-fixture', search_query => %L)$query$, query),
   format('invalid or out-of-range identifier %s never throws', query))

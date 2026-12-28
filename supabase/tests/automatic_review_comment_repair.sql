@@ -20,18 +20,6 @@ begin
 end;
 $$;
 
-create function pg_temp.rc_failure_state(statement text)
-returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Operation unexpectedly succeeded' using errcode='Z0001';
-  exception when others then
-    return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
-
 create function pg_temp.rc_pipeline(pipeline_id uuid, label text)
 returns uuid language plpgsql as $$
 begin
@@ -253,13 +241,13 @@ select is(pg_temp.rc_pipeline('5e5e0000-0000-4000-8000-0000000000c2','CI repair 
   '5e5e0000-0000-4000-8000-0000000000c2'::uuid,'CI-repair pipeline created');
 select is(pg_temp.rc_pipeline('5e5e0000-0000-4000-8000-0000000000c3','Both repairs'),
   '5e5e0000-0000-4000-8000-0000000000c3'::uuid,'combined pipeline created');
-select is(pg_temp.rc_failure_state($$select public.save_pipeline_review_ready_settings(
+select throws_ok($$select public.save_pipeline_review_ready_settings(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-0000000000c1',
-  'a1b2c3d4-0001-4000-8000-000000000001',0,false,1800,false,true)$$),'22023',
+  'a1b2c3d4-0001-4000-8000-000000000001',0,false,1800,false,true)$$,'22023',null,
   'comment repair cannot be enabled without the hold');
-select is(pg_temp.rc_failure_state($$select public.save_pipeline_review_ready_settings(
+select throws_ok($$select public.save_pipeline_review_ready_settings(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-0000000000c1',
-  'a1b2c3d4-0001-4000-8000-000000000001',0,true,1800,false,null)$$),'22023',
+  'a1b2c3d4-0001-4000-8000-000000000001',0,true,1800,false,null)$$,'22023',null,
   'the comment flag is required by the eight-argument save');
 select is(pg_temp.rc_enable('5e5e0000-0000-4000-8000-0000000000c1',false,true),1::bigint,
   'a manager enables the hold with comment repair');
@@ -279,10 +267,10 @@ select is(public.save_pipeline_review_ready_hold('b1b2c3d4-0001-4000-8000-000000
   'turning the hold off through the original save');
 select ok((select not auto_repair_review_comments and not auto_repair_ci from public.pipeline_review_ready_settings
   where pipeline_id='5e5e0000-0000-4000-8000-0000000000c1'),'turning the hold off turns comment repair off');
-select is(pg_temp.rc_failure_state($$update public.pipeline_review_ready_settings
+select throws_ok($$update public.pipeline_review_ready_settings
   set hold_until_review_ready=true, auto_repair_review_comments=true where pipeline_id='5e5e0000-0000-4000-8000-0000000000c1';
   update public.pipeline_review_ready_settings set hold_until_review_ready=false
-  where pipeline_id='5e5e0000-0000-4000-8000-0000000000c1'$$),'23514','the table forbids comment repair without the hold');
+  where pipeline_id='5e5e0000-0000-4000-8000-0000000000c1'$$,'23514',null,'the table forbids comment repair without the hold');
 select is(pg_temp.rc_enable('5e5e0000-0000-4000-8000-0000000000c1',false,true),5::bigint,'comment repair re-enabled');
 select is(pg_temp.rc_enable('5e5e0000-0000-4000-8000-0000000000c2',true,false),1::bigint,'CI-only pipeline saved');
 select is(pg_temp.rc_enable('5e5e0000-0000-4000-8000-0000000000c3',true,true),1::bigint,'combined pipeline saved');
@@ -298,23 +286,23 @@ create temp table rc_threads as select jsonb_build_array(
 create temp table rc_refs as select jsonb_build_array(pg_temp.rc_ref('t1','PRRT_bot1',1001),
   pg_temp.rc_ref('t2','PRRT_bot2',1002),pg_temp.rc_ref('t3','PRRT_bot3',1003)) as value;
 
-select is(pg_temp.rc_failure_state($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
-  gen_random_uuid(),'review_comments','[]'::jsonb,'[]'::jsonb)$$),'22023','a comment repair needs at least one thread');
-select is(pg_temp.rc_failure_state($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
+select throws_ok($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
+  gen_random_uuid(),'review_comments','[]'::jsonb,'[]'::jsonb)$$,'22023',null,'a comment repair needs at least one thread');
+select throws_ok($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
   gen_random_uuid(),'review_comments','[]'::jsonb,
-  jsonb_build_array(pg_temp.rc_ref('t1','PRRT_bot1',1001),pg_temp.rc_ref('t1','PRRT_bot2',1002)))$$),'22023',
+  jsonb_build_array(pg_temp.rc_ref('t1','PRRT_bot1',1001),pg_temp.rc_ref('t1','PRRT_bot2',1002)))$$,'22023',null,
   'thread keys are unique');
-select is(pg_temp.rc_failure_state($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
+select throws_ok($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
   gen_random_uuid(),'review_comments','[]'::jsonb,
-  jsonb_build_array(pg_temp.rc_ref('t1','PRRT bad id',1001)))$$),'22023','thread ids are opaque GitHub ids');
-select is(pg_temp.rc_failure_state($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
+  jsonb_build_array(pg_temp.rc_ref('t1','PRRT bad id',1001)))$$,'22023',null,'thread ids are opaque GitHub ids');
+select throws_ok($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
   gen_random_uuid(),'review_comments','[{"kind":"check_run","name":"Unit tests"}]'::jsonb,
-  (select value from rc_refs))$$),'22023','a repair with failed checks must be a ci_failure repair');
-select is(pg_temp.rc_failure_state($$select public.start_session_review_repair((select session_id from rc_main),
+  (select value from rc_refs))$$,'22023',null,'a repair with failed checks must be a ci_failure repair');
+select throws_ok($$select public.start_session_review_repair((select session_id from rc_main),
   (select current_artifact_id from public.sessions where id=(select session_id from rc_main)),'review_comments',
   repeat('b',40),gen_random_uuid(),'[]'::jsonb,'[]'::jsonb,
   jsonb_build_object('version',1,'reason','review_comments','headSha',repeat('b',40)),'x','codex','gpt-5.5','code',
-  (select value from rc_refs))$$),'22023','thread evidence must carry the collected comments');
+  (select value from rc_refs))$$,'22023',null,'thread evidence must carry the collected comments');
 
 create temp table rc_pending as select pg_temp.rc_refresh((select session_id from rc_main),repeat('b',40),
   '{}'::text[],array['Lint'],(select value from rc_threads)) as observation_id;
@@ -358,15 +346,15 @@ select ok((
 ),'every thread the run receives has a row without a disposition');
 
 -- Dispositions --------------------------------------------------------------------------
-select is(pg_temp.rc_failure_state($$select public.record_session_review_repair_dispositions(
+select throws_ok($$select public.record_session_review_repair_dispositions(
   (select (result->>'repairId')::uuid from rc_main_started),(select (result->>'runId')::uuid from rc_main_started),
-  '[{"key":"t2","disposition":"declined"}]'::jsonb)$$),'22023','a declined thread needs a reason');
-select is(pg_temp.rc_failure_state($$select public.record_session_review_repair_dispositions(
+  '[{"key":"t2","disposition":"declined"}]'::jsonb)$$,'22023',null,'a declined thread needs a reason');
+select throws_ok($$select public.record_session_review_repair_dispositions(
   (select (result->>'repairId')::uuid from rc_main_started),(select (result->>'runId')::uuid from rc_main_started),
-  '[{"key":"t1","disposition":"fixed","reason":"x"}]'::jsonb)$$),'22023','a fixed thread carries no reason');
-select is(pg_temp.rc_failure_state($$select public.record_session_review_repair_dispositions(
+  '[{"key":"t1","disposition":"fixed","reason":"x"}]'::jsonb)$$,'22023',null,'a fixed thread carries no reason');
+select throws_ok($$select public.record_session_review_repair_dispositions(
   (select (result->>'repairId')::uuid from rc_main_started),(select (result->>'runId')::uuid from rc_main_started),
-  '[{"key":"t1","disposition":"ignored"}]'::jsonb)$$),'22023','only fixed and declined are dispositions');
+  '[{"key":"t1","disposition":"ignored"}]'::jsonb)$$,'22023',null,'only fixed and declined are dispositions');
 select is(public.record_session_review_repair_dispositions(
   (select (result->>'repairId')::uuid from rc_main_started),gen_random_uuid(),
   '[{"key":"t1","disposition":"fixed"}]'::jsonb),0,'only the repair''s own run reports dispositions');
@@ -417,10 +405,10 @@ select is(public.claim_session_review_thread_write_backs(),'[]'::jsonb,'a leased
 select is(public.finish_session_review_thread_write_back(
   (select (item->>'id')::uuid from rc_claims cross join jsonb_array_elements(value) item where item->>'threadId'='PRRT_bot1'),
   gen_random_uuid(),'done',55,true,null),false,'only the lease holder settles a write-back');
-select is(pg_temp.rc_failure_state($$select public.finish_session_review_thread_write_back(
+select throws_ok($$select public.finish_session_review_thread_write_back(
   (select (item->>'id')::uuid from rc_claims cross join jsonb_array_elements(value) item where item->>'threadId'='PRRT_bot2'),
   (select (item->>'claimToken')::uuid from rc_claims cross join jsonb_array_elements(value) item where item->>'threadId'='PRRT_bot2'),
-  'done',56,true,null)$$),'22023','a declined thread is never resolved');
+  'done',56,true,null)$$,'22023',null,'a declined thread is never resolved');
 select is(public.finish_session_review_thread_write_back(
   (select (item->>'id')::uuid from rc_claims cross join jsonb_array_elements(value) item where item->>'threadId'='PRRT_bot1'),
   (select (item->>'claimToken')::uuid from rc_claims cross join jsonb_array_elements(value) item where item->>'threadId'='PRRT_bot1'),

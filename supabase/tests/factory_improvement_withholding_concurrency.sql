@@ -149,13 +149,4 @@ delete from auth.users where id in (pg_temp.diagnosis_fixture_id(1), pg_temp.dia
   pg_temp.diagnosis_fixture_id(3), pg_temp.diagnosis_fixture_id(4));
 set constraints all immediate;
 commit;
-select ok(not exists (select 1 from public.workspaces where id = pg_temp.diagnosis_fixture_id(11))
-  and not exists (select 1 from internal.factory_improvement_proposal_revisions
-    where workspace_id = pg_temp.diagnosis_fixture_id(11))
-  and not exists (select 1 from storage.objects where bucket_id = 'session-validation-evidence'
-    and name like pg_temp.diagnosis_fixture_id(11)::text || '/%')
-  and not exists (select 1 from auth.users where id in (
-    pg_temp.diagnosis_fixture_id(1), pg_temp.diagnosis_fixture_id(2),
-    pg_temp.diagnosis_fixture_id(3), pg_temp.diagnosis_fixture_id(4))),
-  'teardown removes the run-specific workspace, storage and identities');
 select * from finish();

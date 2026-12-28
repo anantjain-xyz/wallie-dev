@@ -7,15 +7,6 @@ create function pg_temp.execution_requirements() returns jsonb language sql as $
   select jsonb_build_object('version',1,'maxRepairAttempts',1,'maxExecutionMs',60000,
     'maxTotalTokens',100,'maxCostUsd',0.5);
 $$;
-create function pg_temp.budget_state(statement text) returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Operation unexpectedly succeeded' using errcode='Z0001';
-  exception when others then return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
 
 select ok(has_function_privilege('service_role','public.save_execution_policy(uuid,uuid,bigint,jsonb)','EXECUTE'),
   'service role can save execution policies');
@@ -28,16 +19,16 @@ select ok(not internal.valid_execution_requirements(pg_temp.execution_requiremen
   'elapsed limit must be positive');
 select ok(internal.valid_execution_requirements(pg_temp.execution_requirements()||'{"maxTotalTokens":null,"maxCostUsd":null}'),
   'nullable telemetry caps are valid');
-select is(pg_temp.budget_state($$select public.save_execution_policy('b1b2c3d4-0001-4000-8000-000000000001',
-  'a1b2c3d4-0002-4000-8000-000000000002',0,pg_temp.execution_requirements())$$),'42501',
+select throws_ok($$select public.save_execution_policy('b1b2c3d4-0001-4000-8000-000000000001',
+  'a1b2c3d4-0002-4000-8000-000000000002',0,pg_temp.execution_requirements())$$,'42501',null,
   'ordinary workspace members cannot save execution policies');
 
 create temp table execution_policy as select * from public.save_execution_policy(
   'b1b2c3d4-0001-4000-8000-000000000001','a1b2c3d4-0001-4000-8000-000000000001',0,
   pg_temp.execution_requirements());
 select is((select revision from execution_policy),1::bigint,'first execution policy is revision one');
-select is(pg_temp.budget_state($$select public.save_execution_policy('b1b2c3d4-0001-4000-8000-000000000001',
-  'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.execution_requirements())$$),'PT409',
+select throws_ok($$select public.save_execution_policy('b1b2c3d4-0001-4000-8000-000000000001',
+  'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.execution_requirements())$$,'PT409',null,
   'stale policy saves cannot overwrite a newer revision');
 
 create temp table budget_pipeline as
@@ -288,8 +279,8 @@ create temp table second_policy as select * from public.save_execution_policy(
 select is((select revision from second_policy),2::bigint,'policy edits create a new revision');
 select is((select execution_policy_revision_id from public.sessions where id=(select session_id from budget_session)),
   (select id from execution_policy),'existing session remains pinned to its original revision');
-select is(pg_temp.budget_state($$update public.sessions set execution_exhausted_at=null
-  where id=(select session_id from budget_session)$$),'23514','exhaustion history cannot be reset silently');
+select throws_ok($$update public.sessions set execution_exhausted_at=null
+  where id=(select session_id from budget_session)$$,'23514',null,'exhaustion history cannot be reset silently');
 
 set local role authenticated;
 set local request.jwt.claim.role='authenticated';

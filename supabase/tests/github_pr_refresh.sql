@@ -104,8 +104,8 @@ select ok(not (select is_current from public.session_pr_verification_currentness
 update public.session_pr_refresh_queue set next_attempt_at=clock_timestamp()-interval '1 second';
 select is(public.enqueue_due_github_pr_refreshes(1),1,'missed webhooks recover through bounded periodic sweep');
 select is(public.enqueue_due_github_pr_refreshes(1),0,'periodic sweep does not repeatedly dirty pending work');
-select is(pg_temp.pr_failure_state($$select public.enqueue_due_github_pr_refreshes(101)$$),'22023','periodic fanout is capped');
-select is(pg_temp.pr_failure_state($$select public.enqueue_github_pr_refresh_event(1,2,'missing-signal')$$),'22023','unscoped events cannot refresh an entire installation');
+select throws_ok($$select public.enqueue_due_github_pr_refreshes(101)$$,'22023',null,'periodic fanout is capped');
+select throws_ok($$select public.enqueue_github_pr_refresh_event(1,2,'missing-signal')$$,'22023',null,'unscoped events cannot refresh an entire installation');
 -- Archived pending rows cannot monopolize the bounded candidate scan.
 create temp table archived_refresh_sessions as select gen_random_uuid() as id,n from generate_series(1,100) n;
 insert into public.sessions(id,workspace_id,number,title,pipeline_id,current_stage_id,phase_status,archived_at)
@@ -153,9 +153,9 @@ set local role authenticated;
 set local request.jwt.claim.role='authenticated';
 set local request.jwt.claim.sub='a1b2c3d4-0001-4000-8000-000000000001';
 select is((select count(*) from public.session_pr_refresh_queue),1::bigint,'members can inspect their workspace refresh state');
-select is(pg_temp.pr_failure_state($$select public.claim_github_pr_refresh()$$),'42501','browser clients cannot claim collection work');
-select is(pg_temp.pr_failure_state($$select public.enqueue_session_pr_refresh('b1b2c3d4-0001-4000-8000-000000000001',(select session_id from code_fixture))$$),'42501','manual refresh requires an authorized server endpoint');
-select is(pg_temp.pr_failure_state($$update public.session_pr_refresh_queue set status='current'$$),'42501','browser cannot forge successful collection');
+select throws_ok($$select public.claim_github_pr_refresh()$$,'42501',null,'browser clients cannot claim collection work');
+select throws_ok($$select public.enqueue_session_pr_refresh('b1b2c3d4-0001-4000-8000-000000000001',(select session_id from code_fixture))$$,'42501',null,'manual refresh requires an authorized server endpoint');
+select throws_ok($$update public.session_pr_refresh_queue set status='current'$$,'42501',null,'browser cannot forge successful collection');
 reset role;
 insert into auth.users(id,email) values('50600000-0000-4000-8000-000000000001','refresh-outsider@example.test');
 insert into public.workspaces(id,name,slug) values('50600000-0000-4000-8000-000000000002','Other refresh workspace','pr-refresh-other');
@@ -165,11 +165,11 @@ set local request.jwt.claim.sub='50600000-0000-4000-8000-000000000001';
 select is((select count(*) from public.session_pr_refresh_queue),0::bigint,'foreign workspace member cannot read refresh state');
 reset role;
 set local role anon;
-select is(pg_temp.pr_failure_state($$select * from public.session_pr_refresh_queue$$),'42501','anonymous clients cannot read queue state');
-select is(pg_temp.pr_failure_state($$select public.enqueue_github_pr_refresh_event(1,2,'anon',array[505])$$),'42501','anonymous clients cannot enqueue signed events');
+select throws_ok($$select * from public.session_pr_refresh_queue$$,'42501',null,'anonymous clients cannot read queue state');
+select throws_ok($$select public.enqueue_github_pr_refresh_event(1,2,'anon',array[505])$$,'42501',null,'anonymous clients cannot enqueue signed events');
 reset role;
 set local role service_role;
-select is(pg_temp.pr_failure_state($$update public.session_pr_refresh_queue set status='current'$$),'42501','service clients mutate queue only through fenced RPCs');
+select throws_ok($$update public.session_pr_refresh_queue set status='current'$$,'42501',null,'service clients mutate queue only through fenced RPCs');
 reset role;
 select * from finish();
 rollback;

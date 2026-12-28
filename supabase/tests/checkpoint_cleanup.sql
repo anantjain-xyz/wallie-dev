@@ -8,17 +8,6 @@ select * from public.set_git_continuity_release(false,
 select is((select enabled from internal.git_continuity_release_control where singleton),false,
   'cleanup is exercised while new execution and canonical promotion are paused');
 
-create function pg_temp.gc_failure_state(statement text) returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Mutation unexpectedly succeeded' using errcode='Z0001';
-  exception when others then
-    return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
-
 -- These rows model work already running before release admission was paused.
 -- Recovery uses the real pin/source/publication RPCs without enabling new work.
 create function pg_temp.gc_execution(label text,base_sha text default repeat('a',40),base_branch text default 'main')
@@ -124,10 +113,10 @@ select ok((select p.status='stale' and p.artifact_md='Private complete artifact 
   from gc_cases f join public.session_checkpoint_publications p using(run_id)
   join public.session_source_deliveries d using(run_id) where label='absence'),
   'remote GC retains original private source and full artifact draft without faking accepted provenance');
-select is(pg_temp.gc_failure_state($$update public.session_checkpoint_cleanup set remote_absent_at=clock_timestamp()+interval '1 day'
-  where run_id=(select run_id from gc_cases where label='absence')$$),'23514','accepted cleanup absence time is immutable');
-select is(pg_temp.gc_failure_state($$update public.session_checkpoint_cleanup set expected_sha=repeat('f',40)
-  where run_id=(select run_id from gc_cases where label='absence')$$),'23514','cleanup retries cannot retarget the immutable source SHA');
+select throws_ok($$update public.session_checkpoint_cleanup set remote_absent_at=clock_timestamp()+interval '1 day'
+  where run_id=(select run_id from gc_cases where label='absence')$$,'23514',null,'accepted cleanup absence time is immutable');
+select throws_ok($$update public.session_checkpoint_cleanup set expected_sha=repeat('f',40)
+  where run_id=(select run_id from gc_cases where label='absence')$$,'23514',null,'cleanup retries cannot retarget the immutable source SHA');
 
 insert into gc_cases(label,run_id) values('branch-candidate',pg_temp.gc_prepare('Cleanup historical branch candidate'));
 alter table public.session_checkpoint_publications disable trigger guard_checkpoint_publication;
@@ -162,11 +151,11 @@ select ok((select c.status='pending' and c.claim_id is null and c.remote_absent_
   and c.next_attempt_at>clock_timestamp() and c.next_attempt_at<=clock_timestamp()+interval '1 hour'
   and c.cleanup_attempt_count=2 from gc_cases f join public.session_checkpoint_cleanup c using(run_id) where label='lease'),
   'transient retry preserves permanent deletion history and finite backoff');
-select is(pg_temp.gc_failure_state($$update public.session_checkpoint_cleanup set cleanup_attempt_count=0
-  where run_id=(select run_id from gc_cases where label='lease')$$),'23514','issued deletion authority cannot be erased to admit a new consumer');
-select is(pg_temp.gc_failure_state(format($q$select pg_temp.gc_execution('Unsafe raw consumer',%L)$q$,
-  (select expected_sha from public.session_checkpoint_cleanup where run_id=(select run_id from gc_cases where label='lease')))),
-  '23514','uncertain deletion remains a tombstone for new raw-SHA consumers during retry backoff');
+select throws_ok($$update public.session_checkpoint_cleanup set cleanup_attempt_count=0
+  where run_id=(select run_id from gc_cases where label='lease')$$,'23514',null,'issued deletion authority cannot be erased to admit a new consumer');
+select throws_ok(format($q$select pg_temp.gc_execution('Unsafe raw consumer',%L)$q$,
+  (select expected_sha from public.session_checkpoint_cleanup where run_id=(select run_id from gc_cases where label='lease'))),
+  '23514',null,'uncertain deletion remains a tombstone for new raw-SHA consumers during retry backoff');
 update public.session_checkpoint_cleanup set next_attempt_at=clock_timestamp()-interval '1 second'
 where run_id=(select run_id from gc_cases where label='lease');
 update gc_cases set claim_id=public.claim_session_checkpoint_cleanup(run_id) where label='lease';
@@ -175,9 +164,9 @@ select is((select public.fail_session_checkpoint_cleanup(run_id,claim_id,'remote
 select ok((select status='blocked' and remote_absent_at is null and cleanup_attempt_count=3
   from public.session_checkpoint_cleanup where run_id=(select run_id from gc_cases where label='lease')),
   'remote conflicts never fabricate deletion or reset previously issued capability');
-select is(pg_temp.gc_failure_state(format($q$select pg_temp.gc_execution('Blocked raw consumer',%L)$q$,
-  (select expected_sha from public.session_checkpoint_cleanup where run_id=(select run_id from gc_cases where label='lease')))),
-  '23514','a blocked remote outcome still fences new raw consumers of the retired source');
+select throws_ok(format($q$select pg_temp.gc_execution('Blocked raw consumer',%L)$q$,
+  (select expected_sha from public.session_checkpoint_cleanup where run_id=(select run_id from gc_cases where label='lease'))),
+  '23514',null,'a blocked remote outcome still fences new raw consumers of the retired source');
 
 -- Reference protection is checked independently of elapsed time: accepted
 -- publication clocks are immutable and cannot be aged artificially in fixtures.

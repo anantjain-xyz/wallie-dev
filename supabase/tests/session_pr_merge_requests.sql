@@ -25,61 +25,7 @@ $$;
 update public.factory_linear_stage_routing set land_stage_slug=null, land_stage_id=null
 where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and factory_id='e1b2c3d4-0001-4000-8000-000000000001';
 
-create function pg_temp.mr_failure_state(statement text)
-returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Operation unexpectedly succeeded' using errcode='Z0001';
-  exception when others then
-    return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
-create function pg_temp.mr_pipeline(pipeline_id uuid, label text)
-returns uuid language plpgsql as $$
-begin
-  insert into public.pipelines(id,workspace_id,name)
-    values(pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',label);
-  insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name) values
-    (gen_random_uuid(),pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',1,'plan','Plan'),
-    (gen_random_uuid(),pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',2,'build','Build');
-  return pipeline_id;
-end;
-$$;
-create function pg_temp.mr_start(target_job uuid)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected public.session_job_git_inputs; started uuid;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  update public.agent_jobs set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()),
-    status='running',attempt_count=1 where id=target_job;
-  started:=public.start_session_job_attempt(target_job,1,owner.current_stage_id,owner.current_artifact_version,
-    'codex','gpt-5.5','project','wallie/canonical-source-'||target_job::text);
-  select * into selected from public.session_job_git_inputs where job_id=target_job;
-  perform public.pin_session_job_git_input(target_job,1,started,'12b2c3d4-0001-4000-8000-000000000001',
-    coalesce(selected.base_branch,'main'),coalesce(selected.input_sha,repeat('a',40)));
-  return started;
-end;
-$$;
-create function pg_temp.mr_publish(target_job uuid,target_run uuid,output_sha text)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected public.session_job_git_inputs; claim uuid; retained text;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  select * into strict selected from public.session_job_git_inputs where job_id=target_job;
-  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected.repository_id,
-    selected.base_branch,selected.input_sha,output_sha,'',
-    case when selected.input_sha<>output_sha then encode(extensions.digest('canonical source'::bytea,'sha256'),'hex') else '' end,
-    case when selected.input_sha<>output_sha then encode('canonical source'::bytea,'base64') else '' end,
-    owner.current_artifact_version,'Review this canonical checkpoint') then raise exception 'Canonical source preparation failed'; end if;
-  claim:=public.claim_session_checkpoint_publication(target_run);
-  select retained_ref into retained from public.session_checkpoint_publications where run_id=target_run;
-  if claim is null or not public.adopt_session_checkpoint_publication(target_run,claim,retained,
-    case when retained is not null then output_sha end) then raise exception 'Canonical source adoption failed'; end if;
-  return target_run;
-end;
-$$;
+\ir fixtures/canonical_pr.psql
 -- Synchronize the current canonical PR epoch through the real claim→observe→finish path.
 create function pg_temp.mr_sync(target_session uuid,pr_number integer)
 returns boolean language plpgsql as $$
@@ -108,25 +54,34 @@ begin
   return case when result.id is null then 'refused' else result.phase_status::text end;
 end;
 $$;
--- A plan → build session whose plan is synced to PR `pr_number` and approved,
--- resting at its final build stage with the build head synced to the same PR.
-create function pg_temp.mr_final(label text, pipeline_id uuid, pr_number integer, build_sha text)
+-- A plan → build session whose plan awaits review with its head synced to PR `pr_number`.
+create function pg_temp.mr_plan_only(label text, pr_number integer)
 returns uuid language plpgsql as $$
-declare fixture record; started uuid; next_job public.agent_jobs;
+declare fixture record; started uuid;
 begin
   select * into strict fixture from public.create_session_with_first_job(
     'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Merge the reviewed head','codex','gpt-5.5',null,null,'12b2c3d4-0001-4000-8000-000000000001',pipeline_id);
-  started:=pg_temp.mr_start(fixture.job_id);
-  perform pg_temp.mr_publish(fixture.job_id,started,repeat('b',40));
-  perform pg_temp.mr_sync(fixture.session_id,pr_number);
-  if pg_temp.mr_approve(fixture.session_id) <> 'in_progress' then raise exception 'Plan approval failed'; end if;
-  select * into strict next_job from public.agent_jobs
-    where session_id=fixture.session_id and status='queued' order by created_at desc limit 1;
-  started:=pg_temp.mr_start(next_job.id);
-  perform pg_temp.mr_publish(next_job.id,started,build_sha);
+    label,'Merge the reviewed head','codex','gpt-5.5',null,null,'12b2c3d4-0001-4000-8000-000000000001',
+    '60600000-0000-4000-8000-000000000001');
+  started:=pg_temp.pr_start(fixture.job_id);
+  perform pg_temp.pr_publish(fixture.job_id,started,repeat('b',40));
   perform pg_temp.mr_sync(fixture.session_id,pr_number);
   return fixture.session_id;
+end;
+$$;
+-- The same session with its plan approved, resting at its final build stage
+-- with the build head synced to the same PR.
+create function pg_temp.mr_final(label text, pr_number integer, build_sha text)
+returns uuid language plpgsql as $$
+declare target_session uuid:=pg_temp.mr_plan_only(label,pr_number); started uuid; next_job public.agent_jobs;
+begin
+  if pg_temp.mr_approve(target_session) <> 'in_progress' then raise exception 'Plan approval failed'; end if;
+  select * into strict next_job from public.agent_jobs job
+    where job.session_id=target_session and job.status='queued' order by job.created_at desc limit 1;
+  started:=pg_temp.pr_start(next_job.id);
+  perform pg_temp.pr_publish(next_job.id,started,build_sha);
+  perform pg_temp.mr_sync(target_session,pr_number);
+  return target_session;
 end;
 $$;
 create function pg_temp.mr_request(target_session uuid)
@@ -144,13 +99,15 @@ returns jsonb language sql as $$
   select public.claim_session_pr_merge_requests(5,target_session);
 $$;
 
-select is(pg_temp.mr_pipeline('60600000-0000-4000-8000-000000000001','Merge on approval'),
-  '60600000-0000-4000-8000-000000000001'::uuid,'merge pipeline created');
+insert into public.pipelines(id,workspace_id,name)
+values('60600000-0000-4000-8000-000000000001','b1b2c3d4-0001-4000-8000-000000000001','Merge on approval');
+insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name)
+select gen_random_uuid(),'60600000-0000-4000-8000-000000000001','b1b2c3d4-0001-4000-8000-000000000001',position,slug,name
+from (values (1,'plan','Plan'),(2,'build','Build')) stage(position,slug,name);
 
 -- ------------------------------------------------------------------ enqueue
 
-select is(pg_temp.mr_final('Merge enqueue',
-  '60600000-0000-4000-8000-000000000001',601,repeat('c',40)) is not null,true,'final-stage fixture is ready');
+select pg_temp.mr_final('Merge enqueue',601,repeat('c',40));
 select is((select count(*)::integer from public.session_pr_merge_requests r join public.sessions s on s.id=r.session_id
   where s.title='Merge enqueue'),0,'a non-final approval queues no merge');
 select is((select phase_status::text from public.sessions where title='Merge enqueue'),'awaiting_review',
@@ -175,20 +132,6 @@ select is(pg_temp.mr_status((select id from public.sessions where title='Merge e
   jsonb_build_object('mergesOnFinalApproval',true,'request',null),
   'a member sees that approving the final stage merges the open PR');
 select is(pg_temp.mr_status(gen_random_uuid()),null,'an unknown session has no merge status');
-create function pg_temp.mr_plan_only(label text, pr_number integer)
-returns uuid language plpgsql as $$
-declare fixture record; started uuid;
-begin
-  select * into strict fixture from public.create_session_with_first_job(
-    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Merge the reviewed head','codex','gpt-5.5',null,null,'12b2c3d4-0001-4000-8000-000000000001',
-    '60600000-0000-4000-8000-000000000001');
-  started:=pg_temp.mr_start(fixture.job_id);
-  perform pg_temp.mr_publish(fixture.job_id,started,repeat('b',40));
-  perform pg_temp.mr_sync(fixture.session_id,pr_number);
-  return fixture.session_id;
-end;
-$$;
 select is((select pg_temp.mr_status(s.id) from (select pg_temp.mr_plan_only('Merge plan only',615) as id) s),
   jsonb_build_object('mergesOnFinalApproval',false,'request',null),
   'approving an earlier stage does not merge, even with an open PR');
@@ -229,8 +172,8 @@ select is(public.begin_session_pr_merge((select (claim->0->>'id')::uuid from mr_
   (select (claim->0->>'claimToken')::uuid from mr_claims where label='first')),true,'begin accepts the lease holder');
 select is(public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='first'),
   gen_random_uuid(),'merged',null,repeat('e',40)),false,'another lease cannot settle the request');
-select is(pg_temp.mr_failure_state($$select public.finish_session_pr_merge(gen_random_uuid(),gen_random_uuid(),'blocked')$$),
-  '22023','a refusal needs an error code');
+select throws_ok($$select public.finish_session_pr_merge(gen_random_uuid(),gen_random_uuid(),'blocked')$$,
+  '22023',null,'a refusal needs an error code');
 select is(public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='first'),
   (select (claim->0->>'claimToken')::uuid from mr_claims where label='first'),'blocked','required_checks_pending'),
   true,'a GitHub refusal is recorded');
@@ -280,7 +223,7 @@ select ok(exists(select 1 from pg_catalog.pg_publication_tables where pubname='s
 -- ------------------------------------------------------------------ backoff cap
 
 -- A long-blocked merge keeps a 30-minute backoff instead of overflowing 2^n.
-select pg_temp.mr_final('Merge backoff cap','60600000-0000-4000-8000-000000000001',699,repeat('d',40));
+select pg_temp.mr_final('Merge backoff cap',699,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge backoff cap';
 update public.session_pr_merge_requests r set attempt_count=40
 from public.sessions s where s.id=r.session_id and s.title='Merge backoff cap';
@@ -295,7 +238,7 @@ select is((select (status,next_attempt_at between clock_timestamp() + interval '
 
 -- ------------------------------------------------------------------ deadline
 
-select pg_temp.mr_final('Merge deadline','60600000-0000-4000-8000-000000000001',602,repeat('d',40));
+select pg_temp.mr_final('Merge deadline',602,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge deadline';
 insert into mr_claims select 'deadline',pg_temp.mr_claim(id) from public.sessions where title='Merge deadline';
 update public.session_pr_merge_requests set deadline_at=clock_timestamp()-interval '1 second'
@@ -307,7 +250,7 @@ select is((select (status,last_error_code,settled_at is not null)::text from pub
   where id=(select (claim->0->>'id')::uuid from mr_claims where label='deadline')),
   ('failed','required_checks_pending',true)::text,'a refusal past the deadline fails with its reason');
 
-select pg_temp.mr_final('Merge expired','60600000-0000-4000-8000-000000000001',603,repeat('d',40));
+select pg_temp.mr_final('Merge expired',603,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge expired';
 update public.session_pr_merge_requests r set attempt_count=4, status='blocked', last_error_code='branch_protection',
   next_attempt_at=clock_timestamp()-interval '1 second', deadline_at=clock_timestamp()-interval '1 second'
@@ -331,7 +274,7 @@ begin
     clock_timestamp()+interval '1 second');
 end;
 $$;
-select pg_temp.mr_final('Merge lost at deadline','60600000-0000-4000-8000-000000000001',616,repeat('d',40));
+select pg_temp.mr_final('Merge lost at deadline',616,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge lost at deadline';
 insert into mr_claims select 'lost first',pg_temp.mr_claim(id) from public.sessions where title='Merge lost at deadline';
 select is(public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='lost first'),
@@ -357,7 +300,7 @@ select is((select (r.status,r.last_error_code is null,r.settled_at is not null):
   cross join lateral pg_temp.mr_request(s.id) r where s.title='Merge lost at deadline'),('merged',true,true)::text,
   'the observed merge replaces the unknown outcome');
 
-select pg_temp.mr_final('Merge unreadable at deadline','60600000-0000-4000-8000-000000000001',617,repeat('d',40));
+select pg_temp.mr_final('Merge unreadable at deadline',617,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge unreadable at deadline';
 insert into mr_claims select 'unreadable',pg_temp.mr_claim(id) from public.sessions where title='Merge unreadable at deadline';
 update public.session_pr_merge_requests set deadline_at=clock_timestamp()-interval '1 second'
@@ -372,7 +315,7 @@ select is((select (r.status,r.last_error_code is null)::text from public.session
   'the observed merge replaces the unreadable answer');
 
 -- A merge Wallie did not send stays failed: another head, or a definitive refusal.
-select pg_temp.mr_final('Merge other head','60600000-0000-4000-8000-000000000001',618,repeat('d',40));
+select pg_temp.mr_final('Merge other head',618,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge other head';
 insert into mr_claims select 'other head',pg_temp.mr_claim(id) from public.sessions where title='Merge other head';
 update public.session_pr_merge_requests set deadline_at=clock_timestamp()-interval '1 second'
@@ -382,7 +325,7 @@ select public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_cl
 select pg_temp.mr_observe_merged(id,repeat('7',40)) from public.sessions where title='Merge other head';
 select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
   where s.title='Merge other head'),('failed','github_unavailable')::text,'a merge of another head does not settle it');
-select pg_temp.mr_final('Merge unknown head','60600000-0000-4000-8000-000000000001',620,repeat('d',40));
+select pg_temp.mr_final('Merge unknown head',620,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge unknown head';
 insert into mr_claims select 'unknown head',pg_temp.mr_claim(id) from public.sessions where title='Merge unknown head';
 update public.session_pr_merge_requests set deadline_at=clock_timestamp()-interval '1 second'
@@ -394,7 +337,7 @@ from public.sessions where title='Merge unknown head';
 select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
   where s.title='Merge unknown head'),('failed','github_unavailable')::text,
   'a merge whose head GitHub no longer reports does not settle it');
-select pg_temp.mr_final('Merge refused','60600000-0000-4000-8000-000000000001',619,repeat('d',40));
+select pg_temp.mr_final('Merge refused',619,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge refused';
 insert into mr_claims select 'refused',pg_temp.mr_claim(id) from public.sessions where title='Merge refused';
 select public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='refused'),
@@ -406,7 +349,7 @@ select is((select (r.status,r.last_error_code)::text from public.sessions s cros
 
 -- ------------------------------------------------------------------ supersede
 
-select pg_temp.mr_final('Merge reopened','60600000-0000-4000-8000-000000000001',604,repeat('d',40));
+select pg_temp.mr_final('Merge reopened',604,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge reopened';
 insert into mr_claims select 'reopened',pg_temp.mr_claim(id) from public.sessions where title='Merge reopened';
 -- Linear Rework (or any reopening) moves the approved session back to work.
@@ -423,7 +366,7 @@ select is((select (status,merge_commit_sha,last_error_code is null)::text from p
   where id=(select (claim->0->>'id')::uuid from mr_claims where label='reopened')),('merged',repeat('f',40),true)::text,
   'the request records the real merge');
 
-select pg_temp.mr_final('Merge reopened late','60600000-0000-4000-8000-000000000001',605,repeat('d',40));
+select pg_temp.mr_final('Merge reopened late',605,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge reopened late';
 insert into mr_claims select 'late',pg_temp.mr_claim(id) from public.sessions where title='Merge reopened late';
 update public.sessions set phase_status='rejected' where title='Merge reopened late';
@@ -434,27 +377,27 @@ select is((select (status,last_error_code,claim_token is null)::text from public
   where id=(select (claim->0->>'id')::uuid from mr_claims where label='late')),
   ('superseded','session_reopened',true)::text,'the superseded request stays superseded');
 
-select pg_temp.mr_final('Merge pending reopened','60600000-0000-4000-8000-000000000001',606,repeat('d',40));
+select pg_temp.mr_final('Merge pending reopened',606,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge pending reopened';
 update public.sessions set phase_status='rejected' where title='Merge pending reopened';
 select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
   where s.title='Merge pending reopened'),('superseded','session_reopened')::text,'reopening supersedes a pending request');
 
-select pg_temp.mr_final('Merge closed','60600000-0000-4000-8000-000000000001',607,repeat('d',40));
+select pg_temp.mr_final('Merge closed',607,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge closed';
 update public.session_pr_epochs e set pr_state='closed' from public.sessions s
 where s.id=e.session_id and s.title='Merge closed';
 select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
   where s.title='Merge closed'),('superseded','pr_closed')::text,'a closed PR supersedes the request');
 
-select pg_temp.mr_final('Merge observed','60600000-0000-4000-8000-000000000001',608,repeat('d',40));
+select pg_temp.mr_final('Merge observed',608,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge observed';
 update public.session_pr_epochs e set pr_state='merged' from public.sessions s
 where s.id=e.session_id and s.title='Merge observed';
 select is((select (r.status,r.settled_at is not null)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
   where s.title='Merge observed'),('merged',true)::text,'an observed merge settles the request');
 
-select pg_temp.mr_final('Merge head moved','60600000-0000-4000-8000-000000000001',609,repeat('d',40));
+select pg_temp.mr_final('Merge head moved',609,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge head moved';
 update public.session_pr_merge_requests r set expected_head_sha=repeat('9',40)
 from public.sessions s where s.id=r.session_id and s.title='Merge head moved';
@@ -463,7 +406,7 @@ select is((select jsonb_array_length(pg_temp.mr_claim(id)) from public.sessions 
 select is((select (r.status,r.last_error_code)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
   where s.title='Merge head moved'),('superseded','head_changed')::text,'it is superseded');
 
-select pg_temp.mr_final('Merge sync pending','60600000-0000-4000-8000-000000000001',610,repeat('d',40));
+select pg_temp.mr_final('Merge sync pending',610,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge sync pending';
 update public.session_pr_epochs e set pr_head_sha=repeat('8',40) from public.sessions s
 where s.id=e.session_id and s.title='Merge sync pending';
@@ -477,7 +420,7 @@ select is((select (r.status,r.last_error_code,r.next_attempt_at > clock_timestam
 
 -- Linear Rework through the real transition reopens an approved, linked
 -- manual-merge session and supersedes its pending merge.
-select pg_temp.mr_final('Merge Linear rework','60600000-0000-4000-8000-000000000001',615,repeat('d',40));
+select pg_temp.mr_final('Merge Linear rework',615,repeat('d',40));
 update public.sessions set linear_issue_id='MERGE-RW' where title='Merge Linear rework';
 select is(pg_temp.mr_approve(id),'approved','a linked session approves') from public.sessions where title='Merge Linear rework';
 select is((select (s.archived_at is null,r.status)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
@@ -493,7 +436,7 @@ select is((select (s.phase_status::text,r.status,r.last_error_code)::text from p
 
 -- ------------------------------------------------------------------ eligibility
 
-select pg_temp.mr_final('Merge landing stage','60600000-0000-4000-8000-000000000001',611,repeat('d',40));
+select pg_temp.mr_final('Merge landing stage',611,repeat('d',40));
 update public.factory_linear_stage_routing set land_stage_slug='build'
 where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and factory_id='e1b2c3d4-0001-4000-8000-000000000001';
 select is(pg_temp.mr_approve(id),'approved','a factory with a landing stage still approves')
@@ -510,31 +453,31 @@ select is((public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001','6
   'requiredChecks','[]'::jsonb,'minimumApprovals',0,'requireCodeOwnerReview',false,
   'requireResolvedThreads',false,'requiredEvidence','[]'::jsonb,'freshnessSeconds',3600,
   'requireArtifactApprovalForDelivery',false))).revision,1::bigint,'a code delivery policy is saved');
-select pg_temp.mr_final('Merge code policy','60600000-0000-4000-8000-000000000001',612,repeat('d',40));
+select pg_temp.mr_final('Merge code policy',612,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge code policy';
 select is((select r.status from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
   where s.title='Merge code policy'),'pending','a code policy merges on approval');
 
 -- Settings: signed-in managers only, optimistic revision, missing row = on.
 select is(internal.pipeline_merges_on_approval('60600000-0000-4000-8000-000000000001'),true,'a missing setting means on');
-select is(pg_temp.mr_failure_state($$select public.save_pipeline_merge_on_approval(
-  'b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',0,false)$$),'42501',
+select throws_ok($$select public.save_pipeline_merge_on_approval(
+  'b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',0,false)$$,'42501',null,
   'saving needs a signed-in user');
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
 set local request.jwt.claim.sub = 'a1b2c3d4-0002-4000-8000-000000000002';
-select is(pg_temp.mr_failure_state($$select public.save_pipeline_merge_on_approval(
-  'b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',0,false)$$),'42501',
+select throws_ok($$select public.save_pipeline_merge_on_approval(
+  'b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',0,false)$$,'42501',null,
   'a member who is not a manager cannot save');
-select is(pg_temp.mr_failure_state($$select public.claim_session_pr_merge_requests(5,null)$$),'42501',
+select throws_ok($$select public.claim_session_pr_merge_requests(5,null)$$,'42501',null,
   'members cannot claim merges');
 select is((select count(*)::integer from public.session_pr_merge_requests r join public.sessions s on s.id=r.session_id
   where s.title='Merge code policy'),1,'members read merge requests through RLS');
-select is(pg_temp.mr_failure_state($$select claim_token from public.session_pr_merge_requests limit 1$$),'42501',
+select throws_ok($$select claim_token from public.session_pr_merge_requests limit 1$$,'42501',null,
   'members cannot read the claim token');
 set local request.jwt.claim.sub = 'a1b2c3d4-0001-4000-8000-000000000001';
-select is(pg_temp.mr_failure_state($$select public.save_pipeline_merge_on_approval(
-  'b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',3,false)$$),'PT409',
+select throws_ok($$select public.save_pipeline_merge_on_approval(
+  'b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',3,false)$$,'PT409',null,
   'a stale revision conflicts');
 select is(public.save_pipeline_merge_on_approval('b1b2c3d4-0001-4000-8000-000000000001',
   '60600000-0000-4000-8000-000000000001',0,false),1::bigint,'an owner turns merging off');
@@ -544,7 +487,7 @@ select is((select (merge_on_approval,revision,updated_by)::text from public.pipe
 reset role;
 set local request.jwt.claim.role='service_role';
 set local request.jwt.claim.sub = '';
-select pg_temp.mr_final('Merge opted out','60600000-0000-4000-8000-000000000001',613,repeat('d',40));
+select pg_temp.mr_final('Merge opted out',613,repeat('d',40));
 select is(pg_temp.mr_approve(id),'approved','an opted-out pipeline still approves')
 from public.sessions where title='Merge opted out';
 select is((select count(*)::integer from public.session_pr_merge_requests r join public.sessions s on s.id=r.session_id
@@ -561,7 +504,7 @@ select is((public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001','6
   'requireArtifactApprovalForDelivery',false))).revision,2::bigint,'an analysis policy is saved');
 update public.pipeline_merge_on_approval_settings set merge_on_approval=true
 where pipeline_id='60600000-0000-4000-8000-000000000001';
-select pg_temp.mr_final('Merge analysis','60600000-0000-4000-8000-000000000001',614,repeat('d',40));
+select pg_temp.mr_final('Merge analysis',614,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge analysis';
 select is((select count(*)::integer from public.session_pr_merge_requests r join public.sessions s on s.id=r.session_id
   where s.title='Merge analysis'),0,'an analysis policy queues no merge');
@@ -573,7 +516,7 @@ select is((select pg_temp.mr_open_pr(id) and phase_status='approved' from public
 select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',
   'a1b2c3d4-0001-4000-8000-000000000001',2,(select requirements from public.delivery_policy_revisions
     where pipeline_id='60600000-0000-4000-8000-000000000001' and revision=1));
-select pg_temp.mr_final('Merge renamed','60600000-0000-4000-8000-000000000001',615,repeat('d',40));
+select pg_temp.mr_final('Merge renamed',615,repeat('d',40));
 select pg_temp.mr_approve(id) from public.sessions where title='Merge renamed';
 update public.github_repositories set full_name='renamed-org/new-name' where id='12b2c3d4-0001-4000-8000-000000000001';
 select is((select pg_temp.mr_claim(id)#>>'{0,repositoryFullName}' from public.sessions where title='Merge renamed'),

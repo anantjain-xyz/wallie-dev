@@ -17,18 +17,6 @@ begin
 end;
 $$;
 
-create function pg_temp.rr_failure_state(statement text)
-returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Operation unexpectedly succeeded' using errcode='Z0001';
-  exception when others then
-    return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
-
 create function pg_temp.rr_pipeline(pipeline_id uuid, label text)
 returns uuid language plpgsql as $$
 begin
@@ -119,7 +107,6 @@ begin
 end;
 $$;
 
-
 create function pg_temp.rr_release(target_session uuid, member uuid)
 returns text language sql as $$
   select public.release_session_review_hold(target_session,'b1b2c3d4-0001-4000-8000-000000000001',
@@ -169,7 +156,7 @@ select ok((select sync.review_hold_released_at is null and s.phase_status='in_pr
   and not exists(select 1 from public.session_review_hold_releases r where r.session_id=s.id)
   from rr_main f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id),
   'refusals leave the hold untouched');
-select is(pg_temp.rr_failure_state($$select public.release_session_review_hold(null,null,null,null)$$),'22023',
+select throws_ok($$select public.release_session_review_hold(null,null,null,null)$$,'22023',null,
   'missing identities are rejected');
 
 -- The owner may approve, so the owner may open the review now.
@@ -191,7 +178,7 @@ select is(pg_temp.rr_release((select session_id from rr_main),'c1b2c3d4-0001-400
 select is(public.settle_session_review_hold((select session_id from rr_main),
   (select current_artifact_id from public.sessions where id=(select session_id from rr_main)),'review_ready','[]'::jsonb,null),
   'not_held','a late reconciler settle finds no hold');
-select is(pg_temp.rr_failure_state($$update public.session_review_hold_releases set member_id=member_id$$),'23514',
+select throws_ok($$update public.session_review_hold_releases set member_id=member_id$$,'23514',null,
   'releases are immutable');
 
 -- An explicit approver list is the rule: listed members may, owners not listed may not.
@@ -272,7 +259,7 @@ select lives_ok($$delete from auth.users where id=(select user_id from public.wo
   where id='c1b2c3d4-0002-4000-8000-000000000002')$$,'an account that released a hold can be deleted');
 select set_eq($$select to_jsonb(release) - 'member_id' from public.session_review_hold_releases release where release.member_id is null$$,
   'select body from rr_audit','its releases stay, without the member');
-select is(pg_temp.rr_failure_state($$update public.session_review_hold_releases set member_id=null where member_id is not null$$),'23514',
+select throws_ok($$update public.session_review_hold_releases set member_id=null where member_id is not null$$,'23514',null,
   'a release of a present member keeps that member');
 
 select * from finish();

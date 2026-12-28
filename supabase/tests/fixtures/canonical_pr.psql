@@ -1,17 +1,5 @@
-
 -- Each fixture reaches the canonical publisher through accepted checkpoint
 -- adoption, never by manually inventing a synchronization row or operation.
-create function pg_temp.pr_failure_state(statement text)
-returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Operation unexpectedly succeeded' using errcode='Z0001';
-  exception when others then
-    return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
 create function pg_temp.pr_start(target_job uuid)
 returns uuid language plpgsql as $$
 declare owner public.sessions; selected public.session_job_git_inputs; started uuid;

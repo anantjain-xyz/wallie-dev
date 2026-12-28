@@ -18,18 +18,6 @@ begin
 end;
 $$;
 
-create function pg_temp.rr_failure_state(statement text)
-returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Operation unexpectedly succeeded' using errcode='Z0001';
-  exception when others then
-    return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
-
 create function pg_temp.rr_pipeline(pipeline_id uuid, label text)
 returns uuid language plpgsql as $$
 begin
@@ -198,18 +186,18 @@ select is(pg_temp.rr_pipeline('5e5e0000-0000-4000-8000-000000000003','Review-rea
 select is(pg_temp.rr_code_policy('5e5e0000-0000-4000-8000-000000000001'),1::bigint,'opted-in pipeline has a code policy');
 select is(pg_temp.rr_code_policy('5e5e0000-0000-4000-8000-000000000002'),1::bigint,'default-off pipeline has a code policy');
 
-select is(pg_temp.rr_failure_state($$select public.save_pipeline_review_ready_hold(
+select throws_ok($$select public.save_pipeline_review_ready_hold(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-000000000001',
-  'a1b2c3d4-0002-4000-8000-000000000002',0,true,1800)$$),'42501','a non-manager member cannot enable the hold');
-select is(pg_temp.rr_failure_state($$select public.save_pipeline_review_ready_hold(
+  'a1b2c3d4-0002-4000-8000-000000000002',0,true,1800)$$,'42501',null,'a non-manager member cannot enable the hold');
+select throws_ok($$select public.save_pipeline_review_ready_hold(
   'b1b2c3d4-0001-4000-8000-000000000001','d1b2c3d4-0001-4000-8000-000000000001',
-  'a1b2c3d4-0001-4000-8000-000000000001',0,true,60)$$),'22023','a settle timeout below five minutes is rejected');
-select is(pg_temp.rr_failure_state($$select public.save_pipeline_review_ready_hold(
+  'a1b2c3d4-0001-4000-8000-000000000001',0,true,60)$$,'22023',null,'a settle timeout below five minutes is rejected');
+select throws_ok($$select public.save_pipeline_review_ready_hold(
   'b1b2c3d4-0001-4000-8000-000000000001','d1b2c3d4-0001-4000-8000-000000000001',
-  'a1b2c3d4-0001-4000-8000-000000000001',0,true,14401)$$),'22023','a settle timeout above four hours is rejected');
-select is(pg_temp.rr_failure_state($$select public.save_pipeline_review_ready_hold(
+  'a1b2c3d4-0001-4000-8000-000000000001',0,true,14401)$$,'22023',null,'a settle timeout above four hours is rejected');
+select throws_ok($$select public.save_pipeline_review_ready_hold(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-000000000001',
-  'a1b2c3d4-0001-4000-8000-000000000001',3,true,1800)$$),'PT409','a stale expected revision is a semantic conflict');
+  'a1b2c3d4-0001-4000-8000-000000000001',3,true,1800)$$,'PT409',null,'a stale expected revision is a semantic conflict');
 select is(public.save_pipeline_review_ready_hold('b1b2c3d4-0001-4000-8000-000000000001',
   '5e5e0000-0000-4000-8000-000000000001','a1b2c3d4-0001-4000-8000-000000000001',0,true,1800),1::bigint,
   'a manager enables the hold for one pipeline');
@@ -282,18 +270,18 @@ select is((select phase_status::text from public.sessions where id=(select sessi
   'the five-minute PR grace sweep leaves an unexpired hold in place');
 
 -- Settle validation ------------------------------------------------------------------
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'approve','[]'::jsonb)$$),
-  '22023','an unknown decision is rejected');
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
-  '[{"code":"github_check_pending","class":"soon"}]'::jsonb)$$),'22023','an unknown blocker class is rejected');
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
-  '[{"code":"Bad Code","class":"wait"}]'::jsonb)$$),'22023','a free-text blocker code is rejected');
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
-  '[{"code":"github_check_pending","class":"wait","detail":"x"}]'::jsonb)$$),'22023','unknown blocker fields are rejected');
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'hold','{}'::jsonb)$$),
-  '22023','blockers must be an array');
-select is(pg_temp.rr_failure_state($$select pg_temp.rr_settle((select session_id from rr_ready),'review_ready',
-  '[{"code":"github_check_pending","class":"wait"}]'::jsonb)$$),'22023','a review-ready release cannot carry blockers');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'approve','[]'::jsonb)$$,
+  '22023',null,'an unknown decision is rejected');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
+  '[{"code":"github_check_pending","class":"soon"}]'::jsonb)$$,'22023',null,'an unknown blocker class is rejected');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
+  '[{"code":"Bad Code","class":"wait"}]'::jsonb)$$,'22023',null,'a free-text blocker code is rejected');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
+  '[{"code":"github_check_pending","class":"wait","detail":"x"}]'::jsonb)$$,'22023',null,'unknown blocker fields are rejected');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold','{}'::jsonb)$$,
+  '22023',null,'blockers must be an array');
+select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'review_ready',
+  '[{"code":"github_check_pending","class":"wait"}]'::jsonb)$$,'22023',null,'a review-ready release cannot carry blockers');
 
 -- Wait blockers keep the hold and become the visible reason.
 select is(pg_temp.rr_settle((select session_id from rr_ready),'hold',
@@ -532,9 +520,9 @@ select ok((
   from rr_red f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
 ),'a newer accepted checkpoint resets the previous hold record');
 
-select is(pg_temp.rr_failure_state($$update public.session_pr_sync set review_hold_artifact_id=gen_random_uuid(),
+select throws_ok($$update public.session_pr_sync set review_hold_artifact_id=gen_random_uuid(),
   review_hold_started_at=clock_timestamp(),review_hold_deadline_at=clock_timestamp()+interval '1 hour'
-  where session_id=(select session_id from rr_red)$$),'23514','an active hold must belong to the pending artifact');
+  where session_id=(select session_id from rr_red)$$,'23514',null,'an active hold must belong to the pending artifact');
 
 select * from finish();
 rollback;

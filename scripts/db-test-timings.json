@@ -250,7 +250,6 @@
   "validation_plans.sql": 0.4,
   "worker_ownership_cutover.sql": 0.1,
   "worker_poll_consolidation.sql": 0.1,
-  "workspace_concurrency_limit.sql": 0.2,
   "workspace_deletion.sql": 0.1,
   "workspace_deletion_concurrency.sql": 0.1,
   "workspace_resource_connection_concurrency.sql": 0.1,

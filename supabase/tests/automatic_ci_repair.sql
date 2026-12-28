@@ -19,18 +19,6 @@ begin
 end;
 $$;
 
-create function pg_temp.cr_failure_state(statement text)
-returns text language plpgsql as $$
-begin
-  begin
-    execute statement;
-    raise exception 'Operation unexpectedly succeeded' using errcode='Z0001';
-  exception when others then
-    return case when sqlstate='Z0001' then '00000' else sqlstate end;
-  end;
-end;
-$$;
-
 create function pg_temp.cr_pipeline(pipeline_id uuid, label text)
 returns uuid language plpgsql as $$
 begin
@@ -224,16 +212,16 @@ select is(pg_temp.cr_pipeline('5e5e0000-0000-4000-8000-0000000000a1','Automatic 
   '5e5e0000-0000-4000-8000-0000000000a1'::uuid,'repairing pipeline created');
 select is(pg_temp.cr_pipeline('5e5e0000-0000-4000-8000-0000000000a2','Hold without repair'),
   '5e5e0000-0000-4000-8000-0000000000a2'::uuid,'hold-only pipeline created');
-select is(pg_temp.cr_failure_state($$select public.save_pipeline_review_ready_settings(
+select throws_ok($$select public.save_pipeline_review_ready_settings(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-0000000000a1',
-  'a1b2c3d4-0001-4000-8000-000000000001',0,false,1800,true)$$),'22023',
+  'a1b2c3d4-0001-4000-8000-000000000001',0,false,1800,true)$$,'22023',null,
   'automatic repair cannot be enabled without the hold');
-select is(pg_temp.cr_failure_state($$select public.save_pipeline_review_ready_settings(
+select throws_ok($$select public.save_pipeline_review_ready_settings(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-0000000000a1',
-  'a1b2c3d4-0002-4000-8000-000000000002',0,true,1800,true)$$),'42501','a non-manager cannot enable automatic repair');
-select is(pg_temp.cr_failure_state($$select public.save_pipeline_review_ready_settings(
+  'a1b2c3d4-0002-4000-8000-000000000002',0,true,1800,true)$$,'42501',null,'a non-manager cannot enable automatic repair');
+select throws_ok($$select public.save_pipeline_review_ready_settings(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-0000000000a1',
-  'a1b2c3d4-0001-4000-8000-000000000001',4,true,1800,true)$$),'PT409','a stale revision conflicts');
+  'a1b2c3d4-0001-4000-8000-000000000001',4,true,1800,true)$$,'PT409',null,'a stale revision conflicts');
 select is(pg_temp.cr_enable('5e5e0000-0000-4000-8000-0000000000a1',true),1::bigint,
   'a manager enables the hold with automatic repair');
 select is(public.save_pipeline_review_ready_hold('b1b2c3d4-0001-4000-8000-000000000001',
@@ -249,8 +237,8 @@ select ok((select not auto_repair_ci and not hold_until_review_ready from public
   where pipeline_id='5e5e0000-0000-4000-8000-0000000000a1'),'turning the hold off turns automatic repair off');
 select is(pg_temp.cr_enable('5e5e0000-0000-4000-8000-0000000000a1',true),4::bigint,'automatic repair re-enabled');
 select is(pg_temp.cr_enable('5e5e0000-0000-4000-8000-0000000000a2',false),1::bigint,'hold-only pipeline saved');
-select is(pg_temp.cr_failure_state($$update public.pipeline_review_ready_settings set hold_until_review_ready=false
-  where pipeline_id='5e5e0000-0000-4000-8000-0000000000a1'$$),'23514','the table forbids repair without the hold');
+select throws_ok($$update public.pipeline_review_ready_settings set hold_until_review_ready=false
+  where pipeline_id='5e5e0000-0000-4000-8000-0000000000a1'$$,'23514',null,'the table forbids repair without the hold');
 
 -- Setting off: the hold behaves exactly as before ------------------------------------
 create temp table cr_off as select pg_temp.cr_fixture('Hold without repair',
@@ -280,26 +268,26 @@ create temp table cr_main as select pg_temp.cr_fixture('Automatic repair happy p
 select ok((select pg_temp.cr_sync(session_id,7202) from cr_main),'main: canonical PR synchronizes');
 select ok((select sync.review_hold_released_at is null and sync.review_hold_started_at is not null
   from cr_main f join public.session_pr_sync sync on sync.session_id=f.session_id),'main: the review gate is held');
-select is(pg_temp.cr_failure_state($$select public.start_session_review_repair((select session_id from cr_main),
+select throws_ok($$select public.start_session_review_repair((select session_id from cr_main),
   (select current_artifact_id from public.sessions where id=(select session_id from cr_main)),'review_comments',
   repeat('b',40),gen_random_uuid(),'[]'::jsonb,'[{"kind":"check_run","name":"x"}]'::jsonb,
-  '{"version":1,"reason":"review_comments","headSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'::jsonb,'x','codex','gpt-5.5','code')$$),
-  '22023','an unsupported repair reason is rejected');
-select is(pg_temp.cr_failure_state($$select public.start_session_review_repair((select session_id from cr_main),
+  '{"version":1,"reason":"review_comments","headSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'::jsonb,'x','codex','gpt-5.5','code')$$,
+  '22023',null,'an unsupported repair reason is rejected');
+select throws_ok($$select public.start_session_review_repair((select session_id from cr_main),
   (select current_artifact_id from public.sessions where id=(select session_id from cr_main)),'ci_failure',
   repeat('b',40),gen_random_uuid(),'[]'::jsonb,'[]'::jsonb,
-  '{"version":1,"reason":"ci_failure","headSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'::jsonb,'x','codex','gpt-5.5','code')$$),
-  '22023','a repair needs at least one failed check');
-select is(pg_temp.cr_failure_state($$select public.start_session_review_repair((select session_id from cr_main),
+  '{"version":1,"reason":"ci_failure","headSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'::jsonb,'x','codex','gpt-5.5','code')$$,
+  '22023',null,'a repair needs at least one failed check');
+select throws_ok($$select public.start_session_review_repair((select session_id from cr_main),
   (select current_artifact_id from public.sessions where id=(select session_id from cr_main)),'ci_failure',
   repeat('b',40),gen_random_uuid(),'[]'::jsonb,'[{"kind":"check_run","name":"x"}]'::jsonb,
-  '{"version":1,"reason":"ci_failure","headSha":"cccccccccccccccccccccccccccccccccccccccc"}'::jsonb,'x','codex','gpt-5.5','code')$$),
-  '22023','evidence must name the same head');
-select is(pg_temp.cr_failure_state($$select public.start_session_review_repair((select session_id from cr_main),
+  '{"version":1,"reason":"ci_failure","headSha":"cccccccccccccccccccccccccccccccccccccccc"}'::jsonb,'x','codex','gpt-5.5','code')$$,
+  '22023',null,'evidence must name the same head');
+select throws_ok($$select public.start_session_review_repair((select session_id from cr_main),
   (select current_artifact_id from public.sessions where id=(select session_id from cr_main)),'ci_failure',
   repeat('b',40),gen_random_uuid(),'[{"code":"Bad","class":"wait"}]'::jsonb,'[{"kind":"check_run","name":"x"}]'::jsonb,
-  '{"version":1,"reason":"ci_failure","headSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'::jsonb,'x','codex','gpt-5.5','code')$$),
-  '22023','blockers use the hold blocker shape');
+  '{"version":1,"reason":"ci_failure","headSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'::jsonb,'x','codex','gpt-5.5','code')$$,
+  '22023',null,'blockers use the hold blocker shape');
 
 -- Partial information never repairs --------------------------------------------------
 create temp table cr_main_pending as
@@ -373,10 +361,10 @@ select public.release_expired_pending_pr_reviews();
 select is((select phase_status::text from public.sessions where id=(select session_id from cr_main)),'in_progress',
   'the deadline sweep cannot promote a repairing session');
 select is(public.settle_session_review_repairs(),0,'a repair with active work is not settled');
-select is(pg_temp.cr_failure_state($$update public.session_review_repairs set rendered_feedback_text='changed'
-  where session_id=(select session_id from cr_main)$$),'23514','the recorded evidence is immutable');
-select is(pg_temp.cr_failure_state($$delete from public.session_review_repairs
-  where session_id=(select session_id from cr_main)$$),'23514','the audit record cannot be deleted');
+select throws_ok($$update public.session_review_repairs set rendered_feedback_text='changed'
+  where session_id=(select session_id from cr_main)$$,'23514',null,'the recorded evidence is immutable');
+select throws_ok($$delete from public.session_review_repairs
+  where session_id=(select session_id from cr_main)$$,'23514',null,'the audit record cannot be deleted');
 
 -- The repair publishes: a new head gets a new hold and deadline --------------------
 do $$
@@ -627,7 +615,7 @@ select is((select pg_temp.cr_repair(session_id,repeat('b',40),
 select ok((
   select s.phase_status='awaiting_review' and sync.review_hold_outcome='repair_skipped'
     and sync.review_hold_blockers @> '[{"code":"automatic_repair_unsupported","class":"human_only"}]'::jsonb
-    and r.skip_reason='repair_unsupported' and r.job_id is null and s.execution_repair_attempts=s.execution_repair_attempts
+    and r.skip_reason='repair_unsupported' and r.job_id is null and s.execution_repair_attempts=0
     and not exists(select 1 from public.agent_jobs j where j.session_id=s.id and j.status='queued')
   from cr_spec f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
   join public.session_review_repairs r on r.session_id=s.id
