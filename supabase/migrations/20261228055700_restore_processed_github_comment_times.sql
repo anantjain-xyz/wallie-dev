@@ -1,6 +1,6 @@
 -- Migration: restore_processed_github_comment_times
 --
--- Comment receipts written before 20261228064300 hold only a hash of their
+-- Comment receipts written before 20261228055600 hold only a hash of their
 -- input, so the connector history cannot place them. The message a comment added
 -- to its session holds the same input. Where the recomputed hash is equal, this
 -- copies the message's time and its issue or pull request to the receipt.
