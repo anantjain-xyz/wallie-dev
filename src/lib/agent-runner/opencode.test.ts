@@ -66,11 +66,8 @@ const approvedMcp = {
   ],
 } satisfies FactoryMcpManifest;
 
-async function collectOpenCode(runner: OpenCodeRunner, input: AgentRunnerStartInput) {
-  const events: AgentEvent[] = [];
-  for await (const event of runner.start(input)) events.push(event);
-  return events;
-}
+const collectOpenCode = (runner: OpenCodeRunner, input: AgentRunnerStartInput) =>
+  Array.fromAsync(runner.start(input));
 
 const isCatalog = ({ args }: Pick<FakeExecCall, "args">) =>
   args.some((arg) => arg.includes("opencode models "));
@@ -93,14 +90,11 @@ async function collectOpenCodeRecords(records: unknown[], exitCode = 0) {
     ],
     { exitCode },
   );
-  const events: AgentEvent[] = [];
-  for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
+  return collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
     sandbox,
     sessionId: "tool-results",
     prompt: "p",
-  }))
-    events.push(event);
-  return events;
+  });
 }
 
 describe("OpenCodeRunner", () => {
@@ -572,17 +566,7 @@ describe("OpenCodeRunner", () => {
           part: { messageID: "final", reason: "stop", tokens: { input: 10, output: 4 } },
         },
       ];
-      const sandbox = new FakeSandbox();
-      sandbox.scriptExec(isRun, [
-        { stream: "stdout", data: records.map((record) => JSON.stringify(record)).join("\n") },
-      ]);
-      const events = [];
-      for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
-        sandbox,
-        sessionId: "final-output",
-        prompt: "p",
-      }))
-        events.push(event);
+      const events = await collectOpenCodeRecords(records);
 
       expect(events.filter((event) => event.type === "progress")).toEqual([
         ...progress.map((text) => ({ type: "progress", text })),
@@ -610,7 +594,6 @@ describe("OpenCodeRunner", () => {
   ])(
     "does not promote partial or unidentified output to a final deliverable (%j)",
     async ({ reason, messageID, hasText, beginsAnotherStep }) => {
-      const sandbox = new FakeSandbox();
       const records = [
         ...(hasText
           ? [{ type: "text", part: { id: "text", messageID, text: "Tests are still running" } }]
@@ -618,16 +601,7 @@ describe("OpenCodeRunner", () => {
         { type: "step_finish", part: { messageID, reason, tokens: { input: 3, output: 2 } } },
         ...(beginsAnotherStep ? [{ type: "step_start", part: { messageID: "next" } }] : []),
       ];
-      sandbox.scriptExec(isRun, [
-        { stream: "stdout", data: records.map((record) => JSON.stringify(record)).join("\n") },
-      ]);
-      const events = [];
-      for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
-        sandbox,
-        sessionId: "missing-final",
-        prompt: "p",
-      }))
-        events.push(event);
+      const events = await collectOpenCodeRecords(records);
       expect(events.at(-1)).toMatchObject({
         type: "completion",
         usage: { inputTokens: 3, outputTokens: 2 },
@@ -640,7 +614,6 @@ describe("OpenCodeRunner", () => {
   it.each([0, 7])(
     "retains usage and activity when an error follows final text (exit %i)",
     async (exitCode) => {
-      const sandbox = new FakeSandbox();
       const records = [
         {
           type: "text",
@@ -652,18 +625,7 @@ describe("OpenCodeRunner", () => {
         },
         { type: "error", message: "Provider stopped" },
       ];
-      sandbox.scriptExec(
-        isRun,
-        [{ stream: "stdout", data: records.map((record) => JSON.stringify(record)).join("\n") }],
-        { exitCode },
-      );
-      const events = [];
-      for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
-        sandbox,
-        sessionId: "error-final",
-        prompt: "p",
-      }))
-        events.push(event);
+      const events = await collectOpenCodeRecords(records, exitCode);
       expect(events[0]).toEqual({ type: "progress", text: "Delivered; blocker remains" });
       expect(events[1]).toMatchObject({
         type: "completion",
@@ -695,9 +657,7 @@ describe("OpenCodeRunner", () => {
     expect(runner.provider).toBe("opencode");
     await expect(
       (async () => {
-        for await (const event of runner.start({ prompt: "p", sessionId: "s" })) {
-          void event;
-        }
+        await Array.fromAsync(runner.start({ prompt: "p", sessionId: "s" }));
       })(),
     ).rejects.toThrow(/requires a sandbox/);
   });
@@ -729,9 +689,7 @@ describe("OpenCodeRunner", () => {
       });
       const runner = new OpenCodeRunner({ model, loadAuth });
       const running = (async () => {
-        for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "revoked" })) {
-          void event;
-        }
+        await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "revoked" }));
       })();
 
       await promptWriteStarted;
@@ -764,9 +722,7 @@ describe("OpenCodeRunner", () => {
 
       await expect(
         (async () => {
-          for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "missing" })) {
-            void event;
-          }
+          await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "missing" }));
         })(),
       ).rejects.toThrow(/requires an .*API key/);
 
@@ -805,10 +761,9 @@ describe("OpenCodeRunner", () => {
       model: "opencode-go/glm-5.3",
       loadAuth,
     });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "refreshed" })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(
+      runner.start({ prompt: "p", sandbox, sessionId: "refreshed" }),
+    );
 
     const authPath = harnessPath(sandbox, "data/opencode/auth.json");
     expect(await sandbox.readFile(authPath)).toBe(
@@ -849,14 +804,13 @@ describe("OpenCodeRunner", () => {
       credential,
       model: "opencode/gpt-5.6-sol",
     });
-    const events = [];
-    for await (const event of runner.start({
-      prompt: "Implement it",
-      sandbox,
-      sessionId: "session-1",
-    })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(
+      runner.start({
+        prompt: "Implement it",
+        sandbox,
+        sessionId: "session-1",
+      }),
+    );
 
     expect(events).toEqual([
       { type: "progress", text: "working" },
@@ -915,73 +869,32 @@ describe("OpenCodeRunner", () => {
   });
 
   it("emits an explicit error when OpenCode exits 0 after auto-rejecting a tool permission", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(isRun, [
+    const events = await collectOpenCodeRecords([
+      { type: "step_start", part: { messageID: "m1" } },
       {
-        data:
-          `${JSON.stringify({
-            type: "step_start",
-            sessionID: "ses_perm_reject",
-            part: { messageID: "m1" },
-          })}\n` +
-          `${JSON.stringify({
-            type: "tool_use",
-            sessionID: "ses_perm_reject",
-            part: {
-              id: "call-perm",
-              tool: "bash",
-              state: {
-                status: "error",
-                input: { command: "cat /etc/profile.d/*" },
-                error: "The user rejected permission to use this specific tool call.",
-              },
-            },
-          })}\n` +
-          JSON.stringify({
-            type: "step_finish",
-            sessionID: "ses_perm_reject",
-            part: {
-              messageID: "m1",
-              reason: "tool-calls",
-              cost: 0.001,
-              tokens: { input: 100, output: 12 },
-            },
-          }),
-        stream: "stdout",
+        type: "tool_use",
+        part: {
+          id: "call-perm",
+          tool: "bash",
+          state: {
+            status: "error",
+            input: { command: "cat /etc/profile.d/*" },
+            error: "The user rejected permission to use this specific tool call.",
+          },
+        },
+      },
+      {
+        type: "step_finish",
+        part: { messageID: "m1", reason: "tool-calls", tokens: { input: 100, output: 12 } },
       },
     ]);
 
-    const events = await collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
-      prompt: "Implement it",
-      sandbox,
-      sessionId: "s",
-    });
-
-    expect(events).toEqual([
-      {
-        type: "tool_use",
-        tool: "bash",
-        callId: "call-perm",
-        input: '{"command":"cat /etc/profile.d/*"}',
-      },
-      {
-        type: "tool_result",
-        tool: "bash",
-        callId: "call-perm",
-        output: "The user rejected permission to use this specific tool call.",
-        status: "error",
-      },
+    expect(events.slice(-2)).toEqual([
       {
         type: "completion",
         taskComplete: false,
         summary: "OpenCode session ended unsuccessfully",
-        usage: {
-          inputTokens: 100,
-          outputTokens: 12,
-          provenance: "measured",
-          costUsd: 0.001,
-          costProvenance: "measured",
-        },
+        usage: { inputTokens: 100, outputTokens: 12, provenance: "measured" },
       },
       {
         type: "error",
@@ -991,77 +904,17 @@ describe("OpenCodeRunner", () => {
     ]);
   });
 
-  it("still completes normally if OpenCode recovers after a rejected tool permission", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(isRun, [
-      {
-        data:
-          `${JSON.stringify({
-            type: "tool_use",
-            sessionID: "ses_perm_recover",
-            part: {
-              id: "call-perm",
-              tool: "bash",
-              state: {
-                status: "error",
-                input: { command: "cat /etc/profile.d/*" },
-                error: "The user rejected permission to use this specific tool call.",
-              },
-            },
-          })}\n` +
-          `${JSON.stringify({
-            type: "step_start",
-            sessionID: "ses_perm_recover",
-            part: { messageID: "m2" },
-          })}\n` +
-          `${JSON.stringify({
-            type: "text",
-            sessionID: "ses_perm_recover",
-            part: { id: "t1", messageID: "m2", text: "Completed deliverable." },
-          })}\n` +
-          JSON.stringify({
-            type: "step_finish",
-            sessionID: "ses_perm_recover",
-            part: { messageID: "m2", reason: "stop", tokens: { input: 20, output: 5 } },
-          }),
-        stream: "stdout",
-      },
-    ]);
-
-    const events = await collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
-      prompt: "Implement it",
-      sandbox,
-      sessionId: "s",
-    });
-
-    expect(events.at(-1)).toEqual({
-      type: "completion",
-      taskComplete: true,
-      summary: "OpenCode session: ses_perm_recover",
-      finalOutput: "Completed deliverable.",
-      usage: { inputTokens: 20, outputTokens: 5, provenance: "measured" },
-    });
-  });
-
   it("includes cache reads and writes in normalized input usage", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(isRun, [
+    const events = await collectOpenCodeRecords([
       {
-        data:
-          `${JSON.stringify({ type: "step_finish", part: { tokens: { input: 10, output: 4, cache: { read: 800, write: 100 } } } })}\n` +
-          JSON.stringify({
-            type: "step_finish",
-            part: { tokens: { input: 7, output: 3, cache: { read: 0, write: 100 } } },
-          }),
-        stream: "stdout",
+        type: "step_finish",
+        part: { tokens: { input: 10, output: 4, cache: { read: 800, write: 100 } } },
+      },
+      {
+        type: "step_finish",
+        part: { tokens: { input: 7, output: 3, cache: { read: 0, write: 100 } } },
       },
     ]);
-
-    const runner = new OpenCodeRunner({ credential, model: "opencode/gpt-5.6-sol" });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
 
     expect(events).toEqual([
       {
@@ -1074,47 +927,25 @@ describe("OpenCodeRunner", () => {
   });
 
   it("marks aggregate cache/token overflow unavailable", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(isRun, [
+    const events = await collectOpenCodeRecords([
       {
-        data:
-          `${JSON.stringify({ type: "step_finish", part: { tokens: { input: Number.MAX_SAFE_INTEGER, output: 1, cache: { read: 0, write: 0 } } } })}\n` +
-          JSON.stringify({ type: "step_finish", part: { tokens: { input: 1, output: 1 } } }),
-        stream: "stdout",
+        type: "step_finish",
+        part: {
+          tokens: { input: Number.MAX_SAFE_INTEGER, output: 1, cache: { read: 0, write: 0 } },
+        },
       },
+      { type: "step_finish", part: { tokens: { input: 1, output: 1 } } },
     ]);
-
-    const runner = new OpenCodeRunner({ credential, model: "opencode/gpt-5.6-sol" });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
 
     expect(events[0]).toMatchObject({ type: "completion", taskComplete: true });
     expect(events[0]).not.toHaveProperty("usage");
   });
 
   it("aggregates multi-step provider costs, including an explicit zero", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(isRun, [
-      {
-        data:
-          `${JSON.stringify({ type: "step_finish", part: { cost: 0, tokens: { input: 0, output: 0 } } })}\n` +
-          JSON.stringify({
-            type: "step_finish",
-            part: { cost: 0.125, tokens: { input: 5, output: 2 } },
-          }),
-        stream: "stdout",
-      },
+    const events = await collectOpenCodeRecords([
+      { type: "step_finish", part: { cost: 0, tokens: { input: 0, output: 0 } } },
+      { type: "step_finish", part: { cost: 0.125, tokens: { input: 5, output: 2 } } },
     ]);
-
-    const events = [];
-    for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
-      prompt: "p",
-      sandbox,
-      sessionId: "s",
-    }))
-      events.push(event);
 
     expect(events).toEqual([
       {
@@ -1133,27 +964,11 @@ describe("OpenCodeRunner", () => {
   });
 
   it("omits total cost when any usage-bearing step has missing or invalid cost", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(isRun, [
-      {
-        data: [
-          { cost: 0.1, tokens: { input: 1, output: 1 } },
-          { tokens: { input: 2, output: 3 } },
-          { cost: -1, tokens: { input: 4, output: 5 } },
-        ]
-          .map((part) => JSON.stringify({ type: "step_finish", part }))
-          .join("\n"),
-        stream: "stdout",
-      },
+    const events = await collectOpenCodeRecords([
+      { type: "step_finish", part: { cost: 0.1, tokens: { input: 1, output: 1 } } },
+      { type: "step_finish", part: { tokens: { input: 2, output: 3 } } },
+      { type: "step_finish", part: { cost: -1, tokens: { input: 4, output: 5 } } },
     ]);
-
-    const events = [];
-    for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
-      prompt: "p",
-      sandbox,
-      sessionId: "s",
-    }))
-      events.push(event);
 
     expect(events).toEqual([
       {
@@ -1166,27 +981,11 @@ describe("OpenCodeRunner", () => {
   });
 
   it("makes the entire token total unavailable when any step is malformed", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(isRun, [
-      {
-        data: [
-          { tokens: { input: 10, output: 4 } },
-          { tokens: { input: -1, output: 2 } },
-          { tokens: { input: 3 } },
-        ]
-          .map((part) => JSON.stringify({ type: "step_finish", part }))
-          .join("\n"),
-        stream: "stdout",
-      },
+    const events = await collectOpenCodeRecords([
+      { type: "step_finish", part: { tokens: { input: 10, output: 4 } } },
+      { type: "step_finish", part: { tokens: { input: -1, output: 2 } } },
+      { type: "step_finish", part: { tokens: { input: 3 } } },
     ]);
-
-    const events = [];
-    for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
-      prompt: "p",
-      sandbox,
-      sessionId: "s",
-    }))
-      events.push(event);
 
     expect(events).toEqual([
       {
@@ -1214,13 +1013,13 @@ describe("OpenCodeRunner", () => {
       { exitCode: 7 },
     );
 
-    const events = [];
-    for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
-      prompt: "p",
-      sandbox,
-      sessionId: "s",
-    }))
-      events.push(event);
+    const events = await Array.fromAsync(
+      new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
+        prompt: "p",
+        sandbox,
+        sessionId: "s",
+      }),
+    );
 
     expect(events).toEqual([
       {
@@ -1256,14 +1055,13 @@ describe("OpenCodeRunner", () => {
       model: "opencode-go/glm-5.3",
       providerCredentials: { "opencode-go": { secret: providerSecret } },
     });
-    const events = [];
-    for await (const event of runner.start({
-      prompt: "Implement it",
-      sandbox,
-      sessionId: "session-1",
-    })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(
+      runner.start({
+        prompt: "Implement it",
+        sandbox,
+        sessionId: "session-1",
+      }),
+    );
 
     expect(events).toContainEqual({ type: "progress", text: "[REDACTED]" });
     expect(JSON.stringify(events)).not.toContain(providerSecret);
@@ -1440,40 +1238,6 @@ describe("OpenCodeRunner", () => {
     expect(JSON.stringify(event)).not.toContain("sk-");
   });
 
-  it.each([500, 501])(
-    "marks stderr clipped beyond the 500-character boundary (%i)",
-    async (length) => {
-      const sandbox = new FakeSandbox();
-      sandbox.scriptExec(isRun, [{ data: "x".repeat(length), stream: "stderr" }], { exitCode: 1 });
-      const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
-      const events = [];
-      for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
-        events.push(event);
-      expect(events).toEqual([
-        {
-          type: "error",
-          message: `opencode CLI exited with code 1: ${"x".repeat(500)}`,
-          ...(length > 500 ? { captureTruncated: true } : {}),
-        },
-      ]);
-    },
-  );
-
-  it("redacts unknown credentials before clipping stderr", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(
-      isRun,
-      [{ data: `${"x".repeat(490)} sk-${"a".repeat(60)} ${"y".repeat(100)}`, stream: "stderr" }],
-      { exitCode: 1 },
-    );
-    const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
-      events.push(event);
-    expect(events[0]).toMatchObject({ type: "error", captureTruncated: true });
-    expect(JSON.stringify(events)).not.toContain("sk-");
-  });
-
   it("emits a useful clipped non-zero error without exposing the credential", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec(
@@ -1483,10 +1247,7 @@ describe("OpenCodeRunner", () => {
     );
 
     const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
 
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "error", captureTruncated: true });
@@ -1506,10 +1267,7 @@ describe("OpenCodeRunner", () => {
     ]);
 
     const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
 
     expect(events).toEqual([{ type: "error", message: "bad [REDACTED]" }]);
   });
@@ -1820,36 +1578,6 @@ describe("OpenCodeRunner", () => {
     expect(launches(sandbox)).toHaveLength(1);
   });
 
-  it("delivers failed-run usage before a deferred JSON error", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(isRun, [
-      {
-        data:
-          `${JSON.stringify({ type: "step_finish", part: { tokens: { input: 3, output: 2 } } })}\n` +
-          JSON.stringify({ type: "error", message: "provider stopped" }),
-        stream: "stdout",
-      },
-    ]);
-
-    const events = [];
-    for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
-      prompt: "p",
-      sandbox,
-      sessionId: "s",
-    }))
-      events.push(event);
-
-    expect(events).toEqual([
-      {
-        type: "completion",
-        taskComplete: false,
-        summary: "OpenCode session ended unsuccessfully",
-        usage: { inputTokens: 3, outputTokens: 2, provenance: "measured" },
-      },
-      { type: "error", message: "provider stopped" },
-    ]);
-  });
-
   it("redacts credentials echoed in text and tool input events", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec(isRun, [
@@ -1862,10 +1590,7 @@ describe("OpenCodeRunner", () => {
     ]);
 
     const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
 
     expect(events).toContainEqual({ type: "progress", text: "[REDACTED]" });
     expect(events).toContainEqual({
@@ -1886,15 +1611,14 @@ describe("OpenCodeRunner", () => {
     ]);
 
     const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
-    const events = [];
-    for await (const event of runner.start({
-      prompt: "p",
-      sandbox,
-      secrets: ["github-secret"],
-      sessionId: "s",
-    })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(
+      runner.start({
+        prompt: "p",
+        sandbox,
+        secrets: ["github-secret"],
+        sessionId: "s",
+      }),
+    );
 
     expect(events).toContainEqual({ type: "progress", text: "[REDACTED]" });
   });

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
@@ -13,29 +13,10 @@ import {
   workspaceFactoryChoices,
   workspaceFactoryPicker,
 } from "./helpers/select";
+import { captureAsShown } from "./helpers/capture";
+import { checked, loopbackUrl, row } from "./helpers/local-stack";
 
 type Admin = SupabaseClient<Database>;
-
-function localUrl(value: string | undefined) {
-  if (!value) throw new Error("Set the disposable local app and Supabase URLs.");
-  const url = new URL(value);
-  if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-    throw new Error("Factory navigation qualification requires loopback services.");
-  }
-  return url.origin;
-}
-
-async function read<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  if (data == null) throw new Error("The navigation fixture row was not returned.");
-  return data;
-}
-
-async function write(operation: PromiseLike<{ error: unknown }>) {
-  const { error } = await operation;
-  if (error) throw error;
-}
 
 async function createUser(admin: Admin, email: string) {
   const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
@@ -64,7 +45,7 @@ async function seedFactoryWork(
   },
 ) {
   const pipeline = isDefault
-    ? await read(
+    ? await row(
         admin
           .from("pipelines")
           .select("id")
@@ -72,7 +53,7 @@ async function seedFactoryWork(
           .eq("is_default", true)
           .single(),
       )
-    : await read(
+    : await row(
         admin
           .from("pipelines")
           .insert({ workspace_id: workspaceId, factory_id: factoryId, name: title })
@@ -80,7 +61,7 @@ async function seedFactoryWork(
           .single(),
       );
   const stage = isDefault
-    ? await read(
+    ? await row(
         admin
           .from("pipeline_stages")
           .select("id,slug")
@@ -88,7 +69,7 @@ async function seedFactoryWork(
           .eq("slug", "plan")
           .single(),
       )
-    : await read(
+    : await row(
         admin
           .from("pipeline_stages")
           .insert({
@@ -101,7 +82,7 @@ async function seedFactoryWork(
           .select("id,slug")
           .single(),
       );
-  const sessions = await read(
+  const sessions = await row(
     admin
       .from("sessions")
       .insert(
@@ -117,7 +98,7 @@ async function seedFactoryWork(
       )
       .select("id,number,title"),
   );
-  const implementation = await read(
+  const implementation = await row(
     admin
       .from("factory_agent_prompt_revisions")
       .select("id,agent_id,factory_agents!inner(is_default)")
@@ -127,7 +108,7 @@ async function seedFactoryWork(
       .eq("factory_agents.is_default", true)
       .single(),
   );
-  await write(
+  await checked(
     admin.from("agent_runs").insert(
       sessions.map((session): Database["public"]["Tables"]["agent_runs"]["Insert"] => ({
         agent_id: implementation.agent_id,
@@ -161,16 +142,6 @@ async function expectFactoryOptions(page: Page, labels: string[]) {
   await expect(popup).toHaveCount(0);
 }
 
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(() => document.fonts.ready);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ animations: "disabled", caret: "hide", fullPage: true, path });
-  await info.attach(name, { contentType: "image/png", path });
-}
-
 test("a factory switch wins before its route commits and an unconfirmed draft retries in its original factory", async ({
   page,
   baseURL,
@@ -179,8 +150,8 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
     process.env.WALLIE_FACTORY_QUALIFICATION !== "1",
     "Requires a disposable local Supabase stack.",
   );
-  const app = localUrl(baseURL);
-  const url = localUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const url = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key) throw new Error("Export the disposable local Supabase keys.");
   const admin = createClient<Database>(url, key, { auth: { persistSession: false } });
@@ -192,7 +163,7 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
   const archiveResponse = Promise.withResolvers<void>();
   const failures: { step: string; error: unknown }[] = [];
   try {
-    const workspace = await read(
+    const workspace = await row(
       admin.rpc("create_workspace", {
         actor_user_id: ownerId,
         actor_email: email,
@@ -201,13 +172,13 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
       }),
     );
     workspaceId = workspace.id;
-    await write(
+    await checked(
       admin
         .from("workspace_onboarding")
         .update({ status: "completed" })
         .eq("workspace_id", workspaceId),
     );
-    const original = await read(
+    const original = await row(
       admin
         .from("factories")
         .select("id,name")
@@ -215,7 +186,7 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
         .eq("is_default", true)
         .single(),
     );
-    const archive = await read(
+    const archive = await row(
       admin.rpc("create_factory", {
         p_workspace_id: workspaceId,
         p_actor_user_id: ownerId,
@@ -287,7 +258,7 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
     const recover = page.getByRole("button", { name: "Open draft", exact: true });
     await expect(recover).toBeVisible();
     await expect(composer).toBeHidden();
-    await write(
+    await checked(
       admin.rpc("archive_factory", {
         p_workspace_id: workspaceId,
         p_factory_id: archive.id,
@@ -302,13 +273,13 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
     await expect(workspaceFactoryPicker(page)).toHaveText("Factory unavailable");
     await expect(page.getByRole("button", { name: "New session", exact: true })).toBeEnabled();
     await expect(preview).toBeHidden();
-    await capture(page, info, "archived-browse-with-draft-recovery");
+    await captureAsShown(page, info, "archived-browse-with-draft-recovery");
 
     await recover.click();
     await expect(page).toHaveURL(`${source}&create=1`);
     await expect(composer.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
     await expect(composer.getByText(original.name, { exact: true })).toBeVisible();
-    await capture(page, info, "recovered-original-factory-draft");
+    await captureAsShown(page, info, "recovered-original-factory-draft");
     await composer.getByRole("button", { name: "Retry original request", exact: true }).click();
     await expect(page).toHaveURL(canonicalUrl);
     expect(requests).toHaveLength(2);
@@ -326,12 +297,12 @@ test("a factory switch wins before its route commits and an unconfirmed draft re
     createResponse.resolve();
     archiveResponse.resolve();
     try {
-      if (workspaceId) await write(admin.from("workspaces").delete().eq("id", workspaceId));
+      if (workspaceId) await checked(admin.from("workspaces").delete().eq("id", workspaceId));
     } catch (error) {
       failures.push({ step: "Workspace cleanup", error });
     }
     try {
-      await write(admin.auth.admin.deleteUser(ownerId));
+      await checked(admin.auth.admin.deleteUser(ownerId));
     } catch (error) {
       failures.push({ step: "Auth cleanup", error });
     }
@@ -359,8 +330,8 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     "Requires a disposable local Supabase stack.",
   );
   test.setTimeout(90_000);
-  const app = localUrl(baseURL);
-  const url = localUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const url = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
     throw new Error("Export the disposable local Supabase keys.");
@@ -376,7 +347,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
   let workspaceId: string | undefined;
   try {
     memberId = await createUser(admin, memberEmail);
-    const workspace = await read(
+    const workspace = await row(
       admin.rpc("create_workspace", {
         actor_user_id: ownerId,
         actor_email: ownerEmail,
@@ -385,7 +356,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       }),
     );
     workspaceId = workspace.id;
-    const current = await read(
+    const current = await row(
       admin
         .from("workspace_members")
         .insert({
@@ -400,7 +371,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
         .single(),
     );
     const createFactory = (name: string, factorySlug: string) =>
-      read(
+      row(
         admin.rpc("create_factory", {
           p_workspace_id: workspace.id,
           p_actor_user_id: ownerId,
@@ -408,7 +379,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
           p_slug: factorySlug,
         }),
       );
-    const defaultFactory = await read(
+    const defaultFactory = await row(
       admin
         .from("factories")
         .select("id,name")
@@ -418,7 +389,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     );
     const visibleFactory = await createFactory("Customer tools", "customer-tools");
     const restrictedFactory = await createFactory("Restricted factory", "restricted-factory");
-    await write(
+    await checked(
       admin.rpc("grant_factory_membership", {
         p_workspace_id: workspace.id,
         p_actor_user_id: ownerId,
@@ -427,7 +398,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
         p_role: "member",
       }),
     );
-    await write(
+    await checked(
       admin
         .from("workspace_onboarding")
         .update({ status: "completed", completed_at: new Date().toISOString() })
@@ -534,7 +505,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     const secondaryAgentHref = await agents.getByRole("link").getAttribute("href");
     if (!secondaryAgentHref) throw new Error("Missing the delegated factory agent.");
     expect(new URL(secondaryAgentHref, app).searchParams.get("factory")).toBe(visibleFactory.id);
-    await capture(page, info, "05-agents-desktop-light");
+    await captureAsShown(page, info, "05-agents-desktop-light");
     const agentsUrl = page.url();
     await launcher.click();
     await expect(destination).toHaveText(visibleFactory.name);
@@ -575,7 +546,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(defaultLink).toBeVisible();
     await expect(visibleLink).toBeVisible();
     await expect(page.getByText(/Restricted/u)).toHaveCount(0);
-    await capture(page, info, "01-desktop-light-authorized-factories");
+    await captureAsShown(page, info, "01-desktop-light-authorized-factories");
 
     await page.goto(`${sessionsPath}?factory=${restrictedFactory.id}`);
     await expect(
@@ -583,7 +554,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     ).toBeVisible();
     await expect(ledger).toHaveCount(0);
     await expect(page.getByText(/Restricted/u)).toHaveCount(0);
-    await capture(page, info, "04-restricted-factory-unavailable");
+    await captureAsShown(page, info, "04-restricted-factory-unavailable");
 
     await page.goto(`${sessionsPath}?factory=${visibleFactory.id}`);
     await page
@@ -635,7 +606,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       .press("Enter");
     await expect(page).toHaveURL(`${runsPath}?factory=all`);
     await expect(runRows).toHaveCount(2);
-    await capture(page, info, "06-runs-narrow");
+    await captureAsShown(page, info, "06-runs-narrow");
     await runs.getByRole("link", { name: /^Customer tools session 1 —/ }).press("Enter");
     await expect(page).toHaveURL((url) => url.pathname.startsWith(`${runsPath}/`));
     await page
@@ -658,7 +629,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     ).toBeVisible();
     await expect(page.getByText("Default session 1", { exact: true })).toHaveCount(0);
     await expectFactoryOptions(page, ["All factories", defaultFactory.name, visibleFactory.name]);
-    await capture(page, info, "02-mobile-dark-factory-selector");
+    await captureAsShown(page, info, "02-mobile-dark-factory-selector");
     const trigger = page.getByRole("button", { name: "Workspace navigation: Sessions" });
     await trigger.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
@@ -670,7 +641,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       "href",
       `${factoryPath}?factory=${visibleFactory.id}`,
     );
-    await capture(page, info, "03-mobile-dark-navigation-drawer");
+    await captureAsShown(page, info, "03-mobile-dark-navigation-drawer");
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
 
@@ -701,7 +672,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       /\/settings#connected-clients$/,
     );
 
-    await write(
+    await checked(
       admin.rpc("grant_factory_membership", {
         p_workspace_id: workspace.id,
         p_factory_id: visibleFactory.id,
@@ -711,7 +682,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       }),
     );
     const externalId = Number.parseInt(randomUUID().replaceAll("-", "").slice(0, 10), 16);
-    const installation = await read(
+    const installation = await row(
       admin
         .from("github_installations")
         .insert({
@@ -726,7 +697,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
         .select("id")
         .single(),
     );
-    const repository = await read(
+    const repository = await row(
       admin
         .from("github_repositories")
         .insert({
@@ -743,7 +714,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
         .select("id, full_name")
         .single(),
     );
-    const budget = await read(
+    const budget = await row(
       admin.rpc("save_execution_policy", {
         p_workspace_id: workspace.id,
         p_actor_user_id: ownerId,
@@ -758,8 +729,6 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       }),
     );
 
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.emulateMedia({ colorScheme: "light" });
     await page.goto(governancePath);
     await expect(page.getByRole("heading", { name: "Access", level: 1 })).toBeVisible();
     await expect(
@@ -794,7 +763,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     );
     await page.getByRole("button", { name: "Create service principal" }).click();
     expect((await principalCreated).status()).toBe(201);
-    const principal = await read(
+    const principal = await row(
       admin.from("service_principals").select("id").eq("factory_id", visibleFactory.id).single(),
     );
     await expect(page).toHaveURL(
@@ -834,7 +803,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await page.getByRole("button", { name: "Approve grant", exact: true }).click();
     expect((await grantApproved).status()).toBe(201);
     await expect(main.getByText("Machine command scopes", { exact: true })).toBeVisible();
-    const grant = await read(
+    const grant = await row(
       admin
         .from("factory_execution_grants")
         .select("id,version,approved_by_member_id")
@@ -845,7 +814,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
 
     const fixtureSecretKey = "FACTORY_GOVERNANCE_FIXTURE_CREDENTIAL";
     const fixtureCiphertext = "unreadable-fixture-ciphertext";
-    const sourceSecret = await read(
+    const sourceSecret = await row(
       admin
         .from("workspace_secrets")
         .insert({
@@ -856,7 +825,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
         .select("id")
         .single(),
     );
-    const assignedAgent = await read(
+    const assignedAgent = await row(
       admin
         .from("factory_agents")
         .select("id")
@@ -864,7 +833,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
         .eq("is_default", true)
         .single(),
     );
-    const credential = await read(
+    const credential = await row(
       admin.rpc("create_factory_secret_binding", {
         p_workspace_id: workspace.id,
         p_factory_id: visibleFactory.id,
@@ -896,7 +865,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       }),
     ).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await capture(page, info, "08-governance-desktop-light");
+    await captureAsShown(page, info, "08-governance-desktop-light");
     await page
       .getByRole("button", {
         name: `Revoke grant v${grant.version} for Release runner · ${repository.full_name}`,
@@ -919,7 +888,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await confirm.getByRole("button", { name: "Revoke grant", exact: true }).click();
     expect((await grantRevoked).status()).toBe(200);
     await expect(main.getByText("Revoked", { exact: true }).first()).toBeVisible();
-    const event = await read(
+    const event = await row(
       admin
         .from("factory_audit_events")
         .select("id,actor_member_id")
@@ -946,7 +915,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       `${governancePath}?factory=${visibleFactory.id}&actor=${event.actor_member_id}`,
     );
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await capture(page, info, "09-governance-mobile-dark-audit");
+    await captureAsShown(page, info, "09-governance-mobile-dark-audit");
 
     await page.goto(`${governancePath}?factory=${defaultFactory.id}&event=${event.id}`);
     await expect(page.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
@@ -958,7 +927,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(composer.getByRole("button", { name: "Start session" })).toBeDisabled();
     await expect(page).toHaveURL(settingsUrl);
 
-    const liveGrant = await read(
+    const liveGrant = await row(
       admin.rpc("approve_factory_execution_grant", {
         p_workspace_id: workspace.id,
         p_factory_id: visibleFactory.id,
@@ -975,7 +944,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       }),
     );
     for (const factory of [visibleFactory, restrictedFactory]) {
-      await write(
+      await checked(
         admin.rpc("archive_additional_factory", {
           p_workspace_id: workspace.id,
           p_factory_id: factory.id,
@@ -1010,7 +979,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(main.getByRole("link", { name: "View all sessions" })).toHaveCount(0);
     await expect(main.getByText(visibleFactory.name, { exact: true })).toHaveCount(0);
 
-    await write(
+    await checked(
       admin.rpc("grant_factory_membership", {
         p_workspace_id: workspace.id,
         p_factory_id: defaultFactory.id,
@@ -1022,7 +991,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await page.goto(`${governancePath}?factory=${restrictedFactory.id}&event=${event.id}`);
     await expect(main.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
     await expect(main.getByText(/Rotate the release policy|Restricted factory/)).toHaveCount(0);
-    await write(
+    await checked(
       admin.rpc("revoke_factory_membership", {
         p_workspace_id: workspace.id,
         p_factory_id: visibleFactory.id,
@@ -1039,8 +1008,8 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(main.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
     await expect(main.getByRole("list", { name: "Selected audit event" })).toHaveCount(0);
   } finally {
-    if (workspaceId) await write(admin.from("workspaces").delete().eq("id", workspaceId));
-    if (memberId) await write(admin.auth.admin.deleteUser(memberId));
-    await write(admin.auth.admin.deleteUser(ownerId));
+    if (workspaceId) await checked(admin.from("workspaces").delete().eq("id", workspaceId));
+    if (memberId) await checked(admin.auth.admin.deleteUser(memberId));
+    await checked(admin.auth.admin.deleteUser(ownerId));
   }
 });

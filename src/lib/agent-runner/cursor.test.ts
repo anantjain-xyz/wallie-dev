@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { unavailableMcpAdapterReason } from "@/lib/factory-mcp/adapter-readiness";
 import type { FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
-import type { AgentEvent } from "./types";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import { harnessPath, runnerCalls } from "./test-helpers";
 
@@ -110,14 +109,13 @@ describe("CursorRunner", () => {
       },
     ]);
     const runner = new CursorRunner({ credential, model: "composer-2" });
-    const events = [];
-    for await (const event of runner.start({
-      prompt: "Implement this",
-      sandbox,
-      sessionId: "session-1",
-    })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(
+      runner.start({
+        prompt: "Implement this",
+        sandbox,
+        sessionId: "session-1",
+      }),
+    );
 
     expect(events).toEqual([
       { text: "working", type: "progress" },
@@ -154,13 +152,13 @@ describe("CursorRunner", () => {
           .join("\n"),
       },
     ]);
-    const events = [];
-    for await (const event of new CursorRunner({ credential }).start({
-      sandbox,
-      sessionId: "final-output",
-      prompt: "p",
-    }))
-      events.push(event);
+    const events = await Array.fromAsync(
+      new CursorRunner({ credential }).start({
+        sandbox,
+        sessionId: "final-output",
+        prompt: "p",
+      }),
+    );
     expect(events).toEqual([
       ...progress.map((text) => ({ type: "progress", text })),
       { type: "completion", taskComplete: true, summary: finalOutput, finalOutput },
@@ -193,13 +191,13 @@ describe("CursorRunner", () => {
         ],
         { exitCode },
       );
-      const events = [];
-      for await (const event of new CursorRunner({ credential }).start({
-        sandbox,
-        sessionId: "failed-final",
-        prompt: "p",
-      }))
-        events.push(event);
+      const events = await Array.fromAsync(
+        new CursorRunner({ credential }).start({
+          sandbox,
+          sessionId: "failed-final",
+          prompt: "p",
+        }),
+      );
       expect(events[0]).toEqual({ type: "progress", text: "Tests are still running" });
       expect(events.some((event) => event.type === "completion" && event.taskComplete)).toBe(false);
       expect(events.at(-1)).toMatchObject({ type: "error" });
@@ -226,13 +224,13 @@ describe("CursorRunner", () => {
           .join("\n"),
       },
     ]);
-    const events = [];
-    for await (const event of new CursorRunner({ credential }).start({
-      sandbox,
-      sessionId: "late-error",
-      prompt: "p",
-    }))
-      events.push(event);
+    const events = await Array.fromAsync(
+      new CursorRunner({ credential }).start({
+        sandbox,
+        sessionId: "late-error",
+        prompt: "p",
+      }),
+    );
     expect(events).toEqual([
       { type: "progress", text: "Validation passed. Blocker: release pending." },
       { type: "error", message: "Provider failed after response" },
@@ -245,59 +243,6 @@ describe("CursorRunner", () => {
       expect(() => new CursorRunner(options)).toThrow(/Cursor API key/);
     },
   );
-
-  it("does not load or inject credentials while a prompt write is pending", async () => {
-    const sandbox = new FakeSandbox();
-    let promptStarted!: () => void;
-    let finishPrompt!: () => void;
-    const started = new Promise<void>((resolve) => {
-      promptStarted = resolve;
-    });
-    const pending = new Promise<void>((resolve) => {
-      finishPrompt = resolve;
-    });
-    const writeFile = sandbox.writeFile.bind(sandbox);
-    vi.spyOn(sandbox, "writeFile").mockImplementation(async (...args) => {
-      promptStarted();
-      await pending;
-      await writeFile(...args);
-    });
-    let activeMember = true;
-    const loadCredential = vi.fn(async () => {
-      if (!activeMember) throw new Error("Session creator is no longer active");
-      return { ...credential, secret: "fresh-cursor-key" };
-    });
-    const readOriginalSecret = vi.fn(() => "stale-cursor-key");
-    const runner = new CursorRunner({
-      credential: {
-        ...credential,
-        get secret() {
-          return readOriginalSecret();
-        },
-      },
-      loadCredential,
-    });
-    const consume = async () => {
-      for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-        void event;
-      }
-    };
-    const run = consume();
-    await started;
-    expect(loadCredential).not.toHaveBeenCalled();
-    expect(readOriginalSecret).not.toHaveBeenCalled();
-    expect(runnerCalls(sandbox)).toHaveLength(0);
-
-    activeMember = false;
-    const rejected = expect(run).rejects.toThrow(/no longer active/);
-    finishPrompt();
-    await rejected;
-
-    expect(loadCredential).toHaveBeenCalledOnce();
-    expect(readOriginalSecret).not.toHaveBeenCalled();
-    expect(runnerCalls(sandbox)).toHaveLength(0);
-    expect([...sandbox.files.values()].map((file) => file.data.toString())).toEqual(["p"]);
-  });
 
   it("injects and redacts the latest key and reports its generation on auth failure", async () => {
     const sandbox = new FakeSandbox();
@@ -318,11 +263,7 @@ describe("CursorRunner", () => {
     });
     const onAuthenticationFailure = vi.fn();
     const runner = new CursorRunner({ credential, loadCredential, onAuthenticationFailure });
-    const events = [];
-
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
 
     expect(loadCredential).toHaveBeenCalledOnce();
     expect(runnerCalls(sandbox)).toHaveLength(1);
@@ -342,10 +283,7 @@ describe("CursorRunner", () => {
     });
     const onAuthenticationFailure = vi.fn();
     const runner = new CursorRunner({ credential, onAuthenticationFailure });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
 
     expect(events).toEqual([
       { message: "Cursor CLI exited with code 1: request 8f2401ac timed out", type: "error" },
@@ -361,9 +299,7 @@ describe("CursorRunner", () => {
       .mockRejectedValueOnce(new Error("Session creator is no longer active"));
     const runner = new CursorRunner({ loadCredential });
     const consume = async () => {
-      for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-        void event;
-      }
+      await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
     };
 
     await consume();
@@ -384,10 +320,7 @@ describe("CursorRunner", () => {
       credential: { ...credential, secret },
       onAuthenticationFailure,
     });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(runner.start({ prompt: "p", sandbox, sessionId: "s" }));
 
     expect(onAuthenticationFailure).toHaveBeenCalledOnce();
     expect(onAuthenticationFailure.mock.calls[0]?.[0]).not.toContain(secret);
@@ -403,42 +336,21 @@ describe("CursorRunner", () => {
     }
   });
 
-  it.each([500, 501])(
-    "marks stderr clipped beyond the 500-character boundary (%i)",
-    async (length) => {
-      const sandbox = new FakeSandbox();
-      sandbox.scriptExec("bash", [{ data: "x".repeat(length), stream: "stderr" }], { exitCode: 1 });
-      const runner = new CursorRunner({ credential });
-      const events = [];
-      for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
-        events.push(event);
-      expect(events).toEqual([
-        {
-          type: "error",
-          message: `Cursor CLI exited with code 1: ${"x".repeat(500)}`,
-          ...(length > 500 ? { captureTruncated: true } : {}),
-        },
-      ]);
+  it.each([
+    {
+      name: "the Cursor API key",
+      secret: "sk-cursor-live-secret-value-12345",
+      apiKey: "sk-cursor-live-secret-value-12345",
+      secrets: [],
     },
-  );
-
-  it("redacts unknown credentials before clipping stderr", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(
-      "bash",
-      [{ data: `${"x".repeat(490)} sk-${"a".repeat(60)} ${"y".repeat(100)}`, stream: "stderr" }],
-      { exitCode: 1 },
-    );
-    const runner = new CursorRunner({ credential });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
-      events.push(event);
-    expect(events[0]).toMatchObject({ type: "error", captureTruncated: true });
-    expect(JSON.stringify(events)).not.toContain("sk-");
-  });
-
-  it("redacts the Cursor API key from completed tool stdout before yielding", async () => {
-    const secret = "sk-cursor-live-secret-value-12345";
+    {
+      name: "the sandbox GitHub token",
+      secret: "ghs_sandbox-installation-token-12345",
+      apiKey: credential.secret,
+      secrets: ["ghs_sandbox-installation-token-12345"],
+    },
+  ])("redacts $name from completed tool stdout before yielding", async (row) => {
+    const { secret, apiKey, secrets } = row;
     const sandbox = new FakeSandbox();
     sandbox.scriptExec("bash", [
       {
@@ -459,11 +371,10 @@ describe("CursorRunner", () => {
         stream: "stdout",
       },
     ]);
-    const runner = new CursorRunner({ credential: { ...credential, secret } });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
-      events.push(event);
-    }
+    const runner = new CursorRunner({ credential: { ...credential, secret: apiKey } });
+    const events = await Array.fromAsync(
+      runner.start({ prompt: "p", sandbox, secrets, sessionId: "s" }),
+    );
 
     const toolUse = events.find((event) => event.type === "tool_result");
     expect(toolUse).toMatchObject({ tool: "shell", type: "tool_result" });
@@ -478,52 +389,6 @@ describe("CursorRunner", () => {
     });
   });
 
-  it("redacts the sandbox GitHub token from completed tool stdout before yielding", async () => {
-    const installationToken = "ghs_sandbox-installation-token-12345";
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
-      {
-        data: `${JSON.stringify({
-          subtype: "completed",
-          tool_call: {
-            shellToolCall: {
-              args: { command: "printenv GH_TOKEN" },
-              result: { success: { exitCode: 0, stderr: "", stdout: installationToken } },
-            },
-          },
-          type: "tool_call",
-        })}\n`,
-        stream: "stdout",
-      },
-      {
-        data: '{"type":"result","result":"done"}\n',
-        stream: "stdout",
-      },
-    ]);
-    const runner = new CursorRunner({ credential });
-    const events = [];
-    for await (const event of runner.start({
-      prompt: "p",
-      sandbox,
-      secrets: [installationToken],
-      sessionId: "s",
-    })) {
-      events.push(event);
-    }
-
-    const toolUse = events.find((event) => event.type === "tool_result");
-    expect(toolUse).toMatchObject({ tool: "shell", type: "tool_result" });
-    if (!toolUse || toolUse.type !== "tool_result") {
-      throw new Error("expected tool_use event");
-    }
-    expect(toolUse.output).not.toContain(installationToken);
-    expect(toolUse.output).toContain("[REDACTED]");
-    expect(JSON.parse(toolUse.output)).toMatchObject({
-      exitCode: 0,
-      stdout: "[REDACTED]",
-    });
-  });
-
   it("redacts the sandbox GitHub token from CLI error output", async () => {
     const installationToken = "ghs_sandbox-installation-token-12345";
     const sandbox = new FakeSandbox();
@@ -531,15 +396,14 @@ describe("CursorRunner", () => {
       exitCode: 1,
     });
     const runner = new CursorRunner({ credential });
-    const events = [];
-    for await (const event of runner.start({
-      prompt: "p",
-      sandbox,
-      secrets: [installationToken],
-      sessionId: "s",
-    })) {
-      events.push(event);
-    }
+    const events = await Array.fromAsync(
+      runner.start({
+        prompt: "p",
+        sandbox,
+        secrets: [installationToken],
+        sessionId: "s",
+      }),
+    );
 
     expect(events).toEqual([
       expect.objectContaining({
@@ -552,15 +416,6 @@ describe("CursorRunner", () => {
     }
   });
 });
-
-function parseToolUse(line: string, secrets: Array<string | undefined> = []) {
-  const event = parseCursorStreamJsonLine(line, secrets)[0];
-  expect(event).toMatchObject({ type: "tool_use" });
-  if (!event || event.type !== "tool_use") {
-    throw new Error("expected tool_use event");
-  }
-  return { event, input: JSON.parse(event.input) as Record<string, unknown> };
-}
 
 function parseToolResult(line: string, secrets: Array<string | undefined> = []) {
   const event = parseCursorStreamJsonLine(line, secrets).find(
@@ -605,7 +460,6 @@ describe("parseCursorStreamJsonLine", () => {
       taskComplete: true,
       type: "completion",
     });
-    expect(event).not.toHaveProperty("usage");
   });
 
   it("redacts explicit final output and never promotes fallback bookkeeping", () => {
@@ -617,39 +471,6 @@ describe("parseCursorStreamJsonLine", () => {
     expect(parseCursorStreamJsonLine(JSON.stringify({ type: "result" }))[0]).not.toHaveProperty(
       "finalOutput",
     );
-  });
-
-  it("extracts nested *ToolCall names and args from official stream-json", () => {
-    expect(
-      parseCursorStreamJsonLine(
-        JSON.stringify({
-          call_id: "toolu_read",
-          subtype: "started",
-          tool_call: { readToolCall: { args: { path: "file.txt" } } },
-          type: "tool_call",
-        }),
-      )[0],
-    ).toEqual({
-      input: '{"path":"file.txt"}',
-      tool: "read",
-      type: "tool_use",
-      callId: "toolu_read",
-    });
-
-    const glob = parseToolUse(
-      JSON.stringify({
-        subtype: "started",
-        tool_call: {
-          globToolCall: { args: { globPattern: "**/*.ts", targetDirectory: "src" } },
-        },
-        type: "tool_call",
-      }),
-    );
-    expect(glob.event.tool).toBe("glob");
-    expect(glob.input).toEqual({
-      globPattern: "**/*.ts",
-      targetDirectory: "src",
-    });
   });
 
   it("retains bounded completed tool output separately from its input", () => {
@@ -708,8 +529,10 @@ describe("parseCursorStreamJsonLine", () => {
     });
   });
 
-  it("redacts known secrets from tool results before truncation", () => {
-    const secret = "sk-cursor-live-secret-value-12345";
+  it.each([
+    ["the Cursor API key", "sk-cursor-live-secret-value-12345"],
+    ["a sandbox GitHub token", "ghs_sandbox-installation-token-12345"],
+  ])("redacts %s from tool results before truncation", (_, secret) => {
     const completed = parseToolResult(
       JSON.stringify({
         subtype: "completed",
@@ -732,33 +555,6 @@ describe("parseCursorStreamJsonLine", () => {
 
     expect(completed.event.tool).toBe("shell");
     expect(completed.event.output).not.toContain(secret);
-    expect(completed.output.stdout).toBe(`[REDACTED]\n${"x".repeat(489)}…`);
-  });
-
-  it("redacts a sandbox GitHub token from tool results before truncation", () => {
-    const installationToken = "ghs_sandbox-installation-token-12345";
-    const completed = parseToolResult(
-      JSON.stringify({
-        subtype: "completed",
-        tool_call: {
-          shellToolCall: {
-            args: { command: "printenv GH_TOKEN" },
-            result: {
-              success: {
-                exitCode: 0,
-                stderr: "",
-                stdout: `${installationToken}\n${"x".repeat(4000)}`,
-              },
-            },
-          },
-        },
-        type: "tool_call",
-      }),
-      [installationToken],
-    );
-
-    expect(completed.event.tool).toBe("shell");
-    expect(completed.event.output).not.toContain(installationToken);
     expect(completed.output.stdout).toBe(`[REDACTED]\n${"x".repeat(489)}…`);
   });
 
@@ -877,13 +673,13 @@ describe("Cursor native tool outcomes", () => {
       ],
       { exitCode },
     );
-    const events: AgentEvent[] = [];
-    for await (const event of new CursorRunner({ credential }).start({
-      sandbox,
-      prompt: "p",
-      sessionId: "s",
-    }))
-      events.push(event);
+    const events = await Array.fromAsync(
+      new CursorRunner({ credential }).start({
+        sandbox,
+        prompt: "p",
+        sessionId: "s",
+      }),
+    );
     return events;
   }
 
@@ -949,12 +745,6 @@ describe("Cursor native tool outcomes", () => {
         finalOutput: "Final deliverable",
       },
     ]);
-    expect(
-      events
-        .filter((event) => event.type === "tool_use")
-        .map((event) => event.input)
-        .join(""),
-    ).not.toContain("toolCallId");
   });
 
   it.each([

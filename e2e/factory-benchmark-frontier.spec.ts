@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { createClient } from "@supabase/supabase-js";
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { z } from "zod/v4";
 
 import { routingDraftResponseSchema } from "@/lib/model-routing/draft-contracts";
@@ -11,37 +10,7 @@ import { readFrontier } from "./helpers/benchmark-frontier";
 import { selectDropdownOption } from "./helpers/select";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { switchThemeOnPhone } from "./helpers/theme";
-
-async function capture(page: Page, section: Locator, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await section.screenshot({
-    path,
-    animations: "disabled",
-    caret: "hide",
-    // Global navigation can overlay the plot in a focused section capture.
-    style: '[data-shell-header], a[href="#main-content"] { visibility: hidden !important; }',
-  });
-  await info.attach(name, { path, contentType: "image/png" });
-}
-
-async function captureRoutingFlow(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
-  await info.attach(name, { path, contentType: "image/png" });
-}
+import { captureAsShown, captureSection } from "./helpers/capture";
 
 test("the frozen frontier explains comparable measured cost, repeats and exclusions", async ({
   baseURL,
@@ -55,11 +24,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
   test.setTimeout(240_000);
   const fixture = await seedFactoryAnalytics(baseURL);
   const experimentId = randomUUID();
-  const admin = createClient(
-    z.url().parse(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    z.string().min(1).parse(process.env.SUPABASE_SECRET_KEY),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const { admin } = fixture;
   let storagePaths: string[] = [];
   const viewer = await browser.newContext();
 
@@ -148,9 +113,6 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     const recommended = frontier.items.find((item) => item.isRecommended);
     const dominated = frontier.items.find((item) => item.status === "dominated");
     const unknown = frontier.items.find((item) => item.exclusions.includes("unavailable_cost"));
-    expect(recommended).toBeDefined();
-    expect(dominated).toBeDefined();
-    expect(unknown).toBeDefined();
     if (!recommended || !dominated || !unknown) throw new Error("Incomplete frontier fixture.");
 
     const winnerRowId = `frontier-configuration-${recommended.candidateKey}`;
@@ -167,7 +129,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     ).toBeVisible();
     await page.goto(`${comparisonPath}#${winnerRowId}`);
     await expect(winnerRow).toBeVisible();
-    await capture(page, section, info, "benchmark-frontier-desktop-light");
+    await captureSection(page, section, info, "benchmark-frontier-desktop-light");
 
     const firstPage = await readFrontier(
       admin,
@@ -232,7 +194,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
     await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(winnerRow).toBeVisible();
-    await capture(page, section, info, "benchmark-frontier-mobile-dark");
+    await captureSection(page, section, info, "benchmark-frontier-mobile-dark");
     await page.setViewportSize({ width: 320, height: 720 });
     await expect(table.getByRole("columnheader", { name: "Pass rate", exact: true })).toHaveCount(
       1,
@@ -258,17 +220,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
 
     await test.step("Create a reviewed draft from exact measured evidence", async () => {
       const routingEndpoint = `${benchmarkApi}/routing-drafts`;
-      const readActivation = async () => {
-        const { data, error } = await admin
-          .from("factory_definition_activations")
-          .select("activation_number,revision_id")
-          .eq("workspace_id", fixture.workspaceId)
-          .eq("factory_id", fixture.factoryId)
-          .order("activation_number");
-        if (error) throw error;
-        return data;
-      };
-      const activeBefore = await readActivation();
+      const activeBefore = await fixture.readActivations();
       expect(activeBefore).toHaveLength(1);
       const routingCandidate = frontier.items.filter((candidate) => candidate.isRecommended).at(-1);
       if (!routingCandidate || routingCandidate.position !== frontier.candidateCount) {
@@ -290,7 +242,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       await applyRouting.click();
       const dialog = page.getByRole("dialog", { name: "Draft routing change", exact: true });
       await expect(dialog).toBeVisible();
-      await captureRoutingFlow(page, info, "apply-routing-mobile-dark");
+      await captureAsShown(page, info, "apply-routing-mobile-dark");
       await page.setViewportSize({ width: 1440, height: 960 });
       await dialog.getByRole("textbox", { name: "Task class name" }).fill("Invoice delivery");
       await dialog.getByRole("textbox", { name: "Task class slug" }).fill("delivery");
@@ -306,7 +258,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       await floor.fill("100");
       await createDraft.click();
       await expect(dialog.getByRole("alert")).toHaveText(/below the selected quality floor/i);
-      await captureRoutingFlow(page, info, "apply-routing-below-quality-floor");
+      await captureAsShown(page, info, "apply-routing-below-quality-floor");
       await floor.fill("80");
       const savedResponse = page.waitForResponse(
         (result) =>
@@ -324,7 +276,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
         candidateKey: routingCandidate.candidateKey,
       });
       const draft = routingDraftResponseSchema.parse(savedBody);
-      expect(await readActivation()).toEqual(activeBefore);
+      expect(await fixture.readActivations()).toEqual(activeBefore);
 
       const directRequest = {
         requestId: randomUUID(),
@@ -358,7 +310,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
         data: { ...directRequest, requestId: randomUUID() },
       });
       expect(denied.status()).toBe(403);
-      expect(await readActivation()).toEqual(activeBefore);
+      expect(await fixture.readActivations()).toEqual(activeBefore);
 
       await dialog.getByRole("link", { name: "Open routing draft" }).click();
       await expect(page).toHaveURL(new RegExp(`[?&]draft=${draft.draftId}(?:&|$)`));
@@ -384,7 +336,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       expect(suiteUrl.searchParams.get("revision")).toBe(seeded.suiteRevisionId);
       await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-      await captureRoutingFlow(page, info, "routing-draft-exact-evidence");
+      await captureAsShown(page, info, "routing-draft-exact-evidence");
       await evidenceLink.click();
       await expect(routingRow).toBeVisible({ timeout: 75_000 });
       await expect(table.getByRole("row")).toHaveCount(2);
@@ -398,7 +350,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
         "href",
         evidenceUrl.pathname + evidenceUrl.search + evidenceUrl.hash,
       );
-      await captureRoutingFlow(page, info, "routing-draft-working-editor");
+      await captureAsShown(page, info, "routing-draft-working-editor");
     });
 
     const comparisonEndpoint = `${benchmarkApi}/comparison`;

@@ -518,6 +518,7 @@ export function RepositoryAnalysisSection({
         }}
         open={switchRequest !== null}
         restoreFocusRef={switchFocusRef}
+        setupCompleted={data.onboarding.status === "completed"}
       />
     </Section>
   );

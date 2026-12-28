@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(
-  new URL("../../../scripts/prepare-aws-postgres-session-grant.mjs", import.meta.url),
-);
+import { array, runOffline, type Statement } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const vpc = "vpc-0123456789abcdef0";
@@ -25,30 +22,14 @@ const networkArgs = [
 ];
 const hostArgs = ["--policy", "host", ...common];
 
-type Statement = {
-  Sid: string;
-  Effect: string;
-  Action: string | string[];
-  Resource: string | string[];
-  Condition: Record<string, Record<string, string | string[]>>;
-};
 type Policy = { Version: string; Statement: Statement[] };
-const actions = (statement: Statement) =>
-  Array.isArray(statement.Action) ? statement.Action : [statement.Action];
+const actions = (statement: Statement) => array(statement.Action);
 const ec2Arn = (resource: string) => `arn:aws:ec2:${region}:${account}:${resource}`;
 const logGroupArn = `arn:aws:logs:${region}:${account}:log-group:/wallie/staging/postgres/session`;
 const roleArn = `arn:aws:iam::${account}:role/wallie-staging-postgres`;
 
-function run(
-  parameters: readonly string[],
-  env: NodeJS.ProcessEnv = { NODE_ENV: "test", PATH: "" },
-) {
-  return spawnSync(process.execPath, [script, ...parameters], {
-    encoding: "utf8",
-    timeout: 5_000,
-    env,
-  });
-}
+const run = (parameters: readonly string[], env?: Record<string, string>) =>
+  runOffline("prepare-aws-postgres-session-grant.mjs", parameters, env);
 
 function rendered(parameters: readonly string[]) {
   const result = run(parameters);
@@ -256,8 +237,6 @@ describe("temporary private PostgreSQL session-logging deployment grants", () =>
   it("ignores ambient AWS credentials and profile", () => {
     for (const parameters of [networkArgs, hostArgs]) {
       const result = run(parameters, {
-        NODE_ENV: "test",
-        PATH: "",
         AWS_PROFILE: "unrelated",
         AWS_REGION: "cn-north-1",
         AWS_ACCESS_KEY_ID: "must-not-appear",

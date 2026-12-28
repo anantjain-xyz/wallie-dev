@@ -380,6 +380,11 @@ describe.each([
       });
       // The provider's own text is only for the log.
       expect(warn).toHaveBeenCalledTimes(status === 403 ? 0 : 1);
+      if (status !== 403)
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining(unfinished.split(" ")[0] ?? ""), {
+          error: expect.any(String),
+          workspaceId: WORKSPACE,
+        });
     }
     remote.outageFor = null;
     remote.accounts = {};

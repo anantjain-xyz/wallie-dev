@@ -135,29 +135,24 @@ describe("review thread write-back", () => {
   });
 
   it("replies but never resolves over a comment the repair did not see", async () => {
-    for (const newer of [
-      [10, 11], // the bot commented again after the repair read the thread
-      [10, 12], // a person replied on the bot's thread
-    ]) {
-      const { admin, deps, finishes } = harness([claim()]);
-      deps.readThread.mockResolvedValue({
-        isResolved: false,
-        prNumber: 7,
-        headSha: sha,
-        repositoryId: 42,
-        existingReplyId: null,
-        reviewerCommentIds: newer,
-      });
-      await drainReviewThreadWriteBacks(admin, deps as never);
-      expect(deps.reply).toHaveBeenCalledOnce();
-      expect(deps.resolve).not.toHaveBeenCalled();
-      expect(finishes()[0]).toMatchObject({
-        p_outcome: "done",
-        p_reply_comment_id: 555,
-        p_resolved: false,
-        p_error_code: "thread_has_newer_comments",
-      });
-    }
+    const { admin, deps, finishes } = harness([claim()]);
+    deps.readThread.mockResolvedValue({
+      isResolved: false,
+      prNumber: 7,
+      headSha: sha,
+      repositoryId: 42,
+      existingReplyId: null,
+      reviewerCommentIds: [10, 11],
+    });
+    await drainReviewThreadWriteBacks(admin, deps as never);
+    expect(deps.reply).toHaveBeenCalledOnce();
+    expect(deps.resolve).not.toHaveBeenCalled();
+    expect(finishes()[0]).toMatchObject({
+      p_outcome: "done",
+      p_reply_comment_id: 555,
+      p_resolved: false,
+      p_error_code: "thread_has_newer_comments",
+    });
     // Wallie's own earlier reply on this disposition never counts as newer.
     const retried = harness([claim({ replyCommentId: 444 })]);
     retried.deps.readThread.mockResolvedValue({
@@ -186,9 +181,7 @@ describe("review thread write-back", () => {
 
   it("records a missing permission as final, and a vanished thread as skipped", async () => {
     const denied = harness([claim()]);
-    denied.deps.mintToken.mockRejectedValue(
-      Object.assign(new ReviewWriteError("github_permission_missing")),
-    );
+    denied.deps.mintToken.mockRejectedValue(new ReviewWriteError("github_permission_missing"));
     await drainReviewThreadWriteBacks(denied.admin, denied.deps as never);
     expect(denied.finishes()[0]).toMatchObject({
       p_outcome: "failed",

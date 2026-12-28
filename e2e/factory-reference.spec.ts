@@ -1,8 +1,9 @@
-import { expect, test as base, type Page, type TestInfo } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
 import axe from "axe-core";
 
 import { defaultMergeOnApprovalSetting } from "../src/lib/delivery-policy/merge-on-approval";
 import { defaultReviewReadyHoldSetting } from "../src/lib/delivery-policy/review-ready-hold";
+import { captureViewport } from "./helpers/capture";
 
 const viewports = [
   { width: 1440, height: 900 },
@@ -38,16 +39,6 @@ test.use({
   timezoneId: "UTC",
 });
 
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(() => document.fonts.ready);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ animations: "disabled", caret: "hide", path });
-  await info.attach(name, { contentType: "image/png", path });
-}
-
 async function expectAccessible(page: Page) {
   await page.addScriptTag({ content: axe.source });
   const violations = await page.evaluate(async () => {
@@ -73,17 +64,17 @@ for (const viewport of viewports) {
         await expect(
           header.getByRole("button", { name: "New session", exact: true }),
         ).toBeVisible();
-        await capture(page, info, "pipeline-populated");
+        await captureViewport(page, info, "pipeline-populated");
         await expectAccessible(page);
 
         await page.goto("/dev/pipeline-layout?loading=1");
         await expect(page.getByRole("status", { name: "Loading Sessions Board" })).toBeVisible();
-        await capture(page, info, "pipeline-loading");
+        await captureViewport(page, info, "pipeline-loading");
 
         // The fixture workspace has had sessions, so an empty board is the archived zero state.
         await page.goto("/dev/pipeline-layout?empty=1");
         await expect(page.getByText("Everything’s neatly archived", { exact: true })).toBeVisible();
-        await capture(page, info, "pipeline-empty");
+        await captureViewport(page, info, "pipeline-empty");
 
         await page.route("**/api/workspaces/proof-workspace/pipeline-dashboard", (route) =>
           route.fulfill({ status: 503, json: { error: "Could not load more sessions." } }),
@@ -92,7 +83,7 @@ for (const viewport of viewports) {
         const more = page.getByRole("button", { name: "Load more Plan sessions" });
         await expect(more).toHaveText("Load more (6 of 7)");
         await more.scrollIntoViewIfNeeded();
-        await capture(page, info, "pipeline-partial");
+        await captureViewport(page, info, "pipeline-partial");
         await more.click();
         await expect(
           page.getByRole("alert").filter({ hasText: "Could not load more sessions." }),
@@ -101,7 +92,7 @@ for (const viewport of viewports) {
         await expect(
           page.getByRole("link", { name: /Make the pipeline usable on mobile/ }).first(),
         ).toBeVisible();
-        await capture(page, info, "pipeline-page-error");
+        await captureViewport(page, info, "pipeline-page-error");
       });
 
       test("Sessions preserves named filters, focus and document scrolling", async ({
@@ -111,7 +102,7 @@ for (const viewport of viewports) {
         const search = page.getByRole("searchbox");
         await expect(search).toBeVisible();
         // Phones move the scope radios into the Filters sheet and show the scope as a chip.
-        if ((page.viewportSize()?.width ?? 1440) < 640) {
+        if (viewport.width < 640) {
           await expect(page.getByRole("button", { name: "Filters, 1 active" })).toBeVisible();
           await expect(
             page.getByRole("button", { name: "Remove filter: All sessions" }),
@@ -122,12 +113,12 @@ for (const viewport of viewports) {
         await expect(
           page.getByRole("link", { name: "Open session #2: Seeded ledger session 2", exact: true }),
         ).toHaveAttribute("href", "/w/fixture/sessions/2");
-        await capture(page, info, "sessions-populated");
+        await captureViewport(page, info, "sessions-populated");
         await expectAccessible(page);
 
         // Phone rows keep two lines: connection links move behind the row tap
         // (detail page) and only a non-link PR marker stays on the meta line.
-        const compactRows = (page.viewportSize()?.width ?? 1440) < 768;
+        const compactRows = viewport.width < 768;
         for (const [name, href] of [
           ["OP-7", "https://linear.app/issue/OP-7"],
           ["PR #1005", "https://github.com/example/repo/pull/1005"],
@@ -170,11 +161,11 @@ for (const viewport of viewports) {
 
         await page.goto("/dev/sessions-ledger?state=empty");
         await expect(page.getByText("No sessions yet")).toBeVisible();
-        await capture(page, info, "sessions-empty");
+        await captureViewport(page, info, "sessions-empty");
 
         await page.goto("/dev/loading-continuity");
         await expect(page.getByRole("status", { name: "Loading sessions" })).toBeVisible();
-        await capture(page, info, "sessions-loading");
+        await captureViewport(page, info, "sessions-loading");
       });
 
       test("Review Workbench keeps artifact controls and restores dialog focus", async ({
@@ -195,7 +186,7 @@ for (const viewport of viewports) {
             .getByRole("region", { name: "Session runs" })
             .getByRole("heading", { name: "Run history" }),
         ).toHaveAttribute("id", "session-runs-heading");
-        await capture(page, info, "review-artifact");
+        await captureViewport(page, info, "review-artifact");
         await expectAccessible(page);
         const trigger = page.getByRole("button", { name: "Request changes", exact: true });
         await trigger.focus();
@@ -205,7 +196,7 @@ for (const viewport of viewports) {
         // From md up the drawer docks beside the artifact and focuses the note; below md the
         // modal sheet starts on its title so the phone keyboard does not cover the form.
         await expect(
-          (page.viewportSize()?.width ?? 1440) >= 768
+          viewport.width >= 768
             ? dialog.getByRole("textbox", { name: "Feedback for Wallie" })
             : dialog.getByText("Request changes", { exact: true }),
         ).toBeFocused();
@@ -311,7 +302,7 @@ for (const viewport of viewports) {
         ).toHaveAttribute("href", "/w/northwind/settings?provider=codex#provider-access");
         await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
         await page.evaluate(() => window.scrollTo(0, 0));
-        await capture(page, info, "workspace-integrations");
+        await captureViewport(page, info, "workspace-integrations");
         await expectAccessible(page);
 
         // Settings holds the viewer's own sections and links to Workspace for the rest.
@@ -335,7 +326,7 @@ for (const viewport of viewports) {
         }
         await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
         await page.evaluate(() => window.scrollTo(0, 0));
-        await capture(page, info, "settings-personal");
+        await captureViewport(page, info, "settings-personal");
         await expectAccessible(page);
 
         await page.goto("/dev/settings?page=usage&state=missing-usage");
@@ -345,13 +336,13 @@ for (const viewport of viewports) {
         await expect(usage.getByText("Runs started", { exact: true })).toBeVisible();
         await expect(usage.getByText("Unavailable", { exact: true })).toHaveCount(3);
         await usage.scrollIntoViewIfNeeded();
-        await capture(page, info, "settings-partial-usage");
+        await captureViewport(page, info, "settings-partial-usage");
 
         await page.goto("/dev/settings?page=integrations&state=error");
         const error = page.getByRole("heading", { name: "Couldn’t load integration details." });
         await expect(error).toBeVisible();
         await error.scrollIntoViewIfNeeded();
-        await capture(page, info, "settings-error");
+        await captureViewport(page, info, "settings-error");
         await page.getByRole("link", { name: "Restore fixture setup data" }).click();
         await expect(page.locator("#runtime")).toBeVisible();
         await expect(error).toHaveCount(0);
@@ -362,7 +353,7 @@ for (const viewport of viewports) {
       }, info) => {
         await page.goto("/dev/copy-states?state=onboarding");
         await expect(page.getByRole("navigation", { name: "Setup steps" })).toBeVisible();
-        await capture(page, info, "onboarding-setup");
+        await captureViewport(page, info, "onboarding-setup");
         await expectAccessible(page);
 
         await page.goto("/dev/copy-states?state=onboarding-blocked");
@@ -387,7 +378,7 @@ for (const viewport of viewports) {
             .getByRole("listitem")
             .filter({ hasText: "Agent CLI" }),
         ).toContainText("Failed");
-        await capture(page, info, "onboarding-blocked");
+        await captureViewport(page, info, "onboarding-blocked");
       });
 
       test("A failed route exposes a keyboard retry and focuses recovery", async ({
@@ -396,7 +387,7 @@ for (const viewport of viewports) {
         await page.goto("/dev/copy-states");
         const retry = page.getByRole("button", { name: "Try again", exact: true });
         await expect(retry).toBeVisible();
-        await capture(page, info, "route-recoverable-error");
+        await captureViewport(page, info, "route-recoverable-error");
         await retry.focus();
         await page.keyboard.press("Enter");
         await expect(page.getByRole("status").filter({ hasText: "Page loaded." })).toBeFocused();

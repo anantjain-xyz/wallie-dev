@@ -4,12 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-async function fixtureRow<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  if (data == null) throw new Error("Slack conversation fixture row is missing.");
-  return data;
-}
+import { row } from "./local-stack";
 
 export async function bindSlackConversationFixture(
   admin: SupabaseClient<Database>,
@@ -32,7 +27,7 @@ export async function bindSlackConversationFixture(
   const threadTs = "1732400000.000000";
   const scope = { p_workspace_id: input.workspaceId, p_factory_id: input.factoryId };
   const installer = { ...scope, p_actor_user_id: input.ownerUserId };
-  const installation = await fixtureRow(
+  const installation = await row(
     admin
       .rpc("configure_slack_connector_installation", {
         ...installer,
@@ -46,7 +41,7 @@ export async function bindSlackConversationFixture(
       })
       .single(),
   );
-  const resource = await fixtureRow(
+  const resource = await row(
     admin
       .rpc("publish_connector_resource_mapping", {
         ...installer,
@@ -65,7 +60,7 @@ export async function bindSlackConversationFixture(
     ...(input.contributorUserIds ?? []),
   ].entries()) {
     const actorId = `U${nonce}${index + 1}`;
-    await fixtureRow(
+    await row(
       admin.rpc("link_connector_actor", {
         ...scope,
         p_actor_user_id: userId,
@@ -79,7 +74,7 @@ export async function bindSlackConversationFixture(
     );
     actorIds.set(userId, actorId);
   }
-  const source = await fixtureRow(
+  const source = await row(
     admin
       .rpc("bind_session_conversation_source_once", {
         ...scope,
@@ -101,7 +96,7 @@ export async function bindSlackConversationFixture(
       const actorId = actorIds.get(authorUserId);
       if (!actorId) throw new Error("Slack fixture author has no linked identity.");
       const messageTs = `1732400000.${String(index).padStart(6, "0")}`;
-      const accepted = await fixtureRow(
+      const accepted = await row(
         admin.rpc("enqueue_slack_connector_event", {
           ...provider,
           p_event_id: `${nonce}-${index}`,
@@ -115,10 +110,10 @@ export async function bindSlackConversationFixture(
       );
       if (accepted === "replayed") return { status: "replayed", actorId };
       if (accepted !== "queued") throw new Error(`Expected a queued Slack event, got ${accepted}.`);
-      const claim = await fixtureRow(
+      const claim = await row(
         admin.rpc("claim_slack_connector_event", { p_workspace_id: input.workspaceId }).single(),
       );
-      const status = await fixtureRow(
+      const status = await row(
         admin.rpc("settle_slack_connector_event", {
           ...provider,
           p_queue_id: claim.queue_id,

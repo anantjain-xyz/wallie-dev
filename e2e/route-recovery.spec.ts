@@ -39,10 +39,7 @@ test("workspace recovery is neutral for an account without memberships", async (
 test("slow navigation keeps feedback until the destination is usable", async ({
   page,
 }, testInfo) => {
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
   await page.route(
     (url) => url.pathname === "/w/acme-corp/sessions",
     async (route) => {
@@ -95,10 +92,7 @@ test("home redirect back to workspace creation finishes navigation", async ({ pa
   });
   expect(response.ok).toBe(true);
   const auth = (await response.json()) as { hashed_token: string; id: string };
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
   try {
     await page.goto(
       `/auth/confirm?next=${encodeURIComponent("/onboarding/workspace")}&token_hash=${encodeURIComponent(auth.hashed_token)}&type=email`,
@@ -140,10 +134,7 @@ test("home redirect back to workspace creation finishes navigation", async ({ pa
 test("a queued run does not keep navigation feedback visible", async ({ page }, testInfo) => {
   await signIn(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sessions");
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
   await page.route(
     (url) => url.pathname === "/w/acme-corp/sessions/8",
     async (route) => {

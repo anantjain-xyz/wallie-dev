@@ -16,12 +16,14 @@ export function RepositorySwitchDialog({
   onOpenChange,
   open,
   restoreFocusRef,
+  setupCompleted,
 }: {
   dirty: boolean;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   restoreFocusRef: RefObject<HTMLElement | null>;
+  setupCompleted: boolean;
 }) {
   return (
     <DestructiveConfirmationDialog
@@ -29,8 +31,9 @@ export function RepositorySwitchDialog({
       cancelLabel={dirty ? "Keep editing" : "Keep repository"}
       description={
         <>
-          Changing repositories clears progress for repository setup, agent settings, and
-          verification. Saved settings aren’t deleted.
+          {setupCompleted
+            ? "Sessions can still start. Before they run in the new repository, save its setup commands and run its sandbox check."
+            : "Changing repositories clears progress for repository setup, agent settings, and verification. Saved settings aren’t deleted."}
           {dirty ? " Unsaved repository edits will be lost." : ""}
         </>
       }

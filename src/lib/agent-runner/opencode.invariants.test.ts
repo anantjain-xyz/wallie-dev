@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -17,8 +16,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
 import { FakeSandbox, type FakeExecCall } from "@/lib/sandbox/fake";
-import type { SandboxExecHandle, SandboxExecOptions } from "@/lib/sandbox/types";
+import type { SandboxExecOptions } from "@/lib/sandbox/types";
 import { OpenCodeRunner, parseOpenCodeLine, type OpenCodeRunnerAuth } from "./opencode";
+import { LocalShellSandbox } from "./opencode-shell.fixtures";
+import { collectEvents as collect } from "./runner-launch.fixtures";
 import { harnessPath, isOpenCodeCatalogRefresh } from "./test-helpers";
 import type { AgentEvent, AgentRunnerStartInput } from "./types";
 
@@ -52,26 +53,6 @@ const isCatalog = (call: FakeExecCall) =>
   isShell(call) && call.args.some((arg) => arg.includes("opencode models "));
 const isLookup = (call: FakeExecCall) => isCatalog(call) && !isOpenCodeCatalogRefresh(call);
 const isRun = (call: FakeExecCall) => isShell(call) && !isCatalog(call);
-
-async function collect(
-  runner: OpenCodeRunner,
-  sandbox: FakeSandbox,
-  input: Partial<AgentRunnerStartInput> = {},
-): Promise<{ events: AgentEvent[]; error?: unknown }> {
-  const events: AgentEvent[] = [];
-  try {
-    for await (const event of runner.start({
-      sandbox,
-      sessionId: "session",
-      prompt: "task",
-      ...input,
-    }))
-      events.push(event);
-    return { events };
-  } catch (error) {
-    return { events, error };
-  }
-}
 
 const errorMessages = (events: AgentEvent[]) =>
   events.flatMap((event) => (event.type === "error" ? [event.message] : []));
@@ -217,56 +198,6 @@ describe("OpenCode error events", () => {
     );
   });
 });
-
-/**
- * Runs the generated shell commands for real, with the machine-wide managed
- * paths redirected under `machineRoot` and the caller choosing the inherited environment.
- */
-class LocalShellSandbox extends FakeSandbox {
-  constructor(
-    private readonly checkout: string,
-    private readonly machineRoot: string,
-    private readonly inherited: NodeJS.ProcessEnv,
-  ) {
-    super();
-  }
-
-  override async exec(
-    cmd: string,
-    args: string[],
-    opts: SandboxExecOptions = {},
-  ): Promise<SandboxExecHandle> {
-    this.calls.push({ cmd, args, opts });
-    const result = spawnSync(
-      cmd,
-      args.map((arg) =>
-        arg
-          .replaceAll("/etc/opencode", `${this.machineRoot}/etc/opencode`)
-          .replaceAll("/Library/", `${this.machineRoot}/Library/`),
-      ),
-      {
-        cwd: opts.cwd === "/tmp" ? "/tmp" : this.checkout,
-        encoding: "utf8",
-        env: { ...this.inherited, ...opts.env },
-      },
-    );
-    return {
-      logs: async function* () {
-        yield { stream: "stdout" as const, data: result.stdout };
-        yield { stream: "stderr" as const, data: result.stderr };
-      },
-      output: async () => ({ stdout: result.stdout, stderr: result.stderr }),
-      exitCode: Promise.resolve(result.status ?? 1),
-      kill: async () => undefined,
-    };
-  }
-
-  override async writeFile(path: string, data: string | Buffer, opts: { mode?: number } = {}) {
-    await super.writeFile(path, data, opts);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, data, { mode: opts.mode });
-  }
-}
 
 describe("OpenCode environment isolation", () => {
   // Fix: 34a24a89 (#668)

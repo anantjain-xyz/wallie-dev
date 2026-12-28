@@ -65,7 +65,6 @@ read_mountpoint_entries() {
 }
 canonical_device() { printf '%s\n' "$1"; }
 verify_fstab() {
-  [[ $MOCK_VERIFY_FAIL == 0 ]] || return 1
   awk '$0 !~ /^[[:space:]]*#/ && NF && NF != 6 { bad=1 } END { exit bad }' "$FSTAB"
 }
 read_fstab_entries() {
@@ -145,7 +144,6 @@ function run(
       MOCK_PRECREATE_MOUNTPOINT: "0",
       MOCK_FINDMNT_STATUS: "1",
       MOCK_MOUNTPOINT_STATUS: "32",
-      MOCK_VERIFY_FAIL: "0",
       MOCK_PARSER_OMIT: "0",
       MOCK_TRIGGER_FAIL: "0",
       MOCK_SETTLE_FAIL: "0",

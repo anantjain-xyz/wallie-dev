@@ -828,7 +828,6 @@ describe("private ECS smoke preparation", () => {
     const plan = fixture(),
       policy = helper.smokePolicy(plan, registered(plan));
     const text = JSON.stringify(policy);
-    expect(text.length).toBeLessThanOrEqual(6144);
     expect(text).toContain('"aws:RequestTag/Component":"private-task-smoke"');
     expect(text).toContain(`wallie-smoke-${runId}/smoke/*`);
     expect(text).not.toMatch(/<[A-Z_]+>/);

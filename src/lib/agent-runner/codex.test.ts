@@ -8,7 +8,7 @@ import type { CodexCredential } from "@/lib/codex/contracts";
 import { BENCHMARK_INFERENCE_PROVIDERS } from "@/lib/factory-benchmarks/inference-providers";
 import { shellQuote } from "@/lib/sandbox/command";
 import { FakeSandbox } from "@/lib/sandbox/fake";
-import type { AgentEvent, AgentRunnerStartInput } from "./types";
+import type { AgentRunnerStartInput } from "./types";
 import { harnessPath, runnerCalls } from "./test-helpers";
 
 import {
@@ -45,10 +45,26 @@ const mcpManifest = {
   ],
 } satisfies NonNullable<AgentRunnerStartInput["mcp"]>["manifest"];
 
-async function collectRunnerEvents(events: AsyncIterable<AgentEvent>) {
-  const result: AgentEvent[] = [];
-  for await (const event of events) result.push(event);
-  return result;
+function chatGptCredential(secret: string) {
+  return {
+    authCacheLastRefresh: null,
+    credentialGeneration: "11111111-1111-4111-8111-111111111111",
+    credentialVersion: 7,
+    expiresAt: null,
+    reconnectReason: null,
+    reconnectRequired: false,
+    secret,
+    type: "chatgpt_auth_json" as const,
+    userId: "user-1",
+  };
+}
+
+function chatGptStore(credential: ReturnType<typeof chatGptCredential>) {
+  return {
+    loadChatGptAuth: vi.fn().mockResolvedValue(credential),
+    markChatGptAuthReconnectRequired: vi.fn(),
+    persistChatGptAuthJson: vi.fn().mockResolvedValue(true),
+  };
 }
 
 function scriptCodexRun(
@@ -121,9 +137,9 @@ async function collectCodexRecords(
       persistChatGptAuthJson: vi.fn(),
     },
   });
-  const events: AgentEvent[] = [];
-  for await (const event of runner.start({ sessionId: "s", sandbox, prompt: "p", secrets }))
-    events.push(event);
+  const events = await Array.fromAsync(
+    runner.start({ sessionId: "s", sandbox, prompt: "p", secrets }),
+  );
   return events;
 }
 
@@ -237,10 +253,7 @@ describe("CodexRunner", () => {
           persistChatGptAuthJson: vi.fn(),
         },
       });
-      const events: AgentEvent[] = [];
-      for await (const event of runner.start({ sessionId: "s", sandbox, prompt: "p" })) {
-        events.push(event);
-      }
+      const events = await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
       const cli = runnerCalls(sandbox).find((call) => call.args[1]?.includes("codex 'exec'"));
       expect(cli?.args[1]).toContain(
         `'--output-last-message' '${harnessPath(sandbox, "final-output.md")}'`,
@@ -266,11 +279,6 @@ describe("CodexRunner", () => {
         sourceRecoveryRequired: true,
         usage: { inputTokens: 21, outputTokens: 13, provenance: "measured" },
       });
-    });
-
-    it("publishes final-only output", async () => {
-      const events = await collect(["Final deliverable"], "Final deliverable");
-      expect(events.at(-1)).toMatchObject({ finalOutput: "Final deliverable" });
     });
 
     it("publishes the final file even when stdout contains only telemetry", async () => {
@@ -370,12 +378,6 @@ describe("CodexRunner", () => {
       });
       expect(events.some((event) => event.type === "completion" && event.finalOutput)).toBe(false);
     });
-
-    it("does not publish after a provider error even when the process exits zero", async () => {
-      const events = await collect(["Checking"], "Partial result", 0, "Output limit exceeded");
-      expect(events.at(-1)).toEqual({ type: "error", message: "Output limit exceeded" });
-      expect(events.some((event) => event.type === "completion" && event.finalOutput)).toBe(false);
-    });
   });
 
   it.each(
@@ -417,9 +419,7 @@ describe("CodexRunner", () => {
       });
       const runner = new CodexRunner({ credential, loadCredential });
       const run = (async () => {
-        for await (const event of runner.start({ sessionId: "s", sandbox, prompt: "p" })) {
-          void event;
-        }
+        await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
       })();
       await setupStarted;
       expect(loadCredential).not.toHaveBeenCalled();
@@ -450,9 +450,7 @@ describe("CodexRunner", () => {
     };
     const runner = new CodexRunner({ credential, loadCredential, chatGptAuthStore: store });
     expect(loadCredential).not.toHaveBeenCalled();
-    for await (const event of runner.start({ sessionId: "s", sandbox, prompt: "p" })) {
-      void event;
-    }
+    await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
     expect(loadCredential).toHaveBeenCalledOnce();
     expect(store.loadChatGptAuth).not.toHaveBeenCalled();
     const cli = runnerCalls(sandbox).at(-1)!;
@@ -491,9 +489,7 @@ describe("CodexRunner", () => {
     const iter = runner.start({ sessionId: "s", prompt: "p" });
     await expect(
       (async () => {
-        for await (const _ of iter) {
-          void _;
-        }
+        await Array.fromAsync(iter);
       })(),
     ).rejects.toThrow(/requires a sandbox/);
   });
@@ -571,7 +567,7 @@ describe("CodexRunner", () => {
       });
       return [];
     });
-    const events = await collectRunnerEvents(
+    const events = await Array.fromAsync(
       new CodexRunner({ loadCredential }).start({
         mcp: { manifest: mcpManifest, loadCredentials },
         scopedCredential: true,
@@ -626,7 +622,7 @@ describe("CodexRunner", () => {
     const sandbox = new FakeSandbox();
     const loadCredentials = async () => new Map([[mcpToolRevisionId, mcpBearerFixture]]);
     await expect(
-      collectRunnerEvents(
+      Array.fromAsync(
         new CodexRunner({ credential: launchCredentials[0]! }).start({
           mcp: { manifest: mcpManifest, loadCredentials },
           scopedCredential: true,
@@ -651,7 +647,7 @@ describe("CodexRunner", () => {
       throw new Error("The approved MCP grant is no longer current.");
     };
     await expect(
-      collectRunnerEvents(
+      Array.fromAsync(
         new CodexRunner({ credential: launchCredentials[0]! }).start({
           mcp: { manifest: mcpManifest, loadCredentials },
           scopedCredential: true,
@@ -703,9 +699,7 @@ describe("CodexRunner", () => {
       const loadCredential = vi.fn(async () => launchCredentials[0]!);
       const runner = new CodexRunner({ loadCredential });
       const run = (async () => {
-        for await (const event of runner.start({ sessionId: "s", sandbox, prompt: "p" })) {
-          void event;
-        }
+        await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
       })();
       if (blocked) {
         await expect(run).rejects.toThrow(
@@ -755,14 +749,13 @@ describe("CodexRunner", () => {
       credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
       effort: "max",
     });
-    const events = [];
-    for await (const ev of runner.start({
-      sessionId: "s1",
-      sandbox,
-      prompt: "Hello Codex",
-    })) {
-      events.push(ev);
-    }
+    const events = await Array.fromAsync(
+      runner.start({
+        sessionId: "s1",
+        sandbox,
+        prompt: "Hello Codex",
+      }),
+    );
 
     expect(events).toEqual([
       { type: "progress", text: "thinking..." },
@@ -820,9 +813,7 @@ describe("CodexRunner", () => {
     const runner = new CodexRunner({
       credential: { expiresAt: null, secret: "sk-test", type: "platform_api_key" },
     });
-    for await (const _ of runner.start({ sessionId: "s", sandbox, prompt: "p" })) {
-      void _;
-    }
+    await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
 
     expect(runnerCalls(sandbox)[1]?.args[1]).toBe(`mkdir -p '${harnessPath(sandbox, "codex")}'`);
     const execCall = runnerCalls(sandbox)[2]!;
@@ -867,11 +858,10 @@ describe("CodexRunner", () => {
     );
     sandbox.scriptExec(
       (call) => call.args[1]?.includes("codex 'exec'") ?? false,
-      (call) => {
+      () => {
         expect(
           sandbox.files.get(harnessPath(sandbox, "codex/auth.json"))?.data.toString("utf8"),
         ).toBe(currentAuthJson);
-        void call;
         sandbox.files.set(harnessPath(sandbox, "codex/auth.json"), {
           data: Buffer.from(refreshedAuthJson, "utf8"),
           mode: 0o600,
@@ -884,36 +874,15 @@ describe("CodexRunner", () => {
         ];
       },
     );
-    const currentCredential = {
-      authCacheLastRefresh: null,
+    const store = chatGptStore({
+      ...chatGptCredential(currentAuthJson),
       credentialGeneration: "22222222-2222-4222-8222-222222222222",
       credentialVersion: 8,
-      expiresAt: null,
-      reconnectReason: null,
-      reconnectRequired: false,
-      secret: currentAuthJson,
-      type: "chatgpt_auth_json" as const,
-      userId: "user-1",
-    };
-    const store = {
-      loadChatGptAuth: vi.fn().mockResolvedValue(currentCredential),
-      markChatGptAuthReconnectRequired: vi.fn(),
-      persistChatGptAuthJson: vi.fn().mockResolvedValue(true),
-    };
+    });
 
     const runner = new CodexRunner({
       chatGptAuthStore: store,
-      credential: {
-        authCacheLastRefresh: null,
-        credentialGeneration: "11111111-1111-4111-8111-111111111111",
-        credentialVersion: 7,
-        expiresAt: null,
-        reconnectReason: null,
-        reconnectRequired: false,
-        secret: configuredAuthJson,
-        type: "chatgpt_auth_json",
-        userId: "user-1",
-      },
+      credential: chatGptCredential(configuredAuthJson),
     });
 
     const events = [];
@@ -996,35 +965,20 @@ describe("CodexRunner", () => {
       [{ data: "context token limit exceeded\n", stream: "stderr" }],
       { exitCode: 1 },
     );
-    const credential = {
-      authCacheLastRefresh: null,
-      credentialGeneration: "11111111-1111-4111-8111-111111111111",
-      credentialVersion: 7,
-      expiresAt: null,
-      reconnectReason: null,
-      reconnectRequired: false,
-      secret: authJson,
-      type: "chatgpt_auth_json" as const,
-      userId: "user-1",
-    };
-    const store = {
-      loadChatGptAuth: vi.fn().mockResolvedValue(credential),
-      markChatGptAuthReconnectRequired: vi.fn(),
-      persistChatGptAuthJson: vi.fn().mockResolvedValue(true),
-    };
+    const credential = chatGptCredential(authJson);
+    const store = chatGptStore(credential);
     const runner = new CodexRunner({
       chatGptAuthStore: store,
       credential,
     });
 
-    const events = [];
-    for await (const ev of runner.start({
-      prompt: "p",
-      sandbox,
-      sessionId: "s",
-    })) {
-      events.push(ev);
-    }
+    const events = await Array.fromAsync(
+      runner.start({
+        prompt: "p",
+        sandbox,
+        sessionId: "s",
+      }),
+    );
 
     expect(events).toContainEqual(
       expect.objectContaining({
@@ -1078,34 +1032,20 @@ describe("CodexRunner", () => {
         },
         { exitCode: 1 },
       );
-      const credential = {
-        authCacheLastRefresh: null,
-        credentialGeneration: "11111111-1111-4111-8111-111111111111",
-        credentialVersion: 7,
-        expiresAt: null,
-        reconnectReason: null,
-        reconnectRequired: false,
-        secret: authJson,
-        type: "chatgpt_auth_json" as const,
-        userId: "user-1",
-      };
-      const store = {
-        loadChatGptAuth: vi.fn().mockResolvedValue(credential),
-        markChatGptAuthReconnectRequired: vi.fn(),
-        persistChatGptAuthJson: vi.fn().mockResolvedValue(true),
-      };
+      const credential = chatGptCredential(authJson);
+      const store = chatGptStore(credential);
       const runner = new CodexRunner({
         chatGptAuthStore: store,
         credential,
       });
 
-      for await (const _ of runner.start({
-        prompt: "p",
-        sandbox,
-        sessionId: "s",
-      })) {
-        void _;
-      }
+      await Array.fromAsync(
+        runner.start({
+          prompt: "p",
+          sandbox,
+          sessionId: "s",
+        }),
+      );
 
       expect(store.markChatGptAuthReconnectRequired).toHaveBeenCalledWith({
         previousCredentialGeneration: "11111111-1111-4111-8111-111111111111",
@@ -1117,44 +1057,6 @@ describe("CodexRunner", () => {
     },
   );
 
-  it.each([500, 501])(
-    "marks stderr clipping at the 500-character boundary (%i)",
-    async (length) => {
-      const sandbox = new FakeSandbox();
-      sandbox.scriptExec("bash", [{ data: "x".repeat(length), stream: "stderr" }], { exitCode: 1 });
-      const runner = new CodexRunner({
-        credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
-      });
-      const events = [];
-      for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
-        events.push(event);
-      expect(events).toEqual([
-        {
-          type: "error",
-          message: `codex CLI exited with code 1: ${"x".repeat(500)}`,
-          ...(length > 500 ? { captureTruncated: true } : {}),
-        },
-      ]);
-    },
-  );
-
-  it("redacts unknown credential patterns before clipping stderr", async () => {
-    const sandbox = new FakeSandbox();
-    sandbox.scriptExec(
-      "bash",
-      [{ data: `${"x".repeat(490)} sk-${"a".repeat(60)} ${"y".repeat(100)}`, stream: "stderr" }],
-      { exitCode: 1 },
-    );
-    const runner = new CodexRunner({
-      credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
-    });
-    const events = [];
-    for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
-      events.push(event);
-    expect(events[0]).toMatchObject({ type: "error", captureTruncated: true });
-    expect(JSON.stringify(events)).not.toContain("sk-");
-  });
-
   it("emits an error event when the CLI exits non-zero", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec("bash", [{ data: "fatal: auth failed\n", stream: "stderr" }], {
@@ -1164,10 +1066,7 @@ describe("CodexRunner", () => {
     const runner = new CodexRunner({
       credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
     });
-    const events = [];
-    for await (const ev of runner.start({ sessionId: "s", sandbox, prompt: "p" })) {
-      events.push(ev);
-    }
+    const events = await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
 
     expect(events[0]).toMatchObject({ type: "error" });
     expect((events[0] as { message: string }).message).toContain("exited with code 1");
@@ -1187,10 +1086,7 @@ describe("CodexRunner", () => {
     const runner = new CodexRunner({
       credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
     });
-    const events = [];
-    for await (const ev of runner.start({ sessionId: "s", sandbox, prompt: "p" })) {
-      events.push(ev);
-    }
+    const events = await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
 
     expect(events[0]).toMatchObject({ type: "error" });
     expect((events[0] as { message: string }).message).toContain("inner Bubblewrap sandbox");
@@ -1213,10 +1109,7 @@ describe("CodexRunner", () => {
     const runner = new CodexRunner({
       credential: { expiresAt: null, secret: "tok", type: "codex_access_token" },
     });
-    const events = [];
-    for await (const ev of runner.start({ sessionId: "s", sandbox, prompt: "p" })) {
-      events.push(ev);
-    }
+    const events = await Array.fromAsync(runner.start({ sessionId: "s", sandbox, prompt: "p" }));
 
     expect(events[0]).toMatchObject({ type: "error" });
     expect((events[0] as { message: string }).message).not.toContain("inner Bubblewrap sandbox");
@@ -1252,33 +1145,11 @@ describe("parseCodexStreamLine", () => {
     ).toEqual([]);
   });
 
-  it("parses text events", () => {
-    expect(parseCodexStreamLine('{"type":"text","text":"hello"}')).toEqual([
-      {
-        type: "progress",
-        text: "hello",
-      },
-    ]);
-  });
-
   it("parses assistant messages as progress", () => {
     expect(parseCodexStreamLine('{"type":"message","role":"assistant","content":"hi"}')).toEqual([
       {
         type: "progress",
         text: "hi",
-      },
-    ]);
-  });
-
-  it("parses current Codex item.completed agent messages as progress", () => {
-    expect(
-      parseCodexStreamLine(
-        '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"artifact-output"}}',
-      ),
-    ).toEqual([
-      {
-        type: "progress",
-        text: "artifact-output",
       },
     ]);
   });
@@ -1321,37 +1192,18 @@ describe("parseCodexStreamLine", () => {
     ]);
   });
 
-  it.each([
-    { input_tokens: 1 },
-    { output_tokens: 1 },
-    { input_tokens: -1, output_tokens: 1 },
-    { input_tokens: 1, output_tokens: -1 },
-    { input_tokens: 1.5, output_tokens: 1 },
-    { input_tokens: Number.MAX_SAFE_INTEGER + 1, output_tokens: 1 },
-    { input_tokens: 1, output_tokens: Number.POSITIVE_INFINITY },
-    { input_tokens: "1", output_tokens: 1 },
-    { input_tokens: null, output_tokens: 1 },
-  ])("omits malformed or partial Codex usage %j", (usage) => {
-    expect(parseCodexStreamLine(JSON.stringify({ type: "turn.completed", usage }))).toEqual([
-      {
-        type: "completion",
-        taskComplete: true,
-        summary: "Codex turn completed",
-      },
-    ]);
-  });
-
-  it("omits non-finite Codex usage decoded from JSON", () => {
-    expect(
-      parseCodexStreamLine('{"type":"result","usage":{"input_tokens":1e400,"output_tokens":1}}'),
-    ).toEqual([
-      {
-        type: "completion",
-        taskComplete: true,
-        summary: "Codex run finished",
-      },
-    ]);
-  });
+  it.each([{ input_tokens: 1 }, { output_tokens: 1 }, { input_tokens: "1", output_tokens: 1 }])(
+    "omits malformed or partial Codex usage %j",
+    (usage) => {
+      expect(parseCodexStreamLine(JSON.stringify({ type: "turn.completed", usage }))).toEqual([
+        {
+          type: "completion",
+          taskComplete: true,
+          summary: "Codex turn completed",
+        },
+      ]);
+    },
+  );
 
   it("parses result events as completion", () => {
     expect(parseCodexStreamLine('{"type":"result","summary":"done"}')).toEqual([

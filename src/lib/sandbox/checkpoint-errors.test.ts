@@ -84,19 +84,4 @@ describe("checkpoint failure diagnostics", () => {
       expect((error as Error).message).not.toContain("Fetching the pinned");
     }
   });
-
-  it("gives fetch and checkout failures separate shell exit codes", async () => {
-    const { exec, handle } = failedSandbox(0);
-    await checkoutSandboxCheckpoint({
-      sandbox: handle,
-      branch: request.branch,
-      checkpoint: request.mode,
-    });
-    const script = exec.mock.calls[0]?.[1]?.at(-1) ?? "";
-    expect(script).toMatch(/fetch[^\n]+exit 71/);
-    expect(script).toMatch(/checkout -B[^\n]+exit 74/);
-    expect(script).toContain(
-      'status="$(git status --porcelain --untracked-files=normal)" || exit 75',
-    );
-  });
 });

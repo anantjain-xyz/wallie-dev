@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createWorkspaceSessionSandbox } from "@/lib/workspaces/resource-operations";
 
+import { SANDBOX_CONNECTIONS } from "./connections.fixtures";
 import { daytonaSandboxDriver } from "./daytona";
 import { e2bSandboxDriver } from "./e2b";
 import { FakeSandbox } from "./fake";
 import {
   SANDBOX_PROVIDER_IDS,
   type SandboxCheckoutMode,
-  type SandboxConnection,
   type SandboxHandle,
   type SandboxProvider,
 } from "./types";
@@ -181,16 +181,6 @@ vi.mock("@daytona/sdk", () => ({
   DaytonaNotFoundError: class extends Error {},
 }));
 
-const CONNECTIONS = {
-  daytona: { credentials: { apiKey: "daytona-key" }, provider: "daytona", revision: "1" },
-  e2b: { credentials: { apiKey: "e2b-key" }, provider: "e2b", revision: "1" },
-  vercel: {
-    credentials: { projectId: "prj_1", teamId: "team_1", token: "vercel-token" },
-    provider: "vercel",
-    revision: "1",
-  },
-} satisfies { [Provider in SandboxProvider]: Extract<SandboxConnection, { provider: Provider }> };
-
 function openSandbox(provider: SandboxProvider): Promise<SandboxHandle> {
   const input = {
     onSandboxCreated: async () => undefined,
@@ -198,9 +188,10 @@ function openSandbox(provider: SandboxProvider): Promise<SandboxHandle> {
     timeoutMs: 60_000,
     workspaceId: "workspace-1",
   };
-  if (provider === "vercel") return vercelSandboxDriver.createUtility(input, CONNECTIONS.vercel);
-  if (provider === "e2b") return e2bSandboxDriver.createUtility(input, CONNECTIONS.e2b);
-  return daytonaSandboxDriver.createUtility(input, CONNECTIONS.daytona);
+  if (provider === "vercel")
+    return vercelSandboxDriver.createUtility(input, SANDBOX_CONNECTIONS.vercel);
+  if (provider === "e2b") return e2bSandboxDriver.createUtility(input, SANDBOX_CONNECTIONS.e2b);
+  return daytonaSandboxDriver.createUtility(input, SANDBOX_CONNECTIONS.daytona);
 }
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -384,7 +375,7 @@ describe("sandbox provider adapters", () => {
               agentProvider: "codex",
               baseBranch: "main",
               branch: "wallie/test",
-              connection: CONNECTIONS[provider],
+              connection: SANDBOX_CONNECTIONS[provider],
               implementation: provider,
               installationToken: "token",
               mode,

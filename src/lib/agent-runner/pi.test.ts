@@ -4,7 +4,6 @@ import { unavailableMcpAdapterReason } from "@/lib/factory-mcp/adapter-readiness
 import { shellQuote } from "@/lib/sandbox/command";
 import { FakeSandbox } from "@/lib/sandbox/fake";
 import { harnessPath, runnerCalls } from "./test-helpers";
-import type { AgentEvent } from "./types";
 
 import { PiRunner, parsePiJsonLine } from "./pi";
 
@@ -31,12 +30,6 @@ const assistant = (
     type: "message_end",
     message: { role: "assistant", content, stopReason, usage: messageUsage, ...extra },
   });
-
-async function collect(events: AsyncIterable<AgentEvent>): Promise<AgentEvent[]> {
-  const collected: AgentEvent[] = [];
-  for await (const event of events) collected.push(event);
-  return collected;
-}
 
 describe("PiRunner", () => {
   it("runs pi with a private agent directory and publishes only the final assistant message", async () => {
@@ -88,7 +81,9 @@ describe("PiRunner", () => {
       loadCredential,
     });
 
-    const events = await collect(runner.start({ sessionId: "s1", prompt: "Plan it", sandbox }));
+    const events = await Array.fromAsync(
+      runner.start({ sessionId: "s1", prompt: "Plan it", sandbox }),
+    );
 
     expect(events).toEqual([
       { type: "progress", text: "Let me check." },
@@ -150,7 +145,7 @@ describe("PiRunner", () => {
       credential: { secret: "secret-key" },
     });
 
-    const events = await collect(runner.start({ sessionId: "s2", prompt: "Go", sandbox }));
+    const events = await Array.fromAsync(runner.start({ sessionId: "s2", prompt: "Go", sandbox }));
 
     // Zero placeholder usage on a failed request is unknown, so no usage is reported.
     expect(events).toEqual([{ type: "error", message: "401: invalid key [REDACTED]" }]);
@@ -165,7 +160,7 @@ describe("PiRunner", () => {
     ]);
     const runner = new PiRunner({ credential: { secret: "zen-key" } });
 
-    const events = await collect(runner.start({ sessionId: "s6", prompt: "Go", sandbox }));
+    const events = await Array.fromAsync(runner.start({ sessionId: "s6", prompt: "Go", sandbox }));
 
     // The failed turn's consumption is unknown, so partial totals must not read as measured.
     expect(events).toEqual([
@@ -182,7 +177,7 @@ describe("PiRunner", () => {
     ]);
     const runner = new PiRunner({ credential: { secret: "zen-key" } });
 
-    const events = await collect(runner.start({ sessionId: "s3", prompt: "Go", sandbox }));
+    const events = await Array.fromAsync(runner.start({ sessionId: "s3", prompt: "Go", sandbox }));
 
     expect(events).toEqual([
       { type: "progress", text: "# Partial" },
@@ -209,7 +204,7 @@ describe("PiRunner", () => {
     );
     const runner = new PiRunner({ credential: { secret: "zen-key" } });
 
-    const events = await collect(runner.start({ sessionId: "s4", prompt: "Go", sandbox }));
+    const events = await Array.fromAsync(runner.start({ sessionId: "s4", prompt: "Go", sandbox }));
 
     expect(events.at(-1)).toEqual({
       type: "error",

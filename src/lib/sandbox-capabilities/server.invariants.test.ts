@@ -2,11 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
+import { SANDBOX_CONNECTIONS } from "@/lib/sandbox/connections.fixtures";
 import {
   SANDBOX_PROVIDER_IDS,
   type CreateSessionSandboxInput,
   type SandboxConnection,
-  type SandboxProvider,
 } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -41,16 +41,6 @@ vi.mock("@/lib/sandbox-connections/server", () => ({
     provider: (edge.connection as SandboxConnection).provider,
   }),
 }));
-
-const CONNECTIONS = {
-  daytona: { credentials: { apiKey: "daytona-key" }, provider: "daytona", revision: "daytona-1" },
-  e2b: { credentials: { apiKey: "e2b-key" }, provider: "e2b", revision: "e2b-1" },
-  vercel: {
-    credentials: { projectId: "prj_1", teamId: "team_1", token: "vercel-token" },
-    provider: "vercel",
-    revision: "vercel-1",
-  },
-} satisfies { [Provider in SandboxProvider]: Extract<SandboxConnection, { provider: Provider }> };
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -88,7 +78,7 @@ describe("the sandbox of a capability check", () => {
         fc.uuid(),
         fc.nat({ max: 3 }),
         async (provider, sandboxId, writeTurns) => {
-          const connection = CONNECTIONS[provider];
+          const connection = SANDBOX_CONNECTIONS[provider];
           const check: Row = { id: "check-1", sandbox_id: null, status: "running" };
           const ownersAtSetup: Row[] = [];
           edge.connection = connection;
@@ -113,7 +103,7 @@ describe("the sandbox of a capability check", () => {
             workspaceId: "workspace",
           });
 
-          const vercel = provider === "vercel" ? CONNECTIONS.vercel.credentials : null;
+          const vercel = provider === "vercel" ? SANDBOX_CONNECTIONS.vercel.credentials : null;
           expect(ownersAtSetup).toEqual([
             expect.objectContaining({
               sandbox_connection_revision: connection.revision,

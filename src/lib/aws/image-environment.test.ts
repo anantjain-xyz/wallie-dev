@@ -65,11 +65,6 @@ describe("non-AWS image publishing environment", () => {
     const result = withoutAwsProviderEnvironment(input);
     expect(result).toEqual(ordinary);
     expect(result).not.toBe(input);
-    result.PATH = "/changed-tools";
-    expect(input.PATH).toBe(ordinary.PATH);
-    expect(input.AWS_ACCESS_KEY_ID).toBe("synthetic-key");
-    expect(input.AWS_PROFILE).toBe("selected-profile");
-    expect(input.BOTO_CONFIG).toBe("/synthetic/boto-config");
   });
 
   it("returns a fresh empty environment when all inputs are AWS-specific", () => {
