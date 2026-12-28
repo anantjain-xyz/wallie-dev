@@ -62,10 +62,10 @@ from docs_factory cross join original where workspace = 1 and repo_id = 2;
 select is((select id from assigned), (select id from original where workspace = 1 and repo_id = 2),
   'assigning a repository to a factory keeps its ID');
 select results_eq(
-  $$select left(revision.source_ref, 36)::uuid, repository.repo_id
+  $$select left(revision.source_ref, 36), repository.repo_id
     from public.factory_skill_revisions revision join skill using (id)
-    left join public.github_repositories repository on repository.id = left(revision.source_ref, 36)::uuid$$,
-  $$select id, 2::bigint from original where workspace = 1 and repo_id = 2$$,
+    left join public.github_repositories repository on repository.id::text = left(revision.source_ref, 36)$$,
+  $$select id::text, 2::bigint from original where workspace = 1 and repo_id = 2$$,
   'a skill still names the repository it was imported from after that repository is assigned');
 
 create temp table expected as
