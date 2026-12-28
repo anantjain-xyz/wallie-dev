@@ -131,9 +131,9 @@ export const deploymentSetupHint =
 
 /**
  * Merges landed in the period but no deployment linked to them: the source is
- * connected yet silent or mismatched. Only merges since deployment coverage
- * started count, since no deployment can link to an earlier one. Null when
- * there is nothing to warn about.
+ * connected yet silent or mismatched. Only merges made while deployments were
+ * being recorded count, since no other is expected to link. Null when there is
+ * nothing to warn about.
  */
 export function deploymentGapWarning(period: AnalyticsPeriodData) {
   const tracking = deploymentTrackingOf(period);
