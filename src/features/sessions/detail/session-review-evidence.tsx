@@ -379,9 +379,7 @@ export function SessionReviewEvidenceView({
   const holdSettled =
     holdResolvedCount > 0 && !holdOpenBlockers.length && hold?.outcome !== "repair_started";
   const holdNote =
-    !historical && hold?.status === "released" && !holdSettled
-      ? reviewHoldReleaseNote(hold.outcome)
-      : null;
+    !historical && hold?.status === "released" && !holdSettled ? reviewHoldReleaseNote(hold) : null;
   const historicalNote = historical
     ? "Readiness and changes reflect the current PR, not this historical artifact."
     : !delivery.finalStage

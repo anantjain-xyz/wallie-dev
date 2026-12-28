@@ -886,6 +886,7 @@ function queryableTable(row: unknown, error: { message: string } | null = null) 
         eq: () => typeof builder;
         in: () => typeof builder;
         is: () => typeof builder;
+        neq: () => typeof builder;
         not: () => typeof builder;
         order: () => typeof builder;
         limit: () => Promise<{ data: unknown; error: typeof error }>;
@@ -896,6 +897,7 @@ function queryableTable(row: unknown, error: { message: string } | null = null) 
         eq: () => builder,
         in: () => builder,
         is: () => builder,
+        neq: () => builder,
         not: () => builder,
         order: () => builder,
         abortSignal: () => builder,
@@ -2044,6 +2046,139 @@ describe("review readiness details", () => {
     ]);
     expect(details?.evidence?.required).toEqual([{ key: "tests", status: "missing" }]);
     expect(details?.evidence?.records).toEqual([]);
+  });
+
+  describe("required check statuses", () => {
+    const check = (context: string, source = "ruleset") => ({ context, appId: null, source });
+    const statuses = async (payload: Record<string, unknown>) => {
+      const admin = buildServiceAdminClient(
+        serviceTables({
+          session_pr_verification_observations: queryableTable({
+            ...githubObservationRow,
+            payload: { ...richGithubPayload, ...payload } as never,
+          }),
+        }),
+        vi.fn(),
+      );
+      const details = await loadSessionPrReadinessDetails(admin as never, "sess-1");
+      return Object.fromEntries(details!.checks.map((item) => [item.context, item.status]));
+    };
+
+    it.each(["blocked", "checking", "unknown"])(
+      "shows a passed check as passed while another makes the checks %s",
+      async (checks) => {
+        expect(
+          await statuses({
+            checks,
+            requiredChecks: [check("lint"), check("test")],
+            blockers: [{ code: "github_required_check_failed", requirement: "test" }],
+          }),
+        ).toEqual({ lint: "passed", test: "failed" });
+      },
+    );
+
+    it("never shows a check as passed because its problem is past the blocker limit", async () => {
+      const failing = Array.from({ length: 70 }, (_, index) => `check-${index}`);
+      expect(
+        await statuses({
+          checks: "blocked",
+          requiredChecks: [...failing, "lint"].map((context) => check(context)),
+          blockers: failing.map((requirement) => ({
+            code: "github_required_check_failed",
+            requirement,
+          })),
+        }),
+      ).toEqual({
+        ...Object.fromEntries(failing.map((context) => [context, "failed"])),
+        lint: "passed",
+      });
+    });
+
+    it("keeps a check whose GitHub App could not be verified unknown", async () => {
+      expect(
+        await statuses({
+          checks: "unknown",
+          requiredChecks: [check("lint"), check("test")],
+          blockers: [{ code: "github_required_check_source_unknown", requirement: "lint" }],
+        }),
+      ).toEqual({ lint: "unknown", test: "passed" });
+    });
+
+    it("does not guess when the observation did not list the checks it read", async () => {
+      expect(await statuses({ checks: "blocked", requiredChecks: undefined })).toEqual({
+        CI: "unknown",
+      });
+    });
+  });
+
+  describe("what an automatic repair is for", () => {
+    const heldArtifact = "77777777-7777-4777-8777-777777777777";
+    const thread = { key: "t1", threadId: "PRRT_1", rootCommentId: 1, lastCommentId: 1 };
+    const load = async (outcome: string, repairs: unknown) => {
+      const from = vi.fn();
+      const tables = serviceTables({
+        sessions: queryableTable({
+          id: "sess-1",
+          workspace_id: workspaceId,
+          pipeline_id: "pipe-1",
+          artifact_review_revision: 3,
+          current_stage_id: "stage-2",
+          current_artifact_id: heldArtifact,
+        }),
+        session_pr_sync: queryableTable({
+          status: "synced",
+          current_epoch_id: "epoch-1",
+          review_hold_artifact_id: heldArtifact,
+          review_hold_started_at: "2026-11-06T00:00:00Z",
+          review_hold_deadline_at: "2026-11-06T00:30:00Z",
+          review_hold_observed_at: "2026-11-06T00:10:00Z",
+          review_hold_released_at: "2026-11-06T00:10:00Z",
+          review_hold_outcome: outcome,
+          // The pipeline repairs comments only, so failed CI stays recorded but unrepaired.
+          review_hold_blockers: [
+            { code: "github_check_failed", class: "repairable", requirement: "e2e" },
+            { code: "github_automated_review_thread_unaddressed", class: "repairable" },
+          ],
+        }),
+        session_review_repairs: repairs,
+      });
+      const admin = buildServiceAdminClient(tables, vi.fn());
+      const read = admin.from;
+      admin.from = (table) => {
+        from(table);
+        return read(table);
+      };
+      const details = await loadSessionPrReadinessDetails(admin as never, "sess-1");
+      return { details, reasons: details?.reviewHold?.repairReasons, from };
+    };
+
+    it.each([
+      [{ reason: "review_comments", review_threads: [thread] }, ["review_comments"]],
+      [{ reason: "ci_failure", review_threads: [] }, ["ci_failure"]],
+      [{ reason: "ci_failure", review_threads: [thread] }, ["ci_failure", "review_comments"]],
+    ])("comes from the repair that started: %j", async (repair, reasons) => {
+      expect((await load("repair_started", queryableTable([repair]))).reasons).toEqual(reasons);
+    });
+
+    it("is absent when no repair started, without reading any", async () => {
+      const { reasons, from } = await load("not_waiting", failingTable());
+      expect(reasons).toBeUndefined();
+      expect(from).not.toHaveBeenCalledWith("session_review_repairs");
+    });
+
+    it("does not hide the other evidence when it cannot be read", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { details, reasons } = await load("repair_started", failingTable());
+      expect(reasons).toBeUndefined();
+      expect(details).toMatchObject({ reviewHold: { outcome: "repair_started" } });
+      expect(details?.checks).not.toHaveLength(0);
+      expect(logged).toHaveBeenCalledOnce();
+      logged.mockRestore();
+    });
+
+    it("is absent when the repair record is missing", async () => {
+      expect((await load("repair_started", queryableTable([]))).reasons).toBeUndefined();
+    });
   });
 
   it("returns null when the pipeline has no delivery policy", async () => {

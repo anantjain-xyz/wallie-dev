@@ -32,8 +32,10 @@ import {
 } from "@/lib/pipeline/review-delivery-contracts";
 import {
   prioritizeReviewReadyBlockers,
+  REVIEW_READY_REPAIR_REASONS,
   reviewReadyBlockerIsEvaluated,
   type ReviewReadyEvaluation,
+  type ReviewReadyRepairReason,
 } from "@/lib/pipeline/review-ready";
 
 type AdminClient = SupabaseClient<Database>;
@@ -653,7 +655,7 @@ type LoadedPrReadinessInput = {
   /** The active hold's window, for the automated-review quiet period. */
   holdWindow: { startedAt: string | null; deadlineAt: string | null };
   input: PrReadinessEvaluatorInput;
-  session: { archived_at: string | null };
+  session: { archived_at: string | null; current_artifact_id: string | null };
   observationRow: {
     id: string;
     payload: Json;
@@ -956,7 +958,10 @@ async function loadEvaluatorInput(
       browserEvidence,
       blockingFeedbackCount: blockingResult.count ?? 0,
     },
-    session: { archived_at: session.archived_at ?? null },
+    session: {
+      archived_at: session.archived_at ?? null,
+      current_artifact_id: session.current_artifact_id ?? null,
+    },
     observationRow: githubObservation,
     observationDetail: githubDetailPayload?.success ? githubDetailPayload.data : null,
     refreshQueue: queueResult.data,
@@ -1202,29 +1207,36 @@ const CHECK_STATUS_RANK: Record<PrReadinessCheckStatus, number> = {
   failed: 5,
 };
 
-function checkStatusFromBlockers(
-  blockers: PrReadinessBlocker[],
+/**
+ * The collector assesses every required check it lists and records a blocker
+ * for each one that has not passed, so a listed check without one passed. A
+ * check the observation does not list was never read by name.
+ */
+function requiredCheckStatus(
+  observed: GitHubObservationPayload | null,
   context: string,
-  checksDimension: PrReadinessDimensionOutcome,
+  listed: boolean,
 ): PrReadinessCheckStatus {
-  const matching = blockers.filter((blocker) => blocker.requirement === context);
-  let status: PrReadinessCheckStatus =
-    matching.length || checksDimension === "passed" ? "passed" : "unknown";
-  for (const blocker of matching) {
-    const mapped = CHECK_BLOCKER_STATUS.find((entry) => entry.code === blocker.code)?.status;
-    if (mapped && CHECK_STATUS_RANK[mapped] > CHECK_STATUS_RANK[status]) status = mapped;
-  }
-  return status;
+  const problems = CHECK_BLOCKER_STATUS.filter((entry) =>
+    observed?.blockers.some(
+      (blocker) => blocker.code === entry.code && blocker.requirement === context,
+    ),
+  ).map((entry) => entry.status);
+  if (!problems.length) return listed || observed?.checks === "passed" ? "passed" : "unknown";
+  return problems.reduce((worst, status) =>
+    CHECK_STATUS_RANK[status] > CHECK_STATUS_RANK[worst] ? status : worst,
+  );
 }
 
+/** `observed` is the stored observation itself: the evaluation's blocker list is cut off at a limit. */
 function summarizeChecks(
   detail: GitHubObservationDetailPayload | null,
   requirements: DeliveryRequirements,
-  evaluation: PrReadinessEvaluation,
-  observationStale: boolean,
+  observed: GitHubObservationPayload | null,
 ): PrReadinessCheckDetail[] {
+  const listed = detail?.requiredChecks;
   const raw =
-    detail?.requiredChecks ??
+    listed ??
     requirements.requiredChecks.map((context) => ({
       context,
       appId: null,
@@ -1242,12 +1254,44 @@ function summarizeChecks(
       context: check.context,
       appId: check.appId,
       sources: [check.source],
-      status: observationStale
-        ? "unknown"
-        : checkStatusFromBlockers(evaluation.blockers, check.context, evaluation.dimensions.checks),
+      status: requiredCheckStatus(observed, check.context, Boolean(listed)),
     });
   }
   return [...byContext.values()].slice(0, 100);
+}
+
+/**
+ * What the automatic repair that ended a hold was started for, from its own
+ * record. The hold's blockers cannot say: they also list problems no repair
+ * handles and ones the pipeline did not opt into repairing. Null leaves the page
+ * its generic repair note, so a failed read must not hide the other evidence.
+ */
+async function loadRepairReasons(
+  admin: AdminClient,
+  sessionId: string,
+  artifactId: string,
+): Promise<ReviewReadyRepairReason[] | null> {
+  const { data, error } = await admin
+    .from("session_review_repairs")
+    .select("reason, review_threads")
+    .eq("session_id", sessionId)
+    .eq("artifact_id", artifactId)
+    .neq("outcome", "skipped")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (error) {
+    console.error("[pr-readiness] could not read what an automatic repair is for", {
+      error: error.message,
+      sessionId,
+    });
+  }
+  const repair = data?.[0];
+  if (!repair) return null;
+  // One repair can carry both: `ci_failure` with the reviewer threads it received.
+  const threads = Array.isArray(repair.review_threads) && repair.review_threads.length > 0;
+  return REVIEW_READY_REPAIR_REASONS.filter(
+    (reason) => reason === repair.reason || (reason === "review_comments" && threads),
+  );
 }
 
 /**
@@ -1330,6 +1374,18 @@ export async function loadSessionPrReadinessDetails(
       downloadUrl: `/api/sessions/${sessionId}/validation-evidence/assets/${asset.id}`,
     })),
   };
+  const reviewHold = markResolvedReviewHoldBlockers(
+    loaded.reviewHold,
+    evaluateReviewReadiness(loaded.input),
+  );
+  if (reviewHold?.outcome === "repair_started" && loaded.session.current_artifact_id) {
+    const repairReasons = await loadRepairReasons(
+      admin,
+      sessionId,
+      loaded.session.current_artifact_id,
+    );
+    if (repairReasons) reviewHold.repairReasons = repairReasons;
+  }
   return {
     requirements,
     policyRevisionId: loaded.policy.policy_revision_id,
@@ -1338,7 +1394,11 @@ export async function loadSessionPrReadinessDetails(
     evaluation,
     observationStale,
     pr,
-    checks: summarizeChecks(detail, requirements, evaluation, observationStale),
+    checks: summarizeChecks(
+      detail,
+      requirements,
+      observationMatchesEpoch ? (loaded.input.github?.payload ?? null) : null,
+    ),
     review,
     evidence,
     artifactBlockingCount: loaded.input.blockingFeedbackCount,
@@ -1356,10 +1416,7 @@ export async function loadSessionPrReadinessDetails(
         Boolean(loaded.installation && !loaded.installation.suspended),
     },
     sourceObservationId: observationMatchesEpoch ? (loaded.observationRow?.id ?? null) : null,
-    reviewHold: markResolvedReviewHoldBlockers(
-      loaded.reviewHold,
-      evaluateReviewReadiness(loaded.input),
-    ),
+    reviewHold,
   };
 }
 

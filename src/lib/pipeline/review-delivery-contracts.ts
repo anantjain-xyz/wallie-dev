@@ -68,6 +68,11 @@ const reviewHoldSchema = z.object({
         .strict(),
     )
     .max(64),
+  /** What a started automatic repair is for; absent when none started, and in older responses. */
+  repairReasons: z
+    .array(z.enum(["ci_failure", "review_comments"]))
+    .max(2)
+    .optional(),
 });
 
 export const reviewEvidenceDeliverySchema = z.object({

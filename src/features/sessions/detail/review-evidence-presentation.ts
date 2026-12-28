@@ -324,16 +324,33 @@ export function evidenceStatusLabel(status: EvidenceRequirementStatus): string {
   }
 }
 
-export type ReviewHoldOutcome = NonNullable<
-  NonNullable<ReviewEvidenceDelivery["reviewHold"]>["outcome"]
->;
+type ReviewHold = NonNullable<ReviewEvidenceDelivery["reviewHold"]>;
+
+/** What a started repair is for, or null when the server did not say. */
+export function reviewRepairScope(
+  hold: Pick<ReviewHold, "repairReasons"> | null,
+): "ci" | "comments" | "both" | null {
+  const ci = hold?.repairReasons?.includes("ci_failure");
+  const comments = hold?.repairReasons?.includes("review_comments");
+  if (ci) return comments ? "both" : "ci";
+  return comments ? "comments" : null;
+}
+
+const REPAIR_STARTED_NOTES = {
+  ci: "CI failed on this version. Wallie started an automatic repair run.",
+  comments:
+    "Automated reviewers left comments on this version. Wallie started an automatic repair run.",
+  both: "CI failed and automated reviewers left comments on this version. Wallie started an automatic repair run.",
+};
 
 /**
  * Why a review-ready hold opened review without every check green, or null
  * when it released because the pull request was review-ready (or never ran).
  */
-export function reviewHoldReleaseNote(outcome: ReviewHoldOutcome | null): string | null {
-  switch (outcome) {
+export function reviewHoldReleaseNote(
+  hold: Pick<ReviewHold, "outcome" | "repairReasons">,
+): string | null {
+  switch (hold.outcome) {
     case "not_waiting":
       return "Review opened before every check passed: only problems that need changes or a person remained.";
     case "timed_out":
@@ -341,11 +358,15 @@ export function reviewHoldReleaseNote(outcome: ReviewHoldOutcome | null): string
     case "fail_open":
       return "Review opened before every check passed: Wallie couldn’t confirm the pull request’s check state.";
     case "repair_skipped":
-      return "Review opened before every check passed: CI failed and Wallie didn’t start another automatic repair.";
+      return "Review opened with problems still open: Wallie didn’t start an automatic repair.";
     case "released_by_member":
       return "Review opened early by a reviewer before every check finished.";
-    case "repair_started":
-      return "CI failed on this version. Wallie started an automatic repair run.";
+    case "repair_started": {
+      const scope = reviewRepairScope(hold);
+      return scope
+        ? REPAIR_STARTED_NOTES[scope]
+        : "Wallie started an automatic repair run for this version.";
+    }
     default:
       return null;
   }

@@ -710,6 +710,7 @@ test.describe("isolated PR banner", () => {
         status: "released",
         releasedAt: "2026-11-08T12:05:00Z",
         outcome: "repair_started",
+        repairReasons: ["ci_failure", "review_comments"],
         blockers: [
           { code: "github_automated_review_thread_unaddressed", class: "repairable" },
           { code: "github_required_check_failed", class: "repairable" },
