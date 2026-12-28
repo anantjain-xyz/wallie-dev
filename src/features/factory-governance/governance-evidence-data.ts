@@ -50,10 +50,8 @@ export async function readGovernanceIds<T>(
   return (await readGovernanceIdResults(values, query)).rows;
 }
 
-const bindingCreations: Partial<Record<string, string>> = {
-  "credential_binding.revoked": "credential_binding.created",
-  "mcp_secret_binding.revoked": "mcp_secret_binding.created",
-};
+const bindingRevocations = ["credential_binding.revoked", "mcp_secret_binding.revoked"];
+const bindingCreations = ["credential_binding.created", "mcp_secret_binding.created"];
 
 /**
  * Revocations recorded before they named their agent and grant name only the
@@ -65,7 +63,7 @@ export async function nameRevokedBindings(
 ) {
   const unnamed = events.flatMap((event) => {
     const detail = auditDetailSchema.safeParse(event.detail).data;
-    return bindingCreations[event.action] &&
+    return bindingRevocations.includes(event.action) &&
       detail?.bindingId &&
       !detail.executionGrantId &&
       !detail.grantId
@@ -80,7 +78,7 @@ export async function nameRevokedBindings(
         .select("detail")
         .eq("workspace_id", workspaceId)
         .eq("factory_id", factory.id)
-        .in("action", Object.values(bindingCreations))
+        .in("action", bindingCreations)
         .in("detail->>bindingId", ids),
   );
   return events.map((event) => {
