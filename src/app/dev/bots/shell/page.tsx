@@ -1,4 +1,7 @@
+import { notFound } from "next/navigation";
+
 import { AppShell } from "@/components/app-shell/app-shell";
+import { isProductionDeploy } from "@/env/deploy";
 import { BOT_PAGE_FRAME } from "@/features/bots/bot-page-frame";
 
 import { FixtureChat } from "../fixture-chat";
@@ -10,6 +13,8 @@ import { threadFixture } from "../fixture-thread-states";
  * with its scrollbar at the window's edge.
  */
 export default function BotShellFixturePage() {
+  if (isProductionDeploy()) notFound();
+
   const now = new Date().getTime();
   const fixture = threadFixture("long", now);
   return (

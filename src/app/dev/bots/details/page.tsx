@@ -1,4 +1,7 @@
+import { notFound } from "next/navigation";
+
 import { AppShell } from "@/components/app-shell/app-shell";
+import { isProductionDeploy } from "@/env/deploy";
 import type { BotDetailsTab } from "@/features/bots/bot-details-panel";
 import { BOT_PAGE_FRAME } from "@/features/bots/bot-page-frame";
 import type { BotThreadPage } from "@/features/bots/bot-thread-contracts";
@@ -49,6 +52,8 @@ export default async function BotDetailsFixturePage({
 }: {
   searchParams: Promise<{ bot?: string; open?: string; shell?: string; tab?: string }>;
 }) {
+  if (isProductionDeploy()) notFound();
+
   const params = await searchParams;
   const tab = params.tab && TABS.has(params.tab) ? (params.tab as BotDetailsTab) : "profile";
   const inShell = params.shell === "1";

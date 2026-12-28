@@ -12,11 +12,13 @@ const pages: [string, Page][] = [];
 // The onboarding fixture has no default view: it answers 404 unless a known state is named.
 const queries: Record<string, object> = { "onboarding/page.tsx": { state: "loading" } };
 
-/** Whether a request for the fixture gets past the layout and the page's own guard. */
-async function opens(file: string, page: Page) {
+/**
+ * Whether a request gets past the guard of the page or layout alone: Next.js can
+ * render a page without running its layout, when the browser already has it.
+ */
+async function opens(render: () => unknown) {
   try {
-    DevLayout({ children: null });
-    await page({ params: Promise.resolve({}), searchParams: Promise.resolve(queries[file] ?? {}) });
+    await render();
     return true;
   } catch (error) {
     if (error instanceof Error && error.message.includes("NEXT_HTTP_ERROR_FALLBACK;404"))
@@ -46,9 +48,16 @@ describe("development fixture pages", () => {
           vi.stubEnv("VERCEL_ENV", vercel);
           vi.stubEnv("NODE_ENV", node);
           const production = (explicit ?? vercel ?? node) === "production";
+          const env = JSON.stringify({ explicit, vercel, node });
+          expect(await opens(() => DevLayout({ children: null })), env).toBe(!production);
           for (const [file, page] of pages) {
-            const where = `${file} with ${JSON.stringify({ explicit, vercel, node })}`;
-            expect(await opens(file, page), where).toBe(!production);
+            const open = await opens(() =>
+              page({
+                params: Promise.resolve({}),
+                searchParams: Promise.resolve(queries[file] ?? {}),
+              }),
+            );
+            expect(open, `${file} with ${env}`).toBe(!production);
           }
         }
       }
