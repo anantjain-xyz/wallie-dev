@@ -61,6 +61,15 @@ select is(pg_temp.item(pg_temp.frontier(null, 6000), 1)#>>'{quality,passRateBps}
 select is(pg_temp.item(pg_temp.frontier(null, 6000), 1)#>>'{cost,meanCostUsd}', '0.02022', 'the whole priced mean');
 select is(pg_temp.item(pg_temp.frontier(null, 6000), 2)#>>'{cost,meanCostUsd}', '0.16', 'the whole measured mean');
 
+select ok((select frontier->'suite' = jsonb_build_object('id', suite.suite_id, 'revisionId', suite.id,
+      'revisionNumber', suite.revision_number, 'name', suite.name)
+    and pg_temp.item(frontier, 1) @> jsonb_build_object('plannedHarness', candidate.harness, 'plannedModel', candidate.model,
+      'plannedRuntime', candidate.worker_runtime, 'canonicalModelKey', candidate.canonical_model_key,
+      'priceRevision', jsonb_build_object('id', price.id, 'revision', price.revision, 'createdAt', price.created_at))
+  from pg_temp.frontier(null) frontier cross join stage_suite suite cross join pg_temp.candidate(1) candidate
+  join public.benchmark_model_price_revisions price on price.id = candidate.price_revision_id),
+  'the frontier names its suite, and each candidate by its model, runtime and pinned price revision');
+
 -- Stage plan: only its four trials per candidate count, all passing.
 select is(pg_temp.frontier('plan')#>'{cohort,eligibleSlotCount}', '4'::jsonb, 'plan scopes the cohort to its four slots');
 select is(pg_temp.item(pg_temp.frontier('plan'), 1)->'counts', jsonb_build_object('planned', 4, 'eligible', 4,

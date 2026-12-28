@@ -367,6 +367,11 @@ begin
 end;
 $$;
 select * from pg_temp.assert_session_scope('before stage decisions');
+select is(pg_temp.report()->'canary', jsonb_build_object('id', pg_temp.rid(700), 'activationNumber', 1,
+    'baselineActivationNumber', 0, 'candidateRevisionId', pg_temp.rid(601), 'baselineRevisionId', pg_temp.rid(600),
+    'taskClassId', pg_temp.rid(901), 'taskClassSlug', 'plan', 'candidateBps', 5000, 'minimumSupport', 5,
+    'createdAt', (select created_at from public.factory_routing_canaries where id = pg_temp.rid(700)),
+    'scorerRevisionId', null), 'the canary report names its designation, both revisions and its support limit');
 
 -- Stage decisions --------------------------------------------------------------------------
 
