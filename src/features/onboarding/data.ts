@@ -785,8 +785,17 @@ export async function loadWorkspaceOnboardingDataForContext(
 async function loadRepositorySelectionHealthDelta(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   workspaceId: string,
-  selectedRepositoryId: string | null,
+  savedSelectionId: string | null,
 ): Promise<OnboardingSetupHealthDelta> {
+  const profileResult = await admin
+    .from("workspace_repository_profiles")
+    .select("github_repository_id")
+    .eq("workspace_id", workspaceId)
+    .eq("is_primary", true)
+    .maybeSingle();
+  if (profileResult.error) throw profileResult.error;
+  // Without a saved selection, the page uses the primary profile's repository.
+  const selectedRepositoryId = savedSelectionId ?? profileResult.data?.github_repository_id ?? null;
   if (!selectedRepositoryId) {
     return {
       latestSandboxCapabilityCheck: null,
@@ -807,34 +816,27 @@ async function loadRepositorySelectionHealthDelta(
     };
   }
 
-  const [repositoryResult, profileResult, setupResult, latestSandboxCapabilityCheck] =
-    await Promise.all([
-      admin
-        .from("github_repositories")
-        .select("id, full_name, is_archived")
-        .eq("workspace_id", workspaceId)
-        .eq("id", selectedRepositoryId)
-        .maybeSingle(),
-      admin
-        .from("workspace_repository_profiles")
-        .select("github_repository_id")
-        .eq("workspace_id", workspaceId)
-        .eq("is_primary", true)
-        .maybeSingle(),
-      admin
-        .from("repository_onboarding_status")
-        .select("github_repository_id, status")
-        .eq("workspace_id", workspaceId)
-        .eq("github_repository_id", selectedRepositoryId)
-        .maybeSingle(),
-      getLatestSandboxCapabilityCheck({
-        admin,
-        repositoryId: selectedRepositoryId,
-        workspaceId,
-      }),
-    ]);
+  const [repositoryResult, setupResult, latestSandboxCapabilityCheck] = await Promise.all([
+    admin
+      .from("github_repositories")
+      .select("id, full_name, is_archived")
+      .eq("workspace_id", workspaceId)
+      .eq("id", selectedRepositoryId)
+      .maybeSingle(),
+    admin
+      .from("repository_onboarding_status")
+      .select("github_repository_id, status")
+      .eq("workspace_id", workspaceId)
+      .eq("github_repository_id", selectedRepositoryId)
+      .maybeSingle(),
+    getLatestSandboxCapabilityCheck({
+      admin,
+      repositoryId: selectedRepositoryId,
+      workspaceId,
+    }),
+  ]);
 
-  const firstError = repositoryResult.error ?? profileResult.error ?? setupResult.error;
+  const firstError = repositoryResult.error ?? setupResult.error;
   if (firstError) throw firstError;
 
   const repository =

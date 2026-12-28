@@ -717,70 +717,76 @@ describe("updateWorkspaceOnboardingData", () => {
     expect(supabase.from).toHaveBeenCalledTimes(2);
   });
 
-  it("restores authoritative repository health for a stale non-repository action", async () => {
-    const selectedRepositoryId = "11111111-1111-4111-8111-111111111111";
-    const currentRow = {
-      ...onboardingRow(),
-      selected_github_repository_id: selectedRepositoryId,
-      updated_at: "2026-07-17T12:02:00.000Z",
-    };
-    const readQuery = query({ data: currentRow, error: null });
-    const supabase = { from: vi.fn(() => readQuery) };
-    mocked.access.mockResolvedValue({ context: { supabase, workspace }, ok: true });
-    mocked.admin.from.mockImplementation((table: string) => {
-      if (table === "github_repositories") {
-        return query({
-          data: { full_name: "northwind/app", id: selectedRepositoryId, is_archived: false },
-          error: null,
-        });
-      }
-      if (table === "workspace_repository_profiles") {
-        return query({ data: { github_repository_id: selectedRepositoryId }, error: null });
-      }
-      if (table === "repository_onboarding_status") {
-        return query({
-          data: { github_repository_id: selectedRepositoryId, status: "ready" },
-          error: null,
-        });
-      }
-      throw new Error(`Unexpected table: ${table}`);
-    });
-    mocked.sandboxCheck.mockResolvedValue({
-      capabilities: {},
-      checkedAt: "2026-07-17T11:00:00.000Z",
-      errorText: null,
-      githubRepositoryId: selectedRepositoryId,
-      id: "check-selected",
-      sandboxProvider: "vercel",
-      sandboxVercelProjectId: "project-selected",
-      sandboxVercelTeamId: "team-selected",
-      status: "success",
-    });
+  it.each([
+    ["the saved selection", "11111111-1111-4111-8111-111111111111"],
+    ["the primary profile when no selection is saved", null],
+  ])(
+    "restores repository health for a stale navigation from %s",
+    async (_source, savedSelection) => {
+      const selectedRepositoryId = "11111111-1111-4111-8111-111111111111";
+      const currentRow = {
+        ...onboardingRow(),
+        selected_github_repository_id: savedSelection,
+        updated_at: "2026-07-17T12:02:00.000Z",
+      };
+      const readQuery = query({ data: currentRow, error: null });
+      const supabase = { from: vi.fn(() => readQuery) };
+      mocked.access.mockResolvedValue({ context: { supabase, workspace }, ok: true });
+      mocked.admin.from.mockImplementation((table: string) => {
+        if (table === "github_repositories") {
+          return query({
+            data: { full_name: "northwind/app", id: selectedRepositoryId, is_archived: false },
+            error: null,
+          });
+        }
+        if (table === "workspace_repository_profiles") {
+          return query({ data: { github_repository_id: selectedRepositoryId }, error: null });
+        }
+        if (table === "repository_onboarding_status") {
+          return query({
+            data: { github_repository_id: selectedRepositoryId, status: "ready" },
+            error: null,
+          });
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      });
+      mocked.sandboxCheck.mockResolvedValue({
+        capabilities: {},
+        checkedAt: "2026-07-17T11:00:00.000Z",
+        errorText: null,
+        githubRepositoryId: selectedRepositoryId,
+        id: "check-selected",
+        sandboxProvider: "vercel",
+        sandboxVercelProjectId: "project-selected",
+        sandboxVercelTeamId: "team-selected",
+        status: "success",
+      });
 
-    const result = await updateWorkspaceOnboardingData(workspace.id, {
-      action: "navigate",
-      changes: { currentStep: "linear", status: "in_progress" },
-      expectedUpdatedAt: NOW,
-      step: "linear",
-    });
-
-    expect(result).toMatchObject({
-      conflict: {
+      const result = await updateWorkspaceOnboardingData(workspace.id, {
         action: "navigate",
-        authoritative: {
-          onboarding: { selectedGithubRepositoryId: selectedRepositoryId },
-          setupHealth: {
-            latestSandboxCapabilityCheck: { id: "check-selected" },
-            primaryRepositoryProfile: { repositoryId: selectedRepositoryId },
-            repositorySetup: { repositoryId: selectedRepositoryId, status: "ready" },
-            selectedRepository: { repositoryId: selectedRepositoryId },
+        changes: { currentStep: "linear", status: "in_progress" },
+        expectedUpdatedAt: NOW,
+        step: "linear",
+      });
+
+      expect(result).toMatchObject({
+        conflict: {
+          action: "navigate",
+          authoritative: {
+            onboarding: { selectedGithubRepositoryId: savedSelection },
+            setupHealth: {
+              latestSandboxCapabilityCheck: { id: "check-selected" },
+              primaryRepositoryProfile: { repositoryId: selectedRepositoryId },
+              repositorySetup: { repositoryId: selectedRepositoryId, status: "ready" },
+              selectedRepository: { repositoryId: selectedRepositoryId },
+            },
           },
         },
-      },
-      ok: false,
-      status: 409,
-    });
-  });
+        ok: false,
+        status: 409,
+      });
+    },
+  );
 });
 
 describe("buildWorkspaceOnboardingUpdatePayload", () => {
