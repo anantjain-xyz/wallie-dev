@@ -43,7 +43,7 @@ function plural(count: number, one: string, many = `${one}s`) {
 function stallThreshold(runs: readonly WorkspaceRunCatalogItem[]) {
   const limits = new Set(
     runs
-      .filter((run) => run.status === "running")
+      .filter((run) => run.status !== "queued")
       .map((run) => run.recovery?.activity.thresholdMs ?? null),
   );
   return limits.size === 1 ? [...limits][0]! : null;
