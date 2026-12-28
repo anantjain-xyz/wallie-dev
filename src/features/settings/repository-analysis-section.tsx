@@ -15,6 +15,12 @@ import {
   RepositoryProfileEditor,
   RepositorySwitchDialog,
 } from "@/features/repository-profile/repository-profile-editor";
+import {
+  applySavedRepositoryProfile,
+  initialProfileDraft,
+  saveRepositoryProfileRequest,
+  selectedRepositoryFromData,
+} from "@/features/repository-profile/saved-profile";
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import {
   mergeRepositoryOnboardingState,
@@ -46,57 +52,6 @@ type RepositoryAnalysisSectionProps = {
 };
 
 type ProfileAction = "analyzing" | "saving" | "selecting" | null;
-
-function selectedRepositoryFromData(data: SettingsPageData) {
-  const selectedRepositoryId =
-    data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
-  if (!selectedRepositoryId) return null;
-  return (
-    data.github.repositories.find((repository) => repository.id === selectedRepositoryId) ?? null
-  );
-}
-
-function initialProfileDraft(data: SettingsPageData): RepositoryProfileState | null {
-  const selectedRepository = selectedRepositoryFromData(data);
-  if (selectedRepository?.profile) return selectedRepository.profile;
-  if (
-    selectedRepository &&
-    data.github.primaryProfile?.githubRepositoryId === selectedRepository.id
-  ) {
-    return data.github.primaryProfile;
-  }
-  return null;
-}
-
-function applySavedRepositoryProfile(
-  current: SettingsPageData,
-  profile: RepositoryProfileState,
-  latestSandboxCapabilityCheck: SandboxCapabilityCheckState | null,
-): SettingsPageData {
-  const github = {
-    ...current.github,
-    primaryProfile: profile,
-    repositories: current.github.repositories.map((repository) => ({
-      ...repository,
-      profile:
-        repository.id === profile.githubRepositoryId
-          ? profile
-          : repository.profile
-            ? { ...repository.profile, isPrimary: false }
-            : null,
-    })),
-  };
-
-  return {
-    ...current,
-    github,
-    setupHealth: {
-      ...current.setupHealth,
-      ...buildRepositorySetupHealth(github, current.onboarding.selectedGithubRepositoryId),
-      latestSandboxCapabilityCheck,
-    },
-  };
-}
 
 function applyRepositoryOnboarding(
   current: SettingsPageData,
@@ -132,7 +87,7 @@ export function RepositoryAnalysisSection({
   );
   const selectedRepository = selectedRepositoryFromData(data);
   const [profileDraft, setProfileDraft] = useState<RepositoryProfileState | null>(() =>
-    initialProfileDraft(data),
+    initialProfileDraft(selectedRepository, data.github.primaryProfile),
   );
   const [profileDirty, setProfileDirty] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -299,23 +254,11 @@ export function RepositoryAnalysisSection({
 
     const fallback = "Couldn’t save the repository profile. Try again.";
     try {
-      const response = await fetch(`/api/workspaces/${data.workspace.id}/repository-profile`, {
-        body: JSON.stringify({
-          buildCommand: profileDraft.buildCommand,
-          envKeySuggestions: profileDraft.envKeySuggestions,
-          frameworkHints: profileDraft.frameworkHints,
-          githubRepositoryId: selectedRepository.id,
-          inferenceConfidence: profileDirty ? "manual" : profileDraft.inferenceConfidence,
-          inferenceSources: profileDraft.inferenceSources,
-          installCommand: profileDraft.installCommand,
-          languageHints: profileDraft.languageHints,
-          packageManager: profileDraft.packageManager,
-          setupNotes: profileDraft.setupNotes,
-          testCommand: profileDraft.testCommand,
-        }),
-        headers: { "content-type": "application/json" },
-        method: "PUT",
-      });
+      const response = await saveRepositoryProfileRequest(
+        data.workspace.id,
+        profileDraft,
+        profileDirty,
+      );
       const body = (await response.json().catch(() => null)) as {
         error?: string;
         latestSandboxCapabilityCheck?: SandboxCapabilityCheckState | null;

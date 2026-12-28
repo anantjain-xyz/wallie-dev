@@ -19,7 +19,7 @@ import {
 } from "@/features/onboarding/steps/action-states";
 import { getSetupVerificationChecklist } from "@/features/onboarding/verification-presentation";
 import { isAgentConfigDraftDirty } from "@/features/onboarding/steps/runtime-step";
-import { applySavedRepositoryProfileToData } from "@/features/onboarding/steps/repository-step";
+import { applySavedRepositoryProfile } from "@/features/repository-profile/saved-profile";
 import VerifyStep, {
   updateSandboxCapabilityCheckInData,
 } from "@/features/onboarding/steps/verify-step";
@@ -461,7 +461,7 @@ describe("OnboardingPageClient", () => {
       sandboxVercelTeamId: "team-a",
       status: "success" as const,
     };
-    const nextData = applySavedRepositoryProfileToData(
+    const nextData = applySavedRepositoryProfile(
       currentData,
       savedProfile,
       latestSandboxCapabilityCheck,
