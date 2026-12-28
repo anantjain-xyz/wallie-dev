@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ButtonLink } from "@/components/ui/button";
 import { Status } from "@/components/ui/status";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { databaseIntParam } from "@/lib/database-int-param";
 import {
   readEvaluationReview,
   readScorerPause,
@@ -35,12 +36,7 @@ const querySchema = z
     beforeAdjudicationId: z.string().uuid().optional(),
     beforeReevaluationAt: z.string().datetime({ offset: true }).optional(),
     beforeReevaluationJob: z.string().uuid().optional(),
-    beforeTargetRevision: z
-      .string()
-      .regex(/^[1-9]\d*$/)
-      .transform(Number)
-      .pipe(z.number().int().max(2_147_483_647))
-      .optional(),
+    beforeTargetRevision: databaseIntParam.optional(),
   })
   .refine(
     (query) =>

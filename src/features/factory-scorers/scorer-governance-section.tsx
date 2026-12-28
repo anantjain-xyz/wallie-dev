@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ButtonLink } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
+import { databaseIntParam } from "@/lib/database-int-param";
 import type { ScoreMetrics } from "@/lib/factory-evaluations/score-trend-contracts";
 import { workspaceScorerDetailPath } from "@/lib/routes";
 import type {
@@ -33,15 +34,10 @@ const id = z
   .string()
   .uuid()
   .transform((value) => value.toLowerCase());
-const revisionParameter = z
-  .string()
-  .regex(/^[1-9]\d*$/)
-  .transform(Number)
-  .pipe(z.number().int().max(2_147_483_647));
 const format = z
   .object({
     calibrationSet: id.optional(),
-    beforeCalibrationRevision: revisionParameter.optional(),
+    beforeCalibrationRevision: databaseIntParam.optional(),
     beforeCalibrationSetAt: z.string().datetime({ offset: true }).optional(),
     beforeCalibrationSetId: id.optional(),
   })
@@ -442,7 +438,7 @@ export async function loadScorerGovernanceData(
 ) {
   const parsed = format.safeParse(search);
   const selection = parsed.success ? parsed.data : null;
-  const pausePage = revisionParameter.optional().safeParse(search.beforePauseRevision);
+  const pausePage = databaseIntParam.optional().safeParse(search.beforePauseRevision);
   const beforePauseRevision = pausePage.success ? pausePage.data : undefined;
   const [pause, calibration] = await Promise.all([
     readScorerPause(client, scope, scorerId, beforePauseRevision).catch(() => null),

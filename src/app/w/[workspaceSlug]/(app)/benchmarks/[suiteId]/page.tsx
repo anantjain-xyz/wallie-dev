@@ -40,6 +40,7 @@ import {
   loadBenchmarkScope,
   loadBenchmarkSuiteDetail,
 } from "@/features/factory-benchmarks/suites-data";
+import { databaseIntParam } from "@/lib/database-int-param";
 import { loadBenchmarkExperimentAxes } from "@/lib/factory-benchmarks/experiment-axes";
 import {
   workspaceBenchmarkComparisonPath,
@@ -51,12 +52,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const pageQuery = z.object({
   revision: z.string().uuid().optional(),
-  before: z
-    .string()
-    .regex(/^[1-9]\d*$/)
-    .transform(Number)
-    .pipe(z.number().int().max(2_147_483_647))
-    .optional(),
+  before: databaseIntParam.optional(),
 });
 
 export default async function BenchmarkSuitePage({
