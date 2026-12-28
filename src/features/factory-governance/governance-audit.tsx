@@ -6,7 +6,13 @@ import { CopyableValue } from "@/components/ui/copyable-value";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { auditDetailSchema } from "./governance-audit-detail";
-import { grantName, principalName, repositoryName, toolName } from "./governance-names";
+import {
+  grantName,
+  principalName,
+  repositoryName,
+  toolName,
+  type GovernanceNames,
+} from "./governance-names";
 import type {
   GovernanceData,
   GovernanceScope,
@@ -20,6 +26,11 @@ import type { FactoryAuditEvent } from "@/lib/factories/audit";
 import { factoryAuditSourceSchema, type FactoryAuditSource } from "@/lib/factories/audit-contracts";
 import { factoryCommandLabels } from "@/lib/factory-machine-tokens/contracts";
 import { workspaceAgentDetailPath, workspaceGovernancePath } from "@/lib/routes";
+
+type AuditData = GovernanceNames & Pick<GovernanceData, "audit" | "memberOptions">;
+type AuditScope = Pick<GovernanceScope, "workspaceSlug"> & {
+  factory: Pick<GovernanceScope["factory"], "id" | "name" | "status">;
+};
 
 const auditActions = {
   "service_principal.created": {
@@ -79,7 +90,7 @@ function plainName(name: string | undefined, kind: string) {
 
 type Namer = typeof historicalName;
 
-function auditResource(data: GovernanceData, event: FactoryAuditEvent, named: Namer) {
+function auditResource(data: AuditData, event: FactoryAuditEvent, named: Namer) {
   const action = auditActions[event.action as keyof typeof auditActions];
   const detail = auditDetailSchema.safeParse(event.detail).data;
   const resource =
@@ -125,9 +136,9 @@ function AuditEventRow({
   event,
   scope,
 }: {
-  data: GovernanceData;
+  data: AuditData;
   event: FactoryAuditEvent;
-  scope: GovernanceScope;
+  scope: AuditScope;
 }) {
   const { detail, resourceLabel } = auditResource(data, event, plainName);
   const actor = event.actor_member_id
@@ -171,9 +182,9 @@ function AuditEventCard({
   scope,
   titleUsesEvent,
 }: {
-  data: GovernanceData;
+  data: AuditData;
   event: FactoryAuditEvent;
-  scope: GovernanceScope;
+  scope: AuditScope;
   titleUsesEvent: boolean;
 }) {
   const { factory, workspaceSlug } = scope;
@@ -382,8 +393,8 @@ export function GovernanceAudit({
   titleUsesEvent = false,
 }: {
   cursor?: string;
-  data: GovernanceData;
-  scope: GovernanceScope;
+  data: AuditData;
+  scope: AuditScope;
   source?: FactoryAuditSource;
   titleUsesEvent?: boolean;
 }) {

@@ -11,6 +11,7 @@ import {
   type FactoryAuditSource,
 } from "@/lib/factories/audit-contracts";
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { readPages } from "@/lib/supabase/read-pages";
 
 export type { FactoryAuditSource } from "@/lib/factories/audit-contracts";
 
@@ -160,24 +161,42 @@ export async function readFactoryAuditPage(
   return { events, nextCursor };
 }
 
-/** Revocations recorded before they named their grant name only the binding, so find the grant's. */
+/**
+ * Revocations recorded before they named their grant name only the binding, so find
+ * the grant's. A grant can have created more bindings than fit in one filter, so
+ * return only those with such a revocation.
+ */
 async function readGrantBindingIds(
   client: SupabaseClient<Database>,
   workspaceId: string,
   factoryId: string,
   grantId: string,
 ) {
-  const { data, error } = await client
-    .from("factory_audit_events")
-    .select("binding_id:detail->>bindingId")
-    .eq("workspace_id", workspaceId)
-    .eq("factory_id", factoryId)
-    .or(
+  const readBindingIds = (filter: string) =>
+    readPages((from, to) =>
+      client
+        .from("factory_audit_events")
+        .select("binding_id:detail->>bindingId")
+        .eq("workspace_id", workspaceId)
+        .eq("factory_id", factoryId)
+        .or(filter)
+        .order("id")
+        .range(from, to),
+    );
+  const [created, revoked] = await Promise.all([
+    readBindingIds(
       `and(action.eq.credential_binding.created,detail->>executionGrantId.eq.${grantId}),` +
         `and(action.eq.mcp_secret_binding.created,detail->>grantId.eq.${grantId})`,
-    );
-  if (error) throw error;
-  return data.flatMap(({ binding_id }) => binding_id ?? []);
+    ),
+    readBindingIds(
+      "and(action.eq.credential_binding.revoked,detail->>executionGrantId.is.null)," +
+        "and(action.eq.mcp_secret_binding.revoked,detail->>grantId.is.null)",
+    ),
+  ]);
+  const unnamed = new Set(revoked.map(({ binding_id }) => binding_id));
+  return created.flatMap(({ binding_id }) =>
+    binding_id && unnamed.has(binding_id) ? [binding_id] : [],
+  );
 }
 
 function readAuditCursor(cursor: string) {

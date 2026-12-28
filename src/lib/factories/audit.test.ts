@@ -67,7 +67,7 @@ describe("factory audit query", () => {
   });
 
   it("rejects a cursor issued for a different factory, resource or facet before querying", async () => {
-    const { client, requests } = fixture([[], [row(eventId), row(previousEventId)]]);
+    const { client, requests } = fixture([[], [], [row(eventId), row(previousEventId)]]);
     const source = { kind: "grant", id: sourceId } as const;
     const page = await readFactoryAuditPage(client, workspaceId, factoryId, { limit: 1, source });
     const cursor = page.nextCursor ?? undefined;
@@ -114,7 +114,9 @@ describe("factory audit query", () => {
   it("paginates every action of a grant by its own exact grant field", async () => {
     const { client, requests } = fixture([
       [],
+      [],
       [row(eventId), row(previousEventId)],
+      [],
       [],
       [row(previousEventId)],
     ]);
@@ -137,25 +139,56 @@ describe("factory audit query", () => {
       expect(searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
       expect(searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
     }
-    expect(requests[1].searchParams.getAll("or")).toEqual([filter]);
-    expect(requests[3].searchParams.getAll("or")).toEqual([
+    expect(requests[2].searchParams.getAll("or")).toEqual([filter]);
+    expect(requests[5].searchParams.getAll("or")).toEqual([
       filter,
       `(created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${eventId}))`,
     ]);
   });
 
-  it("finds a grant's older revocations, which name only the binding, through its bindings", async () => {
-    const { client, requests } = fixture([[{ binding_id: otherFactoryId }, { binding_id: null }]]);
+  it("finds a grant's older revocations, which name only the binding, however many bindings it created", async () => {
+    const binding = (slot: number) => `56200000-0000-4000-9000-${String(slot).padStart(12, "0")}`;
+    const created = Array.from({ length: 1200 }, (_, slot) => ({ binding_id: binding(slot) }));
+    // One revocation of this grant's last binding, one of another grant's.
+    const unnamed = [{ binding_id: binding(1199) }, { binding_id: otherFactoryId }];
+    const requests: URL[] = [];
+    const client = createClient<Database>("http://factory-audit.test", "fixture", {
+      auth: { persistSession: false },
+      global: {
+        fetch: async (input) => {
+          const url = new URL(input instanceof Request ? input.url : input);
+          requests.push(url);
+          const filter = url.searchParams.get("or") ?? "";
+          const rows = filter.includes("is.null")
+            ? unnamed
+            : filter.includes("action.eq.")
+              ? created
+              : [];
+          const from = Number(url.searchParams.get("offset") ?? 0);
+          const limit = Number(url.searchParams.get("limit"));
+          return Response.json(rows.slice(from, from + Math.min(limit, 1000)));
+        },
+      },
+    });
     await readFactoryAuditPage(client, workspaceId, factoryId, {
       source: { kind: "grant", id: sourceId },
     });
-    expect(requests).toHaveLength(2);
-    expect(requests[0].searchParams.get("or")).toBe(
-      `(and(action.eq.credential_binding.created,detail->>executionGrantId.eq.${sourceId}),` +
-        `and(action.eq.mcp_secret_binding.created,detail->>grantId.eq.${sourceId}))`,
+    const lookups = requests.slice(0, -1).map(({ searchParams }) => searchParams);
+    expect(new Set(lookups.map((search) => search.get("or")))).toEqual(
+      new Set([
+        `(and(action.eq.credential_binding.created,detail->>executionGrantId.eq.${sourceId}),` +
+          `and(action.eq.mcp_secret_binding.created,detail->>grantId.eq.${sourceId}))`,
+        "(and(action.eq.credential_binding.revoked,detail->>executionGrantId.is.null)," +
+          "and(action.eq.mcp_secret_binding.revoked,detail->>grantId.is.null))",
+      ]),
     );
-    expect(requests[1].searchParams.get("or")).toContain(
-      `,and(action.in.(credential_binding.revoked,mcp_secret_binding.revoked),detail->>bindingId.in.(${otherFactoryId})))`,
+    for (const search of lookups) {
+      expect(search.get("workspace_id")).toBe(`eq.${workspaceId}`);
+      expect(search.get("factory_id")).toBe(`eq.${factoryId}`);
+      expect(search.get("order")).toBe("id.asc");
+    }
+    expect(requests.at(-1)?.searchParams.get("or")).toContain(
+      `,and(action.in.(credential_binding.revoked,mcp_secret_binding.revoked),detail->>bindingId.in.(${binding(1199)})))`,
     );
   });
 
