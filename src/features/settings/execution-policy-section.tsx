@@ -102,8 +102,7 @@ function ExecutionPolicyControls({
   const [savingDraft, setSavingDraft] = useState(false);
 
   const { loadState, reload } = useLoadedSetting({
-    errorText: (error) =>
-      error instanceof Error ? error.message : "Execution policy could not be loaded.",
+    errorText: "Couldn’t load the execution policy. Try again.",
     onLoaded: (payload) => {
       const saved = readPolicy(payload, workspaceId);
       setPolicy(saved);
@@ -126,16 +125,19 @@ function ExecutionPolicyControls({
       });
       if (response.status === 409) {
         setConflict(true);
-        return Response.json(
-          {
-            error: "The execution policy changed. Reload the saved policy before editing again.",
-          },
-          { status: 409 },
-        );
+        return Response.json({ code: "stale_execution_policy" }, { status: 409 });
       }
       return response;
     },
-    errorText: "Execution policy could not be saved.",
+    errorText: "Couldn’t save the execution policy. Check your settings and try again.",
+    safeError: {
+      messages: {
+        stale_execution_policy:
+          "The execution policy changed. Reload the saved policy before editing again.",
+      },
+      unconfirmed:
+        "Couldn’t confirm the policy was saved. Reload the saved policy before trying again.",
+    },
     onSuccess: (payload) => {
       const saved = readPolicy(payload, workspaceId);
       if (!saved) throw new Error("The saved execution policy was missing from the response.");
