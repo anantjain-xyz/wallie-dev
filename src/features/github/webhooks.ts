@@ -3,10 +3,11 @@ import "server-only";
 import { verify } from "@octokit/webhooks-methods";
 import { z } from "zod";
 
-import { resolveGitHubAppConfig, resolveGitHubWebhookSecret } from "@/features/github/config";
+import { resolveGitHubWebhookSecret } from "@/features/github/config";
 import { readCanonicalGitHubMerge } from "@/lib/pipeline/canonical-pr-api";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
+  createGitHubApp,
   fetchGitHubInstallationFromApp,
   syncGitHubRepositoriesForWorkspace,
 } from "@/features/github/service";
@@ -294,10 +295,7 @@ async function applyPullRequestEventToWorkspace(
       throw new Error("GitHub repository no longer matches the canonical pull request epoch.");
     const [owner, repo, extra] = repository.full_name.split("/");
     if (!owner || !repo || extra) throw new Error("Invalid GitHub repository identity.");
-    const { App } = await import("@octokit/app");
-    const octokit = await new App(resolveGitHubAppConfig(input)).getInstallationOctokit(
-      installationId,
-    );
+    const octokit = await createGitHubApp(input).getInstallationOctokit(installationId);
     const { data } = await octokit
       .request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
         owner,
@@ -386,10 +384,7 @@ async function applyPullRequestEventToWorkspace(
 
   const [owner, repo] = repository.full_name.split("/");
   if (!owner || !repo) throw new Error("Invalid GitHub repository identity.");
-  const { App } = await import("@octokit/app");
-  const octokit = await new App(resolveGitHubAppConfig(input)).getInstallationOctokit(
-    installationId,
-  );
+  const octokit = await createGitHubApp(input).getInstallationOctokit(installationId);
   const { data } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
     owner,
     repo,

@@ -20,14 +20,6 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { PATCH } from "./route";
 
-function jsonRequest(body: unknown) {
-  return new Request("http://localhost/api/profile", {
-    body: JSON.stringify(body),
-    headers: { "content-type": "application/json" },
-    method: "PATCH",
-  });
-}
-
 function formRequest(fullName: string, avatarAction: "keep" | "remove" | "replace", file?: File) {
   const body = new FormData();
   body.append("avatarAction", avatarAction);
@@ -81,21 +73,21 @@ describe("PATCH /api/profile", () => {
 
   it("requires authentication", async () => {
     mocked.getSupabaseUserOrNull.mockResolvedValue(null);
-    const response = await PATCH(jsonRequest({ fullName: "Anant Jain" }));
+    const response = await PATCH(formRequest("Anant Jain", "keep"));
     expect(response.status).toBe(401);
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
   });
 
   it("rejects blank and oversized names", async () => {
-    const blankResponse = await PATCH(jsonRequest({ fullName: "   " }));
-    const longResponse = await PATCH(jsonRequest({ fullName: "a".repeat(101) }));
+    const blankResponse = await PATCH(formRequest("   ", "keep"));
+    const longResponse = await PATCH(formRequest("a".repeat(101), "keep"));
     expect(blankResponse.status).toBe(400);
     expect(longResponse.status).toBe(400);
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
   });
 
-  it("keeps legacy JSON name updates compatible", async () => {
-    const response = await PATCH(jsonRequest({ fullName: "  Anant Jain  " }));
+  it("saves the name and keeps the avatar", async () => {
+    const response = await PATCH(formRequest("  Anant Jain  ", "keep"));
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
       profile: { avatarUrl: "https://provider.example/avatar.png", fullName: "Anant Jain" },

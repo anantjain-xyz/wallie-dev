@@ -50,7 +50,7 @@ const EDGE_SPACE = /^\s+|\s+$/gu;
 // C0 and C1 controls other than newline and tab (`internal.bot_card_input_problem`).
 const CONTROL = /[^\P{Cc}\n\t]/u;
 // Soft hyphen, zero-width and bidirectional formatting characters, word joiners, BOM.
-const INVISIBLE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
+export const INVISIBLE_CHARACTERS = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
 
 /** The job as `create_bot` and `set_bot_profile` store it: \n line endings, trimmed. */
 export function normalizeBotJob(text: string) {
@@ -64,6 +64,6 @@ export function botJobProblem(text: string): BotJobProblem | null {
   const job = normalizeBotJob(text);
   if (Array.from(job).length > BOT_JOB_MAX_CHARACTERS) return "too_long";
   if (CONTROL.test(job)) return "control_characters";
-  if (INVISIBLE.test(job)) return "invisible_characters";
+  if (INVISIBLE_CHARACTERS.test(job)) return "invisible_characters";
   return null;
 }

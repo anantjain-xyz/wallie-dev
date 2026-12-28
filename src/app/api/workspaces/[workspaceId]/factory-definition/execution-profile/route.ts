@@ -8,6 +8,7 @@ import {
 } from "@/lib/factory-definitions/route-params";
 import { selectFactory, selectStoredFactoryDefinition } from "@/lib/factory-definitions/storage";
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
@@ -22,25 +23,20 @@ const targetQuery = z.union([
     .strict()
     .transform(({ revisionId }) => ({ kind: "revision" as const, id: revisionId })),
 ]);
-const headers = { "Cache-Control": "private, no-store" };
-
-function respond(body: unknown, status = 200) {
-  return Response.json(body, { headers, status });
-}
 
 export async function GET(request: Request, { params }: FactoryDefinitionRouteContext) {
   const workspace = factoryDefinitionRouteParamsSchema.safeParse(await params);
   const search = new URL(request.url).searchParams;
   const target = targetQuery.safeParse(Object.fromEntries(search));
   if (!workspace.success || search.size !== 1 || !target.success) {
-    return respond({ error: "Select one saved factory definition." }, 400);
+    return privateError("Select one saved factory definition.", 400);
   }
 
   try {
     const access = await requireWorkspaceAccessById(workspace.data.workspaceId, {
       requireManager: true,
     });
-    if (!access.ok) return respond({ error: access.error }, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
     const { currentMember, supabase, workspace: authorized } = access.context;
     const workspaceId = authorized.id;
     const { data: factory, error: factoryError } = await selectFactory(
@@ -49,7 +45,7 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
       workspace.data.factoryId,
     );
     if (factoryError) throw factoryError;
-    if (!factory) return respond({ error: "Factory unavailable." }, 404);
+    if (!factory) return privateError("Factory unavailable.", 404);
 
     const { data: targetRow, error: targetError } = await selectStoredFactoryDefinition(
       supabase,
@@ -58,12 +54,12 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
       target.data,
     );
     if (targetError) throw targetError;
-    if (!targetRow) return respond({ error: "Saved factory definition unavailable." }, 404);
+    if (!targetRow) return privateError("Saved factory definition unavailable.", 404);
     const definition = readVerifiedFactoryDefinition(
       targetRow.definition_json,
       targetRow.canonical_digest,
     );
-    if (!definition) return respond({ error: "Saved factory definition unavailable." }, 422);
+    if (!definition) return privateError("Saved factory definition unavailable.", 422);
 
     const {
       profile: effective,
@@ -78,7 +74,7 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
       workspaceId,
     });
     const authority = effective.credentialAuthority;
-    return respond({
+    return privateJson({
       profile: {
         provider: effective.provider,
         model: effective.model,
@@ -108,6 +104,6 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
         : {}),
     } satisfies FactoryEditorExecutionProfileResponse);
   } catch {
-    return respond({ error: "Could not load the effective execution profile." }, 500);
+    return privateError("Could not load the effective execution profile.", 500);
   }
 }

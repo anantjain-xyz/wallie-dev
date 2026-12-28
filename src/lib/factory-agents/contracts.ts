@@ -2,10 +2,7 @@ import { z } from "zod";
 
 import { isFactoryDefinitionText } from "@/lib/factory-definitions/text";
 
-const uuid = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const uuid = z.string().uuid().toLowerCase();
 
 export const factoryAgentPromptSchema = z
   .string()

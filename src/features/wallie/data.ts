@@ -301,24 +301,16 @@ export function upsertWallieRunMessages(
   });
 }
 
-export function buildWallieSessionData(input: {
-  sessionGithubRepositoryId: string | null;
+type WallieRunRows = {
   memberIndex: ReadonlyMap<string, WorkspaceMember>;
   messages: readonly Pick<
     Tables<"agent_run_messages">,
     "agent_run_id" | "created_at" | "id" | "kind" | "message_md"
   >[];
-  nextRunCursor?: WallieSessionData["nextRunCursor"];
-  repository: WallieSessionRepository | null;
-  requiresVercelSandbox: boolean;
-  runs: readonly (Parameters<typeof mapAgentRunRow>[0] & {
-    attemptCount?: number;
-    failure?: WallieRun["failure"];
-  })[];
-  stallTimeoutMs?: number;
-  vercelSandboxConnection: WallieVercelSandboxConnectionStatus;
-  workspaceMembers?: readonly WorkspaceMember[];
-}) {
+  runs: readonly (Parameters<typeof mapAgentRunRow>[0] & { attemptCount?: number })[];
+};
+
+export function buildWallieRuns(input: WallieRunRows): WallieRun[] {
   const messagesByRunId = new Map<string, WallieRunMessage[]>();
   const failuresByRunId = new Map<string, WallieRun["failure"]>();
 
@@ -337,22 +329,34 @@ export function buildWallieSessionData(input: {
     messagesByRunId.set(message.agent_run_id, currentMessages);
   }
 
-  const runs = normalizeWallieRuns(
+  return normalizeWallieRuns(
     input.runs.map((run) =>
       mapAgentRunRow(run, input.memberIndex, messagesByRunId.get(run.id) ?? [], {
         attemptCount: run.attemptCount,
-        failure: run.failure ?? failuresByRunId.get(run.id),
+        failure: failuresByRunId.get(run.id),
       }),
     ),
   );
+}
 
+export function buildWallieSessionData(
+  input: WallieRunRows & {
+    sessionGithubRepositoryId: string | null;
+    nextRunCursor?: WallieSessionData["nextRunCursor"];
+    repository: WallieSessionRepository | null;
+    requiresVercelSandbox: boolean;
+    stallTimeoutMs?: number;
+    vercelSandboxConnection: WallieVercelSandboxConnectionStatus;
+    workspaceMembers?: readonly WorkspaceMember[];
+  },
+) {
   return {
     loadedMessageRunIds: [],
     mode: inferWallieRunMode(input.sessionGithubRepositoryId),
     nextRunCursor: input.nextRunCursor ?? null,
     repository: input.repository,
     requiresVercelSandbox: input.requiresVercelSandbox,
-    runs,
+    runs: buildWallieRuns(input),
     stallTimeoutMs: input.stallTimeoutMs ?? RECOMMENDED_AGENT_CONFIG_DEFAULTS.stall_timeout_ms,
     vercelSandboxConnection: input.vercelSandboxConnection,
     workspaceMembers: [...(input.workspaceMembers ?? input.memberIndex.values())],

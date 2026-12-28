@@ -229,17 +229,6 @@ type SessionDetailPageClientProps = {
   workflowInspection?: WorkflowInspectionHeader;
 };
 
-type ArchiveUndoVersion = {
-  archivedAt: string;
-};
-
-function isCurrentArchiveVersion(
-  session: Pick<SessionReviewSession, "archivedAt">,
-  version: ArchiveUndoVersion,
-) {
-  return session.archivedAt === version.archivedAt;
-}
-
 function emptyChangeSet() {
   return {
     artifacts: new Set<string>(),
@@ -485,7 +474,8 @@ function SessionDetailContent({
     null,
   );
   const [artifactHeadings, setArtifactHeadings] = useState<readonly MarkdownHeading[]>([]);
-  const archiveUndoVersionRef = useRef<ArchiveUndoVersion | null>(null);
+  /** The archive an Undo toast may still revert. */
+  const undoableArchivedAtRef = useRef<string | null>(null);
   const pullRequestUpdatedAtRef = useRef(new Map<string, string>());
   const capabilitiesEffectSkipRef = useRef(true);
   const appliedSnapshotRef = useRef(initialData.session);
@@ -1614,7 +1604,7 @@ function SessionDetailContent({
 
   async function handleArchive(stopsWork: boolean) {
     if (archivePending !== null || phaseActionPending !== null || stopPending) return;
-    archiveUndoVersionRef.current = null;
+    undoableArchivedAtRef.current = null;
     setArchiveError(null);
     setArchivePending("archive");
     const optimisticPatch: SessionMutationPatch = {
@@ -1645,22 +1635,20 @@ function SessionDetailContent({
         });
         return;
       }
-      const undoVersion = {
-        archivedAt: result.archivedAt,
-      } satisfies ArchiveUndoVersion;
-      archiveUndoVersionRef.current = undoVersion;
+      const { archivedAt } = result;
+      undoableArchivedAtRef.current = archivedAt;
       pushToast({
         action: {
           altText: `Undo archive for session #${session.number}`,
           label: "Undo",
           onClick: () => {
             if (
-              archiveUndoVersionRef.current !== undoVersion ||
-              !isCurrentArchiveVersion(latestSessionRef.current, undoVersion)
+              undoableArchivedAtRef.current !== archivedAt ||
+              latestSessionRef.current.archivedAt !== archivedAt
             ) {
               return;
             }
-            void handleUnarchive(undoVersion.archivedAt, true);
+            void handleUnarchive(archivedAt, true);
           },
         },
         duration: 7000,
@@ -1689,7 +1677,7 @@ function SessionDetailContent({
 
   async function handleUnarchive(expectedArchivedAt?: string, refreshActiveRoute = false) {
     if (phaseActionPending !== null || archivePending !== null) return;
-    archiveUndoVersionRef.current = null;
+    undoableArchivedAtRef.current = null;
     const currentSession = latestSessionRef.current;
     setArchiveError(null);
     setArchivePending("unarchive");
@@ -1759,7 +1747,7 @@ function SessionDetailContent({
           }
           key={session.id + session.archivedAt}
           onErased={() => {
-            archiveUndoVersionRef.current = null;
+            undoableArchivedAtRef.current = null;
           }}
           sessionId={session.id}
         >
@@ -1840,7 +1828,6 @@ function SessionDetailContent({
       initialFormattedArtifactKey={initialFormattedArtifactKey}
       initialNow={renderNow}
       isAwaitingReview={selectedStageIsCurrent && session.phaseStatus === "awaiting_review"}
-      isDrafting={false}
       latestArtifact={latestArtifact}
       loadLatest={Boolean(exactTarget) || pinnedEvidenceArtifact || shouldLoadLatestArtifact}
       onViewingHistoricalChange={setViewingHistoricalArtifact}

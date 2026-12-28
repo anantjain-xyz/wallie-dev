@@ -1,3 +1,4 @@
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   benchmarkTaskMutationResultSchema,
   saveBenchmarkTaskSchema,
@@ -44,9 +45,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
     const { data, error } = await createSupabaseAdminClient()
       .rpc("save_factory_benchmark_task_revision", {
-        p_workspace_id: context.workspaceId,
-        p_factory_id: context.factoryId,
-        p_actor_user_id: context.access.user.id,
+        ...factoryActorParams(context),
         p_task_id: taskId,
         p_expected_revision_id: expectedRevisionId,
         p_name: name,

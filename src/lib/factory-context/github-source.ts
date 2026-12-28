@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod/v4";
 
 import { mintSandboxRepositoryToken } from "@/features/github/sandbox-token";
+import { readBoundedResponseBytes } from "@/lib/http/bounded-response-body";
 import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 
 import { contextFilePathSchema } from "./contracts";
@@ -101,40 +102,12 @@ function isAccessError(status: number, headers: Headers, message = "") {
 }
 
 async function readBoundedBytes(response: Response, maximum: number, signal: AbortSignal) {
-  const body = response.body;
-  if (!body) throw new Error("GitHub response body is unavailable.");
-  const length = Number(response.headers.get("content-length"));
-  if (signal.aborted) {
-    void body.cancel().catch(() => {});
-    signal.throwIfAborted();
-  }
-  if (length > maximum) {
-    void body.cancel().catch(() => {});
-    throw new GitHubResourceBoundsError("GitHub response did not fit its bounds.");
-  }
-
-  const reader = body.getReader();
-  const cancel = () => void reader.cancel().catch(() => {});
-  signal.addEventListener("abort", cancel, { once: true });
-  const bytes = new Uint8Array(maximum);
-  let size = 0;
-  try {
-    for (;;) {
-      signal.throwIfAborted();
-      const { value, done } = await reader.read().catch((error) => transportError(signal, error));
-      signal.throwIfAborted();
-      if (done) return bytes.subarray(0, size);
-      if (value.byteLength > maximum - size) {
-        cancel();
-        throw new GitHubResourceBoundsError("GitHub response exceeded its byte limit.");
-      }
-      bytes.set(value, size);
-      size += value.byteLength;
-    }
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
-  }
+  if (!response.body) throw new Error("GitHub response body is unavailable.");
+  const bytes = await readBoundedResponseBytes(response, maximum, signal).catch((error) =>
+    transportError(signal, error),
+  );
+  if (!bytes) throw new GitHubResourceBoundsError("GitHub response exceeded its byte limit.");
+  return bytes;
 }
 
 function decodeUtf8(bytes: Uint8Array) {

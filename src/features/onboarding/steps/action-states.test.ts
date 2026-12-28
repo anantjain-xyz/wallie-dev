@@ -82,7 +82,6 @@ describe("repositoryStepActionState", () => {
 
     const unprepared = repositoryData();
     unprepared.setupHealth.repositorySetup = {
-      configured: false,
       repositoryId: "repo-a",
       status: "not_set_up",
     };

@@ -1,8 +1,6 @@
 import { verifyFactoryRevertPullRequest } from "@/features/github/factory-revert-verification";
-import {
-  factoryResponseHeaders as headers,
-  resolveFactoryRouteContext,
-} from "@/lib/factories/route-context";
+import { factoryActorParams } from "@/lib/factories/actor-params";
+import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
 import {
   factoryRevertCoverageReceiptSchema,
@@ -10,7 +8,8 @@ import {
   factoryRevertRequestSchema,
   factoryRevertTargetSchema,
 } from "@/lib/factory-outcomes/revert-contracts";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 
@@ -19,13 +18,9 @@ type ReceiptSchema =
   | typeof factoryRevertCoverageReceiptSchema
   | typeof factoryRevertRelationshipReceiptSchema;
 
-function failure(status: number, error: string) {
-  return Response.json({ error }, { status, headers });
-}
-
 function rpcFailure(code: string) {
   const status = code === "PT404" ? 404 : factoryErrorStatus(code);
-  return failure(status, "Could not record factory revert evidence.");
+  return privateError("Could not record factory revert evidence.", status);
 }
 
 function reply(
@@ -35,31 +30,24 @@ function reply(
   if (error) return rpcFailure(error.code);
   const result = schema.safeParse(data);
   return result.success
-    ? Response.json(result.data, { headers })
-    : failure(500, "Could not read the revert evidence receipt.");
+    ? privateJson(result.data)
+    : privateError("Could not read the revert evidence receipt.", 500);
 }
 
 export async function POST(request: Request, { params }: Context) {
   const context = await resolveFactoryRouteContext(params);
   if (!context.ok) return context.response;
-  if (new URL(request.url).search) return failure(400, "Unexpected revert evidence query.");
+  if (new URL(request.url).search) return privateError("Unexpected revert evidence query.", 400);
 
-  const raw = await readBoundedJsonBody(request, 4096);
-  if (!raw.ok) {
-    if (raw.code === "request_too_large") return failure(413, "The request is too large.");
-    if (raw.code === "unsupported_media_type")
-      return failure(415, "Send the request as application/json.");
-    return failure(400, "Invalid revert evidence command.");
-  }
-  const command = factoryRevertRequestSchema.safeParse(raw.body);
-  if (!command.success) return failure(400, "Invalid revert evidence command.");
+  const command = await readPrivateCommand(request, factoryRevertRequestSchema, 4096, {
+    tooLarge: "The request is too large.",
+    notJson: "Send the request as application/json.",
+    invalid: "Invalid revert evidence command.",
+  });
+  if (!command.ok) return command.response;
 
   const admin = createSupabaseAdminClient();
-  const scope = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
-  };
+  const scope = factoryActorParams(context);
   const input = command.data;
   if (input.action === "coverage") {
     return reply(
@@ -112,7 +100,7 @@ export async function POST(request: Request, { params }: Context) {
   if (error) return rpcFailure(error.code);
   const target = factoryRevertTargetSchema.safeParse(data);
   if (!target.success || target.data.mergeId !== input.originalMergeId) {
-    return failure(500, "Could not read the original merge evidence.");
+    return privateError("Could not read the original merge evidence.", 500);
   }
   const verification = await verifyFactoryRevertPullRequest({
     target: target.data,
@@ -121,8 +109,8 @@ export async function POST(request: Request, { params }: Context) {
   });
   if (!verification.ok) {
     return verification.code === "unverified"
-      ? failure(422, "GitHub did not confirm an eligible merged revert pull request.")
-      : failure(503, "GitHub verification is unavailable.");
+      ? privateError("GitHub did not confirm an eligible merged revert pull request.", 422)
+      : privateError("GitHub verification is unavailable.", 503);
   }
   return reply(
     factoryRevertRelationshipReceiptSchema,

@@ -255,10 +255,8 @@ function SessionWalliePanelContent({
   const [realtimeReady, setRealtimeReady] = useState(false);
   const { recovery, connection: connectionState, sources } = useRealtimeRecovery();
   const [nowMs, setNowMs] = useState(() => Date.parse(renderNow) || Date.now());
-  const sessionIdRef = useRef(session.id);
   const reconcileGenerationRef = useRef(0);
   const messageGenerationRef = useRef(0);
-  const appliedSessionIdRef = useRef(session.id);
   const pagedRunsRef = useRef(false);
   const messageRequestsRef = useRef(
     new Map<
@@ -270,7 +268,6 @@ function SessionWalliePanelContent({
       }
     >(),
   );
-  sessionIdRef.current = session.id;
   const currentStageId = presentation?.currentStage.id;
   const hasActiveRun = runs.some((run) => isWallieRunActiveStatus(run.status));
   const sessionRunBlock = getWallieSessionRunBlock({
@@ -337,8 +334,6 @@ function SessionWalliePanelContent({
   usePublishExecution({
     sessionId: session.id,
     run: summaryRun ?? undefined,
-    connection: connectionState,
-    retryConnection: recovery.retry,
     nowMs,
     stallTimeoutMs: initialData.stallTimeoutMs,
   });
@@ -347,31 +342,10 @@ function SessionWalliePanelContent({
     [initialData.workspaceMembers],
   );
   useEffect(() => {
-    if (appliedSessionIdRef.current === session.id) {
-      setRuns((current) => mergeWallieRuns(current, initialData.runs));
-      if (!pagedRunsRef.current) setNextRunCursor(initialData.nextRunCursor);
-      setLoadedMessageRunIds(
-        (current) => new Set([...current, ...initialData.loadedMessageRunIds]),
-      );
-      return;
-    }
-    appliedSessionIdRef.current = session.id;
-    pagedRunsRef.current = false;
-    reconcileGenerationRef.current += 1;
-    messageGenerationRef.current += 1;
-    messageRequestsRef.current.forEach(({ controller }) => controller.abort());
-    messageRequestsRef.current.clear();
-    noticeAwaitingReload.current = null;
-    setRuns(initialData.runs);
-    setNextRunCursor(initialData.nextRunCursor);
-    setFlashMessage(null);
-    setPendingActionId(null);
-    setExpandedRunId(null);
-    setLoadedMessageRunIds(new Set(initialData.loadedMessageRunIds));
-    setMessageLoadErrorRunIds(new Set());
-    setIsLoadingOlderRuns(false);
-    setOlderRunsError(null);
-  }, [initialData.loadedMessageRunIds, initialData.nextRunCursor, initialData.runs, session.id]);
+    setRuns((current) => mergeWallieRuns(current, initialData.runs));
+    if (!pagedRunsRef.current) setNextRunCursor(initialData.nextRunCursor);
+    setLoadedMessageRunIds((current) => new Set([...current, ...initialData.loadedMessageRunIds]));
+  }, [initialData.loadedMessageRunIds, initialData.nextRunCursor, initialData.runs]);
 
   useEffect(() => {
     const active = runs.some((run) => run.isActive);
@@ -533,10 +507,9 @@ function SessionWalliePanelContent({
   }, [session.id]);
 
   const reconcileLatestRuns = useEffectEvent(async (signal: AbortSignal) => {
-    const requestSessionId = session.id;
     const generation = ++reconcileGenerationRef.current;
     const notice = noticeAwaitingReload.current;
-    const response = await fetch(`/api/sessions/${requestSessionId}/runs`, {
+    const response = await fetch(`/api/sessions/${session.id}/runs`, {
       signal,
       cache: "no-store",
     });
@@ -546,12 +519,7 @@ function SessionWalliePanelContent({
       | null;
     if (!response.ok || !payload || !("runs" in payload))
       throw new Error("Could not refresh run history.");
-    if (
-      signal.aborted ||
-      sessionIdRef.current !== requestSessionId ||
-      generation !== reconcileGenerationRef.current
-    )
-      return;
+    if (signal.aborted || generation !== reconcileGenerationRef.current) return;
     setRuns((currentRuns) => mergeWallieRuns(currentRuns, payload.runs));
     if (!pagedRunsRef.current) setNextRunCursor(payload.nextCursor);
     if (notice && noticeAwaitingReload.current === notice) {
@@ -1021,37 +989,39 @@ function SessionWalliePanelContent({
     }
   }, [isLoadingOlderRuns, nextRunCursor, session.id]);
 
+  const runCardProps = (run: WallieRun) => ({
+    actionPending: pendingActionId === run.id,
+    branchName: run.sandboxId
+      ? (run.branchName ??
+        (run.stageSlug ? buildLegacyStageBranchName(session.id, run.stageSlug) : null))
+      : null,
+    cancelLocked: pendingActionId !== null,
+    isExpanded: expandedRunId === run.id,
+    messagesLoaded: loadedMessageRunIds.has(run.id),
+    messagesLoadFailed: messageLoadErrorRunIds.has(run.id),
+    nowMs,
+    onCancel: handleCancelRun,
+    onReconnect: recovery.retry,
+    onRetry: handleRetryRun,
+    onToggle: handleToggleRun,
+    renderNow,
+    retryLocked: pendingActionId !== null || blockingReasonsFor("retry").length > 0,
+    retryStageName: presentation?.currentStage.name,
+    retryDescription: retryDescription(),
+    retryConfiguration,
+    retryUnavailableReason: retryUnavailableNote,
+    run,
+    stallTimeoutMs: initialData.stallTimeoutMs,
+    workspaceId: session.workspaceId,
+  });
+
   const renderHistoryRun = (run: WallieRun, historyLabel?: string) => (
     <WallieRunCard
       key={run.id}
-      actionPending={pendingActionId === run.id}
-      branchName={
-        run.sandboxId
-          ? (run.branchName ??
-            (run.stageSlug ? buildLegacyStageBranchName(session.id, run.stageSlug) : null))
-          : null
-      }
-      cancelLocked={pendingActionId !== null}
+      {...runCardProps(run)}
       compact={!historyLabel}
       connectionState={sources[`history:${run.id}`] ?? "live"}
-      isExpanded={expandedRunId === run.id}
       historyLabel={historyLabel}
-      messagesLoaded={loadedMessageRunIds.has(run.id)}
-      messagesLoadFailed={messageLoadErrorRunIds.has(run.id)}
-      nowMs={nowMs}
-      onCancel={handleCancelRun}
-      onReconnect={recovery.retry}
-      onRetry={handleRetryRun}
-      onToggle={handleToggleRun}
-      renderNow={renderNow}
-      retryLocked={pendingActionId !== null || blockingReasonsFor("retry").length > 0}
-      retryStageName={presentation?.currentStage.name}
-      retryDescription={retryDescription()}
-      retryConfiguration={retryConfiguration}
-      retryUnavailableReason={retryUnavailableNote}
-      run={run}
-      stallTimeoutMs={initialData.stallTimeoutMs}
-      workspaceId={session.workspaceId}
     />
   );
 
@@ -1117,36 +1087,10 @@ function SessionWalliePanelContent({
           <SessionRunSurface>
             <WallieRunCard
               key={summaryRun.id}
-              actionPending={pendingActionId === summaryRun.id}
-              branchName={
-                summaryRun.sandboxId
-                  ? (summaryRun.branchName ??
-                    (summaryRun.stageSlug
-                      ? buildLegacyStageBranchName(session.id, summaryRun.stageSlug)
-                      : null))
-                  : null
-              }
-              cancelLocked={pendingActionId !== null}
+              {...runCardProps(summaryRun)}
               cancelControl={presentation?.stopControl}
               connectionState={connectionState}
-              isExpanded={expandedRunId === summaryRun.id}
               isPrimary
-              messagesLoaded={loadedMessageRunIds.has(summaryRun.id)}
-              messagesLoadFailed={messageLoadErrorRunIds.has(summaryRun.id)}
-              nowMs={nowMs}
-              onCancel={handleCancelRun}
-              onReconnect={recovery.retry}
-              onRetry={handleRetryRun}
-              onToggle={handleToggleRun}
-              renderNow={renderNow}
-              retryLocked={pendingActionId !== null || blockingReasonsFor("retry").length > 0}
-              retryStageName={presentation?.currentStage.name}
-              retryDescription={retryDescription()}
-              retryConfiguration={retryConfiguration}
-              retryUnavailableReason={retryUnavailableNote}
-              run={summaryRun}
-              stallTimeoutMs={initialData.stallTimeoutMs}
-              workspaceId={session.workspaceId}
             />
           </SessionRunSurface>
         ) : (

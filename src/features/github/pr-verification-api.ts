@@ -6,13 +6,14 @@ import {
   deliveryRequirementsSchema,
   type DeliveryRequirements,
 } from "@/lib/delivery-policy/contracts";
+import { readBoundedResponseBytes } from "@/lib/http/bounded-response-body";
 import {
   AUTOMATED_REVIEW_DETAILED_THREAD_LIMIT,
   AUTOMATED_REVIEW_RECENT_COMMENT_LIMIT,
 } from "@/lib/pipeline/automated-review";
 import type { Json } from "@/lib/supabase/database.types";
 
-import { sanitizeLabel } from "./ci-failure-evidence";
+import { errorCodeFromStatus, sanitizeLabel } from "./ci-failure-evidence";
 import { fullDatabaseIdSchema } from "./graphql-ids";
 import { isSelf } from "./review-comment-evidence";
 
@@ -244,43 +245,10 @@ function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): 
   return result.data;
 }
 
-async function readJson(response: Response, signal: AbortSignal) {
-  if (Number(response.headers.get("content-length")) > MAX_RESPONSE_BYTES) {
-    void response.body?.cancel().catch(() => undefined);
-    throw new PrVerificationApiError("github_invalid_response");
-  }
-  const reader = response.body?.getReader();
-  if (!reader) throw new PrVerificationApiError("github_invalid_response");
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  const cancel = () => void reader.cancel().catch(() => undefined);
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    for (;;) {
-      signal.throwIfAborted();
-      const next = await reader.read();
-      signal.throwIfAborted();
-      if (next.done) break;
-      length += next.value.byteLength;
-      if (length > MAX_RESPONSE_BYTES) {
-        cancel();
-        throw new PrVerificationApiError("github_invalid_response");
-      }
-      chunks.push(next.value);
-    }
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes),
-    ) as unknown;
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
-  }
+async function readJson(response: Response, signal: AbortSignal): Promise<unknown> {
+  const bytes = await readBoundedResponseBytes(response, MAX_RESPONSE_BYTES, signal);
+  if (!bytes) throw new PrVerificationApiError("github_invalid_response");
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
 }
 
 const PASSING_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
@@ -444,20 +412,7 @@ export async function collectPrVerification(input: {
           }
           if (response.status !== 200) {
             void response.body?.cancel().catch(() => undefined);
-            const rateLimited =
-              response.status === 429 ||
-              (response.status === 403 &&
-                (response.headers.get("x-ratelimit-remaining") === "0" ||
-                  response.headers.has("retry-after")));
-            throw new PrVerificationApiError(
-              rateLimited
-                ? "github_rate_limited"
-                : [401, 403].includes(response.status)
-                  ? "github_access_denied"
-                  : response.status === 404
-                    ? "github_not_found"
-                    : "github_unavailable",
-            );
+            throw new PrVerificationApiError(errorCodeFromStatus(response));
           }
           const data = await readJson(response, signal);
           signal.throwIfAborted();

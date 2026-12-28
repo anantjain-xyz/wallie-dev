@@ -1,3 +1,4 @@
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
@@ -27,11 +28,7 @@ export async function GET(request: Request, { params }: Context) {
   if (new URL(request.url).search) return failure(400);
   const { data, error } = await createSupabaseAdminClient().rpc(
     "list_factory_monitoring_bindings",
-    {
-      p_workspace_id: context.workspaceId,
-      p_factory_id: context.factoryId,
-      p_actor_user_id: context.access.user.id,
-    },
+    factoryActorParams(context),
   );
   if (error) return failure(factoryErrorStatus(error.code));
   const bindings = monitoringBindingListSchema.safeParse(data);
@@ -52,9 +49,7 @@ export async function POST(request: Request, { params }: Context) {
 
   const input = command.data;
   const actor = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
+    ...factoryActorParams(context),
     p_binding_id: input.bindingId,
   };
   try {

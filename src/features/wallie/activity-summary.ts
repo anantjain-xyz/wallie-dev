@@ -95,7 +95,7 @@ function previewMessage(message: WallieRunMessage) {
   );
 }
 
-/** Keep the session execution summary's startup/progress copy independent of the compact run label. */
+/** The latest step of a running run, or its status label when there is none. */
 export function currentOperationLabel(input: { run: WallieRun; stalled: boolean }): string {
   const status = runStatusLabel(input);
   if (input.stalled || !["running", "started"].includes(input.run.status)) return status;

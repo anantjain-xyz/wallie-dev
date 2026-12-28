@@ -44,8 +44,6 @@ function withoutGitHub(data: WorkspaceOnboardingData) {
   data.setupHealth.githubInstallation = {
     ...data.setupHealth.githubInstallation,
     connected: false,
-    installationId: null,
-    status: "missing",
     targetName: null,
   };
   data.github.installation = null;
@@ -299,10 +297,8 @@ describe("setup check row model", () => {
         configured: false,
         fullName: null,
         repositoryId: null,
-        status: "missing",
       };
       data.setupHealth.repositorySetup = {
-        configured: false,
         repositoryId: null,
         status: "placeholder",
       };
@@ -344,7 +340,6 @@ describe("setup check row model", () => {
         configured: false,
         fullName: null,
         repositoryId: null,
-        status: "missing",
       };
       const row = rowsById(data)["repository-profile"];
 
@@ -400,9 +395,7 @@ describe("setup check row model", () => {
       const data = readyToVerifyData();
       data.setupHealth.defaultPipeline = {
         configured: false,
-        pipelineId: "pipeline-1",
         stageCount: 0,
-        status: "missing",
       };
       const row = rowsById(data).pipeline;
 
@@ -434,7 +427,7 @@ describe("setup check row model", () => {
         skippedSteps: [],
       };
       // A saved key is enough: routing always has the workspace's default row.
-      data.setupHealth.linearKey = { configured: true, status: "present", updatedAt: null };
+      data.setupHealth.linearKey = { configured: true };
 
       expect(rowsById(data).linear).toMatchObject({
         description: "Linear key and status routing are saved.",

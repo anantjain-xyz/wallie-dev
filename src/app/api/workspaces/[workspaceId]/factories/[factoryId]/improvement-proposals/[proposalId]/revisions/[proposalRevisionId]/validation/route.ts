@@ -1,13 +1,11 @@
-import {
-  factoryResponseHeaders as headers,
-  resolveFactoryRouteContext,
-} from "@/lib/factories/route-context";
+import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import { isSameOriginFactoryOAuthPost } from "@/lib/factory-oauth/browser-auth";
 import { factoryImprovementValidationCommandSchema } from "@/lib/factory-proposals/validation-contracts";
 import {
   readFactoryImprovementValidation,
   startFactoryImprovementValidation,
 } from "@/lib/factory-proposals/validation-server";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { wakeWorker } from "@/lib/worker/wake";
@@ -23,7 +21,7 @@ export async function GET(request: Request, context: ProposalRevisionRouteContex
 
 export async function POST(request: Request, context: ProposalRevisionRouteContext) {
   if (!isSameOriginFactoryOAuthPost(request)) {
-    return validationError("Send this request from Wallie.", 403);
+    return privateError("Send this request from Wallie.", 403);
   }
   return handleRequest(request, context, "start");
 }
@@ -36,7 +34,7 @@ async function handleRequest(
   try {
     const revision = proposalRevisionScopeSchema.safeParse(await params);
     if (!revision.success) {
-      return validationError("Provide a valid improvement proposal and revision ID.", 400);
+      return privateError("Provide a valid improvement proposal and revision ID.", 400);
     }
     const context = await resolveFactoryRouteContext(params);
     if (!context.ok) return context.response;
@@ -54,18 +52,15 @@ async function handleRequest(
         client: createSupabaseAdminClient(),
       });
       return validation
-        ? Response.json({ validation }, { headers })
-        : validationError("No comparison is available for this proposal revision.", 404);
+        ? privateJson({ validation })
+        : privateError("No comparison is available for this proposal revision.", 404);
     }
 
     const limit = await enforceRateLimit(
       "improvementProposals",
       `${context.workspaceId}:${context.access.user.id}`,
     );
-    if (limit.response) {
-      limit.response.headers.set("Cache-Control", headers["Cache-Control"]);
-      return limit.response;
-    }
+    if (limit.response) return limit.response;
     const command = await readBenchmarkCommand(
       request,
       factoryImprovementValidationCommandSchema,
@@ -79,39 +74,35 @@ async function handleRequest(
       command.data,
     );
     if (!replay) await wakeWorker();
-    return Response.json({ validation }, { status: replay ? 200 : 201, headers });
+    return privateJson({ validation }, replay ? 200 : 201);
   } catch (error) {
     return validationFailure(error);
   }
-}
-
-function validationError(error: string, status: number) {
-  return Response.json({ error }, { status, headers });
 }
 
 function validationFailure(error: unknown) {
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
   switch (code) {
     case "42501":
-      return validationError("Only a factory manager can access proposal validation.", 403);
+      return privateError("Only a factory manager can access proposal validation.", 403);
     case "P0002":
     case "PT404":
-      return validationError("The proposal revision or its comparison is unavailable.", 404);
+      return privateError("The proposal revision or its comparison is unavailable.", 404);
     case "P0011":
     case "PT409":
-      return validationError(
+      return privateError(
         "The proposal, active base, or comparison changed. Reload and retry.",
         409,
       );
     case "PT412":
-      return validationError("Select currently qualified Workerd benchmark configurations.", 412);
+      return privateError("Select currently qualified Workerd benchmark configurations.", 412);
     case "22023":
     case "PT422":
-      return validationError(
+      return privateError(
         "Review the exact suites, scorer, candidates, and acceptance thresholds.",
         422,
       );
     default:
-      return validationError("Could not process the proposal comparison.", 500);
+      return privateError("Could not process the proposal comparison.", 500);
   }
 }

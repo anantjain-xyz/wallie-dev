@@ -3,40 +3,19 @@ import type { z } from "zod";
 import { errorCode } from "@/lib/error-code";
 import { factoryResponseHeaders as headers } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
 
-export async function readBenchmarkCommand<T>(
+export function readBenchmarkCommand<T>(
   request: Request,
   schema: z.ZodType<T>,
   validationMessage: string,
   maxBodyBytes = 256 * 1024,
 ) {
-  const raw = await readBoundedJsonBody(request, maxBodyBytes);
-  if (!raw.ok && raw.code === "request_too_large") {
-    return {
-      ok: false as const,
-      response: Response.json(
-        { error: "The benchmark request is too large." },
-        { status: 413, headers },
-      ),
-    };
-  }
-  if (!raw.ok && raw.code === "unsupported_media_type") {
-    return {
-      ok: false as const,
-      response: Response.json(
-        { error: "Send the benchmark request as JSON." },
-        { status: 415, headers },
-      ),
-    };
-  }
-  const command = schema.safeParse(raw.ok ? raw.body : null);
-  return command.success
-    ? { ok: true as const, data: command.data }
-    : {
-        ok: false as const,
-        response: Response.json({ error: validationMessage }, { status: 400, headers }),
-      };
+  return readPrivateCommand(request, schema, maxBodyBytes, {
+    tooLarge: "The benchmark request is too large.",
+    notJson: "Send the benchmark request as JSON.",
+    invalid: validationMessage,
+  });
 }
 
 export function benchmarkMutationFailure(resource: "suite" | "task", error: unknown) {

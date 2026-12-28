@@ -271,9 +271,6 @@ function applySettingsPatch(context: SettingsContext, patch: FactorySettingsPatc
     case "agent":
       source.agent = patch.agent;
       break;
-    case "sandbox-provider":
-      source.sandboxProvider = patch.provider;
-      break;
     case "execution-policy":
       metadata.executionPolicy = { id: randomUUID(), requirements: patch.requirements };
       source.executionPolicy = metadata.executionPolicy.id;

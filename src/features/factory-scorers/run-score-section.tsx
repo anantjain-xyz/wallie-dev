@@ -262,10 +262,7 @@ function RunScoresPanel({
   );
 }
 
-const attemptId = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const attemptId = z.string().uuid().toLowerCase();
 
 export async function RunScoreSection({
   workspaceSlug,

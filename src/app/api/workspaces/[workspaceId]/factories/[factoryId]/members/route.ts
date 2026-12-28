@@ -8,6 +8,7 @@ import {
   revokeFactoryMembership,
   revokeFactoryMembershipSchema,
 } from "@/lib/factories/scope";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById, type WorkspaceAccessContext } from "@/lib/workspaces/access";
 
@@ -21,26 +22,21 @@ type ResolvedContext =
       workspaceId: string;
     };
 
-const headers = { "Cache-Control": "private, no-store" };
 const uuidSchema = z.string().uuid();
-
-function errorResponse(error: string, status: number): Response {
-  return Response.json({ error }, { status, headers });
-}
 
 async function resolveContext(params: RouteContext["params"]): Promise<ResolvedContext> {
   const { factoryId, workspaceId } = await params;
   if (!uuidSchema.safeParse(workspaceId).success || !uuidSchema.safeParse(factoryId).success) {
-    return { ok: false, response: errorResponse("Invalid factory id.", 400) };
+    return { ok: false, response: privateError("Invalid factory id.", 400) };
   }
   const access = await requireWorkspaceAccessById(workspaceId);
-  if (!access.ok) return { ok: false, response: errorResponse(access.error, access.status) };
+  if (!access.ok) return { ok: false, response: privateError(access.error, access.status) };
   return { access, factoryId, ok: true, workspaceId };
 }
 
 function membershipFailure(error: unknown, verb: "save" | "remove") {
   const code = errorCode(error);
-  return errorResponse(
+  return privateError(
     code === "P0011"
       ? "Restore the factory before changing access."
       : code === "23514"
@@ -56,7 +52,7 @@ export async function POST(request: Request, { params }: RouteContext): Promise<
 
   const body = grantFactoryMembershipSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) {
-    return errorResponse("Provide a workspace member id and a manager or member role.", 400);
+    return privateError("Provide a workspace member id and a manager or member role.", 400);
   }
 
   try {
@@ -67,7 +63,7 @@ export async function POST(request: Request, { params }: RouteContext): Promise<
       memberId: body.data.memberId,
       role: body.data.role,
     });
-    return Response.json({ membership }, { status: 201, headers });
+    return privateJson({ membership }, 201);
   } catch (error) {
     return membershipFailure(error, "save");
   }
@@ -78,7 +74,7 @@ export async function DELETE(request: Request, { params }: RouteContext): Promis
   if (!context.ok) return context.response;
 
   const body = revokeFactoryMembershipSchema.safeParse(await request.json().catch(() => null));
-  if (!body.success) return errorResponse("Provide a workspace member id.", 400);
+  if (!body.success) return privateError("Provide a workspace member id.", 400);
 
   try {
     const membership = await revokeFactoryMembership(createSupabaseAdminClient(), {
@@ -88,7 +84,7 @@ export async function DELETE(request: Request, { params }: RouteContext): Promis
       memberId: body.data.memberId,
       reason: body.data.reason ?? null,
     });
-    return Response.json({ membership }, { headers });
+    return privateJson({ membership });
   } catch (error) {
     return membershipFailure(error, "remove");
   }

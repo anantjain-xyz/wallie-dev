@@ -123,10 +123,7 @@ export async function POST(request: Request, { params }: Params) {
   if (!user) return failure("unauthenticated", "Unauthorized.");
   // Every accepted message queues a model turn the workspace pays for.
   const gated = await enforceRateLimit("botMessages", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", headers["Cache-Control"]);
-    return gated.response;
-  }
+  if (gated.response) return gated.response;
   const { data, error } = await supabase.rpc("post_bot_message", {
     p_bot_id: botId.data,
     p_body_md: input.data.body,

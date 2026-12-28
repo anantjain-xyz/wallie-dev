@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { Tables } from "@/lib/supabase/database.types";
+
 export const CURRENT_WALLIE_SKILL_VERSION = 8;
 export const REPOSITORY_SETUP_PR_RESULT_HEADER = "X-Wallie-Setup-PR-Result";
 
@@ -29,6 +31,34 @@ export type RepositoryOnboardingState = {
   status: RepositoryOnboardingStatus;
   updatedAt: string | null;
 };
+
+export type RepositoryOnboardingRow = Pick<
+  Tables<"repository_onboarding_status">,
+  | "conflict_report"
+  | "installed_skill_version"
+  | "setup_pr_number"
+  | "setup_pr_url"
+  | "status"
+  | "updated_at"
+>;
+
+export function mapRepositoryOnboardingRow(
+  row: RepositoryOnboardingRow | null | undefined,
+  repositoryId: string,
+): RepositoryOnboardingState {
+  return {
+    conflictReport: Array.isArray(row?.conflict_report)
+      ? (row.conflict_report as RepositoryOnboardingConflict[])
+      : [],
+    githubRepositoryId: repositoryId,
+    installedSkillVersion: row?.installed_skill_version ?? null,
+    setupPrNumber: row?.setup_pr_number ?? null,
+    setupPrUrl: row?.setup_pr_url ?? null,
+    // A newer release can store a status this one does not know.
+    status: REPOSITORY_ONBOARDING_STATUSES.find((status) => status === row?.status) ?? "not_set_up",
+    updatedAt: row?.updated_at ?? null,
+  };
+}
 
 export type RepositoryOnboardingResponse = {
   onboarding: RepositoryOnboardingState;

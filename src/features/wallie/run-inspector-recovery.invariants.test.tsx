@@ -82,7 +82,6 @@ const FOCUS: { status?: Run["status"]; state: Partial<State> }[] = [
 const recoveryOf = (state: State): Recovery => ({
   metadataAvailable: state.metadataAvailable,
   sourceRecoveryRequired: state.source,
-  retryCheckpointAvailable: null,
   queue: {
     state: state.queue,
     status: null,
@@ -94,17 +93,10 @@ const recoveryOf = (state: State): Recovery => ({
       ? null
       : {
           status: state.publication,
-          deadlineAt: now,
           deadlineExpired: state.deadlineExpired,
-          nextAttemptAt: now,
-          attemptCount: 1,
-          leaseExpiresAt: null,
         },
   worker: {
     state: state.worker,
-    deadlineAt: earlier,
-    dispatchedAt: earlier,
-    executionStartedAt: null,
   },
   activity: { state: state.activity, observedAt: earlier, thresholdMs: 300_000 },
 });

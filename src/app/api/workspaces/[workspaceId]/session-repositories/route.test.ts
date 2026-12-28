@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocked = vi.hoisted(() => ({
   loadActiveFactoryExecution: vi.fn(),
   loadBrowserSessionFactories: vi.fn(),
-  loadDefaultPipelineForWorkspace: vi.fn(),
+  loadPipelineWithStages: vi.fn(),
   loadSessionRepositoryOptionsWithPrimary: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
 }));
@@ -30,7 +30,7 @@ vi.mock("@/lib/workspaces/access", () => ({
 }));
 
 vi.mock("@/lib/pipeline/stages", () => ({
-  loadDefaultPipelineForWorkspace: mocked.loadDefaultPipelineForWorkspace,
+  loadPipelineWithStages: mocked.loadPipelineWithStages,
 }));
 
 import { GET } from "./route";
@@ -38,6 +38,10 @@ import { GET } from "./route";
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 const DEFAULT_FACTORY_ID = "00000000-0000-4000-8000-000000000009";
 const BENCH_FACTORY_ID = "00000000-0000-4000-8000-000000000010";
+
+function factoryRequest(factoryId = DEFAULT_FACTORY_ID) {
+  return new Request(`http://localhost?factoryId=${factoryId}`);
+}
 
 function routeContext(workspaceId = WORKSPACE_ID) {
   return { params: Promise.resolve({ workspaceId }) };
@@ -80,7 +84,7 @@ describe("session repositories route", () => {
       .mockResolvedValue([
         { id: DEFAULT_FACTORY_ID, isDefault: true, name: "Default factory", status: "active" },
       ]);
-    mocked.loadDefaultPipelineForWorkspace.mockResolvedValue({
+    mocked.loadPipelineWithStages.mockResolvedValue({
       id: "pipeline-1",
       isDefault: true,
       name: "Default",
@@ -111,13 +115,15 @@ describe("session repositories route", () => {
       ],
     });
 
-    const response = await GET(new Request("http://localhost"), routeContext());
+    const response = await GET(factoryRequest(), routeContext());
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({
       canAutoApprovePlanStage: true,
       defaultGithubRepositoryId: "repo-primary",
+      factoryId: DEFAULT_FACTORY_ID,
+      linearIssueLinking: true,
       pipelineId: "pipeline-1",
       repositoryOptions: [
         { fullName: "acme/primary", id: "repo-primary" },
@@ -157,10 +163,11 @@ describe("session repositories route", () => {
       BENCH_FACTORY_ID,
     );
     expect(mocked.loadSessionRepositoryOptionsWithPrimary).not.toHaveBeenCalled();
-    expect(mocked.loadDefaultPipelineForWorkspace).not.toHaveBeenCalled();
+    expect(mocked.loadPipelineWithStages).not.toHaveBeenCalled();
   });
 
   it.each([
+    ["", 400],
     ["all", 400],
     [`${BENCH_FACTORY_ID}&factoryId=${DEFAULT_FACTORY_ID}`, 400],
     [BENCH_FACTORY_ID, 404],
@@ -187,7 +194,6 @@ describe("session repositories route", () => {
       ],
     ],
     [[{ id: "repo-alternate", full_name: "acme/alternate" }]],
-    [[]],
   ])("projects only the active writable repository rows %j", async (repositories) => {
     const supabase = grantAccess();
     const pinnedQuery = {
@@ -200,7 +206,7 @@ describe("session repositories route", () => {
     supabase.from.mockReturnValue(pinnedQuery);
     mocked.loadActiveFactoryExecution.mockResolvedValueOnce({
       canonicalDigest: "a".repeat(64),
-      factoryId: "factory-1",
+      factoryId: DEFAULT_FACTORY_ID,
       implementationAgent: { agentId: "configured-agent" },
       pipelineId: "compiled-pipeline",
       repositoryId: "repo-pinned",
@@ -212,7 +218,7 @@ describe("session repositories route", () => {
       ],
     });
 
-    const response = await GET(new Request("http://localhost"), routeContext());
+    const response = await GET(factoryRequest(), routeContext());
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -220,6 +226,8 @@ describe("session repositories route", () => {
       canDraftSpecification: true,
       defaultGithubRepositoryId: "repo-pinned",
       factoryDefinitionDigest: "a".repeat(64),
+      factoryId: DEFAULT_FACTORY_ID,
+      linearIssueLinking: true,
       pipelineId: "compiled-pipeline",
       repositoryOptions: repositories.map(({ id, full_name }) => ({ id, fullName: full_name })),
       stageOptions: [
@@ -230,9 +238,10 @@ describe("session repositories route", () => {
     expect(mocked.loadActiveFactoryExecution).toHaveBeenCalledExactlyOnceWith(
       supabase,
       WORKSPACE_ID,
+      DEFAULT_FACTORY_ID,
     );
     expect(mocked.loadSessionRepositoryOptionsWithPrimary).not.toHaveBeenCalled();
-    expect(mocked.loadDefaultPipelineForWorkspace).not.toHaveBeenCalled();
+    expect(mocked.loadPipelineWithStages).not.toHaveBeenCalled();
     expect(supabase.from.mock.calls).toEqual([["github_repositories"], ["renamed_plan_stages"]]);
     expect(pinnedQuery.in).toHaveBeenCalledWith("id", ["repo-pinned", "repo-alternate"]);
   });
@@ -248,14 +257,14 @@ describe("session repositories route", () => {
       const repositories = {
         eq: () => repositories,
         in: () => repositories,
-        order: async () => ({ data: [], error: null }),
+        order: async () => ({ data: [{ id: "repo-pinned", full_name: "a/b" }], error: null }),
       };
       supabase.from.mockImplementation((table) => ({
         select: () => (table === "workspace_members" ? members : repositories),
       }));
       mocked.loadActiveFactoryExecution.mockResolvedValueOnce({
         canonicalDigest: "a".repeat(64),
-        factoryId: "factory-1",
+        factoryId: DEFAULT_FACTORY_ID,
         pipelineId: "compiled-pipeline",
         repositoryId: "repo-pinned",
         stages: [
@@ -263,7 +272,7 @@ describe("session repositories route", () => {
         ],
       });
 
-      const response = await GET(new Request("http://localhost"), routeContext());
+      const response = await GET(factoryRequest(), routeContext());
 
       expect((await response.json()).canAutoApprovePlanStage).toBe(canAutoApprovePlanStage);
     },
@@ -287,7 +296,7 @@ describe("session repositories route", () => {
         const repositories = {
           eq: () => repositories,
           in: () => repositories,
-          order: async () => ({ data: [], error: null }),
+          order: async () => ({ data: [{ id: "repo-pinned", full_name: "a/b" }], error: null }),
         };
         const renamed = {
           eq: vi.fn(() => renamed),
@@ -309,7 +318,7 @@ describe("session repositories route", () => {
             stages,
           });
         } else {
-          mocked.loadDefaultPipelineForWorkspace.mockResolvedValueOnce({
+          mocked.loadPipelineWithStages.mockResolvedValueOnce({
             id: "pipeline-1",
             stages,
           });
@@ -318,7 +327,7 @@ describe("session repositories route", () => {
             repositoryOptions: [],
           });
         }
-        const response = await GET(new Request("http://localhost"), routeContext());
+        const response = await GET(factoryRequest(), routeContext());
         expect(renamed.eq).toHaveBeenCalledExactlyOnceWith("pipeline_id", "pipeline-1");
         const { canAutoApprovePlanStage, renamedPlanStageId } = await response.json();
         return { canAutoApprovePlanStage, renamedPlanStageId };
@@ -355,7 +364,10 @@ describe("session repositories route", () => {
         select: vi.fn(() => repos),
         eq: vi.fn(() => repos),
         in: vi.fn(() => repos),
-        order: vi.fn(async () => ({ data: [], error: null })),
+        order: vi.fn(async () => ({
+          data: [{ id: "repo-pinned", full_name: "a/b" }],
+          error: null,
+        })),
         maybeSingle: vi.fn(async () => ({ data: null, error: null })),
       };
       const review = {
@@ -384,7 +396,7 @@ describe("session repositories route", () => {
       mocked.loadActiveFactoryExecution.mockResolvedValueOnce({
         activationNumber: 7,
         canonicalDigest: "a".repeat(64),
-        factoryId: "factory-1",
+        factoryId: DEFAULT_FACTORY_ID,
         pipelineId: "compiled-pipeline",
         repositoryId: "repo-pinned",
         stages: [{ id: stageId, slug: "compile", name: "Compile", description: "" }],
@@ -394,13 +406,13 @@ describe("session repositories route", () => {
         },
       });
 
-      const response = await GET(new Request("http://localhost"), routeContext());
+      const response = await GET(factoryRequest(), routeContext());
       expect(response.status).toBe(200);
       const body = await response.json();
       if (role === "admin") {
         expect(review.eq.mock.calls).toEqual([
           ["workspace_id", WORKSPACE_ID],
-          ["factory_id", "factory-1"],
+          ["factory_id", DEFAULT_FACTORY_ID],
           ["activation_number", 7],
         ]);
         expect(body.routingOverrideOptions).toEqual({
@@ -435,7 +447,10 @@ describe("session repositories route", () => {
       const read = async () =>
         table === failing
           ? { data: null, error: { code: "42501", message } }
-          : { data: table === "github_repositories" ? [] : null, error: null };
+          : {
+              data: table === "github_repositories" ? [{ id: "repo", full_name: "a/b" }] : null,
+              error: null,
+            };
       const query = {
         eq: () => query,
         in: () => query,
@@ -452,7 +467,7 @@ describe("session repositories route", () => {
     if (pinned) {
       mocked.loadActiveFactoryExecution.mockResolvedValueOnce({
         activationNumber: 7,
-        factoryId: "factory-1",
+        factoryId: DEFAULT_FACTORY_ID,
         modelRouting: { rules: [], taskClasses: [] },
         pipelineId: "compiled-pipeline",
         repositoryId: "repo-pinned",
@@ -460,7 +475,7 @@ describe("session repositories route", () => {
       });
     }
 
-    const response = await GET(new Request("http://localhost"), routeContext());
+    const response = await GET(factoryRequest(), routeContext());
 
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toEqual({
@@ -475,11 +490,13 @@ describe("session repositories route", () => {
       repositoryOptions: [],
     });
 
-    const response = await GET(new Request("http://localhost"), routeContext());
+    const response = await GET(factoryRequest(), routeContext());
 
     await expect(response.json()).resolves.toEqual({
       canAutoApprovePlanStage: true,
       defaultGithubRepositoryId: null,
+      factoryId: DEFAULT_FACTORY_ID,
+      linearIssueLinking: true,
       pipelineId: "pipeline-1",
       repositoryOptions: [],
       stageOptions: [
@@ -488,21 +505,40 @@ describe("session repositories route", () => {
     });
   });
 
-  it("returns an empty stage set when the workspace has no default pipeline", async () => {
+  it("refuses a factory without pipeline stages", async () => {
     grantAccess(null);
-    mocked.loadDefaultPipelineForWorkspace.mockResolvedValue(null);
+    mocked.loadPipelineWithStages.mockResolvedValue(null);
     mocked.loadSessionRepositoryOptionsWithPrimary.mockResolvedValue({
       primaryGithubRepositoryId: null,
       repositoryOptions: [],
     });
 
-    const response = await GET(new Request("http://localhost"), routeContext());
+    const response = await GET(factoryRequest(), routeContext());
 
-    await expect(response.json()).resolves.toEqual({
-      defaultGithubRepositoryId: null,
-      pipelineId: null,
-      repositoryOptions: [],
-      stageOptions: [],
+    expect(response.status).toBe(422);
+    await expect(response.json()).resolves.toMatchObject({ code: "factory_pipeline_unavailable" });
+  });
+
+  it("refuses a published definition without a usable repository", async () => {
+    const supabase = grantAccess();
+    const query = {
+      eq: () => query,
+      in: () => query,
+      order: async () => ({ data: [], error: null }),
+      select: () => query,
+    };
+    supabase.from.mockReturnValue(query);
+    mocked.loadActiveFactoryExecution.mockResolvedValueOnce({
+      factoryId: DEFAULT_FACTORY_ID,
+      repositoryId: "repo-pinned",
+      stages: [],
+    });
+
+    const response = await GET(factoryRequest(), routeContext());
+
+    expect(response.status).toBe(422);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "factory_repository_unavailable",
     });
   });
 
@@ -513,7 +549,7 @@ describe("session repositories route", () => {
       status: 404,
     });
 
-    const response = await GET(new Request("http://localhost"), routeContext());
+    const response = await GET(factoryRequest(), routeContext());
 
     expect(response.status).toBe(404);
     expect(mocked.loadSessionRepositoryOptionsWithPrimary).not.toHaveBeenCalled();

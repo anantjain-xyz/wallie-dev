@@ -26,7 +26,6 @@ export function buildRepositorySetupHealth(
       configured: Boolean(usableSelectedRepository),
       fullName: usableSelectedRepository?.fullName ?? null,
       repositoryId: usableSelectedRepository?.id ?? null,
-      status: usableSelectedRepository ? "ready" : "missing",
     },
     primaryRepositoryProfile: {
       configured: primaryProfileMatchesSelected,
@@ -34,10 +33,8 @@ export function buildRepositorySetupHealth(
       repositoryId: primaryProfileMatchesSelected
         ? (primaryProfile?.githubRepositoryId ?? null)
         : null,
-      status: primaryProfileMatchesSelected ? "ready" : "missing",
     },
     repositorySetup: {
-      configured: selectedRepositorySetup?.status === "ready",
       repositoryId:
         selectedRepositorySetup?.githubRepositoryId ?? usableSelectedRepository?.id ?? null,
       status: selectedRepositorySetup?.status ?? "placeholder",
@@ -58,11 +55,7 @@ export function applyGitHubSetupHealth(
     ...health,
     githubInstallation: {
       connected: Boolean(github.installation && !github.installation.suspended),
-      installationId: github.installation?.installationId ?? null,
-      status: github.installation ? "present" : "missing",
-      suspended: github.installation?.suspended ?? null,
       targetName: github.installation?.targetName ?? null,
-      updatedAt: github.installation?.updatedAt ?? null,
     },
     ...buildRepositorySetupHealth(github, selectedGithubRepositoryId),
   };

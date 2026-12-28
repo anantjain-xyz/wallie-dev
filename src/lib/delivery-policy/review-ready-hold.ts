@@ -43,16 +43,8 @@ export const reviewReadyHoldUpdateSchema = z
     expectedRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     holdUntilReviewReady: z.boolean(),
     settleTimeoutSeconds,
-    /**
-     * Omitted by clients that predate automatic repair: the saved opt-in is
-     * then kept while the hold stays on (and always cleared with it).
-     */
-    autoRepairCi: z.boolean().optional(),
-    /**
-     * Omitted by clients that predate automated-review repair: kept like
-     * `autoRepairCi`. Sent only together with `autoRepairCi`.
-     */
-    autoRepairReviewComments: z.boolean().optional(),
+    autoRepairCi: z.boolean(),
+    autoRepairReviewComments: z.boolean(),
   })
   .strict()
   .refine((update) => !update.autoRepairCi || update.holdUntilReviewReady, {
@@ -63,14 +55,7 @@ export const reviewReadyHoldUpdateSchema = z
     message:
       "Automatic review-comment repair requires holding review until the pull request is ready.",
     path: ["autoRepairReviewComments"],
-  })
-  .refine(
-    (update) => update.autoRepairReviewComments === undefined || update.autoRepairCi !== undefined,
-    {
-      message: "Send the CI repair setting together with the review-comment repair setting.",
-      path: ["autoRepairCi"],
-    },
-  );
+  });
 
 export function defaultReviewReadyHoldSetting(pipelineId: string): ReviewReadyHoldSetting {
   return {

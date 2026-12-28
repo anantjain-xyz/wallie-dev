@@ -1,3 +1,4 @@
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   createServicePrincipalSchema,
   factoryExecutionAuthorityPageSchema,
@@ -64,9 +65,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   const { data: principal, error } = await createSupabaseAdminClient()
     .rpc("create_service_principal", {
-      p_workspace_id: context.workspaceId,
-      p_factory_id: context.factoryId,
-      p_actor_user_id: context.access.user.id,
+      ...factoryActorParams(context),
       p_name: command.data.name,
       p_slug: command.data.slug,
     })

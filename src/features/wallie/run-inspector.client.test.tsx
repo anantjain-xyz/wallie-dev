@@ -33,9 +33,8 @@ const recovery: RunCatalogRecovery = {
   queue: { state: "current", status: "success", attemptCount: 4, scheduledAt: null },
   publication: null,
   sourceRecoveryRequired: false,
-  retryCheckpointAvailable: false,
   activity: { state: "unknown", observedAt: now, thresholdMs: 900_000 },
-  worker: { state: "unobserved", deadlineAt: null, dispatchedAt: null, executionStartedAt: null },
+  worker: { state: "unobserved" },
 };
 const run: WorkspaceRunCatalogItem = {
   id: "00000000-0000-4000-8000-000000000002",
@@ -751,11 +750,7 @@ describe("RunInspector", () => {
         ...recovery,
         publication: {
           status: "pending",
-          deadlineAt: now,
           deadlineExpired: false,
-          nextAttemptAt: now,
-          attemptCount: 2,
-          leaseExpiresAt: null,
         },
       },
     });

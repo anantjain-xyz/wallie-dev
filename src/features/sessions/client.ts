@@ -114,24 +114,19 @@ export type UpdateSessionTitleInput = {
   title: string;
 };
 
-export type SessionRepositoryOptionsResult = {
+export type ScopedSessionRepositoryOptionsResult = {
   canAutoApprovePlanStage?: boolean;
   canDraftSpecification?: boolean;
   defaultGithubRepositoryId: string | null;
   factoryDefinitionDigest?: string;
-  factoryId?: string;
-  linearIssueLinking?: boolean;
+  factoryId: string;
+  linearIssueLinking: boolean;
   pipelineId: string | null;
   /** The plan stage, once its slug is no longer "plan". */
   renamedPlanStageId?: string;
   repositoryOptions: SessionRepositoryOption[];
   routingOverrideOptions?: RoutingOverrideOptions;
   stageOptions: SessionCreationStageOption[];
-};
-
-export type ScopedSessionRepositoryOptionsResult = SessionRepositoryOptionsResult & {
-  factoryId: string;
-  linearIssueLinking: boolean;
 };
 
 export type SessionCreationFactory = { id: string; name: string };

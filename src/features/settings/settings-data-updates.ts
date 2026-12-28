@@ -52,11 +52,6 @@ export function updateSecretsInSettingsData(
       ...currentData.setupHealth,
       linearKey: {
         configured: Boolean(linearSecret),
-        status: linearSecret ? "present" : "missing",
-        updatedAt: linearSecret?.updatedAt ?? null,
-      },
-      workspaceSecrets: {
-        configuredKeys: [...new Set(secrets.map((secret) => secret.key))].sort(),
       },
     },
     workspaceSecrets: secrets,
@@ -82,7 +77,6 @@ export function updateAgentConfigInSettingsData<Data extends SetupData>(
       agentConfig: {
         configured: configuredKeys.length > 0,
         configuredKeys,
-        status: configuredKeys.length > 0 ? "present" : "missing",
         values: agentConfig,
       },
     },

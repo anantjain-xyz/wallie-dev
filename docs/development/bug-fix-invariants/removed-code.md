@@ -122,6 +122,13 @@ How to read this: [README](README.md).
 - Outcome: **no-test**
 - Reason: deb2bcdfe (#145) moved these rows out of github-connection-panel.tsx. Their successor, the repository list in src/features/onboarding/steps/repository-checklist.tsx, still sets a description beside a "Use this repository" button, now in a column on phones and a row without wrapping from the sm breakpoint. Whether the button keeps its own column is computed only by a browser layout engine; jsdom has none, and asserting the class names would only repeat the markup.
 
+### 323899aa-5: Membership lookup error returned workspace not found
+
+- Fix: [`323899aa`](https://github.com/anantjain-xyz/wallie-dev/commit/323899aa7fad6cfe707d7ef9e5c98a643cd9b2cb) ([#1148](https://github.com/anantjain-xyz/wallie-dev/pull/1148))
+- Root cause: query-error-ignored
+- Outcome: **no-test**
+- Reason: Cursor credentials are saved per user, so starting a sign-in no longer takes a workspace and has no membership to look up.
+
 ### 3f265866-1: A web font is downloaded but never applied
 
 - Fix: [`3f265866`](https://github.com/anantjain-xyz/wallie-dev/commit/3f265866bb13b0f982233828a8600c2d900cc7d5) ([#206](https://github.com/anantjain-xyz/wallie-dev/pull/206))

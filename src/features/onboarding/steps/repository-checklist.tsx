@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { CheckIcon } from "@/components/shared/icons/check-icon";
@@ -11,13 +11,14 @@ import {
   RepositoryMetadata,
   RepositorySetupStatus,
   hasCurrentWallieSkills,
-  type useRepositorySetupActions,
+  useRepositorySetupActions,
 } from "@/features/repositories/repository-setup-controls";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import { cn } from "@/lib/utils";
 
 import type { RepositoryChecklistItemState } from "./repository-checklist-model";
+import type { OnboardingStepProps } from "./types";
 
 const itemStateLabel: Partial<Record<RepositoryChecklistItemState, string>> = {
   attention: "Needs attention",
@@ -290,25 +291,37 @@ export function wallieSkillsSummary(repository: WorkspaceGitHubRepository): Reac
   }
 }
 
-/** The actions for the selected repository's Wallie skills, one state at a time. */
+/**
+ * The actions for the selected repository's Wallie skills, one state at a time. Stays mounted
+ * while there is nothing to show, because it owns the setup requests.
+ */
 export function WallieSkillsActions({
-  actions,
   canManage,
-  confirmManual,
   emphasis,
   message,
-  onConfirmManualChange,
+  onChange,
+  onMessage,
+  onPendingChange,
   repository,
+  workspaceId,
 }: {
-  actions: ReturnType<typeof useRepositorySetupActions>;
   canManage: boolean;
-  /** The "Mark ready" confirmation is open; the owner closes it once marking succeeds. */
-  confirmManual: boolean;
-  onConfirmManualChange: (open: boolean) => void;
   emphasis: "prepare" | null;
   message: FlashMessage | null;
+  onChange: OnboardingStepProps["onRepositoryOnboardingChange"];
+  onMessage: (message: FlashMessage | null) => void;
+  onPendingChange: (pending: boolean) => void;
   repository: WorkspaceGitHubRepository;
+  workspaceId: string;
 }) {
+  const [confirmManual, setConfirmManual] = useState(false);
+  const actions = useRepositorySetupActions({
+    onChange,
+    onConfirmedReady: () => setConfirmManual(false),
+    onPendingChange,
+    setMessage: onMessage,
+    workspaceId,
+  });
   const { onboarding } = repository;
   const disabled = !canManage || repository.isArchived || actions.busy;
   const status = onboarding.status;
@@ -356,7 +369,7 @@ export function WallieSkillsActions({
         disabled={!canManage || repository.isArchived}
         error={actions.markReadyError}
         onConfirm={() => void actions.markReady(repository.id)}
-        onOpenChange={onConfirmManualChange}
+        onOpenChange={setConfirmManual}
         open={confirmManual}
         pending={actions.markingReady}
         repositoryName={repository.fullName}

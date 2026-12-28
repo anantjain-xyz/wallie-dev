@@ -52,6 +52,7 @@ import {
   type KeyedOnboardingStepDraft,
 } from "@/features/onboarding/use-report-step-draft";
 import { mergeRepositoryOnboardingState } from "@/features/repositories/repository-setup-controls";
+import { selectedRepositoryFromData } from "@/features/repository-profile/saved-profile";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import type {
   WorkspaceOnboardingConflictResponse,
@@ -101,21 +102,10 @@ export function applySavedPipelineToData(
       ...currentData.setupHealth,
       defaultPipeline: {
         configured: pipeline.stages.length > 0,
-        pipelineId: pipeline.id,
         stageCount: pipeline.stages.length,
-        status: pipeline.stages.length > 0 ? "ready" : "missing",
       },
     },
   };
-}
-
-function selectedRepositoryFromData(data: WorkspaceOnboardingData) {
-  const selectedRepositoryId =
-    data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
-  if (!selectedRepositoryId) return null;
-  return (
-    data.github.repositories.find((repository) => repository.id === selectedRepositoryId) ?? null
-  );
 }
 
 function selectOnboardingStepInData(

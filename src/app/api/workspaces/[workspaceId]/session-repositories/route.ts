@@ -6,7 +6,7 @@ import {
   loadSessionRepositoryOptionsWithPrimary,
   resolveDefaultSessionRepositoryId,
 } from "@/features/sessions/repository-options";
-import type { SessionRepositoryOptionsResult } from "@/features/sessions/client";
+import type { ScopedSessionRepositoryOptionsResult } from "@/features/sessions/client";
 import { canApproveSessionStage } from "@/features/sessions/detail/review-capabilities";
 import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import { factoryWritableRepositoryIds } from "@/lib/factory-definitions/repository-bindings";
@@ -18,7 +18,7 @@ import {
   selectReviewedFactoryRoutingActivation,
 } from "@/lib/model-routing/reviewed-activation";
 import { withActiveApprovers } from "@/lib/pipeline/approvers";
-import { loadDefaultPipelineForWorkspace, loadPipelineWithStages } from "@/lib/pipeline/stages";
+import { loadPipelineWithStages } from "@/lib/pipeline/stages";
 import {
   browserSessionSetupHref,
   loadBrowserSessionFactories,
@@ -36,7 +36,7 @@ type RouteContext = {
 };
 const responseHeaders = { "Cache-Control": "private, no-store" };
 
-function sessionOptions(options: SessionRepositoryOptionsResult) {
+function sessionOptions(options: ScopedSessionRepositoryOptionsResult) {
   return NextResponse.json(options, { headers: responseHeaders });
 }
 
@@ -90,7 +90,7 @@ export async function GET(request: Request, context: RouteContext) {
   }
 
   const requestedFactoryIds = new URL(request.url).searchParams.getAll("factoryId");
-  const requestedFactoryId = z.string().uuid().optional().safeParse(requestedFactoryIds[0]);
+  const requestedFactoryId = z.string().uuid().safeParse(requestedFactoryIds[0]);
   if (!requestedFactoryId.success || requestedFactoryIds.length > 1) {
     return NextResponse.json(
       { error: "Factory id is invalid." },
@@ -104,51 +104,45 @@ export async function GET(request: Request, context: RouteContext) {
   }
 
   const { currentMember, supabase, workspace } = access.context;
-  const factoryId = requestedFactoryId.data?.toLowerCase();
-  const [factory] = factoryId
-    ? await loadBrowserSessionFactories({
-        factoryId,
-        member: currentMember,
-        supabase,
-        workspaceId: workspace.id,
-      })
-    : [];
+  const factoryId = requestedFactoryId.data.toLowerCase();
+  const [factory] = await loadBrowserSessionFactories({
+    factoryId,
+    member: currentMember,
+    supabase,
+    workspaceId: workspace.id,
+  });
   const factoryError = (error: string, status: number, code?: string) =>
     NextResponse.json(
       {
         code,
         error,
-        setupHref: factoryId
-          ? browserSessionSetupHref(code, {
-              factoryId,
-              member: currentMember,
-              workspaceSlug: workspace.slug,
-            })
-          : undefined,
+        setupHref: browserSessionSetupHref(code, {
+          factoryId,
+          member: currentMember,
+          workspaceSlug: workspace.slug,
+        }),
       },
       { status, headers: responseHeaders },
     );
-  if (factoryId && !factory) {
+  if (!factory) {
     return factoryError("You can’t start a session in the selected factory.", 404);
   }
-  if (factory && factory.status !== "active") {
+  if (factory.status !== "active") {
     return factoryError(
       "Restore the archived factory before starting a session.",
       409,
       "factory_archived",
     );
   }
-  const pinned = factory
-    ? await loadActiveFactoryExecution(supabase, workspace.id, factory.id)
-    : await loadActiveFactoryExecution(supabase, workspace.id);
-  if (factory && !factory.isDefault && !pinned) {
+  const pinned = await loadActiveFactoryExecution(supabase, workspace.id, factory.id);
+  if (!factory.isDefault && !pinned) {
     return factoryError(
       "Publish a factory definition before starting a session here.",
       422,
       "factory_definition_required",
     );
   }
-  const target = factory ? { factoryId: factory.id, linearIssueLinking: factory.isDefault } : {};
+  const target = { factoryId: factory.id, linearIssueLinking: factory.isDefault };
   if (pinned) {
     const { data: repositories, error } = await supabase
       .from("github_repositories")
@@ -161,7 +155,7 @@ export async function GET(request: Request, context: RouteContext) {
       .in("id", factoryWritableRepositoryIds(pinned))
       .order("full_name", { ascending: true });
     if (error) return readFailure("repository", error);
-    if (factory && !repositories.length) {
+    if (!repositories.length) {
       return factoryError(
         "Reconnect a writable repository in this factory before starting a session.",
         422,
@@ -217,18 +211,6 @@ export async function GET(request: Request, context: RouteContext) {
     });
   }
 
-  const [defaultFactory] = factory
-    ? [factory]
-    : await loadBrowserSessionFactories({
-        defaultOnly: true,
-        member: currentMember,
-        supabase,
-        workspaceId: workspace.id,
-      });
-  if (!defaultFactory || defaultFactory.status !== "active") {
-    return factoryError("You can’t start a session in the default factory.", 404);
-  }
-
   const [onboardingResult, repositoryResult, pipeline] = await Promise.all([
     supabase
       .from("workspace_onboarding")
@@ -236,25 +218,23 @@ export async function GET(request: Request, context: RouteContext) {
       .eq("workspace_id", workspace.id)
       .maybeSingle(),
     loadSessionRepositoryOptionsWithPrimary({
-      factoryId: defaultFactory.id,
+      factoryId: factory.id,
       supabase,
       workspaceId: workspace.id,
     }),
-    factory
-      ? selectFactoryBaselinePipeline(supabase, workspace.id, {
-          id: factory.id,
-          is_default: true,
-        }).then(({ data, error }) => {
-          if (error) throw error;
-          return data ? loadPipelineWithStages(supabase, data.id) : null;
-        })
-      : loadDefaultPipelineForWorkspace(supabase, workspace.id),
+    selectFactoryBaselinePipeline(supabase, workspace.id, {
+      id: factory.id,
+      is_default: true,
+    }).then(({ data, error }) => {
+      if (error) throw error;
+      return data ? loadPipelineWithStages(supabase, data.id) : null;
+    }),
   ]);
 
   if (onboardingResult.error) {
     return readFailure("onboarding", onboardingResult.error);
   }
-  if (factory && !pipeline?.stages.length) {
+  if (!pipeline?.stages.length) {
     return factoryError(
       "Configure at least one pipeline stage before starting a session.",
       422,
@@ -268,22 +248,21 @@ export async function GET(request: Request, context: RouteContext) {
     selectedGithubRepositoryId: onboardingResult.data?.selected_github_repository_id ?? null,
   });
 
-  const planStage = pipeline ? await findPlanStage(supabase, pipeline) : undefined;
+  const planStage = await findPlanStage(supabase, pipeline);
   return sessionOptions({
     ...target,
     ...(planStage && canApproveSessionStage(planStage, currentMember)
       ? planApprovalOptions(planStage)
       : {}),
     defaultGithubRepositoryId,
-    pipelineId: pipeline?.id ?? null,
+    pipelineId: pipeline.id,
     repositoryOptions: repositoryResult.repositoryOptions,
-    stageOptions:
-      pipeline?.stages.map(({ description, id, name, position, slug }) => ({
-        description,
-        id,
-        name,
-        position,
-        slug,
-      })) ?? [],
+    stageOptions: pipeline.stages.map(({ description, id, name, position, slug }) => ({
+      description,
+      id,
+      name,
+      position,
+      slug,
+    })),
   });
 }

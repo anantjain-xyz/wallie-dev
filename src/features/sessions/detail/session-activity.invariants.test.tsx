@@ -38,8 +38,7 @@ describe("SessionActivity", () => {
         fc.constantFrom("connecting", "reading"),
         fc.boolean(),
         fc.array(fc.boolean(), { maxLength: 4 }),
-        fc.option(fc.constant("2026-07-18T12:00:00.000Z")),
-        async (error, step, linked, pendingStates, archivedAt) => {
+        async (error, step, linked, pendingStates) => {
           cleanup();
           mocked.from.mockImplementation(() => {
             throw error;
@@ -47,7 +46,6 @@ describe("SessionActivity", () => {
           if (step === "connecting") mocked.createClient.mockRejectedValue(error);
           else mocked.createClient.mockResolvedValue({ from: mocked.from, rpc: mocked.from });
           const activity = await SessionActivity({
-            archivedAt,
             context: {
               repository: linked ? repository : null,
               sessionGithubRepositoryId: linked ? repository.id : null,

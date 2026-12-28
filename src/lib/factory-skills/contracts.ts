@@ -2,10 +2,7 @@ import { z } from "zod";
 
 import { isFactoryDefinitionText } from "@/lib/factory-definitions/text";
 
-const uuidSchema = z
-  .string()
-  .uuid()
-  .transform((id) => id.toLowerCase());
+const uuidSchema = z.string().uuid().toLowerCase();
 
 export const factorySkillRevisionIdSchema = uuidSchema;
 export const MAX_FACTORY_SKILL_REVISIONS = 20;

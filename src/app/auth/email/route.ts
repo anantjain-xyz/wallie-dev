@@ -9,7 +9,7 @@ import {
   emailSignInRetryCookieName,
   normalizeEmailCodeAddress,
 } from "@/lib/auth-email-code-cookie";
-import { type AuthEntryMode, loginPath, signupPath } from "@/lib/routes";
+import { type AuthEntryMode, authEntryPath } from "@/lib/routes";
 import {
   createSessionSearchContinuation,
   readSessionSearchContinuation,
@@ -19,15 +19,6 @@ import {
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { sanitizeAuthSessionNext } from "@/lib/workspace-return-path";
 
-function getEntryPath(next: string, mode: AuthEntryMode, params: Record<string, string>) {
-  // The sign-up entry posts `mode=signup`; keep it so a retry shows the same entry.
-  const basePath = mode === "signup" ? signupPath(next) : loginPath(next);
-  const searchParams = new URLSearchParams(params);
-  const separator = basePath.includes("?") ? "&" : "?";
-
-  return `${basePath}${separator}${searchParams.toString()}`;
-}
-
 function redirectToEntry(
   request: NextRequest,
   next: string,
@@ -36,7 +27,7 @@ function redirectToEntry(
   email?: { kind: "sent" | "retry"; address: string },
 ) {
   const retryId = email?.kind === "retry" ? crypto.randomUUID() : undefined;
-  const location = getEntryPath(next, mode, retryId ? { ...params, retry: retryId } : params);
+  const location = authEntryPath(next, mode, retryId ? { ...params, retry: retryId } : params);
   const response = NextResponse.redirect(new URL(location, request.url), {
     status: 303,
   });

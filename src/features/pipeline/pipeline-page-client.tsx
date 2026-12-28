@@ -856,7 +856,6 @@ function PipelinePageContent({
                   const currentBoard = boardRef.current;
                   const existing = knownPipelineCard(currentBoard, row.id);
                   const next: LivePipelineCard = {
-                    createdAt: row.created_at,
                     currentStageId: row.current_stage_id,
                     id: row.id,
                     latestRunId: existing?.latestRunId ?? null,
@@ -871,7 +870,6 @@ function PipelinePageContent({
                     // An event can omit an unchanged title; the reducer then keeps the loaded one.
                     title: row.title ?? recoveryChanges.current?.sessions.get(row.id)?.title,
                     updatedAt: row.updated_at,
-                    workspaceId: row.workspace_id,
                   };
                   recoveryChanges.current?.sessions.set(next.id, next);
                   if (payload.eventType === "INSERT")

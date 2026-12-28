@@ -4,6 +4,7 @@ import {
   configureLinearDiscoverySchema,
   linearDiscoveryConfigSchema,
 } from "@/lib/connectors/linear-policy-contracts";
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import { isFactoryExecutionAuthorityJsonRequest } from "@/lib/factory-execution-grants/contracts";
 import {
   factoryResponseHeaders as headers,
@@ -69,9 +70,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
   const { data, error } = await createSupabaseAdminClient().rpc(
     "configure_linear_issue_discovery",
     {
-      p_workspace_id: context.workspaceId,
-      p_factory_id: context.factoryId,
-      p_actor_user_id: context.access.user.id,
+      ...factoryActorParams(context),
       p_resource_id: resourceId.data,
       p_expected_revision: input.expectedRevision,
       p_expected_mapping_revision: input.mappingRevision,

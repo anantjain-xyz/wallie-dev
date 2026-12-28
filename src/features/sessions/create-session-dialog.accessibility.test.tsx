@@ -118,6 +118,7 @@ describe("factory session composer", () => {
   ) => (
     <OverlayProvider>
       <CreateSessionDialog
+        onPreviewChange={vi.fn()}
         creationScope={creationScope}
         initialFactories={initialFactories}
         onClose={vi.fn()}
@@ -300,75 +301,62 @@ describe("factory session composer", () => {
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
   });
 
-  it.each(["success", "unconfirmed"] as const)(
-    "preserves draft files after an earlier scope’s %s response without reusing its upload IDs",
-    async (outcome) => {
-      const user = userEvent.setup();
-      const all = { kind: "all" } as const;
-      const pending = Promise.withResolvers<{ canonicalUrl: string; number: number }>();
-      const file = new File(["proof"], "proof.png", { type: "image/png" });
-      const upload = { fileName: file.name, contentType: file.type, sizeBytes: file.size };
-      clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValue([bench]);
-      clientMocks.loadSessionRepositoryOptionsFromClient.mockImplementation(({ factoryId }) =>
-        Promise.resolve(factoryId === central.id ? centralOptions : benchOptions),
-      );
-      clientMocks.uploadSessionAttachmentFromClient
-        .mockResolvedValueOnce({ ...upload, id: "bench-image" })
-        .mockResolvedValueOnce({ ...upload, id: "central-image" });
-      clientMocks.createSessionFromClient.mockImplementationOnce(() => pending.promise);
-      const view = render(renderScope(all));
-      await user.upload(await screen.findByLabelText("Add images"), file);
-      await screen.findByText(/Ready/);
-      await user.type(screen.getByLabelText("Prompt"), "Preserve the draft and its image");
-      await user.click(screen.getByRole("button", { name: "Start session" }));
-      expect(clientMocks.createSessionFromClient).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ factoryId: bench.id, attachmentIds: ["bench-image"] }),
-      );
+  it("reuploads the images of an unconfirmed draft that starts in another factory", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<{ canonicalUrl: string; number: number }>();
+    const file = new File(["proof"], "proof.png", { type: "image/png" });
+    const upload = { fileName: file.name, contentType: file.type, sizeBytes: file.size };
+    clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValue([bench]);
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockImplementation(({ factoryId }) =>
+      Promise.resolve(factoryId === central.id ? centralOptions : benchOptions),
+    );
+    clientMocks.uploadSessionAttachmentFromClient
+      .mockResolvedValueOnce({ ...upload, id: "bench-image" })
+      .mockResolvedValueOnce({ ...upload, id: "central-image" });
+    clientMocks.createSessionFromClient.mockImplementationOnce(() => pending.promise);
+    render(renderScope({ kind: "all" }));
+    await user.upload(await screen.findByLabelText("Add images"), file);
+    await screen.findByText(/Ready/);
+    await user.type(screen.getByLabelText("Prompt"), "Preserve the draft and its image");
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(clientMocks.createSessionFromClient).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ factoryId: bench.id, attachmentIds: ["bench-image"] }),
+    );
 
-      view.rerender(renderScope(all, false));
-      clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValue([central]);
-      view.rerender(renderScope(all));
-      expect(await screen.findByText(central.name)).toBeVisible();
-      expect(screen.queryByRole("combobox", { name: "Factory" })).not.toBeInTheDocument();
-      if (outcome === "success") {
-        await act(async () => pending.resolve({ canonicalUrl: "/w/acme/sessions/42", number: 42 }));
-        expect(router.push).not.toHaveBeenCalled();
-      } else {
-        await act(async () => pending.reject(new TypeError("Lost the response")));
-        expect(screen.getByText(/A session may already exist/)).toBeVisible();
-        expect(screen.queryByText("Check your session request")).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Retry original request" })).toBeDisabled();
-        await user.click(await screen.findByRole("button", { name: "Use draft in this factory" }));
-      }
+    clientMocks.loadSessionCreationFactoriesFromClient.mockResolvedValue([central]);
+    await act(async () => pending.reject(new TypeError("Lost the response")));
+    expect(screen.getByText(/A session may already exist/)).toBeVisible();
+    expect(screen.queryByText("Check your session request")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry original request" })).toBeDisabled();
+    await user.click(screen.getByRole("combobox", { name: "Factory" }));
+    await user.click(screen.getByRole("option", { name: central.name }));
+    await user.click(await screen.findByRole("button", { name: "Use draft in this factory" }));
 
-      expect(screen.getByLabelText("Prompt")).toHaveValue("Preserve the draft and its image");
-      expect(screen.getByText(/Will reupload/)).toBeVisible();
-      expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
-      expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledOnce();
-      await user.click(screen.getByRole("button", { name: "Start session" }));
-      expect(clientMocks.createSessionFromClient).toHaveBeenCalledOnce();
-      await screen.findByText(/Ready/);
-      expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenNthCalledWith(2, {
-        file,
-        workspaceId,
-      });
-      clientMocks.createSessionFromClient.mockResolvedValueOnce({
-        canonicalUrl: "/w/acme/sessions/43",
-        number: 43,
-      });
-      await user.click(screen.getByRole("button", { name: "Start session" }));
-      const [original, next] = clientMocks.createSessionFromClient.mock.calls.map(
-        ([input]) => input,
-      );
-      expect(next).toMatchObject({
-        factoryId: central.id,
-        attachmentIds: ["central-image"],
-        promptMd: "Preserve the draft and its image",
-        title: null,
-      });
-      expect(next.requestId).not.toBe(original.requestId);
-    },
-  );
+    expect(screen.getByLabelText("Prompt")).toHaveValue("Preserve the draft and its image");
+    expect(screen.getByText(/Will reupload/)).toBeVisible();
+    expect(clientMocks.deletePendingSessionAttachmentFromClient).not.toHaveBeenCalled();
+    expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(clientMocks.createSessionFromClient).toHaveBeenCalledOnce();
+    await screen.findByText(/Ready/);
+    expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenNthCalledWith(2, {
+      file,
+      workspaceId,
+    });
+    clientMocks.createSessionFromClient.mockResolvedValueOnce({
+      canonicalUrl: "/w/acme/sessions/43",
+      number: 43,
+    });
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    const [original, next] = clientMocks.createSessionFromClient.mock.calls.map(([input]) => input);
+    expect(next).toMatchObject({
+      factoryId: central.id,
+      attachmentIds: ["central-image"],
+      promptMd: "Preserve the draft and its image",
+      title: null,
+    });
+    expect(next.requestId).not.toBe(original.requestId);
+  });
 
   it("keeps the selected target and draft when another factory’s options arrive late", async () => {
     const user = userEvent.setup();
@@ -638,10 +626,10 @@ describe("factory session composer", () => {
     await user.click(screen.getByRole("button", { name: "Start session" }));
     const [original] = clientMocks.createSessionFromClient.mock.calls[0];
 
+    await act(async () => pending.reject(new TypeError("Failed to fetch")));
     const picker = screen.getByRole("combobox", { name: "Factory" });
     await user.click(picker);
     await user.click(screen.getByRole("option", { name: central.name }));
-    await act(async () => pending.reject(new TypeError("Failed to fetch")));
     expect(screen.getByText(/A session may already exist in Bench factory/)).toBeVisible();
     expect(screen.getByText(/Select that factory above to retry/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Retry original request" })).toBeDisabled();
@@ -738,6 +726,7 @@ function renderPinned(props: Partial<ComponentProps<typeof CreateSessionDialog>>
   return render(
     <OverlayProvider>
       <CreateSessionDialog
+        onPreviewChange={vi.fn()}
         creationScope={pinnedScope}
         onClose={vi.fn()}
         open
@@ -963,6 +952,7 @@ describe("CreateSessionDialog accessibility", () => {
       <OverlayProvider>
         <button type="button">Outside</button>
         <CreateSessionDialog
+          onPreviewChange={vi.fn()}
           creationScope={pinnedScope}
           onClose={onClose}
           open
@@ -1216,18 +1206,19 @@ describe("CreateSessionDialog accessibility", () => {
     expect(clientMocks.uploadSessionAttachmentFromClient).toHaveBeenCalledTimes(5);
   });
 
-  it("blocks new image drops while a session submission is in flight", async () => {
+  it("blocks new image drops while a request is unconfirmed", async () => {
     const user = userEvent.setup();
     mockNoRepositoryOptions();
-    clientMocks.createSessionFromClient.mockReturnValue(new Promise(() => undefined));
+    clientMocks.createSessionFromClient.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
     renderPinned();
 
-    const prompt = await screen.findByLabelText("Prompt");
-    const composer = prompt.closest(".ui-composer") as HTMLElement;
-    await user.type(prompt, "Submit this session");
+    await user.type(await screen.findByLabelText("Prompt"), "Submit this session");
     await user.click(screen.getByRole("button", { name: "Start session" }));
-    await waitFor(() => expect(prompt).toBeDisabled());
+    await screen.findByRole("button", { name: "Retry original request" });
+    const prompt = screen.getByLabelText("Prompt");
+    expect(prompt).toBeDisabled();
+    const composer = prompt.closest(".ui-composer") as HTMLElement;
 
     fireEvent.dragEnter(composer, { dataTransfer: { files: [], types: ["Files"] } });
     expect(composer).not.toHaveAttribute("data-drag-active");
@@ -1708,6 +1699,7 @@ describe("CreateSessionDialog accessibility", () => {
       return (
         <OverlayProvider>
           <CreateSessionDialog
+            onPreviewChange={vi.fn()}
             creationScope={pinnedScope}
             onClose={vi.fn()}
             open={open}
@@ -1846,6 +1838,7 @@ describe("CreateSessionDialog accessibility", () => {
     const dialog = (open: boolean, workflowLaunchActivationId?: string) => (
       <OverlayProvider>
         <CreateSessionDialog
+          onPreviewChange={vi.fn()}
           creationScope={pinnedScope}
           onClose={onClose}
           open={open}
@@ -1873,6 +1866,7 @@ describe("CreateSessionDialog accessibility", () => {
         activationId: linked.activationId,
       });
 
+      onClose.mockClear();
       rerender(dialog(true, manual.activationId));
       const blockedRetry = screen.getByRole("button", { name: "Retry original request" });
       expect(blockedRetry).toBeDisabled();
@@ -1887,8 +1881,9 @@ describe("CreateSessionDialog accessibility", () => {
       await user.click(screen.getByRole("button", { name: "Close" }));
       expect(onClose).toHaveBeenCalledOnce();
       rerender(dialog(false));
+      fetch.mockClear();
       await act(async () => rerender(dialog(true)));
-      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch).toHaveBeenCalledOnce();
       expect(screen.getByText(linked.label)).toBeVisible();
       expect(screen.queryByText(manual.label)).not.toBeInTheDocument();
       expect(screen.queryByRole("combobox", { name: "Workflow" })).not.toBeInTheDocument();
@@ -2169,31 +2164,6 @@ describe("CreateSessionDialog accessibility", () => {
   });
 });
 
-function DraftHarness({
-  userId = "user-1",
-  workspaceId = "workspace-1",
-  launchKey,
-}: {
-  userId?: string;
-  workspaceId?: string;
-  launchKey?: string;
-}) {
-  const [open, setOpen] = useState(true);
-  return (
-    <OverlayProvider>
-      <button onClick={() => setOpen(true)}>Reopen composer</button>
-      <CreateSessionDialog
-        creationScope={pinnedScope}
-        launchKey={launchKey}
-        open={open}
-        onClose={() => setOpen(false)}
-        userId={userId}
-        workspaceId={workspaceId}
-      />
-    </OverlayProvider>
-  );
-}
-
 const routingRuleId = "00000000-0000-4000-8000-000000000071";
 const routingTarget = `${routingRuleId}:rule_fallback`;
 const routingReason = "Exercise the reviewed fallback for this task.";
@@ -2246,7 +2216,7 @@ function prepareDraftOptions() {
   });
 }
 
-function OptimisticDraftHarness() {
+function DraftHarness({ userId = "user-1", workspaceId = "workspace-1" }) {
   const [open, setOpen] = useState(true);
   const [preview, setPreview] = useState<SessionCreationPreview | null>(null);
   return (
@@ -2259,8 +2229,8 @@ function OptimisticDraftHarness() {
         onClose={() => setOpen(false)}
         onReopen={() => setOpen(true)}
         onPreviewChange={setPreview}
-        userId="user-1"
-        workspaceId="workspace-1"
+        userId={userId}
+        workspaceId={workspaceId}
       />
     </OverlayProvider>
   );
@@ -2285,7 +2255,7 @@ describe("optimistic session creation", () => {
         }),
       );
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
     await user.click(await screen.findByRole("button", { name: "Retry original request" }));
@@ -2311,7 +2281,7 @@ describe("optimistic session creation", () => {
         }),
     );
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
     act(() => window.dispatchEvent(new PopStateEvent("popstate")));
@@ -2329,7 +2299,7 @@ describe("optimistic session creation", () => {
         }),
     );
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
     await user.click(await screen.findByRole("button", { name: /Back to workspace/ }));
@@ -2366,7 +2336,7 @@ describe("optimistic session creation", () => {
         }),
     );
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -2405,7 +2375,7 @@ describe("optimistic session creation", () => {
       Object.assign(new Error("Images expired"), { code: "session_attachments_changed" }),
     );
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await startAndReplaceImage(user, /Refreshing changed or expired images/);
     expect(clientMocks.deletePendingSessionAttachmentFromClient).toHaveBeenCalledWith({
@@ -2424,7 +2394,7 @@ describe("optimistic session creation", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await startAndReplaceImage(user, /A session was already created for that request/);
     // The created session owns the original image, so it is never deleted.
@@ -2438,7 +2408,7 @@ describe("optimistic session creation", () => {
       Object.assign(new Error("Choose another repository"), { creationRejected: true }),
     );
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
     await screen.findByText("Choose another repository");
@@ -2501,7 +2471,7 @@ describe("optimistic session creation", () => {
       number: 42,
     });
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await user.type(await screen.findByLabelText("Prompt"), "Plan and build");
     await user.click(await screen.findByRole("combobox", { name: "Routing for one stage" }));
     expect(screen.getByRole("option", { name: /^Plan stage · Primary/ })).toBeVisible();
@@ -2534,7 +2504,7 @@ describe("optimistic session creation", () => {
     clientMocks.loadSessionRepositoryOptionsFromClient.mockResolvedValue(routingOptions(2));
     clientMocks.createSessionFromClient.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     const choice = await screen.findByRole("combobox", { name: "Routing for this session" });
     await user.click(choice);
@@ -2589,7 +2559,7 @@ describe("optimistic session creation", () => {
       )
       .mockResolvedValueOnce({ canonicalUrl: "/w/acme/sessions/42", number: 42 });
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     const choice = await screen.findByRole("combobox", { name: "Routing for this session" });
     expect(choice).toHaveAttribute("data-value", "");
     await user.type(screen.getByLabelText("Prompt"), "Start the routing task");
@@ -2635,7 +2605,7 @@ describe("optimistic session creation", () => {
     const pending = Promise.withResolvers<unknown>();
     clientMocks.createSessionFromClient.mockImplementationOnce(() => pending.promise);
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
     await user.click(await screen.findByRole("button", { name: /Back to workspace/ }));
@@ -2653,7 +2623,7 @@ describe("optimistic session creation", () => {
       .mockImplementationOnce(() => first.promise)
       .mockImplementationOnce(() => second.promise);
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
     const [firstRequest] = clientMocks.createSessionFromClient.mock.calls[0]!;
@@ -2685,7 +2655,7 @@ describe("optimistic session creation", () => {
       number: 42,
     });
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/w/acme/sessions/42"));
@@ -2695,31 +2665,11 @@ describe("optimistic session creation", () => {
     expect(screen.queryByText("Session #42 created.")).toBeNull();
   });
 
-  it("stays silent when a non-preview creation settles after its scope changes", async () => {
-    prepareDraftOptions();
-    let finish!: (value: unknown) => void;
-    clientMocks.createSessionFromClient.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    const user = userEvent.setup();
-    const view = render(<DraftHarness launchKey="launch-a" />);
-    await fillImageDraft(user);
-    await user.click(screen.getByRole("button", { name: "Start session" }));
-    view.rerender(<DraftHarness launchKey="launch-b" />);
-    await act(async () => finish({ canonicalUrl: "/w/acme/sessions/42", number: 42 }));
-    expect(router.push).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
-    expect(screen.queryByText("Session #42 created.")).toBeNull();
-  });
-
   it("submits a draft only once on a rapid double submit", async () => {
     prepareDraftOptions();
     clientMocks.createSessionFromClient.mockImplementation(() => new Promise(() => undefined));
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     const start = screen.getByRole("button", { name: "Start session" });
     fireEvent.click(start);
@@ -2735,7 +2685,7 @@ describe("optimistic session creation", () => {
       .mockImplementationOnce(() => first.promise)
       .mockImplementationOnce(() => second.promise);
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
 
@@ -2772,7 +2722,7 @@ describe("optimistic session creation", () => {
             }),
       );
       const user = userEvent.setup();
-      const view = render(<OptimisticDraftHarness />);
+      const view = render(<DraftHarness />);
       await fillImageDraft(user);
       await user.click(screen.getByRole("button", { name: "Start session" }));
       if (state === "unconfirmed") await screen.findByText(/A session may already exist/);
@@ -2968,7 +2918,7 @@ describe("recovering a background failure over an unsent draft", () => {
       () => new Promise((_resolve, reject) => (fail = reject)),
     );
     const user = userEvent.setup();
-    render(<OptimisticDraftHarness />);
+    render(<DraftHarness />);
     await fillImageDraft(user);
     await user.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

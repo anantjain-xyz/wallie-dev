@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-export const workflowInspectionUuidSchema = z
-  .string()
-  .uuid()
-  .transform((id) => id.toLowerCase());
+export const workflowInspectionUuidSchema = z.string().uuid().toLowerCase();
 const positiveInteger = z.number().int().safe().positive();
 
 const workflowInspectionRootSchema = z.object({

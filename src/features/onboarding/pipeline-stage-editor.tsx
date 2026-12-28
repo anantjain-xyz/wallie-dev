@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, type RefObject, type TextareaHTMLAttributes } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type RefObject,
+  type TextareaHTMLAttributes,
+} from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
@@ -16,11 +23,7 @@ import {
   type PipelineDraftValidationResult,
   type StageFieldErrors,
 } from "@/features/onboarding/pipeline-draft";
-import {
-  PipelineTextField,
-  PipelineVariableHelp,
-  type WorkspaceMemberSummary,
-} from "@/features/pipeline/editor-primitives";
+import { PipelineTextField, PipelineVariableHelp } from "@/features/pipeline/editor-primitives";
 
 export const PIPELINE_TEXTAREA_MIN_HEIGHT_PX = 160;
 /** Longer text scrolls inside. */
@@ -178,6 +181,7 @@ export function OperatingRulesField({
  * gets the full width.
  */
 export function StageRowEditor({
+  approverOptions,
   canManage,
   errors = {},
   index,
@@ -192,8 +196,8 @@ export function StageRowEditor({
   priorStages,
   stage,
   totalStages,
-  workspaceMembers,
 }: {
+  approverOptions: ComponentProps<typeof MultiSelectField>["options"];
   canManage: boolean;
   errors?: StageFieldErrors;
   index: number;
@@ -208,7 +212,6 @@ export function StageRowEditor({
   priorStages: readonly { slug: string }[];
   stage: DraftPipelineStage;
   totalStages: number;
-  workspaceMembers: WorkspaceMemberSummary[];
 }) {
   const fieldPrefix = `pipeline-stage-${index}`;
   const displayName = stageDisplayName(stage, index);
@@ -218,29 +221,6 @@ export function StageRowEditor({
     stage.approverMemberIds.length === 0
       ? "Select at least one approver"
       : `${stage.approverMemberIds.length} member${stage.approverMemberIds.length === 1 ? "" : "s"}`;
-  const unnamedMembers = workspaceMembers.filter(
-    (member) => !member.fullName?.trim() && !member.email?.trim(),
-  );
-  const unnamedApprovers = unnamedMembers.flatMap(({ id }, index) =>
-    stage.approverMemberIds.includes(id) ? [{ id, label: `Unnamed member ${index + 1}` }] : [],
-  );
-  const approverOptions = workspaceMembers.flatMap((member) => {
-    const name = member.fullName?.trim();
-    const email = member.email?.trim();
-    const label = name || email || unnamedApprovers.find(({ id }) => id === member.id)?.label;
-    if (!label) return [];
-    const needsEmail =
-      name &&
-      email &&
-      workspaceMembers.some((other) => other.id !== member.id && other.fullName?.trim() === name);
-    return [
-      {
-        description: needsEmail ? `${email} · ${member.role}` : member.role,
-        label,
-        value: member.id,
-      },
-    ];
-  });
 
   const promptField = (
     <>
@@ -386,11 +366,7 @@ export function StageRowEditor({
               </div>
               {!stage.anyoneCanApprove ? (
                 <MultiSelectField
-                  description={
-                    unnamedMembers.length > 0
-                      ? "Members need a name or email before they can be added as approvers. Review unnamed members in workspace settings."
-                      : "Choose who can approve this stage before the session advances."
-                  }
+                  description="Choose who can approve this stage before the session advances."
                   disabled={!canManage}
                   emptyMessage="No human members are available."
                   error={errors.approvers}

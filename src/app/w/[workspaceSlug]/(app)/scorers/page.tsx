@@ -34,10 +34,7 @@ import {
 } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-const uuid = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const uuid = z.string().uuid().toLowerCase();
 
 export default scopeFactoryIndex(ScorersPage, {
   picker: "guarded",

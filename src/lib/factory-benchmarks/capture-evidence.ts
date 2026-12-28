@@ -141,6 +141,28 @@ async function verifyBase(scope: Scope, manifest: SourceManifest): Promise<strin
   return receipt.error || !receipt.data ? "The original retry checkpoint is unavailable." : null;
 }
 
+export function readBenchmarkMemories(scope: Scope, memories: { revisionId: string }[]) {
+  return scope.admin.rpc("read_factory_memory_context", {
+    p_workspace_id: scope.access.workspace.id,
+    p_factory_id: scope.factoryId,
+    p_revision_ids: memories.map(({ revisionId }) => revisionId),
+  });
+}
+
+export function readBenchmarkMessages(scope: Scope, messages: { sequence: number }[]) {
+  return scope.admin
+    .from("session_conversation_messages")
+    .select("sequence, author_label, body_md, body_truncated")
+    .eq("workspace_id", scope.access.workspace.id)
+    .eq("factory_id", scope.factoryId)
+    .eq("session_id", scope.run.session_id)
+    .eq("kind", "message")
+    .in(
+      "sequence",
+      messages.map(({ sequence }) => sequence),
+    );
+}
+
 export function listBenchmarkContextSourceAccess(scope: Scope, sourceIds: string[]) {
   if ("listSourceAccess" in scope.access) return scope.access.listSourceAccess(sourceIds);
   return scope.access.supabase.rpc("list_factory_context_source_access", {
@@ -234,26 +256,8 @@ async function verifyContext(scope: Scope, manifest: RunManifest): Promise<strin
   const messages = manifest.conversation.messages.filter((message) => "sha256" in message);
   const [documentError, memoryRows, conversationRows] = await Promise.all([
     verifyDocuments(scope, manifest),
-    memories.length
-      ? scope.admin.rpc("read_factory_memory_context", {
-          p_workspace_id: scope.access.workspace.id,
-          p_factory_id: scope.factoryId,
-          p_revision_ids: memories.map(({ revisionId }) => revisionId),
-        })
-      : null,
-    messages.length
-      ? scope.admin
-          .from("session_conversation_messages")
-          .select("sequence, author_label, body_md, body_truncated")
-          .eq("workspace_id", scope.access.workspace.id)
-          .eq("factory_id", scope.factoryId)
-          .eq("session_id", scope.run.session_id)
-          .eq("kind", "message")
-          .in(
-            "sequence",
-            messages.map(({ sequence }) => sequence),
-          )
-      : null,
+    memories.length ? readBenchmarkMemories(scope, memories) : null,
+    messages.length ? readBenchmarkMessages(scope, messages) : null,
   ]);
   if (memoryRows?.error) throw memoryRows.error;
   if (conversationRows?.error) throw conversationRows.error;

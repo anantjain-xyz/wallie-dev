@@ -11,7 +11,6 @@ const mocked = vi.hoisted(() => ({
   getCodexDeviceAuthFlowSnapshot: vi.fn(),
   getSupabaseUserOrNull: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
-  resolveAuthenticatedSettingsPath: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -29,14 +28,6 @@ vi.mock("@/lib/supabase/auth", () => ({
 vi.mock("@/lib/secrets/crypto", () => ({
   encryptSecretValue: mocked.encryptSecretValue,
 }));
-
-vi.mock("@/lib/auth", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/auth")>("@/lib/auth");
-  return {
-    ...actual,
-    resolveAuthenticatedSettingsPath: mocked.resolveAuthenticatedSettingsPath,
-  };
-});
 
 vi.mock("@/lib/codex/device-auth", () => ({
   cancelCodexDeviceAuthFlow: mocked.cancelCodexDeviceAuthFlow,
@@ -63,7 +54,6 @@ beforeEach(() => {
     },
     ok: true,
   });
-  mocked.resolveAuthenticatedSettingsPath.mockResolvedValue("/settings/integrations");
 });
 
 function stubAuthenticatedFlow() {
@@ -86,6 +76,15 @@ function stubAuthenticatedFlow() {
 }
 
 describe("GET /auth/callback/codex", () => {
+  it("answers a signed-out caller with 401", async () => {
+    mocked.getSupabaseUserOrNull.mockResolvedValue(null);
+    const response = await GET(
+      new NextRequest("http://localhost/auth/callback/codex?flowId=flow-1"),
+    );
+    expect(response.status).toBe(401);
+    expect(mocked.getCodexDeviceAuthFlowSnapshot).not.toHaveBeenCalled();
+  });
+
   it("polls device auth after checking workspace access, without loading a sandbox connection", async () => {
     mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue({
       error: null,
@@ -99,9 +98,6 @@ describe("GET /auth/callback/codex", () => {
     const response = await GET(
       new NextRequest(
         "http://localhost/auth/callback/codex?flowId=flow-1&workspaceId=workspace-123",
-        {
-          headers: { accept: "application/json" },
-        },
       ),
     );
 
@@ -136,9 +132,7 @@ describe("GET /auth/callback/codex", () => {
     mocked.createSupabaseAdminClient.mockReturnValue({ from: () => ({ upsert }) });
 
     const response = await GET(
-      new NextRequest("http://localhost/auth/callback/codex?flowId=flow-1", {
-        headers: { accept: "application/json" },
-      }),
+      new NextRequest("http://localhost/auth/callback/codex?flowId=flow-1"),
     );
 
     expect(response.status).toBe(200);
@@ -173,9 +167,7 @@ describe("GET /auth/callback/codex", () => {
     mocked.createSupabaseAdminClient.mockReturnValue({ from: () => ({ upsert }) });
 
     const response = await GET(
-      new NextRequest("http://localhost/auth/callback/codex?flowId=flow-1", {
-        headers: { accept: "application/json" },
-      }),
+      new NextRequest("http://localhost/auth/callback/codex?flowId=flow-1"),
     );
 
     expect(response.status).toBe(500);
@@ -187,9 +179,7 @@ describe("GET /auth/callback/codex", () => {
     mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue(null);
 
     const response = await GET(
-      new NextRequest("http://localhost/auth/callback/codex?flowId=missing", {
-        headers: { accept: "application/json" },
-      }),
+      new NextRequest("http://localhost/auth/callback/codex?flowId=missing"),
     );
 
     expect(response.status).toBe(404);

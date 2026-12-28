@@ -3,12 +3,10 @@ import {
   factoryMemoryPageSchema,
 } from "@/lib/factory-memory/contracts";
 import { isFactoryExecutionAuthorityJsonRequest } from "@/lib/factory-execution-grants/contracts";
-import {
-  factoryResponseHeaders as headers,
-  resolveFactoryRouteContext,
-} from "@/lib/factories/route-context";
+import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { privateError, privateJson } from "@/lib/http/private-json";
 
 const MAX_COMMAND_BYTES = 32 * 1024;
 const memoryColumns =
@@ -19,46 +17,46 @@ const decisionColumns =
   "id, workspace_id, factory_id, memory_id, revision_id, actor_member_id, action, created_at";
 type RouteContext = { params: Promise<{ workspaceId: string; factoryId: string }> };
 
-function failure(error: string, status: number) {
-  return Response.json({ error }, { status, headers });
-}
-
 function commandFailure(
   action: "propose" | "correct" | "review" | "forget",
   { code, message }: { code: string; message: string },
 ) {
   const status = factoryErrorStatus(code);
   if (code === "42501")
-    return failure("Factory manager access is required to change memory.", status);
+    return privateError("Factory manager access is required to change memory.", status);
   if (code === "P0011")
-    return failure("This factory is archived and its memory is read-only in Wallie.", status);
+    return privateError("This factory is archived and its memory is read-only in Wallie.", status);
   if (code === "22023" && message === "Factory memory expiry must be in the future.") {
-    return failure("Choose a future expiry, or leave it blank.", status);
+    return privateError("Choose a future expiry, or leave it blank.", status);
   }
   if (action === "propose") {
     if (code === "PT409" && message === "This artifact already proposed factory memory.")
-      return failure("This proposal was already imported. Search Memory for the note.", status);
+      return privateError(
+        "This proposal was already imported. Search Memory for the note.",
+        status,
+      );
     if (status === 404)
-      return failure(
+      return privateError(
         "This proposal can’t be imported here. Check Memory for an existing note.",
         status,
       );
-    return failure("Could not import the memory proposal.", status);
+    return privateError("Could not import the memory proposal.", status);
   }
   if (
     action === "review" &&
     code === "PT409" &&
     message === "Pending factory memory is unavailable or expired."
   ) {
-    return failure(
+    return privateError(
       "This revision expired or its note is unavailable. Save a new revision before approving.",
       status,
     );
   }
-  if (status === 409) return failure("This memory changed. Reload it before trying again.", status);
+  if (status === 409)
+    return privateError("This memory changed. Reload it before trying again.", status);
   if (status === 404)
-    return failure("This memory is no longer available. Return to the memory list.", status);
-  return failure("Could not update the factory memory.", status);
+    return privateError("This memory is no longer available. Return to the memory list.", status);
+  return privateError("Could not update the factory memory.", status);
 }
 
 export async function GET(request: Request, { params }: RouteContext) {
@@ -67,37 +65,22 @@ export async function GET(request: Request, { params }: RouteContext) {
   const parsed = factoryMemoryPageSchema.safeParse(
     Object.fromEntries(new URL(request.url).searchParams),
   );
-  if (!parsed.success) return failure("Provide a valid factory memory query.", 400);
+  if (!parsed.success) return privateError("Provide a valid factory memory query.", 400);
   const { supabase } = context.access;
   const { workspaceId, factoryId } = context;
   const page = parsed.data;
-  if ("artifactId" in page) {
-    const { data, error } = await supabase.rpc("has_factory_run_memory_proposal", {
-      p_workspace_id: workspaceId,
-      p_factory_id: factoryId,
-      p_artifact_id: page.artifactId,
-      p_artifact_version: page.artifactVersion,
-    });
-    if (error) {
-      return failure(
-        "Could not load memory proposal availability.",
-        factoryErrorStatus(error.code),
-      );
-    }
-    return Response.json({ available: data === true }, { headers });
-  }
 
   const scope = { workspace_id: workspaceId, factory_id: factoryId };
   const memories = supabase.from("factory_memories").select(memoryColumns).match(scope);
   if (!("memoryId" in page)) {
     const query = memories.order("id").limit(page.limit + 1);
     const { data, error } = await (page.afterId ? query.gt("id", page.afterId) : query);
-    if (error) return failure("Could not load factory memories.", 500);
+    if (error) return privateError("Could not load factory memories.", 500);
     const items = data.slice(0, page.limit);
-    return Response.json(
-      { memories: items, nextAfterId: data.length > page.limit ? items.at(-1)?.id : null },
-      { headers },
-    );
+    return privateJson({
+      memories: items,
+      nextAfterId: data.length > page.limit ? items.at(-1)?.id : null,
+    });
   }
 
   const familyScope = { ...scope, memory_id: page.memoryId };
@@ -111,8 +94,8 @@ export async function GET(request: Request, { params }: RouteContext) {
     memories.eq("id", page.memoryId).maybeSingle(),
     page.beforeVersion ? versions.lt("revision_number", page.beforeVersion) : versions,
   ]);
-  if (memory.error || revisions.error) return failure("Could not load factory memory.", 500);
-  if (!memory.data) return failure("Factory memory not found.", 404);
+  if (memory.error || revisions.error) return privateError("Could not load factory memory.", 500);
+  if (!memory.data) return privateError("Factory memory not found.", 404);
   const items = revisions.data.slice(0, page.limit);
   const targetIds = items.map(({ id }) => id);
   const decisions = supabase
@@ -133,31 +116,29 @@ export async function GET(request: Request, { params }: RouteContext) {
       ? decisions.or(`revision_id.in.(${targetIds.join(",")}),revision_id.is.null`)
       : decisions.is("revision_id", null),
   ]);
-  if (bodies.error || history.error) return failure("Could not load factory memory history.", 500);
+  if (bodies.error || history.error)
+    return privateError("Could not load factory memory history.", 500);
   const bodyByRevision = new Map(bodies.data.map((body) => [body.revision_id, body.body_md]));
-  return Response.json(
-    {
-      memory: memory.data,
-      revisions: items.map((revision) => ({
-        ...revision,
-        body_md: bodyByRevision.get(revision.id) ?? null,
-      })),
-      decisions: history.data,
-      nextBeforeVersion: revisions.data.length > page.limit ? items.at(-1)?.revision_number : null,
-    },
-    { headers },
-  );
+  return privateJson({
+    memory: memory.data,
+    revisions: items.map((revision) => ({
+      ...revision,
+      body_md: bodyByRevision.get(revision.id) ?? null,
+    })),
+    decisions: history.data,
+    nextBeforeVersion: revisions.data.length > page.limit ? items.at(-1)?.revision_number : null,
+  });
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
   const context = await resolveFactoryRouteContext(params);
   if (!context.ok) return context.response;
   if (!isFactoryExecutionAuthorityJsonRequest(request)) {
-    return failure("Send a JSON request body.", 415);
+    return privateError("Send a JSON request body.", 415);
   }
   const raw = await readBoundedJsonBody(request, MAX_COMMAND_BYTES);
   const parsed = factoryMemoryCommandSchema.safeParse(raw.ok ? raw.body : null);
-  if (!parsed.success) return failure("Provide a valid factory memory command.", 400);
+  if (!parsed.success) return privateError("Provide a valid factory memory command.", 400);
   const command = parsed.data;
   const { supabase } = context.access;
   const scope = { p_workspace_id: context.workspaceId, p_factory_id: context.factoryId };
@@ -174,7 +155,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       .select(memoryColumns)
       .single();
     if (error) return commandFailure(command.action, error);
-    return Response.json({ memory: data }, { headers });
+    return privateJson({ memory: data });
   }
 
   const args = {
@@ -201,5 +182,5 @@ export async function POST(request: Request, { params }: RouteContext) {
     .select(memoryColumns)
     .single();
   if (result.error) return commandFailure(command.action, result.error);
-  return Response.json({ memory: result.data }, { headers });
+  return privateJson({ memory: result.data });
 }

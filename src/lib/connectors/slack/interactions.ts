@@ -18,12 +18,8 @@ const modalContext = z
   .string()
   .max(76)
   .transform((value) => value.split(":"))
-  .pipe(z.union([z.tuple([targetId]), z.tuple([z.literal("v1"), targetId, targetId])]))
-  .transform((parts) =>
-    parts.length === 1
-      ? { contextId: parts[0], bindingNonce: undefined }
-      : { contextId: parts[1], bindingNonce: parts[2] },
-  );
+  .pipe(z.tuple([z.literal("v1"), targetId, targetId]))
+  .transform(([, contextId, bindingNonce]) => ({ contextId, bindingNonce }));
 // Slack issues one per interaction. Nothing but Slack may receive the reply.
 const responseUrl = z.url({ protocol: /^https$/, hostname: /^hooks\.slack\.com$/ }).max(2_048);
 const triggerId = z.string().regex(/^[A-Za-z0-9_.-]{1,512}$/);
@@ -121,7 +117,7 @@ export type SlackInteraction =
       kind: "submit_answer";
       targetId: string;
       viewId: string;
-      bindingNonce?: string;
+      bindingNonce: string;
       answer: string;
     })
   | { kind: "invalid_answer" };
@@ -207,9 +203,7 @@ function readAnswer(raw: unknown, expectedAppId: string): SlackInteraction | nul
     kind: "submit_answer",
     targetId: view.private_metadata.contextId,
     viewId: view.id,
-    ...(view.private_metadata.bindingNonce
-      ? { bindingNonce: view.private_metadata.bindingNonce }
-      : {}),
+    bindingNonce: view.private_metadata.bindingNonce,
     answer: answer.data.values[slackClarificationAnswerBlockId][answerActionId].value,
   };
 }

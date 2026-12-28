@@ -109,13 +109,9 @@ export function mergeArtifactRealtimeRow(
 
 export function removeArtifactRealtimeRow(
   session: SessionReviewSession,
-  row: Pick<Tables<"session_artifacts">, "id"> &
-    Partial<Pick<Tables<"session_artifacts">, "stage_slug" | "version">>,
+  row: Pick<Tables<"session_artifacts">, "id">,
 ): SessionReviewSession {
-  const artifacts = session.artifacts.filter((artifact) => {
-    if (artifact.id) return artifact.id !== row.id;
-    return artifact.stageSlug !== row.stage_slug || artifact.version !== row.version;
-  });
+  const artifacts = session.artifacts.filter((artifact) => artifact.id !== row.id);
 
   return artifacts.length === session.artifacts.length ? session : { ...session, artifacts };
 }

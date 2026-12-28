@@ -181,7 +181,6 @@ it("observes an approved child before admitting its successor and replays the re
     resultId: delegatedResultId,
     transitionId: successorTransitionId,
     targetOccurrenceId: successorOccurrenceId,
-    nextNodeId: "check",
   };
   await expect(executeFactoryWorkflowOccurrence(admin, pin)).resolves.toEqual(admitted);
   await expect(executeFactoryWorkflowOccurrence(admin, pin)).resolves.toEqual(admitted);

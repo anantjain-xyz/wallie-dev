@@ -1,3 +1,4 @@
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   factoryExecutionAuthorityPageSchema,
   factoryExecutionGrantCommandSchema,
@@ -65,11 +66,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
 
   const admin = createSupabaseAdminClient();
-  const actor = {
-    p_workspace_id: context.workspaceId,
-    p_factory_id: context.factoryId,
-    p_actor_user_id: context.access.user.id,
-  };
+  const actor = factoryActorParams(context);
   const input = command.data;
   const mutation =
     input.action === "revoke"

@@ -6,6 +6,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { createFactoryScorerSchema } from "./authoring-contracts";
 import {
   createFactoryScorer,
+  listFactoryScorerRevisions,
   listFactoryScorerRevisionsByIds,
   readFactoryScorerRevision,
   searchFactoryScorers,
@@ -111,6 +112,30 @@ it("searches the whole selected factory before pagination and reads only the lat
       },
     ],
   });
+});
+
+it("pages one scorer's history without rubrics inside the selected factory", async () => {
+  const newer = { id: revisionId, scorer_id: scorerId, revision_number: 3 };
+  const client = fixture(async (input) => {
+    const query = new URL(input instanceof Request ? input.url : input).searchParams;
+    expect(query.get("workspace_id")).toBe(`eq.${workspaceId}`);
+    expect(query.get("factory_id")).toBe(`eq.${factoryId}`);
+    expect(query.get("scorer_id")).toBe(`eq.${scorerId}`);
+    expect(query.get("revision_number")).toBe("lt.4");
+    expect(query.get("order")).toBe("revision_number.desc");
+    expect(query.get("limit")).toBe("2");
+    expect(query.get("select")).not.toContain("definition");
+    return Response.json([newer, { ...newer, id: factoryId, revision_number: 2 }]);
+  });
+  await expect(
+    listFactoryScorerRevisions(client, {
+      workspaceId,
+      factoryId,
+      scorerId,
+      beforeRevisionNumber: 4,
+      limit: 1,
+    }),
+  ).resolves.toEqual({ revisions: [newer], nextBeforeRevisionNumber: 3 });
 });
 
 it("reads pinned revisions only for the listed scorers in the selected factory", async () => {

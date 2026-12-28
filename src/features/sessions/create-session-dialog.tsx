@@ -15,7 +15,6 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import { z } from "zod/v4";
 
-import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { useDictationAvailability } from "@/components/dictation/dictation-availability-context";
 import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
 import { FactoryIcon } from "@/components/shared/icons/factory-icon";
@@ -117,7 +116,7 @@ type CreateSessionDialogProps = {
   onClose: (reason?: "preview") => void;
   onCloseAutoFocus?: () => void;
   onDraftReset?: () => void;
-  onPreviewChange?: (preview: SessionCreationPreview | null) => void;
+  onPreviewChange: (preview: SessionCreationPreview | null) => void;
   onReopen?: (target?: SessionCreationLaunchTarget) => void;
   open: boolean;
   returnTo?: string | null;
@@ -132,13 +131,8 @@ type ReplayableSessionAttempt = {
   input: CreateSessionInput & { factoryId: string };
   launchKey?: string;
   launchTarget: SessionCreationLaunchTarget;
-  scopeKey: string;
   snapshot: PendingSessionSnapshot;
   workflowLabel: string;
-};
-
-type SessionCreationAttempt = ReplayableSessionAttempt & {
-  recoverDraft: () => void;
 };
 
 function forgetSubmittedAttachments(
@@ -177,6 +171,13 @@ function restoredImageDrafts(
   return imageDrafts;
 }
 
+/** Best effort: attachments that stay behind expire on the server. */
+function discardAttachment(attachmentId: string, workspaceId: string) {
+  void deletePendingSessionAttachmentFromClient({ attachmentId, workspaceId }).catch(
+    () => undefined,
+  );
+}
+
 /** Serialized composer state carried with an attempt so it can be restored later. */
 export type RecoverableSessionDraft = {
   canDiscardAttachments: boolean;
@@ -184,7 +185,6 @@ export type RecoverableSessionDraft = {
   excludedStageIds: string[];
   githubRepositoryId: string;
   imageDrafts: SessionImageDraft[];
-  invalidateOverride: boolean;
   /** Null when the draft was set aside before a factory was chosen. */
   launchTarget: SessionCreationLaunchTarget | null;
   linearDraftUrl: string;
@@ -195,7 +195,6 @@ export type RecoverableSessionDraft = {
   manualWorkflowActivationId: string;
   overrideReason: string;
   prompt: string;
-  reloadWorkflows: boolean;
   setupHref?: string;
   unconfirmedAttempt: ReplayableSessionAttempt | null;
 };
@@ -301,24 +300,18 @@ const subscribeToNothing = () => () => undefined;
 
 export function isCreateSessionSubmitDisabled(input: {
   hasRepositoryResult: boolean;
-  isRepositoryStale: boolean;
-  isSubmitting: boolean;
   linearUrl: string;
   prompt: string;
   selectedStageCount: number;
-  stageCount: number;
   hasBlockingAttachments?: boolean;
 }) {
   const hasInvalidLinearUrl = Boolean(getLinearUrlError(input.linearUrl));
 
   return (
-    input.isSubmitting ||
     Boolean(input.hasBlockingAttachments) ||
     hasInvalidLinearUrl ||
     (!input.linearUrl.trim() && !input.prompt.trim()) ||
     !input.hasRepositoryResult ||
-    input.isRepositoryStale ||
-    input.stageCount === 0 ||
     input.selectedStageCount === 0
   );
 }
@@ -383,7 +376,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
     const active = activePreviewRef.current;
     if (!active) return;
     activePreviewRef.current = null;
-    props.onPreviewChange?.(null);
+    props.onPreviewChange(null);
     if (active.status === "committed") {
       router.replace(`${window.location.pathname}${window.location.search}`);
       revokeAttemptPreviewUrls(active.attempt);
@@ -408,11 +401,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
       for (const image of entry.draft.imageDrafts) URL.revokeObjectURL(image.previewUrl);
       if (!entry.draft.canDiscardAttachments) return;
       for (const image of entry.draft.imageDrafts) {
-        if (!image.attachmentId) continue;
-        void deletePendingSessionAttachmentFromClient({
-          attachmentId: image.attachmentId,
-          workspaceId: props.workspaceId,
-        }).catch(() => undefined);
+        if (image.attachmentId) discardAttachment(image.attachmentId, props.workspaceId);
       }
     },
     [dismissToast, props.workspaceId],
@@ -454,7 +443,6 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
 
   const showPendingPreview = useCallback(
     (attempt: ManagedCreationAttempt) => {
-      if (!props.onPreviewChange) return;
       props.onPreviewChange({
         content: (
           <PendingSessionCreation
@@ -514,9 +502,12 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
         canDiscardAttachments: rejected && !requestAlreadyCreated,
         errorMessage,
         imageDrafts: restoredImageDrafts(attempt, { attachmentsChanged, requestAlreadyCreated }),
-        invalidateOverride: optionsChanged || routingDenied,
         launchTarget: attempt.launchTarget,
-        reloadWorkflows: optionsChanged && Boolean(attempt.input.workflowSelection),
+        // An empty scope matches no options, so the override must be chosen again.
+        manualOverrideChoice:
+          (optionsChanged || routingDenied) && attempt.draft.manualOverrideChoice
+            ? { ...attempt.draft.manualOverrideChoice, scope: "" }
+            : attempt.draft.manualOverrideChoice,
         setupHref,
         unconfirmedAttempt: rejected
           ? null
@@ -524,7 +515,6 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
               input: attempt.input,
               launchKey: attempt.launchKey,
               launchTarget: attempt.launchTarget,
-              scopeKey: attempt.scopeKey,
               snapshot: attempt.snapshot,
               workflowLabel: attempt.workflowLabel,
             },
@@ -532,7 +522,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
       inFlightRef.current.delete(attempt.id);
       if (isActive) {
         activePreviewRef.current = null;
-        props.onPreviewChange?.(null);
+        props.onPreviewChange(null);
         restoreDraft(draft);
         return;
       }
@@ -637,7 +627,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
       const active = activePreviewRef.current;
       if (!active || active.status !== "pending") return;
       activePreviewRef.current = null;
-      props.onPreviewChange?.(null);
+      props.onPreviewChange(null);
     };
     window.addEventListener(ROUTE_NAVIGATION_STARTED_EVENT, dismissForNavigation);
     window.addEventListener("popstate", dismissForNavigation);
@@ -653,7 +643,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
     const committedPath = canonicalPathname(active.attempt.canonicalUrl);
     if (!committedPath || committedPath !== pathname) return;
     activePreviewRef.current = null;
-    props.onPreviewChange?.(null);
+    props.onPreviewChange(null);
     revokeAttemptPreviewUrls(active.attempt);
   }, [pathname, props]);
 
@@ -668,8 +658,7 @@ function ScopedCreateSessionDialog({ onDraftReset, ...props }: CreateSessionDial
       {...props}
       initialDraft={initialDraft}
       key={revision}
-      notifyResult={(toast) => publishNotice({ toast })}
-      onSubmitInBackground={props.onPreviewChange ? submitInBackground : undefined}
+      onSubmitInBackground={submitInBackground}
       onReset={reset}
       setAsideDraftRef={setAsideDraftRef}
     />
@@ -682,7 +671,6 @@ function CreateSessionDialogBody({
   initialDraft = null,
   initialFactories,
   launchKey,
-  notifyResult,
   onClose,
   onCloseAutoFocus,
   onSubmitInBackground,
@@ -694,38 +682,27 @@ function CreateSessionDialogBody({
   userId,
   workspaceId,
   workflowLaunchActivationId,
-}: CreateSessionDialogProps & {
+}: Omit<CreateSessionDialogProps, "onPreviewChange"> & {
   initialDraft?: RecoverableSessionDraft | null;
-  notifyResult: (toast: ToastInput) => void;
-  onSubmitInBackground?: (submission: SessionCreationSubmission) => void;
+  onSubmitInBackground: (submission: SessionCreationSubmission) => void;
   onReset: () => void;
   setAsideDraftRef: Ref<SetAsideDraft>;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const { startNavigation } = useOptionalRouteProgress();
   const errorRef = useRef<HTMLDivElement>(null);
   const fixedFactoryRef = useRef<HTMLDListElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const linearRef = useRef<HTMLInputElement>(null);
   const linkLinearRef = useRef<HTMLButtonElement>(null);
-  const submitInFlightRef = useRef(false);
   const draftSubmittedRef = useRef(false);
-  const sessionCommittedRef = useRef(false);
   const disposedRef = useRef(false);
   const transferredAttachmentIdsRef = useRef(new Set<string>());
   const transferredPreviewUrlsRef = useRef(new Set<string>());
   const imageDraftsRef = useRef<SessionImageDraft[]>(initialDraft?.imageDrafts ?? []);
-  const restoredAttempt = initialDraft?.unconfirmedAttempt
-    ? {
-        ...initialDraft.unconfirmedAttempt,
-        recoverDraft: () => onReopen?.(initialDraft.unconfirmedAttempt!.launchTarget),
-      }
-    : null;
-  const attemptRef = useRef<SessionCreationAttempt | null>(restoredAttempt);
-  const [unconfirmedAttempt, setUnconfirmedAttempt] = useState<SessionCreationAttempt | null>(
-    restoredAttempt,
+  const [unconfirmedAttempt, setUnconfirmedAttempt] = useState(
+    initialDraft?.unconfirmedAttempt ?? null,
   );
+  /** The unconfirmed attempt for the unmount cleanup, which must see its latest value. */
+  const attemptRef = useRef(unconfirmedAttempt);
   const unconfirmed = unconfirmedAttempt !== null;
   const destination = useSessionCreationDestination(
     creationScope,
@@ -738,16 +715,6 @@ function CreateSessionDialogBody({
   );
   const targetFactoryId = destination.factory?.id.toLowerCase();
   const targetFactoryName = destination.catalogReady ? destination.factory?.name : undefined;
-  const scopeKey = JSON.stringify([
-    creationScope.kind,
-    destination.editable ? creationContextKey : undefined,
-    targetFactoryId,
-    launchKey ?? { workflowLaunchActivationId },
-  ]);
-  const dialogContextRef = useRef({ open, scopeKey });
-  useLayoutEffect(() => {
-    dialogContextRef.current = { open, scopeKey };
-  }, [open, scopeKey]);
   const workflowLaunchRequested = workflowLaunchActivationId !== undefined;
   const launchConflictsWithRetry =
     unconfirmed &&
@@ -758,29 +725,10 @@ function CreateSessionDialogBody({
             unconfirmedAttempt.input.workflowSelection?.activationId)));
   const openOriginalDraft =
     launchConflictsWithRetry && onReopen && unconfirmedAttempt.launchKey !== undefined
-      ? unconfirmedAttempt.recoverDraft
+      ? () => onReopen(unconfirmedAttempt.launchTarget)
       : null;
   const factoryConflictsWithRetry =
     unconfirmed && unconfirmedAttempt.input.factoryId !== targetFactoryId;
-
-  const refreshImagesOnOpen = useEffectEvent(() => {
-    if (sessionCommittedRef.current) {
-      onReset();
-    } else if (!attemptRef.current && scopeOptionsReady) {
-      refreshExpiredImages();
-    }
-  });
-
-  useLayoutEffect(() => {
-    if (sessionCommittedRef.current) onReset();
-  }, [pathname, scopeKey, onReset]);
-
-  useEffect(() => {
-    if (open) {
-      refreshImagesOnOpen();
-      finishInteraction("open_create_dialog", "success");
-    }
-  }, [open]);
 
   useEffect(() => {
     if (open && destination.catalogReady && targetFactoryId) {
@@ -844,9 +792,6 @@ function CreateSessionDialogBody({
     initialDraft?.errorMessage ?? null,
   );
   const [setupHref, setSetupHref] = useState<string | undefined>(initialDraft?.setupHref);
-  const [submittingScopeKey, setSubmittingScopeKey] = useState<string | null>(null);
-  const isSubmitting = submittingScopeKey !== null;
-  const isSubmittingHere = submittingScopeKey === scopeKey;
   const [fieldsFactoryId, setFieldsFactoryId] = useState(targetFactoryId);
   if (fieldsFactoryId !== targetFactoryId) {
     setFieldsFactoryId(targetFactoryId);
@@ -866,21 +811,6 @@ function CreateSessionDialogBody({
       setSetupHref(undefined);
     }
   }
-  const restoreAdjustmentsRef = useRef({
-    invalidate: initialDraft?.invalidateOverride ?? false,
-    reload: initialDraft?.reloadWorkflows ?? false,
-  });
-  useEffect(() => {
-    const { invalidate, reload } = restoreAdjustmentsRef.current;
-    if (invalidate) {
-      setOverrideChoice((current) => (current ? { ...current, scope: "" } : null));
-    }
-    if (reload) {
-      setWorkflowCatalog(null);
-      setWorkflowOptionsRevision((revision) => revision + 1);
-    }
-  }, []);
-
   const repositoryCacheKey =
     targetFactoryId && destination.catalogReady
       ? { userId, workspaceId, factoryId: targetFactoryId }
@@ -996,15 +926,11 @@ function CreateSessionDialogBody({
           URL.revokeObjectURL(image.previewUrl);
         }
         if (
-          !sessionCommittedRef.current &&
           !attemptRef.current &&
           image.attachmentId &&
           !transferredAttachmentIds.has(image.attachmentId)
         ) {
-          void deletePendingSessionAttachmentFromClient({
-            attachmentId: image.attachmentId,
-            workspaceId,
-          }).catch(() => undefined);
+          discardAttachment(image.attachmentId, workspaceId);
         }
       }
     };
@@ -1016,8 +942,14 @@ function CreateSessionDialogBody({
     setImageDrafts(next);
   }
 
+  function patchImageDraft(clientId: string, patch: Partial<SessionImageDraft>) {
+    updateImageDrafts((current) =>
+      current.map((image) => (image.clientId === clientId ? { ...image, ...patch } : image)),
+    );
+  }
+
   function handleImageFiles(files: File[]) {
-    if (!scopeOptionsReady || submitInFlightRef.current || attemptRef.current) return;
+    if (!scopeOptionsReady || unconfirmed) return;
     const availableSlots = maxSessionAttachments - imageDraftsRef.current.length;
     if (availableSlots <= 0) {
       setAttachmentMessage("Add up to 5 images.");
@@ -1066,39 +998,19 @@ function CreateSessionDialogBody({
     try {
       const uploaded = await uploadSessionAttachmentFromClient({ file, workspaceId });
       if (disposedRef.current) {
-        void deletePendingSessionAttachmentFromClient({
-          attachmentId: uploaded.id,
-          workspaceId,
-        }).catch(() => undefined);
+        discardAttachment(uploaded.id, workspaceId);
         return;
       }
-      updateImageDrafts((current) =>
-        current.map((image) =>
-          image.clientId === clientId
-            ? {
-                ...image,
-                attachmentId: uploaded.id,
-                refreshAfter,
-                error: undefined,
-                fileName: uploaded.fileName,
-                sizeBytes: uploaded.sizeBytes,
-                status: "ready",
-              }
-            : image,
-        ),
-      );
+      patchImageDraft(clientId, {
+        attachmentId: uploaded.id,
+        refreshAfter,
+        error: undefined,
+        fileName: uploaded.fileName,
+        sizeBytes: uploaded.sizeBytes,
+        status: "ready",
+      });
     } catch {
-      updateImageDrafts((current) =>
-        current.map((image) =>
-          image.clientId === clientId
-            ? {
-                ...image,
-                error: "Couldn’t upload this image.",
-                status: "error",
-              }
-            : image,
-        ),
-      );
+      patchImageDraft(clientId, { error: "Couldn’t upload this image.", status: "error" });
     }
   }
 
@@ -1119,16 +1031,22 @@ function CreateSessionDialogBody({
       ),
     );
     for (const image of expired) {
-      if (image.attachmentId) {
-        void deletePendingSessionAttachmentFromClient({
-          attachmentId: image.attachmentId,
-          workspaceId,
-        }).catch(() => undefined);
-      }
+      if (image.attachmentId) discardAttachment(image.attachmentId, workspaceId);
       void uploadImageDraft(image.clientId, image.file);
     }
     return true;
   }
+
+  const refreshImagesOnOpen = useEffectEvent(() => {
+    if (!unconfirmed && scopeOptionsReady) refreshExpiredImages();
+  });
+
+  useEffect(() => {
+    if (open) {
+      refreshImagesOnOpen();
+      finishInteraction("open_create_dialog", "success");
+    }
+  }, [open]);
 
   async function handleRemoveImage(clientId: string) {
     const image = imageDraftsRef.current.find((candidate) => candidate.clientId === clientId);
@@ -1142,13 +1060,7 @@ function CreateSessionDialogBody({
       return;
     }
 
-    updateImageDrafts((current) =>
-      current.map((candidate) =>
-        candidate.clientId === clientId
-          ? { ...candidate, error: undefined, status: "removing" }
-          : candidate,
-      ),
-    );
+    patchImageDraft(clientId, { error: undefined, status: "removing" });
 
     try {
       await deletePendingSessionAttachmentFromClient({
@@ -1160,17 +1072,10 @@ function CreateSessionDialogBody({
         current.filter((candidate) => candidate.clientId !== clientId),
       );
     } catch (error) {
-      updateImageDrafts((current) =>
-        current.map((candidate) =>
-          candidate.clientId === clientId
-            ? {
-                ...candidate,
-                error: error instanceof Error ? error.message : "Image removal failed.",
-                status: "error",
-              }
-            : candidate,
-        ),
-      );
+      patchImageDraft(clientId, {
+        error: error instanceof Error ? error.message : "Image removal failed.",
+        status: "error",
+      });
     }
   }
 
@@ -1182,13 +1087,7 @@ function CreateSessionDialogBody({
       return;
     }
 
-    updateImageDrafts((current) =>
-      current.map((candidate) =>
-        candidate.clientId === clientId
-          ? { ...candidate, error: undefined, status: "uploading" }
-          : candidate,
-      ),
-    );
+    patchImageDraft(clientId, { error: undefined, status: "uploading" });
     void uploadImageDraft(clientId, image.file);
   }
 
@@ -1289,7 +1188,7 @@ function CreateSessionDialogBody({
     setOverrideChoice((current) => (current ? { ...current, scope: "" } : null));
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (dictationBusy) {
@@ -1298,7 +1197,6 @@ function CreateSessionDialogBody({
     }
 
     if (
-      submitInFlightRef.current ||
       draftSubmittedRef.current ||
       !destination.catalogReady ||
       launchConflictsWithRetry ||
@@ -1309,15 +1207,8 @@ function CreateSessionDialogBody({
 
     // A lost response may have committed and bound the images. Replay the exact
     // request before refreshing options or uploads that were valid at submission.
-    if (unconfirmed && attemptRef.current) {
-      const replayAttempt = attemptRef.current;
-      if (onSubmitInBackground) {
-        const draft = captureDraftState(replayAttempt.launchTarget);
-        transferDraftOwnership(draft);
-        onSubmitInBackground({ ...replayAttempt, draft, replay: true });
-        return;
-      }
-      await submitAttempt({ ...replayAttempt, scopeKey }, true);
+    if (unconfirmed) {
+      submit(unconfirmedAttempt, true);
       return;
     }
 
@@ -1393,12 +1284,9 @@ function CreateSessionDialogBody({
       return;
     }
 
-    const launchTarget = currentLaunchTarget(targetFactoryId);
-    const attempt: SessionCreationAttempt = {
+    const attempt: ReplayableSessionAttempt = {
       launchKey,
-      launchTarget,
-      recoverDraft: () => onReopen?.(launchTarget),
-      scopeKey,
+      launchTarget: currentLaunchTarget(targetFactoryId),
       workflowLabel: workflow?.label ?? defaultWorkflowOption.label,
       input: {
         attachmentIds: imageDrafts.map((image) => image.attachmentId!),
@@ -1451,13 +1339,13 @@ function CreateSessionDialogBody({
           deriveSessionTitleFromPrompt(prompt),
       },
     };
-    if (onSubmitInBackground) {
-      const draft = captureDraftState(launchTarget);
-      transferDraftOwnership(draft);
-      onSubmitInBackground({ ...attempt, draft, replay: false });
-      return;
-    }
-    await submitAttempt(attempt);
+    submit(attempt, false);
+  }
+
+  function submit(attempt: ReplayableSessionAttempt, replay: boolean) {
+    const draft = captureDraftState(attempt.launchTarget);
+    transferDraftOwnership(draft);
+    onSubmitInBackground({ ...attempt, draft, replay });
   }
 
   function currentLaunchTarget(factoryId: string): SessionCreationLaunchTarget {
@@ -1479,7 +1367,6 @@ function CreateSessionDialogBody({
       excludedStageIds,
       githubRepositoryId,
       imageDrafts: imageDraftsRef.current,
-      invalidateOverride: false,
       launchTarget,
       linearDraftUrl,
       linearFieldOpen,
@@ -1489,18 +1376,8 @@ function CreateSessionDialogBody({
       manualWorkflowActivationId,
       overrideReason,
       prompt,
-      reloadWorkflows: false,
       setupHref,
-      unconfirmedAttempt: unconfirmedAttempt
-        ? {
-            input: unconfirmedAttempt.input,
-            launchKey: unconfirmedAttempt.launchKey,
-            launchTarget: unconfirmedAttempt.launchTarget,
-            scopeKey: unconfirmedAttempt.scopeKey,
-            snapshot: unconfirmedAttempt.snapshot,
-            workflowLabel: unconfirmedAttempt.workflowLabel,
-          }
-        : null,
+      unconfirmedAttempt,
     };
   }
 
@@ -1512,119 +1389,12 @@ function CreateSessionDialogBody({
     draftSubmittedRef.current = true;
   }
 
-  function keepDraftWithoutAttempt(attempt: SessionCreationAttempt) {
+  function keepDraftWithoutAttempt(attempt: ReplayableSessionAttempt) {
     updateImageDrafts((current) => forgetSubmittedAttachments(current, attempt.input));
     attemptRef.current = null;
     setUnconfirmedAttempt(null);
     setErrorMessage(null);
     setSetupHref(undefined);
-  }
-
-  async function submitAttempt(attempt: SessionCreationAttempt, replay = false) {
-    attemptRef.current = attempt;
-    setErrorMessage(null);
-    setSetupHref(undefined);
-    submitInFlightRef.current = true;
-    setSubmittingScopeKey(attempt.scopeKey);
-    try {
-      const result = await createSessionFromClient(attempt.input);
-      if (disposedRef.current) return;
-      const scopeCurrent = dialogContextRef.current.scopeKey === attempt.scopeKey;
-      sessionCommittedRef.current = scopeCurrent;
-      if (scopeCurrent) {
-        onClose();
-        onReset();
-        startNavigation(result.canonicalUrl);
-        router.push(result.canonicalUrl);
-      } else {
-        keepDraftWithoutAttempt(attempt);
-        submitInFlightRef.current = false;
-        setSubmittingScopeKey(null);
-      }
-    } catch (error) {
-      if (disposedRef.current) return;
-      const scopeCurrent = dialogContextRef.current.scopeKey === attempt.scopeKey;
-      submitInFlightRef.current = false;
-      const code = error instanceof Error && "code" in error ? error.code : undefined;
-      const status =
-        error instanceof Error && "status" in error && typeof error.status === "number"
-          ? error.status
-          : undefined;
-      const requestAlreadyCreated = code === "session_request_conflict";
-      const knownRejection =
-        error instanceof Error && "creationRejected" in error && error.creationRejected === true;
-      const rejected =
-        requestAlreadyCreated ||
-        code === "session_options_changed" ||
-        code === "session_attachments_changed" ||
-        (!replay && knownRejection);
-      setUnconfirmedAttempt(rejected ? null : attempt);
-      if (requestAlreadyCreated) keepDraftWithoutAttempt(attempt);
-      else if (rejected) attemptRef.current = null;
-      if (code === "session_options_changed") {
-        invalidateSessionRepositoryCache(workspaceId, attempt.input.factoryId);
-        if (scopeCurrent && attempt.input.routingOverride) invalidateOverrideChoice();
-        if (scopeCurrent && attempt.input.workflowSelection) {
-          setWorkflowCatalog(null);
-          setWorkflowOptionsRevision((revision) => revision + 1);
-        }
-      }
-      if (
-        attempt.input.routingOverride &&
-        error instanceof Error &&
-        "status" in error &&
-        error.status === 403
-      ) {
-        invalidateSessionRepositoryCache(workspaceId, attempt.input.factoryId);
-        if (scopeCurrent) invalidateOverrideChoice();
-      }
-      if (code === "factory_archived" || code === "factory_access_denied" || status === 404) {
-        destination.reload();
-      }
-      if (
-        scopeCurrent &&
-        error instanceof Error &&
-        "code" in error &&
-        error.code === "session_attachments_changed" &&
-        refreshExpiredImages(true)
-      ) {
-        setErrorMessage(
-          "Refreshing changed or expired images. Start the session once they’re ready.",
-        );
-      } else if (scopeCurrent) {
-        setErrorMessage(
-          requestAlreadyCreated
-            ? "A session was already created for that request. Check Sessions before starting another."
-            : code === "session_options_changed"
-              ? "Session options changed. Review the refreshed options, then start again."
-              : rejected
-                ? error instanceof Error
-                  ? error.message
-                  : "Couldn’t start the session."
-                : knownRejection && error instanceof Error
-                  ? `Couldn’t check the original request. A session may already exist. Your draft is still here. ${error.message}`
-                  : "A session may already exist. Your draft is still here. Retry the original request.",
-        );
-        if (error instanceof Error && "setupHref" in error && typeof error.setupHref === "string") {
-          setSetupHref(error.setupHref);
-        }
-      }
-      setSubmittingScopeKey(null);
-      if (!scopeCurrent && (rejected || !dialogContextRef.current.open)) {
-        notifyResult({
-          title: requestAlreadyCreated
-            ? "A session was already created for that request."
-            : "Check your session request",
-          tone: "danger",
-          duration: Infinity,
-          action: {
-            label: "Open draft",
-            altText: "Recover the session creation draft",
-            onClick: attempt.recoverDraft,
-          },
-        });
-      }
-    }
   }
 
   function handleDictationTranscript(transcript: string) {
@@ -1645,9 +1415,7 @@ function CreateSessionDialogBody({
 
     event.preventDefault();
 
-    if (!isSubmitting) {
-      event.currentTarget.requestSubmit();
-    }
+    event.currentTarget.requestSubmit();
   }
 
   const visibleErrorMessage =
@@ -1683,14 +1451,12 @@ function CreateSessionDialogBody({
     transferDraftOwnership(draft);
     return draft;
   });
-  const dialogDisabled = isSubmitting || unconfirmed;
   const atImageLimit = imageDrafts.length >= maxSessionAttachments;
-  const canDropImages = scopeOptionsReady && !dialogDisabled && !atImageLimit;
+  const canDropImages = scopeOptionsReady && !unconfirmed && !atImageLimit;
   const showPromptDropTarget = isPromptDragActive && canDropImages;
 
-  useEffect(() => {
-    if (!open) setIsPromptDragActive(false);
-  }, [open]);
+  // A drag that was over the form when it closed is not over it when it opens again.
+  if (!open && isPromptDragActive) setIsPromptDragActive(false);
 
   useEffect(() => {
     if (!isPromptDragActive) return;
@@ -1787,7 +1553,7 @@ function CreateSessionDialogBody({
   const showStageStepper = Boolean(scopeOptionsLoaded && factoryDefinitionDigest);
   const repositoryField = repositoryCacheKey ? (
     <RepositoryField
-      disabled={dialogDisabled}
+      disabled={unconfirmed}
       cacheKey={repositoryCacheKey}
       hideFixedRepository={Boolean(fixedRepository)}
       onValueChange={(repositoryId) => {
@@ -1838,13 +1604,13 @@ function CreateSessionDialogBody({
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !isSubmittingHere && !hasActiveAttachmentOperation) onClose();
+        if (!nextOpen && !hasActiveAttachmentOperation) onClose();
       }}
     >
       <DialogContent
         bodyClassName="mt-3 flex min-h-0 flex-col"
         className="flex w-[min(39rem,calc(100vw_-_var(--overlay-gutter-inline)_-_var(--overlay-gutter-inline-end)))] flex-col overflow-hidden max-sm:[&>.ui-dialog-close]:size-11"
-        dismissible={!isSubmittingHere && !hasActiveAttachmentOperation}
+        dismissible={!hasActiveAttachmentOperation}
         title={
           <span className="type-section-title block sm:text-[24px] sm:leading-8">New session</span>
         }
@@ -2036,7 +1802,6 @@ function CreateSessionDialogBody({
                     </p>
                     <Button
                       className="ui-button min-h-9"
-                      disabled={isSubmitting}
                       onClick={() => {
                         keepDraftWithoutAttempt(unconfirmedAttempt);
                         requestAnimationFrame(() => promptRef.current?.focus());
@@ -2074,7 +1839,7 @@ function CreateSessionDialogBody({
                 ) : null}
                 <textarea
                   id="session-prompt"
-                  disabled={dialogDisabled}
+                  disabled={unconfirmed}
                   aria-describedby={visibleErrorMessage ? "create-session-error" : undefined}
                   autoComplete="off"
                   autoFocus={!visibleErrorMessage && !destination.editable}
@@ -2099,7 +1864,7 @@ function CreateSessionDialogBody({
                         {linearIssueLinking && !linearFieldVisible ? (
                           <button
                             className="ui-composer-action"
-                            disabled={dialogDisabled}
+                            disabled={unconfirmed}
                             onClick={() => {
                               setLinearFieldOpen(true);
                               requestAnimationFrame(() => linearRef.current?.focus());
@@ -2113,7 +1878,7 @@ function CreateSessionDialogBody({
                         ) : null}
                       </>
                     }
-                    disabled={dialogDisabled || !scopeOptionsReady}
+                    disabled={unconfirmed || !scopeOptionsReady}
                     images={imageDrafts}
                     maxImages={maxSessionAttachments}
                     onFiles={handleImageFiles}
@@ -2123,7 +1888,7 @@ function CreateSessionDialogBody({
                       showDictation ? (
                         <DictationButton
                           active={open}
-                          disabled={dialogDisabled}
+                          disabled={unconfirmed}
                           onBusyChange={setDictationBusy}
                           onTranscript={handleDictationTranscript}
                         />
@@ -2150,7 +1915,7 @@ function CreateSessionDialogBody({
                 <div className="flex items-stretch gap-2">
                   <input
                     id="session-linear"
-                    disabled={dialogDisabled}
+                    disabled={unconfirmed}
                     aria-invalid={Boolean(linearError)}
                     aria-describedby={
                       [
@@ -2174,7 +1939,7 @@ function CreateSessionDialogBody({
                   <button
                     aria-label="Remove Linear issue"
                     className="ui-icon-button size-10 shrink-0 self-center"
-                    disabled={dialogDisabled}
+                    disabled={unconfirmed}
                     onClick={() => {
                       setLinearUrl("");
                       setLinearError(null);
@@ -2216,7 +1981,6 @@ function CreateSessionDialogBody({
                 <div className="min-w-0 space-y-2">
                   <SelectField
                     disabled={
-                      isSubmitting ||
                       draftSpecification ||
                       autoApprovePlanStage ||
                       overrideChoice !== null ||
@@ -2296,7 +2060,7 @@ function CreateSessionDialogBody({
               ) : scopeOptionsLoaded ? (
                 <MultiSelectField
                   description="Uncheck stages to skip them."
-                  disabled={dialogDisabled || repositorySnapshot.isStale}
+                  disabled={unconfirmed || repositorySnapshot.isStale}
                   emptyMessage="This pipeline has no stages. Ask a workspace admin to configure it."
                   error={selectedStageIds.length === 0 ? "Select at least one stage." : undefined}
                   id="session-stages"
@@ -2327,7 +2091,6 @@ function CreateSessionDialogBody({
                     checked={draftSpecification}
                     className="mt-1 size-4 shrink-0 accent-accent"
                     disabled={
-                      isSubmitting ||
                       unconfirmed ||
                       overrideChoice !== null ||
                       !!workflowActivationId ||
@@ -2367,7 +2130,6 @@ function CreateSessionDialogBody({
                     checked={manualAutoApprovePlanStage}
                     className="mt-1 size-4 shrink-0 accent-accent"
                     disabled={
-                      isSubmitting ||
                       unconfirmed ||
                       !!workflowActivationId ||
                       (repositorySnapshot.isStale && !manualAutoApprovePlanStage)
@@ -2401,7 +2163,7 @@ function CreateSessionDialogBody({
                 <fieldset className="min-w-0 space-y-3 rounded-content border border-border p-3">
                   <legend className="px-1 text-sm font-medium">Routing override</legend>
                   <SelectField
-                    disabled={isSubmitting || unconfirmed || repositorySnapshot.isStale}
+                    disabled={unconfirmed || repositorySnapshot.isStale}
                     emptyOption={{ label: "Use routing policy", value: "" }}
                     label={
                       overrideStageScoped ? "Routing for one stage" : "Routing for this session"
@@ -2448,7 +2210,7 @@ function CreateSessionDialogBody({
                       <span className="block text-sm font-medium">Reason for override</span>
                       <textarea
                         className="ui-textarea w-full"
-                        disabled={isSubmitting || unconfirmed || repositorySnapshot.isStale}
+                        disabled={unconfirmed || repositorySnapshot.isStale}
                         maxLength={500}
                         onChange={(event) => setOverrideReason(event.target.value)}
                         required
@@ -2465,7 +2227,7 @@ function CreateSessionDialogBody({
             {draftHasEdits ? (
               <button
                 type="button"
-                disabled={dialogDisabled || hasActiveAttachmentOperation}
+                disabled={unconfirmed || hasActiveAttachmentOperation}
                 onClick={() => {
                   onClose();
                   onReset();
@@ -2477,7 +2239,7 @@ function CreateSessionDialogBody({
             ) : null}
             <Button
               type="button"
-              disabled={isSubmittingHere || hasActiveAttachmentOperation}
+              disabled={hasActiveAttachmentOperation}
               onClick={() => onClose()}
               className="ui-button min-h-11 max-sm:hidden sm:min-h-9"
             >
@@ -2489,8 +2251,7 @@ function CreateSessionDialogBody({
               disabled={
                 dictationBusy ||
                 (unconfirmed
-                  ? isSubmitting ||
-                    !destination.catalogReady ||
+                  ? !destination.catalogReady ||
                     launchConflictsWithRetry ||
                     factoryConflictsWithRetry
                   : specificationUnavailable ||
@@ -2498,26 +2259,16 @@ function CreateSessionDialogBody({
                     workflowSelectionUnavailable ||
                     overrideBlocksSubmission ||
                     isCreateSessionSubmitDisabled({
-                      hasRepositoryResult:
-                        scopeOptionsReady &&
-                        repositorySnapshot.data !== null &&
-                        !factoryRepositorySelectionRequired,
+                      hasRepositoryResult: scopeOptionsReady && !factoryRepositorySelectionRequired,
                       hasBlockingAttachments,
-                      isRepositoryStale: repositorySnapshot.isStale,
-                      isSubmitting,
                       linearUrl,
                       prompt,
                       selectedStageCount: selectedStageIds.length,
-                      stageCount: stageOptions.length,
                     }))
               }
               className="ui-button-primary min-h-11 max-sm:h-12 sm:min-h-9"
             >
-              <ActionButtonLabel
-                idle={unconfirmed ? "Retry original request" : "Start session"}
-                pending={isSubmittingHere}
-                pendingLabel={unconfirmed ? "Retrying…" : "Starting…"}
-              />
+              {unconfirmed ? "Retry original request" : "Start session"}
               {submitShortcutHint ? (
                 <ShortcutHint className="ms-2" keys={[submitShortcutHint]} tone="on-primary" />
               ) : null}

@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  BENCHMARK_INFERENCE_PROVIDERS,
-  UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID,
-} from "./inference-providers";
+import { BENCHMARK_INFERENCE_PROVIDERS } from "./inference-providers";
 import { createBenchmarkInferenceRelayStore, relayBenchmarkInference } from "./inference-relay";
 import { relayStore } from "./inference-relay.fixtures";
 
@@ -14,17 +11,17 @@ const model = "gpt-4.1-2025-04-14";
 const requestId = "73500000-0000-4000-8000-000000000002";
 const identity = { teamId: "team_fixture", projectId: "prj_fixture", sandboxId: "sbx_fixture" };
 
-function permit(providerId?: string) {
+function permit(providerId: string) {
   return {
     requestId,
     model,
     deadlineAt: new Date(Date.now() + 30_000).toISOString(),
     encryptedApiKey: "sealed-fixture",
-    ...(providerId === undefined ? {} : { providerId }),
+    providerId,
   };
 }
 
-function relayFixture(permitProvider?: string) {
+function relayFixture(permitProvider: string) {
   const store = relayStore(permit(permitProvider));
   const fetch = vi
     .fn<typeof globalThis.fetch>()
@@ -54,16 +51,6 @@ describe("benchmark inference relay provider check", () => {
     expect(new Headers(init?.headers).get(provider.authHeader.name)).toBe(
       `${provider.authHeader.scheme} provider-fixture`,
     );
-    expect(proof.decrypt).toHaveBeenCalledExactlyOnceWith("sealed-fixture");
-  });
-
-  it("treats a permit that names no provider as one for the provider that predates scoping", async () => {
-    expect(UNSCOPED_BENCHMARK_INFERENCE_PROVIDER_ID).toBe(provider.providerId);
-    const proof = relayFixture();
-
-    expect((await proof.relay()).status).toBe(200);
-
-    expect(proof.fetch).toHaveBeenCalledOnce();
     expect(proof.decrypt).toHaveBeenCalledExactlyOnceWith("sealed-fixture");
   });
 

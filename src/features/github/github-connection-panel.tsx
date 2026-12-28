@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { Button, ButtonLink } from "@/components/ui/button";
 import type {
@@ -94,14 +94,8 @@ export function GitHubConnectionPanel({
   source = "settings",
   workspaceId,
 }: GitHubConnectionPanelProps) {
-  const [localGithubInstallation, setLocalGithubInstallation] = useState(github.installation);
-  const [localRepositories, setLocalRepositories] = useState(github.repositories);
-  const isControlled = Boolean(onChange);
-  const githubInstallation = isControlled ? github.installation : localGithubInstallation;
-  const repositories = isControlled ? github.repositories : localRepositories;
+  const githubInstallation = github.installation;
   const latestGithubRef = useRef(github);
-  const latestInstallationRef = useRef(githubInstallation);
-  const latestRepositoriesRef = useRef(repositories);
   const hasGitHubAppConfig = github.missingAppKeys.length === 0;
   const webhookKeys = github.missingWebhookKeys.filter(
     (key) => !github.missingAppKeys.includes(key),
@@ -111,37 +105,6 @@ export function GitHubConnectionPanel({
   useEffect(() => {
     latestGithubRef.current = github;
   }, [github]);
-
-  useEffect(() => {
-    latestInstallationRef.current = githubInstallation;
-  }, [githubInstallation]);
-
-  useEffect(() => {
-    latestRepositoriesRef.current = repositories;
-  }, [repositories]);
-
-  function emitChange(next: Partial<WorkspaceGitHubData>) {
-    const currentGithub = latestGithubRef.current;
-    const currentInstallation = latestInstallationRef.current;
-    const currentRepositories = latestRepositoriesRef.current;
-    const nextInstallation = next.installation ?? currentInstallation;
-    const nextRepositories = next.repositories ?? currentRepositories;
-    const nextPrimaryProfile = Object.prototype.hasOwnProperty.call(next, "primaryProfile")
-      ? (next.primaryProfile ?? null)
-      : currentGithub.primaryProfile;
-    const nextGithub = {
-      ...currentGithub,
-      installation: nextInstallation,
-      primaryProfile: nextPrimaryProfile,
-      repositories: nextRepositories,
-    };
-
-    latestGithubRef.current = nextGithub;
-    latestInstallationRef.current = nextInstallation;
-    latestRepositoriesRef.current = nextRepositories;
-
-    onChange?.(nextGithub);
-  }
 
   const launchInstall = useApiAction<GitHubInstallResponse>({
     call: () => {
@@ -179,23 +142,16 @@ export function GitHubConnectionPanel({
       },
     },
     onSuccess: (payload) => {
-      const nextRepositories = mergeRefreshedRepositories(
-        payload.repositories,
-        latestRepositoriesRef.current,
-      );
-      const nextPrimaryProfile = primaryProfileForRepositories(
-        latestGithubRef.current,
-        nextRepositories,
-      );
-      if (!isControlled) {
-        setLocalGithubInstallation(payload.installation);
-        setLocalRepositories(nextRepositories);
-      }
-      emitChange({
+      const current = latestGithubRef.current;
+      const repositories = mergeRefreshedRepositories(payload.repositories, current.repositories);
+      const nextGithub = {
+        ...current,
         installation: payload.installation,
-        primaryProfile: nextPrimaryProfile,
-        repositories: nextRepositories,
-      });
+        primaryProfile: primaryProfileForRepositories(current, repositories),
+        repositories,
+      };
+      latestGithubRef.current = nextGithub;
+      onChange?.(nextGithub);
       notifySessionRepositoriesChanged(workspaceId);
     },
     setFlashMessage,

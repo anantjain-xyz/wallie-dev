@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import type { BenchmarkInferenceRelayStore } from "./inference-relay";
 
 /** A relay store that accepts everything and grants this permit for the next 30 seconds. */
-export function relayStore(permit: { requestId: string; model: string; providerId?: string }) {
+export function relayStore(permit: { requestId: string; model: string; providerId: string }) {
   return {
     bind: vi.fn<BenchmarkInferenceRelayStore["bind"]>().mockResolvedValue(true),
     begin: vi.fn<BenchmarkInferenceRelayStore["begin"]>().mockImplementation(async () => ({

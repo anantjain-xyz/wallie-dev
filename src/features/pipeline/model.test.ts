@@ -15,7 +15,6 @@ function card(
   updatedAt = `2026-07-17T${String(number).padStart(2, "0")}:00:00Z`,
 ): PipelineDashboardCard {
   return {
-    createdAt: updatedAt,
     currentStageId: stageId,
     id: `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`,
     latestRunId: null,
@@ -29,7 +28,6 @@ function card(
     rejectionCount: 0,
     title: `Session ${number}`,
     updatedAt,
-    workspaceId: "30000000-0000-4000-8000-000000000001",
   };
 }
 
