@@ -27,6 +27,14 @@ A legacy session retains its existing session ID, workspace number, pipeline, st
 
 See [Factory definition activation](factory-definition-activation.md) for draft, publish, and rollback commands.
 
+## Stage names in lists
+
+A publish never updates the live `pipeline_stages` rows. It only reserves an archived row, named `Factory stage`, for each stage id the pipeline does not have yet. Read a stage's name, slug, and position from the definition instead:
+
+- `get_session_list_page` and the session page use the definition each session is pinned to. The stage filter shows the newest name of a slug.
+- `get_filtered_pipeline_dashboard_page` returns the lanes of the definition the factory runs now, empty ones included. A stage that definition no longer has is an `archived` lane, named by the newest definition among the sessions still in it. The board hides archived lanes without sessions.
+- Sessions without `execute_pinned_definition`, and factories without an activation, use the live rows. The board then shows the default pipeline, or for any other factory its oldest pipeline with unarchived stages.
+
 Several surfaces write sections of the same per-factory draft: Runtime & Releases edits the whole definition, and **Factory → Policies** edits the execution and delivery policy sections for the selected factory (Workspace → Integrations does the same for the default factory only). Every save checks the activation number and draft ID it was loaded from, so an edit made elsewhere returns `409` instead of being overwritten. Nothing takes effect until the draft is published in Runtime & Releases.
 
 ## Named agents and prompt revisions
