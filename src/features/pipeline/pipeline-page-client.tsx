@@ -961,13 +961,18 @@ function PipelinePageContent({
                   liveRunStatuses.current.set(run.id, run.status);
                   if (filterHrefRef.current && changed) invalidateFilters();
                   const priorRun = recoveryChanges.current?.runs.get(run.session_id);
-                  recoveryChanges.current?.runs.set(run.session_id, {
-                    runId: run.id,
-                    runStatus: run.status,
-                    isInsert:
-                      payload.eventType === "INSERT" ||
-                      (priorRun?.runId === run.id && priorRun.isInsert),
-                  });
+                  // A late update to an older run must not replace a newer run's insert.
+                  if (
+                    payload.eventType === "INSERT" ||
+                    !priorRun?.isInsert ||
+                    priorRun.runId === run.id
+                  ) {
+                    recoveryChanges.current?.runs.set(run.session_id, {
+                      runId: run.id,
+                      runStatus: run.status,
+                      isInsert: payload.eventType === "INSERT" || Boolean(priorRun?.isInsert),
+                    });
+                  }
                   const change: PipelineRunChange = {
                     isInsert: payload.eventType === "INSERT",
                     runId: run.id,
