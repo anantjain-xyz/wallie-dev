@@ -2,14 +2,14 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceDrawerNavigation } from "@/components/app-shell/workspace-drawer-navigation";
+import { navigate } from "@/components/ui/next-link.fixtures";
+import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
 
-const navigate = vi.fn();
 const push = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -17,54 +17,39 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
 }));
 
-vi.mock("next/link", () => ({
-  useLinkStatus: () => ({ pending: false }),
-  default: ({
-    children,
-    href,
-    onNavigate,
-    ...props
-  }: {
-    children: ReactNode;
-    href: string;
-    onNavigate?: (event: { preventDefault: () => void }) => void;
-  } & AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a
-      href={href}
-      {...props}
-      onClick={(event) => {
-        let prevented = false;
-        onNavigate?.({ preventDefault: () => (prevented = true) });
-        if (!prevented) navigate(href);
-        event.preventDefault();
-      }}
-    >
-      {children}
-    </a>
-  ),
-}));
+vi.mock("next/link", async () => (await import("@/components/ui/next-link.fixtures")).linkModule);
 
 afterEach(() => {
   cleanup();
   navigate.mockClear();
 });
 
-function renderDrawer() {
-  const { drawer, sidebar } = getGroupedWorkspaceNavigation({
-    canManageDefinition: false,
-    factories: [],
-    pathname: "/w/acme/settings",
+const mobile = {
+  id: "mobile",
+  name: "Mobile",
+  isDefault: false,
+  status: "active",
+  canManage: true,
+} satisfies FactorySelectionOption;
+
+/** The drawer on `pathname`: for a manager of one factory, or for a member without any. */
+function renderDrawer(pathname = "/w/acme/settings", factory?: FactorySelectionOption) {
+  const navigation = getGroupedWorkspaceNavigation({
+    canManageDefinition: Boolean(factory),
+    factories: factory ? [factory] : [],
+    pathname,
     scope: { kind: "global" },
     workspaceSlug: "acme",
   });
   render(
     <WorkspaceDrawerNavigation
       getLinkProps={({ href }) => ({ href })}
-      items={sidebar}
-      sections={drawer}
+      items={navigation.sidebar}
+      sections={navigation.drawer}
       workspaceName="Acme"
     />,
   );
+  return navigation;
 }
 
 describe("WorkspaceDrawerNavigation", () => {
@@ -113,21 +98,7 @@ describe("WorkspaceDrawerNavigation", () => {
     const guard = vi.fn(() => false);
     const unregister = registerSettingsLeaveGuard(guard);
     try {
-      const { drawer, sidebar } = getGroupedWorkspaceNavigation({
-        canManageDefinition: false,
-        factories: [],
-        pathname: "/w/acme/workspace/factories",
-        scope: { kind: "global" },
-        workspaceSlug: "acme",
-      });
-      render(
-        <WorkspaceDrawerNavigation
-          getLinkProps={({ href }) => ({ href })}
-          items={sidebar}
-          sections={drawer}
-          workspaceName="Acme"
-        />,
-      );
+      renderDrawer("/w/acme/workspace/factories");
       expect(screen.getByRole("link", { name: "Factories" })).toHaveAttribute(
         "aria-current",
         "page",
@@ -145,23 +116,7 @@ describe("WorkspaceDrawerNavigation", () => {
   });
 
   it("lists the same Factory pages as the desktop rail's Factory group", () => {
-    const { drawer, sidebar } = getGroupedWorkspaceNavigation({
-      canManageDefinition: true,
-      factories: [
-        { id: "mobile", name: "Mobile", isDefault: false, status: "active", canManage: true },
-      ],
-      pathname: "/w/acme/agents",
-      scope: { kind: "global" },
-      workspaceSlug: "acme",
-    });
-    render(
-      <WorkspaceDrawerNavigation
-        getLinkProps={({ href }) => ({ href })}
-        items={sidebar}
-        sections={drawer}
-        workspaceName="Acme"
-      />,
-    );
+    const { drawer } = renderDrawer("/w/acme/agents", mobile);
     expect(screen.queryAllByRole("button")).toEqual([]);
     const views = screen.getByRole("list", { name: "Factory views" });
     expect(
@@ -180,23 +135,7 @@ describe("WorkspaceDrawerNavigation", () => {
   });
 
   it("lists only the pages of the destination you are in", () => {
-    const { drawer, sidebar } = getGroupedWorkspaceNavigation({
-      canManageDefinition: true,
-      factories: [
-        { id: "mobile", name: "Mobile", isDefault: false, status: "active", canManage: true },
-      ],
-      pathname: "/w/acme/failure-groups/cohort-1",
-      scope: { kind: "global" },
-      workspaceSlug: "acme",
-    });
-    render(
-      <WorkspaceDrawerNavigation
-        getLinkProps={({ href }) => ({ href })}
-        items={sidebar}
-        sections={drawer}
-        workspaceName="Acme"
-      />,
-    );
+    renderDrawer("/w/acme/failure-groups/cohort-1", mobile);
     expect(screen.queryAllByRole("button")).toEqual([]);
     expect(screen.queryByRole("list", { name: "Factory views" })).toBeNull();
     expect(screen.queryByRole("list", { name: "Workspace views" })).toBeNull();
