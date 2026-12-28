@@ -30,15 +30,7 @@ from public.agent_jobs job where job.id in ('aef10000-0000-4000-8000-00000000010
 commit;
 begin;
 
-create function pg_temp.wait_retirement_lock(application text) returns void language plpgsql as $$
-declare deadline timestamptz:=clock_timestamp()+interval '5 seconds';
-begin
- while not exists(select 1 from pg_stat_activity where application_name=application and wait_event_type='Lock') loop
-  if clock_timestamp()>deadline then raise exception 'Expected retirement lock not reached by %',application; end if;
-  perform pg_sleep(0.01);
- end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 select extensions.dblink_connect('source_marker',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
  'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
 select extensions.dblink_connect('source_retirement',coalesce(nullif(current_setting('wallie.test_db_connection',true),''),
@@ -56,7 +48,7 @@ select is(changed,1::bigint,'running exact attempt can retain source before reti
 select extensions.dblink_send_query('source_retirement',$$
  select public.fail_session_job_attempt('aef10000-0000-4000-8000-000000000101',1,'Stalled',true,3,
  'aef10000-0000-4000-8000-000000000201')$$);
-select pg_temp.wait_retirement_lock('source_retirement');
+select pg_temp.wait_for_lock('source_retirement');
 select extensions.dblink_exec('source_marker','commit');
 select is(outcome,'queued','retirement retries the job after the retention writer commits')
 from extensions.dblink_get_result('source_retirement') as result(outcome text);
@@ -74,7 +66,7 @@ select extensions.dblink_send_query('source_marker',$$
  with marked as (update public.agent_runs set source_recovery_required=true
  where id='aef10000-0000-4000-8000-000000000202' and attempt_count=1 and status='running' returning id)
  select count(*) from marked$$);
-select pg_temp.wait_retirement_lock('source_marker');
+select pg_temp.wait_for_lock('source_marker');
 select extensions.dblink_exec('source_retirement','commit');
 select is(changed,0::bigint,'blocked running-only marker cannot retain a terminal run')
 from extensions.dblink_get_result('source_marker') as result(changed bigint);

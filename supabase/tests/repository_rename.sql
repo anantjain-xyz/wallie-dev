@@ -133,10 +133,10 @@ select is(pg_temp.step(format($$select public.finish_session_pr_observation(%L,
   'true','a webhook for the renamed repository updates the pull request');
 select is(pg_temp.pr_urls('open pull request'),array_fill('https://github.com/renamed-org/new-name/pull/701'::text,array[2]),
   'the webhook moves the saved links to the new name');
-select is(pg_temp.pr_failure_state($$update public.session_pr_epochs set pr_url='https://github.com/other/app/pull/701' where pr_number=701$$),
-  '23514','a saved pull request still cannot move to another repository');
-select is(pg_temp.pr_failure_state($$update public.session_pr_epochs set pr_number=999 where pr_number=701$$),
-  '23514','a saved pull request still cannot change its number');
+select throws_ok($$update public.session_pr_epochs set pr_url='https://github.com/other/app/pull/701' where pr_number=701$$,
+  '23514',null,'a saved pull request still cannot move to another repository');
+select throws_ok($$update public.session_pr_epochs set pr_number=999 where pr_number=701$$,
+  '23514',null,'a saved pull request still cannot change its number');
 
 -- Readiness and merge read GitHub under the current name.
 select is(pg_temp.step($$select pg_temp.sync('open pull request','renamed-org/new-name')$$),'synced','the observed pull request settles');
@@ -173,8 +173,8 @@ create temp table other_repository as select public.start_session_job_attempt(jo
     owner.current_artifact_version,'codex','gpt-5.5','project','wallie/other-repository') as run_id,job.id as job_id
   from rename_cases fixture join public.agent_jobs job on job.id=fixture.job_id
   join public.sessions owner on owner.id=fixture.session_id where fixture.label='pull request pending';
-select is((select pg_temp.pr_failure_state(format($$select public.pin_session_job_git_input(%L,1,%L,
-    '12b2c3d4-0002-4000-8000-000000000002','main',repeat('b',40))$$,job_id,run_id)) from other_repository),'23514',
+select throws_ok((select format($$select public.pin_session_job_git_input(%L,1,%L,
+    '12b2c3d4-0002-4000-8000-000000000002','main',repeat('b',40))$$,job_id,run_id) from other_repository),'23514',null,
   'the repository that took the old name is not the session''s repository');
 
 select * from finish();

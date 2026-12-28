@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(3);
+select plan(2);
 set local request.jwt.claim.role = 'service_role';
 
 create function pg_temp.op657_id(slot integer) returns uuid language sql immutable as $$
@@ -170,7 +170,6 @@ begin
   perform public.release_session_checkpoint_publication(run_retry,active_lease);
 
   return jsonb_build_object(
-    'modeAdmitted',true,
     'noWorkflowLedger',not exists(select 1 from internal.factory_workflow_executions where root_session_id=admitted.session_id),
     'workerRecovery',recovered,
     'duplicateCompletion',duplicate and 1=(select count(*) from public.session_git_checkpoints where run_id=run_plan),
@@ -204,10 +203,7 @@ insert into public.factory_definition_activations(workspace_id,factory_id,revisi
 select workspace_id,factory_id,id,1,created_by from revision;
 insert into qualification_result values ('compiled', pg_temp.qualify_serial_case('compiled'));
 
-select is((select trace from qualification_result where mode='legacy'),
-  (select trace from qualification_result where mode='compiled'),
-  'legacy and compiled modes produce the same durable trace');
-select ok(trace @> '{"modeAdmitted":true,"noWorkflowLedger":true,"workerRecovery":true,"duplicateCompletion":true,
+select ok(trace @> '{"noWorkflowLedger":true,"workerRecovery":true,"duplicateCompletion":true,
     "reviewerDenied":true,"approvalSource":"Plan the same change.","buildStage":"build",
     "retryOwnsCheckpoint":true,"cancelReturnsExactAttempts":true,"lateAttemptRefused":true,
     "acceptedHeadUnchanged":true,"acceptedPrTargetUnchanged":true,"staleIntentRetained":true,

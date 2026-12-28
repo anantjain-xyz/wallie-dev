@@ -1,0 +1,123 @@
+-- Sessions held for review: a `build` then `land` pipeline whose published head
+-- waits for its pull request. Runs under the seeded Acme workspace.
+do $$
+declare current_state record;
+begin
+  select * into strict current_state from public.get_git_continuity_release_state();
+  if not current_state.enabled then
+    perform public.set_git_continuity_release(true, current_state.revision, 'Enable for review hold tests');
+  end if;
+end;
+$$;
+
+create function pg_temp.hold_pipeline(pipeline_id uuid, label text, code_policy boolean default true)
+returns void language plpgsql as $$
+begin
+  insert into public.pipelines(id,workspace_id,name)
+    values(pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',label);
+  insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name) values
+    (gen_random_uuid(),pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',1,'build','Build'),
+    (gen_random_uuid(),pipeline_id,'b1b2c3d4-0001-4000-8000-000000000001',2,'land','Land');
+  if code_policy then
+    perform public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',pipeline_id,
+      'a1b2c3d4-0001-4000-8000-000000000001',0,jsonb_build_object('version',1,'deliveryMode','code',
+      'requiredChecks',jsonb_build_array('CI'),'minimumApprovals',1,'requireCodeOwnerReview',false,
+      'requireResolvedThreads',true,'requiredEvidence','[]'::jsonb,'freshnessSeconds',3600,
+      'requireArtifactApprovalForDelivery',false));
+  end if;
+end;
+$$;
+
+create function pg_temp.hold_start(target_job uuid)
+returns uuid language plpgsql as $$
+declare owner public.sessions; selected public.session_job_git_inputs; started uuid;
+begin
+  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
+  update public.agent_jobs
+    set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()),
+        status='running', attempt_count=attempt_count+1
+    where id=target_job;
+  started:=public.start_session_job_attempt(target_job,(select attempt_count from public.agent_jobs where id=target_job),
+    owner.current_stage_id,owner.current_artifact_version,'codex','gpt-5.5','project','wallie/hold-'||target_job::text);
+  if started is null then raise exception 'Attempt start refused for %', target_job; end if;
+  select * into selected from public.session_job_git_inputs where job_id=target_job;
+  perform public.pin_session_job_git_input(target_job,(select attempt_count from public.agent_jobs where id=target_job),
+    started,'12b2c3d4-0001-4000-8000-000000000001',
+    coalesce(selected.base_branch,'main'),coalesce(selected.input_sha,repeat('a',40)));
+  return started;
+end;
+$$;
+
+-- Adoption runs as service_role so the runtime pending-review gate activates
+-- exactly as it does through the Supabase API.
+create function pg_temp.hold_publish(target_job uuid, target_run uuid, output_sha text)
+returns uuid language plpgsql as $$
+declare owner public.sessions; selected public.session_job_git_inputs; claim uuid; retained text; adopted boolean;
+begin
+  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
+  select * into strict selected from public.session_job_git_inputs where job_id=target_job;
+  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected.repository_id,
+    selected.base_branch,selected.input_sha,output_sha,'',
+    case when selected.input_sha<>output_sha then encode(extensions.digest(('hold-'||target_run::text)::bytea,'sha256'),'hex') else '' end,
+    case when selected.input_sha<>output_sha then encode(('hold-'||target_run::text)::bytea,'base64') else '' end,
+    owner.current_artifact_version,'Review artifact for '||target_run::text) then
+    raise exception 'Checkpoint preparation failed';
+  end if;
+  claim:=public.claim_session_checkpoint_publication(target_run);
+  select retained_ref into retained from public.session_checkpoint_publications where run_id=target_run;
+  set local role service_role;
+  adopted:=public.adopt_session_checkpoint_publication(target_run,claim,retained,
+    case when retained is not null then output_sha end);
+  reset role;
+  if claim is null or not adopted then raise exception 'Checkpoint adoption failed'; end if;
+  return target_run;
+end;
+$$;
+
+create function pg_temp.hold_fixture(label text, pipeline_id uuid, head text default repeat('b',40))
+returns uuid language plpgsql as $$
+declare fixture record; started uuid;
+begin
+  select * into strict fixture from public.create_session_with_first_job(
+    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
+    label,'Hold review until the PR is review-ready','codex','gpt-5.5',null,null,
+    '12b2c3d4-0001-4000-8000-000000000001',pipeline_id);
+  started:=pg_temp.hold_start(fixture.job_id);
+  perform pg_temp.hold_publish(fixture.job_id,started,head);
+  return fixture.session_id;
+end;
+$$;
+
+-- Synchronizes the canonical PR through the real claim -> observe -> finish path
+-- with a non-draft open PR whose head is the accepted checkpoint.
+create function pg_temp.hold_sync(target_session uuid, pr_number integer)
+returns boolean language plpgsql as $$
+declare claim uuid; op public.session_pr_operations; epoch public.session_pr_epochs; receipt uuid; url text;
+begin
+  claim:=public.claim_session_pr_sync(target_session);
+  if claim is null then raise exception 'Expected canonical PR claim for %', target_session; end if;
+  select * into strict op from public.session_pr_operations where claim_id=claim;
+  select * into strict epoch from public.session_pr_epochs where id=op.epoch_id;
+  url:='https://github.com/'||epoch.repository_full_name||'/pull/'||pr_number;
+  receipt:=public.begin_session_pr_sync_observation(op.id,op.claim_id,pr_number,url);
+  return public.finish_session_pr_sync(op.id,op.claim_id,op.desired_sha,op.desired_fence_sha,pr_number,
+    url,'open',false,op.desired_sha,clock_timestamp(),receipt);
+end;
+$$;
+
+-- How many rows of `target` a member sees for the session, read as that member.
+create function pg_temp.hold_member_rows(target regclass, target_session uuid, member uuid)
+returns bigint language plpgsql as $$
+declare visible bigint;
+begin
+  perform set_config('request.jwt.claim.sub',
+    (select user_id::text from public.workspace_members where id=member),true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  set local role authenticated;
+  execute format('select count(id) from %s where session_id=$1',target) into visible using target_session;
+  reset role;
+  perform set_config('request.jwt.claim.sub','',true);
+  perform set_config('request.jwt.claim.role','service_role',true);
+  return visible;
+end;
+$$;

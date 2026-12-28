@@ -6,10 +6,6 @@ set local request.jwt.claim.sub='a1b2c3d4-0001-4000-8000-000000000001';
 
 -- Every fixture and mutation in this file is rolled back. The accepted source
 -- uses the same public publication boundary as a real producing attempt.
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
 create temp table batch_pipeline as with inserted as (
   insert into public.pipelines(workspace_id,name)
   values('b1b2c3d4-0001-4000-8000-000000000001','Immutable feedback batch proof') returning id
@@ -88,9 +84,6 @@ begin
 end;
 $$;
 
-select ok((select relrowsecurity from pg_class where oid='public.artifact_feedback_batches'::regclass)
-  and (select relrowsecurity from pg_class where oid='public.artifact_feedback_batch_threads'::regclass),
-  'feedback batches and snapshots both enforce tenant RLS');
 select ok(has_table_privilege('authenticated','public.artifact_feedback_batches','SELECT')
   and has_table_privilege('service_role','public.artifact_feedback_batch_threads','SELECT'),
   'members and the worker can read authorized immutable feedback');
@@ -452,44 +445,9 @@ select ok((select value->>'job_id' is not null and value->>'run_id' is not null
 select is((select count(*) from public.artifact_feedback_batches where session_id=(select session_id from batch_targets where label='legacy-whole')),
   0::bigint,'the legacy path does not fabricate an inline submission receipt');
 
-
 -- OP-503: failures and replacement output cannot resolve a source request.
-create function pg_temp.lifecycle_start(target_job uuid,attempt integer default 1,observed_sha text default null,bind_input boolean default true)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected_input public.session_job_git_inputs; started uuid;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  update public.agent_jobs set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()), status='running',attempt_count=attempt where id=target_job;
-  started:=public.start_session_job_attempt(target_job,attempt,owner.current_stage_id,owner.current_artifact_version,
-    'codex','gpt-5.5','project','wallie/lifecycle-'||target_job::text||'-'||attempt::text);
-  select * into selected_input from public.session_job_git_inputs where job_id=target_job;
-  if bind_input then
-    perform public.pin_session_job_git_input(target_job,attempt,started,
-      '12b2c3d4-0001-4000-8000-000000000001',coalesce(selected_input.base_branch,'main'),
-      coalesce(observed_sha,selected_input.input_sha,repeat('a',40)));
-  end if;
-  return started;
-end;
-$$;
+\ir fixtures/checkpoint_attempt.psql
 
-create function pg_temp.lifecycle_publish(target_job uuid,target_run uuid,output_sha text,artifact_md text default 'Reviewed source')
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected_input public.session_job_git_inputs; claim uuid; retained text;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  select * into strict selected_input from public.session_job_git_inputs where job_id=target_job;
-  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected_input.repository_id,
-    selected_input.base_branch,selected_input.input_sha,output_sha,'',
-    case when selected_input.input_sha<>output_sha then encode(extensions.digest('lifecycle source'::bytea,'sha256'),'hex') else '' end,
-    case when selected_input.input_sha<>output_sha then encode('lifecycle source'::bytea,'base64') else '' end,
-    owner.current_artifact_version,artifact_md) then raise exception 'Lifecycle source preparation failed'; end if;
-  claim:=public.claim_session_checkpoint_publication(target_run);
-  select retained_ref into retained from public.session_checkpoint_publications where run_id=target_run;
-  if claim is null or not public.adopt_session_checkpoint_publication(target_run,claim,retained,
-    case when retained is not null then output_sha end) then raise exception 'Lifecycle adoption failed'; end if;
-  return (select current_artifact_id from public.sessions where id=owner.id);
-end;
-$$;
 select pg_temp.batch_fixture('carry-forward');
 create temp table carried_thread as select * from pg_temp.batch_thread('carry-forward','Blocking request from version one','blocking');
 create temp table carried_batch as select pg_temp.batch_send('carry-forward',gen_random_uuid(),array[(select id from carried_thread)],'') as value;
@@ -531,7 +489,6 @@ select is((select rendered_feedback_text from public.artifact_feedback_batches w
   (select rendered_feedback_text from carried_before),'resubmitting never modifies the earlier batch');
 select is((select status from public.artifact_review_threads where id=(select id from carried_thread)),'open','resubmission leaves status decisions to the human reviewer');
 
-
 -- Manual retry is a new job, but it must consume and expose the same immutable
 -- feedback generation after terminal failure or cancellation.
 create function pg_temp.enqueue_feedback_retry(target_label text) returns uuid language plpgsql as $$
@@ -546,8 +503,6 @@ $$;
 select ok(not has_table_privilege('authenticated','public.artifact_feedback_batch_jobs','INSERT')
   and not has_table_privilege('service_role','public.artifact_feedback_batch_jobs','UPDATE'),
   'clients and worker roles cannot fabricate or rewrite consumed feedback provenance');
-select ok((select relrowsecurity from pg_class where oid='public.artifact_feedback_batch_jobs'::regclass),
-  'feedback job associations enforce tenant RLS');
 select ok((select reloptions @> array['security_invoker=true'] from pg_class where oid='public.artifact_feedback_outputs'::regclass),
   'accepted feedback outputs preserve underlying tenant RLS');
 select pg_temp.batch_fixture('manual-feedback');

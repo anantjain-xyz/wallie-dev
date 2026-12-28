@@ -308,9 +308,8 @@ select is((select status from retry_unbound_manual active cross join lateral pg_
   'missing','retrying an unbound manual run still cannot choose fresh context');
 
 select ok(not has_table_privilege('authenticated','public.session_run_context_manifests','SELECT')
-  and not has_table_privilege('service_role','public.session_run_context_manifests','INSERT')
-  and not has_function_privilege('authenticated','public.read_factory_run_context_origin(uuid,uuid,uuid,integer)','EXECUTE'),
-  'context history and provenance RPCs are service-only and cannot be forged directly');
+  and not has_table_privilege('service_role','public.session_run_context_manifests','INSERT'),
+  'context history is not readable by members and cannot be forged directly');
 -- An unexpected stored shape must fail closed rather than leaking raw text.
 create temp table invalid_inspection_attempt as select * from pg_temp.initial_attempt('Invalid inspection history');
 insert into public.session_run_context_manifests(run_id, workspace_id, session_id, job_id, attempt_count, manifest, manifest_sha256)
@@ -330,10 +329,8 @@ from public.create_factory(pg_temp.context_id(2),pg_temp.context_id(1),'Sibling 
 select public.revoke_factory_membership(workspace_id,id,pg_temp.context_id(1),pg_temp.context_id(43))
 from context_factory;
 grant select on frozen, frozen_replay, memory_manifest_receipt, invalid_inspection_attempt to authenticated;
-select ok(has_function_privilege('authenticated','public.get_run_context_inputs(uuid,uuid,integer)','EXECUTE')
-  and not has_function_privilege('anon','public.get_run_context_inputs(uuid,uuid,integer)','EXECUTE')
-  and not has_function_privilege('service_role','public.get_run_context_inputs(uuid,uuid,integer)','EXECUTE'),
-  'safe run inspection is exposed only to an authenticated human');
+select ok(not has_function_privilege('service_role','public.get_run_context_inputs(uuid,uuid,integer)','EXECUTE'),
+  'safe run inspection needs a signed-in member, not the service role');
 
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';

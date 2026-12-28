@@ -117,6 +117,7 @@ values (pg_temp.topic(201), 'presence', 'sync', '{}'::jsonb, true);
 -- ===========================================================================
 -- Catalog
 -- ===========================================================================
+-- A future send policy must keep `bot:` topics out.
 select policies_are('realtime', 'messages', array['bot_owner_receives_reply_stream'],
   'realtime.messages has only the reply stream policy');
 select is(
@@ -125,14 +126,6 @@ select is(
       and policyname = 'bot_owner_receives_reply_stream'),
   array['SELECT:authenticated'],
   'the reply stream policy is select-only, for authenticated');
--- A future send policy must keep `bot:` topics out, and update this check.
-select is(
-  (select count(*) from pg_policies
-    where schemaname = 'realtime' and tablename = 'messages'
-      and cmd in ('INSERT', 'UPDATE', 'ALL')
-      and roles && array['authenticated', 'anon', 'public']::name[]),
-  0::bigint,
-  'no policy lets a browser role send on realtime.messages');
 
 -- ===========================================================================
 -- Receiving

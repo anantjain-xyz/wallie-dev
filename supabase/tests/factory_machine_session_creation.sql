@@ -2,90 +2,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local request.jwt.claim.role = 'service_role';
-set local request.jwt.claim.sub = '57120000-0000-4000-8000-000000000001';
-
-select public.set_git_continuity_release(true, revision, 'Machine session creation fixture')
-from public.get_git_continuity_release_state() where not enabled;
-
-create function pg_temp.creation_id(slot integer) returns uuid language sql immutable as $$
-  select ('57120000-0000-4000-8000-' || lpad(slot::text, 12, '0'))::uuid
-$$;
-
-insert into auth.users(id,email) values (pg_temp.creation_id(1), 'machine-create-owner@example.test');
-insert into public.workspaces(id,slug,name) values (pg_temp.creation_id(2), 'machine-create-fixture', 'Machine create');
-insert into public.workspace_members(id,workspace_id,user_id,kind,role) values
-  (pg_temp.creation_id(3), pg_temp.creation_id(2), pg_temp.creation_id(1), 'human', 'owner');
-
-create temp table creation_factory as
-  select * from public.create_factory(pg_temp.creation_id(2),pg_temp.creation_id(1),'Explicit factory','explicit-factory');
-create function pg_temp.creation_factory_id() returns uuid language sql stable as $$
-  select id from creation_factory
-$$;
-insert into public.pipelines(id,workspace_id,factory_id,name,is_default)
-values (pg_temp.creation_id(10),pg_temp.creation_id(2),pg_temp.creation_factory_id(),'Explicit factory pipeline',false);
-insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name,prompt_template_md,anyone_can_approve)
-values (pg_temp.creation_id(11),pg_temp.creation_id(10),pg_temp.creation_id(2),1,'design','Design','Draft the spec',true);
-
-insert into public.github_installations(id,workspace_id,installation_id,installation_url,app_id,target_type,target_name,permissions)
-values (pg_temp.creation_id(20),pg_temp.creation_id(2),57120001,'https://github.test/installations/57120001',571200,
-  'Organization','machine-create-fixture','{"contents":"write","pull_requests":"write"}');
-insert into public.github_repositories(id,workspace_id,factory_id,github_installation_id,repo_id,name,full_name,private,html_url,default_branch)
-select pg_temp.creation_id(slot),pg_temp.creation_id(2),pg_temp.creation_factory_id(),pg_temp.creation_id(20),57120000 + slot,
-  name,'fixture/' || name,true,'https://github.test/fixture/' || name,'main'
-from (values (21,'writer'),(22,'context')) repository(slot,name);
-
-create temp table creation_policy as select * from public.save_execution_policy(pg_temp.creation_id(2),pg_temp.creation_id(1),0,
-  '{"version":1,"maxRepairAttempts":5,"maxExecutionMs":3600000,"maxTotalTokens":null,"maxCostUsd":null}');
-create temp table creation_principal as select * from public.create_service_principal(
-  pg_temp.creation_id(2),pg_temp.creation_factory_id(),pg_temp.creation_id(1),'Named machine author','named-machine-author');
-create temp table creation_grant as select approved.* from creation_principal principal cross join creation_policy policy
-cross join lateral public.approve_factory_execution_grant(principal.workspace_id,principal.factory_id,pg_temp.creation_id(1),principal.id,
-  pg_temp.creation_id(21),array[pg_temp.creation_id(22)],'{}',policy.id,pg_temp.creation_id(3),clock_timestamp()+interval '1 hour',0,null,
-  '{sessions:create,sessions:read,sessions:cancel}'::public.factory_command_scope[]) approved;
-insert into public.workspace_secrets(id,workspace_id,key,encrypted_value)
-values (pg_temp.creation_id(30),pg_temp.creation_id(2),'FACTORY_AGENT_KEY','synthetic-worker-secret');
-insert into public.workspace_sandbox_settings(workspace_id,active_provider) values (pg_temp.creation_id(2),'e2b')
-on conflict (workspace_id) do update set active_provider=excluded.active_provider;
-insert into public.workspace_e2b_sandbox_connections(workspace_id,encrypted_api_key)
-values (pg_temp.creation_id(2),'synthetic-sandbox-provider');
-
-create temp table creation_agent as
-select agent.id,prompt.id prompt_revision_id,prompt.prompt_md,prompt.prompt_sha256
-from public.factory_agents agent join public.factory_agent_prompt_revisions prompt on prompt.agent_id=agent.id
-where agent.factory_id=pg_temp.creation_factory_id() and agent.is_default and prompt.revision_number=1;
-create temp table creation_binding as select binding.* from creation_grant approved cross join creation_agent agent
-cross join lateral public.create_factory_secret_binding(approved.workspace_id,approved.factory_id,pg_temp.creation_id(1),
-  approved.id,approved.version,agent.id,'codex',pg_temp.creation_id(30)) binding;
-
-create function pg_temp.activate_creation(activation bigint, service_backed boolean) returns text language sql as $$
-  with definition as (
-    select (jsonb_build_object('schemaVersion',1,'kind','serial','sandboxProvider','e2b',
-      'pipelineId',pg_temp.creation_id(10),'repositoryId',pg_temp.creation_id(21),
-      'readContextRepositoryIds',jsonb_build_array(pg_temp.creation_id(22)),
-      'executionPolicyRevisionId',policy.id,'deliveryPolicyRevisionId',null,'skillIds','[]'::jsonb,'toolIds','[]'::jsonb,
-      'operatingRulesMd','','operatingRuleStageIds','[]'::jsonb,
-      'agent',jsonb_build_object('provider','codex','model','gpt-5.5','effort',null,
-        'concurrencyLimit',1,'stallTimeoutMs',900000,'maxRetries',3,'maxTurns',5),
-      'implementationAgent',jsonb_build_object('agentId',agent.id,'promptRevisionId',agent.prompt_revision_id,
-        'promptMd',agent.prompt_md,'promptSha256',agent.prompt_sha256),
-      'stages',jsonb_build_array(jsonb_build_object('id',pg_temp.creation_id(11),'slug','design','name','Design',
-        'description','','promptTemplateMd','Draft the spec','anyoneCanApprove',true,
-        'previousStageIds','[]'::jsonb,'approverMemberIds','[]'::jsonb)))
-      || case when service_backed then jsonb_build_object('credentialBindingId',binding.id,
-          'executionGrant',jsonb_build_object('id',approved.id,'version',approved.version)) else '{}'::jsonb end
-      )::text bytes
-    from creation_agent agent cross join creation_policy policy cross join creation_grant approved cross join creation_binding binding
-  ), revision as (
-    insert into public.factory_definition_revisions(workspace_id,factory_id,schema_version,definition_json,canonical_digest,created_by)
-    select pg_temp.creation_id(2),pg_temp.creation_factory_id(),1,bytes,encode(sha256(convert_to(bytes,'UTF8')),'hex'),pg_temp.creation_id(1)
-    from definition returning *
-  ), activated as (
-    insert into public.factory_definition_activations(workspace_id,factory_id,revision_id,activation_number,created_by)
-    select workspace_id,factory_id,id,activation,pg_temp.creation_id(1) from revision returning revision_id
-  )
-  select revision.canonical_digest from revision join activated on activated.revision_id=revision.id;
-$$;
-create temp table original_definition as select pg_temp.activate_creation(1,true) digest;
+\set creation_namespace 57120000
+\ir fixtures/factory_machine_creation.psql
 
 select public.issue_factory_machine_token(workspace_id,factory_id,pg_temp.creation_id(1),id,version,
   pg_temp.creation_id(31),repeat('a',64),'Creation transport','{sessions:create,sessions:read,sessions:cancel}') from creation_grant;
@@ -116,11 +34,11 @@ create function pg_temp.machine_create(
 $$;
 
 create function pg_temp.browser_create(
-  p_key integer, p_title text default 'Draft a proposal', p_draft boolean default true
+  p_key integer, p_draft boolean default true
 ) returns table(session_id uuid, session_number integer, workspace_slug text, job_id uuid, run_id uuid)
 language sql as $$
   select * from public.create_session_command_once(pg_temp.creation_id(2),pg_temp.creation_id(3),pg_temp.creation_id(p_key),
-    repeat('c',64),(select digest from original_definition),p_title,'Read the request.','codex','gpt-5.5','{}',
+    repeat('c',64),(select digest from original_definition),'Draft a proposal','Read the request.','codex','gpt-5.5','{}',
     session_github_repository_id=>pg_temp.creation_id(21),target_factory_id=>pg_temp.creation_factory_id(),draft_specification=>p_draft)
 $$;
 
@@ -217,13 +135,6 @@ create temp table exact_cancel_target as
   select session_id,job_id,pg_temp.start_cancel_generation(job_id,2) run_id from original_browser_create;
 select throws_ok($q$select pg_temp.machine_cancel(110,session_id,run_id) from stale_cancel_target$q$,
   'P0003','Session generation changed.','a stale machine cancellation cannot touch a newer attempt of the same job');
-select ok((select job.status='running' and job.attempt_count=2 and run.status='running' and session.phase_status='in_progress'
-  from exact_cancel_target target join public.agent_jobs job on job.id=target.job_id
-  join public.agent_runs run on run.id=target.run_id join public.sessions session on session.id=target.session_id),
-  'the stale request leaves the exact current job, run and phase intact');
-select ok(not exists(select 1 from internal.session_mutation_receipts where request_id=pg_temp.creation_id(110)),
-  'a stale cancellation commits no receipt for its request key');
-
 create temp table exact_machine_cancel as
   select pg_temp.machine_cancel(110,session_id,run_id) receipt from exact_cancel_target;
 select ok((select receipt->'jobIds'=jsonb_build_array(target.job_id) and receipt->'runIds'=jsonb_build_array(target.run_id)

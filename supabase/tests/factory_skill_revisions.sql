@@ -21,8 +21,7 @@ where workspace_id = '55300000-1000-4000-8000-000000000001' and is_default;
 insert into skill_fixture select 'other_factory', id from public.factories
 where workspace_id = '55300000-1000-4000-8000-000000000002' and is_default;
 
--- Built-ins follow DEFAULT_WALLIE_SKILLS at onboarding skill version 7, which
--- retired push, pr-feedback, and land.
+-- Built-ins follow DEFAULT_WALLIE_SKILLS.
 select set_eq(
   $sql$select skill.slug, revision.source_ref, revision.revision_number
     from public.factory_skill_revisions revision

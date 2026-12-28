@@ -170,55 +170,23 @@ select ok(exists(select 1 from authoring_session authored
       (authored.session_id,authored.graph_revision_id,authored.digest)
   join public.sessions session on (session.id,session.specification_stage_id) = (binding.session_id,binding.stage_id)),
   'selected product activation binds its exact specification stage and graph');
-update public.agent_jobs job set status = 'running', attempt_count = 1,
-  git_continuity_release_revision = (select revision from public.get_git_continuity_release_state())
-from authoring_session root where job.id = root.job_id;
-create temp table template_run as
-select root.session_id, root.workspace_id, root.factory_id, root.graph_revision_id, root.digest, root.job_id, public.start_session_job_attempt(root.job_id, 1, pg_temp.op651_id(32), 0,
-  'codex', 'gpt-5.5', 'code', 'wallie/op651-triage-' || root.job_id) as run_id
-from authoring_session root;
-select ok((select count(*) = 1 from template_run root
-  cross join lateral public.pin_session_job_git_input(root.job_id, 1, root.run_id, pg_temp.op651_id(34),
-    'main', repeat('a', 40))), 'the running specification pins the exact source');
+create temp table triage_branch_root as
+select session_id, workspace_id, factory_id, graph_revision_id, digest, job_id from authoring_session;
+\ir fixtures/factory_workflow_accepted_scope.psql
 
-select frozen.manifest_sha256 from template_run root
-join public.session_factory_admission_inputs input on input.session_id = root.session_id
-cross join lateral (select octet_length(input.original_prompt_md) as bytes) prompt
-cross join lateral public.pin_factory_run_context(root.workspace_id, root.job_id, root.run_id, 1,
-  jsonb_build_object('version', 1, 'required', jsonb_build_array(jsonb_build_object(
-    'key', 'session/prompt', 'utf8Bytes', prompt.bytes,
-    'sha256', encode(sha256(convert_to(input.original_prompt_md, 'UTF8')), 'hex'))),
-    'documents', '[]'::jsonb, 'conversation', '{"throughSequence":0,"olderOmitted":0,"messages":[]}'::jsonb,
-    'budget', jsonb_build_object('maxUtf8Bytes', 1024, 'maxEstimatedTokens', 1024,
-      'usedUtf8Bytes', prompt.bytes, 'estimatedTokens', prompt.bytes))) frozen;
-
-create temp table triage_branch_artifact as
-select '<!-- wallie-accepted-scope: ' || rtrim(translate(encode(convert_to(
-  '{"acceptanceCriteria":["Exclude contractors."],"evidenceReferences":["required:session/prompt"],"scope":"Invite administrators only.","version":1}',
-  'UTF8'), 'base64'), E'+/\n', '-_'), '=') || E' -->\n## Scope\nInvite administrators only.\n\n## Acceptance criteria\n- Exclude contractors.\n\n## Evidence\n- `required:session/prompt`' as body;
-select ok(public.prepare_run_source_and_checkpoint_publication(root.run_id, pg_temp.op651_id(34), 'main',
-  repeat('a', 40), repeat('a', 40),
-  '', '', '', 0, artifact.body), 'the specification publishes its contrasting accepted scope')
-from template_run root cross join triage_branch_artifact artifact;
-create temp table triage_branch_claim as
-select run_id, public.claim_session_checkpoint_publication(run_id) as lease from template_run;
-select ok(public.adopt_session_checkpoint_publication(run_id, lease, null, null), 'the exact scope artifact is adopted')
-from triage_branch_claim;
-
-
-select ok(not exists(select 1 from template_run root
+select ok(not exists(select 1 from triage_branch_run root
   join internal.factory_workflow_authoring_dispatches dispatch on dispatch.session_id=root.session_id),
   'product adoption queues no pre-approval authored dispatch');
-select ok(not exists(select 1 from template_run root
+select ok(not exists(select 1 from triage_branch_run root
   join internal.factory_workflow_executions execution on execution.root_session_id=root.session_id),
   'adopted scope remains reviewable before execution');
 select throws_ok($$ select started.created
-  from template_run root cross join lateral public.start_factory_workflow_graph_execution(root.session_id,
+  from triage_branch_run root cross join lateral public.start_factory_workflow_graph_execution(root.session_id,
     root.workspace_id,root.factory_id,root.graph_revision_id,root.run_id) started $$,
   'PT409','The configured triage workflow requires its exact currently accepted scope.',
   'direct graph start cannot bypass scope acceptance');
 
-select ok((select approved.phase_status = 'approved' from template_run root
+select ok((select approved.phase_status = 'approved' from triage_branch_run root
   join public.sessions session on session.id = root.session_id
   cross join lateral public.approve_session_stage(session.id, session.workspace_id, session.current_stage_id,
     session.current_artifact_id, session.current_artifact_version, pg_temp.op651_id(21),
@@ -227,12 +195,12 @@ select ok((select approved.phase_status = 'approved' from template_run root
 
 
 
-select ok(exists(select 1 from template_run root join internal.factory_workflow_accepted_scopes saved
+select ok(exists(select 1 from triage_branch_run root join internal.factory_workflow_accepted_scopes saved
   on (saved.session_id,saved.graph_revision_id,saved.workflow_digest,saved.run_id) =
     (root.session_id,root.graph_revision_id,root.digest,root.run_id)
   where saved.scope->'acceptanceCriteria' ? 'Exclude contractors.'),
   'approval retains the exact canonical scope against the input checkpoint');
-select ok(not exists(select 1 from template_run root
+select ok(not exists(select 1 from triage_branch_run root
   join internal.factory_workflow_triage_route_dispatches queue on queue.root_session_id=root.session_id),
   'the legacy dispatcher does not race the authored route');
 create temp table template_route as
@@ -247,7 +215,7 @@ create temp table template_foreman as
 select lease.*, public.begin_factory_workflow_foreman_inference(root_session_id, workspace_id, factory_id,
   execution_generation, ownership_token, occurrence_id) as issued from template_route lease;
 select ok((select issued->>'status' = 'issued' and issued->>'sourceCheckpointRunId' = root.run_id::text
-  from template_foreman route join template_run root on root.session_id = route.root_session_id),
+  from template_foreman route join triage_branch_run root on root.session_id = route.root_session_id),
   'the configured foreman obtains an exact inference ticket for the adopted input');
 create temp table template_outcome as
 select jsonb_build_object('status','accepted','planJson', body,
@@ -275,9 +243,9 @@ select is((select claimed->>'nodeId' from authored_fork),'work.split','the autho
 select is((select public.advance_factory_workflow_branch_occurrence(root.session_id,root.workspace_id,
     root.factory_id,(fork.claimed->>'generation')::bigint,(fork.claimed->>'ownershipToken')::uuid,
     (fork.claimed->>'occurrenceId')::uuid)->>'joinStatus'
-  from template_run root cross join authored_fork fork), 'pending', 'the authored fork creates the exact branch children');
+  from triage_branch_run root cross join authored_fork fork), 'pending', 'the authored fork creates the exact branch children');
 select is((select count(*) from internal.factory_workflow_delegations marker
-  join template_run root on marker.root_session_id=root.session_id
+  join triage_branch_run root on marker.root_session_id=root.session_id
   join internal.factory_workflow_accepted_scopes saved on marker.accepted_scope_receipt_id=saved.receipt_id
   join public.sessions child on child.id=marker.child_session_id
   where child.prompt_md='Invite administrators only.'),2::bigint,

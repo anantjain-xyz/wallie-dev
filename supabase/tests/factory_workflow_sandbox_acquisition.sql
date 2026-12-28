@@ -180,14 +180,8 @@ select is((select count(*) from public.workspace_sandbox_cleanup_receipts
   where workspace_id = pg_temp.workflow_fixture_id(11)),4::bigint,
   'empty expiry never inserts a reusable cleanup receipt');
 
-select ok(not has_function_privilege('authenticated',
-  'public.register_factory_workflow_sandbox_acquisition(uuid,integer,uuid)', 'execute')
-  and not has_function_privilege('authenticated',
-  'public.record_workspace_sandbox_acquisition_stop(uuid,text)', 'execute')
-  and not has_function_privilege('authenticated',
-  'public.settle_factory_workflow_sandbox_acquisition(uuid,text[])', 'execute')
-  and not has_table_privilege('service_role', 'internal.factory_workflow_sandbox_acquisitions', 'select'),
-  'native acquisition history and mutations stay behind service-only commands');
+select ok(not has_table_privilege('service_role', 'internal.factory_workflow_sandbox_acquisitions', 'select'),
+  'the service role cannot read native acquisition history directly');
 
 select * from finish();
 rollback;

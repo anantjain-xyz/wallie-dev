@@ -14,29 +14,7 @@ begin
 end;
 $$;
 
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
-
-create function pg_temp.gate_start(target_job uuid)
-returns uuid language plpgsql as $$
-declare owner public.sessions; selected public.session_job_git_inputs; started uuid;
-begin
-  select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
-  update public.agent_jobs
-    set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()),
-        status='running', attempt_count=1
-    where id=target_job;
-  started:=public.start_session_job_attempt(target_job,1,owner.current_stage_id,owner.current_artifact_version,
-    'codex','gpt-5.5','project','wallie/pr-gate-'||target_job::text);
-  select * into selected from public.session_job_git_inputs where job_id=target_job;
-  perform public.pin_session_job_git_input(target_job,1,started,'12b2c3d4-0001-4000-8000-000000000001',
-    coalesce(selected.base_branch,'main'),coalesce(selected.input_sha,repeat('a',40)));
-  return started;
-end;
-$$;
-
+\ir fixtures/canonical_pr.psql
 create function pg_temp.gate_publish_as_service_role(target_job uuid, target_run uuid, output_sha text)
 returns uuid language plpgsql as $$
 declare owner public.sessions; selected public.session_job_git_inputs; claim uuid; retained text; adopted boolean;
@@ -63,14 +41,14 @@ begin
 end;
 $$;
 
-create function pg_temp.gate_fixture(label text, output_sha text)
+create function pg_temp.gate_fixture(label text, output_sha text, issue text default null)
 returns uuid language plpgsql as $$
 declare fixture record; started uuid;
 begin
   select * into strict fixture from public.create_session_with_first_job(
     'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Gate review until PR sync','codex','gpt-5.5',null,null,'12b2c3d4-0001-4000-8000-000000000001',null);
-  started:=pg_temp.gate_start(fixture.job_id);
+    label,'Gate review until PR sync','codex','gpt-5.5',issue,null,'12b2c3d4-0001-4000-8000-000000000001',null);
+  started:=pg_temp.pr_start(fixture.job_id);
   perform pg_temp.gate_publish_as_service_role(fixture.job_id,started,output_sha);
   return fixture.session_id;
 end;
@@ -170,7 +148,7 @@ do $$
 declare next_job uuid; started uuid;
 begin
   select job_id into strict next_job from inherited_revision;
-  started := pg_temp.gate_start(next_job);
+  started := pg_temp.pr_start(next_job);
   perform pg_temp.gate_publish_as_service_role(next_job, started, repeat('b',40));
 end;
 $$;
@@ -210,7 +188,7 @@ do $$
 declare rev_job uuid; started uuid;
 begin
   select job_id into strict rev_job from stale_op_rev2;
-  started := pg_temp.gate_start(rev_job);
+  started := pg_temp.pr_start(rev_job);
   perform pg_temp.gate_publish_as_service_role(rev_job, started, repeat('d',40));
 end;
 $$;
@@ -350,7 +328,7 @@ select ok((
   join public.session_pr_sync sync on sync.session_id = s.id
 ), 'a retry queued behind the gate leaves the earlier review pending until it starts');
 create temp table retried_run as
-  select pg_temp.gate_start((select job_id from retried_job)) as run_id;
+  select pg_temp.pr_start((select job_id from retried_job)) as run_id;
 select ok((
   select s.phase_status = 'in_progress' and sync.pending_review_artifact_id is null
     and sync.pending_review_run_id is null and sync.pending_review_since is null
@@ -391,18 +369,6 @@ select ok((
 
 -- 9. A Linear status that only means "continue" is recorded, not acted on, while the
 -- finished artifact waits behind the gate. Rework still replaces that artifact.
-create function pg_temp.linked_gate_fixture(label text, issue text, output_sha text)
-returns uuid language plpgsql as $$
-declare fixture record; started uuid;
-begin
-  select * into strict fixture from public.create_session_with_first_job(
-    'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
-    label,'Gate review until PR sync','codex','gpt-5.5',issue,null,'12b2c3d4-0001-4000-8000-000000000001',null);
-  started:=pg_temp.gate_start(fixture.job_id);
-  perform pg_temp.gate_publish_as_service_role(fixture.job_id,started,output_sha);
-  return fixture.session_id;
-end;
-$$;
 create function pg_temp.gate_linear_status(target_session uuid, status_name text)
 returns text language sql as $$
   select transition.outcome from public.sessions s
@@ -420,7 +386,7 @@ create function pg_temp.active_jobs(target_session uuid) returns integer languag
   where session_id=target_session and status in ('queued','started','running');
 $$;
 create temp table continued_session as
-  select pg_temp.linked_gate_fixture('Linear continue behind the gate', 'GATE-CONTINUE-1', repeat('4',40)) as session_id;
+  select pg_temp.gate_fixture('Linear continue behind the gate', repeat('4',40), 'GATE-CONTINUE-1') as session_id;
 select ok((
   select s.phase_status = 'in_progress' and sync.pending_review_artifact_id = s.current_artifact_id
     and pg_temp.active_jobs(s.id) = 0
@@ -447,7 +413,7 @@ select lives_ok($q$
 $q$, 'the opened review can be approved');
 
 create temp table reworked_session as
-  select pg_temp.linked_gate_fixture('Linear rework behind the gate', 'GATE-CONTINUE-2', repeat('5',40)) as session_id;
+  select pg_temp.gate_fixture('Linear rework behind the gate', repeat('5',40), 'GATE-CONTINUE-2') as session_id;
 select is(pg_temp.gate_linear_status((select session_id from reworked_session), 'Rework'), 'routed',
   'Rework still replaces an artifact waiting behind the gate');
 select is(pg_temp.active_jobs((select session_id from reworked_session)), 1, 'Rework queues one replacement');
@@ -487,7 +453,7 @@ do $$
 declare next_job uuid; started uuid;
 begin
   select job_id into strict next_job from successor_revision;
-  started := pg_temp.gate_start(next_job);
+  started := pg_temp.pr_start(next_job);
   perform pg_temp.gate_publish_as_service_role(next_job, started, repeat('7',40));
 end;
 $$;

@@ -29,8 +29,6 @@ language sql as $$
 $$;
 
 select ok(has_function_privilege('service_role', 'public.enqueue_session_job_with_run(uuid,uuid,uuid,uuid,public.agent_trigger_type,text,text,text)', 'EXECUTE'), 'service role can enqueue');
-select ok(not has_function_privilege('authenticated', 'public.enqueue_session_job_with_run(uuid,uuid,uuid,uuid,public.agent_trigger_type,text,text,text)', 'EXECUTE'), 'authenticated users cannot call privileged enqueue');
-select ok(not has_function_privilege('anon', 'public.enqueue_session_job_with_run(uuid,uuid,uuid,uuid,public.agent_trigger_type,text,text,text)', 'EXECUTE'), 'anonymous users cannot call privileged enqueue');
 select ok(not (select prosecdef from pg_proc where oid = 'public.enqueue_session_job_with_run(uuid,uuid,uuid,uuid,public.agent_trigger_type,text,text,text)'::regprocedure), 'enqueue runs with invoker privileges');
 
 -- Model real pre-existing producers: preserve their key, job, run, and phase.

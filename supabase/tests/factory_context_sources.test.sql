@@ -234,7 +234,6 @@ from fixture_scopes
 cross join lateral (select jsonb_build_object(
   'schemaVersion', 1, 'kind', 'serial', 'pipelineId', pg_temp.fixture_id(61))::text as body) definition
 where slot = 1;
--- The source session finished its run and was approved.
 insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
   factory_definition_provenance, factory_definition_revision_id, phase_status)
 select pg_temp.fixture_id(64), workspace_id, factory_id, 1, 'Benchmark source', pg_temp.fixture_id(61),
@@ -275,9 +274,6 @@ returns text language sql as $$
     task.workspace_id, task.factory_id, actor_id, task.id, array[source_id]
   ) access
 $$;
-select ok(not has_function_privilege('authenticated',
-  'public.benchmark_list_factory_context_source_access(uuid,uuid,uuid,uuid,uuid[])', 'EXECUTE'),
-  'only service callers can recheck a benchmark actor');
 select is(pg_temp.replay_source_status(pg_temp.source_id()), 'available',
   'the admitted actor may recheck an exact captured document without browser authorization');
 select throws_ok($$select pg_temp.replay_source_status(pg_temp.source_id(1, 'docs/remove.txt'))$$,

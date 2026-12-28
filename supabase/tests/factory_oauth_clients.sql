@@ -305,19 +305,7 @@ select extensions.dblink_connect('oauth_first', coalesce(nullif(current_setting(
 select extensions.dblink_connect('oauth_second', coalesce(nullif(current_setting('wallie.test_db_connection', true), ''),
   'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
 select extensions.dblink_exec('oauth_second', 'set application_name = ''oauth_contender''; set statement_timeout = ''15s''');
-create function pg_temp.wait_for_oauth_lock() returns boolean language plpgsql as $$
-declare deadline timestamptz := clock_timestamp() + interval '5 seconds';
-begin
-  loop
-    perform pg_stat_clear_snapshot();
-    if exists(select 1 from pg_stat_activity where application_name = 'oauth_contender' and wait_event_type = 'Lock') then
-      return true;
-    end if;
-    if clock_timestamp() >= deadline then return false; end if;
-    perform pg_sleep(0.01);
-  end loop;
-end;
-$$;
+\ir fixtures/lock_wait.psql
 create temp table oauth_race_calls as select
   format($q$select status from public.exchange_factory_oauth_code(%L, 'http://127.0.0.1:8123/callback', %L,
     repeat('c',64), repeat('a',42) || 'A', %L, repeat('a',64), %L, repeat('b',64))$q$,
@@ -331,7 +319,8 @@ select extensions.dblink_exec('oauth_first', 'begin');
 select is((select status from extensions.dblink('oauth_first', (select exchange from oauth_race_calls)) result(status text)),
   'issued', 'first code exchange claims a grant before its transaction commits');
 select extensions.dblink_send_query('oauth_second', (select exchange from oauth_race_calls));
-select ok(pg_temp.wait_for_oauth_lock(), 'concurrent exchange waits for the authorization-code owner');
+-- The concurrent exchange waits for the authorization-code owner.
+select pg_temp.wait_for_lock('oauth_contender');
 select extensions.dblink_exec('oauth_first', 'commit');
 select is((select status from extensions.dblink_get_result('oauth_second') result(status text)),
   'invalid_grant', 'concurrent code retry cannot mint a competing grant');
@@ -343,7 +332,8 @@ select extensions.dblink_exec('oauth_first', 'begin');
 select is((select status from extensions.dblink('oauth_first', (select rotate from oauth_race_calls)) result(status text)),
   'issued', 'first refresh claims the replacement credential before its transaction commits');
 select extensions.dblink_send_query('oauth_second', (select rotate from oauth_race_calls));
-select ok(pg_temp.wait_for_oauth_lock(), 'overlapping refresh is serialized by its token family');
+-- The overlapping refresh is serialized by its token family.
+select pg_temp.wait_for_lock('oauth_contender');
 select extensions.dblink_exec('oauth_first', 'commit');
 select is((select status from extensions.dblink_get_result('oauth_second') result(status text)),
   'invalid_grant', 'the competing request detects verified secret reuse');

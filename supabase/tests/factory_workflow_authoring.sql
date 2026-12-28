@@ -12,8 +12,7 @@ select no_plan();
 create temp table op655_scope as
 select root.workspace_id,root.factory_id,base.id as base_activation_id,base.activation_number as base_number,
   base.revision_id,base.digest as base_digest,pg_temp.op651_id(900) as workflow_id,
-  pg_temp.op651_id(901) as concurrent_workflow_id,pg_temp.op651_id(902) as publish_workflow_id,
-  pg_temp.op651_id(903) as base_workflow_id
+  pg_temp.op651_id(901) as concurrent_workflow_id
 from branch_owner root
 cross join lateral internal.factory_workflow_authoring_base(root.workspace_id,root.factory_id) base
 where root.scenario='parallel';
@@ -699,11 +698,10 @@ select ok((select started.created and session.pinned_delivery_policy_revision_id
 rollback to authored_delivery_policy;
 
 -- Compose the published activation with real browser and machine create commands.
-create function pg_temp.workflow_request_selection(p_version text)
+create function pg_temp.workflow_request_selection()
 returns jsonb language sql stable as $$
   select jsonb_build_object('workflowId', scope.workflow_id, 'activationId', activation.result->>'activationId')
   from op655_scope scope cross join op655_activation_first activation
-  where p_version = 'old'
 $$;
 
 create function pg_temp.browser_create_with_workflow(p_slot integer, p_hash text, p_selection jsonb,
@@ -736,16 +734,16 @@ end;
 $$;
 
 create temp table intake_browser_first as
-select * from pg_temp.browser_create_with_workflow(950, repeat('d', 64), pg_temp.workflow_request_selection('old'));
+select * from pg_temp.browser_create_with_workflow(950, repeat('d', 64), pg_temp.workflow_request_selection());
 create temp table intake_machine_first as
-select pg_temp.machine_create_with_workflow(951, pg_temp.workflow_request_selection('old')) as result;
+select pg_temp.machine_create_with_workflow(951, pg_temp.workflow_request_selection()) as result;
 select is((select count(*) from internal.factory_workflow_authoring_session_pins pin
   join op655_activation_first activation on pin.activation_id = (activation.result->>'activationId')::uuid
   where pin.session_id in ((select session_id from intake_browser_first), (select (result->>'sessionId')::uuid from intake_machine_first))),
   2::bigint, 'browser and machine atomically pin the authored activation');
-select is((select (pg_temp.machine_create_with_workflow(950, pg_temp.workflow_request_selection('old'))->>'sessionId')::uuid),
+select is((select (pg_temp.machine_create_with_workflow(950, pg_temp.workflow_request_selection())->>'sessionId')::uuid),
   (select session_id from intake_browser_first), 'machine replay recognizes the same selected browser intent');
-select is((select session_id from pg_temp.browser_create_with_workflow(951, repeat('f', 64), pg_temp.workflow_request_selection('old'))),
+select is((select session_id from pg_temp.browser_create_with_workflow(951, repeat('f', 64), pg_temp.workflow_request_selection())),
   (select (result->>'sessionId')::uuid from intake_machine_first), 'browser replay recognizes the same selected machine intent');
 select throws_ok($q$select pg_temp.machine_create_with_workflow(950, null)$q$, 'P0005', null,
   'dropping authored selection is a different request');
@@ -758,7 +756,7 @@ select pg_temp.op651_id(slot),scope.workspace_id,pg_temp.op651_id(21),'workflow-
   1024,'fixture/workflow-'||slot||'.png','ready',now()+interval '1 hour'
 from op655_scope scope cross join (values (961),(962),(964)) image(slot);
 create temp table attached_workflow_intake as
-select * from pg_temp.browser_create_with_workflow(960,repeat('c',64),pg_temp.workflow_request_selection('old'),
+select * from pg_temp.browser_create_with_workflow(960,repeat('c',64),pg_temp.workflow_request_selection(),
   array[pg_temp.op651_id(962),pg_temp.op651_id(961)]);
 select is((select array_agg(attachment.id order by attachment.position)
   from attached_workflow_intake receipt join public.session_attachments attachment on attachment.session_id=receipt.session_id
@@ -771,10 +769,10 @@ select ok((select pin.graph_revision_id=(activation.result->>'graphRevisionId'):
   join internal.factory_workflow_authoring_session_pins pin on (pin.session_id,pin.factory_id)=(admission.session_id,admission.factory_id)
   cross join op655_activation_first activation cross join op655_scope scope),
   'browser images retain the exact factory admission and immutable workflow activation');
-select results_eq($q$select * from pg_temp.browser_create_with_workflow(960,repeat('c',64),pg_temp.workflow_request_selection('old'),
+select results_eq($q$select * from pg_temp.browser_create_with_workflow(960,repeat('c',64),pg_temp.workflow_request_selection(),
   array[pg_temp.op651_id(962),pg_temp.op651_id(961)])$q$,
   'select * from attached_workflow_intake','replaying a request with images returns its original session, job, and run');
-select throws_ok($q$select * from pg_temp.browser_create_with_workflow(963,repeat('c',64),pg_temp.workflow_request_selection('old'),
+select throws_ok($q$select * from pg_temp.browser_create_with_workflow(963,repeat('c',64),pg_temp.workflow_request_selection(),
   array[pg_temp.op651_id(962)])$q$,'P0004','Session attachments changed, expired, or are not available',
   'an already-bound image cannot create another authored session');
 
@@ -795,23 +793,23 @@ select is((select internal.pin_factory_workflow_authoring_session(workspace_id,f
 select throws_ok($$select internal.pin_factory_workflow_authoring_session(workspace_id,factory_id,(admitted->>'sessionId')::uuid,
   workflow_id,(result->>'activationId')::uuid) from op655_scope cross join op655_session cross join op655_activation_second$$,
   'PT409','The session already selected a different workflow activation.','publication cannot change the selected graph on an admitted session');
-select results_eq($q$select * from pg_temp.browser_create_with_workflow(950,repeat('d',64),pg_temp.workflow_request_selection('old'))$q$,
+select results_eq($q$select * from pg_temp.browser_create_with_workflow(950,repeat('d',64),pg_temp.workflow_request_selection())$q$,
   'select * from intake_browser_first', 'a browser retry after publication reuses the original immutable selection');
-select is((select pg_temp.machine_create_with_workflow(951,pg_temp.workflow_request_selection('old'))->>'sessionId'),
+select is((select pg_temp.machine_create_with_workflow(951,pg_temp.workflow_request_selection())->>'sessionId'),
   (select result->>'sessionId' from intake_machine_first), 'a machine retry after publication reuses the original immutable selection');
 create temp table intake_session_count as
 select count(*) as count from public.sessions session join op655_scope scope on scope.workspace_id=session.workspace_id
 where session.title='Inspect the approved workflow';
-select results_eq($q$select * from pg_temp.browser_create_with_workflow(960,repeat('c',64),pg_temp.workflow_request_selection('old'),
+select results_eq($q$select * from pg_temp.browser_create_with_workflow(960,repeat('c',64),pg_temp.workflow_request_selection(),
   array[pg_temp.op651_id(962),pg_temp.op651_id(961)])$q$,
   'select * from attached_workflow_intake','an exact image request still replays after a later activation publishes');
-select throws_ok($q$select * from pg_temp.browser_create_with_workflow(952,repeat('d',64),pg_temp.workflow_request_selection('old'))$q$,
+select throws_ok($q$select * from pg_temp.browser_create_with_workflow(952,repeat('d',64),pg_temp.workflow_request_selection())$q$,
   'PT409','The selected workflow activation does not match the admitted definition.',
   'a stale selection rolls back new browser admission');
-select throws_ok($q$select pg_temp.machine_create_with_workflow(953,pg_temp.workflow_request_selection('old'))$q$,
+select throws_ok($q$select pg_temp.machine_create_with_workflow(953,pg_temp.workflow_request_selection())$q$,
   'PT409','The selected workflow activation does not match the admitted definition.',
   'a stale selection rolls back new machine admission');
-select throws_ok($q$select * from pg_temp.browser_create_with_workflow(965,repeat('d',64),pg_temp.workflow_request_selection('old'),
+select throws_ok($q$select * from pg_temp.browser_create_with_workflow(965,repeat('d',64),pg_temp.workflow_request_selection(),
   array[pg_temp.op651_id(964)])$q$,'PT409','The selected workflow activation does not match the admitted definition.',
   'a stale selection rolls back new browser admission with images');
 select is((select status from public.session_attachments where id=pg_temp.op651_id(964)),'ready',

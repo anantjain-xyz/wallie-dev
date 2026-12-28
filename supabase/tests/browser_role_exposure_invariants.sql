@@ -69,7 +69,7 @@ select is_empty($$
     ))
 $$, 'a browser role holds a table privilege only for a command that a row policy filters');
 
--- Fix: f82b8390 (#128)
+-- Fix: f82b8390 (#128), e56fbc8b (#1139)
 -- A definer function skips RLS, so it must reach the caller's identity itself or through a helper.
 create temp table app_function as
 select procedure.oid, namespace.nspname || '.' || procedure.proname as name, procedure.prosrc,

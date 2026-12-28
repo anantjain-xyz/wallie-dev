@@ -62,7 +62,7 @@ begin
   end if;
   perform public.pin_session_validation_plan(run_id, commit_sha, tree_sha,
     '{"version":1,"commands":[{"key":"tests","command":"pnpm test","timeoutSeconds":30,"reports":[]}]}');
-  perform public.record_session_validation_evidence(run_id, commit_sha, tree_sha,
+  perform internal.record_session_validation_evidence(run_id, commit_sha, tree_sha,
     jsonb_build_array(jsonb_build_object('key', 'tests', 'command', 'pnpm test', 'provenance', 'harness',
       'status', 'passed', 'exitCode', 0, 'startedAt', clock_timestamp(), 'completedAt', clock_timestamp(),
       'commitSha', commit_sha, 'treeSha', tree_sha, 'finalCommitSha', commit_sha, 'finalTreeSha', tree_sha,

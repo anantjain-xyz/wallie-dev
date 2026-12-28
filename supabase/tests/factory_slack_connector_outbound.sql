@@ -384,27 +384,8 @@ cross join lateral public.create_session_command_once(scope.workspace_id, pg_tem
 select source.id from slack_question_fixture fixture cross join lateral public.bind_session_conversation_source_once(
   fixture.workspace_id, fixture.factory_id, fixture.session_id, pg_temp.op651_id(21), 'slack', fixture.resource_id::text,
   '1732400000.000070', 'Slack', 'https://app.slack.com/archives/C67900001/p1732400000000070') source;
-create function pg_temp.publish_slack_outbound_question(p_job_id uuid) returns boolean language plpgsql as $$
-declare
-  started uuid;
-  lease uuid;
-  markdown text := '<!-- wallie-clarification: {"question":"What deadline applies?"} -->' || E'\n\n# Draft specification';
-begin
-  update public.agent_jobs set status = 'running', attempt_count = 1,
-    git_continuity_release_revision = (select revision from public.get_git_continuity_release_state())
-  where id = p_job_id and status = 'queued';
-  started := public.start_session_job_attempt(p_job_id, 1, pg_temp.op651_id(32), 0,
-    'codex', 'gpt-5.5', 'code', 'wallie/op679-spec-' || p_job_id);
-  perform public.pin_session_job_git_input(p_job_id, 1, started, pg_temp.op651_id(34), 'main', repeat('a', 40));
-  if not public.prepare_run_source_and_checkpoint_publication(started, pg_temp.op651_id(34), 'main',
-    repeat('a', 40), repeat('a', 40), '', '', '', 0, markdown) then
-    return false;
-  end if;
-  lease := public.claim_session_checkpoint_publication(started);
-  return public.adopt_session_checkpoint_publication(started, lease);
-end;
-$$;
-select ok((select pg_temp.publish_slack_outbound_question(job_id) from slack_question_fixture),
+\ir fixtures/slack_specification_question.psql
+select ok((select pg_temp.publish_slack_question(session_id, job_id) is not null from slack_question_fixture),
   'a normal specification checkpoint publishes its actual pending question');
 set local role service_role;
 create temp table question_accepted as select * from public.claim_connector_outbound_delivery('slack');

@@ -7,88 +7,11 @@ create function pg_temp.live_id(slot integer) returns uuid language sql immutabl
   select ('73500000-0000-4000-9000-' || lpad(slot::text, 12, '0'))::uuid
 $$;
 
-insert into auth.users(id, email) values (pg_temp.live_id(1), 'benchmark-live-owner@example.test');
-insert into public.workspaces(id, slug, name)
-values (pg_temp.live_id(11), 'benchmark-live-test', 'Live benchmark test');
-insert into public.workspace_members(id, workspace_id, user_id, kind, role)
-values (pg_temp.live_id(21), pg_temp.live_id(11), pg_temp.live_id(1), 'human', 'owner');
-
-create temp table live_scope as
-select workspace_id, id as factory_id, pg_temp.live_id(1) as owner_id
-from public.factories where workspace_id = pg_temp.live_id(11) and is_default;
-
-insert into public.pipelines(id, workspace_id, factory_id, name)
-select pg_temp.live_id(40), workspace_id, factory_id, 'Live replay pipeline' from live_scope;
-insert into public.pipeline_stages(id, workspace_id, pipeline_id, position, slug, name, prompt_template_md)
-values (pg_temp.live_id(41), pg_temp.live_id(11), pg_temp.live_id(40), 1, 'review', 'Review', 'Review the task.');
-insert into public.github_installations(id, workspace_id, installation_id, installation_url, app_id, target_type, target_name, permissions)
-values (pg_temp.live_id(35), pg_temp.live_id(11), 73500001, 'https://example.test/install', 7350,
-  'Organization', 'Live fixture', '{"contents":"write","pull_requests":"write"}');
-insert into public.github_repositories(id, workspace_id, factory_id, github_installation_id, repo_id, name, full_name,
-  private, html_url, default_branch)
-select pg_temp.live_id(42), workspace_id, factory_id, pg_temp.live_id(35), 73500002,
-  'live-fixture', 'fixture/live', true, 'https://example.test/fixture', 'main' from live_scope;
-with definition as (
-  select scope.*, jsonb_build_object(
-    'schemaVersion', 1, 'kind', 'serial', 'pipelineId', pg_temp.live_id(40), 'repositoryId', pg_temp.live_id(42),
-    'sandboxProvider', 'vercel', 'agent', jsonb_build_object(
-      'provider','codex','model','gpt-4.1-2025-04-14','concurrencyLimit',2),
-    'stages', jsonb_build_array(jsonb_build_object('id', pg_temp.live_id(41), 'slug','review'))
-  )::text as body from live_scope scope
-)
-insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json,
-  canonical_digest, created_by)
-select pg_temp.live_id(43), workspace_id, factory_id, 1, body,
-  encode(sha256(convert_to(body, 'UTF8')), 'hex'), owner_id from definition;
-
--- The source session finished its run and was approved.
-insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
-  factory_definition_provenance, factory_definition_revision_id, phase_status)
-select pg_temp.live_id(44), workspace_id, factory_id, 1, 'Synthetic replay source', pg_temp.live_id(40),
-  pg_temp.live_id(41), 'pinned', pg_temp.live_id(43), 'approved' from live_scope;
-insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count, finished_at)
-values (pg_temp.live_id(45), pg_temp.live_id(11), pg_temp.live_id(44), pg_temp.live_id(41),
-  'review', 'manual_run', 'success', 1, clock_timestamp());
-insert into public.agent_runs(id, workspace_id, session_id, agent_job_id, stage_id, stage_slug, run_type,
-  model_provider, model_name, status, attempt_count, finished_at)
-values (pg_temp.live_id(46), pg_temp.live_id(11), pg_temp.live_id(44), pg_temp.live_id(45), pg_temp.live_id(41),
-  'review', 'project', 'codex', 'gpt-4.1-2025-04-14', 'success', 1, clock_timestamp());
-create temp table live_task as
-select revision.* from live_scope scope
-cross join lateral public.create_factory_benchmark_task(scope.workspace_id, scope.factory_id, scope.owner_id,
-  pg_temp.live_id(46), 'Synthetic live replay', 'Keep the frozen acceptance criteria.', '{}', 'eligible') revision;
-insert into public.factory_benchmark_task_inputs(task_id, workspace_id, factory_id, source_run_id, source_session_id,
-  source_job_id, source_attempt_count, definition_revision_id, repository_id, checkout_sha)
-select task_id, workspace_id, factory_id, pg_temp.live_id(46), pg_temp.live_id(44), pg_temp.live_id(45), 1,
-  pg_temp.live_id(43), pg_temp.live_id(42), repeat('a', 40) from live_task;
-create temp table live_suite as
-select suite.* from live_scope scope cross join live_task task
-cross join lateral public.save_factory_benchmark_suite_revision(scope.workspace_id, scope.factory_id,
-  scope.owner_id, 'Live replay suite', 'regression', p_task_revision_ids => array[task.id]) suite;
-create temp table live_policy as
-select policy.* from live_scope scope
-cross join lateral public.publish_factory_benchmark_replay_policy(scope.workspace_id, scope.factory_id,
-  scope.owner_id, 'blocked') policy;
-
-insert into public.workspace_vercel_sandbox_connections(workspace_id, connection_revision, encrypted_token, team_id, project_id)
-values (pg_temp.live_id(11), pg_temp.live_id(50), 'synthetic-encrypted-token', 'team_live', 'prj_live');
-insert into public.sandbox_capability_checks(id, workspace_id, github_repository_id, agent_provider, agent_model,
-  sandbox_provider, sandbox_id, sandbox_connection_revision, sandbox_vercel_team_id, sandbox_vercel_project_id, status, capabilities)
-select pg_temp.live_id(config.slot), pg_temp.live_id(11), pg_temp.live_id(42), config.harness, config.model,
-  'vercel', 'sbx_live_capability', pg_temp.live_id(50), 'team_live', 'prj_live', 'success',
-  (select jsonb_object_agg(key, jsonb_build_object('ok', true, 'detail', config.cli))
-    from unnest(array['agentCli','git','node','packageManager','playwrightPackage','chromium',
-      'screenshotSmoke','codexExternalSandbox']) capability(key))
-from (values (51, 'codex', 'gpt-4.1-2025-04-14', 'codex-cli 0.88.0'),
-  (52, 'opencode', 'openai/gpt-4.1-2025-04-14', '1.2.27')) config(slot, harness, model, cli);
+\ir fixtures/benchmark_replay.psql
 
 create temp table live_connection as
-select public.configure_factory_benchmark_inference_connection(scope.workspace_id, scope.factory_id, scope.owner_id,
-  'synthetic-encrypted-key', jsonb_build_object(
-    'image', 'vcr.vercel.com/example/managed@sha256:' || repeat('d', 64),
-    'codex', jsonb_build_object('cliVersion','0.88.0','cliDigest',repeat('c',64)),
-    'opencode', jsonb_build_object('cliVersion','1.2.27','cliDigest',repeat('e',64)))) as receipt
-from live_scope scope;
+select public.configure_factory_benchmark_inference_connection(workspace_id, factory_id, owner_id,
+  'synthetic-encrypted-key', pg_temp.live_profile()) as receipt from live_scope;
 select ok(not (receipt ? 'encryptedApiKey'), 'provisioning does not return the configured key') from live_connection;
 select ok(
   not has_function_privilege('authenticated','public.begin_factory_benchmark_inference_request(text,text,text,text)','EXECUTE')

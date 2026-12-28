@@ -3,19 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 set local "request.jwt.claim.role" = 'service_role';
--- Resolve the fixture's current review token; stale-token cases live in atomic_approval_handoff.sql.
-create function pg_temp.approve_current_review(target uuid, workspace uuid, version integer, reviewer uuid)
-returns table (id uuid, pipeline_id uuid, current_stage_id uuid, current_stage_slug text,
-  phase_status public.pipeline_phase_status, workspace_id uuid, linear_issue_url text,
-  archived_at timestamptz, current_artifact_version integer, rejection_count integer,
-  job_id uuid, run_id uuid, job_created boolean) language sql as $$
-  select result.* from public.sessions session
-  cross join lateral public.approve_session_stage(target, workspace, session.current_stage_id,
-    (select artifact.id from public.session_artifacts artifact where artifact.session_id = target
-      and artifact.stage_id = session.current_stage_id and artifact.version = version),
-    version, reviewer, 'codex', 'gpt-5.5', 'project', session.artifact_review_revision) result
-  where session.id = target;
-$$;
+\ir fixtures/approve_current_review.psql
 -- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
 -- the review fixtures publish one above the current version as they enter review.
 create function pg_temp.enter_review(target uuid, archive boolean default false) returns void language plpgsql as $$
@@ -33,15 +21,6 @@ begin
 end;
 $$;
 
-
--- Earlier suites may commit explicitly numbered sessions without advancing the
--- allocator. Align this transaction's fixtures above both existing rows and the
--- current counter; the final rollback restores the original counter value.
-insert into internal.workspace_issue_counters as counters(workspace_id, last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid, coalesce(max(number), 0)
-from public.sessions where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
-on conflict (workspace_id) do update
-set last_issue_number = greatest(counters.last_issue_number, excluded.last_issue_number);
 
 create temp table ownership_pipeline as
 with inserted as (
@@ -71,16 +50,6 @@ select is((select attempt_count from public.agent_runs where id = (select run_id
 -- Each new primitive is internal, even though it lives in the public schema.
 select ok(has_function_privilege('service_role', signature, 'EXECUTE'), signature || ' permits service role')
 from (values
-  ('public.start_session_job_attempt(uuid,integer,uuid,integer,text,text,text,text)'),
-  ('public.publish_session_job_attempt(uuid,integer,uuid,integer,text,timestamptz)'),
-  ('public.complete_session_job_attempt(uuid,integer,uuid)'),
-  ('public.fail_session_job_attempt(uuid,integer,text,boolean,integer,uuid)'),
-  ('public.cancel_session_job_attempts(uuid,uuid,text,uuid,boolean)'),
-  ('public.archive_session_job_attempts(uuid,uuid,text,boolean)')
-) api(signature);
-select ok(not has_function_privilege(role_name, signature, 'EXECUTE'), role_name || ' cannot execute ' || signature)
-from (values ('anon'), ('authenticated')) roles(role_name)
-cross join (values
   ('public.start_session_job_attempt(uuid,integer,uuid,integer,text,text,text,text)'),
   ('public.publish_session_job_attempt(uuid,integer,uuid,integer,text,timestamptz)'),
   ('public.complete_session_job_attempt(uuid,integer,uuid)'),

@@ -7,11 +7,6 @@ insert into public.workspaces(id,slug,name,created_by)
 select 'b1b2c3d4-0002-4000-8000-000000000002','retry-checkpoint-other','Retry checkpoint other workspace',created_by
 from public.workspaces where id='b1b2c3d4-0001-4000-8000-000000000001';
 
-insert into internal.workspace_issue_counters as counters(workspace_id,last_issue_number)
-select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,coalesce(max(number),0)
-from public.sessions where workspace_id='b1b2c3d4-0001-4000-8000-000000000001'
-on conflict(workspace_id) do update set last_issue_number=greatest(counters.last_issue_number,excluded.last_issue_number);
-
 create function pg_temp.start_retry_checkpoint_job(target_job uuid) returns uuid
 language plpgsql as $$
 declare owner public.sessions; started uuid;

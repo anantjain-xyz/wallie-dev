@@ -103,6 +103,9 @@ select is_empty($$select race, place, refusal, queued, active, runs from answer 
     where (first_ending = 'rollback' and place = 1) is not true and (refusal is not null
       or active is distinct from jsonb_build_array(queued -> 'job_id') or runs is distinct from jsonb_build_array(queued -> 'run_id'))$$,
   'however many callers enqueue one session at once, each that commits gets the same single active job and its single queued run');
+select is_empty($$select race, count(*) from answer where (first_ending = 'rollback' and place = 1) is not true
+    group by race having count(*) filter (where (queued ->> 'created')::boolean) is distinct from 1$$,
+  'of the callers that commit, exactly one reports that it created the work');
 select ok((select count(*) = 36 and bool_and(waited = (place > 1)) from answer), 'in every race the later callers waited for the first');
 
 do $$ begin perform extensions.dblink_exec('sei_1', 'rollback'); exception when others then null; end; $$;
