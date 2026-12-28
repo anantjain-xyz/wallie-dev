@@ -2,8 +2,9 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { readSandboxCapabilityCheckOutcome } from "./check-status";
+import { readSandboxCapabilityCheckOutcome, sandboxCapabilityCheckColumns } from "./check-status";
 import type { SandboxCapabilityReport } from "./contracts";
+import { latestDefinitionRuntimeCheck } from "./definition-check";
 import { capabilityReportSucceeded } from "./probe";
 import type { AgentProvider, SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
 import { providerLabel } from "@/lib/sandbox/provider-contract";
@@ -45,37 +46,17 @@ export type SandboxCapabilityCheckState = "current" | "failed" | "running" | "st
 export async function readSandboxCapabilityCheckState(
   input: SandboxCapabilityCheckInput,
 ): Promise<SandboxCapabilityCheckState> {
-  async function latestCheck(digest: string | null, exactRuntime = false) {
-    const checks = input.admin
-      .from("sandbox_capability_checks")
-      .select(
-        "id, status, checked_at, capabilities, agent_provider, agent_model, sandbox_provider, sandbox_connection_revision",
-      )
-      .eq("workspace_id", input.workspaceId)
-      .eq("github_repository_id", input.repositoryId);
-    const scope = digest
-      ? checks.eq("factory_definition_digest", digest)
-      : checks.is("factory_definition_digest", null);
-    if (exactRuntime) {
-      scope
-        .eq("sandbox_provider", input.connection.provider)
-        .eq("sandbox_connection_revision", input.connection.revision)
-        .eq("agent_provider", input.agent.provider)
-        .eq("agent_model", input.agent.model);
-    }
-    const { data, error } = await scope
-      .order("checked_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error) throw error;
-    return data;
-  }
-
-  // Activation can reuse a current live check for the same runtime when there
-  // is no candidate-specific check. Unrelated live settings stay out of scope.
+  // Without a definition, the repository's latest workspace check must itself match.
   const data = input.definitionDigest
-    ? ((await latestCheck(input.definitionDigest, true)) ?? (await latestCheck(null, true)))
-    : await latestCheck(null);
+    ? await latestDefinitionRuntimeCheck({
+        client: input.admin,
+        workspaceId: input.workspaceId,
+        repositoryId: input.repositoryId,
+        definitionDigest: input.definitionDigest,
+        agent: input.agent,
+        connection: input.connection,
+      })
+    : await latestWorkspaceCheck(input);
 
   if (!data) return "missing";
   const agentMatch =
@@ -96,6 +77,20 @@ export async function readSandboxCapabilityCheckState(
     capabilityReportSucceeded(capabilities, input.connection.provider, input.agent.provider)
     ? "current"
     : "failed";
+}
+
+async function latestWorkspaceCheck(input: SandboxCapabilityCheckInput) {
+  const { data, error } = await input.admin
+    .from("sandbox_capability_checks")
+    .select(sandboxCapabilityCheckColumns)
+    .eq("workspace_id", input.workspaceId)
+    .eq("github_repository_id", input.repositoryId)
+    .is("factory_definition_digest", null)
+    .order("checked_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
 export async function assertCurrentSandboxCapabilityCheck(

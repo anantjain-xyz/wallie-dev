@@ -67,7 +67,9 @@ Managers can run a capability check at `/api/workspaces/[workspaceId]/factory-de
 
 A definition whose stages use another agent provider or model needs one check per runtime. Add `"runtime":{"provider":"<agent provider>","model":"<model>"}` to the request, and `agentProvider` and `agentModel` to the poll, to check one of them. Without them the API checks the definition agent. A runtime the saved definition doesn't declare returns `422`. Activation needs a current receipt for every runtime.
 
-The probe uses the current sandbox connection and current manager credential. Its receipt belongs to the saved definition digest. Onboarding and the existing worker continue to read workspace runtime checks. Activation prefers the latest receipt for the saved digest and can use an exact matching workspace receipt when the definition has no prospective check.
+The probe uses the current sandbox connection and current manager credential. Its receipt belongs to the saved definition digest. Onboarding and sessions without a pinned definition continue to read workspace runtime checks.
+
+For each runtime a definition declares, one receipt decides: the latest one for the saved digest or, without one, the latest workspace receipt. Either must be for the same repository, sandbox connection revision, agent provider, and model. A receipt for anything else is ignored: it doesn’t prove the runtime, and it doesn’t hide an earlier receipt that does. So an edited draft can use a workspace check of its runtime, even after the workspace checked another one. Activation (`internal.assert_factory_authority`), session execution, this endpoint, and the sandbox connection page all follow this rule (`src/lib/sandbox-capabilities/definition-check.ts`).
 
 Workspace → Integrations → Verify setup links to that exact draft or revision and its writer repository in Factory. It doesn’t start the probe or a configuration test. A receipt for a replaced connection is stale. Without a saved definition, Verify setup still offers the separate workspace probe.
 

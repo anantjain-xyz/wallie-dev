@@ -3,15 +3,16 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
+import { getDefinitionRuntimeCheck } from "@/lib/sandbox-capabilities/definition-check";
 import {
   completeSandboxCapabilityCheck,
-  getLatestSandboxCapabilityCheck,
   startSandboxCapabilityCheck,
   type FactoryCapabilityCandidate,
 } from "@/lib/sandbox-capabilities/server";
 import type { Database } from "@/lib/supabase/database.types";
 
 import type { CompiledFactoryDefinition } from "./compiler";
+import { connectedSandboxRevision } from "./connection-checks";
 import { factoryWritableRepositoryIds } from "./repository-bindings";
 import {
   selectFactory,
@@ -48,14 +49,17 @@ export async function readFactoryDefinitionCapabilityCheck(
     if (!repositoryId) return unavailableRepository();
     const runtime = selectCheckRuntime(bundle, scope.runtime);
     if (!runtime) return unavailableRuntime();
+    const provider = bundle.sandboxProvider;
+    const revision = await connectedSandboxRevision(scope.admin, scope.workspaceId, provider);
     return {
       ok: true,
-      check: await getLatestSandboxCapabilityCheck({
-        admin: scope.admin,
+      check: await getDefinitionRuntimeCheck({
+        client: scope.admin,
         workspaceId: scope.workspaceId,
         repositoryId,
         definitionDigest: stored.canonical_digest,
         agent: runtime,
+        connection: { provider, revision },
       }),
     };
   } catch (error) {

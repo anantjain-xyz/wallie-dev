@@ -20,7 +20,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/sandbox-capabilities/server", () => ({
   startSandboxCapabilityCheck: mocks.start,
   completeSandboxCapabilityCheck: mocks.complete,
-  getLatestSandboxCapabilityCheck: mocks.latest,
+}));
+vi.mock("@/lib/sandbox-capabilities/definition-check", () => ({
+  getDefinitionRuntimeCheck: mocks.latest,
 }));
 vi.mock("./authority", () => ({ loadFactoryDefinitionCatalog: mocks.catalog }));
 const workspaceId = "54200000-0003-4000-8000-000000000001";
@@ -46,6 +48,7 @@ const catalog: FactoryDefinitionCatalog = {
   sandboxProviders: ["daytona"],
 };
 const agent = { provider: "claude-code", model: "claude-sonnet-4-6" };
+const connection = { provider: "daytona", revision: "54200000-0003-4000-8000-00000000000c" };
 const compiled = compileFactoryDefinition(
   {
     kind: "structured",
@@ -83,6 +86,8 @@ function testClient(saved = stored) {
         const url = new URL(input instanceof Request ? input.url : input);
         expect(url.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
         if (url.pathname.endsWith("/factories")) return Response.json([{ id: factoryId }]);
+        if (url.pathname.endsWith("/workspace_daytona_sandbox_connections"))
+          return Response.json([{ connection_revision: connection.revision, status: "connected" }]);
         expect(url.pathname).toMatch(/\/factory_definition_revisions$/);
         expect(url.searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
         expect(url.searchParams.get("id")).toBe(`eq.${target.id}`);
@@ -183,18 +188,19 @@ describe("saved factory capability checks", () => {
     );
   });
 
-  it("isolates polling from the live receipt and other revisions", async () => {
+  it("reads the check of the saved digest and runtime on the connected sandbox", async () => {
     const admin = testClient();
     mocks.latest.mockResolvedValue(null);
     await expect(
       readFactoryDefinitionCapabilityCheck({ admin, workspaceId, target }),
     ).resolves.toEqual({ ok: true, check: null });
     expect(mocks.latest).toHaveBeenCalledWith({
-      admin,
+      client: admin,
       workspaceId,
       repositoryId,
       definitionDigest: compiled.canonicalDigest,
       agent,
+      connection,
     });
   });
 
@@ -283,11 +289,12 @@ describe("saved factory capability checks", () => {
       },
     });
     expect(mocks.latest).toHaveBeenCalledWith({
-      admin,
+      client: admin,
       workspaceId,
       repositoryId: writableRepositoryId,
       definitionDigest: compiled.canonicalDigest,
       agent,
+      connection,
     });
   });
 

@@ -20,7 +20,10 @@ import type {
 } from "@/lib/sandbox/types";
 import { loadRequiredWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import type { Database, TablesUpdate } from "@/lib/supabase/database.types";
-import { mapSandboxCapabilityCheckRow } from "@/lib/sandbox-capabilities/check-status";
+import {
+  mapSandboxCapabilityCheckRow,
+  sandboxCapabilityCheckColumns,
+} from "@/lib/sandbox-capabilities/check-status";
 import {
   capabilityReportSucceeded,
   probeSandboxCapabilities,
@@ -61,9 +64,6 @@ type FactoryCapabilityScope = FactoryCapabilityReservation & {
   workspaceId: string;
   repositoryId: string;
 };
-
-const checkColumns =
-  "id, github_repository_id, status, capabilities, error_text, checked_at, agent_provider, agent_model, sandbox_provider, sandbox_connection_revision, sandbox_vercel_team_id, sandbox_vercel_project_id";
 
 async function loadRepositoryForCapabilityCheck(input: {
   admin: AdminClient;
@@ -184,7 +184,7 @@ async function updateCheck(input: {
       status: input.status,
     },
   })
-    .select(checkColumns)
+    .select(sandboxCapabilityCheckColumns)
     .maybeSingle();
 
   if (error) throw error;
@@ -193,7 +193,7 @@ async function updateCheck(input: {
   // An earlier write already finished the check and only its answer was lost.
   const finished = await input.admin
     .from("sandbox_capability_checks")
-    .select(checkColumns)
+    .select(sandboxCapabilityCheckColumns)
     .eq("id", input.checkId)
     .neq("status", "running")
     .single();
@@ -258,25 +258,18 @@ export async function startSandboxCapabilityCheck(input: {
   return { check, repository, reused: false };
 }
 
+/** The repository's latest workspace check, whichever runtime it tested. */
 export async function getLatestSandboxCapabilityCheck(input: {
   admin: AdminClient;
   repositoryId: string;
   workspaceId: string;
-  definitionDigest?: string;
-  /** Limit to one declared runtime when a definition has several. */
-  agent?: { provider: AgentProvider; model: string };
 }): Promise<SandboxCapabilityCheckState | null> {
-  const query = input.admin
+  const { data, error } = await input.admin
     .from("sandbox_capability_checks")
-    .select(checkColumns)
+    .select(sandboxCapabilityCheckColumns)
     .eq("workspace_id", input.workspaceId)
-    .eq("github_repository_id", input.repositoryId);
-  if (input.definitionDigest === undefined) query.is("factory_definition_digest", null);
-  else query.eq("factory_definition_digest", input.definitionDigest);
-  if (input.agent) {
-    query.eq("agent_provider", input.agent.provider).eq("agent_model", input.agent.model);
-  }
-  const { data, error } = await query
+    .eq("github_repository_id", input.repositoryId)
+    .is("factory_definition_digest", null)
     .order("checked_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(1)

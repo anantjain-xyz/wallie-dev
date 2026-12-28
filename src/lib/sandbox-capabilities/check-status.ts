@@ -25,6 +25,10 @@ export function readSandboxCapabilityCheckOutcome(row: {
     : { errorText, status: "running" };
 }
 
+/** The columns of `SandboxCapabilityCheckRow`. */
+export const sandboxCapabilityCheckColumns =
+  "id, github_repository_id, status, capabilities, error_text, checked_at, agent_provider, agent_model, sandbox_provider, sandbox_connection_revision, sandbox_vercel_team_id, sandbox_vercel_project_id";
+
 export type SandboxCapabilityCheckRow = Pick<
   Tables<"sandbox_capability_checks">,
   | "agent_model"

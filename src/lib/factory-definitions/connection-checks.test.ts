@@ -9,8 +9,8 @@ import { loadSandboxConnectionFactoryChecks } from "./connection-checks";
 import type { FactoryDefinitionCatalog } from "./references";
 
 const mocks = vi.hoisted(() => ({ latest: vi.fn() }));
-vi.mock("@/lib/sandbox-capabilities/server", () => ({
-  getLatestSandboxCapabilityCheck: mocks.latest,
+vi.mock("@/lib/sandbox-capabilities/definition-check", () => ({
+  getDefinitionRuntimeCheck: mocks.latest,
 }));
 
 const workspaceId = "54300000-0003-4000-8000-000000000001";
@@ -249,11 +249,12 @@ describe("loadSandboxConnectionFactoryChecks", () => {
       },
     ]);
     expect(mocks.latest).toHaveBeenCalledWith({
-      admin: client,
+      client,
       workspaceId,
       repositoryId,
       definitionDigest: e2bDraft.canonical_digest,
       agent: reviewAgent,
+      connection: { provider: "e2b", revision: currentRevision },
     });
   });
 
