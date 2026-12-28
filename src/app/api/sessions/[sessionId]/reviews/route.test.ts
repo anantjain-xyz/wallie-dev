@@ -370,7 +370,7 @@ describe("artifact review HTTP APIs", () => {
     { archived: false, phaseStatus: "awaiting_review", reason: null },
     { archived: false, phaseStatus: "approved", reason: "approved" },
     { archived: true, phaseStatus: "awaiting_review", reason: "archived" },
-    { archived: true, phaseStatus: "approved", reason: "archived" },
+    { archived: true, phaseStatus: "approved", reason: "approved" },
   ])("reports the exact read-only reason for $phaseStatus / archived=$archived", async (state) => {
     client(state);
     const response = await GET(request(), context());

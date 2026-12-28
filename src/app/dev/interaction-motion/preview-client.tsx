@@ -51,9 +51,13 @@ function InteractionMotionContent({
   const searchParams = useSearchParams();
   const referenceMode = searchParams.get("reference") === "1";
   const reviewState = searchParams.get("reviewState");
-  const reviewFixture = ["editable", "approved", "archived"].includes(reviewState ?? "");
+  const reviewFixture = ["editable", "approved", "completed", "archived"].includes(
+    reviewState ?? "",
+  );
   const artifactId = reviewFixture ? "11111111-1111-4111-8111-111111111111" : undefined;
-  const archivedAt = reviewState === "archived" ? "2026-11-08T12:00:00Z" : null;
+  // "completed" is a session that final approval also archived; "archived" was put away unfinished.
+  const archivedAt =
+    reviewState === "completed" || reviewState === "archived" ? "2026-11-08T12:00:00Z" : null;
   usePublishExecution({
     sessionId: "preview",
     run: undefined,
@@ -61,7 +65,7 @@ function InteractionMotionContent({
     stallTimeoutMs: 60000,
   });
   const [phaseStatus, setPhaseStatus] = useState<SessionPhaseStatus>(
-    reviewState === "approved" || reviewState === "archived"
+    reviewState === "approved" || reviewState === "completed"
       ? "approved"
       : reviewFixture
         ? "awaiting_review"
@@ -125,7 +129,7 @@ function InteractionMotionContent({
       </h1>
       {reviewFixture && !referenceMode ? (
         <p className="text-sm text-muted">
-          Session fixture: {phaseStatus === "approved" ? "Approved" : "Editable"} ·{" "}
+          Session fixture: {phaseStatus === "approved" ? "Approved" : "Not approved"} ·{" "}
           {archivedAt ? "Archived" : "Unarchived"}
         </p>
       ) : null}

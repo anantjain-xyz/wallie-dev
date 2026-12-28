@@ -269,6 +269,13 @@ describe("SessionWalliePanel run history lifecycle", () => {
       eligible: false,
     },
     {
+      label: "completed, which also set the archive time,",
+      phaseStatus: "approved",
+      status: "success",
+      archivedAt: "2026-11-08T20:00:00.000Z",
+      eligible: false,
+    },
+    {
       label: "awaiting review",
       phaseStatus: "awaiting_review",
       status: "success",
@@ -351,8 +358,9 @@ describe("SessionWalliePanel run history lifecycle", () => {
       expect(screen.queryByRole("button", { name: /Retry (Build|Plan)/ })).toBeNull();
     if (scenario.phaseStatus === "approved")
       expect(history.getByText(/Historical attempts are read-only/)).toBeTruthy();
-    if (scenario.archivedAt)
-      expect(screen.getByText("Wallie is inactive in this archived session.")).toBeTruthy();
+    expect(screen.queryAllByText("Wallie is inactive in this archived session.")).toHaveLength(
+      scenario.label === "archived" ? 1 : 0,
+    );
     if (active) expect(history.getByText(/Wait for it to finish before retrying/)).toBeTruthy();
   });
 

@@ -60,7 +60,8 @@ describe("retryWallieRun", () => {
       };
       expect({ phase_status, status, ...(await outcome("2026-12-01T00:00:00Z")) }).toEqual({
         adminReads: [],
-        answer: "409 session_archived",
+        // Final approval also sets the archive time, so a finished session answers complete.
+        answer: `409 ${phase_status === "approved" ? "session_not_runnable" : "session_archived"}`,
         phase_status,
         status,
       });
