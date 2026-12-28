@@ -88,11 +88,7 @@ const evidenceSelectionSchema = z.discriminatedUnion("metric", [
 export const analyticsEnvironmentSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/);
 
 const querySchema = z.object({
-  factory: z
-    .string()
-    .uuid()
-    .transform((id) => id.toLowerCase())
-    .optional(),
+  factory: z.string().uuid().toLowerCase().optional(),
   routingCanary: z.string().uuid().toLowerCase().optional(),
   routingAlert: z.string().uuid().toLowerCase().optional(),
   from: z.string().date().optional(),

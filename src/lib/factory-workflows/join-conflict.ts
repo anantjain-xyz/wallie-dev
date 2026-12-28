@@ -4,10 +4,7 @@ import type { IntegrationOutcome } from "./join-git";
 
 export const conflictBucket = "factory-workflow-join-conflicts";
 const maxReportBytes = 16 * 1024;
-const uuid = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const uuid = z.string().uuid().toLowerCase();
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
 export const joinConflictScopeSchema = z.strictObject({

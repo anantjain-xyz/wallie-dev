@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { readAuthorizedJoinConflict } from "@/lib/factory-workflows/join-authorized-conflict";
@@ -12,10 +11,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export const preferredRegion = "home";
 
 type Params = { params: Promise<{ sessionId: string }> };
-const uuid = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const uuid = z.string().uuid().toLowerCase();
 const intent = z.strictObject({
   requestId: uuid,
   expectedGeneration: z.number().int().safe().positive(),

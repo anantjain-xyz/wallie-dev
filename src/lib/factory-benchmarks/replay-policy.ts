@@ -6,10 +6,7 @@ import type { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 import { replayDigestSchema, replaySha256 } from "./replay-contracts";
 
-const id = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const id = z.string().uuid().toLowerCase();
 const profileSchema = z.enum(["blocked", "recorded_fixtures", "isolated_test"]);
 const operationSchema = z.enum([
   "tool_read",

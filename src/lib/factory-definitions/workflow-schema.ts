@@ -19,10 +19,7 @@ export const workflowEdgeIdSchema = z
   .regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/, "Use a stable lowercase edge ID.")
   .brand<"WorkflowEdgeId">();
 
-const uuid = z
-  .string()
-  .uuid()
-  .transform((id) => id.toLowerCase());
+const uuid = z.string().uuid().toLowerCase();
 
 const workflowGrantRevision = z
   .object({ id: uuid, version: z.number().int().positive().safe() })

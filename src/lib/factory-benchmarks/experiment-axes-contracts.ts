@@ -2,10 +2,7 @@ import { z } from "zod";
 
 import { benchmarkEvaluationPlanSchema } from "./experiment-evaluation-contracts";
 
-const id = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const id = z.string().uuid().toLowerCase();
 const worker = z.enum(["node", "workerd"]);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const sandbox = z.enum(["vercel", "e2b", "daytona"]);

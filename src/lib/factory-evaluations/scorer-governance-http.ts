@@ -11,10 +11,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 import type { ScorerGovernanceActor } from "./scorer-governance";
 
-const id = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+const id = z.string().uuid().toLowerCase();
 const failures: Record<string, { status: number; message: string }> = {
   "42501": { status: 403, message: "You do not have permission for this scorer action." },
   P0002: { status: 404, message: "The requested scorer or evaluation is unavailable." },
