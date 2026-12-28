@@ -1656,7 +1656,7 @@ GitHub and Slack report approval once per source. Linear reports it once per app
 
 **Invariants**: 1. a deleted comment is not revived; 2. a delivery id is applied once; 3. the connector history shows each processed or retried delivery once. A retry row stands for its delivery until it is purged. The receipt stands for a comment processed at once, and for one processed by a redelivery after its retries failed. A comment outside a linked thread leaves no receipt. Retry rows are purged 7 days after they were recorded; the receipt keeps the arrival time.
 
-Receipts written before `20261228055600` have no `recorded_at`. `20261228055700` restored it where the session message proves the input; the others are not listed.
+Receipts written before `20261228055600` have no `recorded_at`. `20261228055700` restored it from the retry row where one still existed, and otherwise where the session message proves the input; the others are not listed.
 
 ### GitHub pull request automation event
 
