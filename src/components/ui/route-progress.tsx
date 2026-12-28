@@ -93,7 +93,6 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
   const initialHistoryStateRef = useRef<unknown>(null);
   const initialErrorRef = useRef<Element | null>(null);
   const frameRef = useRef<number | null>(null);
-  const monitorFrameRef = useRef<number | null>(null);
   const timeoutRef = useRef<number | null>(null);
   const [visible, setVisible] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -106,10 +105,8 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
     activeRef.current = false;
     startedAtRouteRef.current = null;
     if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
-    if (monitorFrameRef.current !== null) window.cancelAnimationFrame(monitorFrameRef.current);
     if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
     frameRef.current = null;
-    monitorFrameRef.current = null;
     timeoutRef.current = null;
     if (showTimerRef.current !== null) window.clearTimeout(showTimerRef.current);
     showTimerRef.current = null;
@@ -137,34 +134,21 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
       // App Router commits same-URL redirects with replaceState too. Observe the
       // committed history entry, without treating old usable content as completion.
       initialHistoryStateRef.current = window.history.state;
-      frameRef.current = window.requestAnimationFrame(() => {
-        frameRef.current = null;
+      const monitorRoute = () => {
         if (!activeRef.current) return;
         if (
-          (startedAtRouteRef.current !== browserRouteKey() ||
+          (document.querySelector("[data-route-error]") &&
+            document.querySelector("[data-route-error]") !== initialErrorRef.current) ||
+          ((startedAtRouteRef.current !== browserRouteKey() ||
             initialHistoryStateRef.current !== window.history.state) &&
-          hasUsableRouteContent()
+            hasUsableRouteContent())
         ) {
           stopNavigation();
           return;
         }
-
-        const monitorRoute = () => {
-          if (!activeRef.current) return;
-          if (
-            (document.querySelector("[data-route-error]") &&
-              document.querySelector("[data-route-error]") !== initialErrorRef.current) ||
-            ((startedAtRouteRef.current !== browserRouteKey() ||
-              initialHistoryStateRef.current !== window.history.state) &&
-              hasUsableRouteContent())
-          ) {
-            stopNavigation();
-            return;
-          }
-          monitorFrameRef.current = window.requestAnimationFrame(monitorRoute);
-        };
-        monitorFrameRef.current = window.requestAnimationFrame(monitorRoute);
-      });
+        frameRef.current = window.requestAnimationFrame(monitorRoute);
+      };
+      frameRef.current = window.requestAnimationFrame(monitorRoute);
       showTimerRef.current = window.setTimeout(() => {
         showTimerRef.current = null;
         if (activeRef.current) setVisible(true);
