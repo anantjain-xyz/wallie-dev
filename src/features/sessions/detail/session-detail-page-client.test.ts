@@ -1512,7 +1512,6 @@ describe("SessionDetailPageClient", () => {
     expect(html).toContain(">Product</span>");
     expect(html).toContain(">Land</span>");
     expect(html).not.toContain("Product artifact");
-    expect(html).not.toContain("Waiting for this stage’s artifact");
     expect(html).toContain("Stop run");
     expect(html).toContain("ui-button text-danger");
     expect(html.indexOf("Stop run")).toBeGreaterThan(html.indexOf('aria-label="Archive session"'));

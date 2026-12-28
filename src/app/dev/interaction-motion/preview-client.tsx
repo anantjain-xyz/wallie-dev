@@ -96,7 +96,6 @@ function InteractionMotionContent({
       }
       initialFormattedArtifactKey={artifactBodyCacheKey("preview", "build", version, artifactId)}
       initialNow={initialNow}
-      isDrafting={false}
       isAwaitingReview={phaseStatus === "awaiting_review"}
       latestArtifact={{
         id: artifactId,

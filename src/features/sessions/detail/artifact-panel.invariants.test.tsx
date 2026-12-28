@@ -89,7 +89,6 @@ async function open(
           emptyText="No artifact"
           initialFormattedArtifact={formatted ? <p>Body {version}</p> : null}
           initialFormattedArtifactKey={formatted ? `session:plan:id:artifact-${version}` : null}
-          isDrafting={false}
           latestArtifact={summary(version, kindOf(version))}
           loadLatest
           onDisplayedArtifactChange={(artifact) => (told.body = artifact?.id ?? null)}
@@ -204,7 +203,6 @@ describe("ArtifactPanel", () => {
             emptyText="No artifact"
             initialFormattedArtifact={null}
             initialFormattedArtifactKey={null}
-            isDrafting={false}
             latestArtifact={rows[current]!}
             loadLatest
             onDisplayedArtifactChange={(artifact) => (told = artifact?.id)}

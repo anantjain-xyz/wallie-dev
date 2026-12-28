@@ -1849,7 +1849,6 @@ function SessionDetailContent({
       initialFormattedArtifactKey={initialFormattedArtifactKey}
       initialNow={renderNow}
       isAwaitingReview={selectedStageIsCurrent && session.phaseStatus === "awaiting_review"}
-      isDrafting={false}
       latestArtifact={latestArtifact}
       loadLatest={Boolean(exactTarget) || pinnedEvidenceArtifact || shouldLoadLatestArtifact}
       onViewingHistoricalChange={setViewingHistoricalArtifact}

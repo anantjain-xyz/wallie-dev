@@ -70,7 +70,6 @@ type ArtifactPanelProps = {
   initialFormattedArtifact: ReactNode | null;
   initialFormattedArtifactKey: string | null;
   initialNow?: string;
-  isDrafting: boolean;
   latestArtifact: SessionArtifactSummary | null;
   loadLatest: boolean;
   /**
@@ -323,7 +322,6 @@ function ArtifactPanelStage({
   initialFormattedArtifactKey,
   initialNow = "1970-01-01T00:00:00.000Z",
   isAwaitingReview = false,
-  isDrafting,
   latestArtifact,
   loadLatest,
   latestArtifactIdCache,
@@ -604,21 +602,17 @@ function ArtifactPanelStage({
         );
         queueMicrotask(() => {
           setMetadata(nextMetadata);
-          // Keep optimistic rows cached so Versions does not refetch mid-run.
-          // Always flag pending refresh — even when !isDrafting, the success
-          // run row may not exist yet (awaiting_review races markRunSuccess).
-          metadataCache.set(currentStageKey, nextMetadata);
+          // Flag pending refresh: the success run row may not exist yet
+          // (awaiting_review races markRunSuccess).
           setPendingAuthorRefreshState(
             pendingAuthoritativeMetadata,
             pendingAuthorRefreshByStage,
             currentStageKey,
             true,
           );
-          if (!isDrafting) {
-            authorRefreshAttempts.current = 0;
-            metadataCache.delete(currentStageKey);
-            setMetadataRetry((value) => value + 1);
-          }
+          authorRefreshAttempts.current = 0;
+          metadataCache.delete(currentStageKey);
+          setMetadataRetry((value) => value + 1);
         });
       } else if (!cachedMetadata) {
         // Versions never opened. Flag author refresh when a new artifact arrives so
@@ -628,7 +622,7 @@ function ArtifactPanelStage({
         const versionAdvanced =
           previousLatestVersion !== undefined && latestArtifact.version > previousLatestVersion;
         const firstArtifactMayHavePendingAuthor =
-          previousLatestVersion === undefined && (isDrafting || isAwaitingReview);
+          previousLatestVersion === undefined && isAwaitingReview;
         if (versionAdvanced || firstArtifactMayHavePendingAuthor) {
           setPendingAuthorRefreshState(
             pendingAuthoritativeMetadata,
@@ -636,7 +630,7 @@ function ArtifactPanelStage({
             currentStageKey,
             true,
           );
-          if (!isDrafting && versionAdvanced) {
+          if (versionAdvanced) {
             authorRefreshAttempts.current = 0;
             queueMicrotask(() => setMetadataRetry((value) => value + 1));
           }
@@ -697,7 +691,6 @@ function ArtifactPanelStage({
     bodyCache,
     currentStageKey,
     isAwaitingReview,
-    isDrafting,
     latestArtifact,
     latestArtifactIdCache,
     latestVersionCache,
@@ -711,15 +704,15 @@ function ArtifactPanelStage({
     stageSlug,
   ]);
 
-  // After drafting ends, refetch metadata so author labels come from successful
+  // On a stage remount, refetch metadata so author labels come from successful
   // agent_runs. Keep pendingAuthoritativeMetadata until the response carries a
   // real author (or retries exhaust) — markRunSuccess lags awaiting_review.
   useEffect(() => {
-    if (isDrafting || !pendingAuthoritativeMetadata.current) return;
+    if (!pendingAuthoritativeMetadata.current) return;
     authorRefreshAttempts.current = 0;
     metadataCache.delete(currentStageKey);
     queueMicrotask(() => setMetadataRetry((value) => value + 1));
-  }, [currentStageKey, isDrafting, metadataCache]);
+  }, [currentStageKey, metadataCache]);
 
   useEffect(() => {
     return () => {
@@ -1428,9 +1421,6 @@ function ArtifactPanelStage({
           id={`artifact-${activeTab}-panel`}
           role="tabpanel"
         >
-          {isDrafting && visibleBody ? (
-            <ProgressHint text="Waiting for the next artifact version. Follow progress in Runs below." />
-          ) : null}
           {bodyError ? (
             <FailureHint message={bodyError} onRetry={retryBody} retryLabel={retryBodyLabel} />
           ) : null}
@@ -1468,9 +1458,7 @@ function ArtifactPanelStage({
               onShowRaw={showRawArtifact}
               readOnlyReason={readOnlyReason}
             />
-          ) : bodyLoading || bodyPending ? null : isDrafting ? (
-            <ProgressHint text="Waiting for this stage’s artifact. Follow progress in Runs below." />
-          ) : !bodyError ? (
+          ) : bodyLoading || bodyPending ? null : !bodyError ? (
             <EmptyHint text={emptyText} />
           ) : null}
         </div>
