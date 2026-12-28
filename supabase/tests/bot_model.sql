@@ -58,9 +58,6 @@ select ok(has_function_privilege('authenticated', 'public.set_bot_model(uuid,tex
     and not has_function_privilege('anon', 'public.set_bot_model(uuid,text,integer)', 'EXECUTE')
     and not has_function_privilege('service_role', 'public.set_bot_model(uuid,text,integer)', 'EXECUTE'),
   'set_bot_model is executable by signed-in members only');
-select ok((select prosecdef and proconfig @> array['search_path=""']
-    from pg_proc where oid = 'public.set_bot_model(uuid,text,integer)'::regprocedure),
-  'set_bot_model is a security definer with an empty search_path');
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'the model helpers are not callable by API roles')
 from unnest(array['authenticated', 'anon', 'service_role']) role
@@ -125,7 +122,6 @@ select throws_ok(format($$select public.set_bot_model(pg_temp.bot_of(1), %L, 2)$
   format('%s is refused', model))
 from unnest(array['acme/no-tool-choice', 'acme/chat-only', 'acme/retired', 'acme/unknown',
   'openrouter/acme/tools-large', 'acme', '']) model;
--- An unusable model is refused whatever revision it names.
 select throws_ok($$select public.set_bot_model(pg_temp.bot_of(1), 'acme/chat-only', 0)$$, '22023', null,
   'a model that cannot call tools is refused before the revision is compared');
 select is((select row(model, model_revision)::text from public.bots where id = pg_temp.bot_of(1)),

@@ -2,6 +2,8 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 select no_plan();
+\ir fixtures/session_specification_setup.psql
+\ir fixtures/factory_workflow_triage_graph.psql
 
 select is(internal.decode_factory_workflow_triage_scope(
   '<!-- wallie-accepted-scope: ' || rtrim(translate(encode(convert_to(
@@ -9,16 +11,6 @@ select is(internal.decode_factory_workflow_triage_scope(
     'UTF8'), 'base64'), E'+/\n', '-_'), '=') || E' -->\n## Scope\nScope\n\n## Acceptance criteria\n- Criterion\n\n## Evidence\n- `required:session/prompt`',
   '{"required":[{"key":"session/prompt"}]}'), null::jsonb,
   'an artifact with noncanonical metadata cannot produce an unusable accepted-scope receipt');
-
-create function pg_temp.op649_scope_artifact(p_scope text, p_criterion text, p_criterion_md text default null)
-returns text language sql immutable as $$
-  select '<!-- wallie-accepted-scope: ' || rtrim(translate(encode(convert_to(format(
-    '{"acceptanceCriteria":[%s],"evidenceReferences":["required:session/prompt"],"scope":%s,"version":1}',
-    to_json(p_criterion)::text, to_json(p_scope)::text),
-    'UTF8'), 'base64'), E'+/\n', '-_'), '=') || E' -->\n## Scope\n' || p_scope
-    || E'\n\n## Acceptance criteria\n- ' || coalesce(p_criterion_md, p_criterion)
-    || E'\n\n## Evidence\n- `required:session/prompt`'
-$$;
 
 select is(internal.decode_factory_workflow_triage_scope(
   pg_temp.op649_scope_artifact('Scope', 'Write &copy; into the fixture.', 'Write \&copy; into the fixture.'),
@@ -32,7 +24,6 @@ select is(internal.decode_factory_workflow_triage_scope(
 select ok(internal.is_canonical_factory_triage_text(repeat(U&'\+01F600',200),400)
   and not internal.is_canonical_factory_triage_text(repeat(U&'\+01F600',201),400),
   'native scope validation counts supplemental characters as two worker text units');
-\ir fixtures/session_specification_setup.psql
 select public.set_git_continuity_release(true, revision, 'OP649 accepted scope fixture')
 from public.get_git_continuity_release_state() where not enabled;
 select pg_temp.spec_activate(1, false, pg_temp.spec_id(30));
@@ -46,38 +37,6 @@ create temp table delivery_spec as select * from pg_temp.spec_create(100);
 select is((select specification_stage_id from public.sessions where id=(select session_id from delivery_spec)), pg_temp.spec_id(11),
   'the first admitted stage is pinned for a delivery-capable definition');
 select pg_temp.spec_activate(4, true, pg_temp.spec_id(30), single_stage=>true);
-create function pg_temp.configure_op649_graph(p_edge_id text, p_expected_version bigint,
-  p_operation text default 'policy', p_activation bigint default null)
-returns table(graph_revision_id uuid, workflow_digest text, configuration_version bigint, created boolean) language sql as $$
-  with active as (
-    select pin.workspace_id, pin.factory_id, revision.id, revision.canonical_digest,
-      revision.definition_json::jsonb#>>'{implementationAgent,promptRevisionId}' as prompt_revision_id
-    from public.factory_definition_activations pin join public.factory_definition_revisions revision on revision.id = pin.revision_id
-    where (pin.workspace_id, pin.factory_id) = (pg_temp.spec_id(2), pg_temp.spec_factory())
-      and (p_activation is null or pin.activation_number = p_activation)
-    order by pin.activation_number desc limit 1
-  ), graph as (
-    select active.*, jsonb_build_object(
-      'schemaVersion',1,'kind','graph','entryNodeId','scope.approved',
-      'nodes',jsonb_build_array(
-        jsonb_build_object('id','scope.approved','kind','human-gate','anyoneCanApprove',true,'approverMemberIds','[]'::jsonb),
-        jsonb_build_object('id','route.choose','kind','route','agentPromptRevisionId',active.prompt_revision_id),
-        jsonb_build_object('id','policy.check','kind','deterministic','operation',p_operation)),
-      'edges',jsonb_build_array(
-        jsonb_build_object('id',p_edge_id,'kind','next','from','scope.approved','to','route.choose'),
-        jsonb_build_object('id','route.policy','kind','route','from','route.choose','to','policy.check')),
-      'grants','[]'::jsonb,
-      'routePolicy','{"maxNodeVisits":12,"maxLoopTraversals":0,"nodes":{"route.choose":{
-        "minimumConfidence":0.8,"allowedDestinationIds":["policy.check"],"fallback":{"kind":"clarification"}}}}'::jsonb
-    )::text as body from active
-  )
-  select registered.graph_revision_id, bytes.digest, configured.*
-  from graph cross join lateral (select encode(sha256(convert_to(graph.body,'UTF8')),'hex')) bytes(digest)
-  cross join lateral public.register_factory_workflow_graph_revision(graph.workspace_id,graph.factory_id,
-    graph.id,graph.canonical_digest,graph.body,bytes.digest) registered
-  cross join lateral public.configure_factory_workflow_triage(graph.workspace_id,graph.factory_id,pg_temp.spec_id(1),
-    graph.id,registered.graph_revision_id,bytes.digest,pg_temp.spec_id(11),p_expected_version) configured;
-$$;
 
 select throws_ok($q$select * from pg_temp.configure_op649_graph('scope.validate', 0, 'validation')$q$,
   'PT422', 'The graph requires a pinned delivery policy with valid required evidence.',
@@ -93,21 +52,6 @@ select ok((select not created and configuration_version = 1 from pg_temp.configu
   'exact configuration replay returns the same version');
 
 \ir fixtures/session_specification_admission.psql
-create function pg_temp.freeze_op649_context(p_run_id uuid) returns text language sql as $$
-  select frozen.manifest_sha256 from public.agent_runs run
-  cross join lateral (select 'Build the direct request.' as request) intent
-  cross join lateral (select jsonb_build_object(
-    'version', 1,
-    'required', jsonb_build_array(jsonb_build_object('key','session/prompt',
-      'utf8Bytes',octet_length(intent.request),'sha256',encode(sha256(convert_to(intent.request,'UTF8')),'hex'))),
-    'documents', '[]'::jsonb,
-    'conversation', '{"throughSequence":0,"olderOmitted":0,"messages":[]}'::jsonb,
-    'budget', jsonb_build_object('maxUtf8Bytes',1024,'maxEstimatedTokens',1024,
-      'usedUtf8Bytes',octet_length(intent.request),'estimatedTokens',octet_length(intent.request))
-  )) payload(body)
-  cross join lateral public.pin_factory_run_context(run.workspace_id, run.agent_job_id, run.id, run.attempt_count, payload.body) frozen
-  where run.id = p_run_id;
-$$;
 
 create temp table first_spec_run as select pg_temp.spec_start('main') id;
 select throws_ok($q$select pg_temp.spec_prepare((select id from first_spec_run),'Code should never be delivered',repeat('b',40))$q$,

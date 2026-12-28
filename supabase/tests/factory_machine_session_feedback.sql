@@ -84,15 +84,14 @@ returns void language sql as $$
   insert into public.factory_definition_activations(workspace_id,factory_id,revision_id,activation_number,created_by)
   select workspace_id,factory_id,id,1,created_by from revision;
 $$;
-create function pg_temp.spec_create(key_slot integer, drafting boolean default true,
-  stages uuid[] default array[pg_temp.spec_id(11),pg_temp.spec_id(12)])
+create function pg_temp.spec_create(key_slot integer, drafting boolean default true)
 returns table(session_id uuid, session_number integer, workspace_slug text, job_id uuid, run_id uuid) language sql as $$
   select created.* from (select definition.canonical_digest from public.factory_definition_activations activation
     join public.factory_definition_revisions definition on definition.id=activation.revision_id
     where activation.factory_id=pg_temp.spec_factory() order by activation.activation_number desc limit 1) active
   cross join lateral public.create_session_command_once(pg_temp.spec_id(2),pg_temp.spec_id(3),pg_temp.spec_id(key_slot),repeat('a',64),
     active.canonical_digest,'Collaborative fixture','Build the direct request.','codex','gpt-5.5','{}',
-    selected_stage_ids=>stages,target_factory_id=>pg_temp.spec_factory(),draft_specification=>drafting) created;
+    selected_stage_ids=>array[pg_temp.spec_id(11),pg_temp.spec_id(12)],target_factory_id=>pg_temp.spec_factory(),draft_specification=>drafting) created;
 $$;
 select pg_temp.spec_activate();
 create temp table spec_targets(label text primary key, session_id uuid not null);
@@ -101,40 +100,7 @@ insert into spec_targets select 'clarification', session_id from pg_temp.spec_cr
 insert into spec_targets select 'exhausted', session_id from pg_temp.spec_create(102);
 insert into spec_targets select 'machine-answered', session_id from pg_temp.spec_create(111);
 
-create function pg_temp.spec_start(p_target text) returns uuid language plpgsql as $$
-declare owner public.sessions; job public.agent_jobs; started uuid;
-begin
-  select session.* into strict owner from public.sessions session join spec_targets target on target.session_id=session.id
-    where target.label=p_target;
-  select * into strict job from public.agent_jobs where session_id=owner.id and status='queued';
-  update public.agent_jobs set status='running',attempt_count=1,
-    git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()) where id=job.id;
-  started:=public.start_session_job_attempt(job.id,1,owner.current_stage_id,owner.current_artifact_version,
-    'codex','gpt-5.5','code','wallie/specification-' || job.id::text);
-  if started is null or not exists(select 1 from public.pin_session_job_git_input(
-    job.id,1,started,pg_temp.spec_id(21),'main',repeat('a',40))) then
-    raise exception 'Specification fixture start did not pin exact source';
-  end if;
-  return started;
-end;
-$$;
-create function pg_temp.spec_prepare(p_run uuid, p_markdown text, p_head text default repeat('a',40)) returns boolean language sql as $$
-  select public.prepare_run_source_and_checkpoint_publication(run.id,pg_temp.spec_id(21),'main',repeat('a',40),p_head,
-    '',case when p_head<>repeat('a',40) then encode(sha256('fixture'::bytea),'hex') else '' end,
-    case when p_head<>repeat('a',40) then encode('fixture'::bytea,'base64') else '' end,session.current_artifact_version,p_markdown)
-  from public.agent_runs run join public.sessions session on session.id=run.session_id where run.id=p_run;
-$$;
-create function pg_temp.spec_publish(p_run uuid, p_markdown text) returns boolean language plpgsql as $$
-declare claim uuid;
-begin
-  if not pg_temp.spec_prepare(p_run,p_markdown) then return false; end if;
-  claim:=public.claim_session_checkpoint_publication(p_run);
-  return public.adopt_session_checkpoint_publication(p_run,claim);
-end;
-$$;
-create function pg_temp.spec_marker(question text) returns text language sql immutable as $$
-  select '<!-- wallie-clarification: ' || jsonb_build_object('question',question)::text || ' -->' || E'\n\n# Draft specification';
-$$;
+\ir fixtures/session_specification_publication.psql
 
 select ok(pg_temp.spec_publish(pg_temp.spec_start('review'), '# Exact artifact'),
   'the regular review target has an accepted checkpoint');

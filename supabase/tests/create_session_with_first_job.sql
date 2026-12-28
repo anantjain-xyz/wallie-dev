@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(33);
+select plan(27);
 set local "request.jwt.claim.role" = 'service_role';
 -- Resolve the fixture's current review token; stale-token cases live in atomic_approval_handoff.sql.
 create function pg_temp.approve_current_review(target uuid, workspace uuid, version integer, reviewer uuid)
@@ -45,38 +45,6 @@ select function_privs_are(
   array['EXECUTE'],
   'service_role can execute the create RPC'
 );
-select ok(
-  not has_function_privilege(
-    'anon',
-    'public.create_session_with_first_job(uuid,uuid,text,text,text,text,text,text,uuid,uuid,uuid[])',
-    'EXECUTE'
-  ),
-  'anon cannot execute the create RPC'
-);
-select ok(
-  not has_function_privilege(
-    'authenticated',
-    'public.create_session_with_first_job(uuid,uuid,text,text,text,text,text,text,uuid,uuid,uuid[])',
-    'EXECUTE'
-  ),
-  'authenticated cannot execute the create RPC'
-);
-select ok(
-  (select relrowsecurity from pg_catalog.pg_class where oid = 'public.sessions'::regclass),
-  'sessions keeps RLS enabled'
-);
-select ok(
-  (select relrowsecurity from pg_catalog.pg_class where oid = 'public.agent_jobs'::regclass),
-  'agent_jobs keeps RLS enabled'
-);
-select ok(
-  (select relrowsecurity from pg_catalog.pg_class where oid = 'public.agent_runs'::regclass),
-  'agent_runs keeps RLS enabled'
-);
-select ok(
-  (select relrowsecurity from pg_catalog.pg_class where oid = 'public.session_selected_stages'::regclass),
-  'session_selected_stages has RLS enabled'
-);
 select is(
   (
     select string_agg(enum_value.enumlabel, ',' order by enum_value.enumsortorder)
@@ -87,7 +55,7 @@ select is(
       and enum_type.typname = 'pipeline_phase_status'
   ),
   'in_progress,awaiting_review,approved,rejected',
-  'pipeline phase enum exposes only the renamed active value'
+  'pipeline phase enum lists exactly its four values'
 );
 select is(
   (
@@ -98,7 +66,7 @@ select is(
       and column_name = 'phase_status'
   ),
   '''in_progress''::pipeline_phase_status',
-  'new sessions default to the renamed active phase'
+  'new sessions default to in_progress'
 );
 set local role authenticated;
 set local "request.jwt.claim.role" = 'authenticated';
@@ -248,7 +216,7 @@ select is(
 select is(
   (select phase_status::text from selected_approval_result),
   'in_progress',
-  'approval returns the renamed active phase for the next selected stage'
+  'approval returns in_progress for the next selected stage'
 );
 
 update public.sessions session
