@@ -12,12 +12,16 @@ final class SameSiteWindowPlugin: CAPPlugin, CAPBridgedPlugin {
     var identifier: String { jsName }
 
     override func shouldOverrideLoad(_ navigationAction: WKNavigationAction) -> NSNumber? {
+        guard let bridge else { return nil }
+        let config = bridge.config
+        let isSameSite = { (host: String) in
+            host == config.serverURL.host || config.shouldAllowNavigation(to: host)
+        }
         guard navigationAction.targetFrame == nil,
-              let bridge,
               let url = navigationAction.request.url,
               url.scheme?.lowercased() == "https",
               let host = url.host,
-              host == bridge.config.serverURL.host || bridge.config.shouldAllowNavigation(to: host),
+              isSameSite(host),
               var presenter = bridge.viewController
         else {
             // Not a same-site new window: leave the decision to Capacitor.
@@ -30,7 +34,8 @@ final class SameSiteWindowPlugin: CAPPlugin, CAPBridgedPlugin {
 
         let window = SameSiteWindowController(
             request: navigationAction.request,
-            userAgentSuffix: bridge.config.appendedUserAgentString
+            userAgentSuffix: config.appendedUserAgentString,
+            isSameSite: isSameSite
         )
         presenter.present(UINavigationController(rootViewController: window), animated: true)
         return true
@@ -38,13 +43,15 @@ final class SameSiteWindowPlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 /// A second web view on the default data store, so it shares the main web view's cookies.
-private final class SameSiteWindowController: UIViewController, WKUIDelegate {
+private final class SameSiteWindowController: UIViewController, WKUIDelegate, WKNavigationDelegate {
     private let request: URLRequest
     private let userAgentSuffix: String?
+    private let isSameSite: (String) -> Bool
 
-    init(request: URLRequest, userAgentSuffix: String?) {
+    init(request: URLRequest, userAgentSuffix: String?, isSameSite: @escaping (String) -> Bool) {
         self.request = request
         self.userAgentSuffix = userAgentSuffix
+        self.isSameSite = isSameSite
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -63,6 +70,7 @@ private final class SameSiteWindowController: UIViewController, WKUIDelegate {
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.uiDelegate = self
+        webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.backgroundColor = WallieBridgeViewController.canvas
         webView.scrollView.backgroundColor = WallieBridgeViewController.canvas
@@ -78,6 +86,31 @@ private final class SameSiteWindowController: UIViewController, WKUIDelegate {
         (view as? WKWebView)?.load(request)
     }
 
+    /// Opens a web link to another site in Safari. Returns whether it did.
+    private func openInSafari(_ url: URL?) -> Bool {
+        guard let url,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = url.host,
+              !isSameSite(host)
+        else {
+            return false
+        }
+        UIApplication.shared.open(url)
+        return true
+    }
+
+    // Only a tapped link leaves the sheet: a redirect or a frame inside the page stays.
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        let leavesPage = navigationAction.navigationType == .linkActivated
+            && navigationAction.targetFrame?.isMainFrame != false
+        decisionHandler(leavesPage && openInSafari(navigationAction.request.url) ? .cancel : .allow)
+    }
+
     // A new-window link inside the sheet loads in place.
     func webView(
         _ webView: WKWebView,
@@ -85,7 +118,9 @@ private final class SameSiteWindowController: UIViewController, WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        webView.load(navigationAction.request)
+        if !openInSafari(navigationAction.request.url) {
+            webView.load(navigationAction.request)
+        }
         return nil
     }
 
