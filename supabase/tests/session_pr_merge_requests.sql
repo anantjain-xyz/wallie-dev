@@ -1,7 +1,7 @@
 -- Merge on approval: approving the final selected stage of a code session
 -- queues one squash merge of the reviewed head in the approval transaction.
--- Non-final approvals, opted-out pipelines, analysis policies and factories
--- with a Linear landing stage queue nothing. The leased drain (claim → begin →
+-- Non-final approvals, opted-out pipelines, analysis policies and sessions
+-- that include their factory's Linear landing stage queue nothing. The leased drain (claim → begin →
 -- finish) retries GitHub refusals until the deadline, never reuses a lost
 -- lease, and records a merge that really happened even after a reopening.
 -- Fixtures reach review through the real start → publish → PR sync path.
@@ -55,14 +55,15 @@ begin
 end;
 $$;
 -- A plan → build session whose plan awaits review with its head synced to PR `pr_number`.
-create function pg_temp.mr_plan_only(label text, pr_number integer)
+create function pg_temp.mr_plan_only(label text, pr_number integer,
+  target_pipeline uuid default '60600000-0000-4000-8000-000000000001', stages uuid[] default null)
 returns uuid language plpgsql as $$
 declare fixture record; started uuid;
 begin
   select * into strict fixture from public.create_session_with_first_job(
     'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
     label,'Merge the reviewed head','codex','gpt-5.5',null,null,'12b2c3d4-0001-4000-8000-000000000001',
-    '60600000-0000-4000-8000-000000000001');
+    target_pipeline,stages);
   started:=pg_temp.pr_start(fixture.job_id);
   perform pg_temp.pr_publish(fixture.job_id,started,repeat('b',40));
   perform pg_temp.mr_sync(fixture.session_id,pr_number);
@@ -71,9 +72,10 @@ end;
 $$;
 -- The same session with its plan approved, resting at its final build stage
 -- with the build head synced to the same PR.
-create function pg_temp.mr_final(label text, pr_number integer, build_sha text)
+create function pg_temp.mr_final(label text, pr_number integer, build_sha text,
+  target_pipeline uuid default '60600000-0000-4000-8000-000000000001', stages uuid[] default null)
 returns uuid language plpgsql as $$
-declare target_session uuid:=pg_temp.mr_plan_only(label,pr_number); started uuid; next_job public.agent_jobs;
+declare target_session uuid:=pg_temp.mr_plan_only(label,pr_number,target_pipeline,stages); started uuid; next_job public.agent_jobs;
 begin
   if pg_temp.mr_approve(target_session) <> 'in_progress' then raise exception 'Plan approval failed'; end if;
   select * into strict next_job from public.agent_jobs job
@@ -447,6 +449,88 @@ select is((select pg_temp.mr_open_pr(id) and phase_status='approved' from public
   'a factory with a landing stage skips a session that has an open PR and is approved');
 update public.factory_linear_stage_routing set land_stage_slug=null
 where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and factory_id='e1b2c3d4-0001-4000-8000-000000000001';
+
+-- The landing stage counts only for a session that includes it.
+insert into public.pipelines(id,workspace_id,name)
+values('60600000-0000-4000-8000-000000000002','b1b2c3d4-0001-4000-8000-000000000001','Merge with landing');
+insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name) values
+  ('60600000-0002-4000-8000-000000000001','60600000-0000-4000-8000-000000000002','b1b2c3d4-0001-4000-8000-000000000001',1,'plan','Plan'),
+  ('60600000-0002-4000-8000-000000000002','60600000-0000-4000-8000-000000000002','b1b2c3d4-0001-4000-8000-000000000001',2,'build','Build'),
+  ('60600000-0002-4000-8000-000000000003','60600000-0000-4000-8000-000000000002','b1b2c3d4-0001-4000-8000-000000000001',3,'merge-pr','Merge PR');
+create function pg_temp.mr_without_landing(label text, pr_number integer)
+returns uuid language sql as $$
+  select pg_temp.mr_final(label,pr_number,repeat('d',40),'60600000-0000-4000-8000-000000000002',
+    array['60600000-0002-4000-8000-000000000001','60600000-0002-4000-8000-000000000002']::uuid[]);
+$$;
+create function pg_temp.mr_land_route(slug text, stage_id uuid)
+returns void language sql as $$
+  update public.factory_linear_stage_routing set land_stage_slug=slug, land_stage_id=stage_id
+  where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and factory_id='e1b2c3d4-0001-4000-8000-000000000001';
+$$;
+create function pg_temp.mr_linear(target_session uuid, status_name text, span integer)
+returns text language sql as $$
+  select t.outcome from public.sessions s cross join lateral public.apply_linear_session_transition(s.id,
+    s.workspace_id,s.linear_issue_id,s.updated_at,
+    (select updated_at from public.workspace_linear_routing where workspace_id=s.workspace_id),
+    'span-'||span,now()+span*interval '1 second','state-'||status_name,now()+span*interval '1 second',
+    status_name,'codex','gpt-5.5','project') t
+  where s.id=target_session;
+$$;
+select pg_temp.mr_land_route('merge-pr',null);
+
+select pg_temp.mr_without_landing('Merge without landing',616);
+update public.sessions set linear_issue_id='MERGE-NL' where title='Merge without landing';
+select is((select pg_temp.mr_status(id)->'mergesOnFinalApproval' from public.sessions where title='Merge without landing'),
+  'true'::jsonb,'a session that leaves out the landing stage shows that approval merges');
+select is(pg_temp.mr_approve(id),'approved','a session without the landing stage approves')
+from public.sessions where title='Merge without landing';
+select is((select (r.status,r.pr_number)::text from public.sessions s cross join lateral pg_temp.mr_request(s.id) r
+  where s.title='Merge without landing'),('pending',616)::text,'its approval queues the merge');
+select is((select archived_at is null from public.sessions where title='Merge without landing'),true,
+  'it stays open for Linear');
+select is((select pg_temp.mr_linear(id,'Done',1) from public.sessions where title='Merge without landing'),'completed',
+  'Linear Done closes it');
+select is((select archived_at is not null from public.sessions where title='Merge without landing'),true,
+  'the closed session is archived');
+
+select pg_temp.mr_without_landing('Merge without landing rework',617);
+update public.sessions set linear_issue_id='MERGE-NR' where title='Merge without landing rework';
+select pg_temp.mr_approve(id) from public.sessions where title='Merge without landing rework';
+select is((select pg_temp.mr_linear(id,'Rework',1) from public.sessions where title='Merge without landing rework'),
+  'routed','Linear Rework reopens it');
+
+select pg_temp.mr_final('Merge with landing',618,repeat('d',40),'60600000-0000-4000-8000-000000000002');
+select is(pg_temp.mr_approve(id),'in_progress','a session with the landing stage continues to it')
+from public.sessions where title='Merge with landing';
+select is((select count(*)::integer from public.session_pr_merge_requests r join public.sessions s on s.id=r.session_id
+  where s.title='Merge with landing'),0,'the landing stage lands that pull request');
+
+-- A published route names the landing stage by ID. Linear Done then reports a
+-- missing stage for a session without it, so approval still archives it.
+select pg_temp.mr_land_route('merge-pr','60600000-0002-4000-8000-000000000003');
+select pg_temp.mr_without_landing('Merge without published landing',619);
+update public.sessions set linear_issue_id='MERGE-NP' where title='Merge without published landing';
+select pg_temp.mr_approve(id) from public.sessions where title='Merge without published landing';
+select is((select (r.status,s.archived_at is not null)::text from public.sessions s
+  cross join lateral pg_temp.mr_request(s.id) r where s.title='Merge without published landing'),
+  ('pending',true)::text,'a published landing stage left out of the session does not stop the merge');
+
+select pg_temp.mr_land_route('build','60600000-0002-4000-8000-000000000002');
+select pg_temp.mr_without_landing('Merge published landing',620);
+update public.sessions set linear_issue_id='MERGE-PL' where title='Merge published landing';
+select pg_temp.mr_approve(id) from public.sessions where title='Merge published landing';
+select is((select (pg_temp.mr_request(id) is null,phase_status::text,archived_at is not null)::text
+  from public.sessions where title='Merge published landing'),(true,'approved',true)::text,
+  'the final stage being the published landing stage queues no merge and archives');
+
+-- A route whose stage was renamed away cannot show that the session lacks it.
+select pg_temp.mr_land_route('renamed-away',null);
+select pg_temp.mr_without_landing('Merge unknown landing',621);
+select pg_temp.mr_approve(id) from public.sessions where title='Merge unknown landing';
+select is((select (pg_temp.mr_request(id) is null,phase_status::text)::text
+  from public.sessions where title='Merge unknown landing'),(true,'approved')::text,
+  'a landing route that names no stage queues no merge');
+select pg_temp.mr_land_route(null,null);
 
 select is((public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',
   'a1b2c3d4-0001-4000-8000-000000000001',0,jsonb_build_object('version',1,'deliveryMode','code',

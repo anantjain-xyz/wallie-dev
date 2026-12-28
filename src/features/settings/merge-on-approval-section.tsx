@@ -157,7 +157,8 @@ function MergeOnApprovalControls({
           When a reviewer approves a code session’s last stage, Wallie squash-merges its pull
           request at exactly the commit that was reviewed. If branch protection or required checks
           block the merge, Wallie keeps retrying for 24 hours. A pull request that changed after
-          approval is never merged. Factories that land through a land stage keep landing that way.
+          approval is never merged. Sessions that include their factory’s landing stage land through
+          that stage instead.
         </p>
       </div>
       {loadState === "loading" ? (

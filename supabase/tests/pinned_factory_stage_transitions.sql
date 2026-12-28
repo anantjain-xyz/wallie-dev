@@ -236,6 +236,8 @@ select is((select count(*) from public.session_stage_approval_receipts receipt j
 update public.factory_linear_stage_routing
 set rework_stage_slug='edited-sealed-build',land_stage_slug='edited-sealed-land'
 where workspace_id='54450000-0001-4000-8000-000000000001';
+select ok((select bool_and(internal.session_has_landing_stage(s)) from public.sessions s join admitted a on a.session_id=s.id),
+  'a rewritten live land label still names the admitted landing stage');
 create temp table done_route as select * from pg_temp.apply_route_fixture(2,'Done');
 select is((select outcome from done_route),'routed','rewritten live land label still routes an admitted session on Done');
 select is((select run.stage_slug from public.agent_runs run join done_route r on r.run_id=run.id),
@@ -313,7 +315,11 @@ select is((select run.stage_slug from published_rework a join public.agent_runs 
 create temp table published_done as select * from pg_temp.apply_route_fixture(6,'Done');
 select is((select run.stage_slug from published_done a join public.agent_runs run on run.id=a.run_id),
   'sealed-land','a renamed published Done target reaches an older admitted land stage');
+select ok((select internal.session_has_landing_stage(s) from admitted a join public.sessions s on s.id=a.session_id),
+  'a landing stage renamed by a newer definition is still the admitted landing stage');
 select pg_temp.save_published_routes('ship-rework','recently-added');
+select ok((select not internal.session_has_landing_stage(s) from admitted a join public.sessions s on s.id=a.session_id),
+  'a landing stage from a newer definition is not part of an older session');
 select is((select outcome from pg_temp.apply_route_fixture(6,'Done')),
   'missing_stage','an older session refuses a Done target present only in the newer published definition');
 select ok((select s.archived_at is null and s.current_stage_id='54450000-0004-4000-8000-000000000003'::uuid
@@ -323,6 +329,8 @@ create temp table admitted_with_added_stage as select * from public.create_sessi
   '54450000-0001-4000-8000-000000000001','54450000-0002-4000-8000-000000000001',
   'Admitted after stage addition','Use the newly published route','codex','gpt-5.5',
   'PINNED-NEW','https://linear.app/test/issue/PINNED-NEW');
+select ok((select internal.session_has_landing_stage(s) from admitted_with_added_stage a
+  join public.sessions s on s.id=a.session_id),'a session of the newer definition includes its landing stage');
 select is((select outcome from admitted_with_added_stage a
   cross join lateral pg_temp.apply_route_fixture(8,'Done',a.session_id)),
   'routed','an admitted session whose definition includes the new target can route to it');
