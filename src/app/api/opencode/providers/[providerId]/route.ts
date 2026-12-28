@@ -7,6 +7,7 @@ import { toProviderKeyVerification } from "@/lib/agent-credentials/provider-key-
 import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import { parseOpenCodeProviderId } from "@/lib/agent-config/contracts";
 import { readJsonBody } from "@/lib/http/json-body";
+import { serverFailure } from "@/lib/http/server-failure";
 import { listOpenCodeProviderCredentialMeta } from "@/lib/opencode/tokens";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -58,7 +59,11 @@ export async function PUT(request: Request, context: RouteContext) {
   );
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverFailure(
+      "opencode-provider save",
+      error,
+      "Couldn’t confirm the provider key was saved. Refresh to check.",
+    );
   }
 
   try {
@@ -70,9 +75,11 @@ export async function PUT(request: Request, context: RouteContext) {
       verification,
     });
   } catch (loadError) {
-    const message =
-      loadError instanceof Error ? loadError.message : "Failed to load OpenCode provider keys.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return serverFailure(
+      "opencode-provider read",
+      loadError,
+      "The provider key was saved, but Wallie couldn’t load it. Refresh the page.",
+    );
   }
 }
 

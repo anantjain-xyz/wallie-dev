@@ -507,6 +507,57 @@ describe("SessionReviewBar", () => {
     expect(screen.queryByRole("region", { name: "Feedback preview" })).toBeNull();
   });
 
+  it.each([
+    ["the connection drops", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["a proxy answers with a page", async () => new Response("<html>", { status: 502 })],
+  ])(
+    "keeps the parser's and browser's words out of the preview error when %s",
+    async (_, answer) => {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValueOnce(Response.json(reviewPage({ ids: ["thread-1"] })))
+          .mockImplementation(answer),
+      );
+      renderBar({ sessionId: "session-1" });
+      fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+      fireEvent.click(
+        await screen.findByRole("checkbox", { name: "Include thread: Review thread-1" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Preview feedback" }));
+      expect(
+        await screen.findByText("Couldn’t preview feedback. Your draft is still here."),
+      ).toBeVisible();
+    },
+  );
+
+  it.each([
+    ["the comment list", "/reviews?", "Couldn’t load inline comments."],
+    ["a selected thread", "/reviews/thread-1", "Couldn’t refresh selected threads."],
+  ])("shows its own words when the request for %s drops", async (_, path, message) => {
+    let revised = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (revised && url.includes(path)) throw new TypeError("Failed to fetch");
+        return Response.json(
+          reviewPage(revised ? { revision: 8, ids: ["thread-2"] } : { ids: ["thread-1"] }),
+        );
+      }),
+    );
+    renderBar({ sessionId: "session-1" });
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: "Include thread: Review thread-1" }),
+    );
+    revised = true;
+    fireEvent.focus(window);
+    if (path !== "/reviews?")
+      fireEvent.click(await screen.findByRole("button", { name: "Review updated comments" }));
+    expect(await screen.findByText(message)).toBeVisible();
+  });
+
   it("keeps one semantic request key across unchanged network retries and duplicate clicks", async () => {
     vi.stubGlobal(
       "fetch",

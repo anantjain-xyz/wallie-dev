@@ -142,6 +142,8 @@ States: admissible, exhausted. `exhaust_session_execution` moves admissible to e
 
 **State lives in** `sessions.auto_approve_plan_stage_id`, `auto_approve_plan_attempted_artifact_id`. **Owners**: `pin_session_auto_approve_plan_stage`, `src/lib/pipeline/auto-approve-plan.ts`.
 
+**Which stage is the plan**: the one with the slug `plan`. If a pipeline has none, it is the stage that last had that slug, recorded in `public.renamed_plan_stages` when a pipeline save or a definition activation renames it. A stage that takes the slug later becomes the plan and removes the record. A stage that never had the slug is never auto-approved.
+
 | From                      | Event                               | To                                               | Guard                               |
 | ------------------------- | ----------------------------------- | ------------------------------------------------ | ----------------------------------- |
 | off                       | creation with the option            | armed for the plan stage                         | creation transaction                |
@@ -1485,7 +1487,7 @@ Conventions: "CAS" is a compare-and-set on the named generation or revision. `PT
 
 ### Connector actor link
 
-**State lives in** `internal.connector_actor_links.revoked_at`. **Owners**: `link_connector_actor`, `revoke_connector_actor_link`.
+**State lives in** `internal.connector_actor_links.revoked_at`. **Owners**: `link_connector_actor`, `revoke_connector_actor_link`; a member removes their own Slack link in Settings through `revoke_own_slack_link`, which calls the latter and needs no factory.
 Absent → `active` → `revoked`; a new link after revocation is a new row. **Invariants**: 1. one active human link per installation and external actor, one active service link per installation, factory and external actor, and for Slack one active external identity per member (unique partial indexes); 2. a link belongs to the current installation generation at creation (installation row lock and CAS). Linking the same owner again returns the existing row; another owner gets `PT409`. Revoking twice returns false.
 
 ### Slack OAuth flow
@@ -1979,7 +1981,7 @@ Manager commands in this section start with `internal.assert_factory_manager`, w
 
 ### Evaluation lane, judge profile and scorer pause
 
-**State lives in** `public.factory_evaluation_lanes` (`paused`, `max_concurrent`, `revision`), `public.factory_judge_profile_revisions` with head `internal.factory_judge_credential_heads`, and `public.factory_scorer_pauses` (`paused`, `revision`).
+**State lives in** `public.factory_evaluation_lanes` (`paused`, `max_concurrent`, `revision`), `public.factory_judge_profile_revisions` with head `internal.factory_judge_credential_heads` (`key_revision` is the profile revision that supplied the stored key), and `public.factory_scorer_pauses` (`paused`, `revision`).
 
 | From                              | Event / function  | To              | Guard                                                                                     |
 | --------------------------------- | ----------------- | --------------- | ----------------------------------------------------------------------------------------- |
@@ -2131,6 +2133,7 @@ The deadline is the earliest of the frozen timeout (180 s for a trial outside an
 | `queued`, `claimed`, `running` | sweep in claim (at most 32)               | `timeout`                                                                                                | Queue time or `deadline_at` elapsed                            |
 | `claimed`, `running`           | the same sweep                            | `lease_expired`                                                                                          | Lease elapsed otherwise                                        |
 
+**Access**: the requester still manages the factory, the pinned skills are not revoked, the judge key is the one stored at admission (`key_revision` is not newer than the pinned profile revision), and the pinned provider route is still the approved one. Other judge settings can change.
 **Invariants**: one pending diagnosis per cohort and one active per workspace (partial unique indexes); terminal rows and identity are immutable (trigger). There is no automatic retry.
 **Retry, race and double-submit behaviour**: the request ID is unique per factory, and the page reuses it after a network error or 5xx. A worker without the current lease gets null or false.
 
@@ -3128,7 +3131,7 @@ The Linear step keeps the key check as untested, passed or failed; a new key cou
 | saving | rejected, or response lost | dirty with a message        | none              |
 | dirty  | Discard                    | clean (last known pipeline) | confirmation      |
 
-The PUT carries the whole pipeline without a revision, so the last write wins. Stages missing from it are archived: `public.pipeline_stages.archived_at` retires them from the live pipeline, and their slug stays reserved (`archived_stage_slug_conflict`). The editor therefore gives a new stage that reuses the name of a removed or archived stage the next free slug, such as `review-2`. `rewrite_default_pipeline` matches existing stages by id only. A new stage is sent with an id derived from its client key (`submittedStageId`) and stored under it, so repeating a save whose response was lost updates that stage. An id that names another pipeline's stage is replaced with a new one.
+The PUT carries the whole pipeline without a revision, so the last write wins. Stages missing from it are archived: `public.pipeline_stages.archived_at` retires them from the live pipeline, and their slug stays reserved (`archived_stage_slug_conflict`). The editor therefore gives a new stage that reuses the name of a removed or archived stage the next free slug, such as `review-2`. `rewrite_default_pipeline` matches existing stages by id only. A new stage is sent with an id derived from its client key (`submittedStageId`) and stored under it, so repeating a save whose response was lost updates that stage. An id that names another pipeline's stage is replaced with a new one. Client validation asks for an approver when a stage is limited to specific members, except for a stage that was saved with nobody listed: owners and admins already approve it, so it does not block other edits.
 
 ### Definition editor and candidate tests
 

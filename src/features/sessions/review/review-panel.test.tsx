@@ -157,7 +157,13 @@ beforeEach(() => {
       }
       if (url.pathname.endsWith("/comments"))
         return Response.json({
-          comment: makeComment("saved-comment", { body: String(body.body) }),
+          comment:
+            init.method === "PATCH"
+              ? makeComment(String(body.commentId), {
+                  body: String(body.body),
+                  revision: Number(body.expectedRevision) + 1,
+                })
+              : makeComment("saved-comment", { body: String(body.body) }),
         });
       if (init.method === "PATCH")
         return Response.json({
@@ -446,6 +452,30 @@ describe("artifact threaded review", () => {
       method: "PATCH",
       body: { commentId: "mine", expectedRevision: 1, body: "Updated comment" },
     });
+  });
+
+  it("sends the same edit again as a new request once the comment has changed", async () => {
+    const user = userEvent.setup();
+    comments = [makeComment("mine", { body: "Original" })];
+    networkFailures = 1;
+    render(panel());
+    await selectThread(user);
+    async function edit(text: string) {
+      await user.click(await screen.findByRole("button", { name: "Edit comment" }));
+      const editor = screen.getByLabelText("Edit your comment");
+      await user.clear(editor);
+      await user.type(editor, text);
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
+    }
+    await edit("Second");
+    await screen.findByText(/Edit not confirmed/);
+    await user.click(screen.getByRole("button", { name: "Discard edit" }));
+    await edit("First");
+    await screen.findByText("Comment updated.");
+    await edit("Second");
+    await waitFor(() => expect(saves).toHaveLength(3));
+    expect(saves[2]!.body).toMatchObject({ body: "Second", expectedRevision: 2 });
+    expect(saves[2]!.body.requestId).not.toBe(saves[0]!.body.requestId);
   });
 
   it("keeps an edit target when realtime refresh drops the comment's later page", async () => {

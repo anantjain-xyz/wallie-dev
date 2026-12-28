@@ -155,14 +155,18 @@ describe("BotSpendSectionView", () => {
 });
 
 describe("BotSpendSection", () => {
-  it("loads, saves with the revision it read, and shows a stale save", async () => {
+  it("loads, saves with the revision it read, and reloads after a stale save", async () => {
+    let stored = limits();
     const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
       if (init?.method === "PUT") {
         const body = JSON.parse(String(init.body));
-        if (body.dailyModelCalls === 999) return Response.json({ code: "stale" }, { status: 409 });
+        if (body.dailyModelCalls === 999) {
+          stored = limits({ dailyLimitUsd: 4, revision: 2 });
+          return Response.json({ code: "stale" }, { status: 409 });
+        }
         return Response.json({ limits: limits({ dailyLimitUsd: 2.5, revision: 1 }) });
       }
-      return Response.json({ limits: limits(), spend: spend(0) });
+      return Response.json({ limits: stored, spend: spend(0) });
     });
     vi.stubGlobal("fetch", fetcher);
     render(<BotSpendSection workspaceId="b0770000-0000-4000-8000-0000000000aa" />);
@@ -183,11 +187,13 @@ describe("BotSpendSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save limits" }));
     await screen.findByText(/someone else changed the limits/u);
     expect(JSON.parse(String(fetcher.mock.calls[2]![1]!.body)).expectedRevision).toBe(1);
+    await waitFor(() => expect(dollars).toHaveValue("4.00"));
+    expect(screen.getByText(/someone else changed the limits/u)).toBeInTheDocument();
 
     fireEvent.change(dollars, { target: { value: "0.001" } });
     fireEvent.click(screen.getByRole("button", { name: "Save limits" }));
     await waitFor(() => expect(screen.getByText(/in whole cents/u)).toBeInTheDocument());
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
 });
 

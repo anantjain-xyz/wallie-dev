@@ -264,7 +264,7 @@ it("rebases and publishes after removing the previous primary grant and retainin
       { kind: "structured", value },
       {
         workspaceId,
-        agentPromptRevisions: [{ id: missingPrompt, workspaceId }],
+        agentPromptRevisions: [{ id: missingPrompt, workspaceId, promptMd: "" }],
         approvers: [],
         approvedGrants: [current, secondary].map((grant) => ({ ...grant, workspaceId })),
       },

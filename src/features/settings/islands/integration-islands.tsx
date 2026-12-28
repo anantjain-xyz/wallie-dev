@@ -42,6 +42,7 @@ import {
   latestSettingsDataChange,
   registerSettingsDataReplayConsumer,
   replaySettingsDataChanges,
+  SETTINGS_DATA_CHANGED,
   SETTINGS_GITHUB_CHANGED,
   SETTINGS_SECRETS_CHANGED,
   type GithubChangedDetail,
@@ -54,9 +55,18 @@ import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 /** Tells the other sections about a saved change, and the router that its kept pages are old. */
 function useSavedSettingsChange(workspaceId: string) {
   const router = useRouter();
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
   return useCallback(
     (update: SettingsDataUpdate) => {
-      dispatchSettingsDataChanged(workspaceId, update);
+      // An answer after leaving is not kept for replay: the next visit loads newer data.
+      if (left.current) dispatchSettingsEvent(SETTINGS_DATA_CHANGED, { update, workspaceId });
+      else dispatchSettingsDataChanged(workspaceId, update);
       router.refresh();
     },
     [router, workspaceId],

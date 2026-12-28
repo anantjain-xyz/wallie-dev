@@ -67,6 +67,13 @@ it("keeps the new upload when the update may have committed", async () => {
   expect(mocked.remove).not.toHaveBeenCalled();
 });
 
+it("answers 400 when the body is not a form", async () => {
+  const response = await POST(new Request("http://localhost/", { body: "{}", method: "POST" }), {
+    params: Promise.resolve({ workspaceId: WORKSPACE }),
+  });
+  expect(response.status).toBe(400);
+});
+
 it.each(["logo.png?v2", "a.x/%2e%2e/%2e%2e/other/file", "a.../../file"])(
   "keeps the file name %s out of the object path",
   async (name) => {

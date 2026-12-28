@@ -139,7 +139,9 @@ export function buildRuntimeReadiness(input: {
     {
       detail: configValid
         ? "The agent settings meet the setup requirements."
-        : "Review the highlighted agent settings.",
+        : providerModelValid
+          ? "Review the highlighted agent settings."
+          : `Choose a model that ${AGENT_PROVIDER_LABELS[provider]} supports.`,
       id: "agent-config",
       label: "Agent settings",
       passed: configValid,
@@ -184,7 +186,9 @@ export function buildRuntimeReadiness(input: {
         {
           detail:
             input.repositorySetup.status === "ready" && input.repositorySetup.repositoryId
-              ? "Selected repository setup is ready for sandboxed CLI runs."
+              ? input.repositorySetup.repositoryId === input.primaryRepositoryId
+                ? "Selected repository setup is ready for sandboxed CLI runs."
+                : "Save the selected repository’s profile before Claude Code can run."
               : "Selected repository Wallie setup must be ready before Claude Code can run.",
           id: "claude-repository",
           label: "Sandbox repository",
@@ -401,7 +405,9 @@ export function buildVerifyChecklist(input: {
     {
       detail: input.health.selectedRepository.configured
         ? input.health.repositorySetup.status === "ready"
-          ? "Selected repository setup is ready."
+          ? input.health.repositorySetup.repositoryId === primaryRepositoryId
+            ? "Selected repository setup is ready."
+            : "Save the selected repository’s profile to finish setup."
           : input.health.repositorySetup.status === "pr_open"
             ? "Merge the repository’s setup pull request before verifying."
             : input.health.repositorySetup.status === "conflict"

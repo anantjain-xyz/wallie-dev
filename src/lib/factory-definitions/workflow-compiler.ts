@@ -14,7 +14,7 @@ type WorkflowGrant = WorkflowGraphDefinition["grants"][number] & WorkflowReferen
 
 type WorkflowGraphCatalog = {
   workspaceId: string;
-  agentPromptRevisions: readonly WorkflowReference[];
+  agentPromptRevisions: readonly (WorkflowReference & { promptMd: string })[];
   approvers: readonly WorkflowReference[];
   approvedGrants?: readonly WorkflowGrant[];
 };
@@ -139,6 +139,18 @@ function compareIds(left: { id: string }, right: { id: string }) {
   return left.id < right.id ? -1 : 1;
 }
 
+/**
+ * The review model learns what a rule means only from the reviewer prompt, so the
+ * prompt must at least name the key: "changed-files" or, in prose, "changed files".
+ */
+function mentionsRule(promptMd: string, ruleId: string) {
+  const key = ruleId.split(/[.-]/).join("[\\s._-]+");
+  // "scope" is not named by "microscope" or by the longer key "scope.files".
+  return new RegExp(`(?<![a-z0-9]|[a-z0-9][._-])${key}(?![a-z0-9]|[._-][a-z0-9])`, "i").test(
+    promptMd,
+  );
+}
+
 function validateWorkflowReferences(
   graph: WorkflowGraphDefinition,
   { workspaceId, agentPromptRevisions, approvers, approvedGrants = [] }: WorkflowGraphCatalog,
@@ -151,8 +163,10 @@ function validateWorkflowReferences(
       .filter(inWorkspace)
       .map(({ id, version }) => `${normalizeFactoryId(id)}:${version}`),
   );
-  const allowedAgents = new Set(
-    agentPromptRevisions.filter(inWorkspace).map(({ id }) => normalizeFactoryId(id)),
+  const allowedAgents = new Map(
+    agentPromptRevisions
+      .filter(inWorkspace)
+      .map(({ id, promptMd }) => [normalizeFactoryId(id), promptMd]),
   );
   const allowedApprovers = new Set(
     approvers.filter(inWorkspace).map(({ id }) => normalizeFactoryId(id)),
@@ -183,12 +197,24 @@ function validateWorkflowReferences(
         message: `Agent prompt revision "${node.agentPromptRevisionId}" is unavailable to this workflow.`,
       });
     }
-    if (node.kind === "review" && !allowedAgents.has(node.reviewerPromptRevisionId)) {
-      diagnostics.push({
-        path: ["nodes", index, "reviewerPromptRevisionId"],
-        code: "missing_reference",
-        message: `Reviewer prompt revision "${node.reviewerPromptRevisionId}" is unavailable to this workflow.`,
-      });
+    if (node.kind === "review") {
+      const reviewerPrompt = allowedAgents.get(node.reviewerPromptRevisionId);
+      if (reviewerPrompt === undefined) {
+        diagnostics.push({
+          path: ["nodes", index, "reviewerPromptRevisionId"],
+          code: "missing_reference",
+          message: `Reviewer prompt revision "${node.reviewerPromptRevisionId}" is unavailable to this workflow.`,
+        });
+      } else {
+        node.ruleIds.forEach((ruleId, ruleIndex) => {
+          if (mentionsRule(reviewerPrompt, ruleId)) return;
+          diagnostics.push({
+            path: ["nodes", index, "ruleIds", ruleIndex],
+            code: "invalid_review",
+            message: `The reviewer prompt does not mention rule key "${ruleId}". Use a key from the prompt, or choose a prompt revision that explains this one.`,
+          });
+        });
+      }
     }
     if ("grantId" in node && node.grantId && !declared.has(node.grantId)) {
       diagnostics.push({

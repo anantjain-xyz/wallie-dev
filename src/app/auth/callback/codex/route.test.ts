@@ -60,7 +60,7 @@ function stubAuthenticatedFlow() {
   mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue({
     error: null,
     expiresAt: "2026-05-19T00:10:00.000Z",
-    flowId: "flow-1",
+    flowId: "f1000000-0000-4000-8000-000000000001",
     status: "authenticated",
     userCode: "ABCD-EFGH",
     verificationUri: "https://chatgpt.com/activate",
@@ -79,7 +79,9 @@ describe("GET /auth/callback/codex", () => {
   it("answers a signed-out caller with 401", async () => {
     mocked.getSupabaseUserOrNull.mockResolvedValue(null);
     const response = await GET(
-      new NextRequest("http://localhost/auth/callback/codex?flowId=flow-1"),
+      new NextRequest(
+        "http://localhost/auth/callback/codex?flowId=f1000000-0000-4000-8000-000000000001",
+      ),
     );
     expect(response.status).toBe(401);
     expect(mocked.getCodexDeviceAuthFlowSnapshot).not.toHaveBeenCalled();
@@ -89,7 +91,7 @@ describe("GET /auth/callback/codex", () => {
     mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue({
       error: null,
       expiresAt: "2026-05-19T00:10:00.000Z",
-      flowId: "flow-1",
+      flowId: "f1000000-0000-4000-8000-000000000001",
       status: "prompted",
       userCode: "ABCD-EFGH",
       verificationUri: "https://chatgpt.com/activate",
@@ -97,20 +99,20 @@ describe("GET /auth/callback/codex", () => {
 
     const response = await GET(
       new NextRequest(
-        "http://localhost/auth/callback/codex?flowId=flow-1&workspaceId=workspace-123",
+        "http://localhost/auth/callback/codex?flowId=f1000000-0000-4000-8000-000000000001&workspaceId=workspace-123",
       ),
     );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
-      flowId: "flow-1",
+      flowId: "f1000000-0000-4000-8000-000000000001",
       status: "prompted",
       userCode: "ABCD-EFGH",
     });
     expect(mocked.requireWorkspaceAccessById).toHaveBeenCalledWith("workspace-123");
     // The flow records its own provider and revision; device-auth reattaches with those.
     expect(mocked.getCodexDeviceAuthFlowSnapshot).toHaveBeenCalledWith({
-      flowId: "flow-1",
+      flowId: "f1000000-0000-4000-8000-000000000001",
       userId: "user-123",
     });
   });
@@ -132,7 +134,9 @@ describe("GET /auth/callback/codex", () => {
     mocked.createSupabaseAdminClient.mockReturnValue({ from: () => ({ upsert }) });
 
     const response = await GET(
-      new NextRequest("http://localhost/auth/callback/codex?flowId=flow-1"),
+      new NextRequest(
+        "http://localhost/auth/callback/codex?flowId=f1000000-0000-4000-8000-000000000001",
+      ),
     );
 
     expect(response.status).toBe(200);
@@ -149,7 +153,7 @@ describe("GET /auth/callback/codex", () => {
       { onConflict: "user_id" },
     );
     expect(mocked.deleteCodexDeviceAuthFlow).toHaveBeenCalledWith({
-      flowId: "flow-1",
+      flowId: "f1000000-0000-4000-8000-000000000001",
       userId: "user-123",
     });
     const receipt = await response.json();
@@ -167,19 +171,40 @@ describe("GET /auth/callback/codex", () => {
     mocked.createSupabaseAdminClient.mockReturnValue({ from: () => ({ upsert }) });
 
     const response = await GET(
-      new NextRequest("http://localhost/auth/callback/codex?flowId=flow-1"),
+      new NextRequest(
+        "http://localhost/auth/callback/codex?flowId=f1000000-0000-4000-8000-000000000001",
+      ),
     );
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({ status: "persist_failed" });
+    expect(await response.json()).toEqual({ error: "persist_failed", status: "persist_failed" });
     expect(mocked.deleteCodexDeviceAuthFlow).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["GET", GET, 404, { error: "state_invalid", status: "state_invalid" }],
+    ["DELETE", DELETE, 200, { canceled: false }],
+  ] as const)(
+    "%s treats a malformed flow id as no flow",
+    async (_method, handler, status, body) => {
+      const response = await handler(
+        new NextRequest("http://localhost/auth/callback/codex?flowId=abc"),
+      );
+
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual(body);
+      expect(mocked.getCodexDeviceAuthFlowSnapshot).not.toHaveBeenCalled();
+      expect(mocked.cancelCodexDeviceAuthFlow).not.toHaveBeenCalled();
+    },
+  );
 
   it("returns state_invalid for missing flows", async () => {
     mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue(null);
 
     const response = await GET(
-      new NextRequest("http://localhost/auth/callback/codex?flowId=missing"),
+      new NextRequest(
+        "http://localhost/auth/callback/codex?flowId=f1000000-0000-4000-8000-000000000002",
+      ),
     );
 
     expect(response.status).toBe(404);
@@ -192,13 +217,15 @@ describe("DELETE /auth/callback/codex", () => {
     mocked.cancelCodexDeviceAuthFlow.mockResolvedValue(true);
 
     const response = await DELETE(
-      new NextRequest("http://localhost/auth/callback/codex?flowId=flow-1"),
+      new NextRequest(
+        "http://localhost/auth/callback/codex?flowId=f1000000-0000-4000-8000-000000000001",
+      ),
     );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ canceled: true });
     expect(mocked.cancelCodexDeviceAuthFlow).toHaveBeenCalledWith({
-      flowId: "flow-1",
+      flowId: "f1000000-0000-4000-8000-000000000001",
       userId: "user-123",
     });
   });
@@ -212,7 +239,7 @@ describe("DELETE /auth/callback/codex", () => {
 
     const response = await DELETE(
       new NextRequest(
-        "http://localhost/auth/callback/codex?flowId=flow-1&workspaceId=workspace-404",
+        "http://localhost/auth/callback/codex?flowId=f1000000-0000-4000-8000-000000000001&workspaceId=workspace-404",
       ),
     );
 

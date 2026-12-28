@@ -842,7 +842,16 @@ function SessionWalliePanelContent({
           throw new Error("No run stop receipt.");
         const run = hydrateRequestedByMember(payload.run, memberIndex);
 
-        setRuns((currentRuns) => upsertWallieRun(currentRuns, run));
+        // The route answers attempt 1 when it can't read the run's place in the stage.
+        setRuns((currentRuns) =>
+          upsertWallieRun(currentRuns, {
+            ...run,
+            attemptCount: Math.max(
+              run.attemptCount,
+              currentRuns.find(({ id }) => id === run.id)?.attemptCount ?? 1,
+            ),
+          }),
+        );
         setFlashMessage({
           kind: "info",
           text: payload.canceled ? "Run stopped." : "That run had already finished.",

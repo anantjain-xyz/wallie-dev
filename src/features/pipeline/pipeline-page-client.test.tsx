@@ -661,6 +661,35 @@ describe("PipelinePageClient", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a run inserted during recovery when an older run updates after it", async () => {
+    vi.useFakeTimers();
+    const supabase = installSupabaseMock();
+    const pending = deferredResponse();
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(pending.promise));
+    const loaded = initialData(
+      [card(1, PLAN_STAGE_ID, { latestRunId: "run-1", latestRunStatus: "running" })],
+      [],
+    );
+    render(<PipelinePageClient initialData={loaded} />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      supabase.getStatusHandler()("SUBSCRIBED");
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    const run = (eventType: string, id: string, status: string) =>
+      supabase.getAgentRunsHandler()?.({
+        eventType,
+        new: { id, session_id: loaded.lanes[0]!.cards[0]!.id, status },
+      });
+    act(() => {
+      run("INSERT", "run-2", "running");
+      run("UPDATE", "run-1", "success");
+    });
+    await act(async () => pending.resolve(snapshotResponse(loaded)));
+    act(() => run("UPDATE", "run-2", "error"));
+    expect(within(screen.getByRole("article")).getByText("Failed")).toBeTruthy();
+  });
+
   it("keeps a card's title when a live update leaves it out", async () => {
     const supabase = installSupabaseMock();
     render(<PipelinePageClient initialData={initialData()} />);

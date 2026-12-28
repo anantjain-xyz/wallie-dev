@@ -453,6 +453,19 @@ describe("GitHub installation ownership", () => {
     );
   });
 
+  it.each<Record<string, string>>([{ "x-ratelimit-remaining": "0" }, { "retry-after": "60" }])(
+    "reports a rate limit sent as 403 with %j as an outage",
+    async (headers) => {
+      userThenInstallations([organizationInstallation()]);
+      fetchMock.mockResolvedValueOnce(Response.json({}, { headers, status: 403 }));
+      await expectConnectFailure(
+        verifyGitHubInstallationOwnership({ installationId: 71, token }, testEnv),
+        ownershipError,
+        "github_unavailable",
+      );
+    },
+  );
+
   it.each([
     [401, "authorization_failed"],
     [502, "github_unavailable"],

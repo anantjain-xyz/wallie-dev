@@ -37,7 +37,11 @@ export default function PipelineStep({
     pipeline.stages[0]?.name === "Plan" &&
     pipeline.stages[1]?.slug === "build" &&
     pipeline.stages[1]?.name === "Build" &&
-    validatePipelineDraft({ name: pipeline.name, stages: pipeline.stages.map(stageToDraft) }).ok;
+    validatePipelineDraft({
+      name: pipeline.name,
+      savedStages: pipeline.stages,
+      stages: pipeline.stages.map(stageToDraft),
+    }).ok;
   const view =
     pipeline && !data.canManage
       ? "read"

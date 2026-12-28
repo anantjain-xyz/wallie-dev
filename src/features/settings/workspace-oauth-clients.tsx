@@ -27,18 +27,19 @@ export async function WorkspaceOAuthClients({
     await loadAuthenticatedWorkspaceContext(workspaceSlug);
   if (!isWorkspaceOperator(currentMember)) return null;
 
-  const result = await Promise.all([
-    loadOAuthClientData(
-      { supabase, workspaceId: workspace.id },
-      { afterOAuthClient, afterOAuthGrant },
-    ),
-    supabase
+  const data = await loadOAuthClientData(
+    { supabase, workspaceId: workspace.id },
+    { afterOAuthClient, afterOAuthGrant },
+  ).catch(() => null);
+  // Only this page's authorizers: a list of every member is cut off at 1,000 rows.
+  const members =
+    data &&
+    (await supabase
       .from("workspace_members")
       .select("id, full_name, email")
       .eq("workspace_id", workspace.id)
-      .eq("kind", "human"),
-  ]).catch(() => null);
-  if (!result || result[1].error) {
+      .in("id", [...new Set(data.connected.map((grant) => grant.consenting_member_id))]));
+  if (!members || members.error) {
     return (
       <>
         <Section anchorId="oauth-clients" title="OAuth clients">
@@ -50,7 +51,6 @@ export async function WorkspaceOAuthClients({
       </>
     );
   }
-  const [data, members] = result;
   const memberOptions = (members.data ?? []).map(({ email, full_name, id }) => ({
     id,
     label: full_name?.trim() || email || "Workspace member (name unavailable)",

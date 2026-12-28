@@ -180,6 +180,25 @@ describe("buildRuntimeReadiness", () => {
     ).toBe(false);
   });
 
+  it("asks for the repository profile when only that is missing", () => {
+    const unprofiled = {
+      ...health(),
+      primaryRepositoryProfile: { configured: false, fullName: null, repositoryId: null },
+    };
+    const checklist = buildVerifyChecklist({
+      agentConfig: { agent_provider: "claude-code" },
+      health: unprofiled,
+      onboarding: onboarding(),
+    });
+    for (const id of ["repository-setup", "provider-credentials"]) {
+      const item = checklist.find((entry) => entry.id === id);
+      expect(item).toMatchObject({
+        detail: expect.stringContaining("Save the selected repository’s profile"),
+        passed: false,
+      });
+    }
+  });
+
   it("requires an Anthropic API key for claude-code", () => {
     expect(
       buildRuntimeReadiness({

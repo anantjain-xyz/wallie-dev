@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { SessionPhaseMutationResult } from "@/features/sessions/mutation-contracts";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { cancelSessionCommand, readSessionCommand } from "@/lib/sessions/commands";
+import { isSessionId } from "@/lib/sessions/session-id";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -26,6 +27,10 @@ export async function POST(request: Request, { params }: Params) {
   const parsed = cancellationIntent.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Select the exact run to stop." }, { status: 400 });
+  }
+
+  if (!isSessionId(sessionId)) {
+    return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
 
   // Membership check via RLS: the server client can only read sessions the

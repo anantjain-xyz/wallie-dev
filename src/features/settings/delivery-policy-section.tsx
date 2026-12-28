@@ -14,6 +14,7 @@ import {
   settingsSubheadingClass,
   settingsSubsectionClass,
 } from "@/features/settings/settings-ui";
+import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
 import { useApiAction } from "@/features/settings/use-api-action";
 import { useLoadedSetting } from "@/features/settings/use-loaded-setting";
 import {
@@ -181,6 +182,10 @@ function DeliveryPolicyControls({
   }
 
   const isBusy = save.isBusy || Boolean(revision?.busy);
+  const dirty =
+    loadState === "ready" &&
+    JSON.stringify(draft) !== JSON.stringify(toDraft(policy?.requirements ?? newRequirements));
+  useReportUnsavedEdits(canManage && !factory && dirty, save.isBusy);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -388,7 +393,7 @@ function DeliveryPolicyControls({
             ) : null}
             {!factory ? (
               <Button className="ui-button" disabled={save.isBusy} onClick={reload} type="button">
-                Reload saved policy
+                {dirty ? "Discard edits and reload" : "Reload saved policy"}
               </Button>
             ) : null}
           </div>

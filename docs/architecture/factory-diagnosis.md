@@ -13,6 +13,13 @@ records. The model returns tentative claims tied to cited producing steps.
 Wallie derives the observation summary and uncertainty from the frozen records,
 including missing support and mixed producing configurations.
 
+Diagnosis uses the key and provider route approved in the
+[evaluation judge profile](factory-scorer-evaluation.md#judge-execution). A
+pending diagnosis keeps the model it was requested with, so changing the judge
+model or its media permissions does not stop it. Removing or replacing the
+judge key stops it, and so does changing the provider route, because that route
+receives the evidence.
+
 | Boundary     | Enforcement                                                                                                                                         |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Admission    | Current factory manager and available evidence. One pending diagnosis per cohort. A repeated request ID returns the original receipt.               |

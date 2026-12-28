@@ -7,6 +7,7 @@ import {
   stdout,
   transport,
 } from "@/lib/agent-runner/runner-launch.fixtures";
+import { isOpenCodeCatalogRefresh } from "@/lib/agent-runner/test-helpers";
 import type { AgentEvent } from "@/lib/agent-runner/types";
 import { CODEX_CREDENTIAL_TYPES, type CodexCredentialType } from "@/lib/codex/contracts";
 import { FakeSandbox } from "@/lib/sandbox/fake";
@@ -301,6 +302,66 @@ describe("a Cursor run", () => {
         },
       ),
     );
+  });
+});
+
+describe("a run that fails after reporting usage", () => {
+  const claudeResult = (subtype: string) => ({
+    result: "done",
+    subtype,
+    type: "result",
+    usage: { input_tokens: 12, output_tokens: 8 },
+  });
+  const openCodeStep = {
+    part: { messageID: "m1", reason: "stop", tokens: { input: 12, output: 8 } },
+    type: "step_finish",
+  };
+  const piMessage = {
+    message: {
+      content: [{ text: "done", type: "text" }],
+      role: "assistant",
+      stopReason: "stop",
+      usage: { cacheRead: 0, cacheWrite: 0, input: 12, output: 8 },
+    },
+    type: "message_end",
+  };
+  it.each([
+    ["claude-code", "exits nonzero", [claudeResult("success")], 1],
+    ["claude-code", "reports an error", [claudeResult("error_during_execution")], 0],
+    [
+      "claude-code",
+      "reports an error after a result",
+      [claudeResult("success"), { errors: ["late"], subtype: "error", type: "result" }],
+      0,
+    ],
+    ["opencode", "exits nonzero", [openCodeStep], 1],
+    ["opencode", "reports an error", [openCodeStep, { message: "failed", type: "error" }], 0],
+    ["pi", "exits nonzero", [piMessage], 1],
+  ])("stores its usage and one ending when %s %s", async (provider, _, lines, exitCode) => {
+    const { sandbox, target } = prepare(provider);
+    sandbox.scriptExec(
+      (call) => call.cmd === "bash" && !isOpenCodeCatalogRefresh(call),
+      stdout(
+        lines.map((line) => JSON.stringify(line)),
+        { cuts: [], finalNewline: true },
+      ),
+      { exitCode },
+    );
+    const { result } = await run(target);
+
+    expect(result).toBe("error");
+    expect(target.artifacts).toEqual([]);
+    const outcome = target.events.filter(({ kind }) => kind === "usage" || kind === "terminal");
+    expect(outcome).toEqual([
+      expect.objectContaining({
+        kind: "usage",
+        payload: { inputTokens: 12, outputTokens: 8, provenance: "measured" },
+      }),
+      expect.objectContaining({
+        kind: "terminal",
+        payload: { message: expect.any(String), status: "failed" },
+      }),
+    ]);
   });
 });
 

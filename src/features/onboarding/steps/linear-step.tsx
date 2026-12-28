@@ -42,7 +42,13 @@ export default function LinearStep({
   const [savedPreview, setSavedPreview] = useState<WorkspaceSecretPreview | null>(null);
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
   const workspaceId = data.workspace.id;
-  const savedSecret = data.linearSecret ?? savedPreview;
+  // A key saved here is newer than the page data until a refresh succeeds.
+  const savedSecret =
+    savedPreview &&
+    (!data.linearSecret ||
+      Date.parse(savedPreview.updatedAt) > Date.parse(data.linearSecret.updatedAt))
+      ? savedPreview
+      : data.linearSecret;
   const keyPresent = data.setupHealth.linearKey.configured || Boolean(savedSecret);
 
   const { saveKey, testKey } = useLinearKeyActions({

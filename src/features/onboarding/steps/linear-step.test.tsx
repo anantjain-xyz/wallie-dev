@@ -37,7 +37,13 @@ function stepData({ canManage = true, keySaved = false } = {}) {
 }
 
 /** Renders the step with a refresh that returns the saved key, as the onboarding API does. */
-function Harness({ initialData }: { initialData: WorkspaceOnboardingData }) {
+function Harness({
+  initialData,
+  refreshFails = false,
+}: {
+  initialData: WorkspaceOnboardingData;
+  refreshFails?: boolean;
+}) {
   const [data, setData] = useState(initialData);
   return (
     <LinearStep
@@ -47,6 +53,7 @@ function Harness({ initialData }: { initialData: WorkspaceOnboardingData }) {
       onDataChange={vi.fn()}
       onDraftStateChange={(state) => (draftState = state)}
       onRefresh={async () => {
+        if (refreshFails) return false;
         setData((current) => ({ ...current, linearSecret: savedKey }));
         return true;
       }}
@@ -184,6 +191,27 @@ describe("Linear step", () => {
       expect(actionState?.continueBlockedReason).toBeNull();
     },
   );
+
+  it("shows the replacement key when the refresh after saving it fails", async () => {
+    mockLinear(Response.json({ ok: true }));
+    const oldKey = {
+      ...savedKey,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      valuePreview: "lin_…old",
+    };
+    render(<Harness initialData={{ ...stepData(), linearSecret: oldKey }} refreshFails />);
+    expect(screen.getByText("lin_…old")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Replace key" }));
+    fireEvent.change(screen.getByLabelText("New Linear API key"), {
+      target: { value: "lin_api_new" },
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save and test key" })),
+    );
+    expect(screen.queryByText("lin_…old")).toBeNull();
+    expect(screen.getByText(savedKey.valuePreview!)).toBeVisible();
+  });
 
   it("only reports whether a key is saved to members who can't manage it", () => {
     render(<Harness initialData={stepData({ canManage: false, keySaved: true })} />);

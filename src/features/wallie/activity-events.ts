@@ -59,6 +59,8 @@ export function mapActivityEvent(
     case "terminal": {
       if (source.payload.status === "failed")
         return { ...message, kind: "error", messageMd: source.payload.message };
+      // Older failed runs stored this only to carry usage, ahead of their error.
+      if (source.payload.status === "incomplete") return null;
       const { finalOutput, summary } = source.payload;
       const text = finalOutput ?? summary;
       if (text.trim().toLowerCase() === "codex session completed") return null;

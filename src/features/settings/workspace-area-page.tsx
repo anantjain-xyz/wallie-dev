@@ -57,7 +57,8 @@ const WORKSPACE_AREA_DATA_SCOPES: Record<WorkspaceAreaPage, SettingsDataScope> =
 const WORKSPACE_AREA_TAGLINES: Record<WorkspaceAreaPage, string> = {
   general: "This workspace’s name and avatar, the default model for its bots, and deleting it.",
   members: "People in this workspace and pending invitations.",
-  factories: "The factories in this workspace. Create, rename, archive and restore them here.",
+  factories:
+    "The factories in this workspace. Create one or restore an archived one here. Rename or archive a factory from its Access page.",
   integrations:
     "Connections every factory in this workspace shares: GitHub, Linear, sandboxes, run concurrency and workspace secrets. Also the workspace setup check, and the default factory’s policies until they move under Factory.",
   access: "Apps registered to act in this workspace, and the connections members have made.",
