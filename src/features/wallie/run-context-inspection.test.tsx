@@ -69,8 +69,8 @@ describe("RunContextInspection required inputs", () => {
       { terms: ["Session prompt", "Size"], records: [] },
       { terms: ["Feedback", "Size", "Feedback ID"], records: [id(2)] },
       {
-        terms: ["Approved plan · Version 2", "Size", "Approval ID", "Artifact ID"],
-        records: [id(4), id(5)],
+        terms: ["Approved plan · Version 2", "Size", "Stage ID", "Approval ID", "Artifact ID"],
+        records: [id(3), id(4), id(5)],
       },
       {
         terms: ["Read-only context repository", "Size", "Repository ID", "Commit"],

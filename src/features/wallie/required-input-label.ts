@@ -34,10 +34,11 @@ export function requiredInputLabel(key: string, repairReason?: RepairReason): Re
       };
   }
   if (kind === "predecessor" && parts.length === 5) {
-    const [, stageSlug, approvalId, artifactId, version] = parts;
+    const [stageId, stageSlug, approvalId, artifactId, version] = parts;
     return {
       label: `Approved ${stageSlug} · Version ${version}`,
       records: [
+        ["Stage ID", stageId],
         ["Approval ID", approvalId],
         ["Artifact ID", artifactId],
       ],
