@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { serverFailure } from "@/lib/http/server-failure";
 import { verifyLinearApiKey } from "@/lib/linear/client";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -37,7 +38,11 @@ export async function POST(request: NextRequest) {
     .maybeSingle();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverFailure(
+      "linear-connection read",
+      error,
+      "Couldn’t load the Linear key. Try again.",
+    );
   }
 
   if (!row) {

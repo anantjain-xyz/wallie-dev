@@ -2,15 +2,11 @@ import { NextResponse } from "next/server";
 
 import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import type { CursorConnectionStatus } from "@/lib/cursor/contracts";
+import { serverFailure } from "@/lib/http/server-failure";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { wakeWorker } from "@/lib/worker/wake";
-
-function readFailure(cause: { code: string; message: string }, error: string) {
-  console.error("[cursor-connection] read failed", { code: cause.code, message: cause.message });
-  return NextResponse.json({ error }, { status: 500 });
-}
 
 export async function GET(request: Request) {
   const auth = await authenticatedUser();
@@ -25,7 +21,12 @@ export async function GET(request: Request) {
       .eq("id", flowId)
       .eq("user_id", auth.userId)
       .maybeSingle();
-    if (error) return readFailure(error, "Couldn’t check the Cursor sign-in. Try again.");
+    if (error)
+      return serverFailure(
+        "cursor-connection flow read",
+        error,
+        "Couldn’t check the Cursor sign-in. Try again.",
+      );
     if (!data) return NextResponse.json({ error: "Sign-in flow not found." }, { status: 404 });
     return NextResponse.json({
       error: data.error_message,
@@ -43,7 +44,12 @@ export async function GET(request: Request) {
     )
     .eq("user_id", auth.userId)
     .maybeSingle();
-  if (error) return readFailure(error, "Couldn’t load the Cursor connection. Try again.");
+  if (error)
+    return serverFailure(
+      "cursor-connection read",
+      error,
+      "Couldn’t load the Cursor connection. Try again.",
+    );
   return NextResponse.json(connectionStatus(data));
 }
 
@@ -57,14 +63,24 @@ export async function POST() {
     .update({ canceled_at: new Date().toISOString(), status: "canceled" })
     .eq("user_id", auth.userId)
     .in("status", ["starting", "processing", "prompted"]);
-  if (cancelError) return NextResponse.json({ error: cancelError.message }, { status: 500 });
+  if (cancelError)
+    return serverFailure(
+      "cursor-connection cancel",
+      cancelError,
+      "Couldn’t start the Cursor sign-in. Try again.",
+    );
 
   const { data, error } = await admin
     .from("cursor_auth_flows")
     .insert({ user_id: auth.userId })
     .select("id, status, expires_at")
     .single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error)
+    return serverFailure(
+      "cursor-connection start",
+      error,
+      "Couldn’t start the Cursor sign-in. Try again.",
+    );
   await wakeWorker();
   return NextResponse.json(
     { expiresAt: data.expires_at, flowId: data.id, status: data.status },
@@ -84,7 +100,12 @@ export async function DELETE(request: Request) {
       .eq("id", flowId)
       .eq("user_id", auth.userId)
       .in("status", ["starting", "processing", "prompted"]);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error)
+      return serverFailure(
+        "cursor-connection cancel",
+        error,
+        "Couldn’t cancel the Cursor sign-in. Try again.",
+      );
     return new NextResponse(null, { status: 204 });
   }
   return removePersonalCredential(

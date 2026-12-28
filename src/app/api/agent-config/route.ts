@@ -9,6 +9,7 @@ import {
   parseAgentConfigValue,
 } from "@/lib/agent-config/contracts";
 import { readJsonBody } from "@/lib/http/json-body";
+import { serverFailure } from "@/lib/http/server-failure";
 import type { Json } from "@/lib/supabase/database.types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
@@ -109,7 +110,11 @@ export async function POST(request: Request) {
   );
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverFailure(
+      "agent-config save",
+      error,
+      "Couldn’t confirm the agent settings were saved. Refresh to check.",
+    );
   }
 
   const response: BatchUpsertAgentConfigResponse = {

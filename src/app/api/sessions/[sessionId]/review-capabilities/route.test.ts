@@ -16,7 +16,11 @@ vi.mock("@/features/sessions/detail/review-capabilities", () => ({
 
 import { GET } from "./route";
 
-const session = { id: "session-1", current_stage_id: "stage-a", workspace_id: "workspace-1" };
+const session = {
+  id: "51000000-0000-4000-8000-000000000001",
+  current_stage_id: "stage-a",
+  workspace_id: "workspace-1",
+};
 const capabilities = { canApprove: true, failedStageSlug: null, hasFailedRun: false };
 function client(data: typeof session | null) {
   return {
