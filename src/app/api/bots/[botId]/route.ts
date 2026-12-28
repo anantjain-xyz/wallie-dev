@@ -60,10 +60,7 @@ export async function PATCH(request: Request, { params }: Params): Promise<Respo
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) return failure("unauthenticated");
   const gated = await enforceRateLimit("botManagement", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", headers["Cache-Control"]);
-    return gated.response;
-  }
+  if (gated.response) return gated.response;
 
   if (name !== undefined && job === undefined && look === undefined && color === undefined) {
     const { data, error } = await supabase.rpc("rename_bot", {

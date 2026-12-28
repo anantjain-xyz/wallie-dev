@@ -54,10 +54,7 @@ export async function POST(request: Request, { params }: Params) {
   if (bot.status === "archived") return failure(409, "archived", "This bot is archived.");
 
   const gated = await enforceRateLimit("botImages", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", headers["Cache-Control"]);
-    return gated.response;
-  }
+  if (gated.response) return gated.response;
 
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > MAX_REQUEST_BYTES) {

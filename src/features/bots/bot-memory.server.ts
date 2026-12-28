@@ -103,9 +103,6 @@ export async function authorizeBotNotes() {
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) return { ok: false, response: botNotesFailure("unauthenticated") } as const;
   const gated = await enforceRateLimit("botNotes", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", BOT_NOTES_HEADERS["Cache-Control"]);
-    return { ok: false, response: gated.response } as const;
-  }
+  if (gated.response) return { ok: false, response: gated.response } as const;
   return { ok: true, supabase } as const;
 }
