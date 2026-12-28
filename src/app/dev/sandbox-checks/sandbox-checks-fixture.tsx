@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { FactoryCapabilityProbe } from "@/features/factory-definition/capability-probe";
 import { SandboxFactoryChecks } from "@/features/settings/sandbox-factory-checks";
@@ -158,10 +158,10 @@ function listResponse(unchecked: boolean): SandboxConnectionFactoryChecksRespons
 
 /** The real components, with the check requests answered from fixture data. */
 export function SandboxChecksFixture({ unchecked }: { unchecked: boolean }) {
-  // The components fetch on mount, so the stand-in is in place before they render.
-  useState(() => {
-    if (typeof window === "undefined") return null;
-    const realFetch = window.fetch.bind(window);
+  const [ready, setReady] = useState(false);
+  // The components fetch on mount, so they mount once the stand-in is in place.
+  useEffect(() => {
+    const realFetch = window.fetch;
     window.fetch = (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input, window.location.origin);
       if (url.pathname === listEndpoint)
@@ -172,8 +172,13 @@ export function SandboxChecksFixture({ unchecked }: { unchecked: boolean }) {
       }
       return realFetch(input, init);
     };
-    return null;
-  });
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => {
+      cancelAnimationFrame(frame);
+      window.fetch = realFetch;
+    };
+  }, [unchecked]);
+  if (!ready) return null;
   return (
     <>
       <section className="space-y-3">

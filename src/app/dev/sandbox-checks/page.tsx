@@ -14,11 +14,11 @@ export default async function SandboxChecksPreview({
   searchParams: Promise<{ state?: string }>;
 }) {
   if (isProductionDeploy()) notFound();
-  const { state } = await searchParams;
+  const unchecked = (await searchParams).state === "unchecked";
   return (
     <main className="mx-auto max-w-[880px] space-y-8 px-4 py-8 sm:px-8" id="main-content">
       <h1 className="text-lg font-semibold text-foreground">Sandbox checks of a definition</h1>
-      <SandboxChecksFixture unchecked={state === "unchecked"} />
+      <SandboxChecksFixture key={String(unchecked)} unchecked={unchecked} />
     </main>
   );
 }
