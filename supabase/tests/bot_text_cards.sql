@@ -107,7 +107,6 @@ insert into public.sessions(id, workspace_id, factory_id, number, title, prompt_
   phase_status, execution_purpose)
 values (pg_temp.id(399), pg_temp.id(101), pg_temp.factory(101, 'default'), -9, 'Benchmark nine', 'Trial',
   pg_temp.id(201), pg_temp.id(214), 'in_progress', 'benchmark');
-select pg_temp.as_service();
 insert into public.session_selected_stages(session_id, workspace_id, stage_id)
 select s.id, s.workspace_id, s.current_stage_id from public.sessions s
 where s.workspace_id in (pg_temp.id(101), pg_temp.id(102))
@@ -213,7 +212,6 @@ select is((select row(l.*)::text from internal.bot_card_input_limits() l), '(400
 -- ===========================================================================
 -- Input shape (22023) and the fence
 -- ===========================================================================
-select pg_temp.as_service();
 set local role service_role;
 select throws_ok(format($$select public.propose_bot_session_action(%L, %L, %L, 0, %L, 'request_changes', 5)$$,
     c.turn_id, c.attempt_id, c.lease_id, s.request_id),
@@ -504,7 +502,6 @@ reset role;
 -- Revoked owner
 -- ===========================================================================
 update public.workspace_members set is_active = false where id = pg_temp.id(5);
-select pg_temp.as_service();
 set local role service_role;
 select throws_ok(format($$select public.propose_bot_session_action(%L, %L, %L, 0, %L, 'create_session', null,
       '{"factory":"default","prompt":"x"}')$$, c.turn_id, c.attempt_id, c.lease_id, s.request_id),

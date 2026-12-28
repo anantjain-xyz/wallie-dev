@@ -125,7 +125,6 @@ from (values
 -- ===========================================================================
 -- Reading and saving under the lease
 -- ===========================================================================
-select pg_temp.as_service();
 set local role service_role;
 select is(pg_temp.read('owner'),
   '{"summary":null,"covers_through_sequence":0,"revision":0,"written_at":null}'::jsonb,
@@ -205,7 +204,6 @@ select is((pg_temp.stored('owner')).body, 'The member asked about payments; want
 reset role;
 update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 second'
 where id = (select turn_id from claims where label = 'member');
-select pg_temp.as_service();
 set local role service_role;
 select throws_ok(format($$select public.save_bot_thread_summary(%L, %L, %L, 2, 0, 1, 'x')$$,
     c.turn_id, c.attempt_id, c.lease_id),
@@ -214,7 +212,6 @@ from claims c where c.label = 'member';
 reset role;
 update public.bot_turns set lease_expires_at = clock_timestamp() + interval '90 seconds'
 where id = (select turn_id from claims where label = 'member');
-select pg_temp.as_service();
 set local role service_role;
 select is(pg_temp.save('member', 1, 0, 5, 'The member''s own summary.')->>'status', 'saved',
   'fixture: the member''s bot has a summary');
@@ -228,7 +225,6 @@ reset role;
 -- Revoked owner and archived bot
 -- ===========================================================================
 update public.workspace_members set is_active = false where id = pg_temp.id(5);
-select pg_temp.as_service();
 set local role service_role;
 select throws_ok(format($$select public.save_bot_thread_summary(%L, %L, %L, 2, 1, 1, 'x')$$,
     c.turn_id, c.attempt_id, c.lease_id),

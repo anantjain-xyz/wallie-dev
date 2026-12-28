@@ -242,7 +242,6 @@ select isnt(pg_temp.turn('second'), pg_temp.turn('first'), 'the next message que
 select is(pg_temp.status(pg_temp.turn('second')), 'queued', 'which is queued, not superseded');
 select pg_temp.claim('second');
 select is((select turn_id from claims where label = 'second'), pg_temp.turn('second'), 'and is claimed at once');
-select pg_temp.as_service();
 set local role service_role;
 create temp table second_context as
 select public.begin_bot_turn(c.turn_id, c.attempt_id, c.lease_id) as context from claims c where c.label = 'second';
@@ -314,7 +313,6 @@ select is((public.get_bot_usage(pg_temp.id(201))->'windows'->0->'turns'->>'cance
 reset role;
 select pg_temp.post(1, 201, 'third');
 select pg_temp.claim('third');
-select pg_temp.as_service();
 set local role service_role;
 select is((select public.begin_bot_model_call(c.turn_id, c.attempt_id, c.lease_id, 0, 'test/model')->>'code'
   from claims c where c.label = 'third'), 'bot_spend_limit_reached',
