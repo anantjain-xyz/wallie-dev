@@ -7,10 +7,7 @@ export function isMcpBearerToken(value: string): boolean {
   return value.length >= 8 && value.length <= 8192 && /^[A-Za-z0-9._~+/-]+=*$/.test(value);
 }
 
-export const mcpIdSchema = z
-  .string()
-  .uuid()
-  .transform((id) => id.toLowerCase());
+export const mcpIdSchema = z.string().uuid().toLowerCase();
 
 export const mcpServerSlugSchema = z
   .string()

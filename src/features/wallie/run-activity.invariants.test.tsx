@@ -158,7 +158,7 @@ describe("wallie run card invariants", () => {
           );
           const rail = executionStateLabel(
             "in_progress",
-            { sessionId: "s", run, connection: "live", stalled: stalled && status !== "queued" },
+            { sessionId: "s", run, stalled: stalled && status !== "queued" },
             "build",
           );
           expect(`${status}: ${railLabel[label]}`).toBe(`${status}: ${rail}`);

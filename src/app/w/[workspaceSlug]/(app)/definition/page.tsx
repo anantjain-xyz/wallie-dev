@@ -18,10 +18,7 @@ import {
 } from "@/lib/factory-definitions/context-handoff";
 import { selectFactory } from "@/lib/factory-definitions/storage";
 
-const idSchema = z
-  .string()
-  .uuid()
-  .transform((id) => id.toLowerCase());
+const idSchema = z.string().uuid().toLowerCase();
 const nonnegativeActivationNumberSchema = z
   .string()
   .regex(/^(0|[1-9]\d*)$/)

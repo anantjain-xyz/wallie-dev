@@ -42,6 +42,7 @@ async function freshShell(download: () => Promise<unknown>) {
           creationScope={{ kind: "all" }}
           launchKey="launch"
           onClose={() => undefined}
+          onPreviewChange={() => undefined}
           open
           {...viewer}
         />

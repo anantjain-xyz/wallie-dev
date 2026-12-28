@@ -8,7 +8,6 @@ import {
   usePublishExecutionUnavailable,
   useStageExecution,
 } from "./execution-summary";
-import { SessionExecutionSummary } from "./session-execution-summary";
 import { SessionStageStatus } from "./session-stage-status";
 import type { WallieRun } from "@/features/wallie/types";
 
@@ -47,18 +46,11 @@ const run: WallieRun = {
     finalized: false,
   },
 };
-const snapshot = { sessionId: "session", run, connection: "live" as const, stalled: false };
-function Publisher({
-  value = run,
-  disconnected = false,
-}: {
-  value?: WallieRun;
-  disconnected?: boolean;
-}) {
+const snapshot = { sessionId: "session", run, stalled: false };
+function Publisher({ value = run }: { value?: WallieRun }) {
   usePublishExecution({
     sessionId: "session",
     run: value,
-    connection: disconnected ? "reconnecting" : "live",
     nowMs: Date.parse(now),
     stallTimeoutMs: 60000,
   });
@@ -68,20 +60,15 @@ function Unavailable() {
   usePublishExecutionUnavailable();
   return null;
 }
-const props = {
+const statusProps = {
   sessionId: "session",
   stageId: "stage",
   stageName: "Custom stage",
-  phaseStatus: "in_progress" as const,
-  archivedAt: null,
-  initialNow: now,
 };
 afterEach(cleanup);
 describe("execution summary", () => {
-  it("keeps authoritative review state separate from run and transport state", () => {
-    expect(
-      executionStateLabel("awaiting_review", { ...snapshot, connection: "reconnecting" }, "stage"),
-    ).toBe("Ready for your review");
+  it("keeps authoritative review state separate from run state", () => {
+    expect(executionStateLabel("awaiting_review", snapshot, "stage")).toBe("Ready for your review");
     expect(executionStateLabel("in_progress", snapshot, "stage")).toBe("Queued");
     expect(executionStateLabel("in_progress", snapshot, "other-stage")).toBe("Waiting for a run");
     expect(
@@ -102,25 +89,13 @@ describe("execution summary", () => {
   it("describes cancellation without implying requested changes or ongoing work", () => {
     render(
       <SessionExecutionProvider>
-        <Publisher value={{ ...run, status: "canceled", isActive: false }} disconnected />
-        <SessionExecutionSummary {...props} phaseStatus="rejected" />
+        <Publisher value={{ ...run, status: "canceled", isActive: false }} />
+        <SessionStageStatus {...statusProps} phaseStatus="rejected" />
       </SessionExecutionProvider>,
     );
     expect(screen.getByText("Custom stage · Run canceled")).toBeTruthy();
-    expect(screen.getByText("Reconnecting to live updates…")).toBeTruthy();
-    expect(screen.queryByText(/may still be progressing/)).toBeNull();
+    expect(screen.queryByText(/may still be progressing|No action needed/)).toBeNull();
   });
-  it("keeps review-ready disconnect copy neutral even if history lags", () => {
-    render(
-      <SessionExecutionProvider>
-        <Publisher disconnected />
-        <SessionExecutionSummary {...props} phaseStatus="awaiting_review" />
-      </SessionExecutionProvider>,
-    );
-    expect(screen.getByText("Custom stage · Ready for your review")).toBeTruthy();
-    expect(screen.getByText("Reconnecting to live updates…")).toBeTruthy();
-  });
-
   it("shows an active rerun while the session still has rejected status", () => {
     expect(executionStateLabel("rejected", snapshot, "stage")).toBe("Queued");
     expect(
@@ -129,115 +104,29 @@ describe("execution summary", () => {
     render(
       <SessionExecutionProvider>
         <Publisher />
-        <SessionExecutionSummary {...props} phaseStatus="rejected" />
+        <SessionStageStatus {...statusProps} phaseStatus="rejected" />
       </SessionExecutionProvider>,
     );
     expect(screen.getByText("Custom stage · Queued")).toBeTruthy();
-    expect(screen.getByText("The worker has not started this run yet.")).toBeTruthy();
     expect(screen.queryByText(/trying again/)).toBeNull();
   });
 
-  it("shows live startup progress above the artifact", () => {
-    render(
-      <SessionExecutionProvider>
-        <Publisher
-          value={{
-            ...run,
-            status: "running",
-            messages: [
-              {
-                id: "progress-1",
-                kind: "progress",
-                messageMd: "Preparing sandbox and repository…",
-                createdAt: run.createdAt,
-              },
-            ],
-          }}
-        />
-        <SessionExecutionSummary {...props} />
-      </SessionExecutionProvider>,
-    );
-    expect(screen.getByText("Preparing sandbox and repository…")).toBeTruthy();
-  });
-
-  it("updates from existing live history and preserves the last known state on disconnect", () => {
-    const view = render(
-      <SessionExecutionProvider>
-        <Publisher />
-        <SessionExecutionSummary {...props} />
-      </SessionExecutionProvider>,
-    );
-    expect(screen.getByText("Custom stage · Queued")).toBeTruthy();
-    expect(screen.getByText("The worker has not started this run yet.")).toBeTruthy();
-    view.rerender(
-      <SessionExecutionProvider>
-        <Publisher value={{ ...run, status: "running" }} disconnected />
-        <SessionExecutionSummary {...props} />
-      </SessionExecutionProvider>,
-    );
-    expect(screen.getByText("Custom stage · Run in progress")).toBeTruthy();
-    expect(screen.getByText(/Reconnecting to live updates/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "View run history" }).getAttribute("href")).toBe(
-      "#session-runs-heading",
-    );
-  });
   it("replaces loading with a truthful error and recovers when history mounts", () => {
     const view = render(
       <SessionExecutionProvider>
         <Unavailable />
-        <SessionExecutionSummary {...props} />
+        <SessionStageStatus {...statusProps} phaseStatus="in_progress" />
       </SessionExecutionProvider>,
     );
     expect(screen.getByText("Custom stage · Run status unavailable")).toBeTruthy();
     view.rerender(
       <SessionExecutionProvider>
         <Publisher />
-        <SessionExecutionSummary {...props} />
+        <SessionStageStatus {...statusProps} phaseStatus="in_progress" />
       </SessionExecutionProvider>,
     );
     expect(screen.getByText("Custom stage · Queued")).toBeTruthy();
-    view.rerender(
-      <SessionExecutionProvider>
-        <Publisher />
-        <SessionExecutionSummary {...props} archivedAt={now} />
-      </SessionExecutionProvider>,
-    );
-    expect(screen.queryByRole("region", { name: "Current execution" })).toBeNull();
   });
-});
-
-it("skips the initial run publication and activity refreshes but animates subsequent state changes", () => {
-  const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate");
-  const animate = vi.fn(() => ({ cancel: vi.fn() }));
-  Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  const view = (
-    value: WallieRun,
-    phaseStatus: "in_progress" | "awaiting_review" = "in_progress",
-  ) => (
-    <SessionExecutionProvider>
-      <Publisher value={value} />
-      <SessionExecutionSummary {...props} phaseStatus={phaseStatus} />
-    </SessionExecutionProvider>
-  );
-  try {
-    const result = render(view(run));
-    expect(screen.getByText("Custom stage · Queued")).toBeTruthy();
-    expect(animate).not.toHaveBeenCalled();
-    const running = { ...run, status: "running" as const };
-    result.rerender(view(running));
-    expect(screen.getByText("Custom stage · Run in progress")).toBeTruthy();
-    expect(animate).toHaveBeenCalledOnce();
-    result.rerender(view({ ...running, lastActivityAt: "2026-09-04T12:00:01Z" }));
-    expect(animate).toHaveBeenCalledOnce();
-    result.rerender(view(running, "awaiting_review"));
-    expect(animate).toHaveBeenCalledTimes(2);
-  } finally {
-    cleanup();
-    vi.unstubAllGlobals();
-    if (descriptor) Object.defineProperty(HTMLElement.prototype, "animate", descriptor);
-    else Reflect.deleteProperty(HTMLElement.prototype, "animate");
-  }
 });
 
 it("shares execution with the timeline without regressing to delayed history or another session", () => {
@@ -301,12 +190,6 @@ it("shares execution with the timeline without regressing to delayed history or 
 });
 
 describe("stage status", () => {
-  const statusProps = {
-    sessionId: "session",
-    stageId: "stage",
-    stageName: "Custom stage",
-  };
-
   it("leads an active run with an explicit no-action state", () => {
     const view = render(
       <SessionExecutionProvider>
@@ -386,16 +269,8 @@ describe("stage status", () => {
     render(
       <SessionExecutionProvider>
         <Publisher value={{ ...run, status: "success", isActive: false }} />
-        <SessionExecutionSummary {...props} phaseStatus="in_progress" />
         <SessionStageStatus {...statusProps} phaseStatus="in_progress" />
       </SessionExecutionProvider>,
-    );
-    const summary = screen.getByRole("region", { name: "Current execution" });
-    expect(within(summary).getByRole("status").textContent).toBe(
-      "Custom stage · Publishing pull request…",
-    );
-    expect(summary.textContent).toContain(
-      "Code checkpoint saved. Wallie is pushing the branch and creating the pull request.",
     );
     const stageStatus = screen.getByRole("region", { name: "Stage status" });
     expect(within(stageStatus).getByRole("status").textContent).toBe(

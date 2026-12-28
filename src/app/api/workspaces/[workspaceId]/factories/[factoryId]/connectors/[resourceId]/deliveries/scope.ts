@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import {
   factoryResponseHeaders as headers,
   resolveFactoryRouteContext,
@@ -29,9 +30,7 @@ export async function resolveConnectorDeliveriesScope(
   return {
     ok: true as const,
     scope: {
-      p_workspace_id: context.workspaceId,
-      p_factory_id: context.factoryId,
-      p_actor_user_id: context.access.user.id,
+      ...factoryActorParams(context),
       p_resource_id: resource.data,
     },
   };

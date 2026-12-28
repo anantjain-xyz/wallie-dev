@@ -161,7 +161,6 @@ describe("Pipeline dashboard data", () => {
           ...lane({ cards: [], id: VERIFY_STAGE_ID, totalCount: 0 }),
           activeCount: 1,
           archived: true,
-          factoryName: "Payments",
         },
       ],
     }).lanes;
@@ -169,7 +168,6 @@ describe("Pipeline dashboard data", () => {
     expect(
       filterArchivedPipelineDashboardLanes([active!, emptyArchived!, occupiedArchived!]),
     ).toEqual([active, occupiedArchived]);
-    expect(occupiedArchived?.factoryName).toBe("Payments");
   });
 
   it("starts onboarding, board, and session-history queries concurrently after auth", async () => {

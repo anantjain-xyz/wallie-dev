@@ -169,7 +169,6 @@ export function ProviderAccessPanel({
           <CursorConnectionPanel
             initialStatus={initialCursorStatus}
             onStatusChange={onCursorStatusChange}
-            workspaceId={workspaceId}
           />
         </AccessPanel>
       );

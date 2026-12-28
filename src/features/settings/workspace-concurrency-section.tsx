@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, Section } from "@/features/settings/settings-ui";
-import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
+import { useApiAction } from "@/features/settings/use-api-action";
+import { useLoadedSetting } from "@/features/settings/use-loaded-setting";
 import { AGENT_CONFIG_LIMITS } from "@/lib/agent-config/contracts";
 import {
   workspaceConcurrencyResponseSchema,
@@ -43,8 +44,6 @@ export function WorkspaceConcurrencySection({
   workspaceId: string;
 }) {
   const descriptionId = useId();
-  const [loadRevision, setLoadRevision] = useState(0);
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [setting, setSetting] = useState<WorkspaceConcurrencySetting | null>(null);
   const [draft, setDraft] = useState("");
   const [message, setMessage] = useState<FlashMessage | null>(null);
@@ -54,27 +53,14 @@ export function WorkspaceConcurrencySection({
     setDraft(saved.concurrencyLimit === null ? "" : String(saved.concurrencyLimit));
   }
 
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const response = await fetch(`/api/workspaces/${workspaceId}/concurrency-limit`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const saved = readSetting(await readResponseJson(response));
-        if (controller.signal.aborted) return;
-        apply(saved);
-        setLoadState("ready");
-      } catch {
-        if (controller.signal.aborted) return;
-        setLoadState("error");
-        setMessage({ kind: "error", text: "Couldn’t load the concurrency limit. Try again." });
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [loadRevision, workspaceId]);
+  const { loadState, reload } = useLoadedSetting({
+    errorText: "Couldn’t load the concurrency limit. Try again.",
+    onLoaded: (payload) => {
+      apply(readSetting(payload));
+    },
+    setMessage,
+    url: `/api/workspaces/${workspaceId}/concurrency-limit`,
+  });
 
   const save = useApiAction<WorkspaceConcurrencySetting, [number | null]>({
     call: (concurrencyLimit) =>
@@ -111,12 +97,6 @@ export function WorkspaceConcurrencySection({
       return;
     }
     await save.run(parsed.data.concurrencyLimit);
-  }
-
-  function reload() {
-    setLoadState("loading");
-    setMessage(null);
-    setLoadRevision((revision) => revision + 1);
   }
 
   return (

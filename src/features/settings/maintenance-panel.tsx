@@ -6,7 +6,7 @@ import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
-import { useApiAction } from "@/features/settings/use-api-action";
+import { confirmedResponse, useApiAction } from "@/features/settings/use-api-action";
 import {
   maintenanceTickResponseSchema,
   type MaintenanceTickResponse,
@@ -86,20 +86,10 @@ export function MaintenancePanel({
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const runMaintenance = useApiAction<unknown>({
     call: async () => {
-      const response = await fetch(`/api/workspaces/${workspaceId}/maintenance/tick`, {
-        method: "POST",
-      }).catch(() => null);
-      if (
-        !response ||
-        response.status >= 500 ||
-        (response.ok &&
-          !(await response
-            .clone()
-            .json()
-            .catch(() => null)))
-      ) {
-        throw new Error(unconfirmed);
-      }
+      const response = await confirmedResponse(
+        fetch(`/api/workspaces/${workspaceId}/maintenance/tick`, { method: "POST" }),
+        unconfirmed,
+      );
       if (response.status === 429) {
         const seconds = Number(response.headers.get("Retry-After"));
         const error =

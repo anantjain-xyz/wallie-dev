@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { writeSessionsViewPreference } from "@/components/app-shell/sessions-view-preference";
 import {
   useOptionalWorkspaceShortcuts,
   useRegisterShortcuts,
@@ -16,7 +15,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { PIPELINE_STATUS_FILTERS } from "@/features/pipeline/types";
 import type { SessionDisplayStatus } from "@/features/sessions/display-status";
 import { workspaceBasePath, workspaceSessionsPath } from "@/lib/routes";
-import { isUnmodifiedPrimaryClick, startInteraction } from "@/lib/telemetry/interaction-rum";
+import { startInteraction } from "@/lib/telemetry/interaction-rum";
 
 type SessionsViewProps = {
   factory: string;
@@ -105,9 +104,6 @@ export function SessionsViewNavigation({
               className="ui-segment"
               href={href}
               key={key}
-              onClick={(event) => {
-                if (isUnmodifiedPrimaryClick(event)) writeSessionsViewPreference(key);
-              }}
               onNavigate={() => startViewInteraction(key)}
             >
               <LinkHighlight current={false} />

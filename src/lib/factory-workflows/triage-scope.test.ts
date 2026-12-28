@@ -115,7 +115,7 @@ describe("triage outcomes", () => {
       },
       artifactMarkdown: prepared.artifactMarkdown,
     };
-    expect(prepareAcceptedTriageInput({ assignment: observation.pin, observation })).toEqual({
+    expect(prepareAcceptedTriageInput(observation)).toEqual({
       status: "blocked",
       code: "invalid_scope",
     });
@@ -164,8 +164,7 @@ describe("triage outcomes", () => {
 describe("approved triage scope handoff", () => {
   it("packs the exact approved criteria independently of the delegated task and replays its manifest value", () => {
     const observation = acceptedFixture();
-    const input = { assignment: observation.pin, observation };
-    const accepted = prepareAcceptedTriageInput(input);
+    const accepted = prepareAcceptedTriageInput(observation);
     expect(accepted.status).toBe("ready");
     if (accepted.status !== "ready") return;
     expect(accepted.promptValue.trust).toBe("untrusted");
@@ -185,63 +184,24 @@ describe("approved triage scope handoff", () => {
       key: accepted.requiredInput.key,
       ...fingerprintRunContextInput(accepted.requiredInput.body),
     });
-    expect(prepareAcceptedTriageInput(input)).toEqual(accepted);
+    expect(prepareAcceptedTriageInput(observation)).toEqual(accepted);
   });
 
-  it.each([
-    { workspaceId: id(100) },
-    { factoryId: id(101) },
-    { rootSessionId: id(102) },
-    { graphRevisionId: id(103) },
-    { workflowDigest: digest("e") },
-    { promptRevisionId: id(111) },
-    { stageId: id(104) },
-    { artifactId: id(105) },
-    { artifactVersion: 1 },
-    { approvalId: id(106) },
-    { attemptCount: 2 },
-    { runId: id(107) },
-    { commitSha: digest("c", 40) },
-    { contextManifestDigest: digest("d") },
-  ])("blocks a replaced or outside-scope approval pin %j", (changed) => {
+  it("detects a rewritten visible criteria body even with a matching new digest", () => {
     const observation = acceptedFixture();
-    expect(
-      prepareAcceptedTriageInput({
-        assignment: observation.pin,
-        observation: {
-          ...observation,
-          pin: { ...observation.pin, ...changed },
-        },
-      }),
-    ).toEqual({ status: "blocked", code: "approval_changed" });
-  });
-
-  it("blocks a lost live approval and detects a rewritten visible criteria body even with a matching new digest", () => {
-    const observation = acceptedFixture();
-    expect(
-      prepareAcceptedTriageInput({
-        assignment: observation.pin,
-        observation: null,
-      }),
-    ).toEqual({ status: "blocked", code: "approval_unavailable" });
-
     const artifactMarkdown = observation.artifactMarkdown.replace("UTC dates.", "local dates.");
-    expect(
-      prepareAcceptedTriageInput({
-        assignment: observation.pin,
-        observation: { ...observation, artifactMarkdown },
-      }),
-    ).toEqual({ status: "blocked", code: "approval_changed" });
+    expect(prepareAcceptedTriageInput({ ...observation, artifactMarkdown })).toEqual({
+      status: "blocked",
+      code: "approval_changed",
+    });
 
     const pin = {
       ...observation.pin,
       artifactDigest: fingerprintRunContextInput(artifactMarkdown).sha256,
     };
-    expect(
-      prepareAcceptedTriageInput({
-        assignment: pin,
-        observation: { pin, artifactMarkdown },
-      }),
-    ).toEqual({ status: "blocked", code: "invalid_scope" });
+    expect(prepareAcceptedTriageInput({ pin, artifactMarkdown })).toEqual({
+      status: "blocked",
+      code: "invalid_scope",
+    });
   });
 });

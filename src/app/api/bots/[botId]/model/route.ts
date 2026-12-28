@@ -63,10 +63,7 @@ async function authorize() {
   const user = await getSupabaseUserOrNull(supabase);
   if (!user) return { ok: false, response: failure("unauthenticated") } as const;
   const gated = await enforceRateLimit("botSettings", user.id);
-  if (gated.response) {
-    gated.response.headers.set("Cache-Control", headers["Cache-Control"]);
-    return { ok: false, response: gated.response } as const;
-  }
+  if (gated.response) return { ok: false, response: gated.response } as const;
   return { ok: true, supabase } as const;
 }
 

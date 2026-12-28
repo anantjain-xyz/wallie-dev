@@ -15,7 +15,7 @@ import { readBotThread } from "./bot-thread.server";
 
 /**
  * One of the viewer's bots on the Wallie tab. Without `botId` it is the
- * default bot, provisioned on the first visit through `ensure_my_bot`; with
+ * default bot, read through `ensure_my_bot` (which creates it if missing); with
  * one it is another bot the viewer owns in this workspace, and anything else
  * (a malformed id, someone else's bot, the viewer's bot in another workspace,
  * a bot that never existed) is a 404. The default bot's

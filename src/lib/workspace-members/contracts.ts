@@ -25,14 +25,11 @@ export const updateWorkspaceMemberRoleSchema = z.object({
   role: workspaceMemberAssignableRoleSchema,
 });
 
-export const updateOwnProfileSchema = z.object({
-  fullName: workspaceMemberFullNameSchema,
-});
-
 export const profileAvatarActionSchema = z.enum(["keep", "replace", "remove"]);
 
-export const updateOwnProfileFormSchema = updateOwnProfileSchema.extend({
+export const updateOwnProfileFormSchema = z.object({
   avatarAction: profileAvatarActionSchema,
+  fullName: workspaceMemberFullNameSchema,
 });
 
 export type ProfileAvatarAction = z.infer<typeof profileAvatarActionSchema>;

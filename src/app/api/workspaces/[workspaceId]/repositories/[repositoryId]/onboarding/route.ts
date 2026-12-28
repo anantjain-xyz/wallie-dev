@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { readJsonBody } from "@/lib/http/json-body";
 import {
   REPOSITORY_SETUP_PR_RESULT_HEADER,
   repositoryOnboardingManualReadyPayloadSchema,
@@ -88,20 +89,12 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ error: authorized.error }, { status: authorized.status });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-
-  const parsed = repositoryOnboardingManualReadyPayloadSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid onboarding action." },
-      { status: 400 },
-    );
-  }
+  const parsed = await readJsonBody(
+    request,
+    repositoryOnboardingManualReadyPayloadSchema,
+    "Invalid onboarding action.",
+  );
+  if (!parsed.ok) return parsed.response;
 
   const admin = createSupabaseAdminClient();
   let result;

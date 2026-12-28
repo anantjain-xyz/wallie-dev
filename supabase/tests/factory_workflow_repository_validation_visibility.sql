@@ -1,5 +1,6 @@
 -- A repository validation is stored as a session so that a worker can run it. Nobody requested, reviews or
--- approves it, so analytics, the sidebar, the bot's session list and the factory API's list leave it out.
+-- approves it, so analytics, the Sessions page, the board, the sidebar, the bot's session list and the factory
+-- API's list leave it out.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -97,6 +98,96 @@ select set_eq($$select (item->>'id')::uuid from sidebar cross join lateral jsonb
     where session.archived_at is null and session.id <> validation.session_id$$,
   'the sidebar lists every unarchived session except the validation');
 select is((select jsonb_array_length(first_page->'recent') from sidebar), 1, 'a sidebar page is filled without the validation');
+
+-- The Sessions page and the board, as a member reads them.
+create function pg_temp.as_member(p_query text) returns jsonb language plpgsql as $$
+declare result jsonb;
+begin
+  perform set_config('request.jwt.claim.role', 'authenticated', true),
+    set_config('request.jwt.claim.sub', pg_temp.op651_id(1)::text, true);
+  set local role authenticated;
+  execute p_query into result;
+  reset role;
+  return result;
+end;
+$$;
+create function pg_temp.list_page(p_search text default null, p_limit integer default 100, p_after public.sessions default null)
+returns jsonb language sql as $$
+  select pg_temp.as_member(format('select public.get_session_list_page(%L, search_query => %L, page_limit => %s,
+      cursor_updated_at => %L, cursor_id => %L, cursor_number => %L, target_factory_id => %L)',
+    workspace.slug, p_search, p_limit, p_after.updated_at, p_after.id, p_after.number, validation.factory_id))
+  from validation join public.workspaces workspace on workspace.id = validation.workspace_id
+$$;
+create function pg_temp.list_ids(p_page jsonb) returns setof uuid language sql as $$
+  select (item->>'id')::uuid from jsonb_array_elements(p_page->'sessions') item
+$$;
+create function pg_temp.walk_list(p_limit integer) returns setof uuid language plpgsql as $$
+declare page jsonb; after public.sessions;
+begin
+  for attempt in 1..20 loop
+    page := pg_temp.list_page(null, p_limit, after);
+    return query select pg_temp.list_ids(page);
+    if not (page->>'hasMore')::boolean then return; end if;
+    select session.* into after from public.sessions session where session.id = (page#>>'{sessions,-1,id}')::uuid;
+  end loop;
+  raise exception 'The session list never ended.';
+end;
+$$;
+create temp table requests as
+select session.id, session.number, session.archived_at, session.updated_at
+from public.sessions session join validation using (workspace_id, factory_id) where session.id <> validation.session_id;
+select set_eq($$select pg_temp.list_ids(pg_temp.list_page())$$, $$select id from requests$$,
+  'the Sessions page lists every session of the factory except the validation');
+select results_eq($$select pg_temp.walk_list(1)$$, $$select id from requests order by updated_at desc, id desc$$,
+  'one session per page reaches every session except the validation, once');
+select is(pg_temp.list_page()->'scopeFacets', (select jsonb_build_object('all', count(*),
+    'active', count(*) filter (where archived_at is null), 'archived', count(*) filter (where archived_at is not null)) from requests),
+  'the Sessions page totals do not count the validation');
+select is((select sum((stage->>'count')::integer) from jsonb_array_elements(pg_temp.list_page()->'stageFacets') stage),
+  (select count(*) from requests), 'the stage counts do not count the validation');
+select is((select jsonb_build_array(page->'sessions', page#>'{scopeFacets,all}')
+    from pg_temp.list_page('Workflow repository validation') page), '[[], 0]'::jsonb,
+  'a search on the Sessions page does not find the validation');
+select ok(not exists (select 1 from validation join public.sessions session on session.id = validation.session_id
+    cross join lateral pg_temp.list_ids(pg_temp.list_page('#' || session.number)) found where found = session.id),
+  'nor does a search for its number');
+
+create function pg_temp.board(p_search text default null) returns table(pipeline_id uuid, id uuid, cards jsonb, total integer, active integer)
+language sql as $$
+  select (lane#>>'{pipeline,id}')::uuid, (lane->>'id')::uuid, lane->'cards', (lane->>'totalCount')::integer, (lane->>'activeCount')::integer
+  from validation cross join lateral jsonb_array_elements(pg_temp.as_member(format(
+    'select public.get_filtered_pipeline_dashboard_page(%L, target_factory_id => %L, search_query => %L)',
+    workspace_id, factory_id, p_search))->'lanes') lane
+$$;
+select set_eq($$select (card->>'id')::uuid from pg_temp.board() lane cross join lateral jsonb_array_elements(lane.cards) card$$,
+  $$select id from requests where archived_at is null$$, 'the board shows every unarchived session of the factory except the validation');
+select results_eq($$select sum(total), sum(active) from pg_temp.board()$$,
+  $$select count(*), count(*) from requests where archived_at is null$$, 'the lane totals do not count the validation');
+select is((select sum(total) from pg_temp.board('Workflow repository validation')), 0::bigint,
+  'a board search does not find the validation');
+
+-- A pipeline that is not the factory's own shows while a session is in it. A validation does not count as one.
+insert into public.pipelines (id, workspace_id, factory_id, name, is_default)
+select '65350000-0000-4000-8000-00000000fff0', workspace_id, factory_id, 'Older pipeline', false from validation;
+insert into public.pipeline_stages (id, workspace_id, pipeline_id, slug, name, position, prompt_template_md)
+select '65350000-0000-4000-8000-00000000fff1', workspace_id, '65350000-0000-4000-8000-00000000fff0', 'older', 'Older', 1, 'Older'
+from validation;
+create temp table home as
+select session.id, session.pipeline_id, session.current_stage_id from public.sessions session join validation using (workspace_id);
+create function pg_temp.move(p_session uuid, p_pipeline uuid, p_stage uuid) returns void language plpgsql as $$
+begin
+  set local session_replication_role = replica;
+  update public.sessions set pipeline_id = p_pipeline, current_stage_id = p_stage where id = p_session;
+  set local session_replication_role = origin;
+end;
+$$;
+select pg_temp.move(session_id, '65350000-0000-4000-8000-00000000fff0', '65350000-0000-4000-8000-00000000fff1') from validation;
+select is_empty($$select id from pg_temp.board() where pipeline_id = '65350000-0000-4000-8000-00000000fff0'$$,
+  'a validation alone does not bring its pipeline onto the board');
+select pg_temp.move(root_session_id, '65350000-0000-4000-8000-00000000fff0', '65350000-0000-4000-8000-00000000fff1') from validation;
+select results_eq($$select total, active from pg_temp.board() where pipeline_id = '65350000-0000-4000-8000-00000000fff0'$$,
+  $$values (1, 1)$$, 'a requested session does');
+select pg_temp.move(id, pipeline_id, current_stage_id) from home;
 
 select set_config('request.jwt.claim.role', 'service_role', true), set_config('request.jwt.claim.sub', '', true);
 insert into bot_turn select turn_id, attempt_id, lease_id from public.claim_bot_turn();

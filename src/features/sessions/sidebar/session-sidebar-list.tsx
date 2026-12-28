@@ -30,44 +30,29 @@ import { cn } from "@/lib/utils";
 import { SessionSidebarContext } from "./session-sidebar-context";
 import type { SessionSidebarWorkspace } from "./session-sidebar-nav";
 import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order";
-import {
-  createSessionSidebarSubscription,
-  type SessionSidebarSnapshot,
-} from "./session-sidebar-subscription";
-
-const LOADING: SessionSidebarSnapshot = {
-  list: null,
-  loadingMore: false,
-  loadMoreFailed: false,
-  showAll: false,
-  status: "loading",
-};
-const subscribeNothing = () => () => {};
+import { createSessionSidebarSubscription } from "./session-sidebar-subscription";
 
 /** The shell placeholder (session-sidebar-nav.tsx), until the first read. */
 function SessionSidebarSkeleton() {
   return <div className="ui-session-skeleton" />;
 }
-const getLoading = () => LOADING;
 
 /** The given subscription (fixtures, tests) or one of its own for the workspace. */
 function useSessionSidebar({ id: workspaceId, slug: workspaceSlug }: SessionSidebarWorkspace) {
   const injected = useContext(SessionSidebarContext);
   const config = useSupabasePublicConfig();
   // Creating one has no side effects; it connects only once started.
-  const own = useMemo(
-    () =>
-      injected ? null : createSessionSidebarSubscription({ config, workspaceId, workspaceSlug }),
+  const subscription = useMemo(
+    () => injected ?? createSessionSidebarSubscription({ config, workspaceId, workspaceSlug }),
     [config, injected, workspaceId, workspaceSlug],
   );
-  useEffect(() => own?.start(), [own]);
-  const subscription = injected ?? own;
+  useEffect(() => (injected ? undefined : subscription.start()), [injected, subscription]);
   const snapshot = useSyncExternalStore(
-    subscription?.subscribe ?? subscribeNothing,
-    subscription?.getSnapshot ?? getLoading,
-    subscription?.getServerSnapshot ?? getLoading,
+    subscription.subscribe,
+    subscription.getSnapshot,
+    subscription.getServerSnapshot,
   );
-  return subscription ? { ...subscription, ...snapshot } : null;
+  return { ...subscription, ...snapshot };
 }
 
 export function recentsCollapsedKey(workspaceSlug: string) {
@@ -290,13 +275,11 @@ export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWor
   const pathname = usePathname() ?? "";
   const router = useRouter();
   const { pushToast } = useOptionalToast();
-  const workspaceSlug = state?.workspaceSlug ?? "";
+  const { workspaceSlug } = state;
   const [collapsedBySlug, setCollapsedBySlug] = useState<Record<string, boolean>>({});
-  const collapsed =
-    collapsedBySlug[workspaceSlug] ?? (workspaceSlug ? readCollapsed(workspaceSlug) : false);
+  const collapsed = collapsedBySlug[workspaceSlug] ?? readCollapsed(workspaceSlug);
   const [confirming, setConfirming] = useState<SidebarSession | null>(null);
 
-  if (!state) return <SessionSidebarSkeleton />;
   // Without Supabase (or outside a workspace) there is no list to show.
   if (state.status === "unavailable") return null;
   const sidebar = state;

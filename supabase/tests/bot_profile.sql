@@ -133,7 +133,8 @@ insert into named_bots select 'full', (public.create_bot(pg_temp.id(101), 'Full'
   repeat('é', 600), 'visor', 'slate')).id;
 select is((select char_length(job) from public.bots where id = pg_temp.bot('full')), 600,
   'a 600-character job (characters, not bytes) is accepted');
-select is((select count(*)::integer from public.bots), 4, 'refused creates made nothing');
+select is((select count(*)::integer from public.bots where workspace_id = pg_temp.id(101)), 4,
+  'refused creates made nothing');
 reset role;
 
 -- The column checks accept exactly the pinned keys.

@@ -3,39 +3,21 @@ import type { z } from "zod";
 import { errorCode } from "@/lib/error-code";
 import { factoryResponseHeaders as headers } from "@/lib/factories/route-context";
 import { factoryErrorStatus } from "@/lib/factories/scope";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
 
 // A valid 20,000-character rubric can use up to 12 JSON bytes per escaped code point.
 const maxBodyBytes = 256 * 1024;
 
-export async function readScorerCommand<T>(
+export function readScorerCommand<T>(
   request: Request,
   schema: z.ZodType<T>,
   validationMessage: string,
 ) {
-  const raw = await readBoundedJsonBody(request, maxBodyBytes);
-  if (!raw.ok && raw.code === "request_too_large") {
-    return {
-      ok: false as const,
-      response: Response.json(
-        { error: "The scorer request is too large." },
-        { status: 413, headers },
-      ),
-    };
-  }
-  if (!raw.ok && raw.code === "unsupported_media_type") {
-    return {
-      ok: false as const,
-      response: Response.json({ error: "Send the scorer as JSON." }, { status: 415, headers }),
-    };
-  }
-  const command = schema.safeParse(raw.ok ? raw.body : null);
-  return command.success
-    ? { ok: true as const, data: command.data }
-    : {
-        ok: false as const,
-        response: Response.json({ error: validationMessage }, { status: 400, headers }),
-      };
+  return readPrivateCommand(request, schema, maxBodyBytes, {
+    tooLarge: "The scorer request is too large.",
+    notJson: "Send the scorer as JSON.",
+    invalid: validationMessage,
+  });
 }
 
 export function scorerWriteFailure(error: unknown) {

@@ -136,17 +136,24 @@ export async function prepareJoinValidationDependencies(
           ),
       }
     : sandbox;
+  const runQuietly = (
+    target: ValidationSandbox,
+    command: string[],
+    failureMessage: string,
+    cwd = sandbox.repoPath,
+  ) =>
+    required(
+      target,
+      "bash",
+      ["--noprofile", "--norc", "-c", quietCommand, "--", ...command],
+      signal,
+      { cwd, env: installEnvironment, failureMessage },
+    );
   if (version) {
     const tool = manager === "yarn" && !version.startsWith("1.") ? "@yarnpkg/cli-dist" : manager;
-    await required(
+    await runQuietly(
       sandbox,
-      "bash",
       [
-        "--noprofile",
-        "--norc",
-        "-c",
-        quietCommand,
-        "--",
         "npm",
         "install",
         "--global",
@@ -158,68 +165,30 @@ export async function prepareJoinValidationDependencies(
         "--no-fund",
         verifyDigest ? "corepack@0.34.5" : tool + "@" + version,
       ],
-      signal,
-      {
-        cwd: "/tmp",
-        env: installEnvironment,
-        failureMessage: `Could not provision ${manager} for joined validation.`,
-      },
+      `Could not provision ${manager} for joined validation.`,
+      "/tmp",
     );
   }
 
   if (verifyDigest) {
     // Corepack reads the exact packageManager pin and verifies its artifact digest.
-    await required(
+    await runQuietly(
       preparedSandbox,
-      "bash",
-      ["--noprofile", "--norc", "-c", quietCommand, "--", "corepack", "install"],
-      signal,
-      {
-        env: installEnvironment,
-        failureMessage: `Could not verify the repository’s ${manager} pin for joined validation.`,
-      },
+      ["corepack", "install"],
+      `Could not verify the repository’s ${manager} pin for joined validation.`,
     );
-    await required(
+    await runQuietly(
       preparedSandbox,
-      "bash",
-      [
-        "--noprofile",
-        "--norc",
-        "-c",
-        quietCommand,
-        "--",
-        "corepack",
-        "enable",
-        "--install-directory",
-        toolingDirectory + "/bin",
-        manager,
-      ],
-      signal,
-      {
-        env: installEnvironment,
-        failureMessage: `Could not activate ${manager} for joined validation.`,
-      },
+      ["corepack", "enable", "--install-directory", toolingDirectory + "/bin", manager],
+      `Could not activate ${manager} for joined validation.`,
     );
   }
 
   if (locked.includes(manager)) {
-    await required(
+    await runQuietly(
       preparedSandbox,
-      "bash",
-      [
-        "--noprofile",
-        "--norc",
-        "-c",
-        quietCommand,
-        "--",
-        manager,
-        ...installArguments(manager, version),
-      ],
-      signal,
-      {
-        env: installEnvironment,
-        failureMessage: `Could not install the joined repository’s locked dependencies with ${manager}.`,
-      },
+      [manager, ...installArguments(manager, version)],
+      `Could not install the joined repository’s locked dependencies with ${manager}.`,
     );
   }
   return preparedSandbox;

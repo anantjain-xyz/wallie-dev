@@ -5,6 +5,7 @@ import {
   parseWorkflowInspectionCursor,
 } from "@/lib/factory-workflows/inspection";
 import { workflowInspectionUuidSchema } from "@/lib/factory-workflows/inspection-contracts";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -17,37 +18,32 @@ const querySchema = z.object({
     .regex(/^[A-Za-z0-9_-]{1,640}$/)
     .optional(),
 });
-const headers = { "Cache-Control": "private, no-store" };
-
-function fail(error: string, status: number) {
-  return Response.json({ error }, { headers, status });
-}
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ sessionId: string }> },
 ) {
   const sessionId = workflowInspectionUuidSchema.safeParse((await params).sessionId);
-  if (!sessionId.success) return fail("Workflow not found.", 404);
+  if (!sessionId.success) return privateError("Workflow not found.", 404);
 
   const search = new URL(request.url).searchParams;
   const query = querySchema.safeParse({
     runId: search.get("runId") ?? undefined,
     cursor: search.get("cursor") ?? undefined,
   });
-  if (!query.success) return fail("Invalid workflow inspection request.", 400);
+  if (!query.success) return privateError("Invalid workflow inspection request.", 400);
   const { runId, cursor } = query.data;
   const before = cursor === undefined ? undefined : parseWorkflowInspectionCursor(cursor);
   if (
     cursor !== undefined &&
     (!before || before.sessionId !== sessionId.data || before.runId !== (runId ?? null))
   ) {
-    return fail("Invalid workflow history cursor.", 400);
+    return privateError("Invalid workflow history cursor.", 400);
   }
 
   try {
     const supabase = await createSupabaseServerClient();
-    if (!(await getSupabaseUserOrNull(supabase))) return fail("Unauthorized.", 401);
+    if (!(await getSupabaseUserOrNull(supabase))) return privateError("Unauthorized.", 401);
 
     const projection = await loadWorkflowInspection(supabase, {
       sessionId: sessionId.data,
@@ -55,12 +51,12 @@ export async function GET(
       before: before ?? undefined,
       signal: request.signal,
     });
-    if (!projection) return fail("Workflow not found.", 404);
-    return Response.json(projection, { headers });
+    if (!projection) return privateError("Workflow not found.", 404);
+    return privateJson(projection);
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "22023") {
-      return fail("Invalid workflow history cursor.", 400);
+      return privateError("Invalid workflow history cursor.", 400);
     }
-    return fail("Workflow history is unavailable.", 503);
+    return privateError("Workflow history is unavailable.", 503);
   }
 }

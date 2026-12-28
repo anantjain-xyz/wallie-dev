@@ -133,20 +133,7 @@ export function normalizeCreateSessionPayload(payload: CreateSessionPayload) {
     ...(payload.restartOfSessionId
       ? { restartOfSessionId: payload.restartOfSessionId.toLowerCase() }
       : {}),
-    ...(payload.routingOverride
-      ? {
-          routingOverride: {
-            expectedActivationNumber: payload.routingOverride.expectedActivationNumber,
-            ruleId: payload.routingOverride.ruleId.toLowerCase(),
-            target: payload.routingOverride.target,
-            reason: payload.routingOverride.reason.trim(),
-            // Only a per-stage override names a stage, so a session-wide request keeps its shape.
-            ...(payload.routingOverride.stageId
-              ? { stageId: payload.routingOverride.stageId.toLowerCase() }
-              : {}),
-          },
-        }
-      : {}),
+    ...(payload.routingOverride ? { routingOverride: payload.routingOverride } : {}),
     selectedStageIds: payload.selectedStageIds,
     title,
     ...(payload.workflowSelection

@@ -27,6 +27,7 @@ import {
   SlackSetupFailure,
   verifyMappedSlackChannel,
 } from "@/lib/connectors/slack/setup";
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
 import {
   factoryResponseHeaders as headers,
@@ -64,11 +65,7 @@ export async function resolveConnectorSetupContext(params: Promise<unknown>) {
   return {
     ok: true as const,
     admin: createSupabaseAdminClient(),
-    scope: {
-      p_workspace_id: context.workspaceId,
-      p_factory_id: context.factoryId,
-      p_actor_user_id: context.access.user.id,
-    },
+    scope: factoryActorParams(context),
   };
 }
 

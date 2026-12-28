@@ -12,23 +12,17 @@ import {
   pipelineTextareaSize,
   StageRowEditor,
 } from "@/features/onboarding/pipeline-stage-editor";
-import type { WorkspaceMemberSummary } from "@/features/pipeline/editor-primitives";
 
-const owner: WorkspaceMemberSummary = {
-  avatarUrl: null,
-  email: "owner@example.com",
-  fullName: "Owner",
-  id: "member-1",
-  role: "owner",
-};
+const owner = { description: "owner", label: "Owner", value: "member-1" };
 
 function renderStageRow(
   overrides: Partial<DraftPipelineStage> = {},
   canManage = true,
-  workspaceMembers: WorkspaceMemberSummary[] = [],
+  approverOptions: (typeof owner)[] = [],
 ) {
   return renderToStaticMarkup(
     createElement(StageRowEditor, {
+      approverOptions,
       canManage,
       index: 0,
       isFirst: true,
@@ -42,7 +36,6 @@ function renderStageRow(
       priorStages: [],
       stage: stage(overrides),
       totalStages: 1,
-      workspaceMembers,
     }),
   );
 }
@@ -51,6 +44,7 @@ describe("onboarding stage row editor", () => {
   it("renders the stage row with labelled fields, approval radios, and concrete prior-stage variables", () => {
     const html = renderToStaticMarkup(
       createElement(StageRowEditor, {
+        approverOptions: [owner],
         canManage: true,
         index: 1,
         isFirst: false,
@@ -64,7 +58,6 @@ describe("onboarding stage row editor", () => {
         priorStages: [{ slug: "plan" }],
         stage: stage(),
         totalStages: 2,
-        workspaceMembers: [owner],
       }),
     );
 

@@ -121,21 +121,6 @@ export async function loadPipelineOperatingRules(
   return data?.operating_rules_md ?? "";
 }
 
-export async function loadDefaultPipelineForWorkspace(
-  admin: AdminClient,
-  workspaceId: string,
-): Promise<SessionPipeline | null> {
-  const { data, error } = await admin
-    .from("pipelines")
-    .select("id")
-    .eq("workspace_id", workspaceId)
-    .eq("is_default", true)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) return null;
-  return loadPipelineWithStages(admin, data.id);
-}
-
 export async function loadDefaultPipelineConfigurationForWorkspace(
   admin: AdminClient,
   workspaceId: string,

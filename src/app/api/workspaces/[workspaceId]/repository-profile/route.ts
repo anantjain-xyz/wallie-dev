@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { readJsonBody } from "@/lib/http/json-body";
 import { repositoryProfileSavePayloadSchema } from "@/lib/repo-inference/contracts";
 import {
   RepositoryProfileError,
@@ -32,21 +33,12 @@ export async function PUT(request: Request, context: RouteContext) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-
-  const parsed = repositoryProfileSavePayloadSchema.safeParse(body);
-
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid repository profile payload." },
-      { status: 400 },
-    );
-  }
+  const parsed = await readJsonBody(
+    request,
+    repositoryProfileSavePayloadSchema,
+    "Invalid repository profile payload.",
+  );
+  if (!parsed.ok) return parsed.response;
 
   try {
     const admin = createSupabaseAdminClient();

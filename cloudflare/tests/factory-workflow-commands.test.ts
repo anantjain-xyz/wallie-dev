@@ -33,7 +33,6 @@ const admitted = {
   resultId,
   transitionId,
   targetOccurrenceId,
-  nextNodeId: "checkpoint",
 };
 const resultRef = "policy:" + policyRevisionId;
 const graph = serializeFactoryDefinition({
@@ -235,7 +234,7 @@ it.each(["result", "transition"] as const)(
   },
 );
 
-it("reports the retained result and blocked successor before and after a restart at the visit limit", async () => {
+it("reports the retained result before and after a restart at the visit limit", async () => {
   const { admin, requests } = policyFixture({
     admissionConflict: {
       details: "workflow_visit_limit_exhausted",
@@ -246,7 +245,6 @@ it("reports the retained result and blocked successor before and after a restart
     status: "terminal",
     resultId,
     outcome: "succeeded",
-    successorBlocked: "workflow_visit_limit_exhausted",
   };
   await expect(executeFactoryWorkflowOccurrence(admin, pin)).resolves.toEqual(blocked);
   await expect(executeFactoryWorkflowOccurrence(admin, pin)).resolves.toEqual(blocked);

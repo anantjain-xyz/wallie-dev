@@ -24,7 +24,7 @@ import {
   type BrowserEvidenceReceipt,
   type BrowserVideoRecord,
 } from "./browser-evidence-contracts";
-import { EvidenceDisclosureButton } from "./evidence-disclosure-button";
+import { EvidenceSection } from "./evidence-section";
 
 const videoFailure = {
   runtime_unavailable: "The trusted recording runtime was unavailable.",
@@ -74,7 +74,6 @@ function recordingLink(artifactLinkQuery: string | undefined, anchor: string) {
 }
 
 export function BrowserVideoInspector(scope: BrowserEvidenceInspectorProps) {
-  const sectionId = useId();
   const side = scope.trial?.side;
   const locationHash = useBrowserEvidenceHash();
   const hash = browserEvidenceHashForScope(locationHash, side);
@@ -107,73 +106,46 @@ export function BrowserVideoInspector(scope: BrowserEvidenceInspectorProps) {
   }, [locationHash, linkedRecording]);
 
   return (
-    <section className={scope.trial ? "mt-2 min-w-0" : "@container min-w-0"}>
-      <EvidenceDisclosureButton
-        controls={sectionId}
-        expanded={expanded}
-        standalone={Boolean(scope.trial)}
-        onClick={() => {
-          setOpen(!expanded);
-          if (expanded) setDismissedHash(hash);
-          reset();
-        }}
-      >
-        Browser recordings
-      </EvidenceDisclosureButton>
-      <div
-        id={sectionId}
-        hidden={!expanded}
-        className={scope.trial ? "mt-3 min-w-0" : "min-w-0 px-1.5 pt-1 pb-3"}
-      >
-        {expanded && result === null ? (
-          <p role="status" className="text-sm text-muted">
-            Loading recording evidence…
-          </p>
-        ) : null}
-        {expanded && result === "unavailable" ? (
-          <div className="space-y-2">
-            <p role="status" className="text-sm text-muted">
-              Recording evidence is unavailable.
-            </p>
-            <Button type="button" className="ui-button min-h-11" onClick={retry}>
-              Retry recordings
-            </Button>
-          </div>
-        ) : null}
-        {expanded && Array.isArray(result) && target && !linkedRecording ? (
-          <p role="status" className="text-sm text-muted">
-            The linked recording or capture time is unavailable.
-          </p>
-        ) : null}
-        {expanded && Array.isArray(result) && !target && !recordings.length ? (
-          <p role="status" className="text-sm text-muted">
-            No recordings were captured for this run.
-          </p>
-        ) : null}
-        {expanded && evidence && recordings.length ? (
-          <ul
-            aria-label="Browser recordings"
-            className="ui-sheet min-w-0 divide-y divide-border px-3"
-          >
-            {recordings.map((record, index) => (
-              <RecordingReceipt
-                key={record.key}
-                record={record}
-                evidence={evidence}
-                scope={scope}
-                number={index + 1}
-                citationAnchor={
-                  linkedRecording === record && target?.citation ? locationHash.slice(1) : undefined
-                }
-                offsetMs={linkedRecording === record ? target?.offsetMs : undefined}
-                findingHash={linkedRecording === record ? hash : undefined}
-                onReselectFinding={() => setDismissedHash("")}
-              />
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </section>
+    <EvidenceSection
+      expanded={expanded}
+      listLabel="Browser recordings"
+      loadingText="Loading recording evidence…"
+      messages={[
+        target !== null &&
+          !linkedRecording &&
+          "The linked recording or capture time is unavailable.",
+        !target && !recordings.length && "No recordings were captured for this run.",
+      ]}
+      onRetry={retry}
+      onToggle={() => {
+        setOpen(!expanded);
+        if (expanded) setDismissedHash(hash);
+        reset();
+      }}
+      result={result}
+      retryText="Retry recordings"
+      standalone={Boolean(scope.trial)}
+      title="Browser recordings"
+      unavailableText="Recording evidence is unavailable."
+    >
+      {evidence && recordings.length
+        ? recordings.map((record, index) => (
+            <RecordingReceipt
+              key={record.key}
+              record={record}
+              evidence={evidence}
+              scope={scope}
+              number={index + 1}
+              citationAnchor={
+                linkedRecording === record && target?.citation ? locationHash.slice(1) : undefined
+              }
+              offsetMs={linkedRecording === record ? target?.offsetMs : undefined}
+              findingHash={linkedRecording === record ? hash : undefined}
+              onReselectFinding={() => setDismissedHash("")}
+            />
+          ))
+        : null}
+    </EvidenceSection>
   );
 }
 

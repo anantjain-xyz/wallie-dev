@@ -12,6 +12,7 @@ import {
 } from "@/lib/repo-inference/server";
 import {
   CURRENT_WALLIE_SKILL_VERSION,
+  mapRepositoryOnboardingRow,
   type RepositoryOnboardingState,
 } from "@/lib/repo-onboarding/contracts";
 import {
@@ -43,19 +44,7 @@ type RepositoryRow = Pick<
 
 type InstallationRow = Pick<Tables<"github_installations">, "installation_id">;
 
-type OnboardingRow = {
-  conflict_report: unknown;
-  github_repository_id: string;
-  installed_skill_hash: string | null;
-  installed_skill_version: number | null;
-  last_error: string | null;
-  setup_branch_name: string | null;
-  setup_pr_number: number | null;
-  setup_pr_state: string | null;
-  setup_pr_url: string | null;
-  status: RepositoryOnboardingState["status"];
-  updated_at: string | null;
-};
+type OnboardingRow = Tables<"repository_onboarding_status">;
 
 type GitRefResponse = {
   object: { sha: string };
@@ -108,22 +97,6 @@ export type StartRepositoryOnboardingResult = {
 export type MarkRepositoryOnboardingReadyResult = {
   onboarding: RepositoryOnboardingState;
 };
-
-function mapOnboardingRow(
-  row: OnboardingRow | null,
-  repositoryId: string,
-): RepositoryOnboardingState {
-  const conflictReport = Array.isArray(row?.conflict_report) ? row.conflict_report : [];
-  return {
-    conflictReport: conflictReport as RepositoryOnboardingState["conflictReport"],
-    githubRepositoryId: repositoryId,
-    installedSkillVersion: row?.installed_skill_version ?? null,
-    setupPrNumber: row?.setup_pr_number ?? null,
-    setupPrUrl: row?.setup_pr_url ?? null,
-    status: row?.status ?? "not_set_up",
-    updatedAt: row?.updated_at ?? null,
-  };
-}
 
 function safeBranchSegment(value: string): string {
   return (
@@ -265,7 +238,7 @@ async function upsertOnboardingState(
     .single();
 
   throwOnboardingWriteError(error);
-  return mapOnboardingRow(data as OnboardingRow, input.repositoryId);
+  return mapRepositoryOnboardingRow(data as OnboardingRow, input.repositoryId);
 }
 
 /**
@@ -421,7 +394,9 @@ async function refreshSetupPullRequest(input: {
     });
     throwOnboardingWriteError(finishError);
   }
-  return { onboarding: mapOnboardingRow(await loadOnboardingRow(input), input.repositoryId) };
+  return {
+    onboarding: mapRepositoryOnboardingRow(await loadOnboardingRow(input), input.repositoryId),
+  };
 }
 
 async function cleanupCreatedSetupResources(input: {
@@ -772,7 +747,7 @@ export async function startRepositoryOnboarding(input: {
       reservedBranchName,
     }));
   const savedState = (current: OnboardingRow | null): StartRepositoryOnboardingResult => ({
-    onboarding: mapOnboardingRow(current, input.repositoryId),
+    onboarding: mapRepositoryOnboardingRow(current, input.repositoryId),
     ...(hasInFlightSetupPullRequest(current) ? { pullRequestResult: "existing" as const } : {}),
   });
   // A concurrent request is setting this repository up. Its PR may not exist yet.

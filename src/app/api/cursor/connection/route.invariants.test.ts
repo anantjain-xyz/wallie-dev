@@ -3,16 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   admin: { from: vi.fn() },
-  member: { from: vi.fn() },
   user: { id: "" },
   wakeWorker: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => mocked.admin }));
 vi.mock("@/lib/supabase/auth", () => ({ getSupabaseUserOrNull: async () => mocked.user }));
-vi.mock("@/lib/supabase/server", () => ({
-  createSupabaseServerClient: async () => mocked.member,
-}));
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() }));
 vi.mock("@/lib/worker/wake", () => ({ wakeWorker: mocked.wakeWorker }));
 
 import { DELETE, POST } from "./route";
@@ -20,7 +17,6 @@ import { DELETE, POST } from "./route";
 const uuid = (kind: number, index: number) =>
   `${kind}0000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
 const USERS = [uuid(1, 0), uuid(1, 1)];
-const WORKSPACES = [uuid(2, 0), uuid(2, 1)];
 const GENERATIONS = [uuid(3, 0), uuid(3, 1)];
 const OPEN_STATUSES = ["starting", "processing", "prompted"];
 const DB_ERROR = { message: "the database refused" };
@@ -83,28 +79,9 @@ const flowsArbitrary = fc
   )
   .map((flows) => flows.map((flow, index) => ({ ...flow, id: uuid(4, index) })));
 
-const membershipsArbitrary = fc.array(
-  fc.record({
-    id: fc.uuid(),
-    is_active: fc.boolean(),
-    user_id: fc.constantFrom(...USERS),
-    workspace_id: fc.constantFrom(...WORKSPACES),
-  }),
-  { maxLength: 6 },
-);
-
 function openFlows(tables: Tables, userId: string) {
   return tables.cursor_auth_flows.filter(
     (flow) => flow.user_id === userId && OPEN_STATUSES.includes(String(flow.status)),
-  );
-}
-
-function connect(workspaceId?: string) {
-  return POST(
-    new Request("http://localhost/api/cursor/connection", {
-      body: JSON.stringify({ workspaceId }),
-      method: "POST",
-    }),
   );
 }
 
@@ -165,7 +142,7 @@ describe("/api/cursor/connection", () => {
             ),
           );
 
-          const response = await connect();
+          const response = await POST();
 
           expect(response.status).toBe(cancelFails ? 500 : 202);
           expect(mocked.wakeWorker).toHaveBeenCalledTimes(cancelFails ? 0 : 1);
@@ -174,38 +151,6 @@ describe("/api/cursor/connection", () => {
           } else {
             expect(openFlows(tables, userId)).toHaveLength(1);
           }
-        },
-      ),
-    );
-  });
-
-  // Fix: 323899aa (#1148)
-  it("answers 404 for a workspace only when the membership lookup succeeds and finds no active membership", async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.constantFrom(...USERS),
-        fc.constantFrom(...WORKSPACES),
-        membershipsArbitrary,
-        fc.boolean(),
-        async (userId, workspaceId, members, lookupFails) => {
-          mocked.user = { id: userId };
-          const tables: Tables = { cursor_auth_flows: [], workspace_members: members };
-          mocked.member.from.mockImplementation(
-            fakeClient(
-              tables,
-              lookupFails ? { operation: "select", table: "workspace_members" } : null,
-            ),
-          );
-          mocked.admin.from.mockImplementation(fakeClient(tables));
-
-          const response = await connect(workspaceId);
-
-          const isMember = members.some(
-            (member) =>
-              member.is_active && member.user_id === userId && member.workspace_id === workspaceId,
-          );
-          expect(response.status).toBe(lookupFails ? 500 : isMember ? 202 : 404);
-          expect(tables.cursor_auth_flows).toHaveLength(!lookupFails && isMember ? 1 : 0);
         },
       ),
     );

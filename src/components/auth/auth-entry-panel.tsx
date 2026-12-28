@@ -126,7 +126,6 @@ export function AuthEntryPanel({
                 className="grid gap-4"
                 feedback={feedback}
                 pendingLabel={isSignUp ? "Sending email…" : "Sending sign-in email…"}
-                showCaptchaNotice={false}
                 submitLabel={isSignUp ? "Continue with email" : "Send sign-in email"}
               >
                 <input type="hidden" name="next" value={next} />

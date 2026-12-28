@@ -5,6 +5,7 @@ import {
   trialEvidenceMediaSideSchema,
 } from "@/lib/factory-benchmarks/trial-evidence-contracts";
 import { factoryResponseHeaders as headers } from "@/lib/factories/route-context";
+import { exportAttachmentHeaders } from "@/lib/run-exports/access";
 
 import {
   comparisonBadRequest,
@@ -48,15 +49,8 @@ export async function GET(request: Request, { params }: { params: Promise<Params
       );
     }
     const extension = asset.kind === "video" ? ".webm" : ".png";
-    const filename = 'attachment; filename="evidence-' + assetId + extension + '"';
     return new Response(asset.result.bytes, {
-      headers: {
-        ...headers,
-        "Content-Type": asset.contentType,
-        "Content-Disposition": filename,
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
-      },
+      headers: exportAttachmentHeaders(`evidence-${assetId}${extension}`, asset.contentType),
     });
   } catch (error) {
     return comparisonFailure(error, "Could not load the trial evidence asset.");

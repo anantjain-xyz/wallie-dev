@@ -45,7 +45,10 @@ const send = (fetcher: typeof fetch) =>
       channelId,
       threadTs,
       correlationId,
-      message: { text: "Status from the test fixture" },
+      message: {
+        text: "Status from the test fixture",
+        blocks: [{ type: "section", text: { type: "mrkdwn", text: "Status" } }],
+      },
       originalWriteAuthorizedAt: new Date(now - 60_000).toISOString(),
       deadlineAt: new Date(now + 60_000).toISOString(),
       fetcher,

@@ -1,6 +1,4 @@
-import { z } from "zod";
-
-import { createWorkflowAuthoring, listWorkflowAuthoring } from "@/lib/factory-workflows/authoring";
+import { createWorkflowAuthoring } from "@/lib/factory-workflows/authoring";
 import { createWorkflowAuthoringSchema } from "@/lib/factory-workflows/authoring-contracts";
 import {
   readWorkflowAuthoringCommand,
@@ -11,30 +9,6 @@ import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type Context = { params: Promise<{ workspaceId: string; factoryId: string }> };
-const querySchema = z.strictObject({ afterId: z.string().uuid().toLowerCase().optional() });
-
-export async function GET(request: Request, { params }: Context) {
-  const query = new URL(request.url).searchParams;
-  const selection = querySchema.safeParse(Object.fromEntries(query));
-  if (!selection.success || query.size !== new Set(query.keys()).size) {
-    return workflowAuthoringResponse({ error: "Invalid workflow list request." }, 400);
-  }
-  try {
-    const context = await resolveFactoryRouteContext(params);
-    if (!context.ok) return context.response;
-    const result = await listWorkflowAuthoring(
-      context.access.supabase,
-      context,
-      selection.data.afterId,
-    );
-    return result
-      ? workflowAuthoringResponse(result)
-      : workflowAuthoringResponse({ error: "Workflow configuration unavailable." }, 404);
-  } catch (error) {
-    return workflowAuthoringError(error);
-  }
-}
-
 export async function POST(request: Request, { params }: Context) {
   try {
     const context = await resolveFactoryRouteContext(params);

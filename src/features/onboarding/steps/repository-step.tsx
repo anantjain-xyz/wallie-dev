@@ -3,10 +3,9 @@
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
+import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
-import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import { onboardingWorkspaceActionError } from "@/features/onboarding/verification-presentation";
@@ -14,7 +13,12 @@ import {
   RepositoryProfileEditor,
   RepositorySwitchDialog,
 } from "@/features/repository-profile/repository-profile-editor";
-import { useRepositorySetupActions } from "@/features/repositories/repository-setup-controls";
+import {
+  applySavedRepositoryProfile,
+  initialProfileDraft,
+  saveRepositoryProfileRequest,
+  selectedRepositoryFromData,
+} from "@/features/repository-profile/saved-profile";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
@@ -47,7 +51,7 @@ export default function RepositoryAnalysisStep({
   onStepActionStateChange,
 }: OnboardingStepProps) {
   useReportStepActionState(onStepActionStateChange, repositoryStepActionState(data));
-  const selectedRepository = selectedRepositoryFromData(data);
+  const selectedRepository = activeRepositoryFromData(data);
   const [profileAction, setProfileAction] = useState<"analyzing" | "saving" | "selecting" | null>(
     null,
   );
@@ -169,23 +173,11 @@ export default function RepositoryAnalysisStep({
 
     const fallback = "Couldn’t save the setup commands. Try again.";
     try {
-      const response = await fetch(`/api/workspaces/${data.workspace.id}/repository-profile`, {
-        body: JSON.stringify({
-          buildCommand: profileDraft.buildCommand,
-          envKeySuggestions: profileDraft.envKeySuggestions,
-          frameworkHints: profileDraft.frameworkHints,
-          githubRepositoryId: repositoryId,
-          inferenceConfidence: profileDirty ? "manual" : profileDraft.inferenceConfidence,
-          inferenceSources: profileDraft.inferenceSources,
-          installCommand: profileDraft.installCommand,
-          languageHints: profileDraft.languageHints,
-          packageManager: profileDraft.packageManager,
-          setupNotes: profileDraft.setupNotes,
-          testCommand: profileDraft.testCommand,
-        }),
-        headers: { "content-type": "application/json" },
-        method: "PUT",
-      });
+      const response = await saveRepositoryProfileRequest(
+        data.workspace.id,
+        profileDraft,
+        profileDirty,
+      );
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
         setProfileError({
@@ -205,11 +197,7 @@ export default function RepositoryAnalysisStep({
         throw new Error("Missing saved profile");
       }
       onDataChange((currentData) =>
-        applySavedRepositoryProfileToData(
-          currentData,
-          body.profile,
-          body.latestSandboxCapabilityCheck,
-        ),
+        applySavedRepositoryProfile(currentData, body.profile, body.latestSandboxCapabilityCheck),
       );
       if (selectedRepositoryIdRef.current === repositoryId) {
         setProfileDraft(body.profile);
@@ -307,7 +295,7 @@ export default function RepositoryAnalysisStep({
           title="Wallie skills"
         >
           {selectedRepository ? (
-            <RepositorySkillsActions
+            <WallieSkillsActions
               // A new repository starts with closed dialogs and no pending result.
               key={selectedRepository.id}
               canManage={
@@ -426,94 +414,8 @@ export default function RepositoryAnalysisStep({
   );
 }
 
-/** Wallie skills for the selected repository; owns the setup actions so they stay mounted. */
-function RepositorySkillsActions({
-  canManage,
-  emphasis,
-  message,
-  onChange,
-  onMessage,
-  onPendingChange,
-  repository,
-  workspaceId,
-}: {
-  canManage: boolean;
-  emphasis: "prepare" | null;
-  message: FlashMessage | null;
-  onChange: OnboardingStepProps["onRepositoryOnboardingChange"];
-  onMessage: (message: FlashMessage | null) => void;
-  onPendingChange: (pending: boolean) => void;
-  repository: WorkspaceGitHubRepository;
-  workspaceId: string;
-}) {
-  const [confirmManual, setConfirmManual] = useState(false);
-  const actions = useRepositorySetupActions({
-    onChange,
-    onConfirmedReady: () => setConfirmManual(false),
-    onPendingChange,
-    setMessage: onMessage,
-    workspaceId,
-  });
-  return (
-    <WallieSkillsActions
-      actions={actions}
-      canManage={canManage}
-      confirmManual={confirmManual}
-      emphasis={emphasis}
-      message={message}
-      onConfirmManualChange={setConfirmManual}
-      repository={repository}
-    />
-  );
-}
-
-export function applySavedRepositoryProfileToData(
-  currentData: WorkspaceOnboardingData,
-  profile: RepositoryProfileState,
-  latestSandboxCapabilityCheck: SandboxCapabilityCheckState | null,
-): WorkspaceOnboardingData {
-  const github: WorkspaceGitHubData = {
-    ...currentData.github,
-    primaryProfile: profile,
-    repositories: currentData.github.repositories.map((repository) => ({
-      ...repository,
-      profile:
-        repository.id === profile.githubRepositoryId
-          ? profile
-          : repository.profile
-            ? { ...repository.profile, isPrimary: false }
-            : null,
-    })),
-  };
-  return {
-    ...currentData,
-    github,
-    setupHealth: {
-      ...currentData.setupHealth,
-      latestSandboxCapabilityCheck,
-      ...buildRepositorySetupHealth(github, currentData.onboarding.selectedGithubRepositoryId),
-    },
-  };
-}
-
-function selectedRepositoryFromData(data: WorkspaceOnboardingData) {
-  const selectedRepositoryId =
-    data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
-  if (!selectedRepositoryId) return null;
-  // An archived selection can't be set up, so the step asks for a repository again.
-  return (
-    data.github.repositories.find(
-      (repository) => repository.id === selectedRepositoryId && !repository.isArchived,
-    ) ?? null
-  );
-}
-
-function initialProfileDraft(
-  selectedRepository: WorkspaceGitHubRepository | null,
-  primaryProfile: RepositoryProfileState | null,
-) {
-  if (!selectedRepository) return null;
-  if (selectedRepository.profile) return selectedRepository.profile;
-  if (primaryProfile?.githubRepositoryId === selectedRepository.id) return primaryProfile;
-  return null;
+// An archived selection can't be set up, so the step asks for a repository again.
+function activeRepositoryFromData(data: WorkspaceOnboardingData) {
+  const repository = selectedRepositoryFromData(data);
+  return repository?.isArchived ? null : repository;
 }

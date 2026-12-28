@@ -28,6 +28,9 @@ insert into public.workspace_members(id, workspace_id, user_id, kind, role, is_a
   (pg_temp.id(5), pg_temp.id(101), pg_temp.id(5), 'human', 'member', true),
   (pg_temp.id(4), pg_temp.id(102), pg_temp.id(4), 'human', 'owner', true),
   (pg_temp.id(6), pg_temp.id(102), pg_temp.id(1), 'human', 'member', true);
+-- Joining gives each member a default bot (bot_default_on_join.sql). Without it,
+-- create_bot provisions the default bot itself, as covered here.
+delete from public.bots where workspace_id in (pg_temp.id(101), pg_temp.id(102));
 
 -- Bot ids by label, readable by every role the test switches to.
 create temp table named_bots(label text primary key, bot_id uuid not null);

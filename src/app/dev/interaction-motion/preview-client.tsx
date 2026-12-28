@@ -16,7 +16,7 @@ import {
   SessionExecutionProvider,
   usePublishExecution,
 } from "@/features/sessions/detail/execution-summary";
-import { SessionExecutionSummary } from "@/features/sessions/detail/session-execution-summary";
+import { SessionStageStatus } from "@/features/sessions/detail/session-stage-status";
 import type { SessionPhaseStatus } from "@/features/sessions/types";
 
 const stages = [
@@ -61,7 +61,6 @@ function InteractionMotionContent({
   usePublishExecution({
     sessionId: "preview",
     run: undefined,
-    connection: "live",
     nowMs: Date.parse(initialNow),
     stallTimeoutMs: 60000,
   });
@@ -100,7 +99,6 @@ function InteractionMotionContent({
       }
       initialFormattedArtifactKey={artifactBodyCacheKey("preview", "build", version, artifactId)}
       initialNow={initialNow}
-      isDrafting={false}
       isAwaitingReview={phaseStatus === "awaiting_review"}
       latestArtifact={{
         id: artifactId,
@@ -167,14 +165,14 @@ function InteractionMotionContent({
         </>
       ) : null}
       <StageTimeline timeline={timeline} selectedStageSlug={selected} onSelect={setSelected} />
-      <SessionExecutionSummary
-        sessionId="preview"
-        stageId="build"
-        stageName="Build"
-        phaseStatus={phaseStatus}
-        archivedAt={archivedAt}
-        initialNow={initialNow}
-      />
+      {phaseStatus === "approved" ? null : (
+        <SessionStageStatus
+          sessionId="preview"
+          stageId="build"
+          stageName="Build"
+          phaseStatus={phaseStatus}
+        />
+      )}
       <SessionCompletionSummary session={{ phaseStatus, pullRequests: [] }} />
       {referenceMode ? (
         <SessionStageWorkspace

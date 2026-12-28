@@ -31,11 +31,9 @@ type FlowResponse = {
 export function CursorConnectionPanel({
   initialStatus,
   onStatusChange,
-  workspaceId,
 }: {
   initialStatus?: CursorConnectionStatus;
   onStatusChange?: (status: CursorConnectionStatus) => void;
-  workspaceId?: string;
 }) {
   const { check, receiveExternalStatus, refresh, status, updateStatus } = useProviderAccessStatus(
     endpoint,
@@ -161,14 +159,7 @@ export function CursorConnectionPanel({
     setNotice(null);
     try {
       const data = await withAccessDeadline(async (signal) =>
-        readProviderJson<FlowResponse>(
-          await fetch(endpoint, {
-            body: JSON.stringify({ workspaceId }),
-            headers: { "Content-Type": "application/json" },
-            method: "POST",
-            signal,
-          }),
-        ),
+        readProviderJson<FlowResponse>(await fetch(endpoint, { method: "POST", signal })),
       );
       if (!data.flowId || !activeStatuses.includes(data.status)) throw new Error();
       setFlow(data);

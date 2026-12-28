@@ -11,19 +11,18 @@ import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft"
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { dateFormatter, InlineActionMessage } from "@/features/settings/settings-ui";
-import { useApiAction } from "@/features/settings/use-api-action";
+import {
+  LINEAR_KEY_ACCEPTED,
+  useLinearKeyActions,
+} from "@/features/settings/use-linear-key-actions";
 import { workspaceIntegrationsPath } from "@/lib/routes";
-import type {
-  UpsertWorkspaceSecretResponse,
-  WorkspaceSecretPreview,
-} from "@/lib/secrets/contracts";
+import type { WorkspaceSecretPreview } from "@/lib/secrets/contracts";
 
 import { linearStepActionState, type LinearKeyCheck } from "./action-states";
 import type { OnboardingStepProps } from "./types";
 
 /** Linear's personal API key page (Settings → Account → Security & access). */
 const LINEAR_API_KEYS_URL = "https://linear.app/settings/account/security";
-const keyAccepted = "Linear accepted the API key.";
 
 /**
  * The Linear step: save a workspace API key and test it. Issues route with the workspace's
@@ -44,59 +43,18 @@ export default function LinearStep({
   const savedSecret = data.linearSecret ?? savedPreview;
   const keyPresent = data.setupHealth.linearKey.configured || Boolean(savedSecret);
 
-  const testKey = useApiAction<{ ok: true }, [afterSave: boolean]>({
-    call: () =>
-      fetch(`/api/linear/test-connection?workspaceId=${encodeURIComponent(workspaceId)}`, {
-        method: "POST",
-      }),
-    errorText: (_error, [afterSave]) =>
-      afterSave
-        ? "Key saved, but Wallie couldn’t verify it with Linear. Check the key or test again."
-        : "Wallie couldn’t verify the key with Linear. Check the key or test again.",
-    safeError: {
-      messages: {
-        "Set LINEAR_API_KEY in workspace secrets first.":
-          "Save a Linear API key before testing the connection.",
-      },
-    },
-    onError: (message, _error, [afterSave]) => {
-      setKeyCheck("failed");
-      if (afterSave && !message.startsWith("Key saved")) {
-        setFeedback({ kind: "error", text: `Key saved. ${message}` });
-      }
-    },
-    onSuccess: (payload) => {
-      if (payload.ok !== true) throw new Error("Missing Linear verification result");
-      setKeyCheck("passed");
-    },
-    setFlashMessage: setFeedback,
-    successText: keyAccepted,
-  });
-
-  const saveKey = useApiAction<UpsertWorkspaceSecretResponse, [string]>({
-    call: (value) =>
-      fetch("/api/secrets", {
-        body: JSON.stringify({ key: "LINEAR_API_KEY", value, workspaceId }),
-        headers: { "Content-Type": "application/json" },
-        method: "POST",
-      }),
-    errorText: "Couldn’t save the Linear API key. Try again.",
-    safeError: {
-      unconfirmed:
-        "Couldn’t confirm the key was saved. Refresh and check the saved key before trying again.",
-    },
-    onSuccess: async (payload) => {
-      if (payload.secret?.key !== "LINEAR_API_KEY") throw new Error("Missing Linear key receipt");
+  const { saveKey, testKey } = useLinearKeyActions({
+    onSaved: async (secret) => {
       // A key saved on this visit counts only once Linear accepts it.
       setKeyCheck("untested");
       setDraft("");
       setReplacing(false);
-      setSavedPreview(payload.secret);
+      setSavedPreview(secret);
       await onRefresh("linear:key");
-      await testKey.run(true);
     },
-    setFlashMessage: setFeedback,
-    successText: null,
+    onTested: setKeyCheck,
+    setFeedback,
+    workspaceId,
   });
 
   const busy = saveKey.isBusy || testKey.isBusy;
@@ -233,13 +191,13 @@ export default function LinearStep({
         </div>
       ) : null}
 
-      {feedback?.kind === "success" && feedback.text === keyAccepted ? (
+      {feedback?.kind === "success" && feedback.text === LINEAR_KEY_ACCEPTED ? (
         <div
           className="type-secondary flex flex-wrap items-center gap-2 rounded-content bg-success-soft p-2 text-success"
           role="status"
         >
           <ConnectionEvidence label="Test passed" state="checked" />
-          <span>{keyAccepted}</span>
+          <span>{LINEAR_KEY_ACCEPTED}</span>
         </div>
       ) : (
         <InlineActionMessage message={feedback} />

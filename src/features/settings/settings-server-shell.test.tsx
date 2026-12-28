@@ -95,7 +95,6 @@ function initialData(canManage = true) {
 const setupData = () =>
   Promise.resolve({
     agentConfig: { agent_provider: "codex" },
-    workspaceMembers: [],
   } as never) as Promise<SettingsSetupData>;
 
 function rejected(label: string) {
@@ -145,7 +144,7 @@ function members(
   return createElement(WorkspaceMemberSettings, {
     initialData: initialData(canManage),
     invitations: Promise.resolve({ asOf: 0, invitations: [] }),
-    setup: setupData(),
+    members: Promise.resolve([]),
     ...overrides,
   });
 }
@@ -385,7 +384,7 @@ describe("Workspace → Usage & retention sections", () => {
 describe("Workspace → Members sections", () => {
   it.each([
     ["invitations", "invitations", ["Workspace members island"]],
-    ["active members", "setup", ["No pending invitations"]],
+    ["active members", "members", ["No pending invitations"]],
   ] as const)("isolates failure of %s from the other reads", async (label, key, healthy) => {
     const html = await renderStream(members(true, { [key]: rejected(label) }));
     expect(html).toContain('id="members"');
@@ -396,8 +395,8 @@ describe("Workspace → Members sections", () => {
   });
 
   it("keeps the Members heading and anchor while the subsections load", async () => {
-    const setup = Promise.withResolvers<SettingsSetupData>();
-    const stream = await renderToReadableStream(members(true, { setup: setup.promise }));
+    const roster = Promise.withResolvers<[]>();
+    const stream = await renderToReadableStream(members(true, { members: roster.promise }));
     const reader = stream.getReader();
     try {
       // React holds the rest of the shell until the pending data settles, so only
@@ -408,7 +407,7 @@ describe("Workspace → Members sections", () => {
       expect(html).toContain(">Members<");
       expect(html.replaceAll(/<!--.*?-->/g, "")).toContain("Loading active members");
     } finally {
-      setup.resolve(await setupData());
+      roster.resolve([]);
       try {
         while (!(await reader.read()).done) continue;
       } finally {

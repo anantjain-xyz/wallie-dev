@@ -91,6 +91,7 @@ describe("rate-limit", () => {
     expect(response!.headers.get("Retry-After")).toBe(String(result.retryAfterSeconds));
     expect(response!.headers.get("X-RateLimit-Limit")).toBe(String(cap));
     expect(response!.headers.get("X-RateLimit-Remaining")).toBe("0");
+    expect(response!.headers.get("Cache-Control")).toBe("private, no-store");
 
     const body = (await response!.json()) as { error: string; retryAfterSeconds: number };
     expect(body.error).toMatch(/rate limit/i);

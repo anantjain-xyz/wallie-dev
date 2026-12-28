@@ -1,7 +1,4 @@
-import {
-  factoryResponseHeaders as headers,
-  resolveFactoryRouteContext,
-} from "@/lib/factories/route-context";
+import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
 import { isSameOriginFactoryOAuthPost } from "@/lib/factory-oauth/browser-auth";
 import { factoryImprovementAdoptionCommandSchema } from "@/lib/factory-proposals/adoption-contracts";
 import {
@@ -9,7 +6,8 @@ import {
   readFactoryImprovementAdoption,
 } from "@/lib/factory-proposals/adoption-server";
 import { readFactoryImprovementPublication } from "@/lib/factory-proposals/publication-server";
-import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { readPrivateCommand } from "@/lib/http/private-command";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -24,7 +22,8 @@ export async function GET(request: Request, context: ProposalRevisionRouteContex
 }
 
 export async function POST(request: Request, context: ProposalRevisionRouteContext) {
-  if (!isSameOriginFactoryOAuthPost(request)) return failure("Send this request from Wallie.", 403);
+  if (!isSameOriginFactoryOAuthPost(request))
+    return privateError("Send this request from Wallie.", 403);
   return handleRequest(request, context, "adopt");
 }
 
@@ -33,11 +32,11 @@ async function handleRequest(
   { params }: ProposalRevisionRouteContext,
   action: "read" | "adopt",
 ) {
-  if (new URL(request.url).search) return failure("Unexpected adoption query.", 400);
+  if (new URL(request.url).search) return privateError("Unexpected adoption query.", 400);
   try {
     const revision = proposalRevisionScopeSchema.safeParse(await params);
     if (!revision.success)
-      return failure("Provide a valid improvement proposal and revision ID.", 400);
+      return privateError("Provide a valid improvement proposal and revision ID.", 400);
     const context = await resolveFactoryRouteContext(params);
     if (!context.ok) return context.response;
     const actorUserId = context.access.user.id;
@@ -54,40 +53,34 @@ async function handleRequest(
         readFactoryImprovementPublication(privilegedScope),
         readFactoryImprovementAdoption(privilegedScope),
       ]);
-      return Response.json({ publication, adoption }, { headers });
+      return privateJson({ publication, adoption });
     }
 
     const limit = await enforceRateLimit(
       "improvementProposals",
       `${context.workspaceId}:${actorUserId}`,
     );
-    if (limit.response) {
-      limit.response.headers.set("Cache-Control", headers["Cache-Control"]);
-      return limit.response;
-    }
-    const raw = await readBoundedJsonBody(request, maxRequestBytes);
-    if (!raw.ok) {
-      if (raw.code === "unsupported_media_type")
-        return failure("Send a JSON adoption command.", 415);
-      if (raw.code === "request_too_large")
-        return failure("The adoption command is too large.", 413);
-      return failure("Send a valid adoption command.", 400);
-    }
-    const command = factoryImprovementAdoptionCommandSchema.safeParse(raw.body);
-    if (!command.success) return failure("Send a valid adoption command.", 400);
+    if (limit.response) return limit.response;
+    const command = await readPrivateCommand(
+      request,
+      factoryImprovementAdoptionCommandSchema,
+      maxRequestBytes,
+      {
+        tooLarge: "The adoption command is too large.",
+        notJson: "Send a JSON adoption command.",
+        invalid: "Send a valid adoption command.",
+      },
+    );
+    if (!command.ok) return command.response;
 
     const result = await adoptFactoryImprovement(
       { ...scope, client: createSupabaseAdminClient() },
       command.data,
     );
-    return Response.json(result, { status: result.replay ? 200 : 201, headers });
+    return privateJson(result, result.replay ? 200 : 201);
   } catch (error) {
     return adoptionFailure(error);
   }
-}
-
-function failure(error: string, status: number) {
-  return Response.json({ error }, { status, headers });
 }
 
 function adoptionFailure(error: unknown) {
@@ -96,29 +89,29 @@ function adoptionFailure(error: unknown) {
     code === "PT502" ||
     (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))
   ) {
-    return failure(
+    return privateError(
       "Could not finish verifying the reviewed configuration. Retry the same proposal revision.",
       502,
     );
   }
   switch (code) {
     case "42501":
-      return failure("You do not have permission to adopt this improvement.", 403);
+      return privateError("You do not have permission to adopt this improvement.", 403);
     case "P0002":
-      return failure("The proposal revision or its publication is unavailable.", 404);
+      return privateError("The proposal revision or its publication is unavailable.", 404);
     case "P0011":
     case "PT409":
-      return failure(
+      return privateError(
         "The proposal, active base, or reviewed merge changed. Reload and review the current details before retrying.",
         409,
       );
     case "22023":
     case "PT422":
-      return failure(
+      return privateError(
         "Adoption requires qualified comparisons and a human-reviewed GitHub merge.",
         422,
       );
     default:
-      return failure("Could not process improvement adoption.", 500);
+      return privateError("Could not process improvement adoption.", 500);
   }
 }

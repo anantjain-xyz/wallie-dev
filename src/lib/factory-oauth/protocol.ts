@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { factoryCommandScopesSchema } from "@/lib/factory-machine-tokens/contracts";
+import { readBoundedRequestBytes } from "@/lib/http/bounded-json-body";
 
 export const factoryOAuthHeaders = {
   "Cache-Control": "no-store",
@@ -148,37 +149,14 @@ export function parseFactoryOAuthToken(params: URLSearchParams) {
 
 export async function readFactoryOAuthForm(request: Request): Promise<URLSearchParams | null> {
   const contentType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-  const length = request.headers.get("content-length");
-  if (
-    contentType !== "application/x-www-form-urlencoded" ||
-    !request.body ||
-    (length !== null && (!/^\d+$/.test(length) || Number(length) > maxFormBytes))
-  ) {
-    return null;
-  }
-
-  const bytes = new Uint8Array(maxFormBytes);
-  const reader = request.body.getReader();
-  let offset = 0;
+  if (contentType !== "application/x-www-form-urlencoded") return null;
+  const body = await readBoundedRequestBytes(request, maxFormBytes);
+  if (!body.ok) return null;
   try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (value.byteLength > maxFormBytes - offset) {
-        void reader.cancel().catch(() => {});
-        return null;
-      }
-      bytes.set(value, offset);
-      offset += value.byteLength;
-    }
-
-    const form = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, offset));
-    if (invalidPercentEscape.test(form)) return null;
-    return new URLSearchParams(form);
+    const form = new TextDecoder("utf-8", { fatal: true }).decode(body.bytes);
+    return invalidPercentEscape.test(form) ? null : new URLSearchParams(form);
   } catch {
     return null;
-  } finally {
-    reader.releaseLock();
   }
 }
 

@@ -6,10 +6,8 @@ import {
   factoryAuditFacetSchema,
   factoryAuditSourceSchema,
 } from "@/lib/factories/audit-contracts";
-import {
-  factoryResponseHeaders as headers,
-  resolveFactoryRouteContext,
-} from "@/lib/factories/route-context";
+import { resolveFactoryRouteContext } from "@/lib/factories/route-context";
+import { privateError, privateJson } from "@/lib/http/private-json";
 
 type RouteContext = { params: Promise<{ factoryId: string; workspaceId: string }> };
 
@@ -18,10 +16,6 @@ const querySchema = z.object({
   cursor: factoryAuditCursorTokenSchema.optional(),
   facet: factoryAuditFacetSchema.optional(),
 });
-
-function errorResponse(error: string, status: number) {
-  return Response.json({ error }, { status, headers });
-}
 
 export async function GET(request: Request, { params }: RouteContext) {
   const search = Object.fromEntries(new URL(request.url).searchParams);
@@ -33,8 +27,7 @@ export async function GET(request: Request, { params }: RouteContext) {
         ? { kind: search.sourceKind, id: search.sourceId }
         : undefined,
     );
-  if (!query.success || !source.success)
-    return errorResponse("Invalid audit history request.", 400);
+  if (!query.success || !source.success) return privateError("Invalid audit history request.", 400);
 
   try {
     const context = await resolveFactoryRouteContext(params);
@@ -53,7 +46,7 @@ export async function GET(request: Request, { params }: RouteContext) {
         .maybeSingle();
       if (membership.error) throw membership.error;
       if (membership.data?.role !== "manager") {
-        return errorResponse("Factory manager access is required to read the audit history.", 403);
+        return privateError("Factory manager access is required to read the audit history.", 403);
       }
     }
 
@@ -61,9 +54,9 @@ export async function GET(request: Request, { params }: RouteContext) {
       ...query.data,
       source: source.data,
     });
-    return Response.json(page, { headers });
+    return privateJson(page);
   } catch (error) {
-    if (error instanceof FactoryAuditCursorError) return errorResponse(error.message, 400);
-    return errorResponse("Could not load factory audit history.", 500);
+    if (error instanceof FactoryAuditCursorError) return privateError(error.message, 400);
+    return privateError("Could not load factory audit history.", 500);
   }
 }

@@ -11,40 +11,21 @@ import {
   emailCodeAuthCookieOptions,
   normalizeEmailCodeAddress,
 } from "@/lib/auth-email-code-cookie";
-import { type AuthEntryMode, loginPath, signupPath } from "@/lib/routes";
+import { type AuthEntryMode, authEntryPath } from "@/lib/routes";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { sanitizeAuthSessionNext } from "@/lib/workspace-return-path";
 
 const EMAIL_CODE_PATTERN = /^\d{6}$/;
 
-function getEntryPath(
-  next: string,
-  mode: AuthEntryMode,
-  params: Record<string, string | undefined>,
-) {
-  // The sign-up code form posts `mode=signup`; keep it so a retry shows the same entry.
-  const basePath = mode === "signup" ? signupPath(next) : loginPath(next);
-  const searchParams = new URLSearchParams();
-  const separator = basePath.includes("?") ? "&" : "?";
-
-  for (const [key, value] of Object.entries(params)) {
-    if (value) {
-      searchParams.set(key, value);
-    }
-  }
-
-  return `${basePath}${separator}${searchParams.toString()}`;
-}
-
 function redirectToEntry(
   request: NextRequest,
   next: string,
   mode: AuthEntryMode,
-  params: Record<string, string | undefined>,
+  params: Record<string, string>,
   email?: string,
 ) {
-  const response = NextResponse.redirect(new URL(getEntryPath(next, mode, params), request.url), {
+  const response = NextResponse.redirect(new URL(authEntryPath(next, mode, params), request.url), {
     status: 303,
   });
 
@@ -68,16 +49,6 @@ function redirectToAuthenticatedPath(request: NextRequest, redirectTarget: strin
   return response;
 }
 
-function getEmailCodeToken(formData: FormData) {
-  const token = String(formData.get("token") ?? "").replace(/\s+/g, "");
-
-  if (token) {
-    return token;
-  }
-
-  return formData.getAll("tokenDigit").join("").replace(/\s+/g, "");
-}
-
 function getEmailCodeAddress(request: NextRequest, formData: FormData) {
   const cookieEmail = normalizeEmailCodeAddress(
     request.cookies.get(emailCodeAuthCookieName)?.value,
@@ -95,7 +66,7 @@ export async function POST(request: NextRequest) {
   const email = getEmailCodeAddress(request, formData);
   const next = sanitizeAuthSessionNext(normalizeNextPath(String(formData.get("next") ?? "")));
   const mode: AuthEntryMode = formData.get("mode") === "signup" ? "signup" : "signin";
-  const token = getEmailCodeToken(formData);
+  const token = formData.getAll("tokenDigit").join("").replace(/\s+/g, "");
 
   if (!email || !EMAIL_CODE_PATTERN.test(token)) {
     return redirectToEntry(request, next, mode, { error: "email_code_failed" }, email);

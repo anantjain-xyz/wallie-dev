@@ -41,7 +41,6 @@ const setupArbitrary = fc
         ...data.setupHealth.defaultPipeline,
         configured: false,
         stageCount: 0,
-        status: "missing",
       };
     }
     return { ...setup, data };

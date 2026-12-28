@@ -42,7 +42,7 @@ const scopeSchema = z.object({
       .min(1)
       .max(4_000)
       .refine((value) => value.trim().length > 0),
-    blocks: z.array(outboundBlock).max(50).optional(),
+    blocks: z.array(outboundBlock).max(50),
   }),
   replyTs: timestamp.optional(),
   previousCorrelationId: nonce.optional(),
@@ -200,28 +200,11 @@ function deliveryMarker(correlationId: string): string {
 
 function outboundBlocks(scope: Scope) {
   const marker = deliveryMarker(scope.correlationId);
-  const blocks = scope.message.blocks ?? [];
+  const { blocks } = scope.message;
   if (blocks.some(({ block_id }) => block_id?.startsWith("wallie-delivery-"))) return null;
-  const movable = blocks.findIndex((block) => block.type === "section" && !block.accessory);
-  if (movable >= 0) {
-    return blocks.map((block, index) =>
-      index === movable ? { ...block, block_id: marker } : block,
-    );
-  }
-
-  const characters = Array.from(scope.message.text);
-  const messageBlocks = Array.from(
-    { length: Math.ceil(characters.length / 3_000) },
-    (_, index) => ({
-      type: "section",
-      ...(index === 0 ? { block_id: marker } : {}),
-      text: {
-        type: "mrkdwn",
-        text: characters.slice(index * 3_000, (index + 1) * 3_000).join(""),
-      },
-    }),
-  );
-  return blocks.length + messageBlocks.length <= 50 ? [...messageBlocks, ...blocks] : null;
+  const tagged = blocks.findIndex((block) => block.type === "section" && !block.accessory);
+  if (tagged < 0) return null;
+  return blocks.map((block, index) => (index === tagged ? { ...block, block_id: marker } : block));
 }
 
 function limited(response: Response): Limited {

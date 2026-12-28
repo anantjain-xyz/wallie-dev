@@ -252,14 +252,7 @@ export async function loadSessionListPageData(
         });
       }
 
-      const sessions = candidates
-        .slice(0, SESSION_LIST_PAGE_SIZE)
-        .filter((session) => session.number > 0)
-        .map((session) => ({
-          ...session,
-          repositoryFullName: session.repositoryFullName ?? null,
-          latestRunStatus: session.latestRunStatus ?? null,
-        }));
+      const sessions = candidates.slice(0, SESSION_LIST_PAGE_SIZE);
       const stageFacets =
         pages.length > 1
           ? [...stageBySlug.values()].sort(

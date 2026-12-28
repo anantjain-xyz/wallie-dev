@@ -179,35 +179,20 @@ function normalizedSelections(source: SerialFactoryDefinition) {
 }
 
 function routingScope(definition: CompiledFactoryDefinition) {
-  const {
-    repositoryId,
-    pipelineId,
-    sandboxProvider,
-    executionGrant,
-    credentialBindingId,
-    executionPolicyRevisionId,
-    deliveryPolicyRevisionId,
-    writableRepositoryIds,
-    readContextRepositoryIds,
-    contextDocuments,
-    toolIds,
-    skillIds,
-    mcpManifest,
-  } = definition;
   return {
-    repositoryId,
-    pipelineId,
-    sandboxProvider,
-    executionGrant,
-    credentialBindingId,
-    executionPolicyRevisionId,
-    deliveryPolicyRevisionId,
-    writableRepositoryIds,
-    readContextRepositoryIds,
-    contextDocuments,
-    toolIds,
-    skillIds,
-    mcpManifest,
+    repositoryId: definition.repositoryId,
+    pipelineId: definition.pipelineId,
+    sandboxProvider: definition.sandboxProvider,
+    executionGrant: definition.executionGrant,
+    credentialBindingId: definition.credentialBindingId,
+    executionPolicyRevisionId: definition.executionPolicyRevisionId,
+    deliveryPolicyRevisionId: definition.deliveryPolicyRevisionId,
+    writableRepositoryIds: definition.writableRepositoryIds,
+    readContextRepositoryIds: definition.readContextRepositoryIds,
+    contextDocuments: definition.contextDocuments,
+    toolIds: definition.toolIds,
+    skillIds: definition.skillIds,
+    mcpManifest: definition.mcpManifest,
   };
 }
 

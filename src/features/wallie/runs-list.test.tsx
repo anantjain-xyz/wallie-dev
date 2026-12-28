@@ -80,9 +80,8 @@ const supersededRecovery: RunCatalogRecovery = {
   queue: { state: "superseded", status: "error", attemptCount: 2, scheduledAt: null },
   publication: null,
   sourceRecoveryRequired: false,
-  retryCheckpointAvailable: false,
   activity: { state: "unknown", observedAt: now, thresholdMs: 900_000 },
-  worker: { state: "unobserved", deadlineAt: null, dispatchedAt: null, executionStartedAt: null },
+  worker: { state: "unobserved" },
 };
 
 type RunsListProps = ComponentProps<typeof RunsList>;

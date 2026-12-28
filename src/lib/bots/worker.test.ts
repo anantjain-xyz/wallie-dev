@@ -64,7 +64,7 @@ type Options = {
   claimed?: boolean;
   /** begin_bot_turn's writes_allowed; absent leaves it out, as an older database would. */
   writes?: boolean;
-  /** begin_bot_turn's member_message_sequence; absent leaves it out, as an older database would. */
+  /** begin_bot_turn's member_message_sequence; absent means the turn's own newest member message. */
   memberSequence?: number | null;
   /** begin_bot_turn's notes; absent leaves them out, as an older database would. */
   notes?: unknown[];
@@ -225,9 +225,11 @@ function fakeDatabase(options: Options = {}) {
                 lease_expires_at: claim.lease_expires_at,
                 deadline_at: claim.deadline_at,
                 ...(options.writes === undefined ? {} : { writes_allowed: options.writes }),
-                ...(options.memberSequence === undefined
-                  ? {}
-                  : { member_message_sequence: options.memberSequence }),
+                member_message_sequence:
+                  options.memberSequence === undefined
+                    ? (messages.findLast((row) => row.author === "user" && row.turn_id === turnId)
+                        ?.sequence ?? null)
+                    : options.memberSequence,
                 ...(options.notes === undefined ? {} : { notes: options.notes }),
                 ...(options.brief === undefined ? {} : { brief: options.brief }),
                 ...(options.model === undefined ? {} : { model: options.model }),

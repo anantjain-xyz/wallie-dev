@@ -23,12 +23,15 @@ it.each(["/w/acme/automations", "/w/acme/definition"])(
   },
 );
 
-it.each(["agents", "scorers"])("offers the %s list from a missing item", (section) => {
-  expect(workspaceFailureDestination("acme", `/w/acme/${section}/missing`, null)).toEqual({
-    href: `/w/acme/${section}`,
-    label: `Back to ${section}`,
-  });
-});
+it.each(["agents", "analytics", "benchmarks", "inbox", "runs", "scorers"])(
+  "offers the %s list from a missing item",
+  (section) => {
+    expect(workspaceFailureDestination("acme", `/w/acme/${section}/missing`, null)).toEqual({
+      href: `/w/acme/${section}`,
+      label: `Back to ${section}`,
+    });
+  },
+);
 
 it("falls back between Sessions and the sessions board", () => {
   expect(workspaceFailureDestination("acme", "/w/acme/sessions", "/w/acme/inbox")).toEqual({

@@ -6,10 +6,7 @@ import {
 } from "@/features/factories/factory-selection";
 import { workspaceAgentDetailPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
-export const agentIdParam = z
-  .string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
+export const agentIdParam = z.string().uuid().toLowerCase();
 
 export function resolveAgentFactory(
   factories: readonly FactorySelectionOption[],

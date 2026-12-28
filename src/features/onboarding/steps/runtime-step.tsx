@@ -181,7 +181,6 @@ function updateClaudeCodeConnectionInData(
       claudeCodeConnection: {
         checkedAt: status.checkedAt,
         connected: status.connected,
-        status: status.connected ? "connected" : "missing",
         updatedAt: status.updatedAt ?? null,
       },
     },
@@ -200,7 +199,6 @@ function updateOpenCodeConnectionInData(
         checkedAt: status.checkedAt,
         connected: status.connected,
         providers: status.providers ?? currentData.setupHealth.openCodeConnection.providers,
-        status: status.connected ? "connected" : "missing",
         updatedAt: status.updatedAt ?? null,
       },
     },

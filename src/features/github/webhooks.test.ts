@@ -8,17 +8,12 @@ const mocked = vi.hoisted(() => ({
   request: vi.fn(),
 }));
 
-vi.mock("@octokit/app", () => ({
-  App: class {
-    getInstallationOctokit = mocked.getInstallationOctokit;
-  },
-}));
-
 vi.mock("@/lib/supabase/admin", () => ({
   createSupabaseAdminClient: mocked.createSupabaseAdminClient,
 }));
 
 vi.mock("@/features/github/service", () => ({
+  createGitHubApp: () => ({ getInstallationOctokit: mocked.getInstallationOctokit }),
   fetchGitHubInstallationFromApp: mocked.fetchGitHubInstallationFromApp,
   syncGitHubRepositoriesForWorkspace: mocked.syncGitHubRepositoriesForWorkspace,
 }));

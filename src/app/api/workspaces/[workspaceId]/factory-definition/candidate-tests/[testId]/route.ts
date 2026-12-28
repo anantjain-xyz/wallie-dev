@@ -7,6 +7,7 @@ import {
   candidateSmokeHistoryQuerySchema,
   candidateSmokeIdSchema,
 } from "@/lib/factory-definitions/candidate-smoke-contracts";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   factoryDefinitionRouteParamsSchema,
@@ -17,11 +18,6 @@ import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 type FactoryCandidateRouteContext = {
   params: Promise<Awaited<FactoryDefinitionRouteContext["params"]> & { testId: string }>;
 };
-const headers = { "Cache-Control": "private, no-store" };
-
-function respond(body: unknown, status = 200) {
-  return Response.json(body, { headers, status });
-}
 
 export async function GET(request: Request, { params }: FactoryCandidateRouteContext) {
   const routeParams = await params;
@@ -30,14 +26,14 @@ export async function GET(request: Request, { params }: FactoryCandidateRouteCon
   const search = new URL(request.url).searchParams;
   const query = candidateSmokeHistoryQuerySchema.safeParse(Object.fromEntries(search));
   if (!workspace.success || !testId.success || !query.success || search.size !== 3) {
-    return respond({ error: "Specify an exact candidate and smoke test ID." }, 400);
+    return privateError("Specify an exact candidate and smoke test ID.", 400);
   }
 
   try {
     const access = await requireWorkspaceAccessById(workspace.data.workspaceId, {
       requireManager: true,
     });
-    if (!access.ok) return respond({ error: access.error }, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
 
     const result = await readFactoryDefinitionSmokeTest({
       client: access.context.supabase,
@@ -47,10 +43,10 @@ export async function GET(request: Request, { params }: FactoryCandidateRouteCon
       ...query.data,
     });
     return result.ok
-      ? respond({ test: result.test })
-      : respond({ error: result.error }, result.status);
+      ? privateJson({ test: result.test })
+      : privateError(result.error, result.status);
   } catch {
-    return respond({ error: "Could not load the candidate smoke test." }, 500);
+    return privateError("Could not load the candidate smoke test.", 500);
   }
 }
 
@@ -61,8 +57,8 @@ export async function DELETE(request: Request, { params }: FactoryCandidateRoute
   const search = new URL(request.url).searchParams;
   const query = candidateSmokeCancelQuerySchema.safeParse(Object.fromEntries(search));
   if (!workspace.success || !testId.success || !query.success || search.size !== 1) {
-    return respond(
-      { error: "Specify a workspace, candidate smoke test ID, and definition digest." },
+    return privateError(
+      "Specify a workspace, candidate smoke test ID, and definition digest.",
       400,
     );
   }
@@ -71,7 +67,7 @@ export async function DELETE(request: Request, { params }: FactoryCandidateRoute
     const access = await requireWorkspaceAccessById(workspace.data.workspaceId, {
       requireManager: true,
     });
-    if (!access.ok) return respond({ error: access.error }, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
 
     const result = await cancelFactoryDefinitionSmokeTest({
       admin: createSupabaseAdminClient(),
@@ -82,9 +78,9 @@ export async function DELETE(request: Request, { params }: FactoryCandidateRoute
       digest: query.data.digest,
     });
     return result.ok
-      ? respond({ test: result.test })
-      : respond({ error: result.error }, result.status);
+      ? privateJson({ test: result.test })
+      : privateError(result.error, result.status);
   } catch {
-    return respond({ error: "Could not cancel the candidate smoke test." }, 500);
+    return privateError("Could not cancel the candidate smoke test.", 500);
   }
 }

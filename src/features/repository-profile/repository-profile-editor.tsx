@@ -205,6 +205,18 @@ export function RepositoryProfileEditor({
     onChange({ ...profile, [key]: value, inferenceConfidence: "manual" }, true);
   }
 
+  const analyzeButton = (
+    <Button
+      className="ui-button"
+      disabled={!canManage || actionsDisabled}
+      // With unsaved edits it opens the confirmation instead.
+      onClick={dirty ? undefined : onInfer}
+      type="button"
+    >
+      <ActionButtonLabel idle="Analyze again" pending={isAnalyzing} pendingLabel="Analyzing…" />
+    </Button>
+  );
+
   return (
     <div className="min-w-0 pt-2">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -239,36 +251,9 @@ export function RepositoryProfileEditor({
             pending={false}
             pendingLabel="Analyzing…"
             title="Replace unsaved repository edits?"
-            trigger={
-              dirty ? (
-                <Button
-                  className="ui-button"
-                  disabled={!canManage || actionsDisabled}
-                  type="button"
-                >
-                  <ActionButtonLabel
-                    idle="Analyze again"
-                    pending={isAnalyzing}
-                    pendingLabel="Analyzing…"
-                  />
-                </Button>
-              ) : undefined
-            }
+            trigger={dirty ? analyzeButton : undefined}
           />
-          {!dirty ? (
-            <Button
-              className="ui-button"
-              disabled={!canManage || actionsDisabled}
-              onClick={onInfer}
-              type="button"
-            >
-              <ActionButtonLabel
-                idle="Analyze again"
-                pending={isAnalyzing}
-                pendingLabel="Analyzing…"
-              />
-            </Button>
-          ) : null}
+          {!dirty ? analyzeButton : null}
           {onCancel ? (
             <Button
               className="ui-button"

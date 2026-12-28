@@ -13,7 +13,7 @@ export type SessionCreationScope =
   | { kind: "all" }
   | { kind: "unavailable" };
 
-function factoriesSignature(factories: readonly SessionCreationFactory[] | undefined) {
+function factoriesSignature(factories: readonly SessionCreationFactory[] | null | undefined) {
   if (!factories) return null;
   return JSON.stringify(factories.map(({ id, name }) => [id, name]));
 }
@@ -22,16 +22,6 @@ function normalizeFactories(factories: readonly SessionCreationFactory[]) {
   return factories
     .map(({ id, name }) => ({ id, name }))
     .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
-}
-
-function areFactoryListsEqual(
-  left: readonly SessionCreationFactory[],
-  right: readonly SessionCreationFactory[],
-) {
-  return (
-    left.length === right.length &&
-    left.every(({ id, name }, index) => id === right[index]?.id && name === right[index]?.name)
-  );
 }
 
 export function useSessionCreationDestination(
@@ -96,8 +86,7 @@ export function useSessionCreationDestination(
         if (controller.signal.aborted) return;
         setState((current) => {
           const next = normalizeFactories(factories);
-          const changed =
-            current.factories === null || !areFactoryListsEqual(current.factories, next);
+          const changed = factoriesSignature(current.factories) !== factoriesSignature(next);
           return {
             ...current,
             error: null,
@@ -135,7 +124,6 @@ export function useSessionCreationDestination(
       ? scope.factory
       : factories?.find(({ id }) => id.toLowerCase() === selectedId);
   const error = state.settledTrigger === refreshTrigger ? state.error : null;
-  const factoriesSupportCreation = factories !== null && factories.length > 0;
 
   return {
     catalogReady: !editable || factories !== null,
@@ -145,7 +133,7 @@ export function useSessionCreationDestination(
       }
     },
     editable,
-    error: factoriesSupportCreation ? null : error,
+    error,
     factories,
     factory,
     isLoading: editable && factories === null && !error,

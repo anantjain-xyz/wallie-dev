@@ -7,7 +7,6 @@ import { createFactoryAgentSchema, saveFactoryAgentPromptSchema } from "./contra
 import {
   createFactoryAgent,
   listFactoryAgentPromptRevisions,
-  listFactoryAgents,
   listLatestFactoryAgentPromptRevisions,
   saveFactoryAgentPromptRevision,
   searchFactoryAgentDirectory,
@@ -64,27 +63,6 @@ describe("named factory agent requests", () => {
       await listLatestFactoryAgentPromptRevisions(client, { workspaceId, factoryId, agentIds: [] }),
     ).toEqual(new Map());
     expect(requests).toHaveLength(1);
-  });
-
-  it("uses exact factory scope and bounds the agent list", async () => {
-    const client = fixture(async (input) => {
-      const url = new URL(input instanceof Request ? input.url : input);
-      expect(url.pathname).toBe("/rest/v1/factory_agents");
-      expect(url.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
-      expect(url.searchParams.get("factory_id")).toBe(`eq.${factoryId}`);
-      expect(url.searchParams.get("id")).toBe(`gt.${agentId}`);
-      expect(url.searchParams.get("limit")).toBe("2");
-      return Response.json([
-        { id: revisionId, name: "Release" },
-        { id: actorUserId, name: "Review" },
-      ]);
-    });
-    expect(
-      await listFactoryAgents(client, { workspaceId, factoryId, afterId: agentId, limit: 1 }),
-    ).toEqual({
-      agents: [{ id: revisionId, name: "Release" }],
-      nextAfterId: revisionId,
-    });
   });
 
   it("keeps revision pagination inside the agent and factory", async () => {

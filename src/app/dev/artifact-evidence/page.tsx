@@ -76,7 +76,6 @@ export default async function ArtifactEvidencePreview({
           }
           initialFormattedArtifactKey={`${sessionId}:build:id:${artifactId}`}
           initialNow={now}
-          isDrafting={false}
           latestArtifact={{
             id: artifactId,
             createdAt: now,

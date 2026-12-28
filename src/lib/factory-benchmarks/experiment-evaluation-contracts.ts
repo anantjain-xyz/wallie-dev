@@ -6,12 +6,7 @@ export const BENCHMARK_EVALUATION_BUDGET_STEP_USD = 0.000001;
 
 export const benchmarkEvaluationPlanSchema = z.strictObject({
   scorerRevisionIds: z
-    .array(
-      z
-        .string()
-        .uuid()
-        .transform((value) => value.toLowerCase()),
-    )
+    .array(z.string().uuid().toLowerCase())
     .min(1, "Select at least one scorer revision.")
     .max(MAX_BENCHMARK_SCORER_REVISIONS)
     .refine((ids) => new Set(ids).size === ids.length, "Select each scorer revision once.")

@@ -855,8 +855,17 @@ function PipelinePageContent({
                   removedCards.current.delete(row.id);
                   const currentBoard = boardRef.current;
                   const existing = knownPipelineCard(currentBoard, row.id);
+                  if (
+                    !existing &&
+                    !currentBoard.offPageCardLaneKeys[row.id] &&
+                    row.creator_service_principal_id
+                  ) {
+                    // A workflow's repository validation is not on the board, and this row
+                    // does not tell it from other automated sessions. Only a read does.
+                    recovery.invalidate();
+                    return;
+                  }
                   const next: LivePipelineCard = {
-                    createdAt: row.created_at,
                     currentStageId: row.current_stage_id,
                     id: row.id,
                     latestRunId: existing?.latestRunId ?? null,
@@ -871,7 +880,6 @@ function PipelinePageContent({
                     // An event can omit an unchanged title; the reducer then keeps the loaded one.
                     title: row.title ?? recoveryChanges.current?.sessions.get(row.id)?.title,
                     updatedAt: row.updated_at,
-                    workspaceId: row.workspace_id,
                   };
                   recoveryChanges.current?.sessions.set(next.id, next);
                   if (payload.eventType === "INSERT")

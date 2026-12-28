@@ -10,7 +10,8 @@ import {
   settingsSubheadingClass,
   settingsSubsectionClass,
 } from "@/features/settings/settings-ui";
-import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
+import { useApiAction } from "@/features/settings/use-api-action";
+import { useLoadedSetting } from "@/features/settings/use-loaded-setting";
 import {
   REVIEW_READY_SETTLE_MAX_SECONDS,
   REVIEW_READY_SETTLE_MIN_SECONDS,
@@ -69,8 +70,6 @@ function ReviewReadyHoldControls({
   workspaceId: string;
 }) {
   const descriptionId = useId();
-  const [loadRevision, setLoadRevision] = useState(0);
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [setting, setSetting] = useState<ReviewReadyHoldSetting | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [autoRepairCi, setAutoRepairCi] = useState(false);
@@ -87,28 +86,15 @@ function ReviewReadyHoldControls({
     setMinutes(String(Math.round(saved.settleTimeoutSeconds / 60)));
   }
 
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const response = await fetch(
-          `/api/workspaces/${workspaceId}/review-ready-hold?pipelineId=${encodeURIComponent(pipelineId)}`,
-          { cache: "no-store", signal: controller.signal },
-        );
-        const saved = readSetting(await readResponseJson(response), pipelineId);
-        if (controller.signal.aborted) return;
-        apply(saved);
-        setConflict(false);
-        setLoadState("ready");
-      } catch {
-        if (controller.signal.aborted) return;
-        setLoadState("error");
-        setMessage({ kind: "error", text: "Couldn’t load the review-ready setting. Try again." });
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [loadRevision, pipelineId, workspaceId]);
+  const { loadState, reload } = useLoadedSetting({
+    errorText: "Couldn’t load the review-ready setting. Try again.",
+    onLoaded: (payload) => {
+      apply(readSetting(payload, pipelineId));
+      setConflict(false);
+    },
+    setMessage,
+    url: `/api/workspaces/${workspaceId}/review-ready-hold?pipelineId=${encodeURIComponent(pipelineId)}`,
+  });
 
   const dirty =
     canManage &&
@@ -159,12 +145,6 @@ function ReviewReadyHoldControls({
     successText: "Review-ready setting saved. It applies to the next review gate.",
   });
 
-  function reload() {
-    setLoadState("loading");
-    setMessage(null);
-    setLoadRevision((revision) => revision + 1);
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canManage || conflict || save.isBusy || loadState !== "ready") return;
@@ -188,8 +168,8 @@ function ReviewReadyHoldControls({
     await save.run(
       parsed.data.holdUntilReviewReady,
       parsed.data.settleTimeoutSeconds,
-      parsed.data.autoRepairCi ?? false,
-      parsed.data.autoRepairReviewComments ?? false,
+      parsed.data.autoRepairCi,
+      parsed.data.autoRepairReviewComments,
     );
   }
 

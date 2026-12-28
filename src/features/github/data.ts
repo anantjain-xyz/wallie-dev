@@ -7,7 +7,11 @@ import type {
   GitHubInstallationSummary,
   GitHubRepositorySummary,
 } from "@/features/github/contracts";
-import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts";
+import {
+  mapRepositoryOnboardingRow,
+  type RepositoryOnboardingRow,
+  type RepositoryOnboardingState,
+} from "@/lib/repo-onboarding/contracts";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import { mapRepositoryProfileRow } from "@/lib/repo-inference/server";
 import type { Database, Tables } from "@/lib/supabase/database.types";
@@ -20,7 +24,7 @@ export const installationSelect =
 export const repositorySelect =
   "id, name, full_name, html_url, private, description, default_programming_language, default_branch, is_archived";
 const onboardingSelect =
-  "github_repository_id, status, setup_branch_name, setup_pr_number, setup_pr_url, installed_skill_version, installed_skill_hash, conflict_report, last_error, updated_at";
+  "github_repository_id, status, setup_pr_number, setup_pr_url, installed_skill_version, conflict_report, updated_at";
 const profileSelect =
   "id, workspace_id, github_repository_id, is_primary, package_manager, language_hints, framework_hints, install_command, build_command, test_command, env_key_suggestions, setup_notes, inference_confidence, inference_sources, created_at, updated_at";
 
@@ -48,18 +52,7 @@ export type RepositoryRow = Pick<
   | "private"
 >;
 
-type OnboardingRow = {
-  conflict_report: unknown;
-  github_repository_id: string;
-  installed_skill_hash: string | null;
-  installed_skill_version: number | null;
-  last_error: string | null;
-  setup_branch_name: string | null;
-  setup_pr_number: number | null;
-  setup_pr_url: string | null;
-  status: unknown;
-  updated_at: string | null;
-};
+type OnboardingRow = RepositoryOnboardingRow & { github_repository_id: string };
 
 export type WorkspaceGitHubRepository = GitHubRepositorySummary & {
   onboarding: RepositoryOnboardingState;
@@ -98,30 +91,6 @@ export function mapRepository(row: RepositoryRow): GitHubRepositorySummary {
     isArchived: row.is_archived,
     isPrivate: row.private,
     name: row.name,
-  };
-}
-
-function mapRepositoryOnboardingState(
-  row: OnboardingRow | undefined,
-  repositoryId: string,
-): RepositoryOnboardingState {
-  const conflictReport = Array.isArray(row?.conflict_report) ? row.conflict_report : [];
-  const status = row?.status;
-  return {
-    conflictReport: conflictReport as RepositoryOnboardingState["conflictReport"],
-    githubRepositoryId: repositoryId,
-    installedSkillVersion: row?.installed_skill_version ?? null,
-    setupPrNumber: row?.setup_pr_number ?? null,
-    setupPrUrl: row?.setup_pr_url ?? null,
-    status:
-      status === "pr_open" ||
-      status === "ready" ||
-      status === "conflict" ||
-      status === "error" ||
-      status === "not_set_up"
-        ? status
-        : "not_set_up",
-    updatedAt: row?.updated_at ?? null,
   };
 }
 
@@ -184,7 +153,7 @@ export async function loadWorkspaceGitHubData(
     const repository = mapRepository(row);
     return {
       ...repository,
-      onboarding: mapRepositoryOnboardingState(
+      onboarding: mapRepositoryOnboardingRow(
         onboardingByRepositoryId.get(repository.id),
         repository.id,
       ),

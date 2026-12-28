@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { HCaptchaField } from "@/components/auth/hcaptcha-field";
-import { HCaptchaNotice } from "@/components/auth/hcaptcha-notice";
 import { Button } from "@/components/ui/button";
 
 const captchaPendingLabel = "Running security check…";
@@ -25,7 +24,10 @@ type CaptchaFlowState =
 type AuthFormProps = {
   action: string;
   ariaLabelledBy?: string;
-  /** hCaptcha site key. When set, submitting runs the check and sends its `captchaToken`. */
+  /**
+   * hCaptcha site key. When set, submitting runs the check and sends its `captchaToken`.
+   * The widget is invisible, so the page must also render `HCaptchaNotice`.
+   */
   captchaSiteKey?: string | null;
   children: ReactNode;
   className?: string;
@@ -34,8 +36,6 @@ type AuthFormProps = {
     message: string;
   } | null;
   pendingLabel: string;
-  /** Set false when the parent renders the required notice elsewhere on the page. */
-  showCaptchaNotice?: boolean;
   submitLabel: string;
 };
 
@@ -47,7 +47,6 @@ export function AuthForm({
   className,
   feedback,
   pendingLabel,
-  showCaptchaNotice = true,
   submitLabel,
 }: AuthFormProps) {
   const [pending, setPending] = useState(false);
@@ -236,8 +235,6 @@ export function AuthForm({
               </div>
             ) : null}
             {submitButton}
-            {/* hCaptcha requires this notice wherever its widget is invisible. */}
-            {showCaptchaNotice ? <HCaptchaNotice className="mt-3" /> : null}
           </div>
         ) : (
           submitButton

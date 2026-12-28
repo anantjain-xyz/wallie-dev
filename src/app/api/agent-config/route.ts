@@ -8,6 +8,7 @@ import {
   isAgentConfigKey,
   parseAgentConfigValue,
 } from "@/lib/agent-config/contracts";
+import { readJsonBody } from "@/lib/http/json-body";
 import type { Json } from "@/lib/supabase/database.types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
@@ -60,21 +61,8 @@ export type BatchUpsertAgentConfigErrorResponse = {
 };
 
 export async function POST(request: Request) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
-  }
-
-  const envelope = batchUpsertEnvelopeSchema.safeParse(body);
-
-  if (!envelope.success) {
-    return NextResponse.json(
-      { error: envelope.error.issues[0]?.message ?? "Invalid request." },
-      { status: 400 },
-    );
-  }
+  const envelope = await readJsonBody(request, batchUpsertEnvelopeSchema, "Invalid request.");
+  if (!envelope.ok) return envelope.response;
 
   const fieldErrors: AgentConfigFieldErrors = {};
   const entries: AgentConfigEntry[] = [];

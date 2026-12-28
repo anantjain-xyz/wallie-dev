@@ -17,6 +17,8 @@ insert into public.pipelines(id, workspace_id, name, is_default) values
 insert into public.pipeline_stages(id, pipeline_id, workspace_id, position, slug, name, prompt_template_md) values
   ('b0720000-0000-4000-8000-000000000402', 'b0720000-0000-4000-8000-000000000401',
     'b0720000-0000-4000-8000-000000000101', 1, 'plan', 'Plan', 'Plan it.');
+-- Joining gave the member a default bot; this replaces it with a known id.
+delete from public.bots where owner_member_id = 'b0720000-0000-4000-8000-000000000201';
 insert into public.bots(id, workspace_id, owner_member_id, is_default) values
   ('b0720000-0000-4000-8000-000000000301', 'b0720000-0000-4000-8000-000000000101',
     'b0720000-0000-4000-8000-000000000201', true);

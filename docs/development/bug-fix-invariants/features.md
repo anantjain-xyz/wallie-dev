@@ -1441,7 +1441,7 @@ How to read this: [README](README.md).
   - With the bug back: `Counterexample: [{"kind":"all"},undefined,[],[{"id":"bench","name":"Bench"}]]`
 - Test: `src/components/app-shell/shell-header.invariants.test.tsx`, “New session in the application shell > offers every active factory the shell knows while the dialog's own list is loading or has failed”
   - With the bug back: `Counterexample: [[{"canManage":true,"id":"factory-0","isDefault":true,"name":"aaaa","status":"active"},{"canManage":true,"id":"factory-1","isDefault":false,"name":"aaab","status":"active"}],() => Promise.reject(new Type…`
-- Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > reads the factory list again after a refusal exactly when it says the factory is archived, denied or missing, and stops offering a factory that is gone”
+- Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > reads the factory list again after every refusal, and stops offering a factory that is gone”
   - With the bug back: `Counterexample: [[],{"code":"factory_archived","status":409}]`
 
 ### 56699755-1: Route progress ends before the new page is usable
@@ -1635,9 +1635,9 @@ How to read this: [README](README.md).
 ### 602aa53a-7: Rejected replay discarded the unconfirmed create attempt
 
 - Fix: [`602aa53a`](https://github.com/anantjain-xyz/wallie-dev/commit/602aa53a403693f911213bd87dc39be9d632f06f) ([#925](https://github.com/anantjain-xyz/wallie-dev/pull/925))
-- Invariant: For every sequence of failed create answers, in the foreground and background submission paths, once an answer leaves a request unconfirmed the dialog resends that identical request, whatever other refusals follow, until a request conflict, changed-options or changed-images answer releases it; the next request then has a new id.
+- Invariant: For every sequence of failed create answers, once an answer leaves a request unconfirmed the dialog resends that identical request, whatever other refusals follow, until a request conflict, changed-options or changed-images answer releases it; the next request then has a new id.
 - Root cause: unconfirmed-state-cleared-early
-- Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > keeps replaying one unconfirmed request, in the foreground and in the background, until a conflict or a changed-options or changed-images answer releases it”
+- Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > keeps replaying one unconfirmed request until a conflict or a changed-options or changed-images answer releases it”
   - With the bug back: `Counterexample: [[],"denied"]`
 - Note: Besides success and conflict, session_options_changed and session_attachments_changed also release. Success closes the dialog and is not in the generated sequences.
 

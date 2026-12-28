@@ -13,8 +13,6 @@ import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { resolveAuthenticatedSettingsPath } from "@/lib/auth";
-import { loginPath } from "@/lib/routes";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 export const runtime = "nodejs";
@@ -22,22 +20,14 @@ export const runtime = "nodejs";
 export async function GET(request: NextRequest) {
   const supabase = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(supabase);
-  const acceptsJson = wantsJson(request);
 
   if (!user) {
-    if (acceptsJson) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    return NextResponse.redirect(
-      new URL(loginPath("/?codex_connect=unauthenticated"), request.url),
-      { status: 303 },
-    );
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const flowId = request.nextUrl.searchParams.get("flowId");
   if (!flowId) {
-    return respondError(supabase, request, acceptsJson, "state_missing", 400);
+    return respondError("state_missing", 400);
   }
 
   const denied = await checkRequestWorkspaceAccess(request);
@@ -48,18 +38,16 @@ export async function GET(request: NextRequest) {
     userId: user.id,
   });
   if (!snapshot) {
-    return respondError(supabase, request, acceptsJson, "state_invalid", 404);
+    return respondError("state_invalid", 404);
   }
 
   if (snapshot.status !== "authenticated") {
-    return acceptsJson
-      ? NextResponse.json(snapshot, { status: 200 })
-      : redirectWithFlash(supabase, request, "pending");
+    return NextResponse.json(snapshot);
   }
 
   const authenticated = await consumeAuthenticatedCodexDeviceAuthFlow({ flowId, userId: user.id });
   if (!authenticated) {
-    return respondError(supabase, request, acceptsJson, "state_invalid", 409);
+    return respondError("state_invalid", 409);
   }
 
   const now = new Date().toISOString();
@@ -90,7 +78,7 @@ export async function GET(request: NextRequest) {
     .single();
 
   if (error) {
-    return respondError(supabase, request, acceptsJson, "persist_failed", 500, error.message);
+    return respondError("persist_failed", 500, error.message);
   }
 
   await deleteCodexDeviceAuthFlow({
@@ -98,17 +86,13 @@ export async function GET(request: NextRequest) {
     userId: user.id,
   });
 
-  if (acceptsJson) {
-    return NextResponse.json({
-      accountEmail: data.account_email,
-      connected: true,
-      credentialTag: codexCredentialTag(data),
-      credentialType: data.credential_type,
-      updatedAt: data.updated_at,
-    });
-  }
-
-  return redirectWithFlash(supabase, request, "success");
+  return NextResponse.json({
+    accountEmail: data.account_email,
+    connected: true,
+    credentialTag: codexCredentialTag(data),
+    credentialType: data.credential_type,
+    updatedAt: data.updated_at,
+  });
 }
 
 export async function DELETE(request: NextRequest) {
@@ -133,10 +117,6 @@ export async function DELETE(request: NextRequest) {
   return NextResponse.json({ canceled });
 }
 
-function wantsJson(request: NextRequest): boolean {
-  return request.headers.get("accept")?.includes("application/json") ?? false;
-}
-
 /**
  * Polling and cancelling act on an existing flow, which records its own sandbox
  * provider and connection revision; device-auth reattaches with exactly those.
@@ -158,28 +138,6 @@ async function checkRequestWorkspaceAccess(
   return null;
 }
 
-function respondError(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  request: NextRequest,
-  acceptsJson: boolean,
-  flash: string,
-  status: number,
-  detail?: string,
-) {
-  if (acceptsJson) {
-    return NextResponse.json({ error: detail ?? flash, status: flash }, { status });
-  }
-
-  return redirectWithFlash(supabase, request, flash);
-}
-
-async function redirectWithFlash(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  request: NextRequest,
-  flash: string,
-) {
-  const settingsPath = await resolveAuthenticatedSettingsPath(supabase);
-  const redirectUrl = new URL(settingsPath, request.url);
-  redirectUrl.searchParams.set("codex_connect", flash);
-  return NextResponse.redirect(redirectUrl, { status: 303 });
+function respondError(flash: string, status: number, detail?: string) {
+  return NextResponse.json({ error: detail ?? flash, status: flash }, { status });
 }

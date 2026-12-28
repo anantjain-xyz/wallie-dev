@@ -9,6 +9,7 @@ import {
   revokeOwnSlackLink,
   startSlackConnectorAuthorization,
 } from "@/lib/connectors/slack/setup";
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import { isFactoryExecutionAuthorityJsonRequest } from "@/lib/factory-execution-grants/contracts";
 import {
   factoryResponseHeaders as headers,
@@ -30,11 +31,7 @@ async function resolveSlackSetupContext(params: RouteContext["params"]) {
     admin: createSupabaseAdminClient(),
     canConfigure: role === "owner" || role === "admin",
     sessionId: context.access.user.sessionId,
-    scope: {
-      p_workspace_id: context.workspaceId,
-      p_factory_id: context.factoryId,
-      p_actor_user_id: context.access.user.id,
-    },
+    scope: factoryActorParams(context),
   };
 }
 

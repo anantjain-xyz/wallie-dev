@@ -4,6 +4,7 @@ import {
   configureLinearOutboundSchema,
   linearOutboundConfigSchema,
 } from "@/lib/connectors/linear-policy-contracts";
+import { factoryActorParams } from "@/lib/factories/actor-params";
 import { isFactoryExecutionAuthorityJsonRequest } from "@/lib/factory-execution-grants/contracts";
 import {
   factoryResponseHeaders as headers,
@@ -34,9 +35,7 @@ async function resolveScope(params: RouteContext["params"]) {
     ok: true as const,
     role: context.access.currentMember.role,
     scope: {
-      p_workspace_id: context.workspaceId,
-      p_factory_id: context.factoryId,
-      p_actor_user_id: context.access.user.id,
+      ...factoryActorParams(context),
       p_resource_id: resource.data,
     },
   };

@@ -9,18 +9,15 @@ const DATABASE_LIMIT = 20_000;
 const NAME_LIMIT = 80;
 
 const context = {
-  bot_id: "6a700000-0000-4000-8000-000000000001",
   bot_name: "Wallie",
   workspace_id: "6a700000-0000-4000-8000-000000000002",
   workspace_slug: "acme",
   workspace_name: "Acme",
-  owner_member_id: "6a700000-0000-4000-8000-000000000003",
   owner_name: null,
   owner_role: "admin",
   factories: [],
   encrypted_openrouter_api_key: "ciphertext",
-  lease_expires_at: "2026-12-19T00:01:30.000Z",
-  deadline_at: "2026-12-19T00:15:00.000Z",
+  member_message_sequence: null,
 };
 
 const character = fc.oneof(

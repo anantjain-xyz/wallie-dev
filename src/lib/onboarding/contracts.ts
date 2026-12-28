@@ -100,14 +100,10 @@ export type WorkspaceOnboardingStepState = Pick<
   | "status"
 >;
 
-export type SetupPresenceStatus = "missing" | "present";
-export type SetupReadinessStatus = "missing" | "placeholder" | "ready";
-
 export type OnboardingSetupHealth = {
   agentConfig: {
     configured: boolean;
     configuredKeys: AgentConfigKey[];
-    status: SetupPresenceStatus;
     values: Partial<Record<AgentConfigKey, unknown>>;
   };
   codexConnection: {
@@ -123,7 +119,6 @@ export type OnboardingSetupHealth = {
   claudeCodeConnection: {
     checkedAt: string;
     connected: boolean;
-    status: "connected" | "missing";
     updatedAt: string | null;
   };
   cursorConnection?: {
@@ -142,22 +137,15 @@ export type OnboardingSetupHealth = {
       providerId: string;
       updatedAt: string;
     }>;
-    status: "connected" | "missing";
     updatedAt: string | null;
   };
   defaultPipeline: {
     configured: boolean;
-    pipelineId: string | null;
     stageCount: number;
-    status: Extract<SetupReadinessStatus, "missing" | "ready">;
   };
   githubInstallation: {
     connected: boolean;
-    installationId: number | null;
-    status: SetupPresenceStatus;
-    suspended: boolean | null;
     targetName: string | null;
-    updatedAt: string | null;
   };
   latestSandboxCapabilityCheck: SandboxCapabilityCheckState | null;
   sandboxConnection: {
@@ -172,28 +160,20 @@ export type OnboardingSetupHealth = {
     provider: SandboxProvider;
     providerLabel: string;
     status: "connected" | "error" | "missing";
-    updatedAt: string | null;
   };
   selectedRepository: {
     configured: boolean;
     fullName: string | null;
     repositoryId: string | null;
-    status: Extract<SetupReadinessStatus, "missing" | "ready">;
   };
   linearKey: {
     configured: boolean;
-    status: SetupPresenceStatus;
-    updatedAt: string | null;
-  };
-  workspaceSecrets: {
-    configuredKeys: string[];
   };
   // Read from the is_primary repository profile, unlike selectedRepository.
   primaryRepositoryProfile: OnboardingSetupHealth["selectedRepository"];
   repositorySetup: {
-    configured: boolean;
     repositoryId: string | null;
-    status: RepositoryOnboardingStatus | Extract<SetupReadinessStatus, "placeholder">;
+    status: RepositoryOnboardingStatus | "placeholder";
   };
 };
 

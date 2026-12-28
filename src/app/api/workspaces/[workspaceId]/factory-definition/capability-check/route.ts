@@ -11,10 +11,10 @@ import {
   type FactoryDefinitionRouteContext,
 } from "@/lib/factory-definitions/route-params";
 import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serialization";
+import { privateError, privateJson } from "@/lib/http/private-json";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
-const headers = { "Cache-Control": "private, no-store" };
 const idSchema = z.string().uuid();
 const repositoryIdSchema = idSchema.transform((id) => id.toLowerCase()).optional();
 // One runtime the definition declares (its agent or a stage override).
@@ -72,24 +72,20 @@ const requestSchema = z
   })
   .strict();
 
-function errorResponse(error: string, status: number) {
-  return Response.json({ error }, { status, headers });
-}
-
 export async function GET(request: Request, { params }: FactoryDefinitionRouteContext) {
   const workspace = factoryDefinitionRouteParamsSchema.safeParse(await params);
-  if (!workspace.success) return errorResponse("Invalid workspace id.", 400);
+  if (!workspace.success) return privateError("Invalid workspace id.", 400);
 
   try {
     const access = await requireWorkspaceAccessById(workspace.data.workspaceId, {
       requireManager: true,
     });
-    if (!access.ok) return errorResponse(access.error, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
 
     const search = new URL(request.url).searchParams;
     const target = targetQuerySchema.safeParse(Object.fromEntries(search));
     if (search.size !== new Set(search.keys()).size || !target.success) {
-      return errorResponse("Specify one draftId or revisionId for the capability check.", 400);
+      return privateError("Specify one draftId or revisionId for the capability check.", 400);
     }
     const result = await readFactoryDefinitionCapabilityCheck({
       admin: createSupabaseAdminClient(),
@@ -97,28 +93,28 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
       ...(workspace.data.factoryId ? { factoryId: workspace.data.factoryId } : {}),
       ...target.data,
     });
-    if (!result.ok) return errorResponse(result.error, result.status);
-    return Response.json({ check: result.check }, { headers });
+    if (!result.ok) return privateError(result.error, result.status);
+    return privateJson({ check: result.check });
   } catch {
-    return errorResponse("Could not load the factory definition capability check.", 500);
+    return privateError("Could not load the factory definition capability check.", 500);
   }
 }
 
 export async function POST(request: Request, { params }: FactoryDefinitionRouteContext) {
   const workspace = factoryDefinitionRouteParamsSchema.safeParse(await params);
-  if (!workspace.success) return errorResponse("Invalid workspace id.", 400);
+  if (!workspace.success) return privateError("Invalid workspace id.", 400);
 
   try {
     const access = await requireWorkspaceAccessById(workspace.data.workspaceId, {
       requireManager: true,
     });
-    if (!access.ok) return errorResponse(access.error, access.status);
+    if (!access.ok) return privateError(access.error, access.status);
 
     const body = parseFactoryDefinitionJson(await request.text().catch(() => ""));
-    if (!body.ok) return errorResponse(body.message, 400);
+    if (!body.ok) return privateError(body.message, 400);
     const parsed = requestSchema.safeParse(body.value);
     if (!parsed.success)
-      return errorResponse("Invalid factory definition capability check request.", 400);
+      return privateError("Invalid factory definition capability check request.", 400);
 
     const result = await startFactoryDefinitionCapabilityCheck({
       admin: createSupabaseAdminClient(),
@@ -127,11 +123,11 @@ export async function POST(request: Request, { params }: FactoryDefinitionRouteC
       actorUserId: access.context.user.id,
       ...parsed.data,
     });
-    if (!result.ok) return errorResponse(result.error, result.status);
+    if (!result.ok) return privateError(result.error, result.status);
 
     after(() => result.complete());
-    return Response.json({ check: result.check }, { status: 202, headers });
+    return privateJson({ check: result.check }, 202);
   } catch {
-    return errorResponse("Could not start the factory definition capability check.", 500);
+    return privateError("Could not start the factory definition capability check.", 500);
   }
 }
