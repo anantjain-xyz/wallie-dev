@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { trustedPromptValue, untrustedPromptValue } from "@/lib/pipeline/prompt-safety";
 import type { RunContextManifest } from "@/lib/run-context/contracts";
+import { escapeSpecificationScopeMarkdown } from "@/lib/sessions/specification-contracts";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
 import {
@@ -82,7 +83,7 @@ export function renderTriageOutcome(input: {
     case "clarification":
       return outcome.artifactMarkdown;
     case "unsupported":
-      return `## Scope needs revision\n\n${outcome.reason}`;
+      return `## Scope needs revision\n\n${escapeSpecificationScopeMarkdown(outcome.reason)}`;
     case "blocked":
       return new InvalidTriageOutcomeError(outcome.code);
   }

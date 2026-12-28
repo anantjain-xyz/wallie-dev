@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { verifyPromptBoundary } from "@/lib/pipeline/prompt-safety";
 import { packRunContext } from "@/lib/run-context/packing";
+import { escapeSpecificationScopeMarkdown } from "@/lib/sessions/specification-contracts";
 
 import { InvalidTriageOutcomeError, renderTriageOutcome, triageOutputPrompt } from "./triage-stage";
 
@@ -86,6 +87,16 @@ describe("the triage instructions", () => {
     expect(instructions).toContain("Write every text on one line");
     expect(accepts({ ...scope, scope: "First line.\nSecond line." })).toBe(false);
     expect(accepts({ ...scope, acceptanceCriteria: ["First\nSecond"] })).toBe(false);
+  });
+
+  it("give a refusal reason that is shown as text, not as Markdown", () => {
+    const reason = "See [the plan](https://example.test) <b>now</b>";
+    const artifact = renderTriageOutcome({
+      canAskClarification: true,
+      finalOutput: JSON.stringify({ version: 1, decision: { kind: "unsupported", reason } }),
+      manifest,
+    });
+    expect(artifact).toBe(`## Scope needs revision\n\n${escapeSpecificationScopeMarkdown(reason)}`);
   });
 
   it("describe only scopes that Wallie accepts, whatever characters they hold", () => {

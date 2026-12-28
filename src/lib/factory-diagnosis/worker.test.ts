@@ -241,6 +241,22 @@ it("accepts a diagnosis without hypotheses when there is no supported attributio
   ).resolves.toMatchObject({ status: "completed", result: { version: 1, claims: [] } });
 });
 
+it("reports a response that breaks off as a provider outage", async () => {
+  const body = new ReadableStream({
+    pull(controller) {
+      controller.error(new Error("connection reset"));
+    },
+  });
+  await expect(
+    runDiagnosisInference({
+      preparation,
+      apiKey: key,
+      signal: new AbortController().signal,
+      fetcher: async () => new Response(body),
+    }),
+  ).resolves.toMatchObject({ status: "provider_unavailable" });
+});
+
 it("enforces the request byte budget before calling the provider", async () => {
   const fetcher = vi.fn<typeof fetch>(async () => providerOutput());
   await expect(

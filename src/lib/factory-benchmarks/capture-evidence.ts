@@ -398,6 +398,7 @@ export async function loadBenchmarkSource(scope: Scope): Promise<SourcePreview> 
           p_limit: 1,
         })
       : null;
+  if (historical?.error) throw historical.error;
   const historicalRun = historical?.data?.[0];
   const historicalLabel =
     historicalRun &&
