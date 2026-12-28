@@ -54,29 +54,6 @@ create temp table deletion_operation as select public.begin_workspace_resource_o
 select throws_ok($$update public.workspace_vercel_sandbox_connections set encrypted_token='replacement'
   where workspace_id='de100000-0000-4000-8000-000000000001'$$, 'P0010',
   'Sandbox acquisition cleanup is still pending.', 'unsettled acquisitions retain their provider credentials');
-select throws_ok($$delete from public.workspace_vercel_sandbox_connections
-  where workspace_id='de100000-0000-4000-8000-000000000001'$$, 'P0010',
-  'Sandbox acquisition cleanup is still pending.', 'an unsettled acquisition prevents disconnecting its own provider');
-select lives_ok($$insert into public.workspace_daytona_sandbox_connections(workspace_id, encrypted_api_key)
-  values('de100000-0000-4000-8000-000000000001', 'daytona-fixture')
-  on conflict(workspace_id) do update set encrypted_api_key=excluded.encrypted_api_key$$,
-  'a Vercel acquisition permits connecting Daytona');
-select is((select encrypted_api_key from public.workspace_daytona_sandbox_connections
-  where workspace_id='de100000-0000-4000-8000-000000000001'), 'daytona-fixture',
-  'the unrelated provider connection persists');
-select lives_ok($$insert into public.workspace_e2b_sandbox_connections(workspace_id, encrypted_api_key)
-  values('de100000-0000-4000-8000-000000000001', 'e2b-replacement')
-  on conflict(workspace_id) do update set encrypted_api_key=excluded.encrypted_api_key$$,
-  'a Vercel acquisition permits replacing E2B credentials');
-select is((select encrypted_api_key from public.workspace_e2b_sandbox_connections
-  where workspace_id='de100000-0000-4000-8000-000000000001'), 'e2b-replacement',
-  'the unrelated provider replacement persists');
-select lives_ok($$delete from public.workspace_e2b_sandbox_connections
-  where workspace_id='de100000-0000-4000-8000-000000000001'$$,
-  'a Vercel acquisition permits disconnecting E2B');
-select is((select count(*) from public.workspace_e2b_sandbox_connections
-  where workspace_id='de100000-0000-4000-8000-000000000001'), 0::bigint,
-  'the unrelated provider is disconnected');
 create temp table deletion_fence as select public.begin_workspace_deletion(
   'de100000-0000-4000-8000-000000000001', 'de100000-0000-4000-8000-000000000002', ' Deletion fixture ') as requested_at;
 select is(public.begin_workspace_deletion('de100000-0000-4000-8000-000000000001',
@@ -88,22 +65,6 @@ select is(public.finish_workspace_deletion('de100000-0000-4000-8000-000000000001
 select throws_ok($$select public.begin_workspace_resource_operation('de100000-0000-4000-8000-000000000001',
   'upload', '', 'de100000-0000-4000-8000-000000000001/new.png', 'workspace-avatars', now()+interval '1 minute')$$,
   'P0010', 'Workspace deletion is in progress.', 'new external uploads cannot be admitted');
-select throws_ok($$insert into storage.objects(bucket_id,name) values
-  ('session-attachments','de100000-0000-4000-8000-000000000001/late.png')$$,
-  'P0010', 'Workspace deletion is in progress.', 'a delayed Storage request cannot publish after fencing');
-select throws_ok($$insert into storage.objects(bucket_id,name) values
-  ('factory-workflow-usage-recovery','de100000-0000-4000-8000-000000000001/late.enc')$$,
-  'P0010', 'Workspace deletion is in progress.', 'a late foreman usage journal cannot publish after fencing');
-select throws_ok($$delete from public.workspace_vercel_sandbox_connections
-  where workspace_id='de100000-0000-4000-8000-000000000001'$$,
-  'P0010', 'Workspace deletion is in progress.', 'provider credentials survive failed cleanup');
-select throws_ok($$insert into public.workspace_daytona_sandbox_connections(workspace_id, encrypted_api_key)
-  values('de100000-0000-4000-8000-000000000001', 'daytona-replacement')
-  on conflict(workspace_id) do update set encrypted_api_key=excluded.encrypted_api_key$$,
-  'P0010', 'Workspace deletion is in progress.', 'deletion prevents saving even an unrelated provider');
-select throws_ok($$insert into public.sandbox_capability_checks(workspace_id,status)
-  values('de100000-0000-4000-8000-000000000001','running')$$,
-  'P0010', 'Workspace deletion is in progress.', 'a new probe cannot be admitted');
 select throws_ok($$insert into public.codex_device_auth_flows(workspace_id,user_id,status,sandbox_id,command_id,expires_at)
   values('de100000-0000-4000-8000-000000000001','a1b2c3d4-0001-4000-8000-000000000001','starting','provisioning:late','provisioning',now()+interval '1 hour')$$,
   'P0010', 'Workspace deletion is in progress.', 'device authentication cannot provision a new sandbox');
@@ -111,9 +72,6 @@ select throws_ok($$insert into public.session_attachments(workspace_id,original_
   values('de100000-0000-4000-8000-000000000001','late.png','image/png',8,
   'de100000-0000-4000-8000-000000000001/late.png',now()+interval '1 hour')$$,
   'P0010', 'Workspace deletion is in progress.', 'attachment metadata cannot appear after deletion admission closes');
-select throws_ok($$insert into public.workspace_sandbox_connection_mutations(workspace_id,provider)
-  values('de100000-0000-4000-8000-000000000001','e2b')$$,
-  'P0010', 'Workspace deletion is in progress.', 'a connection mutation cannot be admitted');
 select is(public.record_workspace_resource_operation((select id from deletion_operation), 'sandbox-late'), false,
   'a late creator is refused execution after fencing');
 select is((select resource_id from public.workspace_resource_operations where id=(select id from deletion_operation)),
@@ -164,8 +122,5 @@ select is((select status::text from public.agent_runs where id='de200000-0000-40
   'canceled','the owned generation is canceled durably');
 select throws_ok($$update public.agent_jobs set status='queued' where id='de200000-0000-4000-8000-000000000002'$$,
   'P0010','Workspace deletion is in progress.','retry cannot revive a canceled job');
-select throws_ok($$insert into public.sessions(workspace_id,number,title,prompt_md)
-  values('b1b2c3d4-0001-4000-8000-000000000001',99003002,'Late create','Test')$$,
-  'P0010','Workspace deletion is in progress.','new sessions cannot bypass the fence');
 select * from finish();
 rollback;

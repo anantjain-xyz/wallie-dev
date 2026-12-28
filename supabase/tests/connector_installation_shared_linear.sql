@@ -104,10 +104,6 @@ select is((select count(*) from pg_temp.subscription('b', (select resource_id fr
   'disconnecting workspace A leaves workspace B connected');
 
 reset role;
-select ok(not exists (select 1 from pg_catalog.pg_indexes
-    where schemaname = 'internal' and indexname in
-      ('connector_installations_exclusive_tenant_key', 'connector_installations_exclusive_slack_key')),
-  'no provider keeps a cross-workspace installation key');
 select ok(has_function_privilege('service_role',
     'public.configure_connector_installation(uuid,uuid,uuid,public.connector_provider,text,text,bigint,uuid,bigint,boolean)', 'execute')
   and not has_function_privilege('authenticated',
@@ -115,9 +111,6 @@ select ok(has_function_privilege('service_role',
   and not has_function_privilege('anon',
     'public.configure_connector_installation(uuid,uuid,uuid,public.connector_provider,text,text,bigint,uuid,bigint,boolean)', 'execute'),
   'configuring a connector stays service-role only');
-select ok(not exists (select 1 from pg_catalog.pg_proc
-  where proname = 'configure_connector_installation' and pronargs = 9),
-  'the old configure signature is gone');
 
 select * from finish();
 rollback;

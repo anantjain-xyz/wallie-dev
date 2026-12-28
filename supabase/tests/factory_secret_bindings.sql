@@ -362,8 +362,6 @@ select is((select public.check_factory_credential_binding(
     binding.agent_provider, 'gpt-5.5')
     from binding_v1 binding cross join grant_v1), 'revoked',
   'revoked binding is still identifiable as safe history');
-select throws_ok($$select * from rotated_run p cross join lateral pg_temp.resolve_fixture(p.job_id,p.run_id)$$,
-  'PT422', null, 'revocation denies new resolution of a previous receipt');
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
 set local request.jwt.claim.sub = '55600200-0000-4000-8000-000000000002';

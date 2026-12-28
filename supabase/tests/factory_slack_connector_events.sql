@@ -41,10 +41,10 @@ create function pg_temp.enqueue_slack(
 $$;
 
 create function pg_temp.process_slack(
-  p_result text default 'verified', p_channel text default 'C67700001', p_retry integer default null
+  p_result text default 'verified', p_retry integer default null
 ) returns text language sql as $$
   select public.settle_slack_connector_event(claim.queue_id, claim.lease_id, p_result,
-    claim.team_id, claim.app_id, p_channel, claim.bot_user_id, p_retry)
+    claim.team_id, claim.app_id, 'C67700001', claim.bot_user_id, p_retry)
   from public.claim_slack_connector_event(pg_temp.op651_id(11)) claim
 $$;
 

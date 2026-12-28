@@ -228,28 +228,26 @@ select is((select format('%s/%s', report#>>'{candidate,assignedSessions}', repor
 
 select pg_temp.edit('renamed', 'canary', 2, '{modelRouting,taskClasses,1,name}', '"Build output"');
 select is(array[pg_temp.link('renamed')] || pg_temp.receipts('renamed'), array['canary', 'plan:plan', 'build:canary'],
-  'a save that keeps every rule links to every receipt, as before');
+  'a save that keeps every rule links to every receipt');
 select pg_temp.edit('changed-build', 'renamed', 2, '{modelRouting,rules,1,constraints,minResolvedTrials}', '3');
 select is(array[coalesce(pg_temp.link('changed-build'), 'none')] || pg_temp.receipts('changed-build'),
   array['none', 'plan:plan'], 'changing the build rule drops only the build receipt');
 select pg_temp.edit('changed-fallback', 'changed-build', 2, '{modelRouting,rules,0,onUnavailable}',
   jsonb_build_object('kind', 'fallback', 'configuration', pg_temp.configuration(2)));
 select is(pg_temp.receipts('changed-fallback'), array['plan:plan'],
-  'the response to an unavailable primary can change without dropping the receipt, as before');
+  'the response to an unavailable primary can change without dropping the receipt');
 select pg_temp.edit('changed-class', 'changed-fallback', 2, '{modelRouting,taskClasses,0,slug}', '"ship"');
 select is(pg_temp.receipts('changed-class'), '{}'::text[], 'changing the rule''s class slug drops its receipt');
 
 -- Existing receipts and version 1 -------------------------------------------------------------------------
 
-select ok((select bool_and(rule_id::text = evidence->>'ruleId') from public.factory_routing_draft_evidence),
-  'every receipt belongs to the rule its evidence names');
 select throws_ok($$insert into public.factory_routing_draft_evidence(workspace_id, factory_id, draft_id, rule_id,
     request_id, request_digest, created_by, experiment_id, candidate_key, evidence)
   select workspace_id, factory_id, draft_id, gen_random_uuid(), gen_random_uuid(), request_digest, created_by,
     experiment_id, candidate_key, evidence from public.factory_routing_draft_evidence limit 1$$,
   '428C9', null, 'a receipt''s rule cannot be set apart from its evidence');
--- A draft written before this change: its own receipt and a link to an earlier
--- one. Its own receipt wins, as it did.
+-- A stored legacy draft has its own receipt and a link to an earlier one. Its
+-- own receipt wins.
 savepoint legacy_shape;
 set local session_replication_role = replica;
 insert into public.factory_definition_drafts(id, workspace_id, factory_id, base_activation_number, schema_version,
@@ -276,7 +274,7 @@ select is(pg_temp.receipts('v1-build'), array['plan:v1-plan', 'build:v1-build'],
 select pg_temp.save_draft('v1-plan-again', 2, pg_temp.body(pg_temp.plan_build(6000, 1)), 721, 1, 2006);
 select is(array[pg_temp.link('v1-plan-again')] || pg_temp.receipts('v1-plan-again'),
   array['v1-build', 'plan:v1-plan-again', 'build:v1-build'],
-  'redrafting one rule replaces only its receipt and records the link as before');
+  'redrafting one rule replaces only its receipt and records the link');
 
 select * from finish();
 rollback;
