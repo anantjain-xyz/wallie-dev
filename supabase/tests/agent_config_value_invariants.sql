@@ -97,7 +97,7 @@ select 'malformed', broken, 'accepted' from slashed, lateral unnest(array['~' ||
   model || '//a', upper('x') || model, model || 'X', provider || '/X' || split_part(model, '/', 2)]) broken
 where internal.open_code_model_provider(broken) is not null or pg_temp.stores('agent_model', to_jsonb(broken));
 select is_empty($$select * from violation where rule = 'malformed'$$,
-  'a slashed model id with a misplaced or repeated alias marker an uppercase letter or an empty segment has no provider and is not stored');
+  'a slashed model id with a misplaced or repeated alias marker, an uppercase letter or an empty segment has no provider and is not stored');
 
 select * from finish();
 rollback;
