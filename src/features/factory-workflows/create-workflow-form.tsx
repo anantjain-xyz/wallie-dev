@@ -288,7 +288,7 @@ export function CreateWorkflowDialog({
               )}
             </div>
             <p className="sr-only" role="status">
-              {pending ? "Creating workflow…" : ""}
+              {pending ? (unconfirmed ? "Checking status…" : "Creating workflow…") : ""}
             </p>
           </form>
         )}
