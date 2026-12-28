@@ -7,6 +7,7 @@ import {
   markCursorReconnectRequired,
 } from "@/lib/cursor/tokens";
 import type { CursorCredential } from "@/lib/cursor/contracts";
+import { logServerFailure } from "@/lib/http/server-failure";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -40,10 +41,13 @@ export async function GET() {
         "Cursor rejected the saved credential. Reconnect Cursor in Settings.",
       );
     }
-    const status = error instanceof CursorNotConnectedError ? 409 : 502;
+    if (error instanceof CursorNotConnectedError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
+    logServerFailure("cursor-models read", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Could not load Cursor models." },
-      { status },
+      { error: "Couldn’t load the Cursor models. Try again." },
+      { status: 502 },
     );
   }
 }
