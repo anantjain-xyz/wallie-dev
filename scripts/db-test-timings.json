@@ -212,7 +212,6 @@
   "schema_invariants.sql": 0.1,
   "security_hardening_followups.sql": 0.2,
   "seed_session_stages.sql": 0.1,
-  "sequence_privileges.sql": 0.1,
   "session_attachments.sql": 0.1,
   "session_attempt_manifests.sql": 0.4,
   "session_commands.sql": 0.1,
