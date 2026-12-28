@@ -129,6 +129,16 @@ returns table(job_ids uuid[], run_ids uuid[], replayed boolean) language sql as 
     p_session_id,pg_temp.creation_id(p_key),repeat('c',64),p_run_id)
 $$;
 
+-- A receiver subscribed to cancellations before the first one below.
+create temp table cancel_subscription as select public.create_factory_event_subscription(pg_temp.creation_id(2),
+  pg_temp.creation_factory_id(),pg_temp.creation_id(1),'Cancellations','https://events.example.test/cancel','machine_token',
+  pg_temp.creation_id(31),'{session.canceled}','synthetic-encrypted-signer') id;
+select ok((select public.confirm_factory_event_subscription(pg_temp.creation_id(2),pg_temp.creation_factory_id(),
+    pg_temp.creation_id(1),subscription.id,repeat('c',64))
+  from cancel_subscription subscription cross join lateral public.begin_factory_event_subscription_verification(
+    pg_temp.creation_id(2),pg_temp.creation_factory_id(),pg_temp.creation_id(1),subscription.id,repeat('c',64))),
+  'the cancellation receiver is verified');
+
 create temp table stale_cancel_target as
   select session_id,job_id,pg_temp.start_cancel_generation(job_id,1) run_id from original_browser_create;
 create temp table exact_cancel_target as
@@ -186,6 +196,32 @@ select results_eq($q$select * from pg_temp.browser_create(102)$q$, 'select * fro
   'exact original browser replay survives a later activation while its pinned grant stays live');
 select ok((select pg_temp.machine_create(101) = receipt || '{"replayed":true}'::jsonb from original_machine_create),
   'exact machine replay also survives a later activation while its original grant stays live');
+
+-- With activation 2 a browser session has no execution grant, so its
+-- cancellation goes to session_cancellation_requests instead of
+-- session_mutation_receipts. Receivers must get the same fields either way.
+insert into public.user_codex_credentials(user_id,credential_type,encrypted_credential)
+values (pg_temp.creation_id(1),'platform_api_key','synthetic-personal-credential');
+create temp table grantless_cancel_target as select * from public.create_session_command_once(
+  pg_temp.creation_id(2),pg_temp.creation_id(3),pg_temp.creation_id(105),repeat('c',64),
+  (select revision.canonical_digest from public.factory_definition_activations activation
+    join public.factory_definition_revisions revision on revision.id=activation.revision_id
+    where activation.factory_id=pg_temp.creation_factory_id() and activation.activation_number=2),
+  'Draft a proposal','Read the request.','codex','gpt-5.5','{}',
+  session_github_repository_id=>pg_temp.creation_id(21),target_factory_id=>pg_temp.creation_factory_id());
+select is((select count(*) from grantless_cancel_target target
+    cross join lateral pg_temp.browser_cancel(112,target.session_id,target.run_id)),1::bigint,
+  'a browser session without an execution grant can be canceled');
+select results_eq($q$select 'no grant' from internal.session_cancellation_requests where workspace_id=pg_temp.creation_id(2)
+    union all select 'grant' from internal.session_mutation_receipts
+      where workspace_id=pg_temp.creation_id(2) and operation='cancel' order by 1$q$,
+  $q$values ('grant'),('grant'),('no grant')$q$,'both cancellation records are in use');
+select results_eq($q$select event.payload->>'sessionId',event.payload->>'runId' from internal.factory_outbound_events event
+    where event.workspace_id=pg_temp.creation_id(2) and event.event_type='session.canceled' order by 1$q$,
+  $q$select session_id::text,run_id::text from (select session_id,run_id from exact_cancel_target
+    union all select session_id,run_id from browser_first_cancel_target
+    union all select session_id,run_id from grantless_cancel_target) canceled order by 1$q$,
+  'session.canceled names the canceled run for a machine cancel, a browser cancel and a cancel without a grant');
 
 select public.revoke_factory_machine_token(pg_temp.creation_id(2),pg_temp.creation_factory_id(),pg_temp.creation_id(1),
   (select id from creation_grant),pg_temp.creation_id(31));
