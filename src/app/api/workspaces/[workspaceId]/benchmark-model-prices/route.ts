@@ -10,6 +10,7 @@ import {
 import { readJsonBody } from "@/lib/http/json-body";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById, type WorkspaceAccessContext } from "@/lib/workspaces/access";
+import { settingSaveErrorResponse } from "@/lib/workspaces/setting-save-error";
 
 type RouteContext = { params: Promise<{ workspaceId: string }> };
 
@@ -89,22 +90,14 @@ export async function PUT(request: Request, context: RouteContext) {
       : { p_cached_input_usd_per_million: cachedInputUsdPerMillion }),
   });
   if (error) {
-    if (error.code === "PT409") {
-      return NextResponse.json(
-        { error: "The model price changed. Reload the saved price before editing again." },
-        { status: 409 },
-      );
-    }
-    if (error.code === "42501") {
-      return NextResponse.json({ error: "Workspace admin access is required." }, { status: 403 });
-    }
     if (error.code === "P0010") {
       return NextResponse.json({ error: "Workspace deletion is in progress." }, { status: 409 });
     }
-    if (error.code === "22023" || error.code === "23514") {
-      return NextResponse.json({ error: "Invalid model price." }, { status: 400 });
-    }
-    return NextResponse.json({ error: "Could not save the model price." }, { status: 500 });
+    return settingSaveErrorResponse(error.code, ["22023", "23514"], {
+      stale: "The model price changed. Reload the saved price before editing again.",
+      invalid: "Invalid model price.",
+      failed: "Could not save the model price.",
+    });
   }
   if (!data?.id) {
     return NextResponse.json({ error: "Could not save the model price." }, { status: 500 });
