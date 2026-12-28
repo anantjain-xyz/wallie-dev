@@ -8,14 +8,16 @@ Factories have a display name, a workspace-unique slug, explicit membership and 
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Factory    | Stable factory UUID and workspace ownership.                                                                                                                               |
 | Draft      | One saved definition with an author UUID, creation time, and optional base activation number.                                                                              |
-| Revision   | Published definition, author UUID, creation time, and optional source draft.                                                                                               |
+| Revision   | Definition that was published or saved as an improvement candidate, author UUID, creation time, and optional source draft.                                                 |
 | Activation | Selected revision, author UUID, and creation time. Activation numbers start at 1 and increase by 1 within each factory. The highest number identifies the active revision. |
 
 Drafts and revisions each store a schema version and a lowercase SHA-256 digest of the exact UTF-8 bytes in `definition_json`. Database checks bind the digest to those bytes. Workspace and factory keys keep draft, revision, and activation references inside the owning factory. See the [serial factory definition compiler](serial-factory-compiler.md) for canonical serialization.
 
 Activation history is append-only. An activation at number `N + 1` expects `N` as the current activation. A rollback records a new activation that points to a previous revision, so every activation remains distinct even when it reuses a revision.
 
-Active workspace members can read factories, revisions, and activations through row-level security. Drafts are visible to workspace managers. Drafts, revisions, and activations remain immutable while the owning workspace exists.
+A revision row does not prove that a definition was ever live. A valid [improvement proposal](factory-improvement-proposals.md) saves its candidate as a revision with no activation. Only an activation proves that a revision was published.
+
+People with access to a factory can read its revisions and activations through row-level security. This includes improvement candidates that nobody has published yet. Drafts are visible only to people who can manage the factory. Drafts, revisions, and activations remain immutable while the owning workspace exists.
 
 ## Existing session history
 
