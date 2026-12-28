@@ -2454,7 +2454,7 @@ Each is `absent` or `connected`; Cursor also has `reconnect required`. Trigger `
 
 1. A provider call is always preceded by a row. (code only)
 2. An id recorded late survives a cleanup that saw none. (CAS on `resource_id`)
-3. `recovery_after` is at most 26 hours ahead for a sandbox and 3 hours for an upload. (RPC)
+3. `recovery_after` is at most 26 hours ahead for a sandbox and 3 hours for an upload. (RPC) A capability check shortens it to 15 minutes after its start once the sandbox id is recorded, so a check that died during setup does not hold the credentials for longer. (code only: `recordedRecoveryAfter`)
 
 **Retry, race and double-submit behaviour**: cleanup can run twice; stopping a missing sandbox succeeds. For an unrecorded sandbox, cleanup searches the provider by acquisition id after `recovery_after`.
 
@@ -2495,8 +2495,8 @@ Readiness is derived from the row with the newest `checked_at`, the check starte
 **Invariants**
 
 1. A check's repository belongs to the same workspace. (trigger `enforce_sandbox_capability_check_refs`)
-2. A `running` check older than 1 hour does not block connection changes or the reaper. (`STALE_SANDBOX_CAPABILITY_CHECK_MS` and RPCs)
-3. A check that never finishes is read as failed: `readSandboxCapabilityCheckOutcome` reports a `running` row older than 1 hour as `error`. The row is unchanged and a late result still applies. (code only)
+2. A check stops and records `error` 14 minutes after it starts (`SANDBOX_CAPABILITY_CHECK_LIMIT_MS`), so a `running` check older than 15 minutes lost its process and does not block connection changes, a new default provider or the reaper. (`STALE_SANDBOX_CAPABILITY_CHECK_MS`, `begin_sandbox_connection_mutation`, `set_active_sandbox_provider`)
+3. A check that never finishes is read as failed: `readSandboxCapabilityCheckOutcome` reports a `running` row older than 15 minutes as `error`. The row is unchanged and a late result still applies. (code only)
 
 **Retry, race and double-submit behaviour**: starting a workspace check while the repository's latest one is read as `running` returns that check. Two starts in the same instant can still both run, and candidate checks are not deduplicated. The settings UI disables its button and polls every 2 seconds while the latest check is read as `running`.
 
@@ -3087,7 +3087,7 @@ Retention also has `changed`, `unconfirmed` and `reloaded`: saving is blocked un
 | check none, success, error | Verify           | running                   | `startingRef`; repository set                      |
 | check running              | poll every 2 s   | success or error          | one poll at a time, 10 s limit, aborted on unmount |
 
-A check that has been running for over 1 hour is shown as failed, so Verify is available again. A finished check that no longer matches the setup is marked previous or stale, with a different rule on each surface: onboarding compares repository, agent and sandbox connection for any result; the factory list compares provider and connection revision for any result; the settings and definition section compares the setup only for a passed check, so a failed check from an older connection still shows as the latest one. Files: `sandbox-provider-section.tsx`, `sandbox-capability-section.tsx`, `sandbox-factory-checks.tsx`, `onboarding/steps/verify-step.tsx`.
+A check that has been running for over 15 minutes is shown as failed, so Verify is available again. A finished check that no longer matches the setup is marked previous or stale, with a different rule on each surface: onboarding compares repository, agent and sandbox connection for any result; the factory list compares provider and connection revision for any result; the settings and definition section compares the setup only for a passed check, so a failed check from an older connection still shows as the latest one. Files: `sandbox-provider-section.tsx`, `sandbox-capability-section.tsx`, `sandbox-factory-checks.tsx`, `onboarding/steps/verify-step.tsx`.
 
 The Vercel target picker (`vercel-target-picker.tsx`) moves token → teams → project, or to manual ids when the token cannot list targets (422). Each lookup aborts the previous one, and changing the token or team clears later choices.
 

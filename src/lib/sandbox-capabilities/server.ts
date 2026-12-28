@@ -10,6 +10,7 @@ import { getClaudeCodeCredentialForUser } from "@/lib/claude-code/tokens";
 import { getCodexCredentialForUser } from "@/lib/codex/tokens";
 import { getCursorCredentialForUser } from "@/lib/cursor/tokens";
 import { getOpenCodeAuthForUser } from "@/lib/opencode/tokens";
+import { observeUntilAbort } from "@/lib/sandbox/lifecycle";
 import { sandboxFailureText } from "@/lib/vercel-sandbox/errors";
 import { createWorkspaceSessionSandbox } from "@/lib/workspaces/resource-operations";
 import type {
@@ -21,6 +22,10 @@ import type {
 import { loadRequiredWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
 import type { Database, TablesUpdate } from "@/lib/supabase/database.types";
 import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
+import {
+  SANDBOX_CAPABILITY_CHECK_LIMIT_MS,
+  STALE_SANDBOX_CAPABILITY_CHECK_MS,
+} from "@/lib/sandbox-capabilities/constants";
 import {
   capabilityReportSucceeded,
   probeSandboxCapabilities,
@@ -343,6 +348,12 @@ export async function completeSandboxCapabilityCheck(input: {
   candidate?: FactoryCapabilityReservation;
 }): Promise<SandboxCapabilityCheckState> {
   let sandbox: SandboxHandle | null = null;
+  const staleAt = new Date(Date.now() + STALE_SANDBOX_CAPABILITY_CHECK_MS);
+  const limit = new AbortController();
+  const limitTimer = setTimeout(
+    () => limit.abort(new Error("The sandbox check took too long and was stopped. Run it again.")),
+    SANDBOX_CAPABILITY_CHECK_LIMIT_MS,
+  );
   const { candidate } = input;
   const candidateScope = candidate && {
     ...candidate,
@@ -383,6 +394,7 @@ export async function completeSandboxCapabilityCheck(input: {
       }
     }
 
+    limit.signal.throwIfAborted();
     sandbox = await createWorkspaceSessionSandbox(input.admin, {
       agentProvider: provider,
       baseBranch: input.repository.default_branch ?? "main",
@@ -391,8 +403,10 @@ export async function completeSandboxCapabilityCheck(input: {
       connection: sandboxSelection.connection,
       installationToken,
       ownerId: input.checkId ?? undefined,
+      recordedRecoveryAfter: staleAt,
       repoFullName: input.repository.full_name,
       sessionId: randomUUID(),
+      signal: limit.signal,
       timeoutMs: 30 * 60_000,
       workspaceId: input.workspaceId,
       onSandboxCreated: async ({ sandboxId }) => {
@@ -414,11 +428,10 @@ export async function completeSandboxCapabilityCheck(input: {
       workspaceId: input.workspaceId,
     });
 
-    const capabilities = await probeSandboxCapabilities({
-      agentProvider: provider,
-      sandbox,
-      sandboxProvider: sandboxSelection.provider,
-    });
+    const probe = { agentProvider: provider, sandbox, sandboxProvider: sandboxSelection.provider };
+    const capabilities = await observeUntilAbort(limit.signal, () =>
+      probeSandboxCapabilities(probe),
+    );
     const success = capabilityReportSucceeded(capabilities, sandboxSelection.provider, provider);
     return await updateCheck({
       admin: input.admin,
@@ -438,6 +451,7 @@ export async function completeSandboxCapabilityCheck(input: {
       candidate: candidateScope,
     });
   } finally {
+    clearTimeout(limitTimer);
     await sandbox?.stop();
   }
 }

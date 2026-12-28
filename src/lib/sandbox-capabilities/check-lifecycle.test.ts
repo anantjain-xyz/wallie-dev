@@ -280,12 +280,50 @@ describe("repeated starts of a workspace check", () => {
   });
 });
 
+describe("sandbox capability check that hangs", () => {
+  it.each(["setup", "probe"])("stops during %s before it reads as interrupted", async (phase) => {
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now: new Date("2026-12-01T00:00:00Z"),
+    });
+    mocked.loadWorkspaceAgentConfig.mockResolvedValue({ provider: "codex", model: "new" });
+    const stop = vi.fn();
+    if (phase === "setup") {
+      mocked.createSessionSandbox.mockImplementationOnce(
+        ({ signal }: { signal: AbortSignal }) =>
+          new Promise((_, reject) =>
+            signal.addEventListener("abort", () => (stop(), reject(signal.reason))),
+          ),
+      );
+    } else {
+      mocked.createSessionSandbox.mockResolvedValueOnce({ id: "sandbox", repoPath: "/r", stop });
+      mocked.probeSandboxCapabilities.mockImplementationOnce(() => new Promise(() => {}));
+    }
+    const admin = memoryAdmin();
+    const latest = () =>
+      getLatestSandboxCapabilityCheck({ admin, repositoryId: repository.id, workspaceId });
+    const { check } = await start(admin);
+    void complete(admin, check.id);
+
+    await vi.advanceTimersByTimeAsync(13 * 60_000);
+    expect(await latest()).toMatchObject({ status: "running" });
+    expect(stop).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(await latest()).toMatchObject({
+      errorText: expect.stringContaining("took too long"),
+      status: "error",
+    });
+    expect(stop).toHaveBeenCalledOnce();
+  });
+});
+
 describe("sandbox capability check whose process died", () => {
   it.each([
-    ["keeps the run button disabled while a check may still finish", 30 * 60_000, true],
+    ["keeps the run button disabled while a check may still finish", 14 * 60_000, true],
     [
-      "lets a manager run another check after the one-hour stale window",
-      STALE_SANDBOX_CAPABILITY_CHECK_MS + 60_000,
+      "lets a manager run another check once a check could no longer be running",
+      16 * 60_000,
       false,
     ],
   ])("%s", async (_name, elapsedMs, disabled) => {
