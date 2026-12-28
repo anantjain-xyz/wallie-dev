@@ -15,7 +15,6 @@ import { captureCommittedSourceCheckpoint, type SourceCheckpoint } from "./sourc
 import type { GitExecutor } from "./source-delivery-git-core";
 
 const remoteUrl = "https://github.com/acme/app.git";
-const branch = "wallie/attempt-1";
 const runId = "5ed4d0b8-0000-4000-8000-000000000001";
 
 const directory = mkdtempSync(join(tmpdir(), "wallie-delivery-invariants-"));
@@ -102,57 +101,50 @@ describe("delivering a checkpoint to GitHub", () => {
         state,
         fc.boolean(),
         async (index, before, racing, lostResponse) => {
-          for (const mode of ["branch", "retained"] as const) {
-            const { headSha, ...bundle } = bundles[index]!;
-            const target =
-              mode === "branch"
-                ? `refs/heads/${branch}`
-                : `refs/heads/wallie/checkpoints/${runId}/${headSha}`;
-            for (const ref of refs().keys())
-              if (!ref.startsWith("refs/keep/")) remoteGit("update-ref", "-d", ref);
-            if (before) remoteGit("update-ref", target, commits[before]!);
-            let held = refs();
-            let raced = false;
-            const execGit: GitExecutor = async (args, options) => {
-              const pushes = args[0] === "push";
-              if (pushes && racing && !raced) {
-                raced = true;
-                remoteGit("update-ref", target, commits[racing]!);
-                held = refs();
-              }
-              const result = await promisify(execFile)(
-                "git",
-                args.map((arg) => (arg === remoteUrl ? `file://${remote}` : arg)),
-                { ...options, encoding: "utf8" },
-              );
-              if (pushes && lostResponse) throw new Error("The push response was lost");
-              return result;
-            };
-            const delivered = await restoreAndPushSource(
-              {
-                ...bundle,
-                headSha,
-                remoteUrl,
-                token: "synthetic-token",
-                ...(mode === "branch" ? { branch } : { retainedRef: target, runId }),
-              },
-              { execGit },
-            ).catch(() => null);
-
-            const after = refs();
-            for (const [ref, sha] of held) {
-              const now = after.get(ref);
-              expect(now, `${mode}: ${ref} still exists`).toBeDefined();
-              expect(isAncestor(sha, now!), `${mode}: ${ref} keeps its earlier commits`).toBe(true);
+          const { headSha, ...bundle } = bundles[index]!;
+          const target = `refs/heads/wallie/checkpoints/${runId}/${headSha}`;
+          for (const ref of refs().keys())
+            if (!ref.startsWith("refs/keep/")) remoteGit("update-ref", "-d", ref);
+          if (before) remoteGit("update-ref", target, commits[before]!);
+          let held = refs();
+          let raced = false;
+          const execGit: GitExecutor = async (args, options) => {
+            const pushes = args[0] === "push";
+            if (pushes && racing && !raced) {
+              raced = true;
+              remoteGit("update-ref", target, commits[racing]!);
+              held = refs();
             }
-            if (delivered !== null) {
-              const ref = mode === "branch" ? `refs/heads/${delivered}` : delivered;
-              expect(isAncestor(headSha, after.get(ref)!), `${mode}: ${ref} has the work`).toBe(
-                true,
-              );
-            } else
-              expect(mode, "a conflicting branch still has the recovery branch").toBe("retained");
+            const result = await promisify(execFile)(
+              "git",
+              args.map((arg) => (arg === remoteUrl ? `file://${remote}` : arg)),
+              { ...options, encoding: "utf8" },
+            );
+            if (pushes && lostResponse) throw new Error("The push response was lost");
+            return result;
+          };
+          const delivered = await restoreAndPushSource(
+            {
+              ...bundle,
+              headSha,
+              remoteUrl,
+              token: "synthetic-token",
+              retainedRef: target,
+              runId,
+            },
+            { execGit },
+          ).catch(() => null);
+
+          const after = refs();
+          for (const [ref, sha] of held) {
+            const now = after.get(ref);
+            expect(now, `${ref} still exists`).toBeDefined();
+            expect(isAncestor(sha, now!), `${ref} keeps its earlier commits`).toBe(true);
           }
+          if (delivered !== null)
+            expect(isAncestor(headSha, after.get(delivered)!), `${delivered} has the work`).toBe(
+              true,
+            );
         },
       ),
       {

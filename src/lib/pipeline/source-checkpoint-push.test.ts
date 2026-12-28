@@ -37,7 +37,7 @@ function retainedFixture(namespace: (typeof retainedNamespaces)[number] = retain
   const bytes = readFileSync(bundle);
   const runId = "00000000-0000-4000-8000-000000000001";
   const ref = `${namespace}/${runId}/${headSha}`;
-  const input: Extract<SourceRestoreInput, { retainedRef: string }> = {
+  const input: SourceRestoreInput = {
     baseSha,
     headSha,
     bytes,
@@ -169,8 +169,6 @@ it.each(["ancestor", "descendant"])(
       expect(f.remoteHead()).toBe(conflict);
       expect(f.pushes()).toHaveLength(0);
       expect(f.input.beforePush).not.toHaveBeenCalled();
-      expect(f.refs()).not.toContain("wallie/recovery/");
-      expect(f.transport.execGit.mock.calls.some(([args]) => args[0] === "merge-base")).toBe(false);
     } finally {
       f.cleanup();
     }
@@ -192,7 +190,6 @@ it("does not overwrite a concurrent writer even when its commit is an ancestor",
     );
     expect(f.remoteHead()).toBe(f.input.baseSha);
     expect(f.pushes()).toHaveLength(1);
-    expect(f.refs()).not.toContain("wallie/recovery/");
   } finally {
     f.cleanup();
   }

@@ -627,7 +627,7 @@ How to read this: [README](README.md).
 - Root cause: destructive-overwrite
 - Test: `src/lib/pipeline/source-delivery-git-core.invariants.test.ts`, “delivering a checkpoint to GitHub > never drops a commit from any remote ref, even one pushed while delivery runs, and reports only refs that hold the checkpoint”
   - With the bug back: `Counterexample: [1,"beside-head-0",null,false]`
-- Note: Covers both targets of restoreAndPushSourceWithWorkspace: the attempt branch and its live successor, the retained checkpoint ref.
+- Note: Covers the retained checkpoint ref, the only ref a delivery pushes. Attempt branches, which the original fix protected, are no longer pushed.
 
 ### 61eff9b3-1: Source checkpoint missed edits hidden by index flags and stat caches
 
