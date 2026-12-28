@@ -119,6 +119,8 @@ select is((select count(*) from shared_fixture where internal.github_pr_refresh_
   'both workspaces have a refreshable PR on their copy of the shared repository');
 delete from public.session_pr_refresh_queue where session_id in (select session_id from shared_fixture);
 
+select is(public.enqueue_github_pr_refresh_event(9901200001, 9901200002, 'shared-installation-push', null, null, 'main'), 2,
+  'one signed push reports the sessions it queued in every linked workspace');
 select is(public.enqueue_github_pr_refresh_event(9901200001, 9901200002, 'shared-installation-pr', array[4202]), 1,
   'a PR number reaches only the workspace whose session owns that PR');
 
