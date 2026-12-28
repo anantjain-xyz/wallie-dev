@@ -416,14 +416,17 @@ export function RemoveStageDialog({
 
 export function PipelineEditorControls({
   canManage,
-  isPending,
+  disabled,
+  isSaving,
   onAddStage,
   onCancel,
   onSave,
   saveVariant = "primary",
 }: {
   canManage: boolean;
-  isPending: boolean;
+  /** Also true while the page saves or moves to another step. */
+  disabled: boolean;
+  isSaving: boolean;
   onAddStage: () => void;
   /** Shows a Cancel button before Save. */
   onCancel?: () => void;
@@ -439,24 +442,24 @@ export function PipelineEditorControls({
         id="pipeline-add-stage"
         type="button"
         className="ui-button"
-        disabled={isPending}
+        disabled={disabled}
         onClick={onAddStage}
       >
         + Add stage
       </Button>
       <div className="flex flex-wrap items-center gap-2">
         {onCancel ? (
-          <Button className="ui-button" disabled={isPending} onClick={onCancel} type="button">
+          <Button className="ui-button" disabled={disabled} onClick={onCancel} type="button">
             Cancel
           </Button>
         ) : null}
         <Button
           type="button"
           className={saveVariant === "primary" ? "ui-button-primary" : "ui-button"}
-          disabled={isPending}
+          disabled={disabled}
           onClick={onSave}
         >
-          <ActionButtonLabel idle="Save pipeline" pending={isPending} pendingLabel="Saving…" />
+          <ActionButtonLabel idle="Save pipeline" pending={isSaving} pendingLabel="Saving…" />
         </Button>
       </div>
     </div>

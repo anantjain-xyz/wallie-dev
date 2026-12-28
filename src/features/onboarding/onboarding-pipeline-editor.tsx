@@ -322,7 +322,8 @@ export function OnboardingPipelineEditor({
 
       <PipelineEditorControls
         canManage={canManage}
-        isPending={isSaving || Boolean(navigationPending)}
+        disabled={isSaving || Boolean(navigationPending)}
+        isSaving={isSaving}
         onAddStage={handleAddStage}
         onCancel={dirty || onCancel ? handleCancel : undefined}
         onSave={() => void savePipeline()}
