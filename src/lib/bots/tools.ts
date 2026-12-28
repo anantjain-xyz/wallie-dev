@@ -703,8 +703,10 @@ function readArguments(raw: string): unknown {
 function loggedArguments(args: Record<string, unknown>) {
   const logged: Record<string, string | number | boolean> = {};
   for (const [key, value] of Object.entries(args)) {
-    if (typeof value === "string") logged[key] = value.slice(0, 100);
-    else if (typeof value === "number" || typeof value === "boolean") logged[key] = value;
+    if (typeof value === "string") {
+      // A cut emoji leaves a lone surrogate, which Postgres refuses in jsonb.
+      logged[key] = value.slice(0, 100).replace(/[\uD800-\uDBFF]$/, "");
+    } else if (typeof value === "number" || typeof value === "boolean") logged[key] = value;
   }
   return logged;
 }
@@ -727,7 +729,9 @@ export async function runBotTool(
     p_attempt_id: fence.attemptId,
     p_lease_id: fence.leaseId,
   };
-  const rpcSignal = AbortSignal.any([signal, AbortSignal.timeout(BOT_TURN_LIMITS.rpcTimeoutMs)]);
+  // A new signal for each attempt, so a retry after a timeout gets its own time.
+  const rpcSignal = () =>
+    AbortSignal.any([signal, AbortSignal.timeout(BOT_TURN_LIMITS.rpcTimeoutMs)]);
 
   const settle = (
     error: { code?: string } | null,
@@ -769,7 +773,7 @@ export async function runBotTool(
           ...(args.include_archived ? { p_include_archived: true } : {}),
           p_limit: args.limit ?? 10,
         })
-        .abortSignal(rpcSignal);
+        .abortSignal(rpcSignal());
       return settle(error, withListedStatuses(data), "Listed sessions", loggedArguments(args));
     }
     case "get_session": {
@@ -778,7 +782,7 @@ export async function runBotTool(
       const args = parsed.data;
       const { data, error } = await admin
         .rpc("get_bot_owner_session", { ...identity, ...sessionRpcTarget(args) })
-        .abortSignal(rpcSignal);
+        .abortSignal(rpcSignal());
       const summary = args.number !== undefined ? `Read session #${args.number}` : "Read a session";
       return settle(error, withReadStatus(data), summary, loggedArguments(args));
     }
@@ -793,7 +797,7 @@ export async function runBotTool(
           ...(args.factory ? { p_factory_slug: args.factory } : {}),
           p_limit: args.limit ?? 10,
         })
-        .abortSignal(rpcSignal);
+        .abortSignal(rpcSignal());
       const summary =
         args.kind === "review"
           ? "Checked the inbox for reviews"
@@ -813,7 +817,7 @@ export async function runBotTool(
           ...(args.stage ? { p_stage_slug: args.stage } : {}),
           ...(args.version !== undefined ? { p_version: args.version } : {}),
         })
-        .abortSignal(rpcSignal);
+        .abortSignal(rpcSignal());
       const artifact = `${args.stage ? `the ${args.stage}` : "the latest"} artifact`;
       const summary = `Read ${args.version !== undefined ? `version ${args.version} of ` : ""}${artifact} of ${sessionLabel(args)}`;
       return settle(error, data, summary, loggedArguments(args));
@@ -829,7 +833,7 @@ export async function runBotTool(
           ...(args.stage ? { p_stage_slug: args.stage } : {}),
           p_limit: args.limit ?? 10,
         })
-        .abortSignal(rpcSignal);
+        .abortSignal(rpcSignal());
       return settle(
         error,
         withFailureCauses(args.stage ? data : withRunsSessionStatus(data)),
@@ -848,7 +852,7 @@ export async function runBotTool(
           p_limit: args.limit ?? 15,
           ...(args.before !== undefined ? { p_before_sequence: args.before } : {}),
         })
-        .abortSignal(rpcSignal);
+        .abortSignal(rpcSignal());
       return settle(
         error,
         data,
@@ -951,7 +955,7 @@ export async function runBotTool(
  */
 async function changeMemory(
   turnStep: BotToolStep,
-  rpcSignal: AbortSignal,
+  rpcSignal: () => AbortSignal,
   change: {
     call: (step: { p_step: number; p_message_request_id: string }) => {
       abortSignal(signal: AbortSignal): PromiseLike<{
@@ -966,14 +970,15 @@ async function changeMemory(
 ): Promise<BotToolOutcome> {
   const { done, notDone, logged } = change;
   for (let attempt = 0; attempt < 2; attempt++) {
+    const attemptSignal = rpcSignal();
     const { data, error } = await change
       .call({ p_step: turnStep.step, p_message_request_id: turnStep.messageRequestId })
-      .abortSignal(rpcSignal);
+      .abortSignal(attemptSignal);
     if (error?.code === "PT409") return { kind: "stop", reason: "lease_lost" };
     if (error?.code === "42501") return { kind: "stop", reason: "authorization_revoked" };
     if (error?.code === "P0005") return { kind: "stop", reason: "message_conflict" };
     if (error?.code === "22023") return failure("invalid_arguments", notDone, logged);
-    if (error || rpcSignal.aborted) continue;
+    if (error || attemptSignal.aborted) continue;
 
     const changed = savedNote.safeParse(data);
     if (changed.success) {
@@ -1032,7 +1037,7 @@ async function proposeCard(
   admin: Admin,
   identity: { p_turn_id: string; p_attempt_id: string; p_lease_id: string },
   turnStep: BotToolStep,
-  rpcSignal: AbortSignal,
+  rpcSignal: () => AbortSignal,
   proposal: {
     action: BotSessionAction | BotSessionTextAction | "create_session";
     number: number | null;
@@ -1044,6 +1049,7 @@ async function proposeCard(
 ): Promise<BotToolOutcome> {
   const { label, logged } = proposal;
   for (let attempt = 0; attempt < 2; attempt++) {
+    const attemptSignal = rpcSignal();
     const { data, error } = await admin
       .rpc("propose_bot_session_action", {
         ...identity,
@@ -1053,13 +1059,13 @@ async function proposeCard(
         ...(proposal.number !== null ? { p_session_number: proposal.number } : {}),
         ...(proposal.input !== null ? { p_input: proposal.input } : {}),
       })
-      .abortSignal(rpcSignal);
+      .abortSignal(attemptSignal);
     if (error?.code === "PT409") return { kind: "stop", reason: "lease_lost" };
     if (error?.code === "42501") return { kind: "stop", reason: "authorization_revoked" };
     if (error?.code === "P0005") return { kind: "stop", reason: "message_conflict" };
     if (error?.code === "22023")
       return failure("invalid_arguments", `Could not propose ${label}`, logged);
-    if (error || rpcSignal.aborted) continue;
+    if (error || attemptSignal.aborted) continue;
 
     const proposed = proposedCard.safeParse(data);
     if (proposed.success) {
