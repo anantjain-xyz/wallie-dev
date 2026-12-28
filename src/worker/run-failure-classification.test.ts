@@ -99,6 +99,10 @@ describe("errors the database classifies by their text", () => {
     expect(classified.get((await runnerError("pi", logs, 0))!)).toBe("agent_incomplete");
   });
 
+  it("Cursor without a result is an incomplete result", async () => {
+    expect(classified.get((await runnerError("cursor", [], 0))!)).toBe("agent_incomplete");
+  });
+
   it("a missing Pi provider key is a credential failure", async () => {
     const runner = createAgentRunner("pi", {
       pi: { model: "openrouter/model", loadCredential: async () => ({ secret: "" }) },
