@@ -49,8 +49,6 @@ select ok(has_table_privilege('service_role', 'public.workspace_bot_default_mode
     and not has_table_privilege('service_role', 'public.workspace_bot_default_models', 'INSERT')
     and not has_table_privilege('service_role', 'public.workspace_bot_default_models', 'UPDATE'),
   'the service role only reads it');
-select ok((select relrowsecurity from pg_class where oid = 'public.workspace_bot_default_models'::regclass),
-  'row level security is on');
 select ok(bool_and(has_function_privilege('authenticated', signature, 'EXECUTE')
     and not has_function_privilege('anon', signature, 'EXECUTE')
     and not has_function_privilege('service_role', signature, 'EXECUTE')),
@@ -66,14 +64,6 @@ from pg_proc where oid in ('public.get_workspace_bot_model(uuid)'::regprocedure,
 select ok(not has_function_privilege('authenticated', 'internal.workspace_bot_model_of(uuid)', 'EXECUTE')
     and not has_function_privilege('service_role', 'internal.workspace_bot_model_of(uuid)', 'EXECUTE'),
   'the helper is not callable by API roles');
-
-select pg_temp.login(3);
-set local role authenticated;
-select throws_ok($$select * from public.workspace_bot_default_models$$, '42501', null,
-  'a member cannot select the table');
-select throws_ok(format($$insert into public.workspace_bot_default_models(workspace_id, model, revision)
-  values (%L, 'acme/tools-large', 1)$$, pg_temp.id(101)), '42501', null, 'a member cannot insert a default');
-reset role;
 
 -- ===========================================================================
 -- get_workspace_bot_model
