@@ -118,7 +118,7 @@ select throws_ok($$select public.save_pipeline_review_ready_settings(
   'automatic repair cannot be enabled without the hold');
 select throws_ok($$select public.save_pipeline_review_ready_settings(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-0000000000a1',
-  'a1b2c3d4-0002-4000-8000-000000000002',0,true,1800,true)$$,'42501',null,'a non-manager cannot enable automatic repair');
+  'a1b2c3d4-0002-4000-8000-000000000002',0,true,1800,true)$$,'42501','Active workspace manager required.','a non-manager cannot enable automatic repair');
 select throws_ok($$select public.save_pipeline_review_ready_settings(
   'b1b2c3d4-0001-4000-8000-000000000001','5e5e0000-0000-4000-8000-0000000000a1',
   'a1b2c3d4-0001-4000-8000-000000000001',4,true,1800,true)$$,'PT409',null,'a stale revision conflicts');
@@ -172,22 +172,22 @@ select throws_ok($$select public.start_session_review_repair((select session_id 
   (select current_artifact_id from public.sessions where id=(select session_id from cr_main)),'review_comments',
   repeat('b',40),gen_random_uuid(),'[]'::jsonb,'[{"kind":"check_run","name":"x"}]'::jsonb,
   '{"version":1,"reason":"review_comments","headSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'::jsonb,'x','codex','gpt-5.5','code')$$,
-  '22023',null,'an unsupported repair reason is rejected');
+  '22023','Invalid automatic repair request.','an unsupported repair reason is rejected');
 select throws_ok($$select public.start_session_review_repair((select session_id from cr_main),
   (select current_artifact_id from public.sessions where id=(select session_id from cr_main)),'ci_failure',
   repeat('b',40),gen_random_uuid(),'[]'::jsonb,'[]'::jsonb,
   '{"version":1,"reason":"ci_failure","headSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'::jsonb,'x','codex','gpt-5.5','code')$$,
-  '22023',null,'a repair needs at least one failed check');
+  '22023','Invalid automatic repair request.','a repair needs at least one failed check');
 select throws_ok($$select public.start_session_review_repair((select session_id from cr_main),
   (select current_artifact_id from public.sessions where id=(select session_id from cr_main)),'ci_failure',
   repeat('b',40),gen_random_uuid(),'[]'::jsonb,'[{"kind":"check_run","name":"x"}]'::jsonb,
   '{"version":1,"reason":"ci_failure","headSha":"cccccccccccccccccccccccccccccccccccccccc"}'::jsonb,'x','codex','gpt-5.5','code')$$,
-  '22023',null,'evidence must name the same head');
+  '22023','Invalid automatic repair evidence.','evidence must name the same head');
 select throws_ok($$select public.start_session_review_repair((select session_id from cr_main),
   (select current_artifact_id from public.sessions where id=(select session_id from cr_main)),'ci_failure',
   repeat('b',40),gen_random_uuid(),'[{"code":"Bad","class":"wait"}]'::jsonb,'[{"kind":"check_run","name":"x"}]'::jsonb,
   '{"version":1,"reason":"ci_failure","headSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'::jsonb,'x','codex','gpt-5.5','code')$$,
-  '22023',null,'blockers use the hold blocker shape');
+  '22023','Invalid review-ready hold blockers.','blockers use the hold blocker shape');
 
 -- Partial information never repairs --------------------------------------------------
 create temp table cr_main_pending as

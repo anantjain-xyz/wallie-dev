@@ -170,22 +170,22 @@ create temp table rc_refs as select jsonb_build_array(pg_temp.rc_ref('t1','PRRT_
   pg_temp.rc_ref('t2','PRRT_bot2',1002),pg_temp.rc_ref('t3','PRRT_bot3',1003)) as value;
 
 select throws_ok($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
-  gen_random_uuid(),'review_comments','[]'::jsonb,'[]'::jsonb)$$,'22023',null,'a comment repair needs at least one thread');
+  gen_random_uuid(),'review_comments','[]'::jsonb,'[]'::jsonb)$$,'22023','Invalid automatic repair request.','a comment repair needs at least one thread');
 select throws_ok($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
   gen_random_uuid(),'review_comments','[]'::jsonb,
-  jsonb_build_array(pg_temp.rc_ref('t1','PRRT_bot1',1001),pg_temp.rc_ref('t1','PRRT_bot2',1002)))$$,'22023',null,
+  jsonb_build_array(pg_temp.rc_ref('t1','PRRT_bot1',1001),pg_temp.rc_ref('t1','PRRT_bot2',1002)))$$,'22023','Invalid automatic repair threads.',
   'thread keys are unique');
 select throws_ok($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
   gen_random_uuid(),'review_comments','[]'::jsonb,
-  jsonb_build_array(pg_temp.rc_ref('t1','PRRT bad id',1001)))$$,'22023',null,'thread ids are opaque GitHub ids');
+  jsonb_build_array(pg_temp.rc_ref('t1','PRRT bad id',1001)))$$,'22023','Invalid automatic repair threads.','thread ids are opaque GitHub ids');
 select throws_ok($$select pg_temp.rc_repair((select session_id from rc_main),repeat('b',40),
   gen_random_uuid(),'review_comments','[{"kind":"check_run","name":"Unit tests"}]'::jsonb,
-  (select value from rc_refs))$$,'22023',null,'a repair with failed checks must be a ci_failure repair');
+  (select value from rc_refs))$$,'22023','Invalid automatic repair request.','a repair with failed checks must be a ci_failure repair');
 select throws_ok($$select public.start_session_review_repair((select session_id from rc_main),
   (select current_artifact_id from public.sessions where id=(select session_id from rc_main)),'review_comments',
   repeat('b',40),gen_random_uuid(),'[]'::jsonb,'[]'::jsonb,
   jsonb_build_object('version',1,'reason','review_comments','headSha',repeat('b',40)),'x','codex','gpt-5.5','code',
-  (select value from rc_refs))$$,'22023',null,'thread evidence must carry the collected comments');
+  (select value from rc_refs))$$,'22023','Invalid automatic repair evidence.','thread evidence must carry the collected comments');
 
 create temp table rc_pending as select pg_temp.rc_refresh((select session_id from rc_main),repeat('b',40),
   '{}'::text[],array['Lint'],(select value from rc_threads)) as observation_id;

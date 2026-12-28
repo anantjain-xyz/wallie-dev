@@ -30,7 +30,7 @@ function median(values: readonly number[]): number {
 }
 
 /**
- * Splits `files` (keys of `weights`, e.g. `approver_eligibility.sql`) into
+ * Splits `files` (keys of `weights`, e.g. `artifact_feedback_batches.sql`) into
  * `count` groups with greedy longest-first assignment to the least-loaded group.
  * Deterministic for the same inputs; each group keeps the files' sorted order.
  */

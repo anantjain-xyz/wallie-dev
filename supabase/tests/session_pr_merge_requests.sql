@@ -461,13 +461,13 @@ select is((select r.status from public.sessions s cross join lateral pg_temp.mr_
 -- Settings: signed-in managers only, optimistic revision, missing row = on.
 select is(internal.pipeline_merges_on_approval('60600000-0000-4000-8000-000000000001'),true,'a missing setting means on');
 select throws_ok($$select public.save_pipeline_merge_on_approval(
-  'b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',0,false)$$,'42501',null,
+  'b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',0,false)$$,'42501','Active workspace manager required.',
   'saving needs a signed-in user');
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
 set local request.jwt.claim.sub = 'a1b2c3d4-0002-4000-8000-000000000002';
 select throws_ok($$select public.save_pipeline_merge_on_approval(
-  'b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',0,false)$$,'42501',null,
+  'b1b2c3d4-0001-4000-8000-000000000001','60600000-0000-4000-8000-000000000001',0,false)$$,'42501','Active workspace manager required.',
   'a member who is not a manager cannot save');
 select throws_ok($$select public.claim_session_pr_merge_requests(5,null)$$,'42501',null,
   'members cannot claim merges');

@@ -94,7 +94,7 @@ select throws_ok($$update public.session_job_git_inputs set source_checkpoint_ru
 create temp table carry_started as select pg_temp.lifecycle_start((select job_id from carry_next),1,null,false) as run_id;
 select throws_ok($$select internal.prepare_session_source_delivery((select run_id from carry_started),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('b',40),'','','')$$,
-  '23514',null,'a started worker cannot preserve output until its preselected input is bound to an owned execution');
+  '23514','Source does not match the pinned Git input.','a started worker cannot preserve output until its preselected input is bound to an owned execution');
 select is((select count(*) from public.pin_session_job_git_input((select job_id from carry_next),1,
   (select run_id from carry_started),'12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40))),1::bigint,
   'first exact owned pin binds the queued selection');

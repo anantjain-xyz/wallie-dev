@@ -25,6 +25,11 @@ select ok(
   and not has_function_privilege('authenticated', 'public.reconcile_factory_benchmark_schedules(integer)', 'EXECUTE')
   and not has_function_privilege('service_role', 'internal.admit_factory_benchmark_trial(uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)', 'EXECUTE'),
   'only scoped service operations can write schedules or bypass standalone admission internally');
+select ok(
+  has_function_privilege('service_role', procedure.oid, 'EXECUTE')
+    and not has_function_privilege('authenticated', procedure.oid, 'EXECUTE'),
+  'only the service configures a schedule, for the actor it names')
+from pg_proc procedure where procedure.oid = 'public.configure_factory_benchmark_schedule'::regproc;
 select is(pg_temp.freeze_schedule(80)->>'expectedTrialCount', '16', 'planned matrix includes ineligible cells');
 select throws_ok($$select pg_temp.schedule_snapshot(80)$$, 'P0002', null, 'unconfigured experiment has no schedule');
 select throws_ok($$select pg_temp.configure_schedule(80, p_actor => 2)$$, '42501', null, 'a factory reader cannot schedule');

@@ -163,7 +163,7 @@ create function pg_temp.receipt(p_position integer, p_limits jsonb, p_measured j
     'definitionDigest', definition.canonical_digest, 'replayPolicyRevisionId', policy.id,
     'replayPolicyDigest', policy.policy_digest, 'ruleId', pg_temp.live_id(702)) || p_measured
   from stage_suite suite cross join frontier_scorer scorer cross join live_policy policy
-  join public.factory_definition_revisions definition on definition.id = pg_temp.live_id(100 + p_position)
+  join public.factory_definition_revisions definition on definition.id = pg_temp.live_id(110 + p_position)
 $$;
 create function pg_temp.price() returns jsonb language sql as $$
   select jsonb_agg(id) from public.benchmark_model_price_revisions where workspace_id = pg_temp.live_id(11)

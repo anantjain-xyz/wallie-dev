@@ -16,13 +16,13 @@ select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-0
  (select id from fixture_pipeline),'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.delivery_requirements())$$,'PT409',null,
  'stale policy save cannot overwrite a newer revision');
 select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
- (select id from fixture_pipeline),gen_random_uuid(),1,pg_temp.delivery_requirements())$$,'42501',null,
+ (select id from fixture_pipeline),gen_random_uuid(),1,pg_temp.delivery_requirements())$$,'42501','Active workspace manager required.',
  'service callers must name a real active workspace manager');
 select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
- (select id from fixture_pipeline),'a1b2c3d4-0002-4000-8000-000000000002',1,pg_temp.delivery_requirements())$$,'42501',null,
+ (select id from fixture_pipeline),'a1b2c3d4-0002-4000-8000-000000000002',1,pg_temp.delivery_requirements())$$,'42501','Active workspace manager required.',
  'ordinary active members cannot edit delivery requirements through a privileged proxy');
 select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
- gen_random_uuid(),'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.delivery_requirements())$$,'42501',null,
+ gen_random_uuid(),'a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.delivery_requirements())$$,'42501','Delivery policy pipeline is unavailable.',
  'unknown or foreign pipeline cannot be configured');
 select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
  (select id from fixture_pipeline),'a1b2c3d4-0001-4000-8000-000000000001',1,pg_temp.delivery_requirements()-'requiredChecks')$$,'23514',null,
@@ -173,7 +173,7 @@ select throws_ok($$insert into public.session_pr_verification_observations(works
 select throws_ok($$select public.record_pr_verification_result((select id from code_observation),'ready','[]')$$,'42501',null,
  'privileged verification RPC is unavailable to browser clients');
 select throws_ok($$select public.save_delivery_policy('b1b2c3d4-0001-4000-8000-000000000001',
- (select id from fixture_pipeline),'a1b2c3d4-0001-4000-8000-000000000001',2,pg_temp.delivery_requirements())$$,'42501',null,
+ (select id from fixture_pipeline),'a1b2c3d4-0001-4000-8000-000000000001',2,pg_temp.delivery_requirements())$$,'42501','permission denied for function save_delivery_policy',
  'even workspace managers configure policies through the authorized server route');
 reset role;
 insert into auth.users(id,email) values('50500000-0000-4000-8000-000000000001','delivery-outsider@example.test');

@@ -162,17 +162,17 @@ select is((select phase_status::text from public.sessions where id=(select sessi
 
 -- Settle validation ------------------------------------------------------------------
 select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'approve','[]'::jsonb)$$,
-  '22023',null,'an unknown decision is rejected');
+  '22023','Invalid review-ready hold decision.','an unknown decision is rejected');
 select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
-  '[{"code":"github_check_pending","class":"soon"}]'::jsonb)$$,'22023',null,'an unknown blocker class is rejected');
+  '[{"code":"github_check_pending","class":"soon"}]'::jsonb)$$,'22023','Invalid review-ready hold blockers.','an unknown blocker class is rejected');
 select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
-  '[{"code":"Bad Code","class":"wait"}]'::jsonb)$$,'22023',null,'a free-text blocker code is rejected');
+  '[{"code":"Bad Code","class":"wait"}]'::jsonb)$$,'22023','Invalid review-ready hold blockers.','a free-text blocker code is rejected');
 select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold',
-  '[{"code":"github_check_pending","class":"wait","detail":"x"}]'::jsonb)$$,'22023',null,'unknown blocker fields are rejected');
+  '[{"code":"github_check_pending","class":"wait","detail":"x"}]'::jsonb)$$,'22023','Invalid review-ready hold blockers.','unknown blocker fields are rejected');
 select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'hold','{}'::jsonb)$$,
-  '22023',null,'blockers must be an array');
+  '22023','Invalid review-ready hold blockers.','blockers must be an array');
 select throws_ok($$select pg_temp.rr_settle((select session_id from rr_ready),'review_ready',
-  '[{"code":"github_check_pending","class":"wait"}]'::jsonb)$$,'22023',null,'a review-ready release cannot carry blockers');
+  '[{"code":"github_check_pending","class":"wait"}]'::jsonb)$$,'22023','Invalid review-ready hold blockers.','a review-ready release cannot carry blockers');
 
 -- Wait blockers keep the hold and become the visible reason.
 select is(pg_temp.rr_settle((select session_id from rr_ready),'hold',
