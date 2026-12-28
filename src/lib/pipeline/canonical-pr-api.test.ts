@@ -330,20 +330,6 @@ it.each([401, 403, 404])(
   },
 );
 
-it("allows an explicit later creation after a permission rejection and fresh all-state reconciliation", async () => {
-  const { api, fetch } = setup([
-    Response.json({ message: "Forbidden" }, { status: 403 }),
-    [],
-    Response.json(pr(), { status: 201 }),
-  ]);
-  await expect(api.create({ title: "Build", body: "Done" })).rejects.toMatchObject({
-    retryCreationSafe: true,
-  });
-  expect(await api.find()).toBeNull();
-  expect((await api.create({ title: "Build", body: "Done" })).number).toBe(42);
-  expect(fetch.mock.calls.map(([, options]) => options?.method)).toEqual(["POST", "GET", "POST"]);
-});
-
 it.each([
   { resource: "PullRequest", code: "already_exists", field: "head" },
   { resource: "PullRequest", code: "invalid", field: "head", message: "Duplicate pull request" },

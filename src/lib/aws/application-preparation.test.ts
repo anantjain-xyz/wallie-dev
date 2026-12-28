@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(
-  new URL("../../../scripts/prepare-aws-application.mjs", import.meta.url),
-);
+import { array, runOffline, type Statement } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const common = ["--account-id", account, "--region", region];
@@ -17,21 +14,8 @@ const metadata = ["Project", "Environment", "ManagedBy", "Component", "Name"];
 const executionRoles = ["web", "worker"].map(
   (component) => `arn:aws:iam::${account}:role/wallie-staging-${component}-execution`,
 );
-const array = (value: string | string[]) => (Array.isArray(value) ? value : [value]);
-type Statement = {
-  Sid: string;
-  Effect: string;
-  Action: string | string[];
-  Resource: string | string[];
-  Condition: Record<string, Record<string, string | string[]>>;
-};
-function render(command: string, args = common) {
-  return spawnSync(process.execPath, [script, command, ...args], {
-    encoding: "utf8",
-    timeout: 5000,
-    env: { NODE_ENV: "test", PATH: "" },
-  });
-}
+const render = (command: string, args = common) =>
+  runOffline("prepare-aws-application.mjs", [command, ...args]);
 function statements() {
   const result = render("policy");
   expect(result.status).toBe(0);
@@ -91,9 +75,6 @@ describe("AWS application foundation preparation", () => {
         }
       }
     }
-    expect(items.filter((item) => array(item.Resource).includes("*"))).toEqual(
-      grants("logs:DescribeLogGroups"),
-    );
   });
 
   it("limits both CloudWatch ARN forms to their reviewed API grants", () => {

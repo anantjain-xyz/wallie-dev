@@ -44,12 +44,7 @@ function compare(left: unknown, right: unknown): number {
  * mocked query builder hides: the row cap and the URL length. Filters on
  * joined tables are ignored; everything else unsupported throws.
  */
-export function postgrestClient(
-  tables: Record<string, PostgrestRow[]>,
-  rpc: (name: string, args: PostgrestRow) => unknown = (name) => {
-    throw new Error(`Unexpected RPC ${name}`);
-  },
-) {
+export function postgrestClient(tables: Record<string, PostgrestRow[]>) {
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     if (request.url.length > MAX_URL_LENGTH) {
@@ -57,9 +52,7 @@ export function postgrestClient(
     }
     const url = new URL(request.url);
     const path = url.pathname.replace("/rest/v1/", "");
-    if (path.startsWith("rpc/")) {
-      return Response.json(rpc(path.slice(4), (await request.json()) as PostgrestRow));
-    }
+    if (path.startsWith("rpc/")) throw new Error(`Unexpected RPC ${path.slice(4)}`);
 
     const table = (tables[path] ??= []);
     const conditions = [...url.searchParams].filter(

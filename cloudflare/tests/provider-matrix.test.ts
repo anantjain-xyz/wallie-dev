@@ -147,17 +147,13 @@ describe("all agent/sandbox combinations under workerd", () => {
       pi: { model: "anthropic/test-model", credential: { secret: "synthetic-pi-key" } },
     });
     const events: AgentEvent[] = [];
-    try {
-      for await (const event of runner.start({
-        prompt: "Produce reviewable output",
-        sessionId: "session",
-        sandbox,
-        secrets: ["synthetic-gh-token"],
-      }))
-        events.push(event);
-    } finally {
-      await sandbox.stop();
-    }
+    for await (const event of runner.start({
+      prompt: "Produce reviewable output",
+      sessionId: "session",
+      sandbox,
+      secrets: ["synthetic-gh-token"],
+    }))
+      events.push(event);
     const redactedFinal = finalDeliverable.replaceAll("synthetic-gh-token", "[REDACTED]");
     expect(events.filter((event) => event.type === "progress").map((event) => event.text)).toEqual([
       ...progressMessages.map((text) => text.replaceAll("synthetic-gh-token", "[REDACTED]")),
@@ -190,6 +186,6 @@ describe("all agent/sandbox combinations under workerd", () => {
     expect(events.some((event) => event.type === "error")).toBe(false);
     expect(JSON.stringify(events)).not.toContain("synthetic-gh-token");
     expect([...files.keys()].every((path) => path.startsWith("/tmp/wallie-"))).toBe(true);
-    expect(sandbox.stop).toHaveBeenCalledOnce();
+    expect(sandbox.stop).not.toHaveBeenCalled();
   });
 });

@@ -1,25 +1,12 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { expectDropdownValue, selectDropdownOption } from "./helpers/select";
 import { switchThemeOnPhone } from "./helpers/theme";
+import { capture } from "./helpers/capture";
 
 test.use({ actionTimeout: 10_000 });
-
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(() => {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    window.scrollTo({ top: 0, behavior: "instant" });
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ animations: "disabled", caret: "hide", fullPage: true, path });
-  await info.attach(name, { path, contentType: "image/png" });
-}
 
 test("an operator copies, edits, and publishes a scorer preset", async ({
   baseURL,

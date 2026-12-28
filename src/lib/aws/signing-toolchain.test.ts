@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -14,9 +12,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import reviewedLock from "../../../infra/aws/signing-toolchain.lock.json";
+
+import { runOffline } from "./policy-script.fixtures";
+import { filesUnder, rootCertificate, sha256, write } from "./signing-files.fixtures";
 
 type ToolchainLock = typeof reviewedLock;
 type RunOptions = { cwd: string; env: NodeJS.ProcessEnv; timeout: number; signal?: AbortSignal };
@@ -61,42 +61,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   for (const root of temporaryRoots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-
-// Public AWS signing root from the reviewed installer; no private key is present.
-const rootCertificate = `-----BEGIN CERTIFICATE-----
-MIICWTCCAd6gAwIBAgIRAMq5Lmt4rqnUdi8qM4eIGbYwCgYIKoZIzj0EAwMwbDEL
-MAkGA1UEBhMCVVMxDDAKBgNVBAoMA0FXUzEVMBMGA1UECwwMQ3J5cHRvZ3JhcGh5
-MQswCQYDVQQIDAJXQTErMCkGA1UEAwwiQVdTIFNpZ25lciBDb2RlIFNpZ25pbmcg
-Um9vdCBDQSBHMTAgFw0yMjEwMjcyMTMzMjJaGA8yMTIyMTAyNzIyMzMyMlowbDEL
-MAkGA1UEBhMCVVMxDDAKBgNVBAoMA0FXUzEVMBMGA1UECwwMQ3J5cHRvZ3JhcGh5
-MQswCQYDVQQIDAJXQTErMCkGA1UEAwwiQVdTIFNpZ25lciBDb2RlIFNpZ25pbmcg
-Um9vdCBDQSBHMTB2MBAGByqGSM49AgEGBSuBBAAiA2IABM9+dM9WXbVyNOIP08oN
-IQW8DKKdBxP5nYNegFPLfGP0f7+0jweP8LUv1vlFZqVDep5ONus9IxwtIYBJLd36
-5Q3Z44Xnm4PY/wSI5xRvB/m+/B2PHc7Smh0P5s3Dt25oVKNCMEAwDwYDVR0TAQH/
-BAUwAwEB/zAdBgNVHQ4EFgQUONhd3abPX87l4YWKxjysv28QwAYwDgYDVR0PAQH/
-BAQDAgGGMAoGCCqGSM49BAMDA2kAMGYCMQCd32GnYU2qFCtKjZiveGfs+gCBlPi2
-Hw0zU52LXIFC2GlcvwcekbiM6w0Azlr9qvMCMQDl4+Os0yd+fVlYMuovvxh8xpjQ
-NPJ9zRGyYa7+GNs64ty/Z6bzPHOKbGo4In3KKJo=
------END CERTIFICATE-----`;
-
-function sha256(value: string) {
-  return createHash("sha256").update(value).digest("hex");
-}
-
-function write(path: string, contents: string) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, contents);
-}
-
-function filesUnder(root: string): string[] {
-  if (!existsSync(root)) return [];
-  return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(root, entry.name);
-    return entry.isDirectory()
-      ? filesUnder(path).map((child) => join(entry.name, child))
-      : [entry.name];
-  });
-}
 
 type FixtureOptions = {
   installerBytes?: string;
@@ -498,14 +462,7 @@ describe("AWS signing toolchain preparation", () => {
   it.each(["--url=https://example.invalid/package", "--skip-verification", "--help"])(
     "rejects CLI override %s before installation",
     (argument) => {
-      const script = fileURLToPath(
-        new URL("../../../scripts/prepare-aws-signing-toolchain.mjs", import.meta.url),
-      );
-      const result = spawnSync(process.execPath, [script, argument], {
-        env: { NODE_ENV: "test", PATH: "" },
-        encoding: "utf8",
-        timeout: 5_000,
-      });
+      const result = runOffline("prepare-aws-signing-toolchain.mjs", [argument]);
       expect(result.status).toBe(1);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("Usage:");

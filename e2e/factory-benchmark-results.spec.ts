@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
   benchmarkComparisonExportManifestSchema,
@@ -10,20 +10,7 @@ import {
 } from "@/lib/factory-benchmarks/comparison-contracts";
 import { signInViaMagicLink } from "./helpers/auth";
 import { checked, seedBenchmarkResults } from "./helpers/factory-benchmark-results";
-
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    window.scrollTo({ top: 0, behavior: "instant" });
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
-  await info.attach(name, { path, contentType: "image/png" });
-}
+import { capture } from "./helpers/capture";
 
 async function downloadJson(page: Page, link: Locator) {
   const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
@@ -152,13 +139,12 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
     expect(shownIds).toHaveLength(80);
     expect(new Set(shownIds).size).toBe(80);
 
-    const exports = page.locator("#result-exports");
-    await exports.scrollIntoViewIfNeeded();
-    const create = exports.getByRole("button", { name: "Create snapshot" });
+    await details.scrollIntoViewIfNeeded();
+    const create = details.getByRole("button", { name: "Create snapshot" });
     await create.focus();
     await page.keyboard.press("Enter");
-    await expect(exports.getByRole("status")).toHaveText("Snapshot saved.");
-    const manifestLink = exports.getByRole("link", {
+    await expect(details.getByRole("status")).toHaveText("Snapshot saved.");
+    const manifestLink = details.getByRole("link", {
       name: /^Download manifest of the snapshot taken /,
     });
     const manifestHref = await manifestLink.getAttribute("href");
@@ -174,7 +160,7 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
       candidateCount: 2,
       scorers: [{ id: saved.scorerRevisionId, revisionNumber: 1 }],
     });
-    const showParts = exports.getByText("Trial rows · 3 parts", { exact: true });
+    const showParts = details.getByText("Trial rows · 3 parts", { exact: true });
     await showParts.focus();
     await page.keyboard.press("Enter");
     const partIds: string[] = [];
@@ -182,7 +168,7 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
     for (const part of manifest.pages) {
       const body = await downloadJson(
         page,
-        exports.getByRole("link", { name: `Download trial part ${part.ordinal}`, exact: true }),
+        details.getByRole("link", { name: `Download trial part ${part.ordinal}`, exact: true }),
       );
       expect(createHash("sha256").update(body, "utf8").digest("hex")).toBe(part.sha256);
       expect(Buffer.byteLength(body, "utf8")).toBe(part.sizeBytes);
@@ -198,12 +184,12 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
     expect(partIds).toEqual(manifest.trialIds);
     expect(timedOutIds).toHaveLength(1);
 
-    await exports.getByText("Configuration rows · 1 part", { exact: true }).click();
+    await details.getByText("Configuration rows · 1 part", { exact: true }).click();
     const candidateIds: string[] = [];
     for (const part of manifest.candidatePages) {
       const body = await downloadJson(
         page,
-        exports.getByRole("link", {
+        details.getByRole("link", {
           name: `Download configuration part ${part.ordinal}`,
           exact: true,
         }),

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { z } from "zod/v4";
 
 import { formatDuration, formatUsd } from "@/components/insights/format";
@@ -8,6 +8,7 @@ import { formatDuration, formatUsd } from "@/components/insights/format";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryOutcomeRelease } from "./helpers/factory-outcome-release";
 import { assertFactoryOutcomeExportReconciles } from "./helpers/reconcile-factory-outcome-export";
+import { capture } from "./helpers/capture";
 
 const windowSchema = z.object({
   from: z.iso.datetime({ offset: true }),
@@ -42,20 +43,6 @@ const snapshot = z.object({
   }),
   periods: z.tuple([period, period]),
 });
-
-async function screenshot(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    window.scrollTo({ top: 0, behavior: "instant" });
-  });
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ animations: "disabled", caret: "hide", fullPage: true, path });
-  await info.attach(name, { contentType: "image/png", path });
-}
 
 function tile(page: Page, label: string) {
   return page
@@ -202,7 +189,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await expect(page.getByRole("list", { name: "This period: revert outcomes" })).toContainText(
       new RegExp(`Window still open\\s*${fixture.expected.immatureRevertCount}`),
     );
-    await screenshot(page, info, "02-outcome-analytics-light");
+    await capture(page, info, "02-outcome-analytics-light");
 
     await phases.getByRole("link", { name: "Queued", exact: true }).press("Enter");
     await page.getByRole("link", { name: /^Previous \d+ days$/ }).press("Enter");
@@ -248,7 +235,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await expect(
       evidence.getByRole("link", { name: `Session #${fixture.unknownSessionNumber}`, exact: true }),
     ).toHaveCount(0);
-    await screenshot(page, info, "03-outcome-deployment-evidence");
+    await capture(page, info, "03-outcome-deployment-evidence");
     await delivered.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/sessions/${fixture.deliveredSessionNumber}$`));
     await expect(
@@ -317,7 +304,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
       evidence.getByRole("link", { name: `Session #${number}`, exact: true });
     await expect(revertSession(82)).toBeVisible();
     await expect(revertSession(81)).toHaveCount(0);
-    await screenshot(page, info, "04-outcome-ambiguous-revert");
+    await capture(page, info, "04-outcome-ambiguous-revert");
     await page.goto(`${analytics}&metric=revert&facet=verified`);
     await expect(revertSession(81)).toBeVisible();
     await expect(revertSession(82)).toHaveCount(0);
@@ -507,7 +494,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
       expect(privateDownload.headers()["cache-control"]).toBe("private, no-store");
       expect(privateDownload.headers()["content-disposition"]).toMatch(/^attachment;/);
     }
-    await screenshot(page, info, "05-outcome-private-exports");
+    await capture(page, info, "05-outcome-private-exports");
 
     const owner = await managerContext.newPage();
     await signInViaMagicLink(owner, analytics, { baseURL: fixture.app, email: fixture.ownerEmail });
@@ -595,7 +582,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await expect(tile(page, "Median time to deploy")).toContainText(
       formatDuration(fixture.expected.correctedDeploymentMedianSeconds),
     );
-    await screenshot(page, info, "06-outcome-analytics-dark-mobile");
+    await capture(page, info, "06-outcome-analytics-dark-mobile");
   } finally {
     try {
       await managerContext.close();

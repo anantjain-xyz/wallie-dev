@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SANDBOX_CONNECTIONS } from "@/lib/sandbox/connections.fixtures";
 import {
   SANDBOX_PROVIDER_IDS,
   type CreateSessionSandboxInput,
@@ -47,16 +48,6 @@ vi.mock("@/lib/sandbox-connections/server", () => ({
   }),
 }));
 
-const CONNECTIONS = {
-  daytona: { credentials: { apiKey: "daytona-key" }, provider: "daytona", revision: "daytona-1" },
-  e2b: { credentials: { apiKey: "e2b-key" }, provider: "e2b", revision: "e2b-1" },
-  vercel: {
-    credentials: { projectId: "prj_1", teamId: "team_1", token: "vercel-token" },
-    provider: "vercel",
-    revision: "vercel-1",
-  },
-} satisfies { [Provider in SandboxProvider]: Extract<SandboxConnection, { provider: Provider }> };
-
 /** Keeps the sandbox ids written to the check, and refuses them so that no probe starts. */
 function database(named: unknown[]) {
   return {
@@ -96,7 +87,7 @@ describe("the provider of a capability check", () => {
     "is the $provider workspace connection when WALLIE_SANDBOX_IMPL is $implementation",
     async ({ implementation, provider }) => {
       vi.stubEnv("WALLIE_SANDBOX_IMPL", implementation);
-      edge.connection = CONNECTIONS[provider];
+      edge.connection = SANDBOX_CONNECTIONS[provider];
       edge.created.length = 0;
       const named: unknown[] = [];
 
@@ -115,7 +106,9 @@ describe("the provider of a capability check", () => {
       });
 
       expect(named).toEqual([`${provider}-1`]);
-      expect(edge.created).toEqual([{ connection: CONNECTIONS[provider], driver: provider }]);
+      expect(edge.created).toEqual([
+        { connection: SANDBOX_CONNECTIONS[provider], driver: provider },
+      ]);
     },
   );
 });

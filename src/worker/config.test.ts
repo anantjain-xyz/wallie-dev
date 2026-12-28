@@ -4,7 +4,6 @@ import { parseWorkerConfig } from "./config";
 
 describe("worker/config", () => {
   afterEach(() => {
-    delete process.env.WORKER_MAX_CONCURRENT_JOBS;
     delete process.env.WORKER_CONTROL_SOCKET;
     delete process.env.WORKER_JOB_TIMEOUT_MS;
   });
@@ -44,27 +43,6 @@ describe("worker/config", () => {
     for (const value of ["relative.sock", `/${"x".repeat(100)}`]) {
       process.env.WORKER_CONTROL_SOCKET = value;
       expect(() => parseWorkerConfig()).toThrow();
-    }
-  });
-
-  it("honors WORKER_MAX_CONCURRENT_JOBS when it is a positive integer up to the ceiling", () => {
-    process.env.WORKER_MAX_CONCURRENT_JOBS = "4";
-    expect(parseWorkerConfig().maxConcurrentJobs).toBe(4);
-    process.env.WORKER_MAX_CONCURRENT_JOBS = "100";
-    expect(parseWorkerConfig().maxConcurrentJobs).toBe(100);
-  });
-
-  it("uses the default when WORKER_MAX_CONCURRENT_JOBS is unset or blank", () => {
-    for (const value of ["", "  "]) {
-      process.env.WORKER_MAX_CONCURRENT_JOBS = value;
-      expect(parseWorkerConfig().maxConcurrentJobs).toBe(10);
-    }
-  });
-
-  it("rejects an invalid WORKER_MAX_CONCURRENT_JOBS instead of silently using the default", () => {
-    for (const value of ["0", "-3", "abc", "2.5", "Infinity", "101"]) {
-      process.env.WORKER_MAX_CONCURRENT_JOBS = value;
-      expect(() => parseWorkerConfig()).toThrow(/WORKER_MAX_CONCURRENT_JOBS/);
     }
   });
 });

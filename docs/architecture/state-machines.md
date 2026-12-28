@@ -2584,9 +2584,10 @@ E2B and Daytona settle a killed or aborted command with exit code 137 once the p
 | `not_started`, `dismissed`   | save a step or resume     | `in_progress`                                                                  | `updated_at` CAS                           |
 | `not_started`, `in_progress` | exit                      | `dismissed`                                                                    | `updated_at` CAS                           |
 | any                          | complete route            | `completed`                                                                    | no verification blockers; `updated_at` CAS |
-| `completed`                  | choose another repository | `in_progress`; repository, runtime and verify steps reset, `completed_at` kept | `updated_at` CAS                           |
+| any but `completed`          | choose another repository | `in_progress`; repository, runtime and verify steps reset                      | `updated_at` CAS                           |
+| `completed`                  | choose another repository | `completed`; the wizard opens on the repository step, and Verify needs a check | `updated_at` CAS                           |
 
-**Invariants**: verification before completion is checked in the complete route only (code only); status controls the UI and gates no execution.
+**Invariants**: 1. verification before completion is checked in the complete route only (code only); 2. `POST /api/sessions` needs `completed`, and choosing another repository keeps it (code only); 3. a repository chosen after completion is not trusted by status: the Verify checks read its own profile, setup and sandbox check, and `assertSessionSandboxCapabilityReady` refuses to create a session or queue a run in it without a passing sandbox check for that repository (code only).
 **Retry, race and double-submit behaviour**: a stale save gets 409 with the current state. The client allows one save at a time with `saveInFlightRef`. Workspace creation has no idempotency key; the form guards with `inFlightRef` and shows an unconfirmed state after a network failure.
 
 ### Factory
@@ -3095,7 +3096,8 @@ Selection is an onboarding PATCH with `expectedUpdatedAt`; a conflict response r
 | step   | Continue, Skip            | next step                                                                | `saveInFlightRef`, `expectedUpdatedAt`; blocked while a step reports a pending or invalid draft |
 | step   | rail click                | selected step at once; saved in the background unless setup is completed | `saveInFlightRef`; a dirty step asks before its edits are discarded                             |
 | step   | exit                      | dismissed                                                                | not completed                                                                                   |
-| step   | another repository chosen | repository, runtime and verify steps cleared; `in_progress`              | `saveInFlightRef`, `expectedUpdatedAt`                                                          |
+| step   | another repository chosen | repository, runtime and verify steps cleared; `in_progress`              | `saveInFlightRef`, `expectedUpdatedAt`; setup not completed                                     |
+| step   | another repository chosen | repository step; still completed, and Verify needs a check               | `saveInFlightRef`, `expectedUpdatedAt`; setup completed                                         |
 | saving | conflict                  | server data replaces local data                                          | none                                                                                            |
 | verify | Finish                    | completed                                                                | checklist passed on the server                                                                  |
 | verify | response lost             | completion unconfirmed; refresh required                                 | none                                                                                            |

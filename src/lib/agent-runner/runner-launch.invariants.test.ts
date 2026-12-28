@@ -2,10 +2,10 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { AGENT_PROVIDERS, type AgentProvider } from "@/lib/agent-config/contracts";
+import { CODEX_CREDENTIAL_TYPES, type CodexCredentialType } from "@/lib/codex/contracts";
 
 import { createAgentRunner, type CreateAgentRunnerOptions } from "./index";
 import {
-  CODEX_CREDENTIAL_TYPES,
   codexCredential,
   codexCredentialOptions,
   collectEvents,
@@ -22,7 +22,7 @@ const PROGRAMS: Record<AgentProvider, string> = {
 };
 
 type Launch = {
-  codexType?: (typeof CODEX_CREDENTIAL_TYPES)[number];
+  codexType?: CodexCredentialType;
   late: boolean;
   model: string;
   repoPath: string;

@@ -1,28 +1,15 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(new URL("../../../scripts/prepare-aws-registry.mjs", import.meta.url));
+import { array, runOffline, type Statement } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const common = ["--account-id", account, "--region", region];
 const marker = "wallie-staging-registry";
 const metadata = ["Project", "Environment", "ManagedBy", "Component", "Name"];
-const array = (value: string | string[]) => (Array.isArray(value) ? value : [value]);
-type Statement = {
-  Effect: string;
-  Action: string | string[];
-  Resource: string | string[];
-  Condition: Record<string, Record<string, string | string[]>>;
-};
 
-function render(command: string, args = common) {
-  return spawnSync(process.execPath, [script, command, ...args], {
-    encoding: "utf8",
-    timeout: 5_000,
-    env: { NODE_ENV: "test", PATH: "" },
-  });
-}
+const render = (command: string, args = common) =>
+  runOffline("prepare-aws-registry.mjs", [command, ...args]);
 
 function grants(action: string, command = "policy", service = "ecr") {
   const result = render(command);

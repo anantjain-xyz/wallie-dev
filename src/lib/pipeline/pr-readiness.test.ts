@@ -424,21 +424,19 @@ describe("PR readiness truth table", () => {
     expect(future.blockers).toContainEqual({ code: "github_observation_future" });
   });
 
-  it("deduplicates blockers and keeps ready free of them", () => {
+  it("reports a blocker once when the PR state and the observation both name it", () => {
     const evaluation = evaluatePrReadiness(
       evaluatorInput({
-        blockingFeedbackCount: 1,
         github: githubInput(
           {},
           {
-            blockers: [{ code: "github_review_threads_unresolved" }],
-            threads: "blocked",
+            blockers: [{ code: "github_pr_draft" }],
+            pr: { ...githubPayload().pr, draft: true },
           },
         ),
       }),
     );
-    const codes = evaluation.blockers.map((blocker) => blocker.code);
-    expect(new Set(codes).size).toBe(codes.length);
+    expect(evaluation.blockers).toEqual([{ code: "github_pr_draft" }]);
     expect(evaluation.state).toBe("blocked");
   });
 });
@@ -855,12 +853,14 @@ type AdminClient = {
 
 const reportBytes = new TextEncoder().encode("tests passed");
 
-function privateStorage(bytes = reportBytes) {
-  const download = vi.fn(() => ({
+function privateStorage(stored: Uint8Array | Record<string, Uint8Array> = reportBytes) {
+  const download = vi.fn((path: string) => ({
     asStream: async () => ({
       data: new ReadableStream({
         start(controller) {
-          controller.enqueue(bytes);
+          controller.enqueue(
+            stored instanceof Uint8Array ? stored : (stored[path] ?? new Uint8Array()),
+          );
           controller.close();
         },
       }),
@@ -878,7 +878,7 @@ function buildServiceAdminClient(
   return { from: (name) => tables[name] ?? {}, rpc, storage };
 }
 
-function queryableTable(row: unknown) {
+function queryableTable(row: unknown, error: { message: string } | null = null) {
   const data = row ?? null;
   return {
     select: () => {
@@ -888,10 +888,10 @@ function queryableTable(row: unknown) {
         is: () => typeof builder;
         not: () => typeof builder;
         order: () => typeof builder;
-        limit: () => Promise<{ data: unknown; error: null }>;
+        limit: () => Promise<{ data: unknown; error: typeof error }>;
         abortSignal: () => typeof builder;
-        maybeSingle: () => Promise<{ data: unknown; error: null }>;
-        then: (resolve: (value: { data: unknown; error: null }) => unknown) => unknown;
+        maybeSingle: () => Promise<{ data: unknown; error: typeof error }>;
+        then: (resolve: (value: { data: unknown; error: typeof error }) => unknown) => unknown;
       } = {
         eq: () => builder,
         in: () => builder,
@@ -899,26 +899,16 @@ function queryableTable(row: unknown) {
         not: () => builder,
         order: () => builder,
         abortSignal: () => builder,
-        limit: async () => ({ data, error: null }),
-        maybeSingle: async () => ({ data, error: null }),
-        then: (resolve) => resolve({ data, error: null }),
+        limit: async () => ({ data, error }),
+        maybeSingle: async () => ({ data, error }),
+        then: (resolve) => resolve({ data, error }),
       };
       return builder;
     },
   };
 }
 
-function failingTable() {
-  const failure = { data: null, error: { message: "read unavailable" } };
-  const builder: Record<string, unknown> = {
-    limit: async () => failure,
-    maybeSingle: async () => failure,
-    then: (resolve: (value: typeof failure) => unknown) => resolve(failure),
-  };
-  for (const method of ["eq", "in", "is", "not", "order", "abortSignal"])
-    builder[method] = () => builder;
-  return { select: () => builder };
-}
+const failingTable = () => queryableTable(null, { message: "read unavailable" });
 
 function countableTable(count: number, rows: unknown[] = []) {
   const builder = {
@@ -1243,20 +1233,6 @@ describe("exact run validation evidence", () => {
         ],
       },
     };
-    function storageByPath(stored: Record<string, Uint8Array>) {
-      const download = vi.fn((path: string) => ({
-        asStream: async () => ({
-          data: new ReadableStream({
-            start(controller) {
-              controller.enqueue(stored[path] ?? new Uint8Array());
-              controller.close();
-            },
-          }),
-          error: null,
-        }),
-      }));
-      return { storage: { from: vi.fn(() => ({ download })) }, download };
-    }
     async function evaluateProof({
       proofs = [proofRow] as unknown[],
       withholding = null as unknown,
@@ -1265,7 +1241,7 @@ describe("exact run validation evidence", () => {
         Uint8Array
       >,
     } = {}) {
-      const { storage, download } = storageByPath(stored);
+      const { storage, download } = privateStorage(stored);
       const admin = buildServiceAdminClient(
         {
           session_validation_evidence: queryableTable({
@@ -1311,7 +1287,7 @@ describe("exact run validation evidence", () => {
     });
 
     it("treats an unreadable frozen plan as stale rather than proof-free", async () => {
-      const { storage, download } = storageByPath({});
+      const { storage, download } = privateStorage();
       const admin = buildServiceAdminClient(
         {
           ...validationOnlyTables(),
@@ -1352,10 +1328,6 @@ describe("exact run validation evidence", () => {
 });
 
 describe("session readiness service", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("returns null without a configured policy so review-only pipelines never gate", async () => {
     const tables = serviceTables({ delivery_policies: queryableTable(null) });
     const rpc = vi.fn();
@@ -1655,10 +1627,6 @@ describe("readiness round trips", () => {
 });
 
 describe("review readiness details", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("exposes the exact source observation, checks, reviews, evidence, and refresh state", async () => {
     const admin = buildServiceAdminClient(
       serviceTables({
@@ -2088,10 +2056,6 @@ describe("review readiness details", () => {
 });
 
 describe("worker readiness drain", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("filters archived sessions before the batch limit so completed history cannot starve active sessions", async () => {
     const filters: Array<{ kind: string; column: string; value: unknown }> = [];
     let selectColumns = "";
@@ -2110,9 +2074,6 @@ describe("worker readiness drain", () => {
       },
       order: () => builder,
       limit: async () => ({ data: [], error: null }),
-      maybeSingle: async () => ({ data: null, error: null }),
-      then: (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
-        resolve({ data: [], error: null }),
     };
     const rpc = vi.fn();
     const admin = buildServiceAdminClient(

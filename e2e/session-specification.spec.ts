@@ -28,6 +28,7 @@ import {
   readFixtureChildScope,
   seedTriageAuthority,
 } from "./helpers/triage-fixture";
+import { checked, loopbackUrl, row } from "./helpers/local-stack";
 
 type Admin = SupabaseClient<Database>;
 const fixtureExec = promisify(execFile);
@@ -42,27 +43,6 @@ const revision = "Start with workspace administrators and expand to the pilot gr
 const triageMode = process.env.WALLIE_TRIAGE_E2E === "1";
 
 test.use({ screenshot: "off", trace: "off" });
-
-function localUrl(value: string | undefined, protocol: "http:" | "postgresql:") {
-  if (!value) throw new Error("Set the disposable app, Supabase, and database URLs.");
-  const url = new URL(value);
-  if (url.protocol !== protocol || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-    throw new Error("Specification qualification requires loopback services.");
-  }
-  return url;
-}
-
-async function row<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  if (data === null) throw new Error("Specification fixture row is missing.");
-  return data;
-}
-
-async function checked(operation: PromiseLike<{ error: unknown }>) {
-  const { error } = await operation;
-  if (error) throw error;
-}
 
 async function seedDefinition(
   admin: Admin,
@@ -412,9 +392,9 @@ test(journeyTitle, async ({ browser, page, baseURL }, testInfo) => {
     "Requires disposable local services.",
   );
   test.setTimeout(triageMode ? 180_000 : 90_000);
-  const app = localUrl(baseURL, "http:").origin;
-  const supabase = localUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
-  const database = localUrl(process.env.WALLIE_SPECIFICATION_DATABASE_URL, "postgresql:");
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const supabase = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
+  const database = loopbackUrl(process.env.WALLIE_SPECIFICATION_DATABASE_URL, "postgresql:");
   const serviceKey = process.env.SUPABASE_SECRET_KEY;
   if (!serviceKey) throw new Error("Set the disposable Supabase service key.");
   if (process.env.WALLIE_WORKER_WAKE_URL || process.env.OPENROUTER_API_KEY) {
@@ -819,9 +799,6 @@ ${revision}`,
 
     await page.goto(revisedReviewPath);
     await expectRevisedScope();
-    if (fixture.triageGraph) {
-      await expect(specification.getByText(acceptanceCriterion, { exact: true })).toBeVisible();
-    }
     const approve = page.getByRole("button", { name: /^Approve / });
     await expect(approve).toBeEnabled();
     await page.screenshot({

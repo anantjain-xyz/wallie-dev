@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -14,47 +13,10 @@ import { dirname, join } from "node:path";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { FakeSandbox } from "@/lib/sandbox/fake";
-import type { SandboxExecHandle, SandboxExecOptions } from "@/lib/sandbox/types";
-
 import { OpenCodeRunner } from "./opencode";
+import { LocalShellSandbox } from "./opencode-shell.fixtures";
 import { collectEvents } from "./runner-launch.fixtures";
 import { harnessPath } from "./test-helpers";
-
-/** Runs the launch script for real on a machine whose /etc and /Library are under `root`. */
-class MachineSandbox extends FakeSandbox {
-  constructor(
-    private readonly root: string,
-    private readonly inherited: NodeJS.ProcessEnv,
-  ) {
-    super();
-  }
-
-  override async exec(
-    cmd: string,
-    args: string[],
-    opts: SandboxExecOptions = {},
-  ): Promise<SandboxExecHandle> {
-    const handle = await super.exec(cmd, args, opts);
-    if (cmd !== "bash") return handle;
-    const { status } = spawnSync(
-      cmd,
-      args.map((arg) =>
-        arg
-          .replaceAll("/etc/opencode", `${this.root}/etc/opencode`)
-          .replaceAll("/Library/", `${this.root}/Library/`),
-      ),
-      { cwd: join(this.root, "repo"), env: { ...this.inherited, ...opts.env } },
-    );
-    return { ...handle, exitCode: Promise.resolve(status ?? 1) };
-  }
-
-  override async writeFile(path: string, data: string | Buffer, opts: { mode?: number } = {}) {
-    await super.writeFile(path, data, opts);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, data, opts);
-  }
-}
 
 describe("OpenCode MCP configuration found on the machine", () => {
   // Where each kind of configuration lives on this machine; "content" is inline.
@@ -103,7 +65,7 @@ printf '%s' "$OPENCODE_CONFIG_CONTENT"
     writeFileSync(join(root, "bin/opencode"), stub(loaded));
     chmodSync(join(root, "bin/opencode"), 0o755);
     writeFileSync(join(root, "home/.bash_profile"), `export PATH="${root}/bin:$PATH"\n`);
-    const sandbox = new MachineSandbox(root, {
+    const sandbox = new LocalShellSandbox(join(root, "repo"), root, {
       HOME: join(root, "home"),
       NODE_ENV: "test",
       OPENCODE_CONFIG: join(root, "custom-file.json"),

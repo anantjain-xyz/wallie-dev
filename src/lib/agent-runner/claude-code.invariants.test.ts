@@ -80,6 +80,7 @@ const result: fc.Arbitrary<Result> = fc
           "error_max_turns",
           "error_during_execution",
           "error_max_budget_usd",
+          "unrecognized",
         ),
         weight: 2,
       },

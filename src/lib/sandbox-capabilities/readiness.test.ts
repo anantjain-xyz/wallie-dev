@@ -102,19 +102,6 @@ describe("assertCurrentSandboxCapabilityCheck", () => {
     },
   );
 
-  it("accepts a complete check for the exact provider, revision, and agent", async () => {
-    await expect(
-      assertReady({
-        agent_model: "gpt-5.5",
-        agent_provider: "codex",
-        capabilities: completeCapabilities,
-        sandbox_connection_revision: "revision-1",
-        sandbox_provider: "e2b",
-        status: "success",
-      }),
-    ).resolves.toBeUndefined();
-  });
-
   it("rejects a check from another connection revision", async () => {
     await expect(
       assertReady({

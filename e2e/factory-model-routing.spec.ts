@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { createClient } from "@supabase/supabase-js";
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { z } from "zod/v4";
 
 import { routingDraftResponseSchema } from "@/lib/model-routing/draft-contracts";
@@ -11,23 +10,7 @@ import { signInViaMagicLink } from "./helpers/auth";
 import { readFrontier } from "./helpers/benchmark-frontier";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { switchThemeOnPhone } from "./helpers/theme";
-
-async function capture(page: Page, section: Locator, info: TestInfo, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  });
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  expect(overflow).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await section.screenshot({
-    path,
-    animations: "disabled",
-    caret: "hide",
-    style: '[data-shell-header], a[href="#main-content"] { visibility: hidden !important; }',
-  });
-  await info.attach(name, { path, contentType: "image/png" });
-}
+import { captureSection } from "./helpers/capture";
 
 test("previews a saved routing policy and displays its historical decision after a rename", async ({
   baseURL,
@@ -41,24 +24,9 @@ test("previews a saved routing policy and displays its historical decision after
   test.setTimeout(300_000);
   const fixture = await seedFactoryAnalytics(baseURL);
   const experimentId = randomUUID();
-  const admin = createClient(
-    z.url().parse(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    z.string().min(1).parse(process.env.SUPABASE_SECRET_KEY),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const { admin } = fixture;
   const viewer = await browser.newContext();
   let storagePaths: string[] = [];
-
-  async function readActivations() {
-    const { data, error } = await admin
-      .from("factory_definition_activations")
-      .select("activation_number,revision_id")
-      .eq("workspace_id", fixture.workspaceId)
-      .eq("factory_id", fixture.factoryId)
-      .order("activation_number");
-    if (error) throw error;
-    return data;
-  }
 
   try {
     const landing = `/w/${fixture.slug}/benchmarks`;
@@ -93,7 +61,7 @@ test("previews a saved routing policy and displays its historical decision after
             ),
           ));
     storagePaths = seeded.storagePaths;
-    const activationBefore = await readActivations();
+    const activationBefore = await fixture.readActivations();
     expect(activationBefore).toHaveLength(1);
     const benchmarkApi = `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}/benchmarks/experiments/${experimentId}`;
     const { candidateKey, draft } =
@@ -139,7 +107,7 @@ test("previews a saved routing policy and displays its historical decision after
       await expect(disclosure).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(editor.getByRole("spinbutton", { name: "Quality floor (%)" })).toHaveValue("80");
-      await capture(page, editor, info, "model-routing-editor-light");
+      await captureSection(page, editor, info, "model-routing-editor-light");
       await editor.getByRole("button", { name: "Hide Invoice delivery rule" }).click();
 
       const previewEndpoint = `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}/definition/routing-preview`;
@@ -161,7 +129,7 @@ test("previews a saved routing policy and displays its historical decision after
       await expect(preview.getByText("No task class matches this slug.")).toBeVisible({
         timeout: 75_000,
       });
-      await capture(page, preview, info, "model-routing-preview-unmatched-light");
+      await captureSection(page, preview, info, "model-routing-preview-unmatched-light");
 
       await page.setViewportSize({ width: 390, height: 844 });
       await switchThemeOnPhone(page, "dark");
@@ -191,7 +159,7 @@ test("previews a saved routing policy and displays its historical decision after
       await expect(
         preview.getByRole("heading", { name: "Primary configuration selected" }),
       ).toBeVisible({ timeout: 75_000 });
-      await capture(page, preview, info, "model-routing-preview-qualified-mobile-dark");
+      await captureSection(page, preview, info, "model-routing-preview-qualified-mobile-dark");
 
       const stale = await page.request.post(previewEndpoint, {
         data: { ...previewPayload, expectedActivationNumber: 0 },
@@ -199,7 +167,7 @@ test("previews a saved routing policy and displays its historical decision after
       expect(stale.status()).toBe(409);
       const denied = await reader.request.post(previewEndpoint, { data: previewPayload });
       expect(denied.status()).toBe(403);
-      expect(await readActivations()).toEqual(activationBefore);
+      expect(await fixture.readActivations()).toEqual(activationBefore);
     });
 
     await test.step("Display the original decision after the active class was renamed", async () => {
@@ -221,7 +189,9 @@ test("previews a saved routing policy and displays its historical decision after
           }),
         );
       expect(historical.renamedRevisionId).not.toBe(historical.policyRevisionId);
-      expect((await readActivations()).at(-1)?.revision_id).toBe(historical.renamedRevisionId);
+      expect((await fixture.readActivations()).at(-1)?.revision_id).toBe(
+        historical.renamedRevisionId,
+      );
       const runPath = workspaceRunDetailPath(fixture.slug, historical.runId);
       await page.setViewportSize({ width: 1440, height: 960 });
       await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
@@ -241,7 +211,7 @@ test("previews a saved routing policy and displays its historical decision after
       await expect(
         inspected.getByRole("link", { name: "Open frozen suite revision" }),
       ).toHaveAttribute("href", new RegExp(`[?&]revision=${seeded.suiteRevisionId}(?:&|$)`));
-      await capture(page, inspected, info, "model-routing-run-inspector");
+      await captureSection(page, inspected, info, "model-routing-run-inspector");
 
       await reader.goto(runPath);
       const readerDecision = reader.locator("#routing-decision");

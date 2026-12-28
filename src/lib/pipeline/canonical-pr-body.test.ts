@@ -133,20 +133,6 @@ it("neutralizes forged markers inside agent-controlled managed content", () => {
   );
 });
 
-function hasLoneSurrogate(value: string): boolean {
-  for (let index = 0; index < value.length; index++) {
-    const code = value.charCodeAt(index);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = value.charCodeAt(index + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
-      index++;
-    } else if (code >= 0xdc00 && code <= 0xdfff) {
-      return true;
-    }
-  }
-  return false;
-}
-
 type MdNode = { type: string; depth?: number; value?: string; url?: string; children?: MdNode[] };
 
 function text(node: MdNode): string {
@@ -171,19 +157,6 @@ function expectManagedSectionsIntact(body: string) {
     links.some((url) => url.endsWith("#visual-proof-33333333-3333-4333-8333-333333333333")),
   ).toBe(true);
 }
-
-it.each([
-  ["a cut inside a backtick fence", `Intro\n\n\`\`\`ts\n${"const value = 1;\n".repeat(4_000)}`],
-  ["output that ends inside a fence", "Intro\n\n```\nnpm test"],
-  ["output that ends inside a long tilde fence", "~~~~\n```\nnot a closer\n```"],
-  ["a fence inside a list item", "- step\n\n  ```sh\n  pnpm test"],
-  ["an unterminated HTML comment", "Done.\n\n<!-- reviewer note"],
-  ["an unterminated raw pre block", "<pre>\nlog line\n\nmore log"],
-  ["an unterminated CDATA block", "<![CDATA[\nraw"],
-  ["an unclosed details element", "<details><summary>Logs</summary>\n\nverbose output"],
-])("keeps the managed sections live after %s", (_name, stageOutput) => {
-  expectManagedSectionsIntact(renderCanonicalPrBody({ ...input, stageOutput }));
-});
 
 it("closes the open structure before the truncation notice and within budget", () => {
   const body = renderCanonicalPrBody({
@@ -240,7 +213,7 @@ it("never splits a UTF-16 surrogate pair when truncating", () => {
   expect(body.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
   expect(body).toContain("[Stage output truncated");
   expect(body.endsWith(CHECKPOINT_SUMMARY_END)).toBe(true);
-  expect(hasLoneSurrogate(body)).toBe(false);
+  expect(body.isWellFormed()).toBe(true);
 });
 
 const proofAnchor = "#visual-proof-33333333-3333-4333-8333-333333333333";

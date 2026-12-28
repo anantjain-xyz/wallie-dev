@@ -318,7 +318,7 @@ describe("OnboardingPageClient", () => {
     expect(step().data.onboarding).toMatchObject({
       currentStep: "repository",
       selectedGithubRepositoryId: "repo-new",
-      status: "in_progress",
+      status: "completed",
     });
   });
 });

@@ -2,8 +2,8 @@ import { randomInt, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { inspect } from "node:util";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+import { expect, test } from "@playwright/test";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -15,34 +15,21 @@ import {
   workspaceFactoryPicker,
 } from "./helpers/select";
 import { switchThemeOnPhone } from "./helpers/theme";
+import { captureViewport } from "./helpers/capture";
+import { loopbackUrl, row } from "./helpers/local-stack";
 
-function localOrigin(value: string | undefined) {
-  const url = value ? new URL(value) : null;
-  if (
-    !url ||
-    url.protocol !== "http:" ||
-    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-  ) {
-    throw new Error("Factory creation qualification requires loopback app and Supabase URLs.");
-  }
-  return url.origin;
-}
-
-async function read<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
+/** Creates an account and records its id for the test's cleanup. */
+async function createUser(
+  admin: SupabaseClient<Database>,
+  slug: string,
+  userIds: string[],
+  label: string,
+) {
+  const email = `${label}@${slug}.example.test`;
+  const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
   if (error) throw error;
-  if (data == null) throw new Error("The factory creation fixture row was not returned.");
-  return data;
-}
-
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(() => document.fonts.ready);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ animations: "disabled", caret: "hide", path });
-  await info.attach(name, { contentType: "image/png", path });
+  userIds.push(data.user.id);
+  return { email, id: data.user.id };
 }
 
 test("workspace factory creation preserves the default and lands in the returned scope", async ({
@@ -54,8 +41,8 @@ test("workspace factory creation preserves the default and lands in the returned
     "Requires disposable local Supabase.",
   );
   test.setTimeout(120_000);
-  const base = localOrigin(baseURL);
-  const supabase = localOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const base = loopbackUrl(baseURL, "http:").origin;
+  const supabase = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key) throw new Error("Set the local Supabase service key for disposable fixtures.");
   const admin = createClient<Database>(supabase, key, {
@@ -64,13 +51,7 @@ test("workspace factory creation preserves the default and lands in the returned
 
   const userIds: string[] = [];
   const slug = `northwind-${randomUUID().slice(0, 8)}`;
-  async function makeUser(label: string) {
-    const email = `${slug}-${label}@example.test`;
-    const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
-    if (error) throw error;
-    userIds.push(data.user.id);
-    return { email, id: data.user.id };
-  }
+  const makeUser = (label: string) => createUser(admin, slug, userIds, label);
 
   const workspacePath = `/w/${slug}`;
   const settingsPath = `${workspacePath}/settings`;
@@ -89,7 +70,7 @@ test("workspace factory creation preserves the default and lands in the returned
 
   try {
     const owner = await makeUser("owner");
-    const workspace = await read(
+    const workspace = await row(
       admin.rpc("create_workspace", {
         actor_email: owner.email,
         actor_user_id: owner.id,
@@ -99,7 +80,7 @@ test("workspace factory creation preserves the default and lands in the returned
     );
     workspaceId = workspace.id;
     const factoryApi = `/api/workspaces/${workspace.id}/factories`;
-    const defaultFactory = await read(
+    const defaultFactory = await row(
       admin
         .from("factories")
         .select("id,name,slug,is_default")
@@ -108,7 +89,7 @@ test("workspace factory creation preserves the default and lands in the returned
         .single(),
     );
     const pipelineRows = () =>
-      read(
+      row(
         admin
           .from("pipelines")
           .select("id,factory_id,name,is_default")
@@ -118,7 +99,7 @@ test("workspace factory creation preserves the default and lands in the returned
     expect(defaultPipeline).toEqual([
       expect.objectContaining({ factory_id: defaultFactory.id, is_default: true }),
     ]);
-    const installation = await read(
+    const installation = await row(
       admin
         .from("github_installations")
         .insert({
@@ -133,7 +114,7 @@ test("workspace factory creation preserves the default and lands in the returned
         .select("id")
         .single(),
     );
-    const repository = await read(
+    const repository = await row(
       admin
         .from("github_repositories")
         .insert({
@@ -158,7 +139,7 @@ test("workspace factory creation preserves the default and lands in the returned
     const viewers = await Promise.all(
       (["admin", "member", "factory-manager"] as const).map(async (role) => {
         const user = await makeUser(role);
-        const member = await read(
+        const member = await row(
           admin
             .from("workspace_members")
             .insert({
@@ -202,7 +183,7 @@ test("workspace factory creation preserves the default and lands in the returned
     await expect(factories.getByRole("listitem")).toContainText(defaultFactory.name);
     await expect(factories.getByText("Default", { exact: true })).toHaveCount(1);
     await expect(newFactory).toBeVisible();
-    await capture(page, info, "01-workspace-factories");
+    await captureViewport(page, info, "01-workspace-factories");
 
     await page.goto(workspacePath);
     await expect(page.getByRole("link", { name: "Manage factories", exact: true })).toHaveCount(0);
@@ -217,7 +198,7 @@ test("workspace factory creation preserves the default and lands in the returned
       "Combined view",
     );
     await expect(menu.getByRole("separator")).toHaveCount(2);
-    await capture(page, info, "02-sessions-board-shortcut");
+    await captureViewport(page, info, "02-sessions-board-shortcut");
     await page.goto(sessionsPath);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(picker).toHaveAttribute("data-value", defaultFactory.id);
@@ -233,7 +214,7 @@ test("workspace factory creation preserves the default and lands in the returned
     await picker.press("Enter");
     await page.keyboard.press("End");
     await expect(manageFactories).toBeFocused();
-    await capture(page, info, "03-sessions-mobile-shortcut");
+    await captureViewport(page, info, "03-sessions-mobile-shortcut");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === factoriesPath);
     await expect(factoriesHeading).toBeFocused();
@@ -317,7 +298,7 @@ test("workspace factory creation preserves the default and lands in the returned
     await expect(slugInput).toBeFocused();
     await expect(slugInput).toHaveValue(defaultFactory.slug);
     await expect(name).toHaveValue("Payments Lab");
-    await capture(page, info, "04-mobile-slug-collision");
+    await captureViewport(page, info, "04-mobile-slug-collision");
 
     await slugInput.fill("payments-ops");
     const created = page.waitForResponse(
@@ -370,16 +351,16 @@ test("workspace factory creation preserves the default and lands in the returned
     await expect(factories.getByRole("listitem").filter({ hasText: "Payments Lab" })).toContainText(
       "payments-ops",
     );
-    await capture(page, info, "05-mobile-new-factory-setup");
+    await captureViewport(page, info, "05-mobile-new-factory-setup");
     await openSetup.press("Enter");
     await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === definitionPath);
     await expect(page.getByRole("heading", { name: "Setup", exact: true })).toBeVisible();
-    await capture(page, info, "08-canonical-setup-mobile");
+    await captureViewport(page, info, "08-canonical-setup-mobile");
     await page.goBack();
     await expect(setupHeading).toBeVisible();
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(openSetup).toHaveAttribute("href", definitionPath);
-    await capture(page, info, "09-desktop-new-factory-setup");
+    await captureViewport(page, info, "09-desktop-new-factory-setup");
     await openSetup.click();
     await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === definitionPath);
     await expect(page.getByRole("heading", { name: "Setup", exact: true })).toBeVisible();
@@ -402,7 +383,7 @@ test("workspace factory creation preserves the default and lands in the returned
     await page.keyboard.press("Escape");
     await expect(composer).toBeHidden();
     await expect(newSession).toBeFocused();
-    await capture(page, info, "06-new-factory-sessions");
+    await captureViewport(page, info, "06-new-factory-sessions");
     await selectWorkspaceFactory(page, defaultFactory.id);
     await expect(picker).toHaveAttribute("data-value", defaultFactory.id);
     await picker.click();
@@ -410,7 +391,7 @@ test("workspace factory creation preserves the default and lands in the returned
     await expect(factories.getByRole("listitem")).toHaveCount(2);
 
     expect(
-      await read(
+      await row(
         admin
           .from("factories")
           .select("id,name,slug,is_default")
@@ -421,7 +402,7 @@ test("workspace factory creation preserves the default and lands in the returned
     ).toEqual(defaultFactory);
     expect(await pipelineRows()).toEqual(defaultPipeline);
     expect(
-      await read(
+      await row(
         admin.from("github_repositories").select("id,factory_id").eq("workspace_id", workspace.id),
       ),
     ).toEqual([repository]);
@@ -446,7 +427,7 @@ test("workspace factory creation preserves the default and lands in the returned
       await expect(name).toHaveValue("Support Ops");
       await expect(slugInput).toHaveValue("support-ops");
       await expect(create).toHaveCount(0);
-      await capture(page, info, "07-mobile-check-factories");
+      await captureViewport(page, info, "07-mobile-check-factories");
 
       await dialog.getByRole("button", { name: "Check factory list" }).press("Enter");
       await expect(dialog).toHaveCount(0);
@@ -526,12 +507,16 @@ test("only workspace operators can open the selected factory's Pipeline setup", 
     process.env.WALLIE_FACTORY_QUALIFICATION !== "1",
     "Requires disposable local Supabase.",
   );
-  const base = localOrigin(baseURL);
+  const base = loopbackUrl(baseURL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key) throw new Error("Set the local Supabase service key for disposable fixtures.");
-  const admin = createClient<Database>(localOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL), key, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  const admin = createClient<Database>(
+    loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin,
+    key,
+    {
+      auth: { autoRefreshToken: false, persistSession: false },
+    },
+  );
   const slug = `northwind-${randomUUID().slice(0, 8)}`;
   const workspacePath = `/w/${slug}`;
   const settings = `${workspacePath}/settings`;
@@ -540,17 +525,11 @@ test("only workspace operators can open the selected factory's Pipeline setup", 
   const users: string[] = [];
   let workspaceId: string | undefined;
 
-  async function createUser(role: string) {
-    const email = `${role}@${slug}.example.test`;
-    const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
-    if (error) throw error;
-    users.push(data.user.id);
-    return { email, id: data.user.id };
-  }
+  const makeUser = (label: string) => createUser(admin, slug, users, label);
 
   try {
-    const owner = await createUser("owner");
-    const workspace = await read(
+    const owner = await makeUser("owner");
+    const workspace = await row(
       admin.rpc("create_workspace", {
         actor_email: owner.email,
         actor_user_id: owner.id,
@@ -559,7 +538,7 @@ test("only workspace operators can open the selected factory's Pipeline setup", 
       }),
     );
     workspaceId = workspace.id;
-    const factory = await read(
+    const factory = await row(
       admin.rpc("create_factory", {
         p_actor_user_id: owner.id,
         p_name: "Mosslight Lab",
@@ -570,9 +549,9 @@ test("only workspace operators can open the selected factory's Pipeline setup", 
     const definition = `${workspacePath}/definition?factory=${factory.id}#factory-setup`;
     const anchor = page.getByRole("heading", { name: "Setup", exact: true }).and(setup);
     for (const role of ["owner", "admin", "factory-manager"] as const) {
-      const viewer = role === "owner" ? owner : await createUser(role);
+      const viewer = role === "owner" ? owner : await makeUser(role);
       if (role !== "owner") {
-        const member = await read(
+        const member = await row(
           admin
             .from("workspace_members")
             .insert({
@@ -640,32 +619,30 @@ test("factory members and details are managed from the factory's Access page and
     "Requires disposable local Supabase.",
   );
   test.setTimeout(120_000);
-  const base = localOrigin(baseURL);
+  const base = loopbackUrl(baseURL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key) throw new Error("Set the local Supabase service key for disposable fixtures.");
-  const admin = createClient<Database>(localOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL), key, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  const admin = createClient<Database>(
+    loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin,
+    key,
+    {
+      auth: { autoRefreshToken: false, persistSession: false },
+    },
+  );
   const userIds: string[] = [];
   const slug = `northwind-${randomUUID().slice(0, 8)}`;
   const settings = `/w/${slug}/workspace/factories`;
   // An old Settings management link; Settings forwards it to the factory's Access page.
   const managePath = (id: string) =>
     `/w/${slug}/settings?category=workspace&manageFactory=${id}#factory-management`;
-  async function makeUser(label: string) {
-    const email = `${label}@${slug}.example.test`;
-    const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
-    if (error) throw error;
-    userIds.push(data.user.id);
-    return { email, id: data.user.id };
-  }
+  const makeUser = (label: string) => createUser(admin, slug, userIds, label);
 
   let workspaceId: string | undefined;
   let workflowFailed = false;
   const cleanupErrors: unknown[] = [];
   try {
     const owner = await makeUser("owner");
-    const workspace = await read(
+    const workspace = await row(
       admin.rpc("create_workspace", {
         actor_email: owner.email,
         actor_user_id: owner.id,
@@ -680,20 +657,22 @@ test("factory members and details are managed from the factory's Access page and
       .eq("workspace_id", workspace.id)
       .throwOnError();
     const operatorArgs = { p_actor_user_id: owner.id, p_workspace_id: workspace.id };
-    const payments = await read(
+    const payments = await row(
       admin.rpc("create_factory", { ...operatorArgs, p_name: "Payments Lab", p_slug: "payments" }),
     );
-    const support = await read(
+    const support = await row(
       admin.rpc("create_factory", { ...operatorArgs, p_name: "Support Lab", p_slug: "support" }),
     );
-    const defaultFactory = await read(
-      admin
-        .from("factories")
-        .select("id,name,slug,is_default,status")
-        .eq("workspace_id", workspace.id)
-        .eq("is_default", true)
-        .single(),
-    );
+    const readDefault = () =>
+      row(
+        admin
+          .from("factories")
+          .select("id,name,slug,is_default,status")
+          .eq("workspace_id", workspace.id)
+          .eq("is_default", true)
+          .single(),
+      );
+    const defaultFactory = await readDefault();
     async function addMember(
       label: string,
       fullName: string,
@@ -701,7 +680,7 @@ test("factory members and details are managed from the factory's Access page and
       isActive = true,
     ) {
       const user = await makeUser(label);
-      const member = await read(
+      const member = await row(
         admin
           .from("workspace_members")
           .insert({
@@ -722,7 +701,7 @@ test("factory members and details are managed from the factory's Access page and
     const manager = await addMember("manager", "Mika Lane", "member");
     const member = await addMember("member", "Jo Rivera", "member");
     await addMember("inactive", "Sam Quinn", "member", false);
-    const ownerMember = await read(
+    const ownerMember = await row(
       admin
         .from("workspace_members")
         .select("id")
@@ -776,22 +755,13 @@ test("factory members and details are managed from the factory's Access page and
     const factoryApi = `/api/workspaces/${workspace.id}/factories`;
     const paymentApi = `/api/workspaces/${workspace.id}/factories/${payments.id}`;
     const defaultApi = `${factoryApi}/${defaultFactory.id}`;
-    const readDefault = () =>
-      read(
-        admin
-          .from("factories")
-          .select("id,name,slug,is_default,status")
-          .eq("workspace_id", workspace.id)
-          .eq("is_default", true)
-          .single(),
-      );
     const readPayments = () =>
-      read(admin.from("factories").select("name,slug,status").eq("id", payments.id).single());
+      row(admin.from("factories").select("name,slug,status").eq("id", payments.id).single());
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInViaMagicLink(page, `${settings}#factories`, { baseURL: base, email: owner.email });
     await expect(rows).toHaveCount(3);
-    await capture(page, info, "01-directory-desktop");
+    await captureViewport(page, info, "01-directory-desktop");
     await expect(directory.getByRole("button", { name: /^Manage / })).toHaveCount(0);
     await expect(archivedPanel).toHaveCount(0);
     const defaultTrigger = manage(defaultFactory.name);
@@ -819,7 +789,7 @@ test("factory members and details are managed from the factory's Access page and
       /factory list API.*won’t break factory links.*Old slugs stay reserved/,
     );
     await detailsSection.scrollIntoViewIfNeeded();
-    await capture(page, info, "02-default-details-desktop");
+    await captureViewport(page, info, "02-default-details-desktop");
     expect((await page.request.patch(defaultApi, { data: { action: "archive" } })).status()).toBe(
       422,
     );
@@ -902,7 +872,7 @@ test("factory members and details are managed from the factory's Access page and
     expect(requestedChunks.length).toBeGreaterThan(0);
     await expect(page.getByRole("heading", { name: "Service principals" })).toBeVisible();
     await membersSection.scrollIntoViewIfNeeded();
-    await capture(page, info, "05-management-load-failure-mobile");
+    await captureViewport(page, info, "05-management-load-failure-mobile");
     for (const chunk of chunks) await page.unroute(chunk);
     const reloaded = page.waitForEvent(
       "request",
@@ -994,7 +964,7 @@ test("factory members and details are managed from the factory's Access page and
 
     await displayName.fill("Payments Operations");
     await detailsSection.scrollIntoViewIfNeeded();
-    await capture(page, info, "06-rename-draft-mobile");
+    await captureViewport(page, info, "06-rename-draft-mobile");
     await admin
       .rpc("rename_factory", {
         ...operatorArgs,
@@ -1010,7 +980,7 @@ test("factory members and details are managed from the factory's Access page and
     await expect(displayName).toHaveValue("Payments Operations");
     await expect(saveName).toHaveCount(0);
     await detailsSection.scrollIntoViewIfNeeded();
-    await capture(page, info, "07-rename-conflict-mobile");
+    await captureViewport(page, info, "07-rename-conflict-mobile");
     await detailsSection.getByRole("button", { name: "Discard edit and reload" }).click();
     await expect(displayName).toHaveValue("Payments Studio");
     await expect(saveName).toBeEnabled();
@@ -1021,7 +991,7 @@ test("factory members and details are managed from the factory's Access page and
       .poll(readPayments)
       .toMatchObject({ name: "Payments Operations", slug: "payments" });
     await detailsSection.scrollIntoViewIfNeeded();
-    await capture(page, info, "02-management-mobile");
+    await captureViewport(page, info, "02-management-mobile");
     expect(
       (
         await page.request.patch(paymentApi, {
@@ -1067,11 +1037,11 @@ test("factory members and details are managed from the factory's Access page and
     await removal.getByRole("button", { name: "Remove factory access" }).click();
     await expect(memberRow).toHaveCount(0);
     await expect(memberSelect).toBeFocused();
-    const unchangedMember = await read(
+    const unchangedMember = await row(
       admin.from("workspace_members").select("role,is_active").eq("id", member.memberId).single(),
     );
     expect(unchangedMember).toEqual({ is_active: true, role: "member" });
-    const supportGrant = await read(
+    const supportGrant = await row(
       admin
         .from("factory_members")
         .select("role,revoked_at")
@@ -1087,7 +1057,7 @@ test("factory members and details are managed from the factory's Access page and
     const confirmation = page.getByRole("alertdialog", { name: "Archive Payments Operations?" });
     await expect(confirmation.getByRole("button", { name: "Keep active" })).toBeFocused();
     await expect(confirmation).toHaveAccessibleDescription(/stops new sessions.*records are kept/);
-    await capture(page, info, "03-archive-confirmation-mobile");
+    await captureViewport(page, info, "03-archive-confirmation-mobile");
     await confirmation.getByRole("button", { name: "Keep active" }).click();
     await expect(archive).toBeFocused();
     await archive.press("Enter");
@@ -1129,7 +1099,7 @@ test("factory members and details are managed from the factory's Access page and
       membersSection.getByRole("listitem").filter({ hasText: "Mika Lane" }),
     ).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await capture(page, info, "04-restored-mobile");
+    await captureViewport(page, info, "04-restored-mobile");
     await page.reload();
     await expect(memberSelect).toBeVisible();
     await switchThemeOnPhone(page, "dark");
@@ -1137,13 +1107,13 @@ test("factory members and details are managed from the factory's Access page and
     await memberSelect.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await memberSelect.fill("Jo Rivera");
     await expect(workspaceOptions.getByRole("option", { name: /Jo Rivera/ })).toBeVisible();
-    await capture(page, info, "08-member-search-dark-mobile");
+    await captureViewport(page, info, "08-member-search-dark-mobile");
     await memberSelect.press("ArrowDown");
     await memberSelect.press("Enter");
     await page.setViewportSize({ width: 1440, height: 900 });
     await membersSection.evaluate((element) => element.scrollIntoView({ block: "start" }));
     await openDropdownListbox(roleSelect);
-    await capture(page, info, "09-factory-role-dark-desktop");
+    await captureViewport(page, info, "09-factory-role-dark-desktop");
     await page.keyboard.press("Escape");
     await memberSelect.fill("");
 

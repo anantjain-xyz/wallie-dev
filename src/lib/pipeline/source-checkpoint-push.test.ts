@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
 
 import { SOURCE_CHECKPOINT_REF } from "./source-checkpoint";
+import { git } from "../../../test/support/isolated-git";
 import { restoreAndPushSource } from "../../../test/support/source-delivery-git";
 import type { GitExecutor, SourceRestoreInput } from "./source-delivery-git-core";
 
@@ -17,8 +18,6 @@ function retainedFixture(namespace: (typeof retainedNamespaces)[number] = retain
   const root = mkdtempSync(join(tmpdir(), "wallie-retained-checkpoint-"));
   const source = join(root, "source");
   const remote = join(root, "remote.git");
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const repoGit = (...args: string[]) => git("-C", source, ...args);
   git("init", "--quiet", "--initial-branch=main", source);
   repoGit("config", "user.name", "Checkpoint test");

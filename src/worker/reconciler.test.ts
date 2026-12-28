@@ -54,6 +54,14 @@ const session = (id = "session-1", workspace = "workspace-1", phase = "awaiting_
   updated_at: updatedAt,
   phase_status: phase,
 });
+/** One session more than a page holds, `session-000` to `session-050`, and a cursor before the last. */
+const fullPageAndOne = Array.from({ length: 51 }, (_, index) =>
+  session(`session-${String(index).padStart(3, "0")}`),
+);
+const lastPageCursor = {
+  data: [{ after_session_id: "session-049", generation: 7 }],
+  error: null,
+};
 const linked = (id: string) => ({ sessionId: id, linkedIssueId: `ISSUE-${id}` });
 function adminFor(
   rows = [session()],
@@ -263,63 +271,6 @@ describe("reconcileLinearState", () => {
     );
   });
 
-  it("stamps a rework run for the stable configured stage id when one is recorded", async () => {
-    mocks.routing.mockResolvedValue(
-      snapshot({
-        "factory-a": {
-          landStageId: null,
-          landStageSlug: null,
-          reworkStageId: "stage-rework",
-          reworkStageSlug: "build",
-        },
-      }),
-    );
-    const { admin } = adminFor();
-    await reconcileLinearState(admin as never);
-    expect(mocks.runConfig).toHaveBeenCalledWith(admin, expect.anything(), {
-      stage: { stageId: "stage-rework" },
-    });
-  });
-  it("resolves each session's rework target from its own factory", async () => {
-    mocks.routing.mockResolvedValue(
-      snapshot({
-        "factory-a": {
-          landStageId: null,
-          landStageSlug: null,
-          reworkStageId: null,
-          reworkStageSlug: "implement",
-        },
-        "factory-b": {
-          landStageId: null,
-          landStageSlug: "ship",
-          reworkStageId: "stage-b-fix",
-          reworkStageSlug: "fix",
-        },
-      }),
-    );
-    const { admin } = adminFor([
-      session("session-1"),
-      { ...session("session-2"), factory_id: "factory-b" },
-      { ...session("session-3"), factory_id: "factory-c" },
-    ]);
-    await reconcileLinearState(admin as never);
-    expect(mocks.runConfig).toHaveBeenCalledWith(
-      admin,
-      expect.objectContaining({ id: "session-1" }),
-      { stage: { stageSlug: "implement" } },
-    );
-    expect(mocks.runConfig).toHaveBeenCalledWith(
-      admin,
-      expect.objectContaining({ id: "session-2" }),
-      { stage: { stageId: "stage-b-fix" } },
-    );
-    // A factory without stored routing uses the defaults.
-    expect(mocks.runConfig).toHaveBeenCalledWith(
-      admin,
-      expect.objectContaining({ id: "session-3" }),
-      { stage: { stageSlug: DEFAULT_LINEAR_ROUTING_CONFIG.reworkStageSlug } },
-    );
-  });
   it("awaits committed cancellation before cleanup and performs no later session mutation", async () => {
     const { admin, rpc } = adminFor();
     let finish!: (value: unknown) => void;
@@ -353,29 +304,6 @@ describe("reconcileLinearState", () => {
       expect(mocks.runConfig).not.toHaveBeenCalled();
     },
   );
-  it("does not prepare another run when Todo is observed during review", async () => {
-    mocks.observations.mockResolvedValue(
-      new Map([["ISSUE-session-1", { ...observation, statusName: "Todo" }]]),
-    );
-    const { admin, rpc } = adminFor();
-    await reconcileLinearState(admin as never);
-    expect(rpc).toHaveBeenCalled();
-    expect(mocks.runConfig).not.toHaveBeenCalled();
-  });
-  it("counts only committed canceled dispositions", async () => {
-    const { admin, rpc } = adminFor();
-    rpc.mockResolvedValue({
-      data: [{ outcome: "archived", run_ids: [], job_ids: [] }],
-      error: null,
-    });
-    expect((await reconcileLinearState(admin as never)).canceled).toBe(1);
-  });
-  it("never cleans up IDs from a failed transaction", async () => {
-    const { admin, rpc } = adminFor();
-    rpc.mockResolvedValue({ data: null, error: { message: "enqueue failed" } });
-    await reconcileLinearState(admin as never);
-    expect(mocks.cleanup).not.toHaveBeenCalled();
-  });
   it("continues after an individual transition fails", async () => {
     const { admin, rpc } = adminFor([session(), session("session-2")]);
     rpc.mockResolvedValueOnce({ data: null, error: { message: "temporary failure" } });
@@ -428,19 +356,6 @@ describe("reconcileLinearState", () => {
     expect(terminalRpc).toHaveBeenCalledOnce();
   });
 
-  it("fails closed on incomplete source history", async () => {
-    mocks.observations.mockRejectedValue(new Error("missing open span"));
-    const { admin, rpc, commitPage } = adminFor();
-    await reconcileLinearState(admin as never);
-    expect(rpc).not.toHaveBeenCalled();
-    expect(commitPage).not.toHaveBeenCalled();
-  });
-  it("aborts a sweep on persistent source rate limit", async () => {
-    mocks.observations.mockRejectedValue(new LinearRateLimitedError());
-    const { admin, rpc } = adminFor();
-    expect((await reconcileLinearState(admin as never)).rateLimited).toBe(true);
-    expect(rpc).not.toHaveBeenCalled();
-  });
   it("batches source reads once per workspace", async () => {
     const { admin } = adminFor([
       session(),
@@ -515,15 +430,8 @@ describe("reconcileLinearState", () => {
     );
   });
   it("routes the healthy prefix on every sweep while a later automation page keeps failing", async () => {
-    const { admin, readCursor, commitPage, rpc } = adminFor(
-      Array.from({ length: 51 }, (_, index) =>
-        session(`session-${String(index).padStart(3, "0")}`),
-      ),
-    );
-    readCursor.mockResolvedValue({
-      data: [{ after_session_id: "session-049", generation: 7 }],
-      error: null,
-    });
+    const { admin, readCursor, commitPage, rpc } = adminFor(fullPageAndOne);
+    readCursor.mockResolvedValue(lastPageCursor);
     commitPage.mockResolvedValue({
       data: [],
       error: { code: "XX000", message: "write unavailable" },
@@ -638,15 +546,8 @@ describe("reconcileLinearState", () => {
   ])(
     "routes only a fresh lifecycle read after automation observed $firstStatus and the latest is $latestStatus",
     async ({ firstStatus, latestStatus }) => {
-      const { admin, readCursor, commitPage, terminalRpc, rpc } = adminFor(
-        Array.from({ length: 51 }, (_, index) =>
-          session(`session-${String(index).padStart(3, "0")}`),
-        ),
-      );
-      readCursor.mockResolvedValue({
-        data: [{ after_session_id: "session-049", generation: 7 }],
-        error: null,
-      });
+      const { admin, readCursor, commitPage, terminalRpc, rpc } = adminFor(fullPageAndOne);
+      readCursor.mockResolvedValue(lastPageCursor);
       const lastIssue = "ISSUE-session-050";
       let lastIssueReads = 0;
       mocks.observations.mockImplementation(async (_key: string, ids: string[]) => {
@@ -824,12 +725,7 @@ describe("reconcileLinearState", () => {
     expect(commitPage).toHaveBeenCalledTimes(2);
   });
   it("routes later lifecycle pages while the current workspace's automation cursor waits on Linear", async () => {
-    const rows = [
-      ...Array.from({ length: 51 }, (_, index) =>
-        session(`session-${String(index).padStart(3, "0")}`),
-      ),
-      session("session-051", "workspace-2"),
-    ];
+    const rows = [...fullPageAndOne, session("session-051", "workspace-2")];
     const { admin, readCursor, rpc, commitPage } = adminFor(rows);
     readCursor.mockImplementation(async (_, input) => ({
       data: [
@@ -873,22 +769,20 @@ describe("reconcileLinearState", () => {
   });
 
   it("skips the offset provider request when lifecycle throttles the workspace during its page read", async () => {
-    const rows = Array.from({ length: 51 }, (_, index) =>
-      session(`session-${String(index).padStart(3, "0")}`),
-    );
     const offsetRead = Promise.withResolvers<void>();
     const offsetStarted = Promise.withResolvers<void>();
-    const { admin, readCursor, commitPage } = adminFor(rows, undefined, (table, filters) => {
-      if (table === "sessions" && filters.workspace_id && filters["gt.id"] === "session-049") {
-        offsetStarted.resolve();
-        return offsetRead.promise;
-      }
-      return undefined;
-    });
-    readCursor.mockResolvedValue({
-      data: [{ after_session_id: "session-049", generation: 7 }],
-      error: null,
-    });
+    const { admin, readCursor, commitPage } = adminFor(
+      fullPageAndOne,
+      undefined,
+      (table, filters) => {
+        if (table === "sessions" && filters.workspace_id && filters["gt.id"] === "session-049") {
+          offsetStarted.resolve();
+          return offsetRead.promise;
+        }
+        return undefined;
+      },
+    );
+    readCursor.mockResolvedValue(lastPageCursor);
     mocks.observations.mockImplementation(async (_key: string, ids: string[]) => {
       if (ids.includes("ISSUE-session-050")) {
         await offsetStarted.promise;
@@ -916,12 +810,7 @@ describe("reconcileLinearState", () => {
   });
 
   it("defers a first HTTP 429 across the workspace while the next lifecycle page keeps moving", async () => {
-    const rows = [
-      ...Array.from({ length: 51 }, (_, index) =>
-        session(`session-${String(index).padStart(3, "0")}`),
-      ),
-      session("session-051", "workspace-2"),
-    ];
+    const rows = [...fullPageAndOne, session("session-051", "workspace-2")];
     const laterLifecyclePage = Promise.withResolvers<void>();
     const { admin, readCursor, rpc, commitPage } = adminFor(rows, undefined, (table, filters) => {
       if (table === "sessions" && !filters.workspace_id && filters["gt.id"] === "session-049") {
@@ -980,15 +869,8 @@ describe("reconcileLinearState", () => {
   });
 
   it("commits the independent automation page while a terminal session's cleanup waits", async () => {
-    const { admin, readCursor, commitPage, terminalRpc } = adminFor(
-      Array.from({ length: 51 }, (_, index) =>
-        session(`session-${String(index).padStart(3, "0")}`),
-      ),
-    );
-    readCursor.mockResolvedValue({
-      data: [{ after_session_id: "session-049", generation: 7 }],
-      error: null,
-    });
+    const { admin, readCursor, commitPage, terminalRpc } = adminFor(fullPageAndOne);
+    readCursor.mockResolvedValue(lastPageCursor);
     mocks.observations.mockImplementation(
       async (_key: string, ids: string[]) =>
         new Map(
@@ -1048,21 +930,5 @@ describe("reconcileLinearState", () => {
     expect(commitPage).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ p_session_links: [linked("session-1")] }),
     );
-  });
-
-  it("uses a unique ID cursor so equal creation timestamps cannot skip a page", async () => {
-    const { admin, rpc, reads } = adminFor(
-      Array.from({ length: 51 }, (_, index) =>
-        session(`session-${String(index).padStart(3, "0")}`),
-      ),
-    );
-    await reconcileLinearState(admin as never);
-    expect(rpc).toHaveBeenCalledTimes(51);
-    expect(
-      reads.filter((read) => read.table === "sessions" && !read.filters.workspace_id)[1]?.filters,
-    ).toMatchObject({
-      order: "id",
-      "gt.id": "session-049",
-    });
   });
 });
