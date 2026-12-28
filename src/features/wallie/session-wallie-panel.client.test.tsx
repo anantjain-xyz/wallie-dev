@@ -1380,6 +1380,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
   it("cancels the selected paginated row in place without a route refresh", async () => {
     const initialRun = run(1);
     const olderRun = run(21, {
+      attemptCount: 3,
       canCancel: true,
       finishedAt: null,
       isActive: true,
@@ -1388,6 +1389,8 @@ describe("SessionWalliePanel run history lifecycle", () => {
     });
     const canceledRun = {
       ...olderRun,
+      // The route answers 1 when it cannot read the attempt.
+      attemptCount: 1,
       canCancel: false,
       finishedAt: "2026-07-18T13:01:00.000Z",
       isActive: false,
@@ -1417,6 +1420,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       const updatedArticle = view.container.querySelector('[data-run-id="run-21"]');
       expect(updatedArticle).not.toBeNull();
       expect(within(updatedArticle as HTMLElement).getByText("Canceled")).not.toBeNull();
+      expect(updatedArticle?.textContent).toContain("Attempt 3");
     });
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/agent-runs/run-21/cancel",
