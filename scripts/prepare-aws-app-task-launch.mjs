@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 
+import { removeReadbackDefaults } from "./lib/ecs-task-definition.mjs";
 import {
   manifestComponents,
   taskDefinition,
@@ -114,19 +115,7 @@ export function registrationPolicy(rawManifest, expiry, now = Date.now()) {
       Condition: tagCondition(manifest, expiresAt, tags, "RegisterTaskDefinition"),
     });
   }
-  statements.push({
-    Sid: "PassOnlyApplicationExecutionRoles",
-    Effect: "Allow",
-    Action: "iam:PassRole",
-    Resource: allowedComponents.map((component) => executionRoleArn(manifest, component)),
-    Condition: {
-      StringEquals: {
-        "aws:PrincipalAccount": manifest.account,
-        "iam:PassedToService": "ecs-tasks.amazonaws.com",
-      },
-      DateLessThan: { "aws:CurrentTime": expiresAt },
-    },
-  });
+  statements.push(passExecutionRoles(manifest, allowedComponents, expiresAt));
   statements.push({
     Sid: "ReadDefinitionMetadata",
     Effect: "Allow",
@@ -142,6 +131,22 @@ export function registrationPolicy(rawManifest, expiry, now = Date.now()) {
     Condition: policyCondition(manifest, expiresAt),
   });
   return policy(statements);
+}
+
+function passExecutionRoles(manifest, allowedComponents, expiresAt) {
+  return {
+    Sid: "PassOnlyApplicationExecutionRoles",
+    Effect: "Allow",
+    Action: "iam:PassRole",
+    Resource: allowedComponents.map((component) => executionRoleArn(manifest, component)),
+    Condition: {
+      StringEquals: {
+        "aws:PrincipalAccount": manifest.account,
+        "iam:PassedToService": "ecs-tasks.amazonaws.com",
+      },
+      DateLessThan: { "aws:CurrentTime": expiresAt },
+    },
+  };
 }
 
 function tagsObject(tags) {
@@ -165,40 +170,7 @@ export function verifyDefinition(rawManifest, component, response) {
   equal(actual.taskDefinitionArn, arn, "task-definition ARN");
   equal(tagsObject(response.tags), definitionTags(manifest, component), "task-definition tags");
 
-  for (const key of [
-    "taskDefinitionArn",
-    "revision",
-    "status",
-    "requiresAttributes",
-    "compatibilities",
-    "registeredAt",
-    "registeredBy",
-  ])
-    delete actual[key];
-  for (const key of ["volumes", "placementConstraints"])
-    if (isDeepStrictEqual(actual[key], [])) delete actual[key];
-  if (isDeepStrictEqual(actual.ephemeralStorage, { sizeInGiB: 20 })) delete actual.ephemeralStorage;
-  if (actual.enableFaultInjection === false) delete actual.enableFaultInjection;
-  for (const container of actual.containerDefinitions ?? []) {
-    for (const key of [
-      "environmentFiles",
-      "mountPoints",
-      "volumesFrom",
-      "portMappings",
-      "systemControls",
-      "resourceRequirements",
-      "ulimits",
-      "dependsOn",
-    ])
-      if (isDeepStrictEqual(container[key], [])) delete container[key];
-    if (container.cpu === 0) delete container.cpu;
-    if (container.privileged === false) delete container.privileged;
-    if (container.versionConsistency === "enabled") delete container.versionConsistency;
-    if (isDeepStrictEqual(container.logConfiguration?.secretOptions, []))
-      delete container.logConfiguration.secretOptions;
-    if (isDeepStrictEqual(container.linuxParameters?.capabilities?.add, []))
-      delete container.linuxParameters.capabilities.add;
-  }
+  removeReadbackDefaults(actual);
   const { tags: _tags, ...definition } = expected;
   void _tags;
   equal(actual, definition, "complete task definition");
@@ -253,19 +225,7 @@ export function runPolicy(rawManifest, definitions, runId, expiry, now = Date.no
       Condition: tagCondition(manifest, expiresAt, tags, "RunTask"),
     });
   }
-  statements.push({
-    Sid: "PassOnlyApplicationExecutionRoles",
-    Effect: "Allow",
-    Action: "iam:PassRole",
-    Resource: allowedComponents.map((component) => executionRoleArn(manifest, component)),
-    Condition: {
-      StringEquals: {
-        "aws:PrincipalAccount": manifest.account,
-        "iam:PassedToService": "ecs-tasks.amazonaws.com",
-      },
-      DateLessThan: { "aws:CurrentTime": expiresAt },
-    },
-  });
+  statements.push(passExecutionRoles(manifest, allowedComponents, expiresAt));
   statements.push({
     Sid: "InspectAndStopThisRun",
     Effect: "Allow",
