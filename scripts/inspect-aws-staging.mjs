@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
+import { awsPartition } from "./lib/aws-partition.mjs";
+
 const usage =
   "Usage: node scripts/inspect-aws-staging.mjs policy|inspect --account-id <12 digits> --region <region> [--profile <profile>] [--runner-instance-type m7i.large] [--db-instance-class db.t4g.medium]";
 
@@ -39,11 +41,7 @@ function main() {
   }
 
   if (command === "policy") {
-    const partition = region.startsWith("cn-")
-      ? "aws-cn"
-      : region.startsWith("us-gov-")
-        ? "aws-us-gov"
-        : "aws";
+    const partition = awsPartition(region);
     const template = readFileSync(
       new URL("../infra/aws/discovery-policy.template.json", import.meta.url),
       "utf8",

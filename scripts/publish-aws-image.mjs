@@ -11,6 +11,7 @@ import { archiveReviewedSource } from "./lib/aws-image-source.mjs";
 import { withoutAwsProviderEnvironment } from "./lib/aws-image-environment.mjs";
 import { stableAwsIdentity } from "./lib/aws-image-identity.mjs";
 import { prepareImageSigning } from "./lib/aws-image-signing.mjs";
+import { awsPartition } from "./lib/aws-partition.mjs";
 
 const platform = "linux/amd64";
 const awsCallTimeout = 120_000;
@@ -195,11 +196,7 @@ export async function publishImage(options, dependencies = {}) {
   const cwd = dependencies.cwd ?? process.cwd();
   const nonce = randomUUID().replaceAll("-", "");
   const { component, region, revision, profile, "account-id": account } = options;
-  const partition = region.startsWith("cn-")
-    ? "aws-cn"
-    : region.startsWith("us-gov-")
-      ? "aws-us-gov"
-      : "aws";
+  const partition = awsPartition(region);
   const repository = `wallie-staging/${component}`;
   const registry = `${account}.dkr.ecr.${region}.${partition === "aws-cn" ? "amazonaws.com.cn" : "amazonaws.com"}`;
   const repositoryUrl = `${registry}/${repository}`;

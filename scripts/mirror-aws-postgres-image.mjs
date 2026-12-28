@@ -18,6 +18,7 @@ import { resolveTemporaryAwsCredentials } from "./lib/aws-image-credentials.mjs"
 import { withoutAwsProviderEnvironment } from "./lib/aws-image-environment.mjs";
 import { stableAwsIdentity } from "./lib/aws-image-identity.mjs";
 import { archiveReviewedSource } from "./lib/aws-image-source.mjs";
+import { awsPartition } from "./lib/aws-partition.mjs";
 
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const indexTypes = new Set([
@@ -247,11 +248,7 @@ export async function mirrorPostgresImage(options, dependencies = {}) {
   const env = dependencies.env ?? process.env;
   const cwd = dependencies.cwd ?? process.cwd();
   const { region, revision, profile, "account-id": account } = options;
-  const partition = region.startsWith("cn-")
-    ? "aws-cn"
-    : region.startsWith("us-gov-")
-      ? "aws-us-gov"
-      : "aws";
+  const partition = awsPartition(region);
   const registry = `${account}.dkr.ecr.${region}.${partition === "aws-cn" ? "amazonaws.com.cn" : "amazonaws.com"}`;
   const repositoryUrl = `${registry}/${repository}`;
   const repositoryArn = `arn:${partition}:ecr:${region}:${account}:repository/${repository}`;
