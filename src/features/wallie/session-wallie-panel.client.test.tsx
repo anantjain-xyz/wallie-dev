@@ -758,8 +758,17 @@ describe("SessionWalliePanel run history lifecycle", () => {
     }));
     Object.assign(fake.supabase, { rpc: catalog });
     const original = fake.supabase.from.bind(fake.supabase);
+    const principal = {
+      select: () => principal,
+      eq: () => principal,
+      maybeSingle: async () => ({ data: { name: "Release automation" }, error: null }),
+    };
     vi.spyOn(fake.supabase, "from").mockImplementation(((table: string) =>
-      table === "agent_runs" ? builder : original(table as never)) as never);
+      table === "agent_runs"
+        ? builder
+        : table === "service_principals"
+          ? principal
+          : original(table as never)) as never);
     const view = panel(data([run(1)]), fake.supabase);
     await act(async () => {
       window.history.replaceState(null, "", `#wallie-run-${id}`);
@@ -789,6 +798,8 @@ describe("SessionWalliePanel run history lifecycle", () => {
       stage_slug: null,
       stage_name: "Recovered",
       run_type: "code",
+      requester_kind: "service",
+      requester_service_principal_id: "principal-1",
       triggered_by_member_id: null,
       branch_name: null,
       sandbox_id: null,
@@ -812,6 +823,8 @@ describe("SessionWalliePanel run history lifecycle", () => {
     expect(view.container.querySelector(`[data-run-id="${id}"]`)?.textContent).toMatch(
       /Attempt\s*3/,
     );
+    // The page's own run list has no other run of this account to take the name from.
+    expect(screen.getByText("Release automation")).toBeTruthy();
   });
   it("cancels a queued rejected-stage rerun through the run fallback", async () => {
     const queued = run(1, {

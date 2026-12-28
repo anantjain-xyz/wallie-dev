@@ -11,16 +11,17 @@
 -- of them stays null, which the run card shows as "Not recorded".
 --
 -- Finished runs go first, so runs that a worker still updates are locked only
--- briefly at the end. Only these two columns and `updated_at` change.
+-- briefly at the end. The second pass takes every run that is left, including one
+-- that finished in between. Only these two columns and `updated_at` change.
 
 set lock_timeout = '5s';
 
-create function pg_temp.backfill_run_requesters(p_active boolean) returns void language sql as $$
+create function pg_temp.backfill_run_requesters(p_finished_only boolean) returns void language sql as $$
   with unnamed as (
     select run.id, run.agent_job_id, run.session_id, run.workspace_id
     from public.agent_runs run
     where run.triggered_by_member_id is null and run.requester_kind is null and run.agent_job_id is not null
-      and (run.status in ('queued', 'started', 'running')) = p_active
+      and not (p_finished_only and run.status in ('queued', 'started', 'running'))
   ), evidence as (
     select unnamed.id,
       coalesce(
@@ -61,8 +62,8 @@ create function pg_temp.backfill_run_requesters(p_active boolean) returns void l
     and (evidence.service_principal_id is not null or evidence.by_human or evidence.by_system);
 $$;
 
-select pg_temp.backfill_run_requesters(false);
 select pg_temp.backfill_run_requesters(true);
+select pg_temp.backfill_run_requesters(false);
 -- The function is private to this migration's session, so no client can call it.
 -- squawk-ignore ban-drop-function
 drop function pg_temp.backfill_run_requesters(boolean);
