@@ -1,6 +1,6 @@
 -- Migration: backfill_run_requester_kind
 --
--- Fills `requester_kind` for runs from before 20261228003800 that name no member.
+-- Fills `requester_kind` for runs from before 20261228004900 that name no member.
 -- Runs that still name one need nothing: the trigger records 'human' if that
 -- member is deleted later.
 --
