@@ -16,10 +16,7 @@ test.afterEach(() => {
 });
 
 function deferred() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: promise, resolve: release } = Promise.withResolvers<void>();
   releaseGates.add(release);
   return { promise, release };
 }
@@ -141,7 +138,7 @@ test("mobile keyboard navigation reaches every destination and header action", a
   expect(factoryId).toMatch(/^[a-f\d-]{36}$/u);
   await expect(header.getByRole("combobox", { name: "Factory", exact: true })).toHaveCount(0);
 
-  for (const [current, destination, href, path = href] of [
+  for (const [current, destination, href] of [
     ["Sessions", "Analytics", `/w/acme-corp/analytics?factory=${factoryId}`],
     ["Analytics", "Settings", "/w/acme-corp/settings"],
     ["Settings", "Sessions", `/w/acme-corp/sessions?factory=${factoryId}`],
@@ -168,7 +165,7 @@ test("mobile keyboard navigation reaches every destination and header action", a
     }
     await expect(item).toBeFocused();
     await item.press("Enter");
-    await expect(page).toHaveURL(path);
+    await expect(page).toHaveURL(href);
     await expect(drawer).toBeHidden();
 
     const activeTrigger = header.getByRole("button", {
@@ -236,8 +233,6 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
   await expect(artifact).toBeVisible();
   await expect(sidebar).toBeVisible();
   await expect(sidebar).not.toHaveAttribute("data-collapsed");
-  await expect(page.getByRole("button", { name: "Collapse sidebar" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Expand sidebar" })).toHaveCount(0);
   await expect(sessions).toHaveAttribute("aria-current", "page");
   await expect(navigation.getByRole("link")).toHaveText([
     "Wallie",

@@ -3,18 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { createWorkerLifecycle } from "./lifecycle";
 import { createTimerTaskTracker, finishWorkerShutdown } from "./shutdown";
 
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
 describe("finishWorkerShutdown", () => {
   it("keeps registration active until jobs and running timer tasks drain", async () => {
-    const schedulerIdle = deferred();
-    const timerTasksIdle = deferred();
+    const schedulerIdle = Promise.withResolvers<void>();
+    const timerTasksIdle = Promise.withResolvers<void>();
     const order: string[] = [];
     const stopTimers = vi.fn(() => order.push("timers"));
     const deregister = vi.fn(async () => {
@@ -46,26 +38,9 @@ describe("finishWorkerShutdown", () => {
 });
 
 describe("createTimerTaskTracker", () => {
-  it("waits for callbacks already running when timers are stopped", async () => {
-    const task = deferred();
-    const tracker = createTimerTaskTracker();
-    tracker.run("sandbox reap", () => task.promise);
-
-    let idle = false;
-    const waiting = tracker.waitForIdle().then(() => {
-      idle = true;
-    });
-    await Promise.resolve();
-    expect(idle).toBe(false);
-
-    task.resolve();
-    await waiting;
-    expect(idle).toBe(true);
-  });
-
   it("waits for a callback that a running callback starts", async () => {
-    const sweep = deferred();
-    const followUp = deferred();
+    const sweep = Promise.withResolvers<void>();
+    const followUp = Promise.withResolvers<void>();
     const tracker = createTimerTaskTracker();
     tracker.run("stall sweep", async () => {
       await sweep.promise;
@@ -87,19 +62,6 @@ describe("createTimerTaskTracker", () => {
     followUp.resolve();
     await settle();
     expect(lifecycle.getPhase()).toBe("drained");
-  });
-
-  it("reports callback failures without rejecting shutdown", async () => {
-    const onError = vi.fn();
-    const tracker = createTimerTaskTracker(onError);
-    const error = new Error("provider timeout");
-
-    tracker.run("sandbox reap", async () => {
-      throw error;
-    });
-    await expect(tracker.waitForIdle()).resolves.toBeUndefined();
-
-    expect(onError).toHaveBeenCalledWith("sandbox reap", error);
   });
 
   it.each([

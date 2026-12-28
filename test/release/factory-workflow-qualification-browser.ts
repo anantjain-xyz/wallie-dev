@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { dirname, isAbsolute, join } from "node:path";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 
 import { expect } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -53,17 +53,9 @@ const reviewSchema = z.object({
       requiredEvidenceKey: z.string().min(1),
       repositoryId: uuid.optional(),
     }),
-    historicalAttemptRunId: uuid.optional(),
     otherApprovalArtifactId: uuid.optional(),
   }),
 });
-const admittedSession = z.object({
-  sessionId: uuid,
-  sessionNumber: positive,
-  jobId: uuid,
-  runId: uuid,
-});
-const admissionsSchema = z.object({ serial: admittedSession, graph: admittedSession });
 const sessionReceipt = z.object({
   canonicalUrl: z.string(),
   number: positive,
@@ -358,17 +350,6 @@ async function reviewWorkflow({
       ),
       "Other approval should not authorize the joined parent.",
     );
-  if (graph.historicalAttemptRunId)
-    assert(
-      before.events.some(
-        (event) =>
-          event.kind === "attempt" &&
-          event.detail.runId === graph.historicalAttemptRunId &&
-          event.detail.retired &&
-          !event.detail.current,
-      ),
-      "Expected the old attempt to remain visible as retired.",
-    );
 
   const checked = await owner.request.get(
     `/api/sessions/${graph.validation.sessionId}/validation-evidence?runId=${graph.validation.runId}`,
@@ -486,11 +467,7 @@ async function reviewWorkflow({
 }
 
 async function main() {
-  const phase = process.argv[2];
-  assert(
-    phase === "admit" || phase === "review" || phase === "qualify",
-    "Choose the admit, review or qualify browser phase.",
-  );
+  assert.equal(process.argv[2], "qualify", "Pass qualify to run the browser qualification.");
   const app = loopback(process.env.WALLIE_M11_APP_URL);
   const supabase = loopback(process.env.NEXT_PUBLIC_SUPABASE_URL);
   const witnessPath = process.env.WALLIE_M11_WITNESS_PATH;
@@ -500,23 +477,13 @@ async function main() {
     "The local witness and service key are required.",
   );
   const proofDir = dirname(witnessPath);
-  const admissionsPath = join(proofDir, "browser-admissions.json");
-  const reviewPath = join(proofDir, "browser-review.json");
-  const fixturePath = join(proofDir, "browser-fixture.json");
   const admin = createClient<Database>(supabase, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const native =
-    phase === "qualify"
-      ? createBrowserNativeFixture(admin, process.env.WALLIE_M11_BROWSER_DATABASE_URL)
-      : undefined;
+  const native = createBrowserNativeFixture(admin, process.env.WALLIE_M11_BROWSER_DATABASE_URL);
   const browser = await chromium.launch();
   try {
-    const rawFixture = native
-      ? await native.prepare()
-      : JSON.parse(await readFile(fixturePath, "utf8"));
-    const fixture = fixtureSchema.parse(rawFixture);
-    if (native) await writeFile(fixturePath, JSON.stringify(fixture), { mode: 0o600 });
+    const fixture = fixtureSchema.parse(await native.prepare());
     assert.notEqual(fixture.workspaceSlug, fixture.outsiderWorkspaceSlug);
     const owner = await browser.newPage({
       baseURL: app,
@@ -527,26 +494,13 @@ async function main() {
       baseURL: app,
       email: fixture.ownerEmail,
     });
-    if (phase !== "review") {
-      const serial = await admitSession(owner, admin, fixture, false);
-      const graph = await admitSession(owner, admin, fixture, true);
-      await writeFile(admissionsPath, JSON.stringify(admissionsSchema.parse({ serial, graph })), {
-        mode: 0o600,
-      });
-      if (native)
-        await writeFile(
-          reviewPath,
-          JSON.stringify(reviewSchema.parse(native.advance(serial, graph))),
-          { mode: 0o600 },
-        );
-      else return;
-    }
-    const admitted = admissionsSchema.parse(JSON.parse(await readFile(admissionsPath, "utf8")));
-    const review = reviewSchema.parse(JSON.parse(await readFile(reviewPath, "utf8")));
-    assert.equal(review.serial.sessionId, admitted.serial.sessionId);
-    assert.equal(review.serial.sessionNumber, admitted.serial.sessionNumber);
-    assert.equal(review.graph.root.sessionId, admitted.graph.sessionId);
-    assert.equal(review.graph.root.sessionNumber, admitted.graph.sessionNumber);
+    const serial = await admitSession(owner, admin, fixture, false);
+    const graph = await admitSession(owner, admin, fixture, true);
+    const review = reviewSchema.parse(native.advance(serial, graph));
+    assert.equal(review.serial.sessionId, serial.sessionId);
+    assert.equal(review.serial.sessionNumber, serial.sessionNumber);
+    assert.equal(review.graph.root.sessionId, graph.sessionId);
+    assert.equal(review.graph.root.sessionNumber, graph.sessionNumber);
     const outsider = await browser.newPage({ baseURL: app });
     await signInViaMagicLink(outsider, `/w/${fixture.outsiderWorkspaceSlug}/sessions`, {
       baseURL: app,
@@ -558,7 +512,7 @@ async function main() {
     try {
       await browser.close();
     } finally {
-      await native?.restoreRelease();
+      await native.restoreRelease();
     }
   }
 }

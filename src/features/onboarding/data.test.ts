@@ -34,6 +34,11 @@ import {
   normalizeWorkspaceOnboardingUpdatePayload,
   updateWorkspaceOnboardingData,
 } from "@/features/onboarding/data";
+import { buildOnboardingRepositorySelectionPatch } from "@/features/onboarding/flow";
+import type {
+  WorkspaceOnboardingState,
+  WorkspaceOnboardingUpdatePayload,
+} from "@/lib/onboarding/contracts";
 
 const NOW = "2026-07-17T12:00:00.000Z";
 const workspace = {
@@ -850,6 +855,73 @@ describe("normalizeWorkspaceOnboardingUpdatePayload", () => {
         selectedGithubRepositoryId: repositoryId,
         skippedSteps: ["linear"],
         status: "completed",
+      },
+    });
+  });
+
+  const otherRepositoryId = "22222222-2222-4222-8222-222222222222";
+  const finishedRow = {
+    completed_steps: ["github", "repository", "pipeline", "linear", "sandbox", "runtime", "verify"],
+    current_step: "verify",
+    selected_github_repository_id: "11111111-1111-4111-8111-111111111111",
+    skipped_steps: [],
+    status: "completed",
+  };
+
+  const finishedOnboarding: WorkspaceOnboardingState = {
+    completedAt: NOW,
+    completedSteps: ["github", "repository", "pipeline", "linear", "sandbox", "runtime", "verify"],
+    currentStep: "verify",
+    id: "onboarding-1",
+    selectedGithubRepositoryId: finishedRow.selected_github_repository_id,
+    skippedSteps: [],
+    status: "completed",
+    updatedAt: NOW,
+    workspaceId: "workspace-1",
+  };
+  const reopeningPayload: WorkspaceOnboardingUpdatePayload = {
+    completedSteps: ["github", "pipeline", "linear", "sandbox"],
+    currentStep: "repository",
+    selectedGithubRepositoryId: otherRepositoryId,
+    skippedSteps: [],
+    status: "in_progress",
+  };
+
+  it.each([
+    [
+      "the current page",
+      () => buildOnboardingRepositorySelectionPatch(finishedOnboarding, otherRepositoryId)!,
+    ],
+    ["a page that still asks to reopen setup", () => reopeningPayload],
+  ])("keeps finished setup finished when %s selects another repository", async (_page, payload) => {
+    const result = await normalizeWorkspaceOnboardingUpdatePayload({
+      admin: adminWithPrimaryRepository(otherRepositoryId) as never,
+      currentRow: finishedRow as never,
+      payload: payload(),
+      workspaceId: "workspace-1",
+    });
+
+    expect(result.ok && buildWorkspaceOnboardingUpdatePayload(result.payload)).toEqual({
+      current_step: "repository",
+      selected_github_repository_id: otherRepositoryId,
+    });
+  });
+
+  it("clears repository-dependent progress when the repository changes before setup has finished", async () => {
+    const result = await normalizeWorkspaceOnboardingUpdatePayload({
+      admin: adminWithPrimaryRepository(otherRepositoryId) as never,
+      currentRow: { ...finishedRow, skipped_steps: ["linear"], status: "in_progress" } as never,
+      payload: { selectedGithubRepositoryId: otherRepositoryId },
+      workspaceId: "workspace-1",
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      payload: {
+        completedSteps: ["github", "pipeline", "linear", "sandbox"],
+        selectedGithubRepositoryId: otherRepositoryId,
+        skippedSteps: ["linear"],
+        status: "in_progress",
       },
     });
   });

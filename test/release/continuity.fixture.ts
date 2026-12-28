@@ -29,7 +29,6 @@ import {
   cleanupLocalFixture,
   configureTransport,
   createGitFixture,
-  deferred,
   fixtureIds,
   git,
   loadProduction,
@@ -78,8 +77,8 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
   const ids = fixtureIds();
   const workspaceSlug = `continuity-${ids.workspaceId}`;
   const browser = browserHistoryHandshake();
-  const frozenStarted = deferred<void>();
-  const releaseFrozen = deferred<void>();
+  const frozenStarted = Promise.withResolvers<void>();
+  const releaseFrozen = Promise.withResolvers<void>();
   let frozenWorker: Promise<unknown> | undefined;
   let plannedSession: { id: string; number: number; jobId: string; userEmail: string } | undefined;
   const repositoryName = `wallie-fixture/continuity-${ids.workspaceId}`;
@@ -88,9 +87,9 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
   let secondUserId: string | undefined;
   let signOutSecondReviewer: (() => Promise<unknown>) | undefined;
   let signOutReviewer: (() => Promise<unknown>) | undefined;
-  let staleRelease: ReturnType<typeof deferred<void>> | undefined;
+  let staleRelease: PromiseWithResolvers<void> | undefined;
   let staleWorker: Promise<unknown> | undefined;
-  let finishCanceledRun: ReturnType<typeof deferred<void>> | undefined;
+  let finishCanceledRun: PromiseWithResolvers<void> | undefined;
   let canceledWorker: Promise<unknown> | undefined;
   let stopSandboxes: (() => Promise<void>) | undefined;
   const evidencePath = process.env.WALLIE_CONTINUITY_EVIDENCE_PATH;
@@ -112,12 +111,12 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
       | "frozen-first"
       | "frozen-next-failure"
       | "frozen-next" = "plan";
-    const cancelStarted = deferred<string>();
-    finishCanceledRun = deferred<void>();
+    const cancelStarted = Promise.withResolvers<string>();
+    finishCanceledRun = Promise.withResolvers<void>();
     let planSha = "";
     let buildSha = "";
-    const staleStarted = deferred<{ runId: string; sandboxPath: string }>();
-    staleRelease = deferred<void>();
+    const staleStarted = Promise.withResolvers<{ runId: string; sandboxPath: string }>();
+    staleRelease = Promise.withResolvers<void>();
     const transport = await configureTransport({
       root,
       remote,
@@ -1193,18 +1192,14 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
       checkpointSha: planSha,
     });
 
-    const factory = await checked(
-      admin.from("factories").select("id").eq("workspace_id", ids.workspaceId).single(),
-    );
-    assert(userId);
-    const skillScope = {
+    const factoryScope = {
       p_workspace_id: ids.workspaceId,
-      p_factory_id: factory.id,
+      p_factory_id: defaultFactory.id,
       p_actor_user_id: userId,
     };
     const frozenSkill = await checked(
       admin.rpc("create_factory_skill", {
-        ...skillScope,
+        ...factoryScope,
         p_name: "Continuity instructions",
         p_slug: "continuity-instructions",
         p_content_md: originalSkill,
@@ -1212,9 +1207,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
     );
     const frozenAgentPrompt = await checked(
       admin.rpc("save_factory_agent_prompt_revision", {
-        p_workspace_id: ids.workspaceId,
-        p_factory_id: factory.id,
-        p_actor_user_id: userId,
+        ...factoryScope,
         p_agent_id: implementationAgent.id,
         p_expected_revision_number: 1,
         p_prompt_md: originalAgentPrompt,
@@ -1282,11 +1275,6 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
     );
     const probes = getSandboxProviderContract("e2b").capabilityProbes;
     const requiredProbes = [...new Set([...probes.required, ...probes.requiredByAgent.codex])];
-    const activationScope = {
-      p_workspace_id: ids.workspaceId,
-      p_factory_id: factory.id,
-      p_actor_user_id: userId,
-    };
     const activationRequirements = {
       p_enabled_sandbox_providers: ["e2b"],
       p_required_probes: requiredProbes,
@@ -1323,7 +1311,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
       // record a receipt for the exact candidate through the production RPCs.
       const smoke = await checked(
         admin.rpc("start_factory_definition_smoke_test", {
-          ...activationScope,
+          ...factoryScope,
           ...activationRequirements,
           p_expected_activation_number: base,
           p_target_kind: kind,
@@ -1358,7 +1346,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
       const { definitionJson, canonicalDigest } = serializeFactoryDefinition({ ...bundle });
       const draft = await checked(
         admin.rpc("save_settings_factory_definition_draft", {
-          ...activationScope,
+          ...factoryScope,
           p_expected_activation_number: base,
           p_definition_json: definitionJson,
           p_canonical_digest: canonicalDigest,
@@ -1374,7 +1362,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
       });
       const activation = await checked(
         admin.rpc("publish_factory_definition_draft", {
-          ...activationScope,
+          ...factoryScope,
           ...activationRequirements,
           p_expected_activation_number: base,
           p_draft_id: draft.id,
@@ -1434,9 +1422,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
 
     const candidateAgentPrompt = await checked(
       admin.rpc("save_factory_agent_prompt_revision", {
-        p_workspace_id: ids.workspaceId,
-        p_factory_id: factory.id,
-        p_actor_user_id: userId,
+        ...factoryScope,
         p_agent_id: implementationAgent.id,
         p_expected_revision_number: frozenAgentPrompt.revision_number,
         p_prompt_md: replacementAgentPrompt,
@@ -1457,7 +1443,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
 
     const candidateSkill = await checked(
       admin.rpc("save_factory_skill_revision", {
-        ...skillScope,
+        ...factoryScope,
         p_skill_id: frozenSkill.skill_id,
         p_expected_revision_number: frozenSkill.revision_number,
         p_content_md: replacementSkill,
@@ -1516,9 +1502,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
     frozenWorker = undefined;
     expect(firstFrozen.result).toBe("success");
     assert(firstFrozen.runId);
-    const frozenSession = await checked(
-      admin.from("sessions").select("*").eq("id", frozen.sessionId).single(),
-    );
+    const frozenSession = await readSession(frozen.sessionId);
     expect(frozenSession.current_stage_id).toBe(firstStageId);
     assert(frozenSession.current_artifact_id);
     const frozenApproval = await production.handleApproval({
@@ -1655,7 +1639,7 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
     });
     const rollback = await checked(
       admin.rpc("rollback_factory_definition", {
-        ...activationScope,
+        ...factoryScope,
         ...activationRequirements,
         p_expected_activation_number: 2,
         p_revision_id: original.activation.revision_id,
@@ -1665,16 +1649,13 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
       activation_number: 3,
       revision_id: original.activation.revision_id,
     });
-    const nativeStage = await checked(
-      admin.from("sessions").select("current_stage_id").eq("id", nativeSession.sessionId).single(),
-    );
+    const nativeStage = await readSession(nativeSession.sessionId);
     const dispatchRows = await checked(
       admin.rpc("claim_next_worker_dispatch", { p_timeout_ms: 120_000 }),
     );
     const nativeDispatch = dispatchRows[0];
     expect(nativeDispatch?.job_id).toBe(nativeSession.jobId);
     assert(nativeDispatch);
-    assert(signedIn.data.session);
     await exec(
       process.execPath,
       [
@@ -1820,7 +1801,6 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
         initialAgentPromptRevisionId: initialAgentPrompt.id,
         originalAgentPromptRevisionId: frozenAgentPrompt.id,
         replacementAgentPromptRevisionId: candidateAgentPrompt.id,
-        candidatePromptEditPreservedActiveRun: true,
       },
       movingDefaultSha: movedMain,
       checkpoints: lineage.map((row) => ({
@@ -1853,9 +1833,6 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
         reviewRevision: savedBatch.review_revision,
         threadId: savedThread.thread_id,
         submittedThreadRevision: savedThread.thread_revision,
-        commentsImmutable: true,
-        laterEditAndReplyRemainUnsent: true,
-        networkRetrySameGeneration: true,
       },
       retainedHistory: {
         runId: historyScope.runId,
@@ -1864,7 +1841,6 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
         artifactId: acceptedPlan.artifact_id,
         publicationRecoveryPid: recovered.pid,
         canceledRunId: canceledRun,
-        mixedClaimRejected: true,
         capturePausedRunId: pausedResult.runId,
         nativeWorkflowRestart: {
           workflowId: nativeDispatch.workflow_id,
@@ -1877,23 +1853,10 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
         runId: oldExecution.runId,
         attemptCount: oldJob.attempt_count,
         replacementRunId: revised.runId,
-        acceptedCheckpoint: false,
-        cursorUnchanged: true,
-        canonicalHeadUnchanged: true,
-      },
-      releasePause: {
-        capturedCheckpointRecoveredWhilePaused: true,
-        canonicalPublicationWaitedForResume: true,
       },
       inlineAcceptance: {
         reviewerMemberIds: [ids.memberId, secondMemberId],
         blockingThreadIds: [thread.id, secondThread.id],
-        oneImmutableBatch: true,
-        newOutputLeftBlockersOpen: true,
-        blockedApprovalCode: "PT409",
-        staleResolutionTokenCode: "PT412",
-        explicitHumanResolution: true,
-        terminalApproval: true,
       },
       cleanup: { completed: false },
     };

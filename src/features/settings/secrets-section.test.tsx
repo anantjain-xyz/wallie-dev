@@ -212,6 +212,7 @@ describe("WorkspaceSecretsPanel", () => {
     expect(
       screen.getByText(/Every run in this workspace gets these as environment variables/),
     ).toBeVisible();
+    expect(screen.getByText(/Values of 8 or more characters are redacted/)).toBeVisible();
     expect(screen.queryByLabelText("Secret name")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save secret" })).not.toBeInTheDocument();
   });

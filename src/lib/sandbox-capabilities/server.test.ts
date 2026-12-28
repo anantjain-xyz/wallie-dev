@@ -238,10 +238,6 @@ function adminMock() {
                   single: () => save(patch),
                   maybeSingle: () => save(patch),
                 }),
-                then: (resolve: (value: { error: null }) => void) => {
-                  updates.push(patch);
-                  resolve({ error: null });
-                },
               };
               return builder;
             },
@@ -288,6 +284,19 @@ beforeEach(() => {
   });
 });
 
+const complete = (
+  admin: ReturnType<typeof adminMock>["admin"],
+  candidate?: Parameters<typeof completeSandboxCapabilityCheck>[0]["candidate"],
+) =>
+  completeSandboxCapabilityCheck({
+    admin: admin as never,
+    candidate,
+    checkId: "check-1",
+    repository,
+    userId: "user-1",
+    workspaceId: "workspace-1",
+  });
+
 describe("completeSandboxCapabilityCheck", () => {
   it("qualifies the saved factory runtime without reading the workspace's active defaults", async () => {
     const e2bConnection = {
@@ -300,14 +309,7 @@ describe("completeSandboxCapabilityCheck", () => {
       provider: "e2b",
     });
     const { admin, filters, updates } = adminMock();
-    const result = await completeSandboxCapabilityCheck({
-      admin: admin as never,
-      checkId: "check-1",
-      repository,
-      userId: "user-1",
-      workspaceId: "workspace-1",
-      candidate: { ...candidate, connectionRevision: "revision-e2b" },
-    });
+    const result = await complete(admin, { ...candidate, connectionRevision: "revision-e2b" });
 
     expect(result.status).toBe("success");
     expect(mocked.loadWorkspaceAgentConfig).not.toHaveBeenCalled();
@@ -359,18 +361,11 @@ describe("completeSandboxCapabilityCheck", () => {
 
   it("checks a service principal candidate's repository and sandbox without a personal credential", async () => {
     const { admin, filters } = adminMock();
-    const result = await completeSandboxCapabilityCheck({
-      admin: admin as never,
-      checkId: "check-1",
-      repository,
-      userId: "user-1",
-      workspaceId: "workspace-1",
-      candidate: {
-        ...candidate,
-        executionIdentity: "service-principal",
-        sandboxProvider: "vercel",
-        connectionRevision: "revision-1",
-      },
+    const result = await complete(admin, {
+      ...candidate,
+      executionIdentity: "service-principal",
+      sandboxProvider: "vercel",
+      connectionRevision: "revision-1",
     });
 
     expect(result.status).toBe("success");
@@ -409,14 +404,7 @@ describe("completeSandboxCapabilityCheck", () => {
       provider: "e2b",
     });
     const { admin, updates, filters } = adminMock();
-    const result = await completeSandboxCapabilityCheck({
-      admin: admin as never,
-      checkId: "check-1",
-      repository,
-      userId: "user-1",
-      workspaceId: "workspace-1",
-      candidate: { ...candidate, connectionRevision: "reserved-revision" },
-    });
+    const result = await complete(admin, { ...candidate, connectionRevision: "reserved-revision" });
 
     expect(result.status).toBe("error");
     expect(result.errorText).toContain("The sandbox connection changed");
@@ -432,13 +420,7 @@ describe("completeSandboxCapabilityCheck", () => {
     const result = await completeSandboxCapabilityCheck({
       admin: admin as never,
       checkId: null,
-      repository: {
-        default_branch: "main",
-        full_name: "acme/app",
-        github_installation_id: "installation-row-1",
-        id: "repo-1",
-        workspace_id: "workspace-1",
-      },
+      repository,
       userId: "user-1",
       workspaceId: "workspace-1",
     });
@@ -454,19 +436,7 @@ describe("completeSandboxCapabilityCheck", () => {
     });
     const { admin } = adminMock();
 
-    await completeSandboxCapabilityCheck({
-      admin: admin as never,
-      checkId: "check-1",
-      repository: {
-        default_branch: "main",
-        full_name: "acme/app",
-        github_installation_id: "installation-row-1",
-        id: "repo-1",
-        workspace_id: "workspace-1",
-      },
-      userId: "user-1",
-      workspaceId: "workspace-1",
-    });
+    await complete(admin);
 
     expect(mocked.getCursorCredentialForUser).toHaveBeenCalledWith(admin, "user-1");
     expect(mocked.getClaudeCodeCredentialForUser).not.toHaveBeenCalled();
@@ -483,19 +453,7 @@ describe("completeSandboxCapabilityCheck", () => {
     });
     const { admin } = adminMock();
 
-    await completeSandboxCapabilityCheck({
-      admin: admin as never,
-      checkId: "check-1",
-      repository: {
-        default_branch: "main",
-        full_name: "acme/app",
-        github_installation_id: "installation-row-1",
-        id: "repo-1",
-        workspace_id: "workspace-1",
-      },
-      userId: "user-1",
-      workspaceId: "workspace-1",
-    });
+    await complete(admin);
 
     expect(mocked.getOpenCodeAuthForUser).toHaveBeenCalledWith(
       admin,
@@ -510,19 +468,7 @@ describe("completeSandboxCapabilityCheck", () => {
   it("creates the probe sandbox with workspace Vercel credentials", async () => {
     const { admin, updates } = adminMock();
 
-    await completeSandboxCapabilityCheck({
-      admin: admin as never,
-      checkId: "check-1",
-      repository: {
-        default_branch: "main",
-        full_name: "acme/app",
-        github_installation_id: "installation-row-1",
-        id: "repo-1",
-        workspace_id: "workspace-1",
-      },
-      userId: "user-1",
-      workspaceId: "workspace-1",
-    });
+    await complete(admin);
 
     expect(mocked.octokitRequest).toHaveBeenCalledWith(
       "POST /app/installations/{installation_id}/access_tokens",
@@ -558,19 +504,7 @@ describe("completeSandboxCapabilityCheck", () => {
     );
     const { admin, updates } = adminMock();
 
-    const result = await completeSandboxCapabilityCheck({
-      admin: admin as never,
-      checkId: "check-1",
-      repository: {
-        default_branch: "main",
-        full_name: "acme/app",
-        github_installation_id: "installation-row-1",
-        id: "repo-1",
-        workspace_id: "workspace-1",
-      },
-      userId: "user-1",
-      workspaceId: "workspace-1",
-    });
+    const result = await complete(admin);
 
     expect(result.status).toBe("error");
     expect(mocked.createSessionSandbox).not.toHaveBeenCalled();
@@ -597,19 +531,7 @@ describe("completeSandboxCapabilityCheck", () => {
     );
     const { admin } = adminMock();
 
-    const result = await completeSandboxCapabilityCheck({
-      admin: admin as never,
-      checkId: "check-1",
-      repository: {
-        default_branch: "main",
-        full_name: "acme/app",
-        github_installation_id: "installation-row-1",
-        id: "repo-1",
-        workspace_id: "workspace-1",
-      },
-      userId: "user-1",
-      workspaceId: "workspace-1",
-    });
+    const result = await complete(admin);
 
     expect(result.status).toBe("error");
     expect(result.errorText).toContain(

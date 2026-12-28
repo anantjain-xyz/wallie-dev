@@ -32,7 +32,6 @@ test("the shared skip link bypasses the mast and the tour links reach hosted sig
     await expect(page.locator(`#${target}`)).toBeFocused();
   }
 
-  await expect(page.getByRole("link", { name: "See setup options" })).toHaveCount(0);
   await expect(page.locator("#start")).toHaveAttribute("tabindex", "-1");
 
   await expect(

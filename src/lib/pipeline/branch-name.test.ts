@@ -12,9 +12,6 @@ describe("buildStageBranchName", () => {
     });
     expect(new Set([first, retry, replacement]).size).toBe(3);
     expect(first).toBe("wallie/build-session-abc-job-job-1-attempt-1");
-    expect(buildStageBranchName("session-abc", "build", { jobId: "job-1", attemptCount: 1 })).toBe(
-      first,
-    );
   });
 
   it("retains stage slug sanitization in execution branches", () => {

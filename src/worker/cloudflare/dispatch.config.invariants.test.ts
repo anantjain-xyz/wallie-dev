@@ -39,8 +39,6 @@ function database(attempts: readonly Attempt[]) {
       select: () => query,
       update: () => query,
       is: () => query,
-      in: () => query,
-      gt: () => query,
       order: () => query,
       limit: () => query,
       eq: (column: string, value: unknown) => {

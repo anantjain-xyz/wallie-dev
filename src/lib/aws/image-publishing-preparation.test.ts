@@ -1,14 +1,10 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(
-  new URL("../../../scripts/prepare-aws-image-publishing.mjs", import.meta.url),
-);
+import { array, runOffline } from "./policy-script.fixtures";
+
 const account = "123456789012";
 const region = "us-west-2";
 const common = ["--account-id", account, "--region", region];
-const array = (value: string | string[]) => (Array.isArray(value) ? value : [value]);
 const registryActions = ["ecr:GetAuthorizationToken", "ecr:GetRegistryScanningConfiguration"];
 const repositoryActions = [
   "ecr:BatchCheckLayerAvailability",
@@ -30,13 +26,8 @@ type Statement = {
   Condition: Record<string, Record<string, string>>;
 };
 
-function render(command = "policy", args = common) {
-  return spawnSync(process.execPath, [script, command, ...args], {
-    encoding: "utf8",
-    timeout: 5_000,
-    env: { NODE_ENV: "test", PATH: "" },
-  });
-}
+const render = (command = "policy", args = common) =>
+  runOffline("prepare-aws-image-publishing.mjs", [command, ...args]);
 
 describe("AWS image publishing preparation", () => {
   it.each([

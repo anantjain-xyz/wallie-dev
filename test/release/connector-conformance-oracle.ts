@@ -68,7 +68,6 @@ const checkpointIdentity = reviewIdentity.extend({
   jobId: id,
   runId: id,
 });
-export type ConnectorConformanceCheckpoint = z.output<typeof checkpointIdentity>;
 
 const sessionWitness = z.strictObject({
   sessionId: id,
@@ -176,7 +175,6 @@ const witnessSchema = z.strictObject({
     }),
   ),
 });
-export type ConnectorConformanceWitness = z.output<typeof witnessSchema>;
 
 type SqlPhase = "seed" | "oracle" | "advance" | "clock" | "revoke";
 
@@ -235,7 +233,7 @@ export function seedConnectorConformance(databaseUrl: string, input: z.input<typ
   );
 }
 
-function fixtureQuery(seed: ConnectorConformanceSeed, options: Record<string, unknown>) {
+function fixtureQuery(seed: ConnectorConformanceSeed, options: Record<string, unknown> = {}) {
   return {
     WALLIE_M13_FIXTURE_QUERY: JSON.stringify({
       namespace: seed.namespace,
@@ -314,8 +312,7 @@ export function advanceConnectorClock(
 export function revokeConnectorConformanceActor(
   databaseUrl: string,
   seed: ConnectorConformanceSeed,
-  provider: z.output<typeof providerSchema>,
 ) {
-  const revoked = runSql(databaseUrl, "revoke", fixtureQuery(seed, { provider }));
-  if (revoked !== true) throw new Error(`The scoped ${provider} actor was unavailable to revoke.`);
+  const revoked = runSql(databaseUrl, "revoke", fixtureQuery(seed));
+  if (revoked !== true) throw new Error(`The scoped github actor was unavailable to revoke.`);
 }

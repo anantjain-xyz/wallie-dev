@@ -1,10 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const script = fileURLToPath(
-  new URL("../../../scripts/prepare-aws-network-hardening.mjs", import.meta.url),
-);
+import { array, runOffline, type Statement } from "./policy-script.fixtures";
+
 const inputs = {
   "account-id": "123456789012",
   region: "us-west-2",
@@ -17,20 +14,8 @@ const inputs = {
 const argsFor = (values: Record<string, string>) =>
   Object.entries(values).flatMap(([key, value]) => [`--${key}`, value]);
 const args = argsFor(inputs);
-const array = (value: string | string[]) => (Array.isArray(value) ? value : [value]);
-type Statement = {
-  Action: string | string[];
-  Resource: string | string[];
-  Condition: Record<string, Record<string, string | string[]>>;
-};
 
-function render(parameters = args) {
-  return spawnSync(process.execPath, [script, ...parameters], {
-    encoding: "utf8",
-    timeout: 5_000,
-    env: { NODE_ENV: "test", PATH: "" },
-  });
-}
+const render = (parameters = args) => runOffline("prepare-aws-network-hardening.mjs", parameters);
 
 describe("AWS network hardening policy preparation", () => {
   it.each([

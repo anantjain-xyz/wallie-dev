@@ -52,7 +52,7 @@ select jsonb_build_object(
   'outsiderWorkspaceSlug',('workflow-outsider-'||:'op651_fixture_namespace'),
   'baseDigest',active.digest,'baseActivation',active.id,'baseRevision',active.revision_id,
   'preparationStageIds',jsonb_build_array(pg_temp.op651_id(32)),
-  'owner',pg_temp.op651_id(1),'approver',pg_temp.op651_id(21),'repo',pg_temp.op651_id(34),
+  'owner',pg_temp.op651_id(1),'approver',pg_temp.op651_id(21),
   'grant',jsonb_build_object('id',approved.id,'version',approved.version),
   'implementation',jsonb_build_object('promptRevisionId',pg_temp.op651_id(91),'profile',
     jsonb_build_object('definitionRevisionId',implementation.id,'definitionDigest',implementation.canonical_digest)),

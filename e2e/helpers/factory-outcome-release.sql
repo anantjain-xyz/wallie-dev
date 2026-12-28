@@ -55,12 +55,9 @@ declare
   producing_attempt public.agent_runs;
   original_attempt public.agent_runs;
   browser_request uuid := gen_random_uuid();
-  browser_receipt uuid;
   unknown_session uuid;
   confirmed_merge uuid;
   ambiguous_merge uuid;
-  confirmed_relationship uuid;
-  coverage_id uuid;
   unlinked_deployment uuid;
   other_workspace public.workspaces;
   other_factory uuid;
@@ -75,10 +72,10 @@ begin
     session_id, job_id, run_id)
   values (p_workspace, factory_owner, browser_request, repeat('a', 64), delivered.id, original_attempt.agent_job_id,
     original_attempt.id);
-  browser_receipt := (internal.record_session_mutation_receipt(
+  perform internal.record_session_mutation_receipt(
     internal.session_mutation_human_actor(p_workspace, p_factory, factory_owner, delivered.id), 'create',
     browser_request, jsonb_build_object('title', delivered.title), delivered.id,
-    jsonb_build_object('jobId', original_attempt.agent_job_id, 'runId', original_attempt.id))->>'receiptId')::uuid;
+    jsonb_build_object('jobId', original_attempt.agent_job_id, 'runId', original_attempt.id));
   insert into public.session_attempt_manifests(run_id, workspace_id, session_id, job_id, attempt_count, stage_id,
     definition_provenance, definition_skill_ids, definition_tool_ids, repository_id, repository_full_name,
     base_branch, initial_base_sha, input_sha, checkout_sha, prompt_sha256, prompt_utf8_bytes, renderer_version,
@@ -157,11 +154,11 @@ begin
     where session_id = new_session and status = 'observed';
     if example.number = 81 then
       confirmed_merge := current_merge.id;
-      confirmed_relationship := (public.save_factory_revert_relationship(p_workspace, p_factory, p_owner,
+      perform public.save_factory_revert_relationship(p_workspace, p_factory, p_owner,
         current_merge.id, 601, 0, gen_random_uuid(), 'confirmed', current_merge.observation_id,
         jsonb_build_object('repositoryNumericId', repository.repo_id, 'baseBranch', 'main', 'pullRequestNumber', 601,
           'mergeCommitSha', repeat('d', 40), 'mergedAt', merged_at + interval '192 hours',
-          'updatedAt', merged_at + interval '193 hours'))->>'id')::uuid;
+          'updatedAt', merged_at + interval '193 hours'));
     elsif example.number = 82 then
       ambiguous_merge := current_merge.id;
       perform public.save_factory_revert_relationship(p_workspace, p_factory, p_owner, current_merge.id, 602,
@@ -180,16 +177,15 @@ begin
     'https://github.com/' || repository.full_name || '/pull/6023', 'closed', false, repeat('a', 40), canceled.created_at,
     canceled.created_at + interval '45 minutes');
 
-  coverage_id := (public.record_factory_revert_coverage(p_workspace, p_factory, p_owner, repository.id, 'main',
-    today - interval '1200 hours', today - interval '192 hours', gen_random_uuid())->>'id')::uuid;
+  perform public.record_factory_revert_coverage(p_workspace, p_factory, p_owner, repository.id, 'main',
+    today - interval '1200 hours', today - interval '192 hours', gen_random_uuid());
   unlinked_deployment := pg_temp.release_deployment(p_workspace, p_factory, 'fixture-unlinked', 1,
     repeat('0', 40), delivered.created_at + interval '3 hours 45 minutes');
   select * into strict other_workspace from public.create_workspace(p_owner, 'Other outcomes workspace',
     p_slug || '-other', p_owner_email, 'Morgan Example');
   select id into strict other_factory from public.factories where workspace_id = other_workspace.id and is_default;
   return jsonb_build_object('verifiedRevertMergeId', confirmed_merge, 'ambiguousRevertMergeId', ambiguous_merge,
-    'verifiedRelationshipId', confirmed_relationship, 'revertCoverageId', coverage_id, 'estimatedRunId', estimated_run,
-    'browserRequestReceiptId', browser_receipt,
+    'estimatedRunId', estimated_run,
     'unknownSessionId', unknown_session, 'unknownSessionNumber', 84, 'unlinkedDeploymentObservationId', unlinked_deployment,
     'otherWorkspaceId', other_workspace.id, 'otherWorkspaceSlug', other_workspace.slug, 'otherFactoryId', other_factory);
 end;

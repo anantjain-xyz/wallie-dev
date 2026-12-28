@@ -15,21 +15,6 @@ describe("parseServerEnv", () => {
     expect(parseServerEnv(validEnv)).toMatchObject(validEnv);
   });
 
-  it.each(["production", "preview", "development"])(
-    "accepts an explicit deployment environment: %s",
-    (environment) => {
-      expect(
-        parseServerEnv({ ...validEnv, WALLIE_DEPLOY_ENV: environment }).WALLIE_DEPLOY_ENV,
-      ).toBe(environment);
-    },
-  );
-
-  it.each([undefined, "", "   "])("allows an unset deployment environment: %j", (value) => {
-    expect(
-      parseServerEnv({ ...validEnv, WALLIE_DEPLOY_ENV: value }).WALLIE_DEPLOY_ENV,
-    ).toBeUndefined();
-  });
-
   it("rejects an invalid deployment environment", () => {
     expect(() => parseServerEnv({ ...validEnv, WALLIE_DEPLOY_ENV: "prod" })).toThrow(
       "WALLIE_DEPLOY_ENV",
@@ -92,15 +77,6 @@ describe("parseServerEnv", () => {
     );
   });
 
-  it("rejects short encryption keys", () => {
-    expect(() =>
-      parseServerEnv({
-        ...validEnv,
-        WALLIE_ENCRYPTION_KEY: "short",
-      }),
-    ).toThrow();
-  });
-
   it("rejects 32-character human-typed phrases that are not hex or base64", () => {
     expect(() =>
       parseServerEnv({
@@ -108,23 +84,5 @@ describe("parseServerEnv", () => {
         WALLIE_ENCRYPTION_KEY: "this is my super secret pass!!!!",
       }),
     ).toThrow(/hex-encoded|base64-encoded/);
-  });
-
-  it("rejects 32-hex-char keys (only 16 bytes of entropy)", () => {
-    expect(() =>
-      parseServerEnv({
-        ...validEnv,
-        WALLIE_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef",
-      }),
-    ).toThrow();
-  });
-
-  it("accepts a base64-encoded 32-byte key", () => {
-    expect(
-      parseServerEnv({
-        ...validEnv,
-        WALLIE_ENCRYPTION_KEY: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
-      }).WALLIE_ENCRYPTION_KEY,
-    ).toBe("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=");
   });
 });

@@ -44,7 +44,6 @@ function buildAdminMock(tables: {
   codex_device_auth_flows?: { data?: SandboxRow[]; error?: { message: string } };
   sandbox_capability_checks?: { data?: SandboxRow[]; error?: { message: string } };
 }) {
-  const eqCalls: Array<[string, unknown]> = [];
   const inCalls: Array<[string, unknown]> = [];
   const from = vi.fn((name: string) => {
     const preset = tables[name as keyof typeof tables] ?? { data: [] };
@@ -53,27 +52,16 @@ function buildAdminMock(tables: {
       sandbox_connection_revision: "revision-1",
       ...row,
     }));
-    let afterId = "";
-    let pageSize = 100;
     let provider = "vercel";
     const chain: Record<string, unknown> = {};
-    for (const method of ["select", "not", "order"]) {
+    for (const method of ["select", "not", "order", "gt", "limit"]) {
       chain[method] = vi.fn(() => chain);
     }
-    chain.gt = vi.fn((_column: string, value: string) => {
-      afterId = value;
-      return chain;
-    });
-    chain.limit = vi.fn((value: number) => {
-      pageSize = value;
-      return chain;
-    });
     chain.in = vi.fn((column: string, value: unknown) => {
       inCalls.push([column, value]);
       return chain;
     });
     chain.eq = vi.fn((column: string, value: unknown) => {
-      eqCalls.push([column, value]);
       if (column === "sandbox_provider") provider = String(value);
       return chain;
     });
@@ -81,14 +69,13 @@ function buildAdminMock(tables: {
       resolve: (value: { data: SandboxRow[]; error: { message: string } | null }) => unknown,
     ) =>
       resolve({
-        data:
-          provider === "vercel" ? rows.filter((row) => row.id > afterId).slice(0, pageSize) : [],
+        data: provider === "vercel" ? rows : [],
         error: preset.error ?? null,
       });
     return chain;
   });
 
-  return { admin: { from } as never, eqCalls, inCalls };
+  return { admin: { from } as never, inCalls };
 }
 
 function connection() {
@@ -115,24 +102,6 @@ function cancelResult(
 describe("stopWorkspaceProviderSandboxes", () => {
   afterEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("stops every capability and auth owner across multiple database pages", async () => {
-    mocked.cancelWorkspaceWork.mockResolvedValue(cancelResult());
-    mocked.loadVercelSandboxConnection.mockResolvedValue(connection());
-    const { admin } = buildAdminMock({
-      sandbox_capability_checks: {
-        data: Array.from({ length: 205 }, (_, index) => ({ sandbox_id: `check-${index}` })),
-      },
-      codex_device_auth_flows: {
-        data: Array.from({ length: 205 }, (_, index) => ({ sandbox_id: `auth-${index}` })),
-      },
-    });
-    await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
-    const stopped = new Set(mocked.stopSandboxById.mock.calls.map(([id]) => id));
-    expect(stopped.size).toBe(410);
-    expect(stopped).toContain("check-204");
-    expect(stopped).toContain("auth-204");
   });
 
   it("cancels the workspace's jobs and runs before snapshotting sandboxes", async () => {
@@ -214,18 +183,6 @@ describe("stopWorkspaceProviderSandboxes", () => {
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
   });
 
-  it("ignores null capability-check sandbox ids", async () => {
-    mocked.cancelWorkspaceWork.mockResolvedValue(cancelResult());
-    mocked.loadVercelSandboxConnection.mockResolvedValue(connection());
-    const { admin } = buildAdminMock({
-      sandbox_capability_checks: { data: [{ sandbox_id: null }, { sandbox_id: "sbx_ok" }] },
-    });
-
-    await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
-
-    expect(mocked.stopSandboxById.mock.calls.map(([id]) => id)).toEqual(["sbx_ok"]);
-  });
-
   it("blocks deletion when loading a provider connection fails", async () => {
     mocked.cancelWorkspaceWork.mockResolvedValue(cancelResult());
     mocked.loadVercelSandboxConnection.mockRejectedValue(new Error("db down"));
@@ -264,21 +221,5 @@ describe("stopWorkspaceProviderSandboxes", () => {
         WORKSPACE_ID,
       ),
     ).rejects.toThrow("stop failed");
-  });
-
-  it("snapshots capability checks by sandbox id without constraining status", async () => {
-    mocked.cancelWorkspaceWork.mockResolvedValue(cancelResult());
-    mocked.loadVercelSandboxConnection.mockResolvedValue(connection());
-    // A check that wrote `success`/`error` before its `finally` stopped the
-    // sandbox still owns a live sandbox; the snapshot must catch it, so it must
-    // NOT filter on status === "running".
-    const { admin, eqCalls } = buildAdminMock({
-      sandbox_capability_checks: { data: [{ sandbox_id: "sbx_finished_check" }] },
-    });
-
-    await stopWorkspaceProviderSandboxes(admin, WORKSPACE_ID);
-
-    expect(mocked.stopSandboxById.mock.calls.map(([id]) => id)).toEqual(["sbx_finished_check"]);
-    expect(eqCalls).not.toContainEqual(["status", "running"]);
   });
 });

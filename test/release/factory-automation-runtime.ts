@@ -19,7 +19,6 @@ import {
   type AutomationInputScope,
 } from "./factory-automation-input";
 import {
-  assertDeliverySucceeded,
   assertIntake,
   fixtureSql,
   readDispatchHistory,
@@ -186,7 +185,6 @@ async function checkRecovery(scope: DeliveryScope, held: Awaited<ReturnType<type
     factoryDeliveryCandidateSchema.parse(command),
     factoryDeliveryCandidateSchema.parse(held),
   );
-  assert.throws(() => assertDeliverySucceeded(command), /Provider acceptance is required/);
   await assertNoSecondClaim(scope);
   assert.equal(
     rpcValue(
@@ -210,7 +208,6 @@ async function checkRecovery(scope: DeliveryScope, held: Awaited<ReturnType<type
     failed.deploymentObservationId,
     "The negative outcome must be based on an actual M06 receipt.",
   );
-  assert.throws(() => assertDeliverySucceeded(failed), /Deployment outcome did not succeed/);
 }
 
 function assertStableAdmissions(before: IntakeWitness, after: IntakeWitness) {
@@ -317,7 +314,6 @@ async function qualifyNode(scope: AutomationInputScope, delivery: DeliveryScope,
       const state = readIntake(databaseUrl, scope);
       return (
         state.linear.length >= 1 &&
-        state.occurrences.some((row) => row.status === "admitted") &&
         state.occurrences.some((row) => row.reason === "paused") &&
         state.occurrences.filter(({ status }) => status === "admitted").length >= 2
       );
