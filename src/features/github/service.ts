@@ -213,7 +213,8 @@ export async function upsertGitHubInstallationForWorkspace(
  * Unlinks the GitHub installation from one workspace. Only this workspace's
  * installation row is deleted, with its repository copies (FK cascades on
  * `github_repositories`); other workspaces linked to the same installation keep
- * theirs, and the App stays installed on GitHub. Returns whether a row existed.
+ * theirs, and the App stays installed on GitHub. Postgres remembers each copy's
+ * ID and factory for a later reconnect. Returns whether a row existed.
  */
 export async function disconnectGitHubInstallationForWorkspace(
   workspaceId: string,
@@ -269,7 +270,8 @@ export async function syncGitHubRepositoriesForWorkspace(
   const currentRepoIds = new Set(repositories.map((repo) => repo.id));
 
   if (repositories.length > 0) {
-    // Postgres supplies both the ID and the current default factory on insert.
+    // Postgres supplies the ID and factory on insert: the ones this workspace's
+    // repository had before, else a new ID in the current default factory.
     // Conflict updates leave those identities alone.
     const repositoryRows = repositories.map((repo) => ({
       default_branch: repo.default_branch ?? null,
