@@ -82,10 +82,10 @@ vi.mock("@/lib/agent-config/provider-model-catalog-refresh", () => ({
   refreshProviderModelCatalog: vi.fn(),
 }));
 vi.mock("@/lib/storage/session-attachment-cleanup", () => ({
-  cleanupExpiredSessionAttachments: vi.fn(),
+  cleanupExpiredSessionAttachments: vi.fn(async () => ({ claimed: 0, deleted: 0, failed: 0 })),
 }));
 vi.mock("@/lib/storage/bot-message-image-cleanup", () => ({
-  cleanupExpiredBotMessageImages: vi.fn(),
+  cleanupExpiredBotMessageImages: vi.fn(async () => ({ claimed: 0, deleted: 0, failed: 0 })),
 }));
 vi.mock("@/lib/run-retention/maintenance", () => ({ drainRunRetention: vi.fn() }));
 vi.mock("@/lib/factory-oauth/maintenance", () => ({ pruneFactoryOAuthCredentials: vi.fn() }));
