@@ -141,12 +141,8 @@ test("session detail prefetch requires intent and stays deduplicated", async ({ 
   if (!navigationHref) throw new Error("Sessions row link is missing its href");
   const navigationPath = pathnameOf(navigationHref);
   expect(navigationPath).toMatch(sessionDetailPathPattern);
-  expect(navigationPath).not.toBe(intentHref);
 
-  let releaseNavigation!: () => void;
-  const navigationGate = new Promise<void>((resolve) => {
-    releaseNavigation = resolve;
-  });
+  const { promise: navigationGate, resolve: releaseNavigation } = Promise.withResolvers<void>();
 
   await page.route(
     (url) => url.pathname === navigationPath,
@@ -171,10 +167,6 @@ test("session detail prefetch requires intent and stays deduplicated", async ({ 
 
   const requestedPaths = detailRequests.map((request) => new URL(request.url()).pathname);
   expect(new Set(requestedPaths)).toEqual(new Set([intentHref, navigationPath]));
-
-  console.log(
-    `session-detail RSC requests: initial Pipeline=0, initial Sessions=0, intent=${intentRequestCount}, after click=${detailRequests.length}`,
-  );
 });
 
 test("only completed session page data exposes the timing signal to the browser", async ({
@@ -220,7 +212,6 @@ for (const delayedPhase of ["tree", "page"] as const) {
   }) => {
     const { href, link, pathname, title } = await prepareSessionLink(page);
     const aborted: string[] = [];
-    const recovery: string[] = [];
     const destinationRequests: Request[] = [];
     page.on("requestfailed", (request) => {
       if (isSessionDetailRscRequest(request))
@@ -228,21 +219,10 @@ for (const delayedPhase of ["tree", "page"] as const) {
     });
     page.on("request", (request) => {
       if (isSessionDetailRscRequest(request)) destinationRequests.push(request);
-      if (
-        /\/review-capabilities(?:\?|$)|\/rpc\/get_session_detail_page(?:\?|$)/.test(request.url())
-      ) {
-        recovery.push(request.url());
-      }
     });
 
-    let release!: () => void;
-    let held!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const responseHeld = new Promise<void>((resolve) => {
-      held = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    const { promise: responseHeld, resolve: held } = Promise.withResolvers<void>();
     await page.route(
       (url) => url.pathname === pathname,
       async (route) => {
@@ -320,7 +300,6 @@ for (const delayedPhase of ["tree", "page"] as const) {
       expect(prefetchKeys(destinationRequests).size, "click must open the hovered prefetch").toBe(
         1,
       );
-      console.log(`delayed ${delayedPhase} prefetch: client recovery requests=${recovery.length}`);
       if (delayedPhase === "page") {
         await page.goBack();
         await expect(page.getByRole("heading", { name: "Sessions", exact: true })).toBeVisible();

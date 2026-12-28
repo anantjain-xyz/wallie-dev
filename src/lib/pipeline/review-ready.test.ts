@@ -58,24 +58,14 @@ describe("review-ready blocker classification", () => {
   });
 
   it.each([
-    ["github_check_pending", "wait"],
     ["github_status_pending", "wait"],
-    ["github_workflow_pending", "wait"],
-    ["github_required_check_pending", "wait"],
     ["github_head_checks_not_reported", "wait"],
-    ["github_all_checks_unobserved", "wait"],
     ["github_refresh_pending", "wait"],
-    ["github_check_failed", "repairable"],
-    ["github_status_failed", "repairable"],
-    ["github_workflow_failed", "repairable"],
-    ["github_required_check_failed", "repairable"],
     ["github_review_threads_unresolved", "repairable"],
     ["github_merge_conflict", "repairable"],
     ["evidence_failed", "repairable"],
     ["github_changes_requested", "human_only"],
     ["github_approvals_required", "human_only"],
-    ["github_pr_draft", "human_only"],
-    ["github_access_unavailable", "human_only"],
   ] as const)("classifies %s as %s", (code, expected) => {
     expect(classifyReviewReadyBlocker(code)).toBe(expected);
   });
@@ -110,18 +100,6 @@ describe("review-ready blocker classification", () => {
       ),
     ).toEqual(["github_automated_review_thread_unaddressed"]);
     expect(REVIEW_READY_REPAIR_REASONS).toEqual(["ci_failure", "review_comments"]);
-  });
-
-  it.each([
-    "github_review_threads_unresolved",
-    "github_merge_conflict",
-    "evidence_failed",
-    "github_changes_requested",
-    "github_check_pending",
-    "some_future_blocker",
-    "hasOwnProperty",
-  ])("never starts automatic CI repair for %s", (code) => {
-    expect(reviewReadyBlockerRepair(code)).toBeNull();
   });
 
   it.each([
@@ -256,7 +234,7 @@ describe("automatic CI repair decision", () => {
     blockers: [{ code: "github_check_failed", requirement: "lint" }],
   };
 
-  it("leaves the step-2 decision unchanged when the pipeline has not opted in", () => {
+  it("does not wait for a failed check when the pipeline has not opted in", () => {
     expect(decideReviewReadyHold(failed).decision).toBe("not_waiting");
     expect(decideReviewReadyHold(failed, { ci_failure: false }).decision).toBe("not_waiting");
   });

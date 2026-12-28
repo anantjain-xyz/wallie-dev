@@ -51,13 +51,13 @@ describe("formatVercelSandboxError", () => {
     );
   });
 
-  it("gives actionable guidance when Vercel omits a rejection reason", () => {
-    const error = new APIError(new Response(null, { status: 403 }), {
-      message: "Status code 403 is not ok",
+  it.each([401, 403])("gives actionable guidance when Vercel omits a %i reason", (status) => {
+    const error = new APIError(new Response(null, { status }), {
+      message: `Status code ${status} is not ok`,
     });
 
     expect(formatVercelSandboxError(error)).toBe(
-      "Vercel Sandbox request failed (403): Check the saved Vercel token, its team access, and the connected project.",
+      `Vercel Sandbox request failed (${status}): Check the saved Vercel token, its team access, and the connected project.`,
     );
   });
 

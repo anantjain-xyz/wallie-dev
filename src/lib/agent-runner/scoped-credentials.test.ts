@@ -10,15 +10,9 @@ import { OpenCodeRunner } from "./opencode";
 import { prepareRunnerDirectory } from "./safety";
 import { withRunnerCredentials } from "./scoped-credentials";
 import { harnessPath } from "./test-helpers";
-import type { AgentEvent, AgentRunner } from "./types";
+import type { AgentRunner } from "./types";
 
 const fixtureCredential = "wallie-test-scoped-key-123456";
-
-async function collect(events: AsyncIterable<AgentEvent>) {
-  const collected: AgentEvent[] = [];
-  for await (const event of events) collected.push(event);
-  return collected;
-}
 
 describe("scoped agent credential delivery", () => {
   it.each<[AgentRunner, string]>([
@@ -56,7 +50,7 @@ describe("scoped agent credential delivery", () => {
       );
       const onSensitiveValue = vi.fn();
 
-      const events = await collect(
+      const events = await Array.fromAsync(
         runner.start({
           sandbox,
           sessionId: "session-fixture",
@@ -102,7 +96,7 @@ describe("scoped agent credential delivery", () => {
       };
     });
 
-    await collect(
+    await Array.fromAsync(
       withRunnerCredentials(
         { sandbox, sessionId: "session-fixture", prompt: "p", scopedCredential: true },
         async function* (_safety, material) {
@@ -126,7 +120,7 @@ describe("scoped agent credential delivery", () => {
     const path = `${directory}/credential.env`;
     const quotedCredential = "synthetic'value; with spaces";
     try {
-      const events = await collect(
+      const events = await Array.fromAsync(
         withRunnerCredentials(
           { sandbox, sessionId: "session-fixture", prompt: "Fixture", scopedCredential: true },
           async function* (safety, material) {
@@ -167,7 +161,7 @@ describe("scoped agent credential delivery", () => {
     });
 
     await expect(
-      collect(
+      Array.fromAsync(
         runner.start({
           sandbox,
           sessionId: "session-fixture",

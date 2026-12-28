@@ -150,8 +150,8 @@ test("recovers an existing off-page session moving to another lane", async ({ pa
 
 test("does not resurrect an archived off-page session from a delayed page", async ({ page }) => {
   const fixture = await createSessions();
-  let releasePage = () => {};
-  let releaseRecovery = () => {};
+  const { promise: pageGate, resolve: releasePage } = Promise.withResolvers<void>();
+  const { promise: recoveryGate, resolve: releaseRecovery } = Promise.withResolvers<void>();
   try {
     // Observe completion of the browser's message-dispatch task. The Supabase
     // text-frame handler runs synchronously; this timer records the same frame
@@ -174,16 +174,8 @@ test("does not resurrect an archived off-page session from a delayed page", asyn
     const initial = nextSnapshot(page);
     await signIn(page, "/w/acme-corp");
     await initial;
-    const pageGate = new Promise<void>((resolve) => {
-      releasePage = resolve;
-    });
-    const recoveryGate = new Promise<void>((resolve) => {
-      releaseRecovery = resolve;
-    });
-    let loadedPage!: (lane: PipelineDashboardLane) => void;
-    const pageLoaded = new Promise<PipelineDashboardLane>((resolve) => {
-      loadedPage = resolve;
-    });
+    const { promise: pageLoaded, resolve: loadedPage } =
+      Promise.withResolvers<PipelineDashboardLane>();
     await page.route("**/api/workspaces/*/pipeline-dashboard", async (route) => {
       if (route.request().method() === "GET") {
         // A later authoritative snapshot must not hide a stale page append.

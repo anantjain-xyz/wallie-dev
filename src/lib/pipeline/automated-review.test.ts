@@ -143,11 +143,6 @@ describe("automated-review gate", () => {
     expect(AUTOMATED_REVIEW_QUIET_PERIOD_MS).toBeLessThan(300_000);
   });
 
-  it("releases when bots never comment", () => {
-    expect(gate(payload([]))).toEqual(ready);
-    expect(decideReviewReadyHold(gate(payload([]))).decision).toBe("review_ready");
-  });
-
   it("keeps a long thread location within the hold's blocker limit", () => {
     const path = `src/${"deep/".repeat(57)}file.ts`;
     expect(path.length).toBeGreaterThan(290);

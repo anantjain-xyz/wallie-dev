@@ -191,6 +191,17 @@ describe("generateSessionTitle", () => {
     });
   });
 
+  it("accepts a response just before the deadline and clears its timeout", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(Response.json(completion())), 4_999)),
+    );
+    const result = generateSessionTitle(prompt);
+    await vi.advanceTimersByTimeAsync(4_999);
+    await expect(result).resolves.toBe(title);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it.each(["connection", "body"])("aborts a stalled %s at five seconds", async (stall) => {
     vi.useFakeTimers();
     if (stall === "connection") {

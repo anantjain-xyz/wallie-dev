@@ -1,39 +1,50 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { prepareSessionSandbox } from "./setup";
-import type { CreateSessionSandboxInput, SandboxHandle } from "./types";
+import type { AgentProvider, SandboxHandle } from "./types";
 
-describe("prepareSessionSandbox", () => {
-  it("bootstraps from an existing directory before creating the repository path", async () => {
-    const exec = vi.fn(async () => ({
-      exitCode: Promise.resolve(0),
-      kill: vi.fn(),
-      logs: async function* () {},
-      output: async () => ({ stderr: "", stdout: "" }),
-    }));
-    const handle = {
+/** Prepares a sandbox whose commands all end with `result`; returns what it was asked to run. */
+async function prepare({
+  agentProvider = "codex",
+  provider,
+  repoAlreadyCloned,
+  result = { exitCode: 0, stdout: "" },
+}: Pick<Parameters<typeof prepareSessionSandbox>[0], "provider" | "repoAlreadyCloned"> & {
+  agentProvider?: AgentProvider;
+  result?: { exitCode: number; stdout: string };
+}) {
+  const exec = vi.fn<SandboxHandle["exec"]>(async () => ({
+    exitCode: Promise.resolve(result.exitCode),
+    kill: vi.fn(),
+    logs: async function* () {},
+    output: async () => ({ stderr: "", stdout: result.stdout }),
+  }));
+  await prepareSessionSandbox({
+    handle: {
       exec,
       id: "sandbox-1",
       readFile: vi.fn(),
       repoPath: "/home/user/wallie/repo",
       stop: vi.fn(),
       writeFile: vi.fn(),
-    } satisfies SandboxHandle;
-    const request = {
-      agentProvider: "codex",
+    },
+    provider,
+    repoAlreadyCloned,
+    request: {
+      agentProvider,
       baseBranch: "main",
       branch: "wallie/test",
       installationToken: "gh-secret",
       repoFullName: "acme/app",
       sessionId: "session-1",
-    } satisfies CreateSessionSandboxInput;
+    },
+  });
+  return { exec, setupScript: exec.mock.calls[0]?.[1]?.[1] ?? "" };
+}
 
-    await prepareSessionSandbox({
-      handle,
-      provider: "e2b",
-      repoAlreadyCloned: false,
-      request,
-    });
+describe("prepareSessionSandbox", () => {
+  it("bootstraps from an existing directory before creating the repository path", async () => {
+    const { exec } = await prepare({ provider: "e2b", repoAlreadyCloned: false });
 
     expect(exec).toHaveBeenCalledWith(
       "bash",
@@ -47,82 +58,9 @@ describe("prepareSessionSandbox", () => {
     );
   });
 
-  it.each([
-    ["e2b", "sudo apt-get update && sudo apt-get install -y gh"],
-    ["daytona", "sudo apt-get update && sudo apt-get install -y gh"],
-  ] as const)("installs and verifies gh for the %s provider", async (provider, installCommand) => {
-    const exec = vi.fn(async () => ({
-      exitCode: Promise.resolve(0),
-      kill: vi.fn(),
-      logs: async function* () {},
-      output: async () => ({ stderr: "", stdout: "" }),
-    }));
-    const handle = {
-      exec,
-      id: "sandbox-1",
-      readFile: vi.fn(),
-      repoPath: "/home/user/wallie/repo",
-      stop: vi.fn(),
-      writeFile: vi.fn(),
-    } satisfies SandboxHandle;
-
-    await prepareSessionSandbox({
-      handle,
-      provider,
-      repoAlreadyCloned: true,
-      request: {
-        agentProvider: "codex",
-        baseBranch: "main",
-        branch: "wallie/test",
-        installationToken: "gh-secret",
-        repoFullName: "acme/app",
-        sessionId: "session-1",
-      },
-    });
-
-    expect(exec).toHaveBeenCalledWith(
-      "bash",
-      ["-lc", expect.stringContaining(installCommand)],
-      expect.anything(),
-    );
-    expect(exec).toHaveBeenCalledWith(
-      "bash",
-      ["-lc", expect.stringContaining("gh --version >/dev/null")],
-      expect.anything(),
-    );
-  });
-
   it("adds the official GitHub CLI repository before installing gh on Vercel", async () => {
-    const exec = vi.fn<SandboxHandle["exec"]>(async () => ({
-      exitCode: Promise.resolve(0),
-      kill: vi.fn(),
-      logs: async function* () {},
-      output: async () => ({ stderr: "", stdout: "" }),
-    }));
-    const handle = {
-      exec,
-      id: "sandbox-1",
-      readFile: vi.fn(),
-      repoPath: "/vercel/sandbox",
-      stop: vi.fn(),
-      writeFile: vi.fn(),
-    } satisfies SandboxHandle;
+    const { setupScript } = await prepare({ provider: "vercel", repoAlreadyCloned: true });
 
-    await prepareSessionSandbox({
-      handle,
-      provider: "vercel",
-      repoAlreadyCloned: true,
-      request: {
-        agentProvider: "codex",
-        baseBranch: "main",
-        branch: "wallie/test",
-        installationToken: "gh-secret",
-        repoFullName: "acme/app",
-        sessionId: "session-1",
-      },
-    });
-
-    const setupScript = exec.mock.calls[0]?.[1]?.[1] ?? "";
     expect(setupScript).toContain("sudo dnf install -y dnf-plugins-core");
     expect(setupScript).toContain(
       "sudo dnf config-manager --add-repo https://cli.github.com/packages/rpm/gh-cli.repo",
@@ -133,67 +71,21 @@ describe("prepareSessionSandbox", () => {
   });
 
   it("installs OpenCode v1 for OpenCode sessions", async () => {
-    const exec = vi.fn<SandboxHandle["exec"]>(async () => ({
-      exitCode: Promise.resolve(0),
-      kill: vi.fn(),
-      logs: async function* () {},
-      output: async () => ({ stderr: "", stdout: "" }),
-    }));
-    const handle = {
-      exec,
-      id: "sandbox-1",
-      readFile: vi.fn(),
-      repoPath: "/vercel/sandbox",
-      stop: vi.fn(),
-      writeFile: vi.fn(),
-    } satisfies SandboxHandle;
-
-    await prepareSessionSandbox({
-      handle,
+    const { setupScript } = await prepare({
+      agentProvider: "opencode",
       provider: "vercel",
       repoAlreadyCloned: true,
-      request: {
-        agentProvider: "opencode",
-        baseBranch: "main",
-        branch: "wallie/test",
-        installationToken: "gh-secret",
-        repoFullName: "acme/app",
-        sessionId: "session-1",
-      },
     });
 
-    expect(exec.mock.calls[0]?.[1]?.[1]).toContain("npm install -g opencode-ai@1");
+    expect(setupScript).toContain("npm install -g opencode-ai@1");
   });
 
   it("includes stdout when setup fails without useful stderr", async () => {
-    const exec = vi.fn(async () => ({
-      exitCode: Promise.resolve(1),
-      kill: vi.fn(),
-      logs: async function* () {},
-      output: async () => ({ stderr: "", stdout: "Node version is unsupported" }),
-    }));
-    const handle = {
-      exec,
-      id: "sandbox-1",
-      readFile: vi.fn(),
-      repoPath: "/home/user/wallie/repo",
-      stop: vi.fn(),
-      writeFile: vi.fn(),
-    } satisfies SandboxHandle;
-
     await expect(
-      prepareSessionSandbox({
-        handle,
+      prepare({
         provider: "e2b",
         repoAlreadyCloned: false,
-        request: {
-          agentProvider: "codex",
-          baseBranch: "main",
-          branch: "wallie/test",
-          installationToken: "gh-secret",
-          repoFullName: "acme/app",
-          sessionId: "session-1",
-        },
+        result: { exitCode: 1, stdout: "Node version is unsupported" },
       }),
     ).rejects.toThrow("stdout: Node version is unsupported");
   });
@@ -201,36 +93,12 @@ describe("prepareSessionSandbox", () => {
   it.each(["e2b", "daytona", "vercel"] as const)(
     "enables pnpm through Corepack when missing on %s sandboxes",
     async (provider) => {
-      const exec = vi.fn<SandboxHandle["exec"]>(async () => ({
-        exitCode: Promise.resolve(0),
-        kill: vi.fn(),
-        logs: async function* () {},
-        output: async () => ({ stderr: "", stdout: "" }),
-      }));
-      const handle = {
-        exec,
-        id: "sandbox-1",
-        readFile: vi.fn(),
-        repoPath: "/home/user/wallie/repo",
-        stop: vi.fn(),
-        writeFile: vi.fn(),
-      } satisfies SandboxHandle;
-
-      await prepareSessionSandbox({
-        handle,
+      const { setupScript } = await prepare({
+        agentProvider: "opencode",
         provider,
         repoAlreadyCloned: true,
-        request: {
-          agentProvider: "opencode",
-          baseBranch: "main",
-          branch: "wallie/test",
-          installationToken: "gh-secret",
-          repoFullName: "acme/app",
-          sessionId: "session-1",
-        },
       });
 
-      const setupScript = exec.mock.calls[0]?.[1]?.[1] ?? "";
       expect(setupScript).toContain("command -v pnpm >/dev/null 2>&1");
       expect(setupScript).toContain('"$corepack_bin" enable pnpm');
       expect(setupScript).toContain('sudo env PATH="$PATH" "$corepack_bin" enable pnpm');

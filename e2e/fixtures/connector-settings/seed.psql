@@ -137,7 +137,6 @@ create temp table connector_settings_descriptor as
 select jsonb_build_object(
   'workspaceId', scope.workspace_id, 'workspaceSlug', workspace.slug, 'factoryId', scope.factory_id,
   'siblingFactoryId', sibling.id, 'githubResourceId', scope.resource_id,
-  'githubProviderRepositoryId', scope.repo_id::text,
   'githubRetryId', pg_temp.op651_id(402), 'githubFailedId', pg_temp.op651_id(403),
   'linearResourceId', linear.resource_id, 'linearEmptyResourceId', empty.resource_id,
   'linearStateId', pg_temp.op651_id(54),

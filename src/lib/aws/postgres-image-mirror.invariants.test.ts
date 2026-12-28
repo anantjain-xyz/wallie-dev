@@ -5,6 +5,8 @@ import { join } from "node:path";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { registryResponses } from "./registry-responses.fixtures";
+
 type RunOptions = { env?: NodeJS.ProcessEnv; timeout?: number };
 type Runner = (command: string, args: string[], options?: RunOptions) => Promise<string | Buffer>;
 type Mirror = (
@@ -33,8 +35,7 @@ afterAll(() => rmSync(directory, { force: true, recursive: true }));
 const account = "123456789012";
 const region = "us-west-2";
 const repositoryName = "wallie-staging/supabase-postgres";
-const repositoryUri = `${account}.dkr.ecr.${region}.amazonaws.com/${repositoryName}`;
-const repositoryArn = `arn:aws:ecr:${region}:${account}:repository/${repositoryName}`;
+const registry = registryResponses(repositoryName);
 const sha = (bytes: Buffer) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 const manifestType = "application/vnd.oci.image.manifest.v1+json";
 const child = Buffer.from(
@@ -86,36 +87,15 @@ function simulate(lifetimes: number[], durations: Durations) {
         };
       }
       case "get-caller-identity":
-        return {
-          Account: account,
-          Arn: `arn:aws:iam::${account}:user/wallie-local`,
-          UserId: "AIDAABCDEFGHIJKLMNOPQ",
-        };
+        return registry.identity;
       case "describe-repositories":
-        return {
-          repositories: [
-            {
-              encryptionConfiguration: { encryptionType: "AES256" },
-              imageScanningConfiguration: { scanOnPush: true },
-              imageTagMutability: "IMMUTABLE",
-              registryId: account,
-              repositoryArn,
-              repositoryName,
-              repositoryUri,
-            },
-          ],
-        };
+        return { repositories: [registry.repo] };
       case "list-tags-for-resource":
-        return { tags: [{ Key: "WallieStack", Value: "wallie-staging-registry" }] };
+        return { tags: registry.tags };
       case "get-registry-scanning-configuration":
-        return { registryId: account, scanningConfiguration: { scanType: "BASIC" } };
+        return registry.registryScan;
       case "batch-get-repository-scanning-configuration":
-        return {
-          failures: [],
-          scanningConfigurations: [
-            { repositoryArn, repositoryName, scanFrequency: "SCAN_ON_PUSH", scanOnPush: true },
-          ],
-        };
+        return registry.effective;
       case "describe-images":
         if (!args.includes("--image-ids")) return { imageDetails: [] };
         if (!copiedAt)

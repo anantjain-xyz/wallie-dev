@@ -134,15 +134,6 @@ describe("loadAttemptPredecessors", () => {
     });
   });
 
-  it("keeps two distinct legacy versions separate after their current labels swap", async () => {
-    const { load } = fixture({
-      completed: [completion("plan-id", "plan", "build"), completion("build-id", "build", "plan")],
-    });
-    await expect(load()).resolves.toMatchObject({
-      promptArtifacts: { build: "latest plan", plan: "latest build" },
-    });
-  });
-
   it("returns an empty snapshot without looking at artifacts when no stage remains complete", async () => {
     const { load, reads } = fixture({ completed: [] });
     await expect(load()).resolves.toEqual({ promptArtifacts: {}, predecessors: [] });

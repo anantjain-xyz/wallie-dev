@@ -6,26 +6,13 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
-
-function loopback(value: string | undefined) {
-  const url = value ? new URL(value) : null;
-  if (!url || url.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(url.hostname)) {
-    throw new Error("Shell fixtures require an isolated loopback app and Supabase.");
-  }
-  return url.origin;
-}
-
-async function checked<T>(operation: PromiseLike<{ data: T; error: unknown }>) {
-  const { data, error } = await operation;
-  if (error) throw error;
-  return data as NonNullable<T>;
-}
+import { checked, loopbackUrl } from "./helpers/local-stack";
 
 test("keeps sign-in delivery and a validated return together at 320 px", async ({
   page,
   baseURL,
 }) => {
-  const app = loopback(baseURL);
+  const app = loopbackUrl(baseURL, "http:").origin;
   const next = "/w/juniper-test/sessions?factory=all&status=in_progress";
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto(`${app}/login?${new URLSearchParams({ next })}`);
@@ -54,8 +41,8 @@ test("uses one visible, keyboard-readable scope and safe in-place recovery", asy
 }) => {
   test.skip(process.env.WALLIE_FACTORY_QUALIFICATION !== "1", "Requires isolated local Supabase.");
   test.setTimeout(90_000);
-  const app = loopback(baseURL);
-  const url = loopback(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const app = loopbackUrl(baseURL, "http:").origin;
+  const url = loopbackUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "http:").origin;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!key) throw new Error("Set the isolated local Supabase service key.");
   const admin = createClient<Database>(url, key, { auth: { persistSession: false } });

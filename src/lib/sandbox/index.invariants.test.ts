@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./daytona";
 import "./e2b";
 import "./vercel";
+import { observe, wait } from "./clock.fixtures";
+import { SANDBOX_CONNECTIONS } from "./connections.fixtures";
 import {
   attachDetachedSandbox,
   createDetachedSandbox,
@@ -14,7 +16,7 @@ import {
   validateSandboxConnection,
 } from "./index";
 import { getSandboxProviderContract } from "./provider-contract";
-import { SANDBOX_PROVIDER_IDS, type SandboxConnection, type SandboxProvider } from "./types";
+import { SANDBOX_PROVIDER_IDS, type SandboxConnection } from "./types";
 
 type Operation = "attach" | "create" | "delete" | "list" | "look up";
 type Cloud = {
@@ -179,16 +181,6 @@ vi.mock("@daytona/sdk", async () => {
   return { Daytona, DaytonaNotFoundError };
 });
 
-const connections = {
-  daytona: { credentials: { apiKey: "key-daytona" }, provider: "daytona", revision: "1" },
-  e2b: { credentials: { apiKey: "key-e2b" }, provider: "e2b", revision: "1" },
-  vercel: {
-    credentials: { projectId: "project", teamId: "team", token: "key-vercel" },
-    provider: "vercel",
-    revision: "1",
-  },
-} satisfies Record<SandboxProvider, SandboxConnection>;
-
 function newCloud(overrides: Partial<Cloud> = {}): Cloud {
   const value: Cloud = {
     closed: 0,
@@ -200,19 +192,6 @@ function newCloud(overrides: Partial<Cloud> = {}): Cloud {
   };
   mocked.cloud = value;
   return value;
-}
-
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** What `promise` came to, and when, on the fake clock. */
-function observe<T>(promise: Promise<T>) {
-  const startedAt = Date.now();
-  const seen: { error?: unknown; settledAfter?: number; value?: T } = {};
-  void promise.then(
-    (value) => Object.assign(seen, { settledAfter: Date.now() - startedAt, value }),
-    (error: unknown) => Object.assign(seen, { error, settledAfter: Date.now() - startedAt }),
-  );
-  return seen;
 }
 
 beforeEach(() => {
@@ -246,7 +225,7 @@ describe("stopping a sandbox by id", () => {
             },
           });
           const stopped = await stopSandboxById("sandbox", {
-            connection: connections[id],
+            connection: SANDBOX_CONNECTIONS[id],
             throwOnError: true,
           }).catch(() => "failed");
           const expected = gone.some((value) => value === status) ? true : "failed";
@@ -257,7 +236,7 @@ describe("stopping a sandbox by id", () => {
       expect(wrong).toEqual([]);
 
       const paused = newCloud();
-      await stopSandboxById("sandbox", { connection: connections[id], throwOnError: true });
+      await stopSandboxById("sandbox", { connection: SANDBOX_CONNECTIONS[id], throwOnError: true });
       expect(paused.resumed).toBe(0);
     },
   );
@@ -287,7 +266,7 @@ describe("listing running sandboxes", () => {
             },
             running,
           });
-          const listing = observe(listRunningSandboxes({ connection: connections[id] }));
+          const listing = observe(listRunningSandboxes({ connection: SANDBOX_CONNECTIONS[id] }));
           await vi.advanceTimersByTimeAsync(60_000);
           if (fault && fault.page < running.length) {
             expect(listing.value).toBeUndefined();
@@ -339,7 +318,10 @@ describe("a detached sandbox", () => {
           request: (operation) => (operation === "create" ? wait(delayMs) : Promise.resolve()),
         });
         const acquisition = observe(
-          createDetachedSandbox({ env: () => ({}), labels: {}, timeoutMs: 1 }, connections[id]),
+          createDetachedSandbox(
+            { env: () => ({}), labels: {}, timeoutMs: 1 },
+            SANDBOX_CONNECTIONS[id],
+          ),
         );
         await vi.advanceTimersByTimeAsync(ACQUIRE_MS);
         expect(acquisition.settledAfter).toBe(Math.min(delayMs, ACQUIRE_MS));
@@ -361,7 +343,7 @@ describe("a detached sandbox", () => {
     await fc.assert(
       fc.asyncProperty(provider, delayAround(ATTACH_MS), async (id, delayMs) => {
         const state = newCloud({ request: () => wait(delayMs) });
-        const attachment = observe(attachDetachedSandbox("sandbox", connections[id]));
+        const attachment = observe(attachDetachedSandbox("sandbox", SANDBOX_CONNECTIONS[id]));
         await vi.advanceTimersByTimeAsync(ATTACH_MS);
         expect(attachment.settledAfter).toBe(Math.min(delayMs, ATTACH_MS));
         await vi.advanceTimersByTimeAsync(ATTACH_MS * 4);
@@ -428,7 +410,7 @@ describe("a provider that never answers", () => {
       const { deadline, run } = operations[name];
       for (const id of SANDBOX_PROVIDER_IDS) {
         newCloud({ request: () => new Promise(() => undefined) });
-        const call = observe(run(connections[id]));
+        const call = observe(run(SANDBOX_CONNECTIONS[id]));
         const deadlineMs = getSandboxProviderContract(id).deadlines[deadline];
         await vi.advanceTimersByTimeAsync(deadlineMs);
         expect(call.settledAfter ?? Infinity, id).toBeLessThanOrEqual(deadlineMs);

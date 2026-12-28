@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -46,6 +46,14 @@ import {
 import { switchThemeOnPhone } from "./helpers/theme";
 
 type Manifest = FactoryImprovementLoopManifest;
+async function listenOnLoopback(server: Server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing loopback address.");
+  return `http://127.0.0.1:${address.port}`;
+}
+
 const qualificationSubmitTimeout = 20_000;
 const rollbackEvidence = "03-shared-settings-rollback-dark-mobile";
 const adoptionRead = z.object({
@@ -331,11 +339,7 @@ async function expectCanceledQualificationPost(page: Page, cleanupFails: boolean
   const cancellation = new Error("Simulated browser observation failure.");
   const cleanupFailure = new Error("Simulated page closure during route cleanup.");
   try {
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("Missing loopback address.");
-    const origin = `http://127.0.0.1:${address.port}`;
+    const origin = await listenOnLoopback(server);
     await page.goto(origin);
     const expected = { test: "qualification" };
     let finished = false;
@@ -421,11 +425,7 @@ test("blocks a delayed browser action after response observation fails", async (
   const rejectObservation = Promise.withResolvers<never>();
   const failure = new Error("Simulated response observation failure.");
   try {
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("Missing loopback address.");
-    const origin = `http://127.0.0.1:${address.port}`;
+    const origin = await listenOnLoopback(server);
     await page.goto(origin);
     let observerFinished = false;
     const operation = observeQualificationPost(
@@ -478,11 +478,7 @@ test("keeps a browser HTTP error or uncertain delivery when route cleanup fails"
     }
   });
   try {
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("Missing loopback address.");
-    const origin = `http://127.0.0.1:${address.port}`;
+    const origin = await listenOnLoopback(server);
     await page.goto(origin);
     const expected = { test: "qualification" };
     const observedPage = {
@@ -552,11 +548,7 @@ test("classifies only body transport loss after the expected mutation status", a
     response.end("{");
   });
   try {
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("Missing loopback address.");
-    const origin = `http://127.0.0.1:${address.port}`;
+    const origin = await listenOnLoopback(server);
     await page.goto(origin);
     const read = async (path: string) => {
       const pending = page.waitForResponse(`${origin}${path}`);
@@ -754,7 +746,6 @@ liveTest.describe("Live reviewed qualification", () => {
         await page.reload({ waitUntil: "domcontentloaded" });
       }
     }
-    if (!adoption) throw new Error("The exact adoption receipt is unavailable.");
     const adoptedProgress = await inspectQualificationProgress(manifest);
     expect(adoptedProgress.adoption).toEqual(adoption);
     expect(adoptedProgress.head).toEqual(

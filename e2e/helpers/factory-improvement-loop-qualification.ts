@@ -345,14 +345,13 @@ export async function admitQualificationSession(
 }
 
 export async function prepareQualificationRollbackSmoke(manifest: Manifest, adopted: Activation) {
-  const result = z.object({ smokePassed: z.literal(true) }).parse(
+  z.object({ smokePassed: z.literal(true) }).parse(
     await runQualificationSql(manifest, "smoke", {
       expected_activation: String(adopted.activationNumber),
       expected_revision_id: adopted.revisionId,
       expected_digest: adopted.digest,
     }),
   );
-  return result.smokePassed;
 }
 
 export async function auditQualificationRollback(

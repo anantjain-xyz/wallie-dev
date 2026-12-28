@@ -25,53 +25,22 @@ const UNQUOTED_SECRET_ASSIGNMENT_PATTERN = new RegExp(
   "gi",
 );
 
-/**
- * Long CLI options whose name ends with a secret-key word (optionally followed
- * by `-key`, as in `--secret-key`), followed by a separate value: `--token S`,
- * `--with-token S`, `--client-secret "S"`.
- * Requiring the name to end with the word keeps option families such as
- * `--password-stdin` and `--token-file` intact, and `--no-*` negations take no
- * value. A following word that starts with `-` is read as the next option, and
- * shell operators (`<`, `>`, `|`, `&`, `;`) as redirection, not as a value.
- * The `--flag=value` form is covered by the assignment patterns.
- */
 const CLI_SECRET_OPTION_PATTERN = new RegExp(
   String.raw`((?<![\w-])--(?!no-)[A-Z0-9_-]*${SECRET_KEY_SOURCE}(?:[_-]key)?[ \t]+)(?![-<>|&;])(?:\\*"[^"\r\n]*"|\\*'[^'\r\n]*'|[^\s"'\\]+)`,
   "gi",
 );
 
-/**
- * Short `-p` password options are redacted only for clients where `-p` takes
- * the password: MySQL/MariaDB's attached `-pS` (their `-p S` prompts and reads
- * `S` as a database name) and `sshpass -p S`. Elsewhere `-p` usually means
- * port, parents or publish, so it is left alone. The option must follow the
- * command name within 200 characters on the same command line.
- */
 const SHORT_PASSWORD_OPTION_PATTERN =
   /(\b(?:mysql|mysqladmin|mysqldump|mariadb|mariadb-admin|mariadb-dump)\b[^\r\n|;&]{0,200}?[ \t]-p|\bsshpass\b[^\r\n|;&]{0,200}?[ \t]-p[ \t]*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s"'\\]+)/gi;
 
 const AUTHORIZATION_SCHEME_SOURCE = String.raw`(?:aws4-hmac-sha256|api-?key|basic|bearer|bot|digest|dpop|genie-?key|hoba|key|mac|mutual|negotiate|ntlm|oauth|scram-sha-(?:1|256)|ssws|splunk|token|vapid)`;
 
-/**
- * `Authorization` and `Proxy-Authorization` values are credentials whatever
- * the scheme. A well-known scheme name is kept for readability; everything
- * else up to the end of the header value (line end, a closing quote, or the
- * backslash of an escaped quote) is redacted. Unknown schemes are redacted
- * along with their credentials.
- */
 const AUTHORIZATION_HEADER_PATTERN = new RegExp(
   String.raw`(\bauthorization(?:\\*["'])?[ \t]*[:=][ \t]*(?:\\*["'])?[ \t]*)(?:(${AUTHORIZATION_SCHEME_SOURCE})[ \t]+)?[^\s"'\\][^\r\n"'\\]*`,
   "gi",
 );
 
 /**
- * Quoted secret keys and their values, matched pair by pair. This covers JSON
- * whose quotes are backslash-escaped inside other text, such as a document
- * logged as a string (`{\"password\": \"S\"}`, at any escaping depth): the
- * value ends at a quote escaped with the same number of backslashes as the
- * key's quotes. Without backslashes it backs up the JSON field scanner when
- * stray quotes or apostrophes in surrounding prose throw off its quote
- * pairing. Object and array values are left to their own secret fields.
  * Every quoted key is matched and the secret-key check runs on the captured
  * name, which keeps matching linear on long unquoted runs. A match may only
  * start at the beginning of a backslash run (`(?<!\\)`): otherwise the leading

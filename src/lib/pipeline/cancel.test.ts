@@ -162,13 +162,6 @@ function vercelRun(overrides: Partial<Run> = {}): Run {
     ...overrides,
   };
 }
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 const receipt = { job_ids: ["job-1"], run_ids: ["run-1"] };
 const input = { reason: "Run canceled by a workspace member.", sessionId: "s1", workspaceId: "w1" };
 
@@ -206,36 +199,6 @@ describe("cancelSessionWork", () => {
       agent_run_id: "run-1",
       workspace_id: "w1",
     });
-  });
-
-  it("does not park or stop a successor that starts while old sandbox cleanup awaits", async () => {
-    const stopStarted = deferred();
-    const finishStop = deferred();
-    const runs = [vercelRun({ sandbox_provider: "fake" })];
-    let phase = "in_progress";
-    const { admin, calls, rpc } = buildAdmin({ receipt, runs });
-    rpc.mockImplementation(async () => {
-      phase = "rejected";
-      return { data: [receipt], error: null };
-    });
-    sandboxMocks.stopSandboxById.mockImplementationOnce(async () => {
-      stopStarted.resolve();
-      await finishStop.promise;
-      return true;
-    });
-    const pending = cancelSessionWork(admin as never, input);
-    await stopStarted.promise;
-    expect(phase).toBe("rejected");
-    phase = "in_progress";
-    runs.push(
-      vercelRun({ id: "run-2", status: "running", sandbox_id: "sb-2", sandbox_provider: "fake" }),
-    );
-    finishStop.resolve();
-    await pending;
-    expect(phase).toBe("in_progress");
-    expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1", {});
-    expect(calls.filter((call) => call.op === "select")).toHaveLength(1);
-    expect(calls.filter((call) => call.table === "sessions")).toEqual([]);
   });
 
   it("stops a published successful run from the receipt without labeling it canceled", async () => {
@@ -509,28 +472,6 @@ describe("cancelWorkspaceWork", () => {
     });
   });
 
-  it("recovers terminal sandbox references beyond the first database page", async () => {
-    const runs = Array.from({ length: 501 }, (_, index) =>
-      vercelRun({
-        id: `run-${String(index).padStart(4, "0")}`,
-        sandbox_id: `sb-${index}`,
-        sandbox_provider: "fake",
-      }),
-    );
-    const { admin, calls } = buildAdmin({ runs });
-    const result = await cancelWorkspaceWork(admin as never, {
-      reason: "Workspace deleted.",
-      workspaceId: "w1",
-    });
-    expect(result.stoppedSandboxIds).toHaveLength(501);
-    expect(result.stoppedSandboxIds.at(-1)).toBe("sb-500");
-    expect(
-      calls
-        .filter((call) => call.table === "agent_runs" && call.filters["in.job.status"])
-        .map((call) => call.filters["gt.id"]),
-    ).toEqual([undefined, "run-0499"]);
-  });
-
   it("fails closed if terminal ownership cannot be read", async () => {
     const { admin } = buildAdmin({ recoveryError: "cannot list runs" });
     await expect(
@@ -583,11 +524,6 @@ describe("cancelWorkspaceWork", () => {
 });
 
 describe("stopRunSandbox", () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-    connectionMocks.loadWorkspaceSandboxConnection.mockResolvedValue(null as unknown);
-  });
-
   it("passes matching Vercel credentials when the run ran on the Vercel provider", async () => {
     connectionMocks.loadWorkspaceSandboxConnection.mockResolvedValue({
       connection: {

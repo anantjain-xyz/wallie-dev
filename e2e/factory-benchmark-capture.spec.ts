@@ -1,22 +1,10 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
-import { z } from "zod/v4";
+import { expect, test } from "@playwright/test";
 
-import type { Database } from "@/lib/supabase/database.types";
 import { signInViaMagicLink } from "./helpers/auth";
 import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 import { selectDropdownOption } from "./helpers/select";
 import { switchThemeOnPhone } from "./helpers/theme";
-
-async function capture(page: Page, info: TestInfo, name: string) {
-  await page.evaluate(() => document.fonts.ready);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-  ).toBeLessThanOrEqual(1);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
-  await info.attach(name, { path, contentType: "image/png" });
-}
+import { captureAsShown } from "./helpers/capture";
 
 test("a factory operator captures a historical run with explicit missing replay inputs", async ({
   baseURL,
@@ -82,7 +70,7 @@ test("a factory operator captures a historical run with explicit missing replay 
     await expect(page.getByText("Task added to the suite.")).toHaveCount(0);
 
     await acceptance.fill(criteria);
-    await capture(page, info, "01-benchmark-snapshot-preview-desktop-light");
+    await captureAsShown(page, info, "01-benchmark-snapshot-preview-desktop-light");
     await submit.click();
     await expect(page.getByText("Task added to the suite.", { exact: true })).toBeVisible();
 
@@ -98,13 +86,9 @@ test("a factory operator captures a historical run with explicit missing replay 
     await expect(
       page.getByText("This run’s task is already in the suite.", { exact: true }),
     ).toBeVisible();
-    await capture(page, info, "02-benchmark-already-captured-mobile-dark");
+    await captureAsShown(page, info, "02-benchmark-already-captured-mobile-dark");
 
-    const admin = createClient<Database>(
-      z.string().url().parse(process.env.NEXT_PUBLIC_SUPABASE_URL),
-      z.string().min(1).parse(process.env.SUPABASE_SECRET_KEY),
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
+    const { admin } = fixture;
     const [task, suiteRevision] = await Promise.all([
       admin
         .from("factory_benchmark_tasks")
