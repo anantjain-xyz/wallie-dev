@@ -34,7 +34,6 @@ type PreloadedCreateSessionDialogModule = Pick<
 const loadCreateSessionDialogModule = () => import("@/features/sessions/create-session-dialog");
 
 let createSessionDialogModule: CreateSessionDialogComponent | null = null;
-let createSessionDialogModulePromise: Promise<CreateSessionDialogComponent> | null = null;
 const createSessionDialogListeners = new Set<() => void>();
 
 function publishCreateSessionDialog(component: CreateSessionDialogComponent) {
@@ -50,20 +49,11 @@ function subscribeCreateSessionDialog(listener: () => void) {
   };
 }
 
-function retainCreateSessionDialogModule() {
-  if (createSessionDialogModule) return Promise.resolve(createSessionDialogModule);
-  if (!createSessionDialogModulePromise) {
-    createSessionDialogModulePromise = loadCreateSessionDialogModule()
-      .then((module) => {
-        publishCreateSessionDialog(module.CreateSessionDialog);
-        return module.CreateSessionDialog;
-      })
-      .catch((error: unknown) => {
-        createSessionDialogModulePromise = null;
-        throw error;
-      });
-  }
-  return createSessionDialogModulePromise;
+/** Runs only while the dialog is missing; `import()` shares a load already in flight. */
+function loadCreateSessionDialog() {
+  return loadCreateSessionDialogModule().then((module) =>
+    publishCreateSessionDialog(module.CreateSessionDialog),
+  );
 }
 
 export type CreateSessionDialogPreloadState = {
@@ -180,7 +170,7 @@ export function CreateSessionDialogLoading({
 type CreateSessionDialogProps = ComponentProps<CreateSessionDialogComponent>;
 
 export function CreateSessionDialogRequest({
-  load = retainCreateSessionDialogModule,
+  load = loadCreateSessionDialog,
   onClose,
   onCloseAutoFocus,
 }: Pick<CreateSessionDialogProps, "onClose" | "onCloseAutoFocus"> & {
