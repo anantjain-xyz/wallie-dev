@@ -124,7 +124,7 @@ begin
       'status', 'failed', 'exitCode', 1, 'startedAt', observed_at, 'completedAt', observed_at, 'commitSha', commit_sha,
       'treeSha', tree_sha, 'finalCommitSha', commit_sha, 'finalTreeSha', tree_sha,
       'reportKeys', '[]'::jsonb, 'missingRequiredReports', '[]'::jsonb));
-    perform public.record_session_validation_evidence(fixture_run_id, commit_sha, tree_sha, records, assets);
+    perform internal.record_session_validation_evidence(fixture_run_id, commit_sha, tree_sha, records, assets);
     if public.prepare_run_source_and_checkpoint_publication(fixture_run_id, repo.id, 'main',
       commit_sha, commit_sha, '', '', '', 0, artifact) is distinct from true then
       raise exception 'Could not prepare the validation browser fixture checkpoint.';

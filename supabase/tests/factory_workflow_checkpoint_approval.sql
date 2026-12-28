@@ -77,7 +77,7 @@ begin
     perform public.pin_session_validation_plan(started, head_sha, tree_sha,
       '{"version":1,"commands":[{"key":"tests","command":"pnpm test","timeoutSeconds":30,"reports":[]}]}');
     if validation_status <> 'missing' then
-      perform public.record_session_validation_evidence(started, head_sha, tree_sha,
+      perform internal.record_session_validation_evidence(started, head_sha, tree_sha,
         jsonb_build_array(jsonb_build_object('key', 'tests', 'command', 'pnpm test', 'provenance', 'harness',
           'status', validation_status, 'exitCode', case when validation_status = 'passed' then 0 else 1 end,
           'startedAt', clock_timestamp(), 'completedAt', clock_timestamp(),

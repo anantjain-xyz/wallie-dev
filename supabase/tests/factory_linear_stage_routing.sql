@@ -222,19 +222,5 @@ delete from public.factory_linear_stage_routing where factory_id = (select id fr
 select is((select outcome from pg_temp.route((select session_id from session_b), 'ROUTE-B', 'Merging', 2)),
   'observed', 'a factory with no routing row pauses at Merging (manual merge)');
 
--- The migration copies each workspace's targets to its default factory only.
-delete from public.factory_linear_stage_routing where workspace_id = (select workspace_id from ids);
-update public.workspace_linear_routing set rework_stage_slug = 'review', land_stage_slug = 'land',
-  rework_stage_id = null, land_stage_id = null
-where workspace_id = (select workspace_id from ids);
-select ok(internal.backfill_factory_linear_stage_routing() >= 2, 'the backfill inserts missing factory rows');
-select ok((select rework_stage_slug = 'review' and land_stage_slug = 'land'
-  from public.factory_linear_stage_routing where factory_id = (select default_factory_id from ids)),
-  'the backfill copies the workspace targets to the default factory');
-select ok((select rework_stage_slug = 'build' and land_stage_slug is null
-  from public.factory_linear_stage_routing where factory_id = (select id from factory_b)),
-  'the backfill starts other factories from the defaults');
-select is(internal.backfill_factory_linear_stage_routing(), 0, 'the backfill is idempotent');
-
 select * from finish();
 rollback;

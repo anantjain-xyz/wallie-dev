@@ -56,11 +56,11 @@ select throws_ok($$select pg_temp.store_screenshot(pg_temp.run_id(),pg_temp.brow
 select throws_ok($$insert into storage.objects(bucket_id,name,metadata) values ('session-validation-evidence',
   pg_temp.browser_id(1)::text || '/' || pg_temp.run_id()::text || '/' || pg_temp.browser_id(8)::text,
   '{"mimetype":"image/png","size":120}')$$,'23514',null,'command paths cannot store trusted PNG evidence');
-select throws_ok($$select public.record_session_validation_evidence(pg_temp.run_id(),repeat('b',40),repeat('c',40),'[]',jsonb_build_array(
+select throws_ok($$select internal.record_session_validation_evidence(pg_temp.run_id(),repeat('b',40),repeat('c',40),'[]',jsonb_build_array(
   jsonb_build_object('id',pg_temp.browser_id(8),'key','tests/log','kind','screenshot','required',false,
     'storagePath',pg_temp.browser_id(1)::text || '/' || pg_temp.run_id()::text || '/' || pg_temp.browser_id(8)::text,
     'sha256',repeat('d',64),'contentType','image/png','sizeBytes',120)))$$,
-  '23514',null,'the command writer cannot register raw PNG as evidence');
+  '23514','Invalid durable validation asset.','the command writer cannot register raw PNG as evidence');
 
 select pg_temp.reserve_screenshot(pg_temp.run_id(),pg_temp.browser_id(8));
 select pg_temp.reserve_screenshot(pg_temp.run_id(),pg_temp.browser_id(8,2));

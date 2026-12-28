@@ -16183,32 +16183,6 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      list_artifact_review_events: {
-        Args: {
-          p_after_created_at?: string
-          p_after_id?: string
-          p_limit?: number
-          p_thread_id: string
-          p_workspace_id: string
-        }
-        Returns: {
-          actor_label: string
-          actor_member_id: string
-          created_at: string
-          detail: Json
-          event_type: string
-          id: string
-          review_revision: number
-          thread_id: string
-          workspace_id: string
-        }[]
-        SetofOptions: {
-          from: "*"
-          to: "artifact_review_events"
-          isOneToOne: false
-          isSetofReturn: true
-        }
-      }
       list_artifact_review_threads: {
         Args: {
           p_after_created_at?: string
@@ -17007,14 +16981,6 @@ export type Database = {
         Returns: {
           evidence_expired: number
           transcripts_expired: number
-        }[]
-      }
-      my_bot_unread: {
-        Args: { p_workspace_id: string }
-        Returns: {
-          bot_id: string
-          last_read_sequence: number
-          unread: number
         }[]
       }
       open_factory_benchmark_replay_execution: {
@@ -18675,35 +18641,6 @@ export type Database = {
           exhaustion_code: string
         }[]
       }
-      record_session_validation_evidence: {
-        Args: {
-          p_assets?: Json
-          p_commit_sha: string
-          p_records: Json
-          p_run_id: string
-          p_validation_tree_sha: string
-        }
-        Returns: {
-          assets: Json
-          attempt_count: number
-          commit_sha: string
-          created_at: string
-          job_id: string
-          records: Json
-          repository_full_name: string
-          repository_id: string
-          run_id: string
-          session_id: string
-          validation_tree_sha: string
-          workspace_id: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "session_validation_evidence"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       record_session_validation_evidence_with_visual_proofs: {
         Args: {
           p_assets: Json
@@ -18742,7 +18679,6 @@ export type Database = {
         Args: { p_operation_id: string; p_sandbox_id: string }
         Returns: boolean
       }
-      recover_expired_bot_turns: { Args: { p_limit?: number }; Returns: number }
       refresh_provider_model_catalog: {
         Args: { p_lease_token: string; p_models: Json; p_provider: string }
         Returns: Json

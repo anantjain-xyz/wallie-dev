@@ -120,7 +120,7 @@ begin
   insert into storage.objects(bucket_id, name, metadata)
   values ('session-validation-evidence', report_path,
     jsonb_build_object('size', octet_length(report_body), 'mimetype', 'text/plain'));
-  perform public.record_session_validation_evidence(p_run_id, p_commit_sha, tree_sha,
+  perform internal.record_session_validation_evidence(p_run_id, p_commit_sha, tree_sha,
     jsonb_build_array(jsonb_build_object('key', 'tests', 'command', 'pnpm test', 'provenance', 'harness',
       'status', 'passed', 'exitCode', 0, 'startedAt', observed_at, 'completedAt', observed_at,
       'commitSha', p_commit_sha, 'treeSha', tree_sha, 'finalCommitSha', p_commit_sha, 'finalTreeSha', tree_sha,
