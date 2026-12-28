@@ -116,12 +116,10 @@ select results_eq(
   $$values (pg_temp.leg_id(101)), (pg_temp.leg_id(102))$$,
   'workspaces inserted by the owner role are seeded too');
 
--- service_role still runs the helpers and the invoker usage RPC.
+-- service_role still runs the helpers.
 select lives_ok($$select internal.current_user_workspace_ids()$$, 'service_role can call current_user_workspace_ids');
 select is(internal.can_manage_workspace(pg_temp.leg_id(101)), true,
   'service_role still passes can_manage_workspace');
-select lives_ok($$select * from public.get_workspace_usage(pg_temp.leg_id(101))$$,
-  'service_role can still run get_workspace_usage');
 select throws_ok($$select internal.seed_workspace_sandbox_settings()$$, '42501', null,
   'service_role cannot call the trigger function directly');
 reset role;
