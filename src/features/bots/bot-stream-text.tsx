@@ -216,11 +216,11 @@ function findCloser(source: string, from: number, marker: string) {
 function leavesOpen(inner: string, marker: string) {
   if (marker.length !== 2) return false;
   const single = marker[0]!;
-  return botStreamInline(inner).some(
-    (node) =>
-      node.kind === "text" &&
-      [...node.text].some((char, at) => char === single && /\S/u.test(node.text[at + 1] ?? "")),
-  );
+  // Joined, because an opener can be followed by a link, code or another span.
+  const text = botStreamInline(inner)
+    .map((node) => (node.kind === "text" ? node.text : "x"))
+    .join("");
+  return [...text].some((char, at, chars) => char === single && /\S/u.test(chars[at + 1] ?? ""));
 }
 
 function renderInline(nodes: readonly BotStreamInline[], keyPrefix: string): ReactNode[] {

@@ -58,6 +58,12 @@ describe("botStreamInline", () => {
     expect(botStreamInline("**a *b***")).toEqual([
       { kind: "strong", children: [{ kind: "text", text: "a " }, em("b")] },
     ]);
+    expect(botStreamInline("***[Run](https://x.test/r)***")).toEqual([
+      { kind: "strong", children: [em("Run")] },
+    ]);
+    expect(botStreamInline("***`$0.84`***")).toEqual([
+      { kind: "strong", children: [{ kind: "em", children: [{ kind: "code", text: "$0.84" }] }] },
+    ]);
     // With nothing open inside, the third marker starts the next span.
     expect(botStreamInline("**bold***italic*")).toEqual([
       { kind: "strong", children: [{ kind: "text", text: "bold" }] },
