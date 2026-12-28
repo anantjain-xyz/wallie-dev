@@ -712,8 +712,7 @@ describe("parseStreamJsonLine", () => {
     { input_tokens: 1, output_tokens: -1 },
     { input_tokens: 1.5, output_tokens: 1 },
     { input_tokens: Number.MAX_SAFE_INTEGER + 1, output_tokens: 1 },
-    { input_tokens: Number.NaN, output_tokens: 1 },
-    { input_tokens: 1, output_tokens: Number.POSITIVE_INFINITY },
+    { input_tokens: null, output_tokens: 1 },
     { input_tokens: "1", output_tokens: 1 },
   ])("omits malformed or partial Claude usage %j", (usage) => {
     expect(
@@ -746,6 +745,17 @@ describe("parseStreamJsonLine", () => {
       expect(event).not.toHaveProperty("usage.costProvenance");
     },
   );
+
+  it.each([
+    ['{"input_tokens":1e400,"output_tokens":3}', "0.1", "usage"],
+    ['{"input_tokens":2,"output_tokens":3}', "1e400", "usage.costUsd"],
+  ])("omits Claude numbers that overflow to Infinity: %s, cost %s", (usage, cost, omitted) => {
+    const [event] = parseStreamJsonLine(
+      `{"type":"result","subtype":"success","usage":${usage},"total_cost_usd":${cost}}`,
+    );
+    expect(event).toMatchObject({ type: "completion", taskComplete: true });
+    expect(event).not.toHaveProperty(omitted);
+  });
 
   it("preserves measured usage on an error result without marking the task complete", () => {
     const events = parseStreamJsonLine(

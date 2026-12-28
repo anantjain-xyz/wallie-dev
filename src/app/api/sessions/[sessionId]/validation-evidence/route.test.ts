@@ -996,6 +996,8 @@ describe("visual proof downloads", () => {
       purged_at: null,
     });
     await expectWithheld(await downloadProof(visualProofId, browserSelection), "expired");
+    const { visualProofs } = await (await list(sessionId, browserSelection)).json();
+    expect(visualProofs).toEqual([expect.objectContaining({ id: visualProofId })]);
   });
 
   it("does not serve a visual proof for another artifact checkpoint", async () => {
