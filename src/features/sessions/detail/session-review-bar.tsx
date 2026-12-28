@@ -435,13 +435,14 @@ export function SessionReviewBar({
                 const response = await fetch(`/api/sessions/${sessionId}/reviews/${id}`, {
                   cache: "no-store",
                   signal: controller.signal,
-                });
-                if (response.status === 404) return null;
-                if (!response.ok) throw new Error("Couldn’t refresh selected threads.");
-                return (await response.json()) as {
+                }).catch(() => null);
+                if (response?.status === 404) return null;
+                const result = (await response?.json().catch(() => null)) as {
                   thread: ArtifactReviewThread;
                   submittedThreadRevision: number | null;
-                };
+                } | null;
+                if (!response?.ok || !result) throw new Error("Couldn’t refresh selected threads.");
+                return result;
               }),
           );
           if (controller.signal.aborted || sequence !== reviewLoadSequence.current) return;
