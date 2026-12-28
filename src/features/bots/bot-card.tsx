@@ -378,31 +378,11 @@ function ResultMark({ mark }: { mark: Mark }) {
 
 const LINK = "font-medium text-accent underline-offset-2 hover:underline";
 
-/** Opens and closes the drafted text under a result line. */
-function TextToggle({
-  label,
-  onToggle,
-  open,
-  textId,
-}: {
-  label: string;
-  onToggle: () => void;
-  open: boolean;
-  textId: string;
-}) {
-  return (
-    <button
-      aria-controls={open ? textId : undefined}
-      aria-expanded={open}
-      // The 44px touch target overhangs the line instead of growing it.
-      className="cursor-pointer rounded-content font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-ring) max-md:-my-3 pointer-coarse:-my-3"
-      onClick={onToggle}
-      type="button"
-    >
-      {open ? "Hide" : label}
-    </button>
-  );
-}
+// Opens and closes the drafted text under a result line. The buttons stay written inside
+// their sentences, where the touch height rule in globals.controls.invariants.test.tsx finds
+// them: the 44px touch target overhangs the line instead of growing it.
+const TEXT_TOGGLE =
+  "cursor-pointer rounded-content font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-ring) max-md:-my-3 pointer-coarse:-my-3";
 
 /**
  * A session the bot started because the member asked: one result line with the
@@ -432,12 +412,15 @@ export function BotSessionStartView({
           </Link>{" "}
           in {factory.name}
           <span aria-hidden="true"> · </span>
-          <TextToggle
-            label="Show the prompt"
-            onToggle={() => setOpen((value) => !value)}
-            open={open}
-            textId={textId}
-          />
+          <button
+            aria-controls={open ? textId : undefined}
+            aria-expanded={open}
+            className={TEXT_TOGGLE}
+            onClick={() => setOpen((value) => !value)}
+            type="button"
+          >
+            {open ? "Hide" : "Show the prompt"}
+          </button>
         </p>
         {open ? (
           <div id={textId}>
@@ -769,12 +752,19 @@ export function BotCardView({
             {text !== null ? (
               <>
                 <span aria-hidden="true"> · </span>
-                <TextToggle
-                  label={status.state === "confirmed" ? "What was sent" : "Show the draft"}
-                  onToggle={() => setTextOpen((value) => !value)}
-                  open={textOpen}
-                  textId={textId}
-                />
+                <button
+                  aria-controls={textOpen ? textId : undefined}
+                  aria-expanded={textOpen}
+                  className={TEXT_TOGGLE}
+                  onClick={() => setTextOpen((value) => !value)}
+                  type="button"
+                >
+                  {textOpen
+                    ? "Hide"
+                    : status.state === "confirmed"
+                      ? "What was sent"
+                      : "Show the draft"}
+                </button>
               </>
             ) : null}
           </p>
