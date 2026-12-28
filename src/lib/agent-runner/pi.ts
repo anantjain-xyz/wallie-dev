@@ -184,14 +184,7 @@ export class PiRunner implements AgentRunner {
           )
         : undefined;
     const fail = function* (message: string, captureTruncated?: true): Iterable<AgentEvent> {
-      if (finalUsage) {
-        yield {
-          type: "completion",
-          taskComplete: false,
-          summary: "Pi session ended unsuccessfully",
-          usage: finalUsage,
-        };
-      }
+      if (finalUsage) yield { type: "usage", usage: finalUsage };
       yield {
         type: "error",
         message: redactSecrets(message, secrets),

@@ -532,7 +532,9 @@ function describeEntry(entry: RunTranscriptEntry): { label: string; text?: strin
       if (entry.payload.status === "failed")
         return { label: "Run stopped", text: entry.payload.message };
       return {
-        label: entry.payload.status === "completed" ? "Completion" : "Incomplete completion",
+        // Older failed runs stored their usage under "incomplete", ahead of the
+        // error that ended them. It is not an ending of its own.
+        label: entry.payload.status === "completed" ? "Completion" : "Progress",
         text: entry.payload.finalOutput ?? entry.payload.summary,
       };
     case "usage":

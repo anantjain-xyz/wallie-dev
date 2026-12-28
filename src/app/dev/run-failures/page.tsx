@@ -7,6 +7,7 @@ import { InspectorPreview } from "./inspector-preview";
 import { RetryPreview } from "./retry-preview";
 import { RunFailuresPreview } from "./preview-client";
 import { RunsListPreview } from "./runs-list-preview";
+import { TranscriptPreview } from "./transcript-preview";
 
 const now = "2026-11-08T14:00:00.000Z";
 const workspace = { id: "failure-proof-workspace", name: "Wallie", slug: "proof" };
@@ -153,6 +154,8 @@ export default async function RunFailuresPage({
         <InspectorPreview canaryBaseline={view === "canary-baseline"} />
       ) : view === "runs" ? (
         <RunsListPreview />
+      ) : view === "transcript" ? (
+        <TranscriptPreview />
       ) : view === "retry" ? (
         <RetryPreview
           data={{

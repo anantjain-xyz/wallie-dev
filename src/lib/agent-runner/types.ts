@@ -46,7 +46,10 @@ export interface AgentRunUsage {
 
 export interface AgentEventCompletion {
   type: "completion";
-  /** Whether the agent signalled it finished its task (vs. hitting turn limit). */
+  /**
+   * Whether the agent finished its task. The current runners send only `true`: a
+   * failed run sends a `usage` event for its tokens, then its `error`.
+   */
   taskComplete: boolean;
   summary: string;
   /**

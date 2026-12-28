@@ -521,15 +521,9 @@ describe("OpenCode rejected permissions", () => {
           const last = steps.length - 1;
           if (steps[last]?.kind === "rejected") {
             expect(errorMessages(events)).toEqual([expect.stringContaining(`"${tool}-${last}"`)]);
-            expect(completions).toEqual(
-              finished
-                ? [
-                    expect.objectContaining({
-                      taskComplete: false,
-                      usage: expect.objectContaining(usage),
-                    }),
-                  ]
-                : [],
+            expect(completions).toEqual([]);
+            expect(events.filter((event) => event.type === "usage")).toEqual(
+              finished ? [{ type: "usage", usage: expect.objectContaining(usage) }] : [],
             );
           } else {
             expect(errorMessages(events)).toEqual([]);
