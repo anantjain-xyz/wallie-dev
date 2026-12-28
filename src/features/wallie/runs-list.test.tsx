@@ -1110,6 +1110,30 @@ describe("Runs in flight", () => {
     expect(screen.queryByText(/limit is/i)).toBeNull();
   });
 
+  it("names no shared limit while the limit of a running run is unknown", () => {
+    const unread = active({
+      id: "d0000000-0000-4000-8000-000000000028",
+      sessionTitle: "Unread definition",
+      recovery: {
+        ...staleRecovery,
+        activity: { ...staleRecovery.activity, state: "unavailable", thresholdMs: null },
+      },
+    });
+    render(
+      <RunsList
+        initialNow={now}
+        data={{
+          workspaceId: WORKSPACE_ID,
+          workspaceSlug: "acme",
+          query: {},
+          inFlight: { kind: "ready", runs: [busy, unread], truncated: complete },
+          state: { kind: "ready", page: { runs: [run], nextCursor: null } },
+        }}
+      />,
+    );
+    expect(screen.queryByText(/limit is/i)).toBeNull();
+  });
+
   it("says nothing is quiet, or that the summary failed, without inventing counts", () => {
     const view = render(
       <RunsList

@@ -36,9 +36,16 @@ function plural(count: number, one: string, many = `${one}s`) {
   return count === 1 ? one : many;
 }
 
-/** The stall limit these runs share. Factories can set their own, so mixed limits return null. */
+/**
+ * The stall limit these running runs share. Factories can set their own, so mixed limits
+ * return null, and so does one run whose limit could not be read.
+ */
 function stallThreshold(runs: readonly WorkspaceRunCatalogItem[]) {
-  const limits = new Set(runs.flatMap((run) => run.recovery?.activity.thresholdMs ?? []));
+  const limits = new Set(
+    runs
+      .filter((run) => run.status === "running")
+      .map((run) => run.recovery?.activity.thresholdMs ?? null),
+  );
   return limits.size === 1 ? [...limits][0]! : null;
 }
 
