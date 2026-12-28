@@ -95,7 +95,7 @@ const pullRequestSchema = z.object({
 });
 type ProviderPullRequest = z.infer<typeof pullRequestSchema>;
 
-function isBranchName(value: string) {
+export function isBranchName(value: string) {
   return (
     value.length > 0 &&
     value.length <= 1024 &&
