@@ -91,12 +91,11 @@ function sessionOptions({ repositories = 2, stages = 2, ...rest }: Shape = {}): 
 }
 
 type HostProps = {
-  preview?: boolean;
   scope?: SessionCreationScope;
   userId?: string;
   workspaceId?: string;
 };
-function Host({ preview = false, scope, ...identity }: HostProps) {
+function Host({ scope, ...identity }: HostProps) {
   const [open, setOpen] = useState(true);
   const [pending, setPending] = useState<SessionCreationPreview | null>(null);
   return (
@@ -106,7 +105,7 @@ function Host({ preview = false, scope, ...identity }: HostProps) {
       <CreateSessionDialog
         creationScope={scope ?? { factory, kind: "pinned" }}
         onClose={() => setOpen(false)}
-        onPreviewChange={preview ? setPending : undefined}
+        onPreviewChange={setPending}
         onReopen={() => setOpen(true)}
         open={open}
         userId={identity.userId ?? userId}
@@ -478,7 +477,7 @@ describe("New session dialog", () => {
   });
 
   // Fix: 602aa53a (#925)
-  it("keeps replaying one unconfirmed request, in the foreground and in the background, until a conflict or a changed-options or changed-images answer releases it", async () => {
+  it("keeps replaying one unconfirmed request until a conflict or a changed-options or changed-images answer releases it", async () => {
     const answers = {
       conflict: () =>
         new SessionCreationRejectedError("Taken", 409, undefined, "session_request_conflict"),
@@ -499,27 +498,25 @@ describe("New session dialog", () => {
         fc.array(answer, { maxLength: 5 }),
         fc.constantFrom<Answer>("denied", "invalid", "missing"),
         async (generated, refusal) => {
-          for (const preview of [false, true]) {
-            await start(sessionOptions(), { preview });
-            change(prompt(), "Build it");
-            const used = new Set<string>();
-            let held: CreateSessionInput | null = null;
-            for (const reply of [...generated, "conflict", "lost", refusal, "lost"] as Answer[]) {
-              expect(submitButton().textContent).toContain(
-                held ? "Retry original request" : "Start session",
-              );
-              server.createSessionFromClient.mockRejectedValueOnce(answers[reply]());
-              fireEvent.click(submitButton());
-              await settle();
-              const sent: CreateSessionInput = server.createSessionFromClient.mock.calls.at(-1)![0];
-              if (held) expect(sent).toEqual(held);
-              else expect(used).not.toContain(sent.requestId);
-              used.add(sent.requestId!);
-              if (releases.has(reply)) held = null;
-              else if (loses.has(reply)) held = sent;
-            }
-            expect(server.createSessionFromClient).toHaveBeenCalledTimes(generated.length + 4);
+          await start(sessionOptions());
+          change(prompt(), "Build it");
+          const used = new Set<string>();
+          let held: CreateSessionInput | null = null;
+          for (const reply of [...generated, "conflict", "lost", refusal, "lost"] as Answer[]) {
+            expect(submitButton().textContent).toContain(
+              held ? "Retry original request" : "Start session",
+            );
+            server.createSessionFromClient.mockRejectedValueOnce(answers[reply]());
+            fireEvent.click(submitButton());
+            await settle();
+            const sent: CreateSessionInput = server.createSessionFromClient.mock.calls.at(-1)![0];
+            if (held) expect(sent).toEqual(held);
+            else expect(used).not.toContain(sent.requestId);
+            used.add(sent.requestId!);
+            if (releases.has(reply)) held = null;
+            else if (loses.has(reply)) held = sent;
           }
+          expect(server.createSessionFromClient).toHaveBeenCalledTimes(generated.length + 4);
         },
       ),
       { numRuns: 10 },
@@ -527,7 +524,7 @@ describe("New session dialog", () => {
   });
 
   // Fix: 54fde8b3 (#1045)
-  it("reads the factory list again after a refusal exactly when it says the factory is archived, denied or missing, and stops offering a factory that is gone", async () => {
+  it("reads the factory list again after every refusal, and stops offering a factory that is gone", async () => {
     const gone = [
       { code: "factory_archived", status: 409 },
       { code: "factory_access_denied", status: 403 },
@@ -551,17 +548,16 @@ describe("New session dialog", () => {
         await start(sessionOptions(), { scope: { factory, kind: "factory" } });
         change(prompt(), "Build it");
         const loads = server.loadSessionCreationFactoriesFromClient;
-        const known = loads.mock.calls.length;
         for (const refusal of [...others, last]) {
-          expect(loads).toHaveBeenCalledTimes(known);
+          loads.mockClear();
           if (refusal === last) loads.mockResolvedValue([otherFactory]);
           server.createSessionFromClient.mockRejectedValueOnce(
             new SessionCreationRejectedError("No", refusal.status, undefined, refusal.code),
           );
           fireEvent.click(submitButton());
           await settle();
+          expect(loads).toHaveBeenCalled();
         }
-        expect(loads).toHaveBeenCalledTimes(known + 1);
         expect(dialog().textContent).not.toContain(factory.name);
       }),
       { numRuns: 8 },

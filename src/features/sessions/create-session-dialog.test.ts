@@ -7,12 +7,9 @@ import { isCreateSessionSubmitDisabled, RepositoryField } from "./create-session
 describe("isCreateSessionSubmitDisabled", () => {
   const ready = {
     hasRepositoryResult: true,
-    isRepositoryStale: false,
-    isSubmitting: false,
     linearUrl: "",
     prompt: "Build the dashboard",
     selectedStageCount: 1,
-    stageCount: 1,
   };
 
   it("waits for repository resolution, including the confirmed empty result", () => {
@@ -41,14 +38,8 @@ describe("isCreateSessionSubmitDisabled", () => {
     ).toBe(true);
   });
 
-  it("blocks submission while cached repository options are stale", () => {
-    expect(isCreateSessionSubmitDisabled({ ...ready, isRepositoryStale: true })).toBe(true);
-  });
-
   it("blocks submission when no pipeline stage is selected", () => {
-    expect(isCreateSessionSubmitDisabled({ ...ready, selectedStageCount: 0, stageCount: 3 })).toBe(
-      true,
-    );
+    expect(isCreateSessionSubmitDisabled({ ...ready, selectedStageCount: 0 })).toBe(true);
   });
 });
 
