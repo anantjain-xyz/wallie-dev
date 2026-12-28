@@ -672,6 +672,8 @@ function buildAgentRunRow(overrides: Partial<AgentRunRow> = {}): AgentRunRow {
     model_name: "claude-sonnet-4-20250514",
     model_provider: "claude-code",
     output_tokens: null,
+    requester_kind: null,
+    requester_service_principal_id: null,
     run_type: "project",
     source_recovery_required: false,
     sandbox_id: null,

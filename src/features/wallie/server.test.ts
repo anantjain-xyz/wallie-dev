@@ -72,6 +72,8 @@ function baseRow(index: number, status: Enums<"agent_run_status"> = "success") {
     id: uuid(index),
     model_name: "gpt-5",
     model_provider: "codex",
+    requester_kind: null as string | null,
+    requester_service_principal_id: null as string | null,
     run_type: "code" as const,
     stage_id: null as string | null,
     stage_name: "Build",

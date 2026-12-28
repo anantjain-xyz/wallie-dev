@@ -63,6 +63,8 @@ $$;
 
 select pg_temp.backfill_run_requesters(false);
 select pg_temp.backfill_run_requesters(true);
+-- The function is private to this migration's session, so no client can call it.
+-- squawk-ignore ban-drop-function
 drop function pg_temp.backfill_run_requesters(boolean);
 
 alter table public.agent_runs validate constraint agent_runs_requester_kind_check;

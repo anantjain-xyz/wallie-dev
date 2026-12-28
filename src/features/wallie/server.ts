@@ -181,8 +181,14 @@ async function loadServiceRequesterNames(supabase: SupabaseServerClient, rows: A
     ...new Set(rows.flatMap(({ requester_service_principal_id: id }) => (id ? [id] : []))),
   ];
   if (!ids.length) return new Map<string, string>();
-  const { data } = await supabase.from("service_principals").select("id, name").in("id", ids);
-  return new Map((data ?? []).map(({ id, name }) => [id, name]));
+  const { data, error } = await supabase
+    .from("service_principals")
+    .select("id, name")
+    .in("id", ids);
+  if (error) {
+    throw error;
+  }
+  return new Map(data.map(({ id, name }) => [id, name]));
 }
 
 export async function loadWallieSessionData(input: {
