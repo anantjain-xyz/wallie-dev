@@ -83,6 +83,9 @@ cross join unnest(array[
 -- ===========================================================================
 -- ensure_my_bot
 -- ===========================================================================
+-- Joining gives each member a default bot (bot_default_on_join.sql).
+-- ensure_my_bot creates one for a member who has none, as covered here.
+delete from public.bots where workspace_id in (pg_temp.id(101), pg_temp.id(102), pg_temp.id(103));
 select pg_temp.login(3);
 set local role authenticated;
 create temp table first_bot as select * from public.ensure_my_bot(pg_temp.id(101));

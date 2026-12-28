@@ -20,6 +20,8 @@ insert into public.workspace_members(id, workspace_id, user_id, kind, role, is_a
 select pg_temp.id(n), pg_temp.id(101), pg_temp.id(n), 'human',
   (case when n = 1 then 'owner' else 'member' end)::public.member_role, true
 from generate_series(1, 7) n;
+-- Joining gave each member a default bot; these replace them with known ids.
+delete from public.bots where workspace_id = pg_temp.id(101);
 insert into public.bots(id, workspace_id, owner_member_id, name, is_default)
 select pg_temp.id(200 + n), pg_temp.id(101), pg_temp.id(n), 'Wallie', true from generate_series(1, 7) n;
 

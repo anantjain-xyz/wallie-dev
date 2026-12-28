@@ -12,6 +12,8 @@ insert into public.workspaces(id, slug, name) values
 insert into public.workspace_members(id, workspace_id, user_id, kind, role) values
   ('b0710000-0000-4000-8000-000000000201', 'b0710000-0000-4000-8000-000000000101',
     'b0710000-0000-4000-8000-000000000001', 'human', 'owner');
+-- Joining gave the member a default bot; this replaces it with a known id.
+delete from public.bots where owner_member_id = 'b0710000-0000-4000-8000-000000000201';
 insert into public.bots(id, workspace_id, owner_member_id, is_default) values
   ('b0710000-0000-4000-8000-000000000301', 'b0710000-0000-4000-8000-000000000101',
     'b0710000-0000-4000-8000-000000000201', true);
@@ -22,6 +24,8 @@ insert into auth.users(id, email) values ('b0710000-0000-4000-8000-000000000002'
 insert into public.workspace_members(id, workspace_id, user_id, kind, role) values
   ('b0710000-0000-4000-8000-000000000202', 'b0710000-0000-4000-8000-000000000101',
     'b0710000-0000-4000-8000-000000000002', 'human', 'member');
+-- Joining gave the member a default bot; this replaces it with a known id.
+delete from public.bots where owner_member_id = 'b0710000-0000-4000-8000-000000000202';
 insert into public.bots(id, workspace_id, owner_member_id, is_default) values
   ('b0710000-0000-4000-8000-000000000302', 'b0710000-0000-4000-8000-000000000101',
     'b0710000-0000-4000-8000-000000000202', true);

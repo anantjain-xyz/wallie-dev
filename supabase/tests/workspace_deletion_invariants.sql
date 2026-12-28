@@ -41,7 +41,7 @@ select pg_temp.start(id) from started;
 insert into public.workspace_vercel_sandbox_connections(workspace_id, encrypted_token, team_id, project_id) values (pg_temp.fx(2), 'original', 'team', 'project');
 insert into public.workspace_e2b_sandbox_connections(workspace_id, encrypted_api_key) values (pg_temp.fx(2), 'original');
 insert into public.workspace_daytona_sandbox_connections(workspace_id, encrypted_api_key) values (pg_temp.fx(2), 'original');
-insert into public.bots(id, workspace_id, owner_member_id) values (pg_temp.fx(50), pg_temp.fx(2), pg_temp.fx(3));
+insert into public.bots(id, workspace_id, owner_member_id, name) values (pg_temp.fx(50), pg_temp.fx(2), pg_temp.fx(3), 'Fixture');
 insert into public.sandbox_capability_checks(id, workspace_id, status) values (pg_temp.fx(51), pg_temp.fx(2), 'error');
 insert into public.codex_device_auth_flows(id, user_id, workspace_id, sandbox_id, command_id, expires_at, status)
 values (pg_temp.fx(52), pg_temp.fx(1), pg_temp.fx(2), 'sandbox', 'command', now() + interval '1 hour', 'error');

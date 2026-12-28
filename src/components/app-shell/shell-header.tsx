@@ -147,7 +147,7 @@ export function prefetchShellNavHrefOnIntent(
 
 /**
  * Inbox and Insights render heavy queries, so they never load their full page
- * ahead of a click. Wallie's page provisions the viewer's bot on first visit,
+ * ahead of a click. Wallie's page creates the viewer's bot if it is missing,
  * so only a click opens it. Every destination has a loading.tsx, so the default
  * prefetch still fetches its skeleton and the click paints with no server wait.
  */
