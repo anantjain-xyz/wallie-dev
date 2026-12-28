@@ -125,7 +125,7 @@ it("does not claim publication when the push fails before reaching the remote, a
       },
     };
     await expect(restoreAndPushSource(f.input, transport)).rejects.toThrow(
-      /^Could not restore and push the source checkpoint\.$/,
+      /^Retained checkpoint ref could not be verified\.$/,
     );
     expect(f.refs()).not.toContain(f.ref);
     expect(existsSync(f.transport.execGit.mock.calls[0][1].cwd)).toBe(false);
@@ -164,7 +164,7 @@ it.each(["ancestor", "descendant"])(
       const conflict = kind === "ancestor" ? f.input.baseSha : f.remoteCommit(f.input.headSha);
       f.git("--git-dir", f.remote, "update-ref", f.ref, conflict);
       await expect(restoreAndPushSource(f.input, f.transport)).rejects.toThrow(
-        "Could not restore and push",
+        "Retained checkpoint ref has a different source commit.",
       );
       expect(f.remoteHead()).toBe(conflict);
       expect(f.pushes()).toHaveLength(0);
@@ -186,7 +186,7 @@ it("does not overwrite a concurrent writer even when its commit is an ancestor",
       },
     };
     await expect(restoreAndPushSource(f.input, transport)).rejects.toThrow(
-      "Could not restore and push",
+      "Retained checkpoint ref could not be verified.",
     );
     expect(f.remoteHead()).toBe(f.input.baseSha);
     expect(f.pushes()).toHaveLength(1);
@@ -207,7 +207,7 @@ it("verifies the exact remote ref after a successful push response", async () =>
       },
     };
     await expect(restoreAndPushSource(f.input, transport)).rejects.toThrow(
-      "Could not restore and push",
+      "Retained checkpoint ref could not be verified.",
     );
     expect(f.remoteHead()).toBe(descendant);
   } finally {

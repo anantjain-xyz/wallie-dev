@@ -17,6 +17,9 @@ export type GitExecutor = (
   },
 ) => Promise<{ stdout: string; stderr: string }>;
 
+/** A failure this module detected itself: its message is fixed text and safe to keep. */
+class SourceRestoreError extends Error {}
+
 /** Restore objects into a bare repository. Recovery never executes source code. */
 export async function restoreAndPushSourceWithWorkspace(
   input: {
@@ -98,7 +101,7 @@ export async function restoreAndPushSourceWithWorkspace(
       .split("\n")
       .map((line) => line.split(/\s+/))
       .find(([, name]) => name === ref)?.[0];
-    if (sha && !SHA.test(sha)) throw new Error("Invalid remote source commit.");
+    if (sha && !SHA.test(sha)) throw new SourceRestoreError("Invalid remote source commit.");
     return sha;
   };
   try {
@@ -113,11 +116,12 @@ export async function restoreAndPushSourceWithWorkspace(
     const unbundled = await git(["bundle", "unbundle", "source.bundle"]);
     const refs = unbundled.stdout.trim().split("\n");
     if (!refs.includes(`${input.headSha} ${SOURCE_CHECKPOINT_REF}`)) {
-      throw new Error("Checkpoint does not contain its recorded source commit.");
+      throw new SourceRestoreError("Checkpoint does not contain its recorded source commit.");
     }
     const existing = await remoteHead();
     if (existing === input.headSha) return ref;
-    if (existing) throw new Error("Retained checkpoint ref has a different source commit.");
+    if (existing)
+      throw new SourceRestoreError("Retained checkpoint ref has a different source commit.");
     await input.beforePush?.();
     signal.throwIfAborted();
     try {
@@ -130,12 +134,14 @@ export async function restoreAndPushSourceWithWorkspace(
       // Only an exact remote read below can establish publication proof.
     }
     if ((await remoteHead()) !== input.headSha) {
-      throw new Error("Retained checkpoint ref could not be verified.");
+      throw new SourceRestoreError("Retained checkpoint ref could not be verified.");
     }
     return ref;
-  } catch {
+  } catch (error) {
+    if (error instanceof SourceRestoreError) throw error;
     // Git transport errors can repeat authorization headers or credential URLs.
     // Keep both raw tokens and base64 basic-auth values out of durable errors.
+    // eslint-disable-next-line preserve-caught-error -- The cause can hold those values.
     throw new Error("Could not restore and push the source checkpoint.");
   } finally {
     await workspace.close();
